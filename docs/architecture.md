@@ -22,19 +22,35 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | File | Owns | Test |
 |---|---|---|
 | `src/routes/+page.svelte` | The home page: the name and the sign-in link. | `tests/smoke.test.ts` |
-| `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `person`. Later tasks add the rest. | `tests/db/scoping.test.ts` |
+| `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `operator_session`, `person`. Later tasks add the rest. | `tests/db/scoping.test.ts` |
 | `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. The `Db` type is shared with tests. | `tests/db/scoping.test.ts` |
 | `src/lib/server/db/scope.ts` | `forOrg(db, orgId)`: the scoped query helper. | `tests/db/scoping.test.ts` |
 | `tests/helpers/db.ts` | `testDb()` (a fresh in-memory Postgres with the migrations applied) and `makeOrg()`. | `tests/db/scoping.test.ts` |
+| `src/lib/server/auth/session.ts` | Create, read and delete member and operator sessions. Only the SHA-256 of a token is stored. | `tests/auth/session.test.ts` |
+| `src/lib/server/auth/google.ts` | The Google client, `isOperator`, `memberForGoogle` and `requireMember`. | `tests/auth/access.test.ts` |
+| `src/hooks.server.ts` | Reads the two cookies and sets `locals.member`, `locals.org` and `locals.operator`. | `tests/auth/access.test.ts` |
+| `src/routes/sign-in/`, `src/routes/sign-out/` | Start and finish Google sign-in, and end both sessions. | `tests/auth/access.test.ts` |
+| `src/routes/admin/` | The operator form: create a group, add someone. | `tests/auth/access.test.ts` |
+| `src/routes/home/` | The signed-in landing page for a member. | `tests/auth/access.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 
-Later tasks add Google sign-in, the operator form, the reader and the fetcher. Each adds its row here when it lands.
+Later tasks add the reader and the fetcher. Each adds its row here when it lands.
 
 ## Runtime behavior worth knowing
 
 - Pages render on the server. Forms work without JavaScript.
-- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/` and the admin route import a table directly.
+- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/` and the admin route import a table directly. One more exception: `src/lib/server/auth/` queries `session`, `member`, `org` and `operator_session` without `forOrg`, because a session is found by its token hash before the group is known.
+
+## Sign-in
+
+- `/sign-in` sends the browser to Google with scopes `openid` and `email` only, plus state and a PKCE verifier held in short-lived HttpOnly cookies.
+- `/sign-in/callback` checks the state, reads `email` and `email_verified` from the ID token, and ends there when the email is not verified.
+- A verified address that is a member gets a session in the cookie `vhq_session` and goes to `/home`. An address in more than one group signs into the most recently added membership. There is no group switcher.
+- A verified address on `OPERATOR_EMAILS` also gets an operator session in the cookie `vhq_operator`, kept in the table `operator_session`. The operator may have no member row, so an operator who is not a member goes to `/admin`. `/admin` checks `locals.operator` and answers 404 to anyone else.
+- An address that is neither gets the page that says it has not been added, and no session.
+- Both cookies are HttpOnly, Secure and SameSite=Lax, last 30 days, and hold a random token. The database holds only its SHA-256. Signing out (a POST to `/sign-out`) clears both cookies and deletes both rows.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ORIGIN` and `OPERATOR_EMAILS` are read at request time, never at import.
 - Logs carry tab names, row numbers, counts and error kinds. They never carry a cell value.
 - The app sends no email and no text.
 

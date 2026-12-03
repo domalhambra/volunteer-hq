@@ -1,0 +1,31 @@
+import type { Handle } from '@sveltejs/kit/hooks';
+import {
+	OPERATOR_COOKIE,
+	SESSION_COOKIE,
+	readOperatorSession,
+	readSession
+} from './lib/server/auth/session';
+import { getDb } from './lib/server/db/client';
+
+export const handle: Handle = async ({ event, resolve }) => {
+	event.locals.member = null;
+	event.locals.org = null;
+	event.locals.operator = null;
+
+	const token = event.cookies.get(SESSION_COOKIE);
+	const operatorToken = event.cookies.get(OPERATOR_COOKIE);
+	if (token || operatorToken) {
+		const db = getDb();
+		if (token) {
+			const found = await readSession(db, token);
+			if (found) {
+				event.locals.member = found.member;
+				event.locals.org = found.org;
+			}
+		}
+		if (operatorToken) {
+			event.locals.operator = await readOperatorSession(db, operatorToken);
+		}
+	}
+	return resolve(event);
+};

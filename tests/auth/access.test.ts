@@ -1,0 +1,149 @@
+import { describe, expect, test } from 'vitest';
+import { load as adminLoad } from '../../src/routes/admin/+page.server';
+import { load as homeLoad } from '../../src/routes/home/+page.server';
+import { isOperator, memberForGoogle, requireMember } from '../../src/lib/server/auth/google';
+import { member } from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { makeOrg, testDb } from '../helpers/db';
+
+type Locals = Record<string, unknown>;
+const event = (locals: Locals) => ({ locals }) as never;
+const orgRow = { id: 'o1', name: 'Test Group' };
+const memberRow = (role: 'organizer' | 'viewer') => ({
+	id: 'm1',
+	org_id: 'o1',
+	email: 'a@example.org',
+	role,
+	sees_private: false
+});
+
+function thrown(fn: () => unknown): { status?: number; location?: string } {
+	try {
+		fn();
+	} catch (e) {
+		return e as { status?: number; location?: string };
+	}
+	throw new Error('did not throw');
+}
+
+describe('requireMember', () => {
+	test('signed out is redirected to /', () => {
+		const e = thrown(() => requireMember(event({ member: null, org: null })));
+		expect(e.status).toBe(303);
+		expect(e.location).toBe('/');
+	});
+
+	test('a viewer gets 403 on an organizer page', () => {
+		const locals = { member: memberRow('viewer'), org: orgRow };
+		expect(thrown(() => requireMember(event(locals), 'organizer')).status).toBe(403);
+	});
+
+	test('an organizer passes, and a viewer passes a plain page', () => {
+		const org = { member: memberRow('organizer'), org: orgRow };
+		expect(requireMember(event(org), 'organizer').member.role).toBe('organizer');
+		const viewer = { member: memberRow('viewer'), org: orgRow };
+		expect(requireMember(event(viewer)).org.id).toBe('o1');
+	});
+});
+
+describe('page loads', () => {
+	test('/home redirects when signed out', async () => {
+		await expect(
+			Promise.resolve().then(() => homeLoad(event({ member: null, org: null, operator: null })))
+		).rejects.toMatchObject({ status: 303, location: '/' });
+	});
+
+	test('/home returns the group name for a member', async () => {
+		const data = await homeLoad(
+			event({ member: memberRow('viewer'), org: orgRow, operator: null })
+		);
+		expect(data).toMatchObject({ orgName: 'Test Group', role: 'viewer' });
+	});
+
+	test('/admin is 404 for a non-operator, even a signed-in organizer', async () => {
+		await expect(
+			Promise.resolve().then(() =>
+				adminLoad(
+					event({
+						member: memberRow('organizer'),
+						org: orgRow,
+						operator: null
+					})
+				)
+			)
+		).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe('isOperator', () => {
+	test('compares lowercased against a comma separated list', () => {
+		expect(isOperator('Dom@Example.org', ' dom@example.org , other@example.org')).toBe(true);
+		expect(isOperator('x@example.org', 'dom@example.org')).toBe(false);
+		expect(isOperator('x@example.org', undefined)).toBe(false);
+		expect(isOperator('x@example.org', '')).toBe(false);
+	});
+});
+
+describe('memberForGoogle', () => {
+	test('an unverified Google email gets no member', async () => {
+		const db = await testDb();
+		const orgId = await makeOrg(db, 'G');
+		await forOrg(db, orgId).insert(member, {
+			email: 'a@example.org',
+			role: 'viewer',
+			sees_private: false
+		});
+		expect(
+			await memberForGoogle(db, {
+				email: 'a@example.org',
+				email_verified: false
+			})
+		).toBeNull();
+	});
+
+	test('a verified email matches case-insensitively', async () => {
+		const db = await testDb();
+		const orgId = await makeOrg(db, 'G');
+		await forOrg(db, orgId).insert(member, {
+			email: 'a@example.org',
+			role: 'viewer',
+			sees_private: false
+		});
+		const found = await memberForGoogle(db, {
+			email: 'A@Example.ORG',
+			email_verified: true
+		});
+		expect(found?.org_id).toBe(orgId);
+	});
+
+	test('an unknown email gets no member', async () => {
+		const db = await testDb();
+		expect(
+			await memberForGoogle(db, {
+				email: 'nobody@example.org',
+				email_verified: true
+			})
+		).toBeNull();
+	});
+
+	test('an address in two groups gets the most recently added membership', async () => {
+		const db = await testDb();
+		const first = await makeOrg(db, 'First');
+		const second = await makeOrg(db, 'Second');
+		await forOrg(db, first).insert(member, {
+			email: 'a@example.org',
+			role: 'viewer',
+			sees_private: false
+		});
+		await forOrg(db, second).insert(member, {
+			email: 'a@example.org',
+			role: 'organizer',
+			sees_private: false
+		});
+		const found = await memberForGoogle(db, {
+			email: 'a@example.org',
+			email_verified: true
+		});
+		expect(found?.org_id).toBe(second);
+	});
+});

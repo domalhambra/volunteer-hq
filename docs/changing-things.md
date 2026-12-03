@@ -16,6 +16,13 @@ Each section names the file to edit, the test that judges it, and the check that
 - Every query goes through `forOrg(db, orgId)`. Do not import a table into a route or a loader.
 - The test is `tests/db/scoping.test.ts`. It builds a fresh in-memory database from `drizzle/`, so a broken migration fails there.
 
+## Add an organizer or a viewer
+
+- Sign in as an operator (an address on `OPERATOR_EMAILS`) and open `/admin`.
+- Use "Create a group" for a new group, then "Add someone" with the group, the person's Google address and the role. The address is stored trimmed and lowercased.
+- To make someone an operator, add the address to `OPERATOR_EMAILS` in Netlify environment settings and the macOS login Keychain.
+- The tests are `tests/auth/session.test.ts` and `tests/auth/access.test.ts`.
+
 ## Add or change an environment variable
 
 - Add the name, with no value, to `.env.example`.

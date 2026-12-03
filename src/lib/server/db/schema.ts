@@ -31,7 +31,9 @@ export const member = pgTable(
 		// Stored lowercased. The code that writes a member lowercases it first.
 		email: text('email').notNull(),
 		role: text('role', { enum: ['organizer', 'viewer'] }).notNull(),
-		sees_private: boolean('sees_private').notNull().default(false)
+		sees_private: boolean('sees_private').notNull().default(false),
+		// Decides which group an address signs into when it belongs to more than one.
+		created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [uniqueIndex('member_org_email_idx').on(t.org_id, t.email)]
 );
@@ -44,6 +46,14 @@ export const session = pgTable('session', {
 	member_id: uuid('member_id')
 		.notNull()
 		.references(() => member.id),
+	token_hash: text('token_hash').notNull().unique(),
+	expires_at: timestamp('expires_at', { withTimezone: true }).notNull()
+});
+
+// A system table like `org`: no org_id, because the operator is not in a group.
+export const operator_session = pgTable('operator_session', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	email: text('email').notNull(),
 	token_hash: text('token_hash').notNull().unique(),
 	expires_at: timestamp('expires_at', { withTimezone: true }).notNull()
 });
