@@ -22,7 +22,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | File | Owns | Test |
 |---|---|---|
 | `src/routes/+page.svelte` | The home page: the name and the sign-in link. | `tests/smoke.test.ts` |
-| `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `operator_session`, `person`. Later tasks add the rest. | `tests/db/scoping.test.ts` |
+| `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `operator_session`; the mirrored tables `person`, `place`, `event`, `shift`, `booking`, `availability`, `priority`, `sheet_request`, `handoff`, `signup_answer`; and `import_run`, `import_row`, `problem`. | `tests/db/scoping.test.ts`, `tests/mirror/store.test.ts` |
 | `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. The `Db` type is shared with tests. | `tests/db/scoping.test.ts` |
 | `src/lib/server/db/scope.ts` | `forOrg(db, orgId)`: the scoped query helper. | `tests/db/scoping.test.ts` |
 | `tests/helpers/db.ts` | `testDb()` (a fresh in-memory Postgres with the migrations applied) and `makeOrg()`. | `tests/db/scoping.test.ts` |
@@ -42,8 +42,9 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/workbook/keys.ts` | `norm` and the record keys: `personKey`, `placeKey`, `eventKey`, `shiftKey`, `bookingKey`, and `keyring`, which appends `#2` to a key already used. | `tests/workbook/read.test.ts` |
 | `src/lib/workbook/read.ts` | `readWorkbook`: the whole workbook into keyed records, `originals`, problems and counts per tab. Matches names and places across tabs. | `tests/workbook/read.test.ts` |
 | `src/lib/workbook/match.ts` | `placeShifts`: groups Shifts rows into shifts and bookings, sets spots, and lists double bookings and shifts over their spots. | `tests/workbook/read.test.ts` |
+| `src/lib/server/mirror/store.ts` | `applyRead`: stores one good read as a group's mirror, in one transaction under a per-group lock. `GroupMovedError` and `StoreError`. | `tests/mirror/store.test.ts` |
 
-Later tasks add the fetcher and the store. Each adds its row here when it lands.
+A later task adds the fetcher and the schedule. Each adds its row here when it lands.
 
 ## Workbook shape
 
@@ -70,10 +71,23 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **Keys.** Each record has a key built from what the row says (`src/lib/workbook/keys.ts`), unique within its table: a second row with the same key gets `#2` appended.
 - **Originals and counts.** `originals` holds every non-blank row of every read tab, with the table and key it went to, or null when it was not placed. For every tab, rows in equals rows placed plus rows listed and not placed. A row that is listed and placed counts as placed.
 
+## Storing a read
+
+`applyRead(db, orgId, result, now)` in `src/lib/server/mirror/store.ts` stores a read that found every tab and header. It runs in one transaction.
+
+- **One read at a time.** The first statement takes `pg_advisory_xact_lock(hashtext(orgId))`, so a second read for the same group waits until the first commits. Then it checks `org.mode` and refuses a group that has moved over with `GroupMovedError`.
+- **Rows keep their ids.** Each mirrored table is upserted on `(org_id, source_key)`, where `source_key` is the reader's key. A row the read no longer has is deleted. A row changed in the workbook is changed in place.
+- **References are keys.** A booking holds `person_key` and `shift_key`, a shift `place_key` or `event_key`, and so on: the other record's `source_key`, not its id. The tables can be written in any order, and a join goes through `(org_id, source_key)`.
+- **The last read only.** `import_row` (every original row and where it went) and `problem` (the Problems list) are replaced whole. One `import_run` row is added with `ok` true and the counts per tab. Runs older than 7 days are deleted.
+- **Last matched.** `org.last_matched_at` becomes `now` and `org.last_read_error` is cleared.
+- **A failure changes nothing.** Any other error rolls the transaction back and is thrown as `StoreError`, which carries the Postgres error code only. The driver's own error holds the query's parameters, which are cell values, so it is never passed on.
+- **Column types.** Workbook numbers are `double precision`, since a cell may hold a fraction. Dates are `date`, times are `HH:MM` text. Three columns are renamed from the reader's field names so that no query has to quote a reserved word: an event's and a shift's `start_time` and `end_time`, a handoff's `where_text`, and a problem's `column_name`.
+- **Scoping.** Selects and deletes on group tables go through `forOrg`. Four kinds of statement use the transaction directly, and each carries the group: the upsert (every row has this `org_id`, and the conflict target includes it), the bulk inserts into `import_row` and `problem` (every row has this `org_id`), and the read and update of `org` (by its id).
+
 ## Runtime behavior worth knowing
 
 - Pages render on the server. Forms work without JavaScript.
-- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/` and the admin route import a table directly. One more exception: `src/lib/server/auth/` queries `session`, `member`, `org` and `operator_session` without `forOrg`, because a session is found by its token hash before the group is known.
+- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/`, `src/lib/server/mirror/` and the admin route import a table directly. One more exception: `src/lib/server/auth/` queries `session`, `member`, `org` and `operator_session` without `forOrg`, because a session is found by its token hash before the group is known.
 
 ## Sign-in
 

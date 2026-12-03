@@ -16,6 +16,12 @@ Each section names the file to edit, the test that judges it, and the check that
 - Every query goes through `forOrg(db, orgId)`. Do not import a table into a route or a loader.
 - The test is `tests/db/scoping.test.ts`. It builds a fresh in-memory database from `drizzle/`, so a broken migration fails there.
 
+## Change how a read is stored
+
+- Edit `src/lib/server/mirror/store.ts`. A new mirrored table needs a table in `src/lib/server/db/schema.ts` with `org_id`, `source_key`, `source_row` and a unique index on `(org_id, source_key)`, plus one entry in `mirrorBatches`.
+- The test is `tests/mirror/store.test.ts`. Run `npx vitest run tests/mirror/store.test.ts`.
+- Never log a cell value, and never pass on the driver's error: its message holds the query's parameters.
+
 ## Add an organizer or a viewer
 
 - Sign in as an operator (an address on `OPERATOR_EMAILS`) and open `/admin`.

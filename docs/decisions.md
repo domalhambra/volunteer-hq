@@ -16,6 +16,8 @@ Dated sections, newest last. A reversed decision stays in place, marked supersed
 | Organizers and viewers sign in with Google, asking for the address only. | The app sends no email, so it cannot send sign-in links. Google sign-in needs no password and no message. | Spec section 15, decision 13 |
 | No real volunteer data enters this repo. Fixtures are made-up rows under the real tab names and headers. | A volunteer's details belong to the organizer and the volunteer. A repo is copied and read by many tools. | Charter, Guardrails |
 | The docs check is vendored from Plateworks OS and runs in the test suite. | A quoted path that no longer exists is a bug. The check finds it. | Documentation standard |
+| A mirrored record refers to another by its key (`person_key`, `shift_key`), not by its id. | A read writes every table in one pass, in any order, with no lookup of ids. The keys are what the reader builds from the workbook and are unique per group. | Plan, Task 7 |
+| Workbook numbers are stored as `double precision`. | A cell may hold a fraction. A read must not fail in the database where the reader accepted the value. | Plan, Task 7 |
 
 ## Rejected and deferred
 

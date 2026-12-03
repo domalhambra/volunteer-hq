@@ -15,6 +15,13 @@
       "when": 1796267513341,
       "tag": "0001_curvy_purifiers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796269687363,
+      "tag": "0002_lively_blue_shield",
+      "breakpoints": true
     }
   ]
 }
