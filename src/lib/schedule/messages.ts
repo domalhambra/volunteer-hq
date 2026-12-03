@@ -236,3 +236,38 @@ export function gmailLink(m: Message): string {
 /** A text message: the words only, for a phone. */
 export const smsLink = (phone: string, body: string) =>
 	`sms:${phone.replace(/\D/g, '')}?&body=${encodeURIComponent(body)}`;
+
+/** A delivery or pickup request to one runner: one volunteer's address, one errand (spec section 9). */
+export function runnerRequest(o: {
+	runId: string;
+	kind: 'delivery' | 'pickup';
+	runner: string;
+	email: string | null;
+	volunteer: string;
+	address: string | null;
+	where: string | null;
+	date: string;
+	sheets: number | null;
+	group: string;
+	link?: string | null;
+}): Message {
+	const what = o.kind === 'delivery' ? `drop off ${o.sheets ?? 'some'} petition sheets with` : 'pick up petition sheets from';
+	const lines = [
+		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,
+		'',
+		[o.where, o.address].filter(Boolean).join('\n') || 'Ask me for the address.',
+		''
+	];
+	if (o.link) lines.push(`When it is done, tap here: ${o.link}`, '');
+	else lines.push('Reply to tell me when it is done.', '');
+	lines.push(sign(o.group));
+	return {
+		about: `runner:${o.runId}`,
+		kind: 'runner',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: o.kind === 'delivery' ? `Petition sheets to ${first(o.volunteer)}, ${shortDateWords(o.date)}` : `Pick up petition sheets from ${first(o.volunteer)}, ${shortDateWords(o.date)}`,
+		body: lines.join('\n'),
+		toName: first(o.runner)
+	};
+}

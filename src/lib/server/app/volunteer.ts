@@ -181,3 +181,12 @@ export async function fromAskLink(db: Db, token: string) {
 
 export const markTokenUsed = (db: Db, orgId: string, id: string) =>
 	forOrg(db, orgId).update(schema.token, { used_at: new Date() }, eq(schema.token.id, id));
+
+/** The group and run behind a runner link, or null. */
+export async function fromRunnerLink(db: Db, token: string) {
+	const row = await findToken(db, token);
+	if (!row || row.kind !== 'runner' || !row.run_id) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
+	if (!group || group.mode !== 'moved') return null;
+	return { group, runId: row.run_id };
+}

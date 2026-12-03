@@ -1,0 +1,88 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { getDb } from '../../../../lib/server/db/client';
+import { changer, flash } from '../../../../lib/server/app/guard';
+import { personDetail } from '../../../../lib/server/app/people';
+import { planRun, runForToken, runners } from '../../../../lib/server/app/petition';
+import { runnerTokenFor } from '../../../../lib/server/app/tokens';
+import { sentMarks } from '../../../../lib/server/app/outbox';
+import { runnerRequest } from '../../../../lib/schedule/messages';
+import { dateField } from '../../../../lib/server/app/forms';
+import { addDays, todayIn } from '../../../../lib/schedule/dates';
+
+export const load: PageServerLoad = async (event) => {
+	const { org } = changer(event);
+	const db = getDb();
+	const q = event.url.searchParams;
+	const runId = q.get('run');
+	if (runId) {
+		// After saving: the words for the runner (screen 29).
+		const found = await runForToken(db, org.id, runId);
+		if (!found) error(404, 'That plan is not on the list.');
+		const token = await runnerTokenFor(db, org.id, runId);
+		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key) : null;
+		const message = runnerRequest({
+			runId,
+			kind: found.run.kind,
+			runner: found.run.runner,
+			email: runnerPerson?.person.email ?? null,
+			volunteer: found.person?.name ?? 'the volunteer',
+			address: [found.person?.home_address, found.person?.unit].filter(Boolean).join(', ') || null,
+			where: found.run.where_text,
+			date: found.run.date,
+			sheets: found.run.sheets,
+			group: org.name,
+			link: `${event.url.origin}/r/${token}`
+		});
+		const sent = await sentMarks(db, org.id);
+		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null };
+	}
+	const kind = q.get('kind') === 'pickup' ? 'pickup' : 'delivery';
+	const personKey = q.get('person') ?? '';
+	const found = await personDetail(db, org.id, personKey);
+	if (!found) error(404, 'That person is not on your list.');
+	const today = todayIn(org.time_zone);
+	return {
+		stage: 'plan' as const,
+		kind,
+		personKey,
+		name: found.person.name ?? 'Someone',
+		address: [found.person.home_address, found.person.unit].filter(Boolean).join(', '),
+		dropOff: found.person.drop_off_instructions,
+		runners: await runners(db, org.id, personKey),
+		dates: [today, addDays(today, 1), addDays(today, 2)]
+	};
+};
+
+export const actions: Actions = {
+	default: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const kind = form.get('kind') === 'pickup' ? 'pickup' : 'delivery';
+		const personKey = String(form.get('person') ?? '');
+		const runnerKey = String(form.get('runner') ?? '');
+		const other = String(form.get('other') ?? '').trim();
+		const list = await runners(getDb(), org.id, personKey);
+		const picked = list.find((r) => r.key === runnerKey);
+		const runner = picked?.name ?? other;
+		if (!runner) return fail(400, { error: 'Pick who goes, or write a name.' });
+		const date = dateField(form.get('date'));
+		if (!date) return fail(400, { error: 'Pick the day.' });
+		const sheets = String(form.get('sheets') ?? '').trim() === '' ? null : Number(form.get('sheets'));
+		const knows = form.get('how') === 'knows';
+		const done = await planRun(getDb(), org.id, member.email, {
+			kind,
+			personKey,
+			runner,
+			runnerKey: picked?.key ?? null,
+			date,
+			where: String(form.get('where') ?? '').trim() || null,
+			sheets,
+			runnerKnows: knows
+		});
+		if (!done) return fail(404, { error: 'That person is not on your list.' });
+		flash(event.cookies, done.words, done.change);
+		if (knows) redirect(303, '/petition/sheets');
+		redirect(303, `/petition/plan?run=${done.id}`);
+	}
+};

@@ -72,3 +72,13 @@ export async function askTokenFor(db: Db, orgId: string, bookingKey: string): Pr
 	);
 	return row?.token ?? null;
 }
+
+/** The runner link for one planned run, made once. */
+export async function runnerTokenFor(db: Db, orgId: string, runId: string): Promise<string> {
+	const scoped = forOrg(db, orgId);
+	const [row] = await scoped.select(
+		schema.token,
+		and(eq(schema.token.run_id, runId), eq(schema.token.kind, 'runner'), isNull(schema.token.revoked_at))
+	);
+	return row?.token ?? answerToken(db, orgId, 'runner', { runId });
+}
