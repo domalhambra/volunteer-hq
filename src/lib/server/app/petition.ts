@@ -23,14 +23,21 @@ export type HandoffKind = keyof typeof HANDOFF_KINDS;
 /**
  * What each kind does to the counts. Sheets out: a drop-off. Sheets back, with
  * their signatures turned in: a pickup, the office, a drop spot. A turn-in to the
- * Board is a record only. Any other words, as typed in the workbook, count as neither.
- * The match ignores case and spaces at the ends.
+ * Board is a record only. The workbook's own dropdown words are in the table too:
+ * "Blank sheets delivered" is sheets out; the four others bring sheets back, and
+ * "Turned in to campaign" counts as the campaign holding them (spec, Turned in).
+ * Any other words count as neither. The match ignores case and spaces at the ends.
  */
 const EFFECT = new Map<string, 'out' | 'back'>([
 	['dropped off', 'out'],
 	['picked up', 'back'],
 	['dropped at the office', 'back'],
-	['left at a drop spot', 'back']
+	['left at a drop spot', 'back'],
+	['blank sheets delivered', 'out'],
+	['filled sheets picked up', 'back'],
+	['filled sheets dropped off', 'back'],
+	['sheets left at a drop spot', 'back'],
+	['turned in to campaign', 'back']
 ]);
 const effect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
 const isDrop = (what: string | null) => effect(what) === 'out';

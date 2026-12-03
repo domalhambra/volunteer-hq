@@ -235,6 +235,33 @@ describe('the five handoff kinds', () => {
 		for (const what of ['Gave back', 'Collected', 'Left with neighbor', 'Delivered', 'Sheets back']) expect(await only(what, 4, 30), what).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
 	});
 
+	// The workbook's own dropdown on Sheet Handoffs, What happened.
+	test('Blank sheets delivered, from the workbook, puts sheets out and counts no signatures', async () => {
+		expect(await only('Blank sheets delivered', 3, 9)).toEqual({ out: 13, turnedIn: 0, inHand: 0 });
+	});
+
+	test.each(['Filled sheets picked up', 'Filled sheets dropped off', 'Sheets left at a drop spot', 'Turned in to campaign'])(
+		'%s, from the workbook, brings sheets back and turns signatures in',
+		async (what) => {
+			expect(await only(what, 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
+		}
+	);
+
+	test('a holder from the workbook words shows with the sheets still out and the day they went out', async () => {
+		await db.delete(schema.handoff).where(eq(schema.handoff.org_id, orgId));
+		const row = (n: number, date: string, w: string, sh: number, sig: number | null) => ({
+			org_id: orgId, source_key: `fixture:w${n}`, source_row: n, person_key: AVERY, date, what_happened: w, sheets: sh, signatures: sig
+		});
+		await db.insert(schema.handoff).values([
+			row(1, '2025-11-20', 'Blank sheets delivered', 12, null),
+			row(2, '2025-11-25', 'Filled sheets picked up', 5, 80)
+		]);
+		const h = (await petitionState(db, await group(), NOW)).holders.find((x) => x.key === AVERY);
+		expect(h?.sheetsOut).toBe(7);
+		expect(h?.since).toBe('2025-11-20');
+		expect(h?.back).toEqual({ sheets: 5, signatures: 80 });
+	});
+
 	test('the table ignores case and spaces at the ends, as a typed cell may have them', async () => {
 		expect(await only('  picked UP ', 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
 	});
