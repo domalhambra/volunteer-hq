@@ -160,10 +160,11 @@ describe('stop reading', () => {
 		const group = await getOrg();
 		expect(group.workbook_id).toBeNull();
 		expect(group.last_read_error).toBeNull();
+		expect(group.last_matched_at).toBeNull();
 		for (const table of [
 			schema.person, schema.place, schema.event, schema.shift, schema.booking,
 			schema.availability, schema.priority, schema.sheet_request, schema.handoff,
-			schema.signup_answer, schema.import_row, schema.problem
+			schema.signup_answer, schema.import_row, schema.problem, schema.import_run
 		]) {
 			expect(await scoped.select(table)).toHaveLength(0);
 		}

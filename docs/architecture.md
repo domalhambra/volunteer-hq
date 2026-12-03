@@ -36,7 +36,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/routes/home/problems/` | Organizers only. The Problems list grouped by tab, each as the row, the column and `problemWords`, with a link that opens the workbook. Returns tab, row, kind and column only, never a cell. | `tests/routes/connect.test.ts` |
 | `src/lib/words.ts` | Every sentence the organizer reads about a problem row or a failed read: `problemWords`, `readErrorWords`, `parseReadError`, `lastMatchedWords`. A kind with no words gets a fallback. | `tests/words.test.ts` |
 | `src/lib/server/mirror/screens.ts` | What the screens read: `readGroup` (fresh), `newestCounts`, `problemList`, `rowsToFix`. | `tests/routes/connect.test.ts` |
-| `src/lib/server/mirror/stop.ts` | `stopReading`: one transaction under the group's lock that clears `workbook_id` and `last_read_error` and deletes the mirrored rows, `import_row` and `problem`. | `tests/routes/connect.test.ts` |
+| `src/lib/server/mirror/stop.ts` | `stopReading`: one transaction under the group's lock that clears `workbook_id`, `last_read_error` and `last_matched_at` and deletes the mirrored rows, `import_row`, `problem` and `import_run`. | `tests/routes/connect.test.ts` |
 | `src/routes/+layout.svelte` | The favicon (the Plateworks mark), the self-hosted Atkinson Hyperlegible 400 and 700, and the shared styles: ground, ink, accent, the 56px button, the amber box. | `tests/smoke.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
@@ -111,7 +111,7 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **Last matched.** Written in the group's time zone with `Intl.DateTimeFormat`, as in "2:05pm on Thursday, December 3". An unknown time zone name falls back to UTC.
 - **Counts.** The table on Connect is the `counts` of the newest `import_run` with `ok` true. "Rows to fix" there is the stored count of rows listed and not placed. The link on `/home` counts each sheet row once on the Problems list, so a row that is placed and still listed is in the link and not in the table.
 - **Problems.** The load returns the tab, row, kind, column and the words. `import_row.cells` is never read by a page. The link opens the workbook at `https://docs.google.com/spreadsheets/d/{workbook_id}/edit`, with no tab id.
-- **Stop.** The link goes to `?stop=1`, which shows "Stop reading this workbook?" and a "Yes, stop reading" button. Only that button, which sends `confirm=yes`, runs the action, so it works without JavaScript. `stopReading` leaves `import_run` and `last_matched_at` alone.
+- **Stop.** The link goes to `?stop=1`, which shows "Stop reading this workbook?" and a "Yes, stop reading" button. Only that button, which sends `confirm=yes`, runs the action, so it works without JavaScript. `stopReading` also clears `last_matched_at` and deletes the group's `import_run` rows, so a reconnect never shows the old counts or time.
 - **Copy.** The service account address is always on the page as text. The Copy button appears only after the page loads with JavaScript.
 - **Loads read the group fresh.** After a form action SvelteKit re-runs the load with the same `locals`, so Connect reads the group from the database, not from `locals.org`.
 

@@ -7,8 +7,8 @@ import { GroupMovedError } from './store';
 /**
  * Stops reading a group's workbook. In one transaction that first takes the
  * same per-group lock as `applyRead`, so it never lands in the middle of a
- * read: it clears `workbook_id` and `last_read_error` and deletes the group's
- * mirrored rows, `import_row` and `problem`. Throws `GroupMovedError` for a
+ * read: it clears `workbook_id`, `last_read_error` and `last_matched_at` and deletes the
+ * group's mirrored rows, `import_row`, `problem` and `import_run`. Throws `GroupMovedError` for a
  * group that has moved over, because the app is then the place to edit.
  */
 export async function stopReading(db: Db, orgId: string): Promise<void> {
@@ -36,13 +36,14 @@ export async function stopReading(db: Db, orgId: string): Promise<void> {
 			schema.place,
 			schema.event,
 			schema.import_row,
-			schema.problem
+			schema.problem,
+			schema.import_run
 		]) {
 			await scoped.delete(table);
 		}
 		await t
 			.update(schema.org)
-			.set({ workbook_id: null, last_read_error: null })
+			.set({ workbook_id: null, last_read_error: null, last_matched_at: null })
 			.where(eq(schema.org.id, orgId));
 	});
 }
