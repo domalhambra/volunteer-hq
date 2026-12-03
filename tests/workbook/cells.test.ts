@@ -139,9 +139,14 @@ describe('isBlankRow and error values', () => {
 			expect(isBlankRow([error, null, false], [0, 1, 2])).toBe(true);
 		}
 	});
+	test('an error code followed by Google\'s explanation is an error value', () => {
+		expect(isBlankRow(['#N/A No matches are found in FILTER evaluation.', null], [0, 1])).toBe(true);
+		expect(isBlankRow(['#REF!  Reference does not exist.', null], [0, 1])).toBe(true);
+	});
 	test('typed text that starts with # is not an error value', () => {
 		expect(isBlankRow(['#5 Made Up St', null], [0, 1])).toBe(false);
-		expect(isBlankRow(['#N/A please call', null], [0, 1])).toBe(false);
+		expect(isBlankRow(['#N/Afternoon shift', null], [0, 1])).toBe(false);
+		expect(isBlankRow(['#Need follow-up', null], [0, 1])).toBe(false);
 	});
 	test('an error value beside typed text keeps the row', () => {
 		expect(isBlankRow(['#N/A', 'Made Up Name'], [0, 1])).toBe(false);
