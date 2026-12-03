@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { addPlace, archivePlace, changePlaceRules, extendShifts, ruleWords } from '../../src/lib/server/app/places';
+import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, ruleWords } from '../../src/lib/server/app/places';
 import { placePerson } from '../../src/lib/server/app/book';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -28,6 +28,14 @@ describe('places', () => {
 		expect(shifts.length).toBe(9);
 		expect(shifts[0]).toMatchObject({ date: '2025-12-01', start_time: '17:00', end_time: '19:00', spots: 2 });
 		expect(await extendShifts(db, orgId, TODAY)).toBe(0);
+	});
+
+	test("an event's page opens and lists its shifts", async () => {
+		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, area: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }], spots: 3, private: false }, TODAY);
+		if ('error' in done) throw new Error(done.error);
+		const detail = await placeDetail(db, orgId, done.key, TODAY);
+		expect(detail?.event?.source_key).toBe(done.key);
+		expect(detail?.shifts.length).toBe(1);
 	});
 
 	test('a one-time event can be cut into shifts', async () => {

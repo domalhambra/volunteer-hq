@@ -41,6 +41,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 | `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `COMPUTED` (read columns the workbook fills with a formula), `SIGNUP_TABS`, `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
+| `tests/fixtures/crowd.ts` | `withCrowd()`: 200 more made-up people and their rows on every tab, the same on every run, with edge cases on purpose (odd names, a shared name, missing contact details, full and over-full shifts, a double booking, problem rows). | `tests/workbook/crowd.test.ts` |
 | `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. `withLeftoverRows()` adds rows no one typed in (checkboxes, computed values, form settings, error values) that must read as blank. | `tests/workbook/shape.test.ts` |
 | `src/lib/workbook/cells.ts` | Cell parsers: `parseDate`, `parseTimeRange`, `parsePhone`, `parseYes`, `parseStatus`, `parseSpots`, plus `parseText` and `parseNumber`. | `tests/workbook/cells.test.ts` |
 | `src/lib/workbook/tabs/common.ts` | `Problem`, `ProblemKind`, `countedColumns` (the columns that decide whether a row is blank), and `readTab`, which walks a tab's rows and skips blank ones. | `tests/workbook/tabs.test.ts` |
@@ -73,6 +74,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/routes/(public)/` | The pages with no sign-in: `/v/` a person's own page, `/a/` an ask, `/r/` a runner's errand, `/join/` sign up, `/free/` when are you free. | `tests/routes/app.test.ts` |
 | `src/lib/components/` | Shared pieces: the marks, the needs-you card, a shift card, a message card, a copy block, the place form. | Rendered by the pages above. |
 | `src/lib/server/dev.ts` | The local preview with made-up data. Never in a build. | None. |
+| `src/lib/server/devCrowd.ts` | For `VHQ_DEV=crowd`: the app's own made-up records (contacts, notes, reminders, labels, sheet runs, the goal and checks, the week's recipients). Never in a build. | None. |
 
 Each later task adds its row here when it lands.
 
@@ -152,7 +154,7 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 - **Shifts ahead.** After the move each regular place has `shift_rule` rows. `extendShifts` makes the shifts 28 days ahead, skipping any that exist for the same place, date and times. The scheduled function runs `upkeep` for moved groups: extend, and lapse pencil-ins whose shift started.
 - **Public pages.** A link's token is the only way a volunteer is known. `findToken` is the one lookup not scoped by group; everything after it is scoped to the token's group. Opening a link changes nothing; a button's POST does. Links work only for a group that has moved over.
 - **Messages.** Written, never sent. "I sent it" writes `message_sent` and a contact line.
-- **Local preview.** `VHQ_DEV=seeded npm run dev` runs the made-up workbook in memory, dates moved 52 weeks later, signed in as a made-up organizer (`?as=viewer` for a viewer, `?dev-move` to move over). The hook checks `import.meta.env.DEV`, so a build leaves it out.
+- **Local preview.** `VHQ_DEV=seeded npm run dev` runs the made-up workbook in memory, dates moved 52 weeks later, signed in as a made-up organizer (`?as=viewer` for a viewer, `?dev-move` to move over). `VHQ_DEV=crowd` does the same with 200 more made-up people. The hook checks `import.meta.env.DEV`, so a build leaves it out.
 
 ## Runtime behavior worth knowing
 

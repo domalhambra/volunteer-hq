@@ -106,6 +106,16 @@ Dom approved building every stage on one branch with one merge at the end, and a
 | "In hand" counts handoffs whose What happened says picked up (or collected, turned in, back), and drop-offs are words like dropped off or delivered. | The workbook's Sheet Handoffs tab holds those words as typed. | A new word is not counted; it shows in who holds sheets. |
 | The local preview (`VHQ_DEV=seeded npm run dev`) puts the made-up workbook in an in-memory database and signs in as a made-up organizer. The build leaves it out. | The screens need a look without real data or Google. The hook guards it with `import.meta.env.DEV`, which the build sets to false, so the build output holds none of it (checked by searching the build on 2026-12-02). | A change to the guard ships the preview code; it still cannot run without `VHQ_DEV`. |
 
+## 2026-12-03, a crowd for the local preview
+
+Dom asked for 200 more example volunteers that fill in edge cases, to see the app scaled up.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The crowd goes through the workbook reader (`tests/fixtures/crowd.ts`), not straight into the tables. Only what the workbook cannot hold (contacts, notes, labels, sheet runs, the goal) is written directly (`src/lib/server/devCrowd.ts`). | The screens then see what a real read gives them, original rows and problems included, and the reader is exercised at scale. | None beyond a slower preview start. |
+| Fixed seeds, fixed dates around 2026-12-03. | A page looks the same each time the preview starts, so a comment on it still points at the same thing. | The made-up "today" drifts from the real one; the preview shows a fixed week. |
+| Phones in the 555-0110 to 0199 range, emails at example domains. | Both are kept for fiction, and the range stays clear of the base fixture's 0101 to 0105, which a signup row would otherwise match. A test holds both. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
