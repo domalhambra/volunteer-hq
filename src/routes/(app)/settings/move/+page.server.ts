@@ -13,10 +13,11 @@ export const load: PageServerLoad = async (event) => {
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
 	if (group.mode === 'moved') redirect(303, '/settings');
-	if (!group.workbook_id) redirect(303, '/home/connect');
 	return {
+		// A group with no workbook starts in the app: there is nothing to read.
+		noWorkbook: !group.workbook_id,
 		lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
-		readFresh: event.url.searchParams.get('read') === '1',
+		readFresh: event.url.searchParams.get('read') === '1' || !group.workbook_id,
 		counts: await newestCounts(db, org.id),
 		toFix: await rowsToFix(db, org.id)
 	};

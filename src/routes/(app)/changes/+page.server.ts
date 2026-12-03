@@ -30,7 +30,7 @@ export const load: PageServerLoad = async (event) => {
 			by: l.by.startsWith('volunteer:') ? 'The volunteer' : l.by,
 			words: l.words,
 			undone: !!l.undone_at,
-			canUndo: !l.undone_at && !l.undoes && group.mode === 'moved'
+			canUndo: !l.undone_at && !l.undoes && group.mode === 'moved' && !!(l.before || l.after)
 		})),
 		moved: group.mode === 'moved'
 	};

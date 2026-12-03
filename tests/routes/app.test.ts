@@ -1,0 +1,304 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import * as schema from '../../src/lib/server/db/schema';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+import { eventFor, outcome } from '../helpers/event';
+
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+
+import * as schedule from '../../src/routes/(app)/schedule/+page.server';
+import * as people from '../../src/routes/(app)/people/+page.server';
+import * as person from '../../src/routes/(app)/people/[key]/+page.server';
+import * as newPerson from '../../src/routes/(app)/people/new/+page.server';
+import * as places from '../../src/routes/(app)/places/+page.server';
+import * as place from '../../src/routes/(app)/places/[key]/+page.server';
+import * as newPlace from '../../src/routes/(app)/places/new/+page.server';
+import * as week from '../../src/routes/(app)/week/+page.server';
+import * as priorities from '../../src/routes/(app)/week/priorities/+page.server';
+import * as book from '../../src/routes/(app)/book/+page.server';
+import * as refill from '../../src/routes/(app)/refill/+page.server';
+import * as refillAsk from '../../src/routes/(app)/refill/ask/+page.server';
+import * as after from '../../src/routes/(app)/after/+page.server';
+import * as petition from '../../src/routes/(app)/petition/+page.server';
+import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
+import * as plan from '../../src/routes/(app)/petition/plan/+page.server';
+import * as handoff from '../../src/routes/(app)/petition/handoff/+page.server';
+import * as importPage from '../../src/routes/(app)/import/+page.server';
+import * as messages from '../../src/routes/(app)/messages/+page.server';
+import * as settings from '../../src/routes/(app)/settings/+page.server';
+import * as move from '../../src/routes/(app)/settings/move/+page.server';
+import * as changes from '../../src/routes/(app)/changes/+page.server';
+import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
+import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
+import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
+import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
+import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
+import { moveOver } from '../../src/lib/server/app/settings';
+import { personToken, answerToken } from '../../src/lib/server/app/tokens';
+import { placePerson } from '../../src/lib/server/app/book';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+let db: Db;
+let orgId: string;
+const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
+const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
+const BLAKE = 'email:blake@example.org';
+const DEVON = 'email:devon@example.org';
+
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	db = await testDb();
+	held.db = db;
+	orgId = await seededGroup(db);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
+const bookingOf = async (personKey: string, shiftKey: string) =>
+	(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
+
+/** Every action that changes the schedule or the records, with a form that would work after the move. */
+const CHANGES: [string, () => Promise<unknown>][] = [
+	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
+	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],
+	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } }))],
+	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } }))],
+	['person followup', async () => person.actions.followup(await eventFor(db, orgId, { params: { key: BLAKE }, form: { when: 'tomorrow' } }))],
+	['person label', async () => person.actions.label(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'group', name: 'x', on: '1' } }))],
+	['person archive', async () => person.actions.archive(await eventFor(db, orgId, { params: { key: BLAKE } }))],
+	['add person', async () => newPerson.actions.default(await eventFor(db, orgId, { form: { name: 'New Person' } }))],
+	['add place', async () => newPlace.actions.default(await eventFor(db, orgId, { form: { name: 'New Place', often: 'weekly', day: '1', start: '09:00', end: '10:00', spots: '2' } }))],
+	['place spots', async () => place.actions.spots(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { shift: PLAZA_FRI, spots: '5' } }))],
+	['place remove', async () => place.actions.remove(await eventFor(db, orgId, { params: { key: 'place:test plaza' } }))],
+	['priorities', async () => priorities.actions.default(await eventFor(db, orgId, { path: '/week/priorities', form: { p1: 'place:test plaza' } }))],
+	['book', async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
+	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
+	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
+	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
+	['refill ask pencil', async () => refillAsk.actions.pencil(await eventFor(db, orgId, { path: `/refill/ask?shift=${encodeURIComponent(PLAZA_FRI)}&person=${encodeURIComponent(DEVON)}` }))],
+	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
+	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
+	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
+	['log a handoff', async () => handoff.actions.default(await eventFor(db, orgId, { form: { person: BLAKE, date: '2025-12-01', what: 'Dropped off', sheets: '3' } }))],
+	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } }))]
+];
+
+describe('mirror mode (Review Focus 3)', () => {
+	test.each(CHANGES)('%s answers 403 and writes nothing', async (_name, run) => {
+		const before = await db.select().from(schema.change);
+		const bookings = await db.select().from(schema.booking);
+		const r = await outcome(run);
+		expect(r.thrown?.status).toBe(403);
+		expect(await db.select().from(schema.change)).toEqual(before);
+		expect(await db.select().from(schema.booking)).toEqual(bookings);
+	});
+
+	test('the schedule offers no change: no booking forms and no "Put someone" link', async () => {
+		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as { moved: boolean; needs: { actions: object[] }[] };
+		expect(data.moved).toBe(false);
+		for (const item of data.needs) for (const a of item.actions) expect('post' in a && !(a as { post: string }).post.startsWith('/schedule')).toBe(false);
+	});
+});
+
+describe('after the move, the same actions work', () => {
+	beforeEach(async () => {
+		await moveOver(db, orgId, new Date());
+	});
+
+	test.each(CHANGES)('%s does not answer 403', async (_name, run) => {
+		const r = await outcome(run);
+		expect(r.thrown?.status).not.toBe(403);
+		if (r.thrown && r.thrown.status !== 303) throw new Error(`threw ${JSON.stringify(r.thrown)}`);
+	});
+
+	test('a booking from the page writes a history line and its Undo', async () => {
+		const r = await outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
+		const [line] = await db.select().from(schema.change);
+		const undo = await outcome(async () => changes.actions.undo(await eventFor(db, orgId, { form: { change: line.id } })));
+		expect(undo.thrown).toMatchObject({ status: 303 });
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
+	});
+
+	test('the move made repeating shifts from what the workbook showed', async () => {
+		const rules = await db.select().from(schema.shift_rule).where(eq(schema.shift_rule.org_id, orgId));
+		expect(rules.length).toBeGreaterThan(0);
+		expect(rules.find((r) => r.place_key === 'place:example market')).toMatchObject({ weekday: 4, start_time: '09:00', end_time: '12:00', spots: 2 });
+	});
+});
+
+describe('the move over', () => {
+	test('needs a typed yes, and can go back until the first change', async () => {
+		const no = await outcome(async () => move.actions.move(await eventFor(db, orgId, { form: { yes: 'ok' } })));
+		expect(no.returned).toMatchObject({ status: 400 });
+		const yes = await outcome(async () => move.actions.move(await eventFor(db, orgId, { form: { yes: ' Yes ' } })));
+		expect(yes.thrown).toMatchObject({ status: 303, location: '/schedule' });
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(g.mode).toBe('moved');
+		expect(g.slug).toMatch(/^made-up-group-[0-9a-f]{6}$/);
+		const back = await outcome(async () => settings.actions.moveback(await eventFor(db, orgId)));
+		expect(back.thrown).toMatchObject({ status: 303 });
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0].mode).toBe('mirror');
+		expect(await db.select().from(schema.shift_rule)).toEqual([]);
+	});
+
+	test('after a change, moving back is refused', async () => {
+		await moveOver(db, orgId, new Date());
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const back = await outcome(async () => settings.actions.moveback(await eventFor(db, orgId)));
+		expect(back.returned).toMatchObject({ status: 400 });
+	});
+});
+
+describe('viewers (Review Focus 5)', () => {
+	const ORGANIZER_LOADS: [string, () => Promise<unknown>][] = [
+		['people', async () => people.load(await eventFor(db, orgId, { role: 'viewer', path: '/people' }))],
+		['person', async () => person.load(await eventFor(db, orgId, { role: 'viewer', params: { key: BLAKE }, path: '/people/x' }))],
+		['places', async () => places.load(await eventFor(db, orgId, { role: 'viewer', path: '/places' }))],
+		['week', async () => week.load(await eventFor(db, orgId, { role: 'viewer', path: '/week' }))],
+		['messages', async () => messages.load(await eventFor(db, orgId, { role: 'viewer', path: '/messages' }))],
+		['settings', async () => settings.load(await eventFor(db, orgId, { role: 'viewer', path: '/settings' }))],
+		['sheets', async () => sheets.load(await eventFor(db, orgId, { role: 'viewer', path: '/petition/sheets' }))],
+		['changes', async () => changes.load(await eventFor(db, orgId, { role: 'viewer', path: '/changes' }))]
+	];
+	test.each(ORGANIZER_LOADS)('%s answers 403', async (_n, run) => {
+		expect((await outcome(run)).thrown?.status).toBe(403);
+	});
+
+	test('the schedule shows short names only, no needs, and no private event unless allowed', async () => {
+		const [ev] = await db.select().from(schema.event).where(eq(schema.event.org_id, orgId));
+		await db.update(schema.event).set({ private: true }).where(eq(schema.event.id, ev.id));
+		const load = async (seesPrivate: boolean) =>
+			(await schedule.load(await eventFor(db, orgId, { role: 'viewer', seesPrivate, path: '/schedule?zoom=28&day=2025-12-01' }))) as {
+				shifts: { where: { key: string }; people: { name: string; personKey: string }[] }[];
+				needs: unknown[];
+			};
+		const plain = await load(false);
+		expect(plain.needs).toEqual([]);
+		expect(plain.shifts.some((s) => s.where.key === ev.source_key)).toBe(false);
+		for (const s of plain.shifts) for (const p of s.people) {
+			expect(p.name).toMatch(/^\S+( \S\.)?$/);
+			expect(p.personKey).toBe('');
+		}
+		expect((await load(true)).shifts.some((s) => s.where.key === ev.source_key)).toBe(true);
+	});
+
+	test('signed out goes to the front page', async () => {
+		expect((await outcome(async () => schedule.load(await eventFor(db, orgId, { signedOut: true, path: '/schedule' })))).thrown).toMatchObject({ status: 303, location: '/' });
+	});
+});
+
+describe('volunteer links (Review Focus 4)', () => {
+	beforeEach(async () => {
+		await moveOver(db, orgId, new Date());
+	});
+
+	test('opening the can\'t-make-it page changes nothing; the button does', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, BLAKE), eq(schema.booking.state, 'confirmed'))))[0].source_key;
+		const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(key)}` });
+		const before = await db.select().from(schema.booking);
+		await cant.load(ev);
+		expect(await db.select().from(schema.booking)).toEqual(before);
+		const r = await outcome(async () => cant.actions.cancel(await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(key)}` })));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((await db.select().from(schema.booking).where(eq(schema.booking.source_key, key)))[0].state).toBe('cancelled');
+	});
+
+	test('a link cannot touch another person\'s booking', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const r = await outcome(async () => cant.actions.cancel(await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(key)}` })));
+		expect(r.returned).toMatchObject({ status: 404 });
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+	});
+
+	test('my shifts shows partners by first name only, and open spots', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const data = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { mine: { shift: { partners: string[] } }[]; spots: unknown[] };
+		const all = data.mine.flatMap((m) => m.shift.partners);
+		for (const p of all) expect(p).toMatch(/^\S+$/);
+		for (const other of ['avery@', 'casey@', 'devon@', '555']) expect(JSON.stringify(data)).not.toContain(other);
+	});
+
+	test('the ask link: opening changes nothing; yes books', async () => {
+		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: key });
+		await askLink.load(await eventFor(db, orgId, { params: { token }, path: `/a/${token}` }));
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+		await outcome(async () => askLink.actions.yes(await eventFor(db, orgId, { params: { token }, path: `/a/${token}` })));
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('booked');
+	});
+
+	test('a link from a group in mirror mode does not work', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` })))).thrown?.status).toBe(404);
+	});
+
+	test('sign-up matches an email to the person already there and books the picked spot', async () => {
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const before = (await db.select().from(schema.person)).length;
+		const r = await outcome(async () =>
+			join.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Devon T', email: 'DEVON@example.org', shift: PLAZA_FRI } }))
+		);
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((await db.select().from(schema.person)).length).toBe(before);
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
+		const answers = await db.select().from(schema.signup_answer).where(eq(schema.signup_answer.person_key, DEVON));
+		expect(answers.length).toBe(0);
+	});
+
+	test('sign-up with a new email makes a new person marked New', async () => {
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		await outcome(async () => join.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Fresh Example', email: 'fresh@example.org', area: 'Northwest' } })));
+		const [p] = await db.select().from(schema.person).where(eq(schema.person.email, 'fresh@example.org'));
+		expect(p).toMatchObject({ name: 'Fresh Example', is_new: true });
+	});
+});
+
+describe('export', () => {
+	test('one Excel file with the workbook tab names and History', async () => {
+		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
+		expect(res.headers.get('content-type')).toContain('spreadsheetml');
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
+		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Locations', 'Events', 'Availability', 'Priorities', 'Petition sheets', 'Sheet Handoffs', 'Change history']);
+		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
+	});
+
+	test('a viewer cannot take the export', async () => {
+		expect((await outcome(async () => exportFile(await eventFor(db, orgId, { role: 'viewer', path: '/export/file' })))).thrown?.status).toBe(403);
+	});
+});
+
+describe('settings', () => {
+	test('the last organizer cannot be removed', async () => {
+		const [m] = await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' }).returning();
+		const r = await outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })));
+		expect(r.returned).toMatchObject({ status: 400 });
+	});
+});
+
+describe('messages', () => {
+	test('tomorrow\'s reminders are offered, and I sent it is written once', async () => {
+		vi.setSystemTime(new Date('2025-12-03T15:00:00Z'));
+		const data = (await messages.load(await eventFor(db, orgId, { path: '/messages' }))) as { days: { groups: { each: { about: string; body: string }[] }[] }[] };
+		const each = data.days[0].groups.flatMap((g) => g.each);
+		expect(each.length).toBeGreaterThan(0);
+		for (const m of each) expect(m.body).not.toMatch(/https?:/);
+		const about = each[0].about;
+		for (let i = 0; i < 2; i++)
+			await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'reminder', person: 'email:avery@example.org' } })));
+		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
+	});
+});

@@ -146,7 +146,7 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<H>('Notes', (h) => h.notes)
 	], handoffs);
 	type C = typeof schema.change.$inferSelect;
-	sheet(book, 'History', [
+	sheet(book, 'Change history', [
 		col<C>('When', (c) => c.at.toISOString()),
 		col<C>('Who', (c) => c.by),
 		col<C>('What', (c) => c.words),

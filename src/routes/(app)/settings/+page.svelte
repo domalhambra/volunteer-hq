@@ -59,6 +59,10 @@
 		{:else}
 			<p>{data.group.lastMatched}</p>
 			<p><a class="ghost" href="/home/connect">{data.group.connected ? 'Workbook settings and counts' : 'Connect your workbook'}</a></p>
+			{#if !data.group.connected}
+				<p>No workbook? Start in the app instead, and bring in a list of people.</p>
+				<p><a class="ghost" href="/settings/move">Start working in the app</a></p>
+			{/if}
 			{#if data.group.connected}
 				<h3>Move over</h3>
 				<p>When you are ready, the app becomes the place where you make changes. Volunteers get their own links. You can go back until you make the first change.</p>

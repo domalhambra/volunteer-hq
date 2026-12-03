@@ -19,13 +19,15 @@
 	</ul>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
+	{#if !data.noWorkbook}
 	<section class="card stack">
 		<h2>1. Read the workbook one last time</h2>
 		<p>{data.lastMatched}</p>
 		<form method="POST" action="?/read"><button class="ghost" type="submit">Read it now</button></form>
 	</section>
+	{/if}
 
-	{#if data.readFresh}
+	{#if data.readFresh && !data.noWorkbook}
 		<section class="card stack">
 			<h2>2. Check the counts</h2>
 			<table>
@@ -41,6 +43,8 @@
 			{/if}
 		</section>
 
+	{/if}
+	{#if data.readFresh}
 		<form method="POST" action="?/move" class="card stack">
 			<h2>3. Move over</h2>
 			<label for="yes">Type yes to move over</label>

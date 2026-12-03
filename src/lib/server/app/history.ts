@@ -109,6 +109,7 @@ export async function undo(db: Db, orgId: string, changeId: string, by: string):
 		if (!line) return { ok: false, why: 'That change is not in the history.' };
 		if (line.undone_at) return { ok: false, why: 'That change was already undone.' };
 		if (line.undoes) return { ok: false, why: 'An Undo cannot itself be undone. Make the change again.' };
+		if (!line.before && !line.after) return { ok: false, why: 'This change was a whole list at once, so it cannot be undone in one step.' };
 		const table = line.table_name as Tracked;
 		const spec = TRACKED[table];
 		if (!spec) return { ok: false, why: 'That change cannot be undone.' };
