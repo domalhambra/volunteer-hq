@@ -99,12 +99,18 @@ Dom approved building every stage on one branch with one merge at the end, and a
 | Moving back (before the first change) deletes the repeating rules and the shifts the app made; the next read replaces the rest. | Spec section 10: reversible until the first change. | None. |
 | A group with no workbook can "start working in the app" from Settings, then bring in a list. | Spec section 10's plain-list import is for a group with no workbook. | None. |
 | Personal links are 32 random bytes and are stored as written, not hashed. | The organizer must be able to send a person their link again. Turning a link off makes a new one. | A database leak exposes links; the database already holds the people themselves. |
-| Every public page shows a volunteer's partners by first name only, and opening any link changes nothing: only a button's POST does. | Spec section 9 and the mail-scanner rule in section 8. Tested. | None. |
+| Every public page shows a volunteer's partners by first name only, and opening any link changes nothing: only a button's POST does. Superseded in part on 2026-12-03: open spots show no names at all (below). | Spec section 9 and the mail-scanner rule in section 8. Tested. | None. |
 | The sign-up page never shows the personal link. It says the organizer will send it. | Typing someone else's email matches that person. Showing their link there would hand it to a stranger. | One extra message for the organizer. |
 | The scheduled read runs every 15 minutes from 6 am to midnight Eastern (`*/15 0-4,11-23 * * *`), not every 5 minutes. | Neon suspends the database after 5 minutes idle; a 5-minute read kept it awake all day and night, past the free plan's compute. "Check the workbook now" still reads at once. Dom asked about the cost on 2026-12-02. | A change in the workbook takes up to 15 minutes to show. |
 | The export's history tab is named "Change history". | Excel reserves the name History and refuses a sheet with it. | None. |
 | "In hand" counts handoffs whose What happened says picked up (or collected, turned in, back), and drop-offs are words like dropped off or delivered. | The workbook's Sheet Handoffs tab holds those words as typed. | A new word is not counted; it shows in who holds sheets. |
 | The local preview (`VHQ_DEV=seeded npm run dev`) puts the made-up workbook in an in-memory database and signs in as a made-up organizer. The build leaves it out. | The screens need a look without real data or Google. The hook guards it with `import.meta.env.DEV`, which the build sets to false, so the build output holds none of it (checked by searching the build on 2026-12-02). | A change to the guard ships the preview code; it still cannot run without `VHQ_DEV`. |
+
+## 2026-12-03, open spots show no names
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Wherever a volunteer picks a spot (the sign-up page, the open spots on their own page, the other spots offered after "I can't make it", and any calendar-like view built later), the app shows the place, the time and how many spots are open. It never shows who holds the other spots, not even a first name. `openSpots` returns no `partners` field, so the names never reach the page's data. A volunteer still sees the first names of the people on a shift they hold. | Dom, 2026-12-03: privacy. The sign-up page is public, so any name on it goes to anyone with the link. Before this change the open spots carried first names. Test: "open spots show how many are open and never who is booked there". | A volunteer who wants to join a friend asks the organizer. |
 
 ## 2026-12-03, a crowd for the local preview
 

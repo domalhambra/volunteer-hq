@@ -64,7 +64,7 @@
 				<strong>{s.where}</strong>
 				<p>{s.words}</p>
 				{#if s.address}<p class="quiet">{s.address}</p>{/if}
-				<p class="quiet">{s.open} {s.open === 1 ? 'spot' : 'spots'} open{s.partners.length ? ` · with ${s.partners.join(', ')}` : ''}</p>
+				<p class="quiet">{s.open} {s.open === 1 ? 'spot' : 'spots'} open</p>
 				<p><Button variant="row">Take this spot</Button></p>
 			</form>
 		{:else}
