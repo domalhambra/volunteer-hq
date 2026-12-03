@@ -15,7 +15,7 @@
 - Real volunteer data never enters this repo: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and column headers.
 - The workbook is only read. The Google scope is `https://www.googleapis.com/auth/spreadsheets.readonly`. No code path writes to a sheet.
 - Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
-- Every table except `org` carries `org_id`. Every query goes through the scoped helper from Task 2.
+- Every group table carries `org_id`. The two system tables, `org` and `operator_session` (Task 3, ruling R12), do not. Every query on a group table goes through the scoped helper from Task 2.
 - Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
 - Pages render on the server and forms work without JavaScript.
 - Interface text: body 18px or larger, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes. Palette: ground `#F4F5F7`, ink `#16181D`, secondary `#4A4F5A`, accent `#1D4ED8`, attention `#FFF4E5` with `#7A3E00` text.
@@ -86,7 +86,7 @@
 - Produces:
   - `getDb(): Db` (Neon HTTP driver from `DATABASE_URL`).
   - `testDb(): Promise<Db>` in `tests/helpers/db.ts`: a fresh PGlite database with migrations applied.
-  - `forOrg(db: Db, orgId: string): OrgDb`, where `OrgDb` has `select(table)`, `insert(table, values)`, `update(table, set, where?)`, `delete(table, where?)`. Each adds `org_id = orgId` to the filter or the values. No code outside `src/lib/server/db/` and the admin route imports a table without `forOrg`.
+  - `forOrg(db: Db, orgId: string): OrgDb`, where `OrgDb` has `select(table)`, `insert(table, values)`, `update(table, set, where?)`, `delete(table, where?)`. Each adds `org_id = orgId` to the filter or the values. Only `src/lib/server/db/`, `src/lib/server/mirror/`, the connect route and the admin route import a table and query it without `forOrg`, each on a statement that carries the group (or, for admin, on purpose across groups). `src/lib/server/auth/` also queries `session`, `member`, `org` and `operator_session` directly, because a session is found by its token hash before the group is known. `src/app.d.ts` imports table types only.
   - Tables, all with `id uuid` primary key and `org_id uuid` except `org`: `org` (name, time_zone default `America/New_York`, mode `'mirror' | 'moved'` default `'mirror'`, workbook_id nullable, last_matched_at nullable, last_read_error nullable, petition_on boolean); `member` (email lowercased, role `'organizer' | 'viewer'`, sees_private boolean); `session` (member_id, token_hash, expires_at); `person`; `place`; `event`; `shift`; `booking`; `availability`; `priority`; `sheet_request`; `handoff`; `signup_answer`; `import_run` (started_at, finished_at, ok, error_kind, counts jsonb); `import_row` (run_id, tab, row_number, cells jsonb, target_table nullable, target_key nullable); `problem` (tab, row_number, kind, column nullable).
   - Mirrored tables (`person` through `signup_answer`) each carry `source_key text` (the natural key from Task 6) with a unique index on `(org_id, source_key)`, and `source_row integer`.
   - Column lists for the mirrored tables are the field lists in Task 5's row types, one column per field, snake case.

@@ -10,6 +10,7 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 
 - Never write a secret in a file. Never paste a secret in chat.
 - A secret lives in two places only: Netlify environment settings and the macOS login Keychain.
+- After each paste of a secret, clear the clipboard: copy something harmless.
 - The app reads the workbook with a read-only scope. Nothing here lets the app write to a sheet.
 
 ## What you need
@@ -21,14 +22,28 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 
 ## The six values
 
-| Name | Where it comes from |
-|---|---|
-| `DATABASE_URL` | Part 1, Neon pooled connection string |
-| `GOOGLE_CLIENT_ID` | Part 2, OAuth client |
-| `GOOGLE_CLIENT_SECRET` | Part 2, OAuth client |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | Part 2, service account key, the whole JSON |
-| `OPERATOR_EMAILS` | Your Google address. Use commas between more than one. |
-| `ORIGIN` | Part 3, the address, such as `https://volunteers.plateworks.org` |
+Four of the six are secrets and live in Keychain. `OPERATOR_EMAILS` and `ORIGIN` are not secrets: type them.
+
+| Name | Where it comes from | In Keychain as |
+|---|---|---|
+| `DATABASE_URL` | Part 1, Neon pooled connection string | `vhq-database-url` |
+| `GOOGLE_CLIENT_ID` | Part 2, OAuth client | `vhq-google-client-id` |
+| `GOOGLE_CLIENT_SECRET` | Part 2, OAuth client | `vhq-google-client-secret` |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Part 2, service account key, the whole JSON | `vhq-service-account-json` |
+| `OPERATOR_EMAILS` | Your Google address. Use commas between more than one. | Not a secret |
+| `ORIGIN` | Part 0, the address, such as `https://volunteers.plateworks.org` | Not a secret |
+
+One more Keychain item, `vhq-database-url-direct`, holds Neon's direct connection string. Only Part 4 uses it, and it is not set in Netlify.
+
+### Adding a Keychain item
+
+In Keychain Access, select "File", then "New Password Item". The form has three fields:
+
+- **Keychain Item Name**: the name in the table, such as `vhq-database-url`. The commands in this runbook find the item by this name.
+- **Account Name**: type `volunteer-hq`. Keychain needs a value here; the commands do not read it.
+- **Password**: paste the secret.
+
+Then clear the clipboard: copy something harmless.
 
 ## Part 0. Pick the address
 
@@ -40,9 +55,12 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 1. Sign in to Neon. Make a project. Name it `volunteer-hq`.
 2. Keep the default database. Note its name.
 3. Open the connection details. Turn on "Pooled connection".
-4. Copy the connection string. It starts with `postgresql://`.
-5. Open Keychain Access on the Mac. Add a password item named `vhq-database-url`. Paste the string as the password.
-6. Clear the clipboard. Copy something harmless.
+4. Copy the connection string. It starts with `postgresql://`, and its host has `-pooler` in it.
+5. Add a Keychain item named `vhq-database-url` (see "Adding a Keychain item"). Paste the string as the password. Clear the clipboard.
+6. Turn off "Pooled connection". Copy the string again. This is the direct connection: its host has no `-pooler`.
+7. Add a Keychain item named `vhq-database-url-direct`. Paste the string as the password. Clear the clipboard.
+
+Why two strings: the app uses the pooled one, which suits many short connections. The migrations in Part 4 change the schema, and Neon advises a direct connection for that. The pooler runs in transaction mode, which can refuse some statements a migration tool may send. Nobody has run these migrations through the pooler, so use the direct string for Part 4 only.
 
 ## Part 2. Google Cloud
 
@@ -72,7 +90,8 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 3. Choose the type "Web application".
 4. Under "Authorized redirect URIs", add `{ORIGIN}/sign-in/callback`. Replace `{ORIGIN}` with your address from Part 0.
 5. Create the client.
-6. Copy the client ID and the client secret into Keychain. Name the items `vhq-google-client-id` and `vhq-google-client-secret`.
+6. Copy the client ID into a Keychain item named `vhq-google-client-id`. Clear the clipboard.
+7. Copy the client secret into a Keychain item named `vhq-google-client-secret`. Clear the clipboard.
 
 ### The service account
 
@@ -82,7 +101,7 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 4. Open the new account. Open "Keys".
 5. Select "Add key", then "Create new key", then "JSON".
 6. A JSON file downloads. Open it. Copy the whole content, braces included.
-7. Add a Keychain item named `vhq-service-account-json`. Paste the whole JSON as the password.
+7. Add a Keychain item named `vhq-service-account-json`. Paste the whole JSON as the password, as it is. It may be one line or several lines: the app parses both. Clear the clipboard.
 8. Note the `client_email` in the file. It ends in `.iam.gserviceaccount.com`. The connect screen in the app shows it later, so organizers can share their workbook with it.
 9. Delete the key file from Downloads. Empty the Trash.
 
@@ -92,21 +111,24 @@ Read first: `architecture.md` section "Delivery" and `.env.example`.
 2. Choose GitHub. Choose the GitHub repo named `volunteer-hq`, under the account `domalhambra`.
 3. Set the branch to deploy to `main`. Netlify reads the build command and Node 22 from `netlify.toml`.
 4. Open "Project configuration", then "Environment variables".
-5. Add each of the six values from the table above. Read each one from Keychain and paste it in. Leave out quotes.
+5. Add each of the six values from the table above. Leave out quotes.
+   - For the four secrets, read each one from Keychain (open the item, select "Show password", copy it), paste it in, then clear the clipboard before the next one.
+   - Type `OPERATOR_EMAILS` and `ORIGIN`. They are not in Keychain.
+   - Do not add `vhq-database-url-direct`. The app does not use it.
 6. Add the custom domain from Part 0. Follow Netlify's DNS step for `plateworks.org`.
 7. Wait for the certificate. Open `ORIGIN` in a browser. The home page loads over https.
 
 ## Part 4. Run the migrations
 
-Run this on the Mac, from the repo root. It reads the secret from Keychain and writes it to no file.
+Run this on the Mac, from the repo root. It reads the direct connection string from Keychain and writes it to no file.
 
 ```bash
 nvm use
 npm install
-DATABASE_URL="$(security find-generic-password -s vhq-database-url -w)" npm run db:migrate
+DATABASE_URL="$(security find-generic-password -s vhq-database-url-direct -w)" npm run db:migrate
 ```
 
-The command prints no error when it works. The migrations come from the folder `drizzle/`.
+`drizzle-kit` finds `@neondatabase/serverless` installed and connects with it over a websocket. It prints a note that this driver connects to Neon through a websocket; that note is expected. The command prints no error when it works. The migrations come from the folder `drizzle/`.
 
 ## Part 5. Deploy and check the schedule
 
@@ -134,7 +156,7 @@ If the sign-in fails, check these in order:
 2. The redirect in the OAuth client is `{ORIGIN}/sign-in/callback`.
 3. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are the pair from the same client.
 
-If `/admin` answers "Not found", your address is not in `OPERATOR_EMAILS`. Add it in Netlify and in Keychain. Deploy again.
+If `/admin` answers "Not found", your address is not in `OPERATOR_EMAILS`. Add it in Netlify. Deploy again.
 
 ## After this
 

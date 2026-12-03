@@ -21,7 +21,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Real volunteer data never enters this repo: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and column headers.
 - The workbook is only read. The Google scope is `https://www.googleapis.com/auth/spreadsheets.readonly`. No code path writes to a sheet.
 - Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
-- Every table except `org` carries `org_id`. Every query goes through the scoped helper.
+- Every group table carries `org_id`. The two system tables, `org` and `operator_session`, do not: the operator is in no group. Every query on a group table goes through the scoped helper.
 - Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
 - Pages render on the server and forms work without JavaScript.
 - Interface text: body 18px or larger, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.

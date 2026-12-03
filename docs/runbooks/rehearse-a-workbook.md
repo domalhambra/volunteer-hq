@@ -23,14 +23,33 @@ Use this runbook once, after `first-deploy.md`, before the organizer connects th
 
 1. Open the workbook in Google Sheets.
 2. Select "File", then "Make a copy". Name it `Rehearsal copy`.
-3. Check that the owner is you. Check that it is not shared with anyone.
+3. In the "Make a copy" box, leave "Share it with the same people" off. Leave the comment options off.
+4. If the workbook is linked to a Google Form, the copy makes a copy of the Form too, in the same Drive folder. Note its name. The clean-up deletes it.
+5. Check that the owner of the copy is you. Check that it is not shared with anyone.
 
 ### Count by hand
 
-1. For each tab the app reads, count the rows that hold data. Skip blank rows. Skip the header row.
-2. The tabs and their header rows are the `TABS` constant in `src/lib/workbook/shape.ts`. The Priorities tab has its headers in row 4.
-3. Write each tab name and its count on paper. Write no row content.
-4. The app reads a tab by its exact name. A tab missing from the copy shows as an error.
+1. The app reads these eleven tabs, by their exact names (the `TABS` constant in `src/lib/workbook/shape.ts`):
+   - People
+   - Shifts
+   - Locations
+   - Events
+   - Availability
+   - Priorities (its headers are in row 4, so its rows start at row 5)
+   - Petition sheets
+   - Sheet Handoffs
+   - Signups
+   - Phone & text signups
+   - Form responses (raw)
+2. For each tab, count the rows below the header row that someone typed in.
+3. Do not count these rows. The app skips them too:
+   - A blank row.
+   - A row whose only content is checkboxes, ticked or not.
+   - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability.
+   - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, the columns marked "(from ...)" and Sheets still out on Petition sheets, and any column with no header.
+   - On the three signup tabs every column with a header is read, so a row with any answer in it counts.
+4. Write each tab name and its count on paper. Write no row content.
+5. A tab missing from the copy, or renamed, shows as an error on the connect page.
 
 ### Connect the copy
 
@@ -63,7 +82,7 @@ Use this runbook once, after `first-deploy.md`, before the organizer connects th
 ### Clean up
 
 1. On `/home/connect`, select "Stop reading this workbook". Then select "Yes, stop reading".
-2. In Google Sheets, delete `Rehearsal copy`. Empty the Drive trash.
+2. In Google Sheets, delete `Rehearsal copy`. If the copy made a copy of a Google Form, delete that Form too. Empty the Drive trash.
 3. Check that the working file was never connected and never shared with the service account.
 
 ## Check

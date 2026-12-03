@@ -19,6 +19,25 @@ Dated sections, newest last. A reversed decision stays in place, marked supersed
 | A mirrored record refers to another by its key (`person_key`, `shift_key`), not by its id. | A read writes every table in one pass, in any order, with no lookup of ids. The keys are what the reader builds from the workbook and are unique per group. | Plan, Task 7 |
 | Workbook numbers are stored as `double precision`. | A cell may hold a fraction. A read must not fail in the database where the reader accepted the value. | Plan, Task 7 |
 
+## 2026-12-03, rulings made while building stages 1 and 2
+
+Each ruling keeps its number from the build ledger. R4 is the neon-serverless row above.
+
+| Ruling | Decision | Why | Cost if wrong |
+|---|---|---|---|
+| R6 | Shifts Spots: a number as is; text like "1 of 2" gives the 2; else the place's People wanted per shift; else 2. | The real Spots cell is computed text, so a number-only rule would always fall back. | One parser line. |
+| R7 | A Shifts row with Status Tentative and the Confirmed box ticked is confirmed; otherwise Status alone decides. | The workbook's reminder script ticks that box when a volunteer says they will be there. | One mapping line. |
+| R9 | The fetch asks for the tab titles first, then one `values:batchGet` for the tabs present. | A `batchGet` with one absent tab fails whole, so the app could not name the missing tab. | One extra request per read. |
+| R11 | An address in several groups signs into the newest membership. There is no group switcher. | Version 1 has one group per organizer. | A picker later. |
+| R12 | The operator has a system table, `operator_session`, and its own cookie, `vhq_operator`. It has no `org_id`. | The operator must reach `/admin` before any group exists, and `session.member_id` cannot be null. | One table. |
+| R16 | A Shifts row with a volunteer and a blank Status is pencilled. A row with no volunteer is an open shift, placed with no booking. | The sheet has open-slot rows, and a name with no status is someone asked. | A few rows change state. |
+| R19 | Each mirrored table has a fixed key format built from the row; a second row with the same key gets `#2`. | The store upserts on these keys, so a row keeps its id from read to read. | Ids churn between reads. |
+| R23 | "Stop reading" has a confirm step that works without JavaScript and runs in one transaction under the read's lock. It clears the workbook id, the error, the time, the mirrored rows and the read history. | Forms must work without JavaScript, and a stop must not race a read. | Low. |
+| R24 | A row holding only checkboxes, computed values (Spots, Shifts placed, Placed that week) or cells outside the tab's read headers is blank: not counted, not listed. A Locations row with no name is `no-name`, not placed. | The workbook fills checkboxes and formulas down every tab. Counting them floods the Problems list (Review Focus 3). | A few rows move between skipped and listed. |
+| R25 | A date serial outside 1 to 2958465 (9999-12-31) is the problem `date-unreadable`: "The app could not read the date. Pick it from the calendar in that cell." | Such a number made every read fail. The `date-as-text` words say the date is typed as words, which is false for a number. | One more word string. |
+| R26 | Under the lock, a store or a failure whose start time is earlier than `last_matched_at` writes nothing and is reported as `changed`. `runAll` dates each group's read when it starts. | A slow older read must never cover a newer one. | Low. |
+| R27 | `event.status` holds the Status cell as typed (migration 0003). `bookable` stays. | The Shifts status words turned Going and Maybe into nothing. | Low: nothing was deployed, so no data moves. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

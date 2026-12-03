@@ -9,7 +9,7 @@ organizer's workbook (Google Sheet, read only)
   fetcher  -->  grids  -->  reader (pure function)  -->  rows + problems
                                                            |
                                                            v
-                                     Postgres on Neon (every table but org has org_id)
+                                     Postgres on Neon (every group table has org_id)
                                                            |
                                                            v
                               SvelteKit pages, rendered on the server
@@ -23,35 +23,35 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 |---|---|---|
 | `src/routes/+page.svelte` | The home page: the name and the sign-in link. | `tests/smoke.test.ts` |
 | `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `operator_session`; the mirrored tables `person`, `place`, `event`, `shift`, `booking`, `availability`, `priority`, `sheet_request`, `handoff`, `signup_answer`; and `import_run`, `import_row`, `problem`. | `tests/db/scoping.test.ts`, `tests/mirror/store.test.ts` |
-| `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. The `Db` type is shared with tests. | `tests/db/scoping.test.ts` |
+| `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. `makePool` adds a listener for errors on idle connections (it logs the error's code or name only) and closes idle connections after 5 seconds. The `Db` type is shared with tests. | `tests/db/client.test.ts` |
 | `src/lib/server/db/scope.ts` | `forOrg(db, orgId)`: the scoped query helper. | `tests/db/scoping.test.ts` |
 | `tests/helpers/db.ts` | `testDb()` (a fresh in-memory Postgres with the migrations applied) and `makeOrg()`. | `tests/db/scoping.test.ts` |
 | `src/lib/server/auth/session.ts` | Create, read and delete member and operator sessions. Only the SHA-256 of a token is stored. | `tests/auth/session.test.ts` |
-| `src/lib/server/auth/google.ts` | The Google client, `isOperator`, `memberForGoogle` and `requireMember`. | `tests/auth/access.test.ts` |
-| `src/hooks.server.ts` | Reads the two cookies and sets `locals.member`, `locals.org` and `locals.operator`. | `tests/auth/access.test.ts` |
-| `src/routes/sign-in/`, `src/routes/sign-out/` | Start and finish Google sign-in, and end both sessions. | `tests/auth/access.test.ts` |
-| `src/routes/admin/` | The operator form: create a group, add someone. | `tests/auth/access.test.ts` |
-| `src/routes/home/` | The signed-in landing page: the group's name, when it last matched, and for an organizer the read error, the count of rows to fix and a link to Connect. A viewer sees the name and the last-matched line only. | `tests/auth/access.test.ts`, `tests/routes/connect.test.ts` |
+| `src/lib/server/auth/google.ts` | The Google client (a missing `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `ORIGIN` throws `MissingSettingError`, which names the variable only), `isOperator`, `memberForGoogle` and `requireMember`. | `tests/auth/access.test.ts` |
+| `src/hooks.server.ts` | Reads the two cookies and sets `locals.member`, `locals.org` and `locals.operator`. | No test of its own. The session reads it calls are in `tests/auth/session.test.ts`; `activeOperator` is in `tests/auth/access.test.ts`. |
+| `src/routes/sign-in/`, `src/routes/sign-out/` | Start and finish Google sign-in, and end both sessions. | No route test. What they call is tested: `memberForGoogle` and `googleClient` in `tests/auth/access.test.ts`; `clearSignIn` and the session functions in `tests/auth/session.test.ts`. |
+| `src/routes/admin/` | The operator form: create a group, add someone. The load and every action answer 404 to anyone but an operator. | `tests/auth/access.test.ts` |
+| `src/routes/home/` | The signed-in landing page: the group's name, when it last matched, and for an organizer the read error (with the address to share with when the workbook is not shared), the count of rows to fix and a link to Connect. A viewer sees the name and the last-matched line only. | `tests/auth/access.test.ts`, `tests/routes/connect.test.ts` |
 | `src/routes/home/connect/` | Organizers only. Connect a workbook (the address to share, a link field, then `runRead` at once), see when it last matched and the counts per tab, "Check the workbook now", and "Stop reading this workbook" with a confirm step that works without JavaScript. | `tests/routes/connect.test.ts` |
-| `src/routes/home/problems/` | Organizers only. The Problems list grouped by tab, each as the row, the column and `problemWords`, with a link that opens the workbook. Returns tab, row, kind and column only, never a cell. | `tests/routes/connect.test.ts` |
+| `src/routes/home/problems/` | Organizers only. "No workbook is connected yet." with a link to Connect, or the Problems list grouped by tab, each as the row, the column and `problemWords`, with a link that opens the workbook. Returns tab, row, kind and column only, never a cell. | `tests/routes/connect.test.ts` |
 | `src/lib/words.ts` | Every sentence the organizer reads about a problem row or a failed read: `problemWords`, `readErrorWords`, `parseReadError`, `lastMatchedWords`. A kind with no words gets a fallback. | `tests/words.test.ts` |
 | `src/lib/server/mirror/screens.ts` | What the screens read: `readGroup` (fresh), `newestCounts`, `problemList`, `rowsToFix`. | `tests/routes/connect.test.ts` |
 | `src/lib/server/mirror/stop.ts` | `stopReading`: one transaction under the group's lock that clears `workbook_id`, `last_read_error` and `last_matched_at` and deletes the mirrored rows, `import_row`, `problem` and `import_run`. | `tests/routes/connect.test.ts` |
 | `src/routes/+layout.svelte` | The favicon (the Plateworks mark), the self-hosted Atkinson Hyperlegible 400 and 700, and the shared styles: ground, ink, accent, the 56px button, the amber box. | `tests/smoke.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
-| `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
-| `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. | `tests/workbook/shape.test.ts` |
+| `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `COMPUTED` (read columns the workbook fills with a formula), `SIGNUP_TABS`, `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
+| `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. `withLeftoverRows()` adds rows no one typed in (checkboxes, computed values, form settings) that must read as blank. | `tests/workbook/shape.test.ts` |
 | `src/lib/workbook/cells.ts` | Cell parsers: `parseDate`, `parseTimeRange`, `parsePhone`, `parseYes`, `parseStatus`, `parseSpots`, plus `parseText` and `parseNumber`. | `tests/workbook/cells.test.ts` |
-| `src/lib/workbook/tabs/common.ts` | `Problem`, `ProblemKind`, and `readTab`, which walks a tab's rows and skips blank ones. | `tests/workbook/tabs.test.ts` |
+| `src/lib/workbook/tabs/common.ts` | `Problem`, `ProblemKind`, `countedColumns` (the columns that decide whether a row is blank), and `readTab`, which walks a tab's rows and skips blank ones. | `tests/workbook/tabs.test.ts` |
 | `src/lib/workbook/tabs/*.ts` | One parser per tab (`parsePeople`, `parseShifts`, `parseLocations`, `parseEvents`, `parseAvailability`, `parsePriorities`, `parsePetitionSheets`, `parseHandoffs`) and `parseSignups`, shared by the three signup tabs. | `tests/workbook/tabs.test.ts` |
 | `src/lib/workbook/keys.ts` | `norm` and the record keys: `personKey`, `placeKey`, `eventKey`, `shiftKey`, `bookingKey`, and `keyring`, which appends `#2` to a key already used. | `tests/workbook/read.test.ts` |
 | `src/lib/workbook/read.ts` | `readWorkbook`: the whole workbook into keyed records, `originals`, problems and counts per tab. Matches names and places across tabs. | `tests/workbook/read.test.ts` |
 | `src/lib/workbook/match.ts` | `placeShifts`: groups Shifts rows into shifts and bookings, sets spots, and lists double bookings and shifts over their spots. | `tests/workbook/read.test.ts` |
-| `src/lib/server/mirror/store.ts` | `applyRead`: stores one good read as a group's mirror, in one transaction under a per-group lock. `GroupMovedError` and `StoreError`. | `tests/mirror/store.test.ts` |
-| `src/lib/server/mirror/fetch.ts` | `fetchWorkbook` (tab titles, then one `values:batchGet` for the tabs present; 20-second timeout), `sheetIdFromLink`, `serviceAccountEmail`, and `googleToken`, the read-only service-account token. | `tests/mirror/fetch.test.ts` |
-| `src/lib/server/mirror/run.ts` | `runRead`: fetch, read and store one group, or record why not. `runAll`: every mirroring group, one after another. | `tests/mirror/run.test.ts` |
-| `netlify/functions/read-workbooks.mts` | The scheduled function, `*/5 * * * *`. Calls `runAll`. | `tests/mirror/run.test.ts` |
+| `src/lib/server/mirror/store.ts` | `applyRead`: stores one good read as a group's mirror, in one transaction under a per-group lock. `GroupMovedError`, `WorkbookChangedError`, `NewerReadError` and `StoreError`. | `tests/mirror/store.test.ts` |
+| `src/lib/server/mirror/fetch.ts` | `fetchWorkbook` (tab titles, then one `values:batchGet` for the tabs present; a 20-second timeout, or `INTERACTIVE_TIMEOUT_MS`, 8 seconds, when a person waits), `sheetIdFromLink`, `serviceAccountEmail`, `serviceAccountEmailOrNull`, and `googleToken`, the read-only service-account token. | `tests/mirror/fetch.test.ts` |
+| `src/lib/server/mirror/run.ts` | `runRead`: fetch, read and store one group, or record why not. `runAll`: every mirroring group, one after another, each dated when it starts. | `tests/mirror/run.test.ts` |
+| `netlify/functions/read-workbooks.mts` | The scheduled function, `*/5 * * * *`. Calls `runAll`. | No test of its own: it is one line. `runAll` is tested in `tests/mirror/run.test.ts`. |
 
 Each later task adds its row here when it lands.
 
@@ -63,9 +63,13 @@ The tab names, header rows and header texts live in one place, the `TABS` consta
 
 ## Parsers
 
-Each tab parser takes a grid and that tab's located columns and returns `{ rows, problems, rowsIn }`. It reads one tab and knows nothing about the others. Every row keeps its 1-based `sourceRow` and the whole `original` row, extra columns included. A row of blank cells is skipped and not counted in `rowsIn`.
+Each tab parser takes a grid and that tab's located columns and returns `{ rows, problems, rowsIn }`. It reads one tab and knows nothing about the others. Every row keeps its 1-based `sourceRow` and the whole `original` row, extra columns included.
 
-A problem holds the tab, the sheet row, a kind and the exact header text. It never holds a cell value. A Shifts row with a text date, an unreadable time or an unknown status is listed and not placed. A short phone or a text Date asked is listed and the row is still placed. Shifts keep the volunteer and place as trimmed text. Matching between tabs is the reader's job, below.
+A row no one typed in is skipped and not counted in `rowsIn` or listed (ruling R24, Review Focus 3). `countedColumns` picks the columns that decide: the tab's read headers less `COMPUTED` (Spots on Shifts, Shifts placed on Events, Placed that week on Availability). Columns outside the read headers never count: the Locations form settings, Priorities' "Shifts booked that week" and "Still needs a shift", the "(from ...)" columns on Petition sheets, a column with no header. On the three signup tabs every column with a header counts, since each one is kept as an answer. In the counted columns a cell counts only when it is not blank and not a checkbox: a ticked or unticked box alone is not a row, because the workbook fills them down the tab.
+
+A problem holds the tab, the sheet row, a kind and the exact header text. It never holds a cell value. A Shifts row with a text date, an unreadable time or an unknown status is listed and not placed. A short phone or a text Date asked is listed and the row is still placed. A Locations row with no name is `no-name` and not placed, since a place is found by its name.
+
+A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-31) is `date-unreadable`, ruling R25: no date can be made from it, and it must not stop the read. It is treated like a text date: listed, and the row is placed or not as a text date would be. Shifts keep the volunteer and place as trimmed text. Matching between tabs is the reader's job, below.
 
 ## Reading a workbook
 
@@ -75,7 +79,7 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **Places.** A Shifts Location matches a Locations row by name, else an Events row with the same name on the shift's date. No match, or a blank Location, is `unknown-place` and the row is not placed. A Priorities slot matches a place, else an event of that name (the one in that week when there are several). An unknown slot is listed with its column and the row is still placed with the slots that matched.
 - **Shifts.** Shifts rows with the same place or event, date and time are one shift. Its spots are the first Spots number among its rows, else the place's People wanted per shift, else 2. An event's shift uses its rows' Spots, else 2. A row with no volunteer is an open shift: it makes the shift and no booking.
 - **Bookings.** Each row with a volunteer is a booking with its state and the row's own columns (signatures, the three counts, retriever, deliverer, campaign contact, notes, wants to petition near). A person on two shifts that overlap on one date is `double-booked`, and an over-filled shift is `over-spots` on its first row. Both count only pencilled, booked and confirmed bookings, and both leave the rows placed. Each row is listed once.
-- **Events.** Status Going makes an event bookable. A ticked Confidential makes it private.
+- **Events.** An event keeps its Status as typed (Going, Maybe, anything), ruling R27. Status Going makes it bookable. A ticked Confidential makes it private.
 - **Signups.** Each signup row matches a person by email, then by phone digits. No match adds a person marked `isNew`; a later row with the same email or phone joins that same new person. Each row's answers are kept as question and answer pairs.
 - **Keys.** Each record has a key built from what the row says (`src/lib/workbook/keys.ts`), unique within its table: a second row with the same key gets `#2` appended.
 - **Originals and counts.** `originals` holds every non-blank row of every read tab, with the table and key it went to, or null when it was not placed. For every tab, rows in equals rows placed plus rows listed and not placed. A row that is listed and placed counts as placed.
@@ -89,6 +93,7 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **References are keys.** A booking holds `person_key` and `shift_key`, a shift `place_key` or `event_key`, and so on: the other record's `source_key`, not its id. The tables can be written in any order, and a join goes through `(org_id, source_key)`.
 - **The last read only.** `import_row` (every original row and where it went) and `problem` (the Problems list) are replaced whole. One `import_run` row is added with `ok` true and the counts per tab. Runs older than 7 days are deleted.
 - **Last matched.** `org.last_matched_at` becomes `now` and `org.last_read_error` is cleared.
+- **A newer read always wins.** Under the lock, `store` throws `NewerReadError` when `org.last_matched_at` is later than this read's `now`: a read that started later has already stored. `runRead` reports it as `changed` and nothing is written (ruling R26).
 - **A read that outlived its workbook writes nothing.** `runRead` passes the workbook id it fetched. Under the lock, `store` throws `WorkbookChangedError` when `org.workbook_id` is null or different, so a read that fetched before a Stop cannot refill the mirror. `runRead` reports it as `changed`, a skip, not a failure.
 - **A failure changes nothing.** Any other error rolls the transaction back and is thrown as `StoreError`, which carries the Postgres error code only. The driver's own error holds the query's parameters, which are cell values, so it is never passed on.
 - **Column types.** Workbook numbers are `double precision`, since a cell may hold a fraction. Dates are `date`, times are `HH:MM` text. Three columns are renamed from the reader's field names so that no query has to quote a reserved word: an event's and a shift's `start_time` and `end_time`, a handoff's `where_text`, and a problem's `column_name`.
@@ -99,21 +104,23 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 `fetchWorkbook(sheetId)` in `src/lib/server/mirror/fetch.ts` reads the workbook with the service account in `GOOGLE_SERVICE_ACCOUNT_JSON`, scope `https://www.googleapis.com/auth/spreadsheets.readonly`. The variable is read when a function runs, never at import. A missing or malformed key throws `ServiceAccountConfigError`, whose message holds no part of the key.
 
 - **Two calls.** `values:batchGet` fails whole when one range names an absent tab, so the first call is `spreadsheets.get` for the tab titles. The second is one `batchGet` for the tabs that are there, with `UNFORMATTED_VALUE` and `SERIAL_NUMBER`. An absent tab is left out of the workbook, and `readWorkbook` names it.
-- **Failures.** 403 is `not-shared`, 404 is `not-found`, any other non-2xx or a network error is `google-error`, and the 20-second timeout, which covers both calls, is `timeout`.
-- **A run.** `runRead(db, orgId, now)` fetches, reads and stores. On any failure it sets `org.last_read_error` (a kind, then the tab or header name where there is one, such as `missing-header: Events, Status`) and adds one `import_run` with `ok` false. The failure write takes the same lock and runs only while `workbook_id` is still the fetched one; otherwise nothing is written and the result is `changed`. It changes nothing else: mirrored rows, `import_row`, `problem` and `last_matched_at` stay as the last good read left them. It never prunes `import_run`, because `import_row` cascades from it; only `applyRead` prunes. A group that has moved over is skipped and nothing is written.
-- **The schedule.** `netlify/functions/read-workbooks.mts` runs every 5 minutes and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
+- **Failures.** 403 is `not-shared`, 404 is `not-found`, any other non-2xx or a network error is `google-error`, and the timeout, which covers both calls, is `timeout`. The scheduled read allows 20 seconds. Connect and "Check the workbook now" pass 8 seconds, so a read a person waits on fits inside Netlify's page time limit, about 10 seconds.
+- **A run.** `runRead(db, orgId, now)` fetches, reads and stores. On any failure it sets `org.last_read_error` (a kind, then the tab or header name where there is one, such as `missing-header: Events, Status`) and adds one `import_run` with `ok` false. The failure write takes the same lock and runs only while `workbook_id` is still the fetched one and no newer read has stored (`last_matched_at` is not later than `now`); otherwise nothing is written and the result is `changed`. It changes nothing else: mirrored rows, `import_row`, `problem` and `last_matched_at` stay as the last good read left them. It prunes only failed runs older than 7 days; no `import_row` hangs off a failed run. It never deletes a good run, because `import_row` cascades from it. A group that has moved over is skipped and nothing is written.
+- **The schedule.** `netlify/functions/read-workbooks.mts` runs every 5 minutes and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. Each group's read is dated when it starts, not when the schedule fired. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
 - **Logs.** Group ids, tab and header names, row counts and error kinds. Never a cell value, never a message from Google or the driver.
+- **The pool.** pg-pool re-emits an error on an idle connection on the pool itself. With no listener that crashes the function, so `makePool` listens and logs the code or name only.
 
 ## Screens
 
 - **Who.** `/home/connect` and `/home/problems` call `requireMember(event, 'organizer')`, so a viewer gets 403. Every action does too, and refuses a group that has moved over with 403.
-- **Connect.** `sheetIdFromLink` takes a full link (with or without the scheme, or a multi-account `/u/1/` link) or a bare id. A link it cannot read shows the `not-found` words and saves nothing. A good one saves `workbook_id` and calls `runRead` at once; if Google then refuses, the id stays and the page says why.
-- **Words.** `src/lib/words.ts` holds all of it. `org.last_read_error` is stored as `kind` or `kind: detail`; `parseReadError` splits it and `readErrorWords` turns it into a sentence. The kinds `not-shared`, `not-found`, `google-error`, `timeout`, `missing-tab` and `missing-header` have their own; any other kind (a store error, `crashed`, `not-configured`, an unknown one) gets "The app could not read the workbook. It will try again in a few minutes."
+- **Connect.** `sheetIdFromLink` takes a full link (with or without the scheme, or a multi-account `/u/1/` link) or a bare id. A link it cannot read shows the `not-found` words and saves nothing. A good one saves `workbook_id` and calls `runRead` at once; if Google then refuses, the id stays and the page says why. With no service account key the page says "The app is not set up to read workbooks yet.", hides the Connect form and "Check the workbook now", and a posted form saves nothing.
+- **Words.** `src/lib/words.ts` holds all of it. `org.last_read_error` is stored as `kind` or `kind: detail`; `parseReadError` splits it and `readErrorWords` turns it into a sentence. The kinds `not-shared`, `not-found`, `not-configured`, `google-error`, `timeout`, `missing-tab` and `missing-header` have their own; any other kind (a store error, `crashed`, an unknown one) gets "The app could not read the workbook. It will try again in a few minutes."
 - **Last matched.** Written in the group's time zone with `Intl.DateTimeFormat`, as in "2:05pm on Thursday, December 3". An unknown time zone name falls back to UTC.
-- **Counts.** The table on Connect is the `counts` of the newest `import_run` with `ok` true. "Rows to fix" there is the stored count of rows listed and not placed. The link on `/home` counts each sheet row once on the Problems list, so a row that is placed and still listed is in the link and not in the table.
+- **Counts.** The table on Connect is the `counts` of the newest `import_run` with `ok` true. "Rows left out" there is the stored count of rows listed and not placed. The link on `/home` ("rows to fix") counts each sheet row once on the Problems list, so a row that is placed and still listed is in the link and not in the table. The two numbers have different names because they count different things.
 - **Problems.** The load returns the tab, row, kind, column and the words. `import_row.cells` is never read by a page. The link opens the workbook at `https://docs.google.com/spreadsheets/d/{workbook_id}/edit`, with no tab id.
 - **Stop.** The link goes to `?stop=1`, which shows "Stop reading this workbook?" and a "Yes, stop reading" button. Only that button, which sends `confirm=yes`, runs the action, so it works without JavaScript. `stopReading` also clears `last_matched_at` and deletes the group's `import_run` rows, so a reconnect never shows the old counts or time.
-- **Copy.** The service account address is always on the page as text. The Copy button appears only after the page loads with JavaScript.
+- **Copy.** The service account address is always on the page as text. The Copy button appears only after the page loads with JavaScript. Its result ("Copied", or a line saying to copy it by hand when the browser refuses) is in an `aria-live="polite"` region.
+- **One primary action.** While the stop question is open, "Yes, stop reading" is the only primary button; "Check the workbook now" turns secondary.
 - **Loads read the group fresh.** After a form action SvelteKit re-runs the load with the same `locals`, so Connect reads the group from the database, not from `locals.org`.
 
 ## Runtime behavior worth knowing
@@ -129,7 +136,7 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - A verified address on `OPERATOR_EMAILS` also gets an operator session in the cookie `vhq_operator`, kept in the table `operator_session`. The operator may have no member row, so an operator who is not a member goes to `/admin`. `/admin` checks `locals.operator` and answers 404 to anyone else.
 - An address that is neither gets the page that says it has not been added, and no session.
 - Both cookies are HttpOnly, Secure and SameSite=Lax, last 30 days, and hold a random token. The database holds only its SHA-256. Signing out (a POST to `/sign-out`) clears both cookies and deletes both rows.
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ORIGIN` and `OPERATOR_EMAILS` are read at request time, never at import.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ORIGIN` and `OPERATOR_EMAILS` are read at request time, never at import. A missing one of the first three throws `MissingSettingError` naming it, as `getDb` does for `DATABASE_URL`.
 - Logs carry tab names, row numbers, counts and error kinds. They never carry a cell value.
 - The app sends no email and no text.
 

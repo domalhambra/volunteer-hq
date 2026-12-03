@@ -396,7 +396,7 @@ A group that leaves takes everything.
 
 ## 14. Data
 
-One Postgres database. Every table except `org` carries `org_id`.
+One Postgres database. Every table except the system tables `org` and `operator_session` carries `org_id`.
 
 | Table | Holds |
 |---|---|
