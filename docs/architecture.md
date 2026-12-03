@@ -35,7 +35,16 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 
+| `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
+| `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. | `tests/workbook/shape.test.ts` |
+
 Later tasks add the reader and the fetcher. Each adds its row here when it lands.
+
+## Workbook shape
+
+The tab names, header rows and header texts live in one place, the `TABS` constant in `src/lib/workbook/shape.ts`. Priorities is the one tab whose headers are in row 4. Six tabs are never read (`NOT_READ`).
+
+`locate` finds each column by its header text, trimmed and without regard to case, anywhere in the header row. It never uses a position. A column the organizer adds or moves breaks nothing, and a missing tab or header comes back by name. The three signup tabs are located only for Full Name, Email and the phone header; every other column there is a question and its answer. The tests use `tests/fixtures/workbook.ts`, which holds made-up rows only.
 
 ## Runtime behavior worth knowing
 

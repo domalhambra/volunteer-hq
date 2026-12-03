@@ -1,0 +1,205 @@
+export type Cell = string | number | boolean | null;
+export type Grid = Cell[][];
+export type Workbook = Record<string, Grid>;
+
+const PHONE_HEADER = 'Phone Number -- Only digits please';
+
+/**
+ * Every tab the app reads. `headerRow` is 1-based. For the three signup tabs
+ * only the headers listed here are located; every other column is kept as a
+ * question and its answer.
+ */
+export const TABS = {
+	people: {
+		name: 'People',
+		headerRow: 1,
+		headers: [
+			'Name',
+			'Best phone',
+			'Email',
+			'Status',
+			'Last contact',
+			'Next step',
+			"Ankit's category",
+			'Volunteer prospect',
+			'Wants to petition near',
+			'Home quadrant',
+			'Home address',
+			'ZIP',
+			'DC resident',
+			'Notes',
+			'Ward',
+			'List year',
+			'VAN ID',
+			'Unit',
+			'Drop-off instructions',
+			'Usual days',
+			'Usual times'
+		]
+	},
+	shifts: {
+		name: 'Shifts',
+		headerRow: 1,
+		headers: [
+			'Date',
+			'Time',
+			'Location',
+			'Spots',
+			'Volunteer',
+			'Status',
+			'Wants to petition near',
+			'Confirmed',
+			'Signatures',
+			'Notes',
+			'Campaign contact',
+			'Retriever',
+			'Deliverer',
+			'With circulator',
+			'In field hands',
+			'Validated'
+		]
+	},
+	locations: {
+		name: 'Locations',
+		headerRow: 1,
+		headers: ['Location', 'Area', 'Quadrant', 'Days', 'People wanted per shift']
+	},
+	events: {
+		name: 'Events',
+		headerRow: 1,
+		headers: [
+			'Date',
+			'Event',
+			'Address',
+			'Hours',
+			'Est. crowd',
+			'Est. DC residents',
+			"Who's going (lead)",
+			'Status',
+			'Notes',
+			'Shifts placed',
+			'Confidential'
+		]
+	},
+	availability: {
+		name: 'Availability',
+		headerRow: 1,
+		headers: [
+			'Name',
+			'Week of (Monday)',
+			'Mon',
+			'Tue',
+			'Wed',
+			'Thu',
+			'Fri',
+			'Sat',
+			'Sun',
+			'Times they can do',
+			"Areas they'd go to",
+			'Asked on',
+			'Placed that week',
+			'Notes'
+		]
+	},
+	priorities: {
+		name: 'Priorities',
+		headerRow: 4,
+		headers: [
+			'Week of (Monday)',
+			'Place or event 1',
+			'Place or event 2',
+			'Place or event 3',
+			'Place or event 4',
+			'Notes'
+		]
+	},
+	petitionSheets: {
+		name: 'Petition sheets',
+		headerRow: 1,
+		headers: [
+			'Date asked',
+			'Volunteer',
+			'Home address',
+			'Home quadrant',
+			'ZIP',
+			'Sheets needed',
+			'Who delivers',
+			'Delivered',
+			'Notes',
+			'Who picks up',
+			'Next pickup',
+			'Signatures on hand (their estimate)',
+			'Estimate as of'
+		]
+	},
+	handoffs: {
+		name: 'Sheet Handoffs',
+		headerRow: 1,
+		headers: [
+			'Date',
+			'What happened',
+			'Volunteer (sheet holder)',
+			'Handed by or to',
+			'Sheets',
+			'Signatures',
+			'Where',
+			'Notes'
+		]
+	},
+	signups: {
+		name: 'Signups',
+		headerRow: 1,
+		headers: ['Full Name', 'Email', PHONE_HEADER]
+	},
+	phoneSignups: {
+		name: 'Phone & text signups',
+		headerRow: 1,
+		headers: ['Full Name', 'Email', PHONE_HEADER]
+	},
+	formResponses: {
+		name: 'Form responses (raw)',
+		headerRow: 1,
+		headers: ['Full Name', 'Email', PHONE_HEADER]
+	}
+} as const;
+
+export type TabKey = keyof typeof TABS;
+
+/** Tabs in the workbook that the app never reads. */
+export const NOT_READ = [
+	'How to use',
+	'Calendar',
+	'Tally',
+	'Problems',
+	'Form slots',
+	'Calendar data'
+] as const;
+
+export type Located =
+	| { ok: true; columns: Record<TabKey, Record<string, number>> }
+	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
+
+const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerCase();
+
+/**
+ * Finds each header by trimmed, case-insensitive text anywhere in its header
+ * row. Columns are never found by position. Indexes are 0-based. When a
+ * header appears twice, the first one wins.
+ */
+export function locate(workbook: Workbook): Located {
+	const columns = {} as Record<TabKey, Record<string, number>>;
+	for (const key of Object.keys(TABS) as TabKey[]) {
+		const tab = TABS[key];
+		const grid = workbook[tab.name];
+		if (!grid) return { ok: false, missingTab: tab.name };
+		const seen = (grid[tab.headerRow - 1] ?? []).map(normalize);
+		const found: Record<string, number> = {};
+		for (const header of tab.headers) {
+			const index = seen.indexOf(normalize(header));
+			if (index < 0) return { ok: false, missingHeader: { tab: tab.name, header } };
+			found[header] = index;
+		}
+		columns[key] = found;
+	}
+	return { ok: true, columns };
+}
