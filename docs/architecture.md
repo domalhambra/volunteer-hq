@@ -22,14 +22,19 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | File | Owns | Test |
 |---|---|---|
 | `src/routes/+page.svelte` | The home page: the name and the sign-in link. | `tests/smoke.test.ts` |
+| `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `person`. Later tasks add the rest. | `tests/db/scoping.test.ts` |
+| `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. The `Db` type is shared with tests. | `tests/db/scoping.test.ts` |
+| `src/lib/server/db/scope.ts` | `forOrg(db, orgId)`: the scoped query helper. | `tests/db/scoping.test.ts` |
+| `tests/helpers/db.ts` | `testDb()` (a fresh in-memory Postgres with the migrations applied) and `makeOrg()`. | `tests/db/scoping.test.ts` |
+| `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 
-Later tasks add the database layer, the scoped query helper, Google sign-in, the operator form, the reader and the fetcher. Each adds its row here when it lands.
+Later tasks add Google sign-in, the operator form, the reader and the fetcher. Each adds its row here when it lands.
 
 ## Runtime behavior worth knowing
 
 - Pages render on the server. Forms work without JavaScript.
-- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is added by a later task.
+- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/` and the admin route import a table directly.
 - Logs carry tab names, row numbers, counts and error kinds. They never carry a cell value.
 - The app sends no email and no text.
 

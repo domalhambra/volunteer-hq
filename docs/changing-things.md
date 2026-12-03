@@ -8,6 +8,14 @@ Each section names the file to edit, the test that judges it, and the check that
 - The test is `tests/smoke.test.ts`. Run `npx vitest run tests/smoke.test.ts`.
 - Keep one primary action on the screen, body text at 18px or larger, and no em dashes.
 
+## Change the database
+
+- Edit the tables in `src/lib/server/db/schema.ts`. A table that holds a group's data needs an `org_id` column, or `forOrg` refuses it.
+- Run `npm run db:generate`. It writes a new migration into `drizzle/`. Read the SQL, and never edit a migration that has shipped.
+- Run `npm run db:migrate` with `DATABASE_URL` set to apply it to Neon.
+- Every query goes through `forOrg(db, orgId)`. Do not import a table into a route or a loader.
+- The test is `tests/db/scoping.test.ts`. It builds a fresh in-memory database from `drizzle/`, so a broken migration fails there.
+
 ## Add or change an environment variable
 
 - Add the name, with no value, to `.env.example`.
