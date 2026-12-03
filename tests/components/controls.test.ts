@@ -62,6 +62,21 @@ describe('Stepper', () => {
 	});
 });
 
+describe('materials', () => {
+	const css = readFileSync('src/lib/styles/materials.css', 'utf8');
+	const rule = (sel: string) => css.match(new RegExp(`\\n${sel.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+	it('gives a bare .card the paper fill and edge', () => {
+		expect(rule('.card')).toMatch(/background: var\(--paper\)/);
+		expect(rule('.card')).toMatch(/border: 1px solid var\(--paper-edge\)/);
+	});
+	it('lets .card.row keep its row layout', () => {
+		expect(rule('.card.row')).toContain('flex-direction: row');
+	});
+	it('does not mute the attention note in the status line', () => {
+		expect(css).toContain('.status p:not(.attention)');
+	});
+});
+
 describe('tokens', () => {
 	const css = readFileSync('src/lib/styles/tokens.css', 'utf8');
 	it.each([

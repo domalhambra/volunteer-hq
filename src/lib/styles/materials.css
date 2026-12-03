@@ -90,7 +90,7 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 /* Status line under the bar: one compact line on the page ground. */
 .status { border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8); }
 .status .wrap { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); }
-.status p { color: var(--text-muted); }
+.status p:not(.attention) { color: var(--text-muted); }
 
 /* Footer: plain and quiet. Sign out lives here. */
 .foot { border-top: 1px solid var(--rule); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8); margin-top: var(--gap-group); }
@@ -211,7 +211,14 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
 
 /* Paper: cards and lists. */
 .paper { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
-.card { padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--gap-item); }
+/* A card is paper with padding. A bare .card carries the paper look itself, so pages
+   that have not moved to .paper keep their fill and edge; inside .paper it is only padding. */
+.card {
+  padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--gap-item);
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.card.row { flex-direction: row; }
+.paper .card { background: none; border: 0; border-radius: 0; }
 .list > li, .list > .li { padding: var(--pad-card); border-top: 1px solid var(--rule); }
 .list > li:first-child, .list > .li:first-child { border-top: 0; }
 
