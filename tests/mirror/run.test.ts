@@ -1,0 +1,215 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { runAll, runRead } from '../../src/lib/server/mirror/run';
+import { TABS } from '../../src/lib/workbook/shape';
+import { makeWorkbook, withoutTab, withRenamedHeader } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { cellValues, failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const LATER = new Date('2025-12-07T12:05:00Z');
+const options = { token };
+
+afterEach(() => vi.restoreAllMocks());
+
+async function linkedOrg(name = 'Group', mode: 'mirror' | 'moved' = 'mirror') {
+	const db = await testDb();
+	const orgId = await makeOrg(db, name);
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+
+const getOrg = async (db: Awaited<ReturnType<typeof testDb>>, id: string) =>
+	(await db.select().from(schema.org).where(eq(schema.org.id, id)))[0];
+
+describe('runRead', () => {
+	test('a good run stores the read and sets last matched', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const result = await runRead(db, orgId, NOW, fakeGoogle(makeWorkbook()), options);
+		expect(result).toEqual({ ok: true });
+		const group = await getOrg(db, orgId);
+		expect(group.last_matched_at).toEqual(NOW);
+		expect(group.last_read_error).toBeNull();
+		const scoped = forOrg(db, orgId);
+		expect((await scoped.select(schema.person)).length).toBeGreaterThan(0);
+		const runs = await scoped.select(schema.import_run);
+		expect(runs.map((r) => r.ok)).toEqual([true]);
+	});
+
+	test('a failed run keeps the last good rows and last matched, and records why', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(makeWorkbook()), options);
+		const scoped = forOrg(db, orgId);
+		const before = {
+			people: await scoped.select(schema.person),
+			importRows: await scoped.select(schema.import_row),
+			problems: await scoped.select(schema.problem)
+		};
+		expect(before.importRows.length).toBeGreaterThan(0);
+
+		for (const [status, kind] of [
+			[403, 'not-shared'],
+			[404, 'not-found'],
+			[500, 'google-error']
+		] as const) {
+			const result = await runRead(db, orgId, LATER, failingGoogle(status, 'x'), options);
+			expect(result).toEqual({ ok: false, kind, detail: undefined });
+			const group = await getOrg(db, orgId);
+			expect(group.last_matched_at).toEqual(NOW);
+			expect(group.last_read_error).toBe(kind);
+		}
+		expect(await scoped.select(schema.person)).toEqual(before.people);
+		expect(await scoped.select(schema.import_row)).toEqual(before.importRows);
+		expect(await scoped.select(schema.problem)).toEqual(before.problems);
+		const runs = await scoped.select(schema.import_run);
+		expect(runs.map((r) => [r.ok, r.error_kind]).sort()).toEqual(
+			[
+				[false, 'google-error'],
+				[false, 'not-found'],
+				[false, 'not-shared'],
+				[true, null]
+			].sort()
+		);
+
+		// The next good read clears the error.
+		await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
+		const group = await getOrg(db, orgId);
+		expect(group.last_read_error).toBeNull();
+		expect(group.last_matched_at).toEqual(LATER);
+	});
+
+	test('a missing key records not-configured and changes nothing else', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+		const result = await runRead(db, orgId, NOW, fakeGoogle(makeWorkbook()));
+		vi.unstubAllEnvs();
+		expect(result.kind).toBe('not-configured');
+		expect((await getOrg(db, orgId)).last_read_error).toBe('not-configured');
+	});
+
+	test('a renamed tab is recorded by name and the last good rows stay', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(makeWorkbook()), options);
+		const scoped = forOrg(db, orgId);
+		const people = await scoped.select(schema.person);
+
+		const tab = await runRead(db, orgId, LATER, fakeGoogle(withoutTab(makeWorkbook(), 'Shifts')), options);
+		expect(tab).toEqual({ ok: false, kind: 'missing-tab', detail: 'Shifts' });
+		expect((await getOrg(db, orgId)).last_read_error).toBe('missing-tab: Shifts');
+
+		const header = TABS.events.headers[1];
+		const renamed = withRenamedHeader(makeWorkbook(), 'Events', header, 'Renamed');
+		const result = await runRead(db, orgId, LATER, fakeGoogle(renamed), options);
+		expect(result).toEqual({ ok: false, kind: 'missing-header', detail: `Events, ${header}` });
+		expect((await getOrg(db, orgId)).last_read_error).toBe(`missing-header: Events, ${header}`);
+
+		expect(await scoped.select(schema.person)).toEqual(people);
+		expect((await getOrg(db, orgId)).last_matched_at).toEqual(NOW);
+		const runs = await scoped.select(schema.import_run);
+		expect(runs).toHaveLength(3);
+		expect((await scoped.select(schema.import_row)).length).toBeGreaterThan(0);
+	});
+
+	test('a group that has moved over is skipped and nothing is written', async () => {
+		const { db, orgId } = await linkedOrg('Moved', 'moved');
+		const calls = vi.fn(fakeGoogle(makeWorkbook()));
+		const result = await runRead(db, orgId, NOW, calls as unknown as typeof fetch, options);
+		expect(result.ok).toBe(false);
+		expect(calls).not.toHaveBeenCalled();
+		expect(await forOrg(db, orgId).select(schema.import_run)).toEqual([]);
+	});
+
+	test('no log line holds a cell value', async () => {
+		const { db, orgId } = await linkedOrg();
+		const wb = makeWorkbook();
+		const secrets = cellValues(wb);
+		expect(secrets.length).toBeGreaterThan(10);
+		const lines: string[] = [];
+		for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
+			vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+				lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+			});
+		}
+		await runRead(db, orgId, NOW, fakeGoogle(wb), options);
+		await runRead(db, orgId, LATER, failingGoogle(500, secrets[0]), options);
+		await runRead(db, orgId, LATER, fakeGoogle(withRenamedHeader(wb, 'Events', TABS.events.headers[1], 'X')), options);
+		expect(lines.length).toBeGreaterThan(0);
+		for (const line of lines) for (const secret of secrets) expect(line).not.toContain(secret);
+	});
+});
+
+describe('runAll', () => {
+	test('one failing group does not stop the next group', async () => {
+		const db = await testDb();
+		const make = async (name: string, workbookId: string | null, mode: 'mirror' | 'moved' = 'mirror') => {
+			const id = await makeOrg(db, name);
+			await db.update(schema.org).set({ workbook_id: workbookId, mode }).where(eq(schema.org.id, id));
+			return id;
+		};
+		const broken = await make('Broken', 'broken-sheet-0000000000000000');
+		const good = await make('Good', 'good-sheet-00000000000000000');
+		await make('Unlinked', null);
+		await make('Moved', 'moved-sheet-0000000000000000', 'moved');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const google = fakeGoogle(makeWorkbook());
+		const fetchFn = ((url: string, init?: RequestInit) => {
+			if (url.includes('broken-sheet')) throw new Error('boom');
+			return google(url, init);
+		}) as typeof fetch;
+		const results = await runAll(db, NOW, fetchFn, options);
+
+		expect(results.map((r) => r.orgId).sort()).toEqual([broken, good].sort());
+		expect((await getOrg(db, broken)).last_read_error).toBe('google-error');
+		expect((await getOrg(db, good)).last_matched_at).toEqual(NOW);
+		expect(results.find((r) => r.orgId === good)?.result.ok).toBe(true);
+	});
+
+	test('a crash inside one group is caught and the next group still runs', async () => {
+		const db = await testDb();
+		const make = async (name: string) => {
+			const id = await makeOrg(db, name);
+			await db.update(schema.org).set({ workbook_id: SHEET_ID }).where(eq(schema.org.id, id));
+			return id;
+		};
+		await make('A');
+		await make('B');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const google = fakeGoogle(makeWorkbook());
+		// The first group's failure write itself throws: its org update is rejected once.
+		let first = true;
+		const realUpdate = db.update.bind(db);
+		vi.spyOn(db, 'update').mockImplementation(((table: never) => {
+			if (first) {
+				first = false;
+				throw new Error('db down');
+			}
+			return realUpdate(table);
+		}) as never);
+		const results = await runAll(db, NOW, failOnceThenGood(google), options);
+		expect(results).toHaveLength(2);
+		expect(results.filter((r) => r.result.kind === 'crashed')).toHaveLength(1);
+		expect(results.filter((r) => r.result.ok)).toHaveLength(1);
+	});
+});
+
+function failOnceThenGood(good: typeof fetch): typeof fetch {
+	let failing = true;
+	return ((url: string, init?: RequestInit) => {
+		if (failing && !url.includes('batchGet')) {
+			failing = false;
+			return Promise.resolve(new Response('{}', { status: 500 }));
+		}
+		return good(url, init);
+	}) as typeof fetch;
+}

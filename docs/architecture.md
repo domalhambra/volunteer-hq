@@ -43,8 +43,11 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/workbook/read.ts` | `readWorkbook`: the whole workbook into keyed records, `originals`, problems and counts per tab. Matches names and places across tabs. | `tests/workbook/read.test.ts` |
 | `src/lib/workbook/match.ts` | `placeShifts`: groups Shifts rows into shifts and bookings, sets spots, and lists double bookings and shifts over their spots. | `tests/workbook/read.test.ts` |
 | `src/lib/server/mirror/store.ts` | `applyRead`: stores one good read as a group's mirror, in one transaction under a per-group lock. `GroupMovedError` and `StoreError`. | `tests/mirror/store.test.ts` |
+| `src/lib/server/mirror/fetch.ts` | `fetchWorkbook` (tab titles, then one `values:batchGet` for the tabs present; 20-second timeout), `sheetIdFromLink`, `serviceAccountEmail`, and `googleToken`, the read-only service-account token. | `tests/mirror/fetch.test.ts` |
+| `src/lib/server/mirror/run.ts` | `runRead`: fetch, read and store one group, or record why not. `runAll`: every mirroring group, one after another. | `tests/mirror/run.test.ts` |
+| `netlify/functions/read-workbooks.mts` | The scheduled function, `*/5 * * * *`. Calls `runAll`. | `tests/mirror/run.test.ts` |
 
-A later task adds the fetcher and the schedule. Each adds its row here when it lands.
+Each later task adds its row here when it lands.
 
 ## Workbook shape
 
@@ -83,6 +86,16 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **A failure changes nothing.** Any other error rolls the transaction back and is thrown as `StoreError`, which carries the Postgres error code only. The driver's own error holds the query's parameters, which are cell values, so it is never passed on.
 - **Column types.** Workbook numbers are `double precision`, since a cell may hold a fraction. Dates are `date`, times are `HH:MM` text. Three columns are renamed from the reader's field names so that no query has to quote a reserved word: an event's and a shift's `start_time` and `end_time`, a handoff's `where_text`, and a problem's `column_name`.
 - **Scoping.** Selects and deletes on group tables go through `forOrg`. Four kinds of statement use the transaction directly, and each carries the group: the upsert (every row has this `org_id`, and the conflict target includes it), the bulk inserts into `import_row` and `problem` (every row has this `org_id`), and the read and update of `org` (by its id).
+
+## Fetching and running
+
+`fetchWorkbook(sheetId)` in `src/lib/server/mirror/fetch.ts` reads the workbook with the service account in `GOOGLE_SERVICE_ACCOUNT_JSON`, scope `https://www.googleapis.com/auth/spreadsheets.readonly`. The variable is read when a function runs, never at import. A missing or malformed key throws `ServiceAccountConfigError`, whose message holds no part of the key.
+
+- **Two calls.** `values:batchGet` fails whole when one range names an absent tab, so the first call is `spreadsheets.get` for the tab titles. The second is one `batchGet` for the tabs that are there, with `UNFORMATTED_VALUE` and `SERIAL_NUMBER`. An absent tab is left out of the workbook, and `readWorkbook` names it.
+- **Failures.** 403 is `not-shared`, 404 is `not-found`, any other non-2xx or a network error is `google-error`, and the 20-second timeout, which covers both calls, is `timeout`.
+- **A run.** `runRead(db, orgId, now)` fetches, reads and stores. On any failure it sets `org.last_read_error` (a kind, then the tab or header name where there is one, such as `missing-header: Events, Status`) and adds one `import_run` with `ok` false. It changes nothing else: mirrored rows, `import_row`, `problem` and `last_matched_at` stay as the last good read left them. It never prunes `import_run`, because `import_row` cascades from it; only `applyRead` prunes. A group that has moved over is skipped and nothing is written.
+- **The schedule.** `netlify/functions/read-workbooks.mts` runs every 5 minutes and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
+- **Logs.** Group ids, tab and header names, row counts and error kinds. Never a cell value, never a message from Google or the driver.
 
 ## Runtime behavior worth knowing
 
