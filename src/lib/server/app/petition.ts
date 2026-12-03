@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, daysBetween, shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
@@ -12,6 +12,22 @@ type Group = typeof schema.org.$inferSelect;
 
 const isDrop = (what: string | null) => /drop|deliver|gave|left/i.test(what ?? '');
 const isPick = (what: string | null) => /pick|collect|turned|back/i.test(what ?? '');
+
+/**
+ * Signatures in hand on a date: validated in checks dated on or before it, plus
+ * turned in by handoffs on or before it less checked on or before it, never below zero.
+ */
+export function inHandOn(
+	batches: { date: string; checked: number; good: number }[],
+	handoffs: { date: string; what_happened: string | null; signatures: number | null }[],
+	date: string
+): number {
+	const b = batches.filter((x) => x.date <= date);
+	const checked = b.reduce((n, x) => n + x.checked, 0);
+	const validated = b.reduce((n, x) => n + x.good, 0);
+	const turnedIn = handoffs.filter((h) => h.date <= date && isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
+	return validated + Math.max(0, turnedIn - checked);
+}
 
 export type Holder = {
 	key: string;
@@ -76,6 +92,33 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const perShift = counted.length ? counted.reduce((n, b) => n + (b.signatures ?? 0), 0) / counted.length : 0;
 	const bookedNext7 = week.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
 	const forecast = Math.round(bookedNext7 * perShift);
+	const next7 = Array.from({ length: 7 }, (_, i) => {
+		const date = addDays(today, i);
+		const day = week.filter((s) => s.date === date);
+		const booked = day.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+		const open = day.reduce((n, s) => n + s.open, 0);
+		return { date, booked: Math.round(booked * perShift), ifFill: Math.round(open * perShift), open };
+	});
+
+	// Pace detail: the held pace carried forward, what the date needs per week, and the in-hand history.
+	const remaining = goal ? Math.max(0, goal.signatures - inHand) : null;
+	const reachDate = remaining === null ? null : remaining === 0 ? today : recent > 0 ? addDays(today, Math.ceil(remaining / recent)) : null;
+	const neededRaw = goal && daysLeft ? Math.max(0, goal.signatures - inHand) / daysLeft : null;
+	const perWeek = neededRaw === null ? null : Math.round((neededRaw * 7) / 10) * 10;
+	const dated = [...batches.map((b) => b.date), ...handoffs.map((h) => h.date)].sort();
+	const start = dated[0] ?? null;
+	const onPaceToday =
+		goal && goal.by_date && start && daysBetween(start, goal.by_date) > 0
+			? Math.round((goal.signatures * Math.max(0, daysBetween(start, today))) / daysBetween(start, goal.by_date))
+			: null;
+	const history: { date: string; inHand: number }[] = [];
+	if (start) {
+		let d = addDays(start, (7 - weekday(start)) % 7);
+		for (; d <= today; d = addDays(d, 7)) history.push({ date: d, inHand: inHandOn(batches, handoffs, d) });
+		if (history[history.length - 1]?.date !== today) history.push({ date: today, inHand: inHandOn(batches, handoffs, today) });
+	}
+	const validRate = checked > 0 ? validated / checked : null;
+	const estimateValid = validRate === null ? null : Math.round((estimate * validRate) / 100) * 100;
 
 	// Who holds sheets: drop-offs less pick-ups, per volunteer.
 	const holders: Holder[] = [];
@@ -124,7 +167,19 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		today,
 		goal,
 		numbers: { inHand, validated, turnedIn, checked, estimate, collected },
-		pace: { held: Math.round(recent), needed: needed === null ? null : Math.ceil(needed), daysLeft },
+		pace: {
+			held: Math.round(recent),
+			needed: needed === null ? null : Math.ceil(needed),
+			daysLeft,
+			reachDate,
+			perWeek,
+			onPaceToday
+		},
+		history,
+		next7,
+		validRate,
+		estimateValid,
+		heldOver10: holders.filter((h) => (h.daysHeld ?? 0) > 10).length,
 		forecast,
 		perShift: Math.round(perShift * 10) / 10,
 		byPlace: [...byPlace.entries()]
