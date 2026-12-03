@@ -18,5 +18,6 @@ export const GET: RequestHandler = ({ cookies }) => {
 	} as const;
 	cookies.set('vhq_oauth_state', state, options);
 	cookies.set('vhq_oauth_verifier', verifier, options);
-	redirect(302, url.toString());
+	// Kit 3 refuses an external redirect unless its origin is allowed. Only Google's is.
+	redirect(302, url.toString(), { external: ['https://accounts.google.com'] });
 };
