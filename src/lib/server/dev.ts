@@ -1,0 +1,62 @@
+/**
+ * The local preview: `VHQ_DEV=seeded npm run dev`. Runs only under `vite dev`
+ * (the hook checks `dev`, which is false in every build). It puts the made-up
+ * workbook in an in-memory Postgres, with its dates moved 52 weeks later so the
+ * made-up Thursday is 2026-12-03, and signs every request in as a made-up
+ * organizer, or as a viewer with `?as=viewer`. No real data is involved.
+ */
+import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { eq } from 'drizzle-orm';
+import { makeWorkbook } from '../../../tests/fixtures/workbook';
+import { readWorkbook } from '../workbook/read';
+import { setDb, type Db } from './db/client';
+import * as schema from './db/schema';
+import { applyRead } from './mirror/store';
+
+let ready: Promise<{ db: Db; orgId: string }> | undefined;
+
+async function seed() {
+	const db = drizzle(new PGlite(), { schema }) as unknown as Db;
+	await migrate(db as never, { migrationsFolder: 'drizzle' });
+	const [group] = await db
+		.insert(schema.org)
+		.values({ name: 'Made-up Group', time_zone: 'America/New_York', workbook_id: 'made-up', petition_on: true, slug: 'made-up' })
+		.returning();
+	const result = readWorkbook(makeWorkbook());
+	if (!result.ok) throw new Error('the made-up workbook did not read');
+	await applyRead(db, group.id, result, new Date('2025-12-01T12:00:00Z'));
+	for (const [table, column] of [
+		['shift', 'date'],
+		['event', 'date'],
+		['availability', 'week_of'],
+		['priority', 'week_of'],
+		['handoff', 'date'],
+		['person', 'last_contact'],
+		['sheet_request', 'date_asked'],
+		['sheet_request', 'next_pickup']
+	]) {
+		await db.execute(sql.raw(`update "${table}" set "${column}" = "${column}" + 364 where "${column}" is not null`));
+	}
+	await db.update(schema.org).set({ last_matched_at: new Date() }).where(eq(schema.org.id, group.id));
+	for (const [email, role] of [
+		['organizer@example.org', 'organizer'],
+		['viewer@example.org', 'viewer']
+	] as const) {
+		await db.insert(schema.member).values({ org_id: group.id, email, role });
+	}
+	setDb(db);
+	return { db, orgId: group.id };
+}
+
+/** The signed-in member and group for a preview request. */
+export async function devLocals(url: URL) {
+	ready ??= seed();
+	const { db, orgId } = await ready;
+	const role = url.searchParams.get('as') === 'viewer' ? 'viewer' : 'organizer';
+	const [m] = await db.select().from(schema.member).where(eq(schema.member.role, role));
+	const [o] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+	return { member: m, org: o, operator: null };
+}

@@ -1,0 +1,93 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { getDb } from '../../../../lib/server/db/client';
+import { changer, flash, organizer } from '../../../../lib/server/app/guard';
+import {
+	addEventShift,
+	archivePlace,
+	changePlaceRules,
+	placeDetail,
+	ruleWords,
+	setShiftSpots
+} from '../../../../lib/server/app/places';
+import { timeField, timesFrom } from '../../../../lib/server/app/forms';
+import { todayIn } from '../../../../lib/schedule/dates';
+
+export const load: PageServerLoad = async (event) => {
+	const { org } = organizer(event);
+	const today = todayIn(org.time_zone);
+	const found = await placeDetail(getDb(), org.id, event.params.key, today);
+	if (!found) error(404, 'That place is not on your list.');
+	const times = [...new Map(found.rules.map((r) => [`${r.start_time}-${r.end_time}`, { start: r.start_time, end: r.end_time }])).values()];
+	return {
+		...found,
+		key: event.params.key,
+		today,
+		pattern: ruleWords(found.rules),
+		values: found.place
+			? {
+					name: found.place.name,
+					address: found.place.address,
+					area: found.place.quadrant,
+					days: [...new Set(found.rules.map((r) => r.weekday))],
+					times,
+					spots: found.rules[0]?.spots ?? found.place.people_wanted ?? 2
+				}
+			: null,
+		editing: event.url.searchParams.get('edit') === '1' && org.mode === 'moved',
+		moved: org.mode === 'moved'
+	};
+};
+
+const back = (key: string) => `/places/${encodeURIComponent(key)}`;
+
+export const actions: Actions = {
+	change: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const times = timesFrom(form);
+		const days = form.getAll('day').map(Number).filter((d) => d >= 1 && d <= 7);
+		const spots = Number(form.get('spots'));
+		if (!days.length || !times.length) return fail(400, { error: 'Pick at least one day and one time.' });
+		if (!Number.isInteger(spots) || spots < 1 || spots > 99) return fail(400, { error: 'Pick from 1 to 99 people.' });
+		const done = await changePlaceRules(getDb(), org.id, member.email, event.params.key, {
+			days,
+			times,
+			spots,
+			name: String(form.get('name') ?? ''),
+			address: String(form.get('address') ?? '').trim() || null,
+			area: String(form.get('area') ?? '').trim() || null
+		}, todayIn(org.time_zone));
+		if (!done) return fail(404, { error: 'That place is not on your list.' });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, back(event.params.key));
+	},
+	spots: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const done = await setShiftSpots(getDb(), org.id, member.email, String(form.get('shift')), Number(form.get('spots')));
+		if (!done) return fail(404, { error: 'That shift is not on the schedule.' });
+		if ('error' in done) return fail(400, { error: done.error });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, String(form.get('back') || back(event.params.key)));
+	},
+	shift: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const start = timeField(form.get('start'));
+		const end = timeField(form.get('end'));
+		if (!start || !end || end <= start) return fail(400, { error: 'Pick a start and an end, with the end after the start.' });
+		const done = await addEventShift(getDb(), org.id, member.email, event.params.key, { start, end }, Number(form.get('spots') || 2));
+		if (!done) return fail(404, { error: 'That event is not on your list.' });
+		if ('error' in done) return fail(400, { error: done.error });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, back(event.params.key));
+	},
+	remove: async (event) => {
+		const { member, org } = changer(event);
+		const done = await archivePlace(getDb(), org.id, member.email, event.params.key, todayIn(org.time_zone));
+		if (!done) return fail(404, { error: 'That place is not on your list.' });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, '/places');
+	}
+};

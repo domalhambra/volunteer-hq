@@ -1,0 +1,51 @@
+import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
+import { requireMember } from '../auth/google';
+
+type Ev = Pick<RequestEvent, 'locals'>;
+
+/** Any signed-in member. */
+export const member = (event: Ev) => requireMember(event);
+
+/** An organizer. A viewer gets 403. */
+export const organizer = (event: Ev) => requireMember(event, 'organizer');
+
+/**
+ * An organizer of a group that has moved over. In mirror mode the workbook is
+ * the only place to change the schedule, so every change answers 403.
+ */
+export function changer(event: Ev) {
+	const found = requireMember(event, 'organizer');
+	if (found.org.mode !== 'moved') error(403, 'Change this in the workbook.');
+	return found;
+}
+
+/** The note shown once on the next page: what was saved, and the history line to undo. */
+export type Flash = { words: string; undo?: string };
+
+const FLASH = 'vhq_flash';
+
+export function flash(cookies: Cookies, words: string, undo?: string) {
+	cookies.set(FLASH, JSON.stringify({ words, undo } satisfies Flash), {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: true,
+		maxAge: 60
+	});
+}
+
+export function takeFlash(cookies: Cookies): Flash | null {
+	const raw = cookies.get(FLASH);
+	if (!raw) return null;
+	cookies.delete(FLASH, { path: '/' });
+	try {
+		const parsed = JSON.parse(raw) as Flash;
+		return typeof parsed.words === 'string' ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The workbook's address, for "Change this in the workbook". */
+export const workbookLink = (id: string | null) =>
+	id ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit` : null;

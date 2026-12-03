@@ -1,0 +1,85 @@
+import { fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { getDb } from '../../../lib/server/db/client';
+import { member, organizer } from '../../../lib/server/app/guard';
+import { needsFor, snoozeItem } from '../../../lib/server/app/needs';
+import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
+import { readGroup } from '../../../lib/server/mirror/screens';
+import { addDays, dateWords, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { notNowUntil } from '../../../lib/schedule/needs';
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+export const load: PageServerLoad = async (event) => {
+	const { member: m, org } = member(event);
+	const db = getDb();
+	const group = (await readGroup(db, org.id)) ?? org;
+	const now = new Date();
+	const today = todayIn(group.time_zone, now);
+	const zoomText = event.url.searchParams.get('zoom');
+	const zoom = zoomText === '7' ? 7 : zoomText === '28' ? 28 : 1;
+	const asked = event.url.searchParams.get('day') ?? '';
+	// One day opens on tomorrow (design rule 1); the wider zooms count from today.
+	const from = ISO.test(asked) ? asked : zoom === 1 ? addDays(today, 1) : today;
+	const to = addDays(from, zoom - 1);
+	const organizerView = m.role === 'organizer';
+	const shifts = await shiftsBetween(db, group.id, from, to, {
+		seesPrivate: organizerView || m.sees_private
+	});
+	// A viewer sees short names only (spec section 9).
+	const shown = organizerView
+		? shifts
+		: shifts.map((s) => ({
+				...s,
+				people: s.people.map((p) => ({ ...p, name: p.short, personKey: '' })),
+				gone: []
+			}));
+	const days = Array.from({ length: zoom }, (_, i) => addDays(from, i));
+	return {
+		zoom,
+		from,
+		to,
+		today,
+		days,
+		title:
+			zoom === 1
+				? from === today
+					? 'Today'
+					: from === addDays(today, 1)
+						? 'Tomorrow'
+						: dateWords(from)
+				: zoom === 7
+					? 'The next 7 days'
+					: 'The next 28 days',
+		subtitle: zoom === 1 ? dateWords(from) : `${dateWords(from)} to ${dateWords(to)}`,
+		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(shown),
+		shifts: shown,
+		needs: organizerView ? await needsFor(db, group, now) : [],
+		organizer: organizerView,
+		moved: group.mode === 'moved'
+	};
+};
+
+export const actions: Actions = {
+	/** "Not now": hides one item until tomorrow. */
+	notnow: async (event) => {
+		const { org } = organizer(event);
+		const item = String((await event.request.formData()).get('item') ?? '');
+		if (!item) return fail(400, { error: 'Nothing to hide.' });
+		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
+		redirect(303, '/schedule');
+	},
+	/** "Leave it open": hides an opened spot until its shift starts. */
+	leave: async (event) => {
+		const { org } = organizer(event);
+		const item = String((await event.request.formData()).get('item') ?? '');
+		if (!item.startsWith('opened:')) return fail(400, { error: 'Nothing to leave open.' });
+		// The item names the shift key, whose date and start are its last two parts.
+		const m = /:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})-/.exec(item);
+		const until = m
+			? zonedInstant(m[1], m[2], org.time_zone)
+			: new Date(Date.now() + 7 * 86_400_000);
+		await snoozeItem(getDb(), org.id, item, until);
+		redirect(303, '/schedule');
+	}
+};

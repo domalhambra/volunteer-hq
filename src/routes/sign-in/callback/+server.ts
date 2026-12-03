@@ -56,5 +56,5 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		const { token } = await createSession(db, found.id);
 		cookies.set(SESSION_COOKIE, token, cookieOptions);
 	}
-	redirect(303, found ? '/home' : '/admin');
+	redirect(303, found ? '/schedule' : '/admin');
 };

@@ -35,6 +35,11 @@ export function makePool(url: string): Pool {
 	return pool;
 }
 
+/** Sets the database: used only by the local preview (`src/lib/server/dev.ts`). */
+export function setDb(next: Db) {
+	db = next;
+}
+
 /** Creates the pool on first use, never at import time. */
 export function getDb(): Db {
 	if (!db) {
