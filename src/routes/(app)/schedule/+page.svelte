@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
-	import Marks from '../../../lib/components/Marks.svelte';
+	import DayRow from '../../../lib/components/DayRow.svelte';
+	import MonthGrid from '../../../lib/components/MonthGrid.svelte';
 	import NeedsCard from '../../../lib/components/NeedsCard.svelte';
-	import ShiftCard from '../../../lib/components/ShiftCard.svelte';
 	import Stepper from '../../../lib/components/Stepper.svelte';
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import { addDays, dayWords, timeWords } from '../../../lib/schedule/dates';
@@ -17,14 +17,6 @@
 	const step = $derived(data.zoom);
 	const prev = $derived(`/schedule?zoom=${data.zoom}&day=${addDays(data.from, -step)}`);
 	const next = $derived(`/schedule?zoom=${data.zoom}&day=${addDays(data.from, step)}`);
-	const tally = (d: string) => {
-		const shifts = onDay(d);
-		return {
-			booked: shifts.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0),
-			pencilled: shifts.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0),
-			open: shifts.reduce((n, s) => n + s.open, 0)
-		};
-	};
 </script>
 
 <svelte:head>
@@ -58,7 +50,7 @@
 		{:else}
 			<ul class="paper list" aria-label="Places on this day">
 				{#each data.shifts as shift (shift.key)}
-					<ShiftCard {shift} organizer={data.organizer} moved={data.moved} />
+					<DayRow {shift} organizer={data.organizer} moved={data.moved} today={data.today} zone={data.zone} />
 				{/each}
 			</ul>
 		{/if}
@@ -95,22 +87,7 @@
 			{/each}
 		</div>
 	{:else}
-		<div class="month">
-			{#each data.days as d (d)}
-				{@const t = tally(d)}
-				<a class="cell paper" class:today={d === data.today} href={`/schedule?day=${d}`}>
-					<span class="dname">{dayWords(d)}</span>
-					{#each onDay(d) as s (s.key)}
-						<span>{s.where.name}</span>
-					{/each}
-					{#if onDay(d).length}
-						<Marks sm booked={t.booked} pencilled={t.pencilled} open={t.open} />
-					{:else}
-						<span class="quiet">Nothing</span>
-					{/if}
-				</a>
-			{/each}
-		</div>
+		<MonthGrid weeks={data.weeks} more={5} />
 	{/if}
 
 	{#if data.organizer}
@@ -127,22 +104,13 @@
 		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
 		gap: var(--gap-item);
 	}
-	.month {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-		gap: var(--space-2);
-	}
-	.day,
-	.cell {
+	.day {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 		padding: var(--pad-card);
 		color: var(--text);
 		text-decoration: none;
-	}
-	.cell {
-		min-height: 6rem;
 	}
 	.today {
 		border-color: var(--text-strong);

@@ -16,6 +16,9 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		attendance: null,
 		afterDone: false,
 		signatures: null,
+		shiftDate: '2025-12-04',
+		isNew: false,
+		source: 'workbook',
 		...over
 	};
 }

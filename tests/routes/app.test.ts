@@ -416,6 +416,29 @@ describe('the organizer pages use the three controls', () => {
 		expect(body).toContain('>Later</a>');
 	});
 
+	test('the 28 days open on the Monday of the asked week and step by four weeks', async () => {
+		const data = (await schedule.load(await ev('/schedule?zoom=28&day=2025-12-04'))) as { from: string; to: string; weeks: unknown[] };
+		expect([data.from, data.to, data.weeks.length]).toEqual(['2025-12-01', '2025-12-28', 4]);
+		const body = await html(schedulePage, async () => data);
+		expect(body).toContain('aria-label="Monday, December 1"');
+		expect(body).toContain('href="/schedule?zoom=28&amp;day=2025-12-29"');
+		expect(body).toContain('href="/schedule?zoom=1&amp;day=2025-12-04"');
+	});
+
+	test('one day: fuller words per person, and the open spots of a place on one line', async () => {
+		// The test clock reads early December 2025; the ask was on Monday, December 1.
+		await db.update(schema.booking).set({ asked_at: new Date('2025-12-01T15:00:00Z') }).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.state, 'pencilled')));
+		for (const day of ['2025-12-04', '2025-12-05', '2025-12-06']) {
+			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; people: { state: string }[] }[] };
+			const body = await html(schedulePage, async () => data);
+			const open = data.shifts.filter((s) => s.open > 0);
+			expect(keys(body, 'key-row').filter((k) => k === 'Who could fill it')).toHaveLength(open.length);
+			for (const s of open.filter((s) => s.open > 1)) expect(body).toContain(`${s.open} open spots`);
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toContain('>Confirmed</span>');
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toContain('>Asked Monday</span>');
+		}
+	});
+
 	test('after the move the schedule has one primary: Put someone somewhere', async () => {
 		await moveOver(db, orgId, new Date());
 		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
@@ -424,7 +447,7 @@ describe('the organizer pages use the three controls', () => {
 
 	test('no touched file holds a hex color or a fixed rem size in a style block', () => {
 		const files = [
-			'src/routes/(app)/schedule/+page.svelte', 'src/lib/components/ShiftCard.svelte', 'src/lib/components/NeedsCard.svelte',
+			'src/routes/(app)/schedule/+page.svelte', 'src/lib/components/DayRow.svelte', 'src/lib/components/MonthGrid.svelte', 'src/lib/components/NeedsCard.svelte',
 			'src/lib/components/Marks.svelte', 'src/routes/(app)/people/+page.svelte', 'src/routes/(app)/people/[key]/+page.svelte',
 			'src/routes/(app)/people/new/+page.svelte', 'src/routes/(app)/places/+page.svelte', 'src/routes/(app)/places/[key]/+page.svelte',
 			'src/routes/(app)/places/new/+page.svelte', 'src/lib/components/PlaceForm.svelte', 'src/routes/(app)/book/+page.svelte',

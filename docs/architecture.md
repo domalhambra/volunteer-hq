@@ -55,6 +55,8 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `netlify/functions/read-workbooks.mts` | The scheduled function, `*/15 0-4,11-23 * * *`: every 15 minutes from 6 am to midnight Eastern. Calls `runAll`, then `upkeep` for groups that moved over. | No test of its own: it is one line. `runAll` is tested in `tests/mirror/run.test.ts`. |
 
 | `src/lib/schedule/dates.ts` | Dates in the group's zone (`todayIn`, `zonedInstant`, `mondayOf`), and the words for dates, times, names and phones. | `tests/schedule/dates.test.ts` |
+| `src/lib/schedule/personWords.ts` | `personWords`: the words next to a name on the schedule ("Booked. Has not answered the reminder yet", "Asked Wednesday", "New. Picked this spot online"). | `tests/schedule/personWords.test.ts` |
+| `src/lib/schedule/month.ts` | `monthWeeks`: the 28-day calendar's four weeks from a Monday, one row per shift with its marks. | `tests/components/month.test.ts` |
 | `src/lib/schedule/needs.ts` | `needsYou`: the needs-you items from shifts, nearest first, less what "Not now" hides. | `tests/schedule/needs.test.ts` |
 | `src/lib/schedule/messages.ts` | Every message the app writes, as pure functions, and `gmailLink`. No answer link before the move. | `tests/schedule/messages.test.ts` |
 | `src/lib/schedule/csv.ts` | `parseCsv`, and `guessField`, which sets a contributions or donations column to Leave out. | `tests/schedule/csv.test.ts` |
@@ -73,7 +75,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/server/app/guard.ts` | `member`, `organizer`, `changer` (403 in mirror mode), and the one-time saved note with its Undo. | `tests/routes/app.test.ts` |
 | `src/routes/(app)/` | The signed-in pages: schedule, people, places, week, messages, refill, book, after, petition, updates, changes (a 308 to updates; it keeps the Undo action), export, import, settings. | `tests/routes/app.test.ts` |
 | `src/routes/(public)/` | The pages with no sign-in: `/v/` a person's own page, `/a/` an ask, `/r/` a runner's errand, `/join/` sign up, `/free/` when are you free. | `tests/routes/app.test.ts` |
-| `src/lib/components/` | Shared pieces: the marks, the needs-you card, a shift card, a message card, a copy block, the place form. | Rendered by the pages above. |
+| `src/lib/components/` | Shared pieces: the marks, the needs-you card, a day row (`DayRow.svelte`), the 28-day calendar (`MonthGrid.svelte`), a message card, a copy block, the place form. | Rendered by the pages above. |
 | `src/lib/styles/tokens.css`, `materials.css` | The design tokens (the only hex colors in `src/`), then the materials, base type, frame parts, controls and paper. Imported once by `src/routes/+layout.svelte`. | `tests/components/controls.test.ts` |
 | `src/lib/components/Button.svelte`, `SwitchBank.svelte`, `Stepper.svelte` | The controls: a button or link in four weights, a tray of filter keys with counts, and the Earlier and Later pair. | `tests/components/controls.test.ts` |
 | `src/routes/(app)/+layout.svelte` | The frame: one-row top bar, status line, saved-note toast with Undo, footer with Sign out. The toast posts Undo to `/changes?/undo`. | `tests/routes/frame.test.ts` |

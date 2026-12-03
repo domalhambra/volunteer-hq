@@ -5,7 +5,8 @@ import { member, organizer } from '../../../lib/server/app/guard';
 import { needsFor, snoozeItem } from '../../../lib/server/app/needs';
 import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
 import { readGroup } from '../../../lib/server/mirror/screens';
-import { addDays, dateWords, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,8 +20,10 @@ export const load: PageServerLoad = async (event) => {
 	const zoomText = event.url.searchParams.get('zoom');
 	const zoom = zoomText === '7' ? 7 : zoomText === '28' ? 28 : 1;
 	const asked = event.url.searchParams.get('day') ?? '';
-	// One day opens on tomorrow (design rule 1); the wider zooms count from today.
-	const from = ISO.test(asked) ? asked : zoom === 1 ? addDays(today, 1) : today;
+	// One day opens on tomorrow (design rule 1); 7 days count from today; the
+	// 28-day calendar is four whole weeks from the Monday of the asked day's week.
+	const start = ISO.test(asked) ? asked : zoom === 1 ? addDays(today, 1) : today;
+	const from = zoom === 28 ? mondayOf(start) : start;
 	const to = addDays(from, zoom - 1);
 	const organizerView = m.role === 'organizer';
 	const shifts = await shiftsBetween(db, group.id, from, to, {
@@ -40,6 +43,7 @@ export const load: PageServerLoad = async (event) => {
 		from,
 		to,
 		today,
+		zone: group.time_zone,
 		days,
 		title:
 			zoom === 1
@@ -54,6 +58,7 @@ export const load: PageServerLoad = async (event) => {
 		subtitle: zoom === 1 ? dateWords(from) : `${dateWords(from)} to ${dateWords(to)}`,
 		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(shown),
 		shifts: shown,
+		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
 		needs: organizerView ? await needsFor(db, group, now) : [],
 		organizer: organizerView,
 		moved: group.mode === 'moved'

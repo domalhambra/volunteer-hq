@@ -1,14 +1,19 @@
 <script lang="ts">
 	import type { ShiftView } from '../server/app/schedule';
 	import { timeWords } from '../schedule/dates';
+	import { personWords } from '../schedule/personWords';
 	import Button from './Button.svelte';
 	import Marks from './Marks.svelte';
 
+	// One place on one day as a compact row (audit row 4): where and when, the
+	// marks, then each person with fuller words, then the open spots as one line.
 	let {
 		shift,
 		organizer,
-		moved
-	}: { shift: ShiftView; organizer: boolean; moved: boolean } = $props();
+		moved,
+		today,
+		zone = 'UTC'
+	}: { shift: ShiftView; organizer: boolean; moved: boolean; today: string; zone?: string } = $props();
 
 	const booked = $derived(shift.people.filter((p) => p.state !== 'pencilled').length);
 	const pencilled = $derived(shift.people.filter((p) => p.state === 'pencilled').length);
@@ -43,9 +48,7 @@
 						<strong>{p.short}</strong>
 					{/if}
 					{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
-					<span class="state">
-						{#if p.state === 'confirmed'}Confirmed{:else if p.state === 'booked'}Booked{:else}Pencilled in{/if}
-					</span>
+					<span class="state">{personWords(p, today, zone)}</span>
 				</span>
 				{#if organizer && moved}
 					<details class="change">
@@ -83,16 +86,19 @@
 				{/if}
 			</li>
 		{/each}
-		{#each { length: shift.open } as _, i (i)}
+		{#if shift.open > 0}
 			<li class="person">
-				<span class="who"><span class="dot ring" aria-hidden="true"></span><span>Open spot</span></span>
+				<span class="who">
+					<span class="dot ring" aria-hidden="true"></span>
+					<span>{shift.open === 1 ? 'Open spot' : `${shift.open} open spots`}</span>
+				</span>
 				{#if organizer && moved}
 					<Button variant="row" href={`/book?shift=${encodeURIComponent(shift.key)}`}>Put someone here</Button>
-				{:else if organizer && i === 0}
+				{:else if organizer}
 					<Button variant="row" href={`/refill?shift=${encodeURIComponent(shift.key)}`}>Who could fill it</Button>
 				{/if}
 			</li>
-		{/each}
+		{/if}
 	</ul>
 </li>
 
