@@ -107,7 +107,7 @@
 					{#each data.shifts as s (s.key)}
 						<label class="choice when">
 							<input type="radio" name="shift" value={s.key} disabled={s.open === 0} />
-							<span>{cap(whenWords(s.date, data.today))}, {dateWords(s.date)}, {timeWords(s.start, s.end)} · {s.open === 0 ? 'full' : `${s.open} open`}</span>
+							<span>{['today', 'tomorrow'].includes(whenWords(s.date, data.today)) ? `${cap(whenWords(s.date, data.today))}, ` : ''}{dateWords(s.date)}, {timeWords(s.start, s.end)} · {s.open === 0 ? 'full' : `${s.open} open`}</span>
 						</label>
 					{:else}
 						<p class="quiet">No shifts there in the next 4 weeks.</p>

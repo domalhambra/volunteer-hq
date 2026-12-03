@@ -10,7 +10,8 @@ This file routes. It does not restate. The index of every document is `docs/READ
 |---|---|
 | Anything about what the app is, its done state, or its guardrails | `PROJECT_CHARTER.md` |
 | Behavior, screens, rules, messages, the workbook reader | `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md` |
-| The current stage of work | `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` |
+| The current stage of work | `docs/superpowers/plans/2026-12-03-mirror-screens-to-move-over.md` (stages 3 to 9); stages 1 and 2 are `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` |
+| How an organizer uses the app | `docs/handbook.md` |
 | The shape, the module map, delivery, environment variables | `docs/architecture.md` |
 | Any task: which file, which test, which check | `docs/changing-things.md` |
 | A choice that looks odd, or recording a new one | `docs/decisions.md` |

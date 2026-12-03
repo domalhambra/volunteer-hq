@@ -13,6 +13,7 @@
 					{ href: '/places', label: 'Places' },
 					{ href: '/messages', label: 'Messages' },
 					...(f.petitionOn ? [{ href: '/petition', label: 'Petition' }] : []),
+					{ href: '/changes', label: 'What changed' },
 					{ href: '/settings', label: 'Settings' }
 				]
 			: [

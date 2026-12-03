@@ -22,8 +22,36 @@ Each section names the file to edit, the test that judges it, and the check that
 - The test is `tests/mirror/store.test.ts`. Run `npx vitest run tests/mirror/store.test.ts`.
 - Never log a cell value, and never pass on the driver's error: its message holds the query's parameters.
 
+## Change a screen
+
+- The signed-in pages are under `src/routes/(app)/`, the pages with no sign-in under `src/routes/(public)/`. Each page's load reads through a module in `src/lib/server/app/`; a route never imports a table.
+- A page that changes something guards its action with `changer` from `src/lib/server/app/guard.ts`, so mirror mode answers 403. Add the action to the list in `tests/routes/app.test.ts`, which proves every change is refused before the move and works after it.
+- Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over.
+- Keep the interface rules in `CLAUDE.md`: one primary action, body text 18px or larger, no em dashes, no gendered pronouns.
+
+## Change a booking rule
+
+- Edit `src/lib/server/app/book.ts`. Every change runs in `inGroup` and writes a history line through `src/lib/server/app/history.ts`.
+- The test is `tests/app/book.test.ts`: capacity, overlap, two bookings for the last spot, every state change, a move, lapsing and Undo.
+
+## Change a message
+
+- Edit `src/lib/schedule/messages.ts`. A message to more than one volunteer puts the addresses in Bcc. In mirror mode a message carries no answer link.
+- The test is `tests/schedule/messages.test.ts`.
+
+## Change what needs the organizer
+
+- Edit `src/lib/schedule/needs.ts`, and `src/lib/server/app/petition.ts` for the petition's items.
+- The tests are `tests/schedule/needs.test.ts` and `tests/app/petition.test.ts`.
+
+## Change a place's repeating shifts
+
+- Edit `src/lib/server/app/places.ts`. `extendShifts` keeps 28 days ahead; a future shift with people on it never follows a change by itself.
+- The test is `tests/app/places.test.ts`.
+
 ## Add an organizer or a viewer
 
+- An organizer adds or removes people under Settings, "Who can sign in". The first organizer of a group is added by the operator, below.
 - Sign in as an operator (an address on `OPERATOR_EMAILS`) and open `/admin`.
 - Use "Create a group" for a new group, then "Add someone" with the group, the person's Google address and the role. The address is stored trimmed and lowercased.
 - To make someone an operator, add the address to `OPERATOR_EMAILS` in Netlify environment settings and the macOS login Keychain.
@@ -54,4 +82,4 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Deploy
 
-Not set up yet. Follow `runbooks/first-deploy.md`, then `runbooks/rehearse-a-workbook.md`.
+A merge to `main` deploys to Netlify. The first deploy is `runbooks/first-deploy.md`; checking a workbook before an organizer connects it is `runbooks/rehearse-a-workbook.md`.

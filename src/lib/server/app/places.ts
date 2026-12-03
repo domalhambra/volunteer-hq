@@ -121,15 +121,20 @@ export async function extendShifts(t: Db, orgId: string, today: string): Promise
 	if (rules.length === 0) return 0;
 	const places = await scoped.select(schema.place, eq(schema.place.archived, false));
 	const live = new Set(places.map((p) => p.source_key));
-	const existing = new Set(
-		(await scoped.select(schema.shift, gte(schema.shift.date, today))).map((s) => s.source_key)
-	);
+	// A shift is the same when its place, date and times are, whatever its key.
+	const slot = (place: string | null, date: string, start: string, end: string) => `${place}|${date}|${start}|${end}`;
+	const future = await scoped.select(schema.shift, gte(schema.shift.date, today));
+	const existing = new Set([
+		...future.map((s) => s.source_key),
+		...future.map((s) => slot(s.place_key, s.date, s.start_time, s.end_time))
+	]);
 	let made = 0;
 	for (let i = 0; i <= AHEAD_DAYS; i++) {
 		const date = addDays(today, i);
 		for (const r of rules.filter((r) => r.weekday === weekday(date) && live.has(r.place_key))) {
 			const key = shiftKey(r.place_key, date, r.start_time, r.end_time);
-			if (existing.has(key)) continue;
+			const same = slot(r.place_key, date, r.start_time, r.end_time);
+			if (existing.has(key) || existing.has(same)) continue;
 			await scoped.insert(schema.shift, {
 				source_key: key,
 				source_row: 0,
@@ -140,6 +145,7 @@ export async function extendShifts(t: Db, orgId: string, today: string): Promise
 				spots: r.spots
 			});
 			existing.add(key);
+			existing.add(same);
 			made++;
 		}
 	}

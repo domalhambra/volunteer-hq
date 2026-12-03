@@ -3,7 +3,8 @@
  * (the hook checks `dev`, which is false in every build). It puts the made-up
  * workbook in an in-memory Postgres, with its dates moved 52 weeks later so the
  * made-up Thursday is 2026-12-03, and signs every request in as a made-up
- * organizer, or as a viewer with `?as=viewer`. No real data is involved.
+ * organizer, or as a viewer with `?as=viewer`; `?dev-move` moves the group over.
+ * No real data is involved.
  */
 import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
@@ -15,6 +16,7 @@ import { readWorkbook } from '../workbook/read';
 import { setDb, type Db } from './db/client';
 import * as schema from './db/schema';
 import { applyRead } from './mirror/store';
+import { moveOver } from './app/settings';
 
 let ready: Promise<{ db: Db; orgId: string }> | undefined;
 
@@ -55,6 +57,8 @@ async function seed() {
 export async function devLocals(url: URL) {
 	ready ??= seed();
 	const { db, orgId } = await ready;
+	// `?dev-move` moves the made-up group over, since the preview cannot read Google.
+	if (url.searchParams.has('dev-move')) await moveOver(db, orgId);
 	const role = url.searchParams.get('as') === 'viewer' ? 'viewer' : 'organizer';
 	const [m] = await db.select().from(schema.member).where(eq(schema.member.role, role));
 	const [o] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
