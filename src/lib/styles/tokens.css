@@ -1,0 +1,73 @@
+/* Design tokens for Volunteer HQ. Every color is a Plateworks canon value
+   (color-standards.md). This is the one file in src/ that holds hex colors.
+   Everything else reads these custom properties. Light scheme only. */
+
+/* 1. Canon values ----------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  /* Neutral ramp (§2) */
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  /* Ground stack (§2) */
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  /* Semantic (§3) */
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  /* Limonite, the caution family (§1, strat-palette.json) */
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+}
+
+/* 2. The spacing system -------------------------------------------------------
+   One scale. Items sit 12 to 16px apart; only groups get 32px. */
+:root {
+  --page-max: 1200px;
+  --gutter: 16px;            /* phone side gutter; 24px from 768px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);   /* between items in a row or list */
+  --gap-row: var(--space-4);    /* between rows of a page head, between cards */
+  --gap-group: var(--space-6);  /* between groups (sections) only */
+  --pad-card: var(--space-3);   /* inside a card or a list row */
+
+  /* Type */
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;          /* page title */
+  --fs-h2: 20px;             /* section heading */
+  --fs-body: 18px;           /* all body text, everywhere */
+  --fs-label: 15px;          /* small labels only: counts, weekday heads */
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+
+  /* Controls */
+  --control-h: 40px;         /* every button */
+  --control-min: 36px;       /* the floor for anything pressable */
+  --radius: 6px;
+  --radius-key: 4px;
+
+  /* Marks */
+  --dot: 14px;
+  --dot-sm: 10px;
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+

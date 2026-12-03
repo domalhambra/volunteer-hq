@@ -73,6 +73,9 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/routes/(app)/` | The signed-in pages: schedule, people, places, week, messages, refill, book, after, petition, changes, export, import, settings. | `tests/routes/app.test.ts` |
 | `src/routes/(public)/` | The pages with no sign-in: `/v/` a person's own page, `/a/` an ask, `/r/` a runner's errand, `/join/` sign up, `/free/` when are you free. | `tests/routes/app.test.ts` |
 | `src/lib/components/` | Shared pieces: the marks, the needs-you card, a shift card, a message card, a copy block, the place form. | Rendered by the pages above. |
+| `src/lib/styles/tokens.css`, `materials.css` | The design tokens (the only hex colors in `src/`), then the materials, base type, frame parts, controls and paper. Imported once by `src/routes/+layout.svelte`. | `tests/components/controls.test.ts` |
+| `src/lib/components/Button.svelte`, `SwitchBank.svelte`, `Stepper.svelte` | The controls: a button or link in four weights, a tray of filter keys with counts, and the Earlier and Later pair. | `tests/components/controls.test.ts` |
+| `src/routes/(app)/+layout.svelte` | The frame: one-row top bar, status line, saved-note toast with Undo, footer with Sign out. `/updates` redirects to `/changes` until its page is built. | `tests/routes/frame.test.ts` |
 | `src/lib/server/dev.ts` | The local preview with made-up data. Never in a build. | None. |
 | `src/lib/server/devCrowd.ts` | For `VHQ_DEV=crowd`: the app's own made-up records (contacts, notes, reminders, labels, sheet runs, the goal and checks, the week's recipients). Never in a build. | None. |
 
