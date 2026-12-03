@@ -38,7 +38,7 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
 
 ### Count by hand
 
-1. The app reads these eleven tabs, by their exact names (the `TABS` constant in `src/lib/workbook/shape.ts`):
+1. The app reads these eleven tabs (the `TABS` constant in `src/lib/workbook/shape.ts`). A title that differs only in capitals or spaces, such as `Sheet handoffs`, still matches. Hidden tabs are read like the others:
    - People
    - Shifts
    - Locations

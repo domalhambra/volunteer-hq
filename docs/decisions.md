@@ -58,6 +58,7 @@ Each ruling keeps its number from the build ledger. R4 is the neon-serverless ro
 |---|---|---|
 | The sign-in route passes `{ external: ['https://accounts.google.com'] }` to `redirect`. Only Google's origin is allowed, not every external address. | Kit 3 throws `redirect_external_not_allowed` on an external redirect without permission. The first deploy answered 500 on `/sign-in`. A list of one origin keeps the route from sending a person anywhere else. | First deploy check; `tests/routes/sign-in.test.ts` |
 | The primary address is `volunteer.ankitdc.org`, not a `plateworks.org` subdomain. `vhq.plateworks.org` stays as an alias, sent there with a 301 in `netlify.toml`. This supersedes spec decision 9's address. | Dom bought `ankitdc.org` and chose this address. Sign-in cookies are per host and `ORIGIN` names one host, so a sign-in begun on the old host would fail at the callback. The redirect keeps one host. | Dom, 2026-12-03 |
+| A workbook tab matches its app name exactly, else by `norm` (capitals and spaces) when exactly one title matches. Two loose matches and no exact one count as missing. The grid is stored under the app name. | The real workbook titles the tab `Sheet handoffs`; the reader wanted `Sheet Handoffs` and every read stopped. Columns and person names already match this way. | Rehearsal, 2026-12-02; `tests/mirror/fetch.test.ts` |
 
 ## Rejected and deferred
 

@@ -1,5 +1,6 @@
 import { JWT } from 'google-auth-library';
 import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
+import { norm } from '../../workbook/keys';
 
 /** The only Google scope the app asks for. No code path writes to a sheet. */
 export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
@@ -133,14 +134,27 @@ export async function fetchWorkbook(
 		const meta = (await within(titles.json())) as {
 			sheets?: { properties?: { title?: unknown } }[];
 		};
-		const present = new Set((meta.sheets ?? []).map((s) => s.properties?.title));
-		const wanted = Object.values(TABS)
-			.map((t) => t.name)
-			.filter((name) => present.has(name));
+		const sheetTitles = (meta.sheets ?? [])
+			.map((s) => s.properties?.title)
+			.filter((t): t is string => typeof t === 'string');
+		// Each app tab name to the workbook's own title: an exact title first, else the
+		// one title equal under `norm` (capitals and spaces). Two loose matches and no
+		// exact one leave the tab out, so `readWorkbook` names it.
+		const wanted: { name: string; title: string }[] = [];
+		for (const { name } of Object.values(TABS)) {
+			if (sheetTitles.includes(name)) {
+				wanted.push({ name, title: name });
+				continue;
+			}
+			const loose = sheetTitles.filter((t) => norm(t) === norm(name));
+			if (loose.length === 1) wanted.push({ name, title: loose[0] });
+		}
 		if (wanted.length === 0) return { ok: true, workbook: {} };
 
 		const query = [
-			...wanted.map((name) => `ranges=${encodeURIComponent(`'${name.replaceAll("'", "''")}'`)}`),
+			...wanted.map(
+				({ title }) => `ranges=${encodeURIComponent(`'${title.replaceAll("'", "''")}'`)}`
+			),
 			'valueRenderOption=UNFORMATTED_VALUE',
 			'dateTimeRenderOption=SERIAL_NUMBER'
 		].join('&');
@@ -152,7 +166,7 @@ export async function fetchWorkbook(
 		if (ranges.length !== wanted.length) return { ok: false, kind: 'google-error' };
 
 		const workbook: Workbook = {};
-		wanted.forEach((name, i) => {
+		wanted.forEach(({ name }, i) => {
 			const grid: Grid = (ranges[i].values ?? []).map((row) =>
 				Array.isArray(row) ? row.map(cellOf) : []
 			);
