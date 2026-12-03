@@ -119,6 +119,41 @@ describe('fetchWorkbook', () => {
 		expect(ranges).not.toContain("'Shifts'");
 	});
 
+	test('a tab whose title differs only in capitals and spaces is read under the app name', async () => {
+		const wb = makeWorkbook();
+		const renamed = { ...withoutTab(wb, 'Sheet Handoffs'), ' sheet  handoffs ': wb['Sheet Handoffs'] };
+		const calls: Call[] = [];
+		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(renamed, calls), { token });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.workbook['Sheet Handoffs']).toEqual(wb['Sheet Handoffs']);
+		expect(result.workbook).not.toHaveProperty(' sheet  handoffs ');
+		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
+		expect(ranges).toContain("' sheet  handoffs '");
+		expect(ranges).not.toContain("'Sheet Handoffs'");
+	});
+
+	test('an exact title wins over another that matches only loosely', async () => {
+		const wb = makeWorkbook();
+		const both = { ...wb, 'PEOPLE ': [['not the people tab']] };
+		const calls: Call[] = [];
+		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(both, calls), { token });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.workbook.People).toEqual(wb.People);
+		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
+		expect(ranges).not.toContain("'PEOPLE '");
+	});
+
+	test('two loose matches and no exact one leave the tab out', async () => {
+		const wb = makeWorkbook();
+		const twice = { ...withoutTab(wb, 'People'), people: wb.People, 'PEOPLE ': wb.People };
+		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(twice), { token });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.workbook).not.toHaveProperty('People');
+	});
+
 	test('403 is not-shared; 404 is not-found; 500 is google-error; a hang is timeout', async () => {
 		const kind = async (fetchFn: typeof fetch, timeoutMs?: number) =>
 			fetchWorkbook(SHEET_ID, fetchFn, { token, timeoutMs });
