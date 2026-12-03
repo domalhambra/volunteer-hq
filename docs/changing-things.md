@@ -54,4 +54,4 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Deploy
 
-Not set up yet. The Netlify site, the Neon database and the Google Cloud client are not made. A later task adds this section.
+Not set up yet. Follow `runbooks/first-deploy.md`, then `runbooks/rehearse-a-workbook.md`.

@@ -8,6 +8,8 @@ No real volunteer data may enter this repo. That covers code, specs, tests, fixt
 
 ## Run it
 
+Use Node 22. The repo has `.nvmrc`, so `nvm use` picks it.
+
 ```bash
 npm install
 npm run dev
@@ -25,7 +27,7 @@ All three must pass. The tests include the docs check.
 
 ## Ship it
 
-Not set up yet. The Netlify site, the Neon database and the Google Cloud client are not made. See `docs/architecture.md`.
+Not set up yet. The Netlify site, the Neon database and the Google Cloud client are not made. Follow `docs/runbooks/first-deploy.md`, then `docs/runbooks/rehearse-a-workbook.md`.
 
 ## Where to go next
 
