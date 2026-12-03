@@ -62,7 +62,9 @@ export const TABS = {
 	locations: {
 		name: 'Locations',
 		headerRow: 1,
-		headers: ['Location', 'Area', 'Quadrant', 'Days', 'People wanted per shift']
+		headers: ['Location', 'Area', 'Quadrant', 'Days', 'People wanted per shift'],
+		// Read when the workbook has it; a workbook without it still reads.
+		optional: ['Address']
 	},
 	events: {
 		name: 'Events',
@@ -216,6 +218,10 @@ export function locate(workbook: Workbook): Located {
 			const index = seen.indexOf(normalize(header));
 			if (index < 0) return { ok: false, missingHeader: { tab: tab.name, header } };
 			found[header] = index;
+		}
+		for (const header of ('optional' in tab ? tab.optional : []) as readonly string[]) {
+			const index = seen.indexOf(normalize(header));
+			if (index >= 0) found[header] = index;
 		}
 		columns[key] = found;
 	}

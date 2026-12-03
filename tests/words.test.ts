@@ -19,7 +19,10 @@ const KINDS: Record<ProblemKind, string> = {
 	'same-name-twice': 'Two people on the People tab have this name.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',
-	'unknown-status': 'The app does not know this status.'
+	'unknown-status': 'The app does not know this status.',
+	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
+	'same-week-twice': 'Another row already sets the places for this week. The app used that row.',
+	'event-other-day': 'This event is on a different day. Change the date, or the event on the Events tab.'
 };
 
 describe('problemWords', () => {

@@ -45,6 +45,8 @@ export type ShiftContext = {
 	/** The person's key, or null after listing the row. */
 	matchPerson(row: number, name: string): string | null;
 	list(row: number, kind: ProblemKind, column: string): void;
+	/** Why no place was found: an event with that name on another day, or no such place. */
+	missKind?(name: string): ProblemKind;
 	place(row: number, table: 'shifts' | 'bookings', key: string): void;
 };
 
@@ -74,7 +76,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 
 	for (const row of rows) {
 		const target = row.location ? ctx.placeFor(row.location, row.date) : null;
-		if (!target) ctx.list(row.sourceRow, 'unknown-place', 'Location');
+		if (!target) ctx.list(row.sourceRow, row.location ? (ctx.missKind?.(row.location) ?? 'unknown-place') : 'unknown-place', 'Location');
 		const pk = row.volunteer ? ctx.matchPerson(row.sourceRow, row.volunteer) : null;
 		if (!target || (row.volunteer && !pk)) continue;
 

@@ -11,6 +11,7 @@ import {
 import { NOT_READ, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import {
 	makeWorkbook,
+	withExtraColumn,
 	withLeftoverRows,
 	withRenamedHeader,
 	withoutTab
@@ -140,7 +141,8 @@ describe('readWorkbook', () => {
 			area: 'Market district',
 			quadrant: 'NW',
 			days: 'Thu, Fri',
-			peopleWanted: 2
+			peopleWanted: 2,
+			address: null
 		});
 		expect(result.shifts[0]).toEqual({
 			key: MARKET_THU,
@@ -239,7 +241,7 @@ describe('readWorkbook', () => {
 		expect(fair[0].placeKey).toBeNull();
 
 		const moved = read(withCell('Shifts', 7, 'Date', FRI));
-		expect(problemsOf(moved, 'unknown-place')).toEqual([
+		expect(problemsOf(moved, 'event-other-day')).toEqual([
 			{ tab: 'Shifts', row: 7, column: 'Location' }
 		]);
 	});
@@ -696,3 +698,51 @@ describe('readWorkbook', () => {
 		});
 	});
 });
+
+// Found by the 2026-12-03 stress test on the rehearsal copy.
+describe('stress test fixes', () => {
+	const MON = 45992; // Monday 2025-12-01
+	const WED = 45994; // Wednesday 2025-12-03
+
+	test('an Availability week that is not a Monday moves to its Monday and is listed', () => {
+		const r = read(withAdded('Availability', [{ Name: 'Casey Placeholder', 'Week of (Monday)': WED, Sat: true }]));
+		const row = r.availability.find((a) => a.personKey === CASEY && a.sat === true && a.weekOf === '2025-12-01');
+		expect(row).toBeDefined();
+		const sheetRow = r.originals.filter((o) => o.tab === 'Availability').at(-1)!.row;
+		expect(problemsOf(r, 'week-not-monday')).toEqual([{ tab: 'Availability', row: sheetRow, column: 'Week of (Monday)' }]);
+		expectBalanced(r);
+	});
+
+	test('a Priorities week that is not a Monday moves to its Monday and is listed', () => {
+		const r = read(withOnly('Priorities', [{ 'Week of (Monday)': WED, 'Place or event 1': 'Example Market' }]));
+		expect(r.priorities.map((p) => p.weekOf)).toEqual(['2025-12-01']);
+		expect(problemsOf(r, 'week-not-monday')).toEqual([{ tab: 'Priorities', row: 5, column: 'Week of (Monday)' }]);
+	});
+
+	test('a second Priorities row for a week is listed when it has places, and a blank one is not', () => {
+		const r = read(
+			withOnly('Priorities', [
+				{ 'Week of (Monday)': MON },
+				{ 'Week of (Monday)': MON, 'Place or event 1': 'Example Market' },
+				{ 'Week of (Monday)': MON, 'Place or event 1': 'Test Plaza' }
+			])
+		);
+		// Row 5 is blank, row 6 is the one used, row 7 is the duplicate with places.
+		expect(problemsOf(r, 'same-week-twice')).toEqual([{ tab: 'Priorities', row: 7, column: 'Week of (Monday)' }]);
+	});
+
+	test('a shift at an event on another day is listed as event-other-day, not unknown-place', () => {
+		const r = read(withAdded('Shifts', [{ Date: THU, Time: '10am–12pm', Location: 'Example Street Fair', Volunteer: 'Avery Example', Status: 'Asked' }]));
+		const row = r.originals.filter((o) => o.tab === 'Shifts').at(-1)!.row;
+		expect(problemsOf(r, 'event-other-day')).toEqual([{ tab: 'Shifts', row, column: 'Location' }]);
+		expect(problemsOf(r, 'unknown-place').filter((p) => p.row === row)).toEqual([]);
+	});
+
+	test('a Locations Address column is read when the workbook has one, and not required', () => {
+		const withAddress = withExtraColumn(makeWorkbook(), 'Locations', 'Address', 5);
+		const r = read(withCell('Locations', 2, 'Address', '100 Example St NW', withAddress));
+		expect(r.places.find((p) => p.key === MARKET)?.address).toBe('100 Example St NW');
+		expect(read(makeWorkbook()).places.find((p) => p.key === MARKET)?.address).toBeNull();
+	});
+});
+

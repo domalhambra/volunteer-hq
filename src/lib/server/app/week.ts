@@ -56,6 +56,17 @@ export type FreePerson = {
 };
 
 /** The week's priorities, how many people each still needs, and who is free and not placed. */
+type PriorityRecord = typeof schema.priority.$inferSelect;
+
+/**
+ * The row that sets a week's places when the workbook has more than one: the
+ * first with a place typed, else the first. The reader lists the others.
+ */
+export function weekRow(rows: PriorityRecord[]): PriorityRecord | null {
+	const sorted = [...rows].sort((a, b) => a.source_row - b.source_row);
+	return sorted.find((p) => p.place_or_event_1 || p.place_or_event_2 || p.place_or_event_3 || p.place_or_event_4) ?? sorted[0] ?? null;
+}
+
 export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivate = true) {
 	const sunday = addDays(monday, 6);
 	const scoped = forOrg(db, orgId);
@@ -65,7 +76,7 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
 		scoped.select(schema.person)
 	]);
-	const row = priorities.sort((a, b) => a.source_row - b.source_row)[0] ?? null;
+	const row = weekRow(priorities);
 	const slots: PriorityView[] = [];
 	if (row) {
 		for (const rank of [1, 2, 3, 4] as const) {
@@ -167,7 +178,7 @@ export async function setPriorities(
 		notes: note.trim() || null
 	};
 	return inGroup(db, orgId, async (t) => {
-		const [row] = await forOrg(t, orgId).select(schema.priority, eq(schema.priority.week_of, monday));
+		const row = weekRow(await forOrg(t, orgId).select(schema.priority, eq(schema.priority.week_of, monday)));
 		const words = `Priorities set for the week of ${monday}.`;
 		if (row) {
 			const done = await updateTracked(t, orgId, { by, words }, 'priority', row.source_key, values);

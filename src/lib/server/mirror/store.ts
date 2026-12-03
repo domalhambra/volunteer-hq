@@ -1,4 +1,4 @@
-import { eq, getTableColumns, inArray, lt, sql } from 'drizzle-orm';
+import { eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -145,11 +145,9 @@ async function store(
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {
 			await upsert(t, orgId, table, rows);
-			const keep = new Set(rows.map((r) => r.source_key));
-			const stale = (await scoped.select(table))
-				.filter((r) => !keep.has(r.source_key))
-				.map((r) => r.id);
-			for (const ids of chunks(stale)) await scoped.delete(table, inArray(table.id, ids));
+			// One statement removes the rows this read no longer has, with no round trip to list them.
+			const keep = rows.map((r) => r.source_key);
+			await scoped.delete(table, keep.length ? notInArray(table.source_key, keep) : undefined);
 		}
 
 		await scoped.delete(schema.import_row);
@@ -270,7 +268,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				area: p.area,
 				quadrant: p.quadrant,
 				days: p.days,
-				people_wanted: p.peopleWanted
+				people_wanted: p.peopleWanted,
+				address: p.address
 			}))
 		),
 		batch(

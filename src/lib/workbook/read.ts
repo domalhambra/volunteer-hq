@@ -228,6 +228,7 @@ export function readWorkbook(wb: Workbook): ReadResult {
 			const event = events.find((e) => e.date === date && norm(e.event ?? '') === norm(name));
 			return event ? { key: event.key, isPlace: false, peopleWanted: null } : null;
 		},
+		missKind: (name) => (events.some((e) => norm(e.event ?? '') === norm(name)) ? 'event-other-day' : 'unknown-place'),
 		matchPerson: (row, name) => matchPerson(TABS.shifts.name, row, 'Volunteer', name),
 		list: (row, kind, column) => list(TABS.shifts.name, row, kind, column),
 		place: (row, table, key) => place(TABS.shifts.name, row, table, key)
@@ -251,9 +252,17 @@ export function readWorkbook(wb: Workbook): ReadResult {
 	const priorities: PriorityRecord[] = [];
 	const priorityKeys = keyring();
 	const prioritiesTab = TABS.priorities.name;
-	for (const row of parse('priorities', () =>
-		parsePriorities(wb[prioritiesTab], columns.priorities)
-	)) {
+	const priorityRows = parse('priorities', () => parsePriorities(wb[prioritiesTab], columns.priorities));
+	// One row sets a week's places: the first with a place typed, else the first.
+	// A later row for the same week with places typed is listed, and still placed.
+	const hasPlaces = (r: (typeof priorityRows)[number]) => SLOTS.some((n) => !!r[`placeOrEvent${n}`]);
+	const byWeek = new Map<string, typeof priorityRows>();
+	for (const r of priorityRows) byWeek.set(r.weekOf, [...(byWeek.get(r.weekOf) ?? []), r]);
+	for (const rows of byWeek.values()) {
+		const used = rows.find(hasPlaces) ?? rows[0];
+		for (const r of rows) if (r !== used && hasPlaces(r)) list(prioritiesTab, r.sourceRow, 'same-week-twice', 'Week of (Monday)');
+	}
+	for (const row of priorityRows) {
 		const weekEnd = plusDays(row.weekOf, 6);
 		const slotKey = (n: (typeof SLOTS)[number]) => {
 			const text = row[`placeOrEvent${n}`];
