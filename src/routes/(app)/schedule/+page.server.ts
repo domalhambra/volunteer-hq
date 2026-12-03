@@ -56,7 +56,8 @@ export const load: PageServerLoad = async (event) => {
 					? 'The next 7 days'
 					: 'The next 28 days',
 		subtitle: zoom === 1 ? dateWords(from) : `${dateWords(from)} to ${dateWords(to)}`,
-		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(shown),
+		// The 28 days start on a Monday; days already gone do not count as open.
+		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(zoom === 28 ? shown.filter((s) => s.date >= today) : shown),
 		shifts: shown,
 		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
 		needs: organizerView ? await needsFor(db, group, now) : [],

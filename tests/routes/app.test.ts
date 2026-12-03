@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { rangeSentence } from '../../src/lib/server/app/schedule';
 import { eventFor, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -423,6 +424,20 @@ describe('the organizer pages use the three controls', () => {
 		expect(body).toContain('aria-label="Monday, December 1"');
 		expect(body).toContain('href="/schedule?zoom=28&amp;day=2025-12-29"');
 		expect(body).toContain('href="/schedule?zoom=1&amp;day=2025-12-04"');
+	});
+
+	test('the 28-day sentence counts open spots from today onward only', async () => {
+		// Saturday, December 6, 2025: Thursday and Friday of this week are past.
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		const data = (await schedule.load(await ev('/schedule?zoom=28&day=2025-12-04'))) as {
+			today: string; sentence: string; shifts: Parameters<typeof rangeSentence>[0];
+		};
+		const past = data.shifts.filter((s) => s.date < data.today);
+		expect(past.some((s) => s.open > 0)).toBe(true);
+		expect(data.sentence).toBe(rangeSentence(data.shifts.filter((s) => s.date >= data.today)));
+		expect(data.sentence).not.toBe(rangeSentence(data.shifts));
+		const body = await html(schedulePage, async () => data);
+		expect(body).toContain('aria-label="Monday, December 1"');
 	});
 
 	test('one day: fuller words per person, and the open spots of a place on one line', async () => {

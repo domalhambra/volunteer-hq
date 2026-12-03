@@ -134,6 +134,15 @@ describe('MonthGrid', () => {
 		expect(source).not.toMatch(/text-overflow:\s*ellipsis/);
 	});
 
+	it('is the 7-column grid from 1024 px up and a list of days below', () => {
+		const source = readFileSync('src/lib/components/MonthGrid.svelte', 'utf8');
+		const queries = [...source.matchAll(/@media \(max-width: (\d+)px\)/g)].map((m) => m[1]);
+		expect(queries).toEqual(['1023']);
+		const list = source.split('@media (max-width: 1023px)')[1];
+		expect(list).toMatch(/\.heads\s*\{\s*display: none;/);
+		expect(list).toMatch(/\.day\.empty\s*\{\s*display: none;/);
+	});
+
 	it('every day heading opens that day', () => {
 		const body = page();
 		expect(body).toContain('href="/schedule?zoom=1&amp;day=2026-11-30"');

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The 28-day calendar (audit row 9): four weeks, Monday to Sunday. Below
-	// 768 px it is a list of the days that have shifts.
+	// 1024 px it is a list of the days that have shifts.
 	import type { MonthWeek } from '../schedule/month';
 	import { addDays, dateWords, dayWords, shortDateWords } from '../schedule/dates';
 	import Marks from './Marks.svelte';
@@ -196,7 +196,7 @@
 		color: var(--text-muted);
 		font-weight: 400;
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 1023px) {
 		.heads {
 			display: none;
 		}
