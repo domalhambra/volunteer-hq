@@ -16,6 +16,14 @@ export class GroupMovedError extends Error {
 	}
 }
 
+/** The workbook was disconnected or changed after it was fetched, so the read is dropped. Nothing was written. */
+export class WorkbookChangedError extends Error {
+	constructor() {
+		super('the workbook was disconnected or changed during the read');
+		this.name = 'WorkbookChangedError';
+	}
+}
+
 /**
  * Storing failed and nothing changed. Carries the Postgres error code only:
  * the driver's own error holds the query's parameters, which are cell values.
@@ -67,12 +75,13 @@ export async function applyRead(
 	db: Db,
 	orgId: string,
 	result: ReadOk,
-	now: Date
+	now: Date,
+	fetchedWorkbookId?: string
 ): Promise<{ runId: string }> {
 	try {
-		return await store(db, orgId, result, now);
+		return await store(db, orgId, result, now, fetchedWorkbookId);
 	} catch (error) {
-		if (error instanceof GroupMovedError) throw error;
+		if (error instanceof GroupMovedError || error instanceof WorkbookChangedError) throw error;
 		throw new StoreError(postgresCode(error));
 	}
 }
@@ -86,18 +95,28 @@ function postgresCode(error: unknown): string | undefined {
 	return undefined;
 }
 
-async function store(db: Db, orgId: string, result: ReadOk, now: Date) {
+async function store(
+	db: Db,
+	orgId: string,
+	result: ReadOk,
+	now: Date,
+	fetchedWorkbookId?: string
+) {
 	return db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await t.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
 
 		// `org` has no org_id, so it is read and changed by its id.
 		const [group] = await t
-			.select({ mode: schema.org.mode })
+			.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id })
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
 		if (!group) throw new Error('no such group');
 		if (group.mode === 'moved') throw new GroupMovedError();
+		// A read that fetched before a stop or a change must not write after it.
+		if (fetchedWorkbookId !== undefined && group.workbookId !== fetchedWorkbookId) {
+			throw new WorkbookChangedError();
+		}
 
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {

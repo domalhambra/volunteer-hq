@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runAll, runRead } from '../../src/lib/server/mirror/run';
+import { stopReading } from '../../src/lib/server/mirror/stop';
 import { TABS } from '../../src/lib/workbook/shape';
 import { makeWorkbook, withoutTab, withRenamedHeader } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
@@ -186,15 +187,15 @@ describe('runAll', () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const google = fakeGoogle(makeWorkbook());
-		// The first group's failure write itself throws: its org update is rejected once.
+		// The first group's failure write itself throws: its transaction is rejected once.
 		let first = true;
-		const realUpdate = db.update.bind(db);
-		vi.spyOn(db, 'update').mockImplementation(((table: never) => {
+		const realTransaction = db.transaction.bind(db);
+		vi.spyOn(db, 'transaction').mockImplementation(((run: never) => {
 			if (first) {
 				first = false;
 				throw new Error('db down');
 			}
-			return realUpdate(table);
+			return realTransaction(run);
 		}) as never);
 		const results = await runAll(db, NOW, failOnceThenGood(google), options);
 		expect(results).toHaveLength(2);
@@ -213,3 +214,65 @@ function failOnceThenGood(good: typeof fetch): typeof fetch {
 		return good(url, init);
 	}) as typeof fetch;
 }
+
+describe('a stop or a change during the fetch', () => {
+	/** A fake Google that runs `during` before it answers, as a stop would land mid-fetch. */
+	const slow = (inner: typeof fetch, during: () => Promise<void>): typeof fetch =>
+		(async (input: string | URL | Request, init?: RequestInit) => {
+			await during();
+			return inner(input, init);
+		}) as typeof fetch;
+
+	async function everything(db: Awaited<ReturnType<typeof testDb>>, orgId: string) {
+		const scoped = forOrg(db, orgId);
+		return {
+			org: await getOrg(db, orgId),
+			people: await scoped.select(schema.person),
+			runs: await scoped.select(schema.import_run),
+			rows: await scoped.select(schema.import_row),
+			problems: await scoped.select(schema.problem)
+		};
+	}
+
+	test.each([
+		['a good read', () => makeWorkbook()],
+		['a failed read', () => withoutTab(makeWorkbook(), 'Shifts')]
+	])('after a stop, %s writes nothing back', async (_name, workbook) => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const result = await runRead(
+			db,
+			orgId,
+			NOW,
+			slow(fakeGoogle(workbook()), () => stopReading(db, orgId)),
+			options
+		);
+		expect(result).toEqual({ ok: false, kind: 'changed' });
+		const after = await everything(db, orgId);
+		expect(after.org.workbook_id).toBeNull();
+		expect(after.org.last_matched_at).toBeNull();
+		expect(after.org.last_read_error).toBeNull();
+		expect(after.people).toHaveLength(0);
+		expect(after.runs).toHaveLength(0);
+		expect(after.rows).toHaveLength(0);
+		expect(after.problems).toHaveLength(0);
+	});
+
+	test('after the workbook is changed, a read of the old one writes nothing', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const change = () =>
+			db
+				.update(schema.org)
+				.set({ workbook_id: 'another-made-up-workbook-id-0123456789' })
+				.where(eq(schema.org.id, orgId))
+				.then(() => {});
+		const result = await runRead(db, orgId, NOW, slow(fakeGoogle(makeWorkbook()), change), options);
+		expect(result).toEqual({ ok: false, kind: 'changed' });
+		const after = await everything(db, orgId);
+		expect(after.people).toHaveLength(0);
+		expect(after.runs).toHaveLength(0);
+		expect(after.org.last_matched_at).toBeNull();
+	});
+});

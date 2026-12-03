@@ -1,10 +1,10 @@
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { readWorkbook } from '../../workbook/read';
 import { fetchWorkbook, ServiceAccountConfigError, type FetchOptions } from './fetch';
-import { applyRead, GroupMovedError, StoreError } from './store';
+import { applyRead, GroupMovedError, StoreError, WorkbookChangedError } from './store';
 
 export type RunResult = { ok: boolean; kind?: string; detail?: string };
 
@@ -33,19 +33,36 @@ export async function runRead(
 	if (!group || !group.workbookId) return { ok: false, kind: 'no-workbook' };
 	if (group.mode === 'moved') return { ok: false, kind: 'moved' };
 
+	const fetchedId = group.workbookId;
+	/**
+	 * Records a failed read. Takes the group's lock and writes only while the
+	 * group still has the workbook that was fetched, so a stop that committed
+	 * during the fetch is not undone. On a mismatch nothing is written.
+	 */
 	const fail = async (kind: string, detail?: string): Promise<RunResult> => {
 		const message = detail ? `${kind}: ${detail}` : kind;
-		await db
-			.update(schema.org)
-			.set({ last_read_error: message })
-			.where(and(eq(schema.org.id, orgId), eq(schema.org.mode, 'mirror')));
-		await forOrg(db, orgId).insert(schema.import_run, {
-			started_at: now,
-			finished_at: new Date(),
-			ok: false,
-			error_kind: kind,
-			counts: null
+		const wrote = await db.transaction(async (tx) => {
+			const t = tx as unknown as Db;
+			await t.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+			const [now_] = await t
+				.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id })
+				.from(schema.org)
+				.where(eq(schema.org.id, orgId));
+			if (!now_ || now_.mode !== 'mirror' || now_.workbookId !== fetchedId) return false;
+			await t
+				.update(schema.org)
+				.set({ last_read_error: message })
+				.where(eq(schema.org.id, orgId));
+			await forOrg(t, orgId).insert(schema.import_run, {
+				started_at: now,
+				finished_at: new Date(),
+				ok: false,
+				error_kind: kind,
+				counts: null
+			});
+			return true;
 		});
+		if (!wrote) return { ok: false, kind: 'changed' };
 		console.error(`read failed: group ${orgId}, ${message}`);
 		return { ok: false, kind, detail };
 	};
@@ -74,9 +91,10 @@ export async function runRead(
 	}
 
 	try {
-		await applyRead(db, orgId, result, now);
+		await applyRead(db, orgId, result, now, fetchedId);
 	} catch (error) {
 		if (error instanceof GroupMovedError) return { ok: false, kind: 'moved' };
+		if (error instanceof WorkbookChangedError) return { ok: false, kind: 'changed' };
 		if (error instanceof StoreError) return fail('store-failed', error.code);
 		return fail('store-failed');
 	}

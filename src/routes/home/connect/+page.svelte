@@ -51,7 +51,7 @@
 				<p class="attention" role="alert">{form.words}</p>
 			{/if}
 			<label for="link">Paste the workbook's link</label>
-			<input id="link" name="link" type="url" autocomplete="off" required />
+			<input id="link" name="link" type="text" autocomplete="off" spellcheck="false" required />
 			<button class="button" type="submit">Connect</button>
 		</form>
 	{:else}
