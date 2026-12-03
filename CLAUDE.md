@@ -26,7 +26,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
 - Pages render on the server and forms work without JavaScript.
 - Interface: information first, body text 18px or larger, controls 36px or taller, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.
-- Palette: the tokens in `src/lib/styles/tokens.css`, canon values only. Ground `#F4F8F3`, text `#1B1E26`, muted `#565B67`, accent fill `#4973B3`, link `#38619F`, attention wash `#EAE0D3` with `#835800` text. No hex outside that file.
+- Palette: `src/lib/styles/tokens.css` is the single source, canon values only, and no hex outside it. Main tokens: surface `#F4F8F3`, metal (the `--metal` gradient in `materials.css`, `#FFFFFF` to `#EAEEE9`), azurite fill `#4973B3`, link `#38619F`, limonite wash `#EAE0D3` with ink `#835800`, azurite wash `#DBE3EE`.
 - The app sends no email and no text.
 - No model identifier in any commit, pull request or file.
 - Work on a `claude/*` branch. Never commit to `main`.

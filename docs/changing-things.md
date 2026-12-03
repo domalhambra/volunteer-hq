@@ -29,6 +29,25 @@ Each section names the file to edit, the test that judges it, and the check that
 - Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases.
 - Keep the interface rules in `CLAUDE.md`: information first, one primary action, body text 18px or larger, controls 36px or taller, no em dashes, no gendered pronouns.
 
+## Change how it looks
+
+- Colors, spacing and type are custom properties in `src/lib/styles/tokens.css`. It is the only file in `src/` that holds a hex color. Change a value there; never type a hex in a page, a component or `materials.css`. A new color must be a Plateworks canon value.
+- The materials (window, well, paper, the controls) and the shared classes are in `src/lib/styles/materials.css`. A page's own `<style>` block uses tokens only, with no fixed font, padding, margin or gap size.
+- Controls are `src/lib/components/Button.svelte` (variants primary, action, row and quiet), `SwitchBank.svelte` (filter keys with counts) and `Stepper.svelte` (Earlier and Later). One primary action to a screen.
+- The tests are `tests/components/controls.test.ts` and `tests/components/restyle.test.ts`. The second fails on any hex outside `src/lib/styles/tokens.css` and on fixed sizes in a page.
+- Check at 390 px as well as wide: `document.documentElement.scrollWidth` must not pass `innerWidth`. A chart or table that has to scroll sideways sits in a wrapper with `tabindex="0"`, `role="region"` and an `aria-label` that names it, so a keyboard can scroll it.
+
+## Change a petition chart or number
+
+- The numbers are `petitionState` in `src/lib/server/app/petition.ts`. The pace, the in-hand history and the next 7 days come from dated rows (handoffs, checks, bookings); there is no table for them. Words for them are in `src/lib/schedule/petitionWords.ts`, and no word may say behind, late or short.
+- The charts are in `src/lib/components/petition/` (`Gauge.svelte`, `PaceChart.svelte`, `WeekBars.svelte`, `PlaceBars.svelte`, `FactBar.svelte`), drawn by hand as SVG from `scale.ts`. Each is inside a named, keyboard-scrollable wrapper.
+- The tests are `tests/components/petition.test.ts` and `tests/app/petition.test.ts`.
+
+## Change how a handoff counts
+
+- Edit the table `EFFECT` in `src/lib/server/app/petition.ts`, and `HANDOFF_KINDS` for the words a kind writes. The match trims spaces and ignores case. Words not in the table count as neither sheets out nor sheets back.
+- The test is `tests/app/petition.test.ts`. The table's reasons are in `docs/decisions.md`, under the information-first redesign.
+
 ## Change a booking rule
 
 - Edit `src/lib/server/app/book.ts`. Every change runs in `inGroup` and writes a history line through `src/lib/server/app/history.ts`.

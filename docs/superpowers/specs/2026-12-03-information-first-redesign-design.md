@@ -1,6 +1,6 @@
 # Information First: the redesign
 
-_Designed 2026-12-03 with Dom, from his comments on the local preview with 200 made-up people. Mockups: `docs/superpowers/mockups/2026-12-03-information-first/` (open `index.html`; static, made-up data)._
+_Status: built 2026-12-03 (plan tasks 1 to 11); the decisions are in `docs/decisions.md`. Designed 2026-12-03 with Dom, from his comments on the local preview with 200 made-up people. Mockups: `docs/superpowers/mockups/2026-12-03-information-first/` (open `index.html`; static, made-up data)._
 
 ## Why
 
