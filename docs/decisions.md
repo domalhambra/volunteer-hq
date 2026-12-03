@@ -116,6 +116,14 @@ Dom asked for 200 more example volunteers that fill in edge cases, to see the ap
 | Fixed seeds, fixed dates around 2026-12-03. | A page looks the same each time the preview starts, so a comment on it still points at the same thing. | The made-up "today" drifts from the real one; the preview shows a fixed week. |
 | Phones in the 555-0110 to 0199 range, emails at example domains. | Both are kept for fiction, and the range stays clear of the base fixture's 0101 to 0105, which a signup row would otherwise match. A test holds both. | None. |
 
+## 2026-12-03, information first
+
+Dom reviewed the preview with 200 made-up people: everything was too spaced out, and the 28-day view stopped reading as a calendar.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The charter and spec drop "large type" and add "information first". Body text stays 18 px or more; controls go from 44 px to 36 px or taller. (Dom) | A person with a learning disability also loses their place when a screen shows five things and the rest needs scrolling. Text size was never the problem; the layout was. | 36 px is under the 44 px of WCAG 2.5.5 (level AAA) and well over the 24 px of 2.5.8 (level AA). A person who taps with less precision has a smaller target. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jamie Ametson | Volunteer HQ mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="schedule-day.html"><span class="brand-org">Made-up Group</span><span class="brand-app">Volunteer HQ</span></a>
+    <nav class="nav" aria-label="Main"><a href="schedule-day.html">Schedule</a><a href="people.html" aria-current="page">People</a><a href="#">Places</a><a href="#">Messages</a><a href="petition-progress.html">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav>
+  </div>
+</header>
+<div class="status"><div class="wrap">
+  <p>Last matched your workbook at 9:59am on Thursday, December 3</p>
+  <p><a href="#">18 rows in the workbook to fix</a></p>
+</div></div>
+<main class="wrap">
+<style>
+  .cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
+  .col { display: flex; flex-direction: column; gap: var(--gap-row); min-width: 0; }
+  @media (max-width: 899px) { .cols { grid-template-columns: 1fr; } }
+  .card h3 { font-size: var(--fs-body); margin: 0; }
+  .file { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--gap-item); }
+  .file > div { display: contents; }
+  .file dt { color: var(--text-muted); }
+  .shiftrow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--gap-item); }
+  details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--link); font-weight: 700; }
+  .reminder { display: flex; flex-direction: column; gap: var(--gap-item); border-top: 1px solid var(--rule); padding-top: var(--gap-item); }
+  .reminder legend { font-weight: 700; margin-bottom: var(--space-2); }
+  .two { display: flex; flex-wrap: wrap; gap: var(--gap-item); }
+  .two > * { flex: 1 1 12rem; }
+</style>
+<p><a href="people.html">Back to people</a></p>
+<div class="head">
+  <div class="head-title">
+    <h1>Jamie Ametson</h1>
+    <div class="row" style="margin-top: var(--space-2)">
+      <span>301 555 0136</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a>
+      <a href="#">crowd117@example.net</a>
+    </div>
+  </div>
+  <div class="tools"><a class="primary" href="#">Put Jamie somewhere</a></div>
+</div>
+<div class="cols">
+  <div class="col">
+    <section class="paper">
+      <div class="plate"><h2>Talking with Jamie</h2></div>
+      <div class="card">
+        <p>No contact written down yet.</p>
+        <p><strong>What happened just now?</strong></p>
+        <div class="row">
+          <a class="action" href="#">Said yes: place Jamie</a>
+          <button class="quiet-key" type="button">We talked</button>
+          <button class="quiet-key" type="button">Left a message</button>
+          <button class="quiet-key" type="button">No answer</button>
+          <button class="quiet-key" type="button">Can't help now</button>
+        </div>
+        <p class="quiet">One tap. Today's date is written down for you.</p>
+        <form class="reminder" onsubmit="return false">
+          <fieldset>
+            <legend>Remind you to reach out again?</legend>
+            <div class="bank" role="radiogroup" aria-label="When"><label><input type="radio" name="when" checked>Tomorrow</label><label><input type="radio" name="when">In 3 days</label><label><input type="radio" name="when">Next week</label><label><input type="radio" name="when">Pick a date</label><label><input type="radio" name="when">No reminder</label></div>
+          </fieldset>
+          <div class="two">
+            <label class="field">Date, if you pick one<input type="date"></label>
+            <label class="field">What about? (you can leave this empty)<input type="text"></label>
+          </div>
+          <p><button class="action" type="submit">Save the reminder</button></p>
+        </form>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>Shifts</h2><span class="label">1 coming up</span></div>
+      <div class="card">
+        <div class="shiftrow">
+          <span class="who"><span class="dot" aria-hidden="true"></span><span><strong>Example Metro Station North Entrance by the Bike Racks and the Coffee Cart</strong>, Friday, December 4, 8 to 10 am</span></span>
+          <span class="state">Booked</span>
+        </div>
+        <details><summary>Past shifts · 1</summary><ul><li>Nov 19 · Rehearsal Hall · Confirmed · 0 signatures</li></ul></details>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>Notes</h2></div>
+      <form class="card" onsubmit="return false">
+        <label class="field">Add a note<textarea rows="3"></textarea></label>
+        <p><button class="action" type="submit">Save note</button></p>
+        <p class="quiet">No notes yet.</p>
+      </form>
+    </section>
+  </div>
+  <div class="col">
+    <section class="paper">
+      <div class="plate"><h2>Good to know when you place Jamie</h2></div>
+      <div class="card">
+        <p class="quiet">These show next to the name whenever you put Jamie somewhere. Only organizers see them.</p>
+        <div class="bank toggles" role="group" aria-label="Good to know"><button type="button" aria-pressed="false">Weekends only</button><button type="button" aria-pressed="false">Wants a partner</button><button type="button" aria-pressed="false">Needs a ride</button><button type="button" aria-pressed="false">Needs a place to sit</button><button type="button" aria-pressed="false">Speaks Spanish</button><button type="button" aria-pressed="false">New, pair with someone</button></div>
+        <div class="row"><label for="gtk">Add your own</label><input id="gtk" type="text" class="grow" style="flex: 1 1 8rem"><button class="action" type="button">Add</button></div>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>Parts of town Jamie will go to</h2></div>
+      <div class="card">
+        <div class="bank toggles" role="group" aria-label="Parts of town"><button type="button" aria-pressed="false">Northwest</button><button type="button" aria-pressed="false">Northeast</button><button type="button" aria-pressed="false">Southeast</button><button type="button" aria-pressed="false">Southwest</button></div>
+        <div class="bank toggles" role="group" aria-label="Petition"><button type="button" aria-pressed="false">Can deliver and pick up petition sheets</button></div>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>Groups</h2></div>
+      <div class="card">
+        <p class="quiet">Your own labels for sorting your list.</p>
+        <div class="row"><label for="grp">Add to a group</label><input id="grp" type="text" style="flex: 1 1 8rem"><button class="action" type="button">Add</button></div>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>When Jamie is free</h2></div>
+      <div class="card"><ul><li>Week of Nov 30: Tue, Wed, Thu · Weekends · NE, SE</li></ul></div>
+    </section>
+    <section class="paper" id="file">
+      <div class="plate"><h2>Everything else on file</h2><span class="label">Only organizers see this</span></div>
+      <div class="card"><dl class="file"><div><dt>Name</dt><dd>Jamie Ametson</dd></div><div><dt>Phone</dt><dd>3015550136</dd></div><div><dt>Email</dt><dd>crowd117@example.net</dd></div><div><dt>Status</dt><dd>Paused</dd></div><div><dt>Home address</dt><dd>1914 Example Pl SW</dd></div><div><dt>Part of town</dt><dd>SW</dd></div><div><dt>ZIP</dt><dd>20009</dd></div><div><dt>Usual days</dt><dd>Mon</dd></div><div><dt>Usual times</dt><dd>Mornings</dd></div><div><dt>Drop-off instructions</dt><dd>Leave with front desk</dd></div><div><dt>VAN ID</dt><dd>X-1099</dd></div><div><dt>Ward</dt><dd>5</dd></div><div><dt>DC resident</dt><dd>Yes</dd></div><div><dt>List year</dt><dd>2025</dd></div></dl></div>
+    </section>
+  </div>
+</div>
+</main>
+<footer class="foot"><div class="wrap">
+  <p class="quiet">Made-up Group, Volunteer HQ</p>
+  <form method="POST" action="#" onsubmit="return false"><button class="quiet-key" type="submit">Sign out</button></form>
+</div></footer>
+</body>
+</html>

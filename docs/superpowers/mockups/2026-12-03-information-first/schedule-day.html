@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomorrow | Volunteer HQ mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="schedule-day.html"><span class="brand-org">Made-up Group</span><span class="brand-app">Volunteer HQ</span></a>
+    <nav class="nav" aria-label="Main"><a href="schedule-day.html" aria-current="page">Schedule</a><a href="people.html">People</a><a href="#">Places</a><a href="#">Messages</a><a href="petition-progress.html">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav>
+  </div>
+</header>
+<div class="status"><div class="wrap">
+  <p>Last matched your workbook at 9:59am on Thursday, December 3</p>
+  <p><a href="#">18 rows in the workbook to fix</a></p>
+</div></div>
+<main class="wrap">
+<style>
+  .shifts h3 { font-size: var(--fs-body); line-height: var(--lh-tight); color: var(--text-strong); margin: 0; }
+  .shift { display: grid; grid-template-columns: minmax(0, 15rem) 13rem minmax(0, 1fr); gap: var(--space-2) var(--gap-row); align-items: start; }
+  .shift-fill { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .shift-people { display: flex; flex-direction: column; gap: var(--space-2); }
+  .person { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--gap-item); }
+  .change { display: inline-block; }
+  .change[open] { display: block; flex-basis: 100%; }
+  .change[open] > div { margin-top: var(--space-2); }
+  .change > summary { list-style: none; }
+  .change > summary::-webkit-details-marker { display: none; }
+  @media (max-width: 899px) { .shift { grid-template-columns: 1fr; } }
+  .after { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); }
+</style>
+<div class="head">
+  <div class="head-title"><p class="quiet">Friday, December 4</p><h1>Tomorrow</h1></div>
+  <div class="tools">
+      <nav class="bank stepper" aria-label="Move through the days"><a class="prev" href="#">Earlier</a><a class="next" href="#">Later</a></nav>
+      <div class="bank" role="group" aria-label="How much to show"><a href="schedule-day.html" aria-current="true">1 day</a><a href="#">7 days</a><a href="schedule-28.html">28 days</a></div>
+    </div>
+</div>
+<div class="row">
+  <p class="lead grow">7 people are going out to 5 places. 8 spots are still open.</p>
+  <a class="primary" href="#">Put someone somewhere</a>
+</div>
+<section class="needs" aria-label="Needs you">
+  <p class="count">One thing needs you (1 of 63)</p>
+  <p class="what">Zoë Å. is pencilled in at Rehearsal Hall today, noon to 2 pm, and has not said yes.</p>
+  <div class="row">
+    <a class="action" href="#">See Zoë's details</a>
+    <button class="quiet-key" type="button">Not now</button>
+  </div>
+</section>
+<ul class="paper list shifts" aria-label="Places tomorrow">
+<li class="shift">
+      <div class="shift-where"><h3>Example Metro Station North Entrance by the Bike Racks and the Coffee Cart</h3><p class="quiet">8 to 10 am</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="1 booked, 0 pencilled in, 1 open"><span class="dot"></span><span class="dot ring"></span></span><span>1 of 2 spots filled</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Jamie Ametson</strong></a> <span class="state">Booked</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><button class="quiet-key" type="button">Jamie is coming</button><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Jamie can't make it</button></div></details></li><li class="person"><span class="who"><span class="dot ring" aria-hidden="true"></span><span>Open spot</span></span><a class="quiet-key" href="#">Put someone here</a></li></ul>
+    </li><li class="shift">
+      <div class="shift-where"><h3>Sample Holiday Market</h3><p class="quiet">10 am to noon · One-time event</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="2 booked, 0 pencilled in, 2 open"><span class="dot"></span><span class="dot"></span><span class="dot ring"></span><span class="dot ring"></span></span><span>2 of 4 spots filled</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Jamie Placewell</strong></a> <span class="state">Confirmed</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Jamie can't make it</button></div></details></li><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Rowan Placewell</strong></a> <span class="state">Confirmed</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Rowan can't make it</button></div></details></li><li class="person"><span class="who"><span class="dot ring" aria-hidden="true"></span><span>2 open spots</span></span><a class="quiet-key" href="#">Put someone here</a></li></ul>
+    </li><li class="shift">
+      <div class="shift-where"><h3>Test Plaza</h3><p class="quiet">11 am to 2 pm</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="0 booked, 0 pencilled in, 3 open"><span class="dot ring"></span><span class="dot ring"></span><span class="dot ring"></span></span><span>0 of 3 spots filled</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot ring" aria-hidden="true"></span><span>3 open spots</span></span><a class="quiet-key" href="#">Put someone here</a></li></ul>
+    </li><li class="shift">
+      <div class="shift-where"><h3>Sample Holiday Market</h3><p class="quiet">2 to 4 pm · One-time event</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="2 booked, 0 pencilled in, 1 open"><span class="dot"></span><span class="dot"></span><span class="dot ring"></span></span><span>2 of 3 spots filled</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Arden Fixture</strong></a> <span class="state">Confirmed</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Arden can't make it</button></div></details></li><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Emerson Fixture</strong></a> <span class="state">Confirmed</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Emerson can't make it</button></div></details></li><li class="person"><span class="who"><span class="dot ring" aria-hidden="true"></span><span>Open spot</span></span><a class="quiet-key" href="#">Put someone here</a></li></ul>
+    </li><li class="shift">
+      <div class="shift-where"><h3>Specimen Square</h3><p class="quiet">2 to 4 pm</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="0 booked, 1 pencilled in, 1 open"><span class="dot dashed"></span><span class="dot ring"></span></span><span>1 of 2 spots filled</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot dashed" aria-hidden="true"></span><a href="person.html"><strong>Morgan Mockett</strong></a> <span class="state">Pencilled in</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Morgan can't make it</button></div></details><button class="action" type="button">Morgan said yes</button><button class="quiet-key" type="button">Morgan said no</button></li><li class="person"><span class="who"><span class="dot ring" aria-hidden="true"></span><span>Open spot</span></span><a class="quiet-key" href="#">Put someone here</a></li></ul>
+    </li><li class="shift">
+      <div class="shift-where"><h3>Test Grocery</h3><p class="quiet">2 to 4 pm</p></div>
+      <div class="shift-fill"><span class="marks" role="img" aria-label="1 booked, 0 pencilled in, 0 open"><span class="dot"></span></span><span>Full: 1 of 1</span></div>
+      <ul class="shift-people"><li class="person"><span class="who"><span class="dot" aria-hidden="true"></span><a href="person.html"><strong>Emerson Byname</strong></a> <span class="state">Booked</span></span><details class="change"><summary class="quiet-key">Change</summary><div class="row"><button class="quiet-key" type="button">Emerson is coming</button><a class="quiet-key" href="#">Move to another shift</a><button class="quiet-key" type="button">Bringing +1</button><button class="quiet-key" type="button">Emerson can't make it</button></div></details></li></ul>
+    </li>
+</ul>
+<div class="after"><a href="#">Messages for this day</a><a href="#">This week's plan</a><a href="#">Email the week</a></div>
+</main>
+<footer class="foot"><div class="wrap">
+  <p class="quiet">Made-up Group, Volunteer HQ</p>
+  <form method="POST" action="#" onsubmit="return false"><button class="quiet-key" type="submit">Sign out</button></form>
+</div></footer>
+</body>
+</html>

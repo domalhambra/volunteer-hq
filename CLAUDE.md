@@ -25,7 +25,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - Every group table carries `org_id`. The two system tables, `org` and `operator_session`, do not: the operator is in no group. Every query on a group table goes through the scoped helper.
 - Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
 - Pages render on the server and forms work without JavaScript.
-- Interface text: body 18px or larger, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.
+- Interface: information first, body text 18px or larger, controls 36px or taller, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.
 - Palette: ground `#F4F5F7`, ink `#16181D`, secondary `#4A4F5A`, accent `#1D4ED8`, attention `#FFF4E5` with `#7A3E00` text.
 - The app sends no email and no text.
 - No model identifier in any commit, pull request or file.

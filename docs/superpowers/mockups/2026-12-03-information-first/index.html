@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volunteer HQ mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-row); align-items: start; }
+  @media (max-width: 899px) { .notes { grid-template-columns: minmax(0, 1fr); } }
+  .notes ul { list-style: disc; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-1); }
+  .screens li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--gap-item); align-items: baseline; }
+  .demo { display: flex; flex-wrap: wrap; gap: var(--gap-item); align-items: center; }
+  code { font-size: 16px; }
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+  <span class="brand"><span class="brand-org">Volunteer HQ mockups</span><span class="brand-app">The material look, lighter. Static, made-up data.</span></span>
+</div></header>
+<main class="wrap">
+  <h1>Six screens to look at and mark up</h1>
+  <p class="lead">Each screen uses one stylesheet, <a href="shared.css">shared.css</a>. Open each at desktop width and on a phone. Nothing here is product code, and nothing here sends or saves.</p>
+
+  <section class="paper">
+    <div class="plate"><h2>The screens</h2></div>
+    <ul class="list screens">
+      <li><a href="schedule-day.html"><strong>Tomorrow</strong></a><span class="quiet">One day. Places as compact rows, the amber Needs you card, Put someone somewhere.</span></li>
+      <li><a href="schedule-28.html"><strong>The next 28 days</strong></a><span class="quiet">A calendar: four weeks, Monday to Sunday, one line per place.</span></li>
+      <li><a href="people.html"><strong>People</strong></a><span class="quiet">Actions, filters and the primary action, now three different looks.</span></li>
+      <li><a href="person.html"><strong>One person</strong></a><span class="quiet">Jamie Ametson, with the contact log, labels and the file.</span></li>
+      <li><a href="petition-progress.html"><strong>Petition progress</strong></a><span class="quiet">The original's graphics: the 100 squares in four states, the pace chart, the next 7 days, and signatures per volunteer by place.</span></li>
+      <li><a href="petition-sheets.html"><strong>Petition sheets</strong></a><span class="quiet">Who has sheets: one mark per sheet out, each person's next step.</span></li>
+    </ul>
+  </section>
+
+  <section class="paper">
+    <div class="plate"><h2>Four kinds of control</h2></div>
+    <div class="card">
+      <div class="demo">
+        <a class="primary" href="#">Add a person</a>
+        <a class="action" href="#">Ask who is free</a>
+        <a class="quiet-key" href="#">Call</a>
+        <div class="bank" role="group" aria-label="Example filters"><a href="#" aria-current="true">To contact today <span class="count">79</span></a><a href="#">New <span class="count">29</span></a></div>
+        <nav class="bank stepper" aria-label="Example stepper"><a class="prev" href="#">Earlier</a><a class="next" href="#">Later</a></nav>
+      </div>
+      <ul style="list-style: disc; padding-left: 1.2em">
+        <li><strong>Primary</strong>, one per screen: a filled azurite key (<code>--accent-fill</code>, white label at 4.79:1). The only filled key on the page.</li>
+        <li><strong>Action</strong>: a raised metal button. Darker edge (<code>--border</code>), a bright top edge and a deeper drop, so it stands prouder than any plate (canon rule 10).</li>
+        <li><strong>Row action</strong>: flat paper with an edge and no relief. Used where a list repeats a button on every row (Call, Text, Plan a pickup) and for dismissals (Not now, Sign out), so a long list does not become a wall of metal.</li>
+        <li><strong>Filter or view</strong>: a switch bank. One shallow well holds the keys; the keys sit low with no drop; the chosen key is sunk, bold, and carries a lamp. Zoom, the People filters, the petition tabs and the reminder choice all use it.</li>
+        <li><strong>Stepper</strong>: Earlier and Later, two keys in the same tray, each with a chevron. They never latch.</li>
+        <li>A link that only goes somewhere stays a link (Messages for this day, Email the week).</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="notes">
+    <section class="paper">
+      <div class="plate"><h2>Spacing, defined once</h2></div>
+      <div class="card">
+        <ul>
+          <li>Page up to <strong>1200px</strong>; one column on phones with a <strong>16px</strong> gutter (24px from 768px).</li>
+          <li>Items <strong>12px</strong> apart in rows and lists; page rows and cards <strong>16px</strong>; groups <strong>32px</strong>, and only groups.</li>
+          <li>Card and list-row padding <strong>12px</strong>. Lists are one paper sheet with hairlines, not a card per item.</li>
+          <li>Page title <strong>30px</strong>; section heading <strong>20px</strong>; body <strong>18px</strong> everywhere. <strong>15px</strong> only for counts and weekday heads.</li>
+          <li>Buttons <strong>40px</strong> tall; switch keys 36px inside a 44px tray; nothing pressable under <strong>36px</strong>.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="plate"><h2>The material look, lighter</h2></div>
+      <div class="card">
+        <ul>
+          <li><strong>Metal</strong> (top bar, title plates, actions, keys): <code>--surface-raised</code> #FFFFFF to <code>--section-100</code> #EAEEE9. The HD site runs to <code>--section-200</code>. Plate edge <code>--section-400</code>.</li>
+          <li><strong>Well</strong> (the switch-bank tray): <code>--section-150</code> #DEE4DD with a shallow inset. Still darker than metal's low end (rule 9).</li>
+          <li><strong>Sunk</strong> (chosen key, current page): <code>--section-200</code> #D2D9D2, canon's light well value.</li>
+          <li><strong>Paper</strong> (every list and card): <code>--surface-raised</code> with a <code>--section-300</code> edge, on the <code>--surface</code> #F4F8F3 page.</li>
+          <li><strong>Window</strong>: the text fields, white with a <code>--border</code> edge.</li>
+          <li>Text on metal is engraved: <code>--text-strong</code>, and <code>--section-800</code> for small labels. No link or accent text on metal; the nav underlines in azurite under the pointer.</li>
+          <li>Amber is limonite: <code>--limonite-wash</code> card, <code>--limonite-fill</code> edge and open-spot ring, <code>--limonite-ink</code> text.</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

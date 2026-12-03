@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People | Volunteer HQ mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="schedule-day.html"><span class="brand-org">Made-up Group</span><span class="brand-app">Volunteer HQ</span></a>
+    <nav class="nav" aria-label="Main"><a href="schedule-day.html">Schedule</a><a href="people.html" aria-current="page">People</a><a href="#">Places</a><a href="#">Messages</a><a href="petition-progress.html">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav>
+  </div>
+</header>
+<div class="status"><div class="wrap">
+  <p>Last matched your workbook at 9:59am on Thursday, December 3</p>
+  <p><a href="#">18 rows in the workbook to fix</a></p>
+</div></div>
+<main class="wrap">
+<style>
+  .p { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 10rem 17rem; gap: var(--space-1) var(--gap-row); align-items: center; }
+  .reach { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+  .phone { white-space: nowrap; margin-right: var(--space-1); }
+  .find { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .find input { flex: 1 1 16rem; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item) var(--gap-row); }
+  @media (max-width: 999px) {
+    .p { grid-template-columns: minmax(0, 1fr) auto; }
+    .p .what, .p .last { grid-column: 1 / -1; }
+    .p .reach { grid-column: 1 / -1; justify-content: flex-start; }
+    .p .nm { grid-column: 1 / -1; }
+  }
+</style>
+<div class="head">
+  <div class="head-title"><h1>People</h1><p class="lead">203 people. 79 to contact today.</p></div>
+  <div class="tools">
+    <a class="action" href="#">Ask who is free</a>
+    <a class="action" href="#">Bring in a list</a>
+    <a class="primary" href="#">Add a person</a>
+  </div>
+</div>
+<div class="filters">
+  <nav class="bank" aria-label="Which people">
+    <a href="#" aria-current="true">To contact today <span class="count">79</span></a>
+    <a href="#">New <span class="count">29</span></a>
+    <a href="#">Free, not placed <span class="count">61</span></a>
+    <a href="#">Everyone <span class="count">203</span></a>
+  </nav>
+  <form class="find grow" role="search" onsubmit="return false" style="max-width: 32rem">
+    <label for="q" class="sr">Find a person</label>
+    <input id="q" type="search" placeholder="Find by name, email or phone">
+    <button class="action" type="submit">Find</button>
+  </form>
+</div>
+<ul class="paper list" aria-label="To contact today">
+<li class="p">
+      <a class="nm" href="person.html"><strong>Lane Mockridge</strong></a>
+      <p class="what">Your reminder: Call about the weekend</p>
+      <p class="last quiet">Last contact Oct 22</p>
+      <div class="reach"><span class="phone">202 555 0186</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Cameron Pretendo</strong></a>
+      <p class="what">Your reminder: Ask if sheets are full</p>
+      <p class="last quiet">Last contact Oct 14</p>
+      <div class="reach"><a class="quiet-key" href="#">Email</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Alex Exemplar</strong></a>
+      <p class="what">Your reminder: Check back after the holidays</p>
+      <p class="last quiet">Last contact Nov 8</p>
+      <div class="reach"><span class="phone">202 555 0151</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Kai Ametson</strong></a>
+      <p class="what">Your reminder: Check back after the holidays</p>
+      <p class="last quiet">Last contact Nov 14</p>
+      <div class="reach"><span class="phone">301 555 0166</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Rowan Sampleton</strong></a>
+      <p class="what">Your reminder: Ask if sheets are full</p>
+      <p class="last quiet">Last contact Dec 3</p>
+      <div class="reach"><span class="phone">301 555 0110</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Reese Dummond</strong></a>
+      <p class="what">Your reminder: Call about the weekend</p>
+      <p class="last quiet">Last contact Nov 22</p>
+      <div class="reach"><span class="phone">202 555 0167</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Morgan Fieldstone</strong></a>
+      <p class="what">Your reminder: Check back after the holidays</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0158</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Parker Mockridge</strong></a>
+      <p class="what">Your reminder: Check back after the holidays</p>
+      <p class="last quiet">Last contact Nov 8</p>
+      <div class="reach"><a class="quiet-key" href="#">Email</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Wren Byname</strong></a>
+      <p class="what">Your reminder: Ask if sheets are full</p>
+      <p class="last quiet">Last contact Dec 3</p>
+      <div class="reach"><span class="phone">301 555 0118</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Kai Lorem</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0143</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Wren Placewell</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">240 555 0120</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Zion Dolorsit</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0159</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Zion Seedwell</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0117</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Indigo Stubbs</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">Last contact Sep 21</p>
+      <div class="reach"><span class="phone">301 555 0195</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Yael Ametson</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Sep 25</p>
+      <div class="reach"><span class="phone">301 555 0131</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Oakley Stubbs</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Sep 28</p>
+      <div class="reach"><span class="phone">202 555 0133</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Dakota Draftly</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Oct 1</p>
+      <div class="reach"><span class="phone">202 555 0172</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Noel Pretendo</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Oct 9</p>
+      <div class="reach"><span class="phone">240 555 0123</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Jamie Notreal</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Oct 11</p>
+      <div class="reach"><span class="phone">301 555 0169</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Dakota Fixture</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Oct 12</p>
+      <div class="reach"><span class="phone">202 555 0166</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Reese Mockridge</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Oct 14</p>
+      <div class="reach"><span class="phone">202 555 0152</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Skyler Sampleton</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Oct 16</p>
+      <div class="reach"><span class="phone">301 555 0138</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Zion Rehearsal</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">Last contact Oct 16</p>
+      <div class="reach"><span class="phone">301 555 0176</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Arden Testa</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Oct 18</p>
+      <div class="reach"><span class="phone">202 555 0150</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Bailey Proxy</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Oct 29</p>
+      <div class="reach"><span class="phone">301 555 0174</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Jamie Dolorsit</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">Last contact Oct 30</p>
+      <div class="reach"><span class="phone">301 555 0181</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Uma Seedwell</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Oct 30</p>
+      <div class="reach"><span class="phone">202 555 0128</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Yael Seedwell</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">Last contact Nov 1</p>
+      <div class="reach"><span class="phone">301 555 0161</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Morgan Mockett</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Nov 2</p>
+      <div class="reach"><span class="phone">301 555 0113</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Uma Proxy</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 4</p>
+      <div class="reach"><span class="phone">301 555 0157</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Finley Fieldstone</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 9</p>
+      <div class="reach"><span class="phone">301 555 0139</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Noel Rehearsal</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 9</p>
+      <div class="reach"><span class="phone">301 555 0112</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Quinn Byname</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Nov 9</p>
+      <div class="reach"><span class="phone">202 555 0177</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Gray Mockett</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Nov 10</p>
+      <div class="reach"><span class="phone">301 555 0141</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Indigo Ametson</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 10</p>
+      <div class="reach"><span class="phone">202 555 0130</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Oakley Testa</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 12</p>
+      <div class="reach"><a class="quiet-key" href="#">Email</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Xan Mockett</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 13</p>
+      <div class="reach"><span class="phone">202 555 0173</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>li lowercase</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 15</p>
+      <div class="reach"></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Yael Byname</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 15</p>
+      <div class="reach"><span class="phone">202 555 0168</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Skyler Ipsum</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Nov 16</p>
+      <div class="reach"><span class="phone">202 555 0132</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Mx. River Testcase Jr.</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 17</p>
+      <div class="reach"><span class="phone">202 555 0116</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Ana  Doublespace</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Nov 18</p>
+      <div class="reach"><a class="quiet-key" href="#">Email</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Prince</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 18</p>
+      <div class="reach"><span class="phone">202 555 0115</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Cameron Notreal</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Nov 19</p>
+      <div class="reach"><span class="phone">301 555 0132</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Kai Rehearsal</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Nov 19</p>
+      <div class="reach"><span class="phone">301 555 0185</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Tatum Fakhouri</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Nov 19</p>
+      <div class="reach"><span class="phone">240 555 0126</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Val Proxy</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 19</p>
+      <div class="reach"><span class="phone">301 555 0151</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Cameron Seedwell</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 20</p>
+      <div class="reach"><span class="phone">202 555 0187</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Alex Stubbs</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 22</p>
+      <div class="reach"><span class="phone">301 555 0146</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Cameron Specimen</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Nov 22</p>
+      <div class="reach"><span class="phone">301 555 0196</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Finley Mockridge</strong></a>
+      <p class="what">Next step: Send the week</p>
+      <p class="last quiet">Last contact Nov 23</p>
+      <div class="reach"><span class="phone">301 555 0129</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Jamie Sampleton</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 23</p>
+      <div class="reach"><span class="phone">202 555 0195</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>José María de la Prueba</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 24</p>
+      <div class="reach"><a class="quiet-key" href="#">Email</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Emerson Byname</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 25</p>
+      <div class="reach"></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Rowan Mockett</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Nov 26</p>
+      <div class="reach"><span class="phone">240 555 0110</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Bailey Trialson</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Nov 27</p>
+      <div class="reach"><span class="phone">301 555 0192</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Dakota Fieldstone</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Nov 27</p>
+      <div class="reach"><span class="phone">202 555 0191</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Oakley Fixture</strong></a>
+      <p class="what">Next step: Ask about Saturday</p>
+      <p class="last quiet">Last contact Nov 27</p>
+      <div class="reach"><span class="phone">202 555 0153</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Reese Trialson</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Nov 27</p>
+      <div class="reach"><span class="phone">202 555 0143</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Avery Example</strong></a>
+      <p class="what">Next step: Ask for Thursday</p>
+      <p class="last quiet">Last contact Nov 30</p>
+      <div class="reach"><span class="phone">202 555 0101</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Blake Sample</strong></a>
+      <p class="what">Next step: Confirm Saturday</p>
+      <p class="last quiet">Last contact Nov 30</p>
+      <div class="reach"><span class="phone">202 555 0102</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Tatum Dolorsit</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Nov 30</p>
+      <div class="reach"><span class="phone">202 555 0164</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Gray Draftly</strong></a>
+      <p class="what">Next step: Call back after 6</p>
+      <p class="last quiet">Last contact Dec 2</p>
+      <div class="reach"><span class="phone">301 555 0153</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Indigo Mockridge</strong></a>
+      <p class="what">Next step: Confirm sheets pickup</p>
+      <p class="last quiet">Last contact Dec 3</p>
+      <div class="reach"><span class="phone">240 555 0125</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Reese Pretendo</strong></a>
+      <p class="what">Next step: Follow up on the long note they left about parking, the bus, and which entrance is open on weekends</p>
+      <p class="last quiet">Last contact Dec 3</p>
+      <div class="reach"><span class="phone">301 555 0175</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Zion Sampleton</strong></a>
+      <p class="what">Next step: Ask if they can bring a friend</p>
+      <p class="last quiet">Last contact Dec 3</p>
+      <div class="reach"><span class="phone">202 555 0185</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>2025550190</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0190</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Emerson Sampleton</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0121</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Erin Newcomer</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0105</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Gray Proxy</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0149</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Indigo Byname</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0148</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Indigo Seedwell</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">240 555 0129</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Lane Stubbs</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0169</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Reese Stubbs</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0127</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Rowan Byname</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0176</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Uma Ametson</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0163</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Uma Fixture</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">240 555 0122</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Val Trialson</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">301 555 0114</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li><li class="p">
+      <a class="nm" href="person.html"><strong>Wren Sampleton</strong></a>
+      <p class="what">New. Signed up, never contacted</p>
+      <p class="last quiet">No contact yet</p>
+      <div class="reach"><span class="phone">202 555 0183</span><a class="quiet-key" href="#">Call</a><a class="quiet-key" href="#">Text</a></div>
+    </li>
+</ul>
+</main>
+<footer class="foot"><div class="wrap">
+  <p class="quiet">Made-up Group, Volunteer HQ</p>
+  <form method="POST" action="#" onsubmit="return false"><button class="quiet-key" type="submit">Sign out</button></form>
+</div></footer>
+</body>
+</html>
