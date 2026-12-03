@@ -1,0 +1,120 @@
+import type { Cell } from './shape';
+
+const isBlank = (cell: Cell | undefined) =>
+	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
+
+/** True when every cell is null, empty or only spaces. */
+export const isBlankRow = (row: Cell[]) => row.every(isBlank);
+
+/** Trimmed text, or null when the cell is blank. Numbers and booleans become their text. */
+export function parseText(cell: Cell | undefined): string | null {
+	if (isBlank(cell)) return null;
+	return String(cell).trim();
+}
+
+/** A number as is, a numeric string as a number, anything else null. */
+export function parseNumber(cell: Cell | undefined): number | null {
+	if (typeof cell === 'number') return Number.isFinite(cell) ? cell : null;
+	if (typeof cell === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(cell)) return Number(cell);
+	return null;
+}
+
+const SERIAL_ZERO = Date.UTC(1899, 11, 30);
+const DAY = 86_400_000;
+
+export type DateResult = { ok: true; iso: string } | { ok: false; kind: 'date-as-text' | 'blank' };
+
+/**
+ * A true date arrives as a serial number (days since 1899-12-30), read with UTC
+ * arithmetic so no local time zone shifts it. A fraction is a time of day and is
+ * dropped. A typed-in date arrives as text and is never guessed at.
+ */
+export function parseDate(cell: Cell | undefined): DateResult {
+	if (isBlank(cell)) return { ok: false, kind: 'blank' };
+	if (typeof cell !== 'number' || !Number.isFinite(cell)) return { ok: false, kind: 'date-as-text' };
+	const iso = new Date(SERIAL_ZERO + Math.floor(cell) * DAY).toISOString().slice(0, 10);
+	return { ok: true, iso };
+}
+
+export type TimeResult =
+	| { ok: true; start: string; end: string }
+	| { ok: false; kind: 'time-unreadable' | 'blank' };
+
+const RANGE =
+	/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i;
+
+const minutes = (hour: number, minute: number, pm: boolean) =>
+	((hour % 12) + (pm ? 12 : 0)) * 60 + minute;
+const clock = (total: number) =>
+	`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+
+/**
+ * Reads "8–10am", "10am–12pm", "4:30-6pm", "10 am - 12 pm". The end always needs
+ * am or pm. A start without one takes the end's half of the day, unless that
+ * would put it after the end.
+ */
+export function parseTimeRange(cell: Cell | undefined): TimeResult {
+	if (isBlank(cell)) return { ok: false, kind: 'blank' };
+	const bad: TimeResult = { ok: false, kind: 'time-unreadable' };
+	if (typeof cell !== 'string') return bad;
+	const m = RANGE.exec(cell.trim());
+	if (!m) return bad;
+	const [startHour, startMin, endHour, endMin] = [m[1], m[2] ?? '0', m[4], m[5] ?? '0'].map(Number);
+	if ([startHour, endHour].some((h) => h < 1 || h > 12) || [startMin, endMin].some((n) => n > 59))
+		return bad;
+	const endPm = m[6].toLowerCase() === 'pm';
+	const end = minutes(endHour, endMin, endPm);
+	let start: number;
+	if (m[3]) {
+		start = minutes(startHour, startMin, m[3].toLowerCase() === 'pm');
+	} else {
+		start = minutes(startHour, startMin, endPm);
+		if (start > end) start = minutes(startHour, startMin, !endPm);
+	}
+	if (end <= start) return bad;
+	return { ok: true, start: clock(start), end: clock(end) };
+}
+
+/**
+ * Digits only. A leading 1 on an 11-digit number is dropped. `short` when fewer
+ * than 10 digits remain. A phone that arrives as a number is read as its digits.
+ */
+export function parsePhone(cell: Cell | undefined): { digits: string; short: boolean } {
+	let digits = isBlank(cell) ? '' : String(cell).replace(/\D/g, '');
+	if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+	return { digits, short: digits.length < 10 };
+}
+
+/** Y, Yes, TRUE, a tick or x are true; N, No, FALSE are false; anything else is null. */
+export function parseYes(cell: Cell | undefined): boolean | null {
+	if (typeof cell === 'boolean') return cell;
+	if (typeof cell !== 'string') return null;
+	const text = cell.trim().toLowerCase();
+	if (['y', 'yes', 'true', '✓', '✔', 'x'].includes(text)) return true;
+	if (['n', 'no', 'false'].includes(text)) return false;
+	return null;
+}
+
+export type Status = 'pencilled' | 'booked' | 'confirmed' | 'moved' | 'cancelled';
+
+const STATUSES: Record<string, Status> = {
+	asked: 'pencilled',
+	tentative: 'booked',
+	confirmed: 'confirmed',
+	moved: 'moved',
+	cancelled: 'cancelled',
+	canceled: 'cancelled'
+};
+
+export function parseStatus(cell: Cell | undefined): Status | null {
+	if (typeof cell !== 'string') return null;
+	return STATUSES[cell.trim().toLowerCase()] ?? null;
+}
+
+/** The Shifts Spots cell: a number as is, or the n in text like "1 of 2". Otherwise null. */
+export function parseSpots(cell: Cell | undefined): number | null {
+	if (typeof cell === 'number') return Number.isFinite(cell) ? cell : null;
+	if (typeof cell !== 'string') return null;
+	const m = /of\s*(\d+)/i.exec(cell);
+	return m ? Number(m[1]) : null;
+}

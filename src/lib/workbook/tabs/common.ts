@@ -1,0 +1,102 @@
+import {
+	isBlankRow,
+	parseDate,
+	parseNumber,
+	parseText,
+	parseTimeRange,
+	parseYes
+} from '../cells';
+import type { Cell, Grid } from '../shape';
+
+export type ProblemKind =
+	| 'date-as-text'
+	| 'time-unreadable'
+	| 'short-phone'
+	| 'no-name'
+	| 'unknown-person'
+	| 'unknown-place'
+	| 'same-name-twice'
+	| 'double-booked'
+	| 'over-spots'
+	| 'unknown-status';
+
+/** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
+export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };
+
+export type RowBase = { sourceRow: number; original: Cell[] };
+
+export type TabResult<Row> = { rows: Row[]; problems: Problem[]; rowsIn: number };
+
+export type Columns = Record<string, number>;
+
+/** One row, read by header text. Missing cells and short rows read as null. */
+export class RowReader {
+	constructor(
+		private readonly tab: string,
+		readonly sourceRow: number,
+		readonly original: Cell[],
+		private readonly columns: Columns,
+		private readonly problems: Problem[]
+	) {}
+
+	cell(header: string): Cell {
+		return this.original[this.columns[header]] ?? null;
+	}
+	text(header: string) {
+		return parseText(this.cell(header));
+	}
+	number(header: string) {
+		return parseNumber(this.cell(header));
+	}
+	yes(header: string) {
+		return parseYes(this.cell(header));
+	}
+	base(): RowBase {
+		return { sourceRow: this.sourceRow, original: this.original };
+	}
+	problem(kind: ProblemKind, column: string) {
+		this.problems.push({ tab: this.tab, row: this.sourceRow, kind, column });
+	}
+	/** Text is a problem, blank is null. The caller decides whether a null date blocks the row. */
+	softDate(header: string): string | null {
+		const date = parseDate(this.cell(header));
+		if (date.ok) return date.iso;
+		if (date.kind === 'date-as-text') this.problem('date-as-text', header);
+		return null;
+	}
+	/** Quiet date for columns where text is not a problem. */
+	quietDate(header: string): string | null {
+		const date = parseDate(this.cell(header));
+		return date.ok ? date.iso : null;
+	}
+	/** A time range: unreadable is a problem, blank is null. */
+	time(header: string): { start: string; end: string } | null {
+		const time = parseTimeRange(this.cell(header));
+		if (time.ok) return { start: time.start, end: time.end };
+		if (time.kind === 'time-unreadable') this.problem('time-unreadable', header);
+		return null;
+	}
+}
+
+/**
+ * Walks the rows below the header row. Blank rows are skipped and not counted.
+ * `read` returns the placed row, or null when the row cannot be placed.
+ */
+export function readTab<Row>(
+	tab: string,
+	grid: Grid,
+	headerRow: number,
+	columns: Columns,
+	read: (r: RowReader) => Row | null
+): TabResult<Row> {
+	const rows: Row[] = [];
+	const problems: Problem[] = [];
+	let rowsIn = 0;
+	grid.slice(headerRow).forEach((original, i) => {
+		if (isBlankRow(original)) return;
+		rowsIn += 1;
+		const row = read(new RowReader(tab, headerRow + i + 1, original, columns, problems));
+		if (row) rows.push(row);
+	});
+	return { rows, problems, rowsIn };
+}

@@ -37,14 +37,23 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 
 | `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
 | `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. | `tests/workbook/shape.test.ts` |
+| `src/lib/workbook/cells.ts` | Cell parsers: `parseDate`, `parseTimeRange`, `parsePhone`, `parseYes`, `parseStatus`, `parseSpots`, plus `parseText` and `parseNumber`. | `tests/workbook/cells.test.ts` |
+| `src/lib/workbook/tabs/common.ts` | `Problem`, `ProblemKind`, and `readTab`, which walks a tab's rows and skips blank ones. | `tests/workbook/tabs.test.ts` |
+| `src/lib/workbook/tabs/*.ts` | One parser per tab (`parsePeople`, `parseShifts`, `parseLocations`, `parseEvents`, `parseAvailability`, `parsePriorities`, `parsePetitionSheets`, `parseHandoffs`) and `parseSignups`, shared by the three signup tabs. | `tests/workbook/tabs.test.ts` |
 
-Later tasks add the reader and the fetcher. Each adds its row here when it lands.
+Later tasks add the cross-tab rules and the fetcher. Each adds its row here when it lands.
 
 ## Workbook shape
 
 The tab names, header rows and header texts live in one place, the `TABS` constant in `src/lib/workbook/shape.ts`. Priorities is the one tab whose headers are in row 4. Six tabs are never read (`NOT_READ`).
 
 `locate` finds each column by its header text, trimmed and without regard to case, anywhere in the header row. It never uses a position. A column the organizer adds or moves breaks nothing, and a missing tab or header comes back by name. The three signup tabs are located only for Full Name, Email and the phone header; every other column there is a question and its answer. The tests use `tests/fixtures/workbook.ts`, which holds made-up rows only.
+
+## Parsers
+
+Each tab parser takes a grid and that tab's located columns and returns `{ rows, problems, rowsIn }`. It reads one tab and knows nothing about the others. Every row keeps its 1-based `sourceRow` and the whole `original` row, extra columns included. A row of blank cells is skipped and not counted in `rowsIn`.
+
+A problem holds the tab, the sheet row, a kind and the exact header text. It never holds a cell value. A Shifts row with a text date, an unreadable time or an unknown status is listed and not placed. A short phone or a text Date asked is listed and the row is still placed. Shifts keep the volunteer and place as trimmed text. Matching names between tabs, grouping shifts, double booking and over-filled spots are the next task's rules.
 
 ## Runtime behavior worth knowing
 

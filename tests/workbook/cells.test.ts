@@ -1,0 +1,115 @@
+import { describe, expect, test } from 'vitest';
+import {
+	parseDate,
+	parsePhone,
+	parseSpots,
+	parseStatus,
+	parseTimeRange,
+	parseYes
+} from '../../src/lib/workbook/cells';
+
+const table = <I, O>(fn: (input: I) => O, cases: [I, O][]) => {
+	for (const [input, expected] of cases) {
+		test(`${JSON.stringify(input)} -> ${JSON.stringify(expected)}`, () => {
+			expect(fn(input)).toEqual(expected);
+		});
+	}
+};
+
+const range = (start: string, end: string) => ({ ok: true, start, end }) as const;
+const unreadable = { ok: false, kind: 'time-unreadable' } as const;
+const blank = () => ({ ok: false, kind: 'blank' }) as const;
+
+describe('parseDate', () => {
+	table(parseDate, [
+		[45995, { ok: true, iso: '2025-12-04' }],
+		[45995.6, { ok: true, iso: '2025-12-04' }],
+		[1, { ok: true, iso: '1899-12-31' }],
+		['12/4', { ok: false, kind: 'date-as-text' }],
+		['Thu, Nov 19', { ok: false, kind: 'date-as-text' }],
+		[true, { ok: false, kind: 'date-as-text' }],
+		['', blank()],
+		['   ', blank()],
+		[null, blank()]
+	]);
+});
+
+describe('parseTimeRange', () => {
+	table(parseTimeRange, [
+		['8–10am', range('08:00', '10:00')],
+		['10am–12pm', range('10:00', '12:00')],
+		['2-4pm', range('14:00', '16:00')],
+		['4:30-6pm', range('16:30', '18:00')],
+		['10 am - 12 pm', range('10:00', '12:00')],
+		['7:30–8:30pm', range('19:30', '20:30')],
+		['7–8pm', range('19:00', '20:00')],
+		['9am–12pm', range('09:00', '12:00')],
+		['11am–2pm', range('11:00', '14:00')],
+		['12–2pm', range('12:00', '14:00')],
+		['10–12pm', range('10:00', '12:00')],
+		['12–6pm', range('12:00', '18:00')],
+		['whenever', unreadable],
+		['9–5', unreadable],
+		['9am-', unreadable],
+		['13am–2pm', unreadable],
+		['2pm–1pm', unreadable],
+		[900, unreadable],
+		['', blank()],
+		[null, blank()]
+	]);
+});
+
+describe('parsePhone', () => {
+	table(parsePhone, [
+		[2025550123, { digits: '2025550123', short: false }],
+		['(202) 555-0123', { digits: '2025550123', short: false }],
+		['1-202-555-0123', { digits: '2025550123', short: false }],
+		['555-0123', { digits: '5550123', short: true }],
+		['', { digits: '', short: true }],
+		[null, { digits: '', short: true }]
+	]);
+});
+
+describe('parseYes', () => {
+	table(parseYes, [
+		['Y', true],
+		['Yes', true],
+		['TRUE', true],
+		['true', true],
+		['✓', true],
+		['x', true],
+		[true, true],
+		['N', false],
+		['No', false],
+		['FALSE', false],
+		[false, false],
+		['?', null],
+		['Maybe', null],
+		['', null],
+		[null, null]
+	]);
+});
+
+describe('parseStatus', () => {
+	table(parseStatus, [
+		['Asked', 'pencilled'],
+		['tentative', 'booked'],
+		['CONFIRMED', 'confirmed'],
+		[' Moved ', 'moved'],
+		['Cancelled', 'cancelled'],
+		['Maybe', null],
+		['', null],
+		[null, null]
+	]);
+});
+
+describe('parseSpots', () => {
+	table(parseSpots, [
+		[3, 3],
+		['1 of 2', 2],
+		['2 of 3', 3],
+		['2', null],
+		['', null],
+		[null, null]
+	]);
+});
