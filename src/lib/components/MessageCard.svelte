@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Message } from '../schedule/messages';
 	import { gmailLink } from '../schedule/messages';
+	import Button from './Button.svelte';
 	import CopyBlock from './CopyBlock.svelte';
 	let {
 		message,
@@ -24,27 +25,22 @@
 		<CopyBlock label="Subject" text={message.subject} />
 		<CopyBlock label="Message" text={message.body} />
 		<div class="row">
-			<a class="ghost" href={gmailLink(message)} target="_blank" rel="noopener">Open in Gmail</a>
+			<Button variant="row" href={gmailLink(message)} target="_blank">Open in Gmail</Button>
 			<form method="POST" action="/messages?/sent">
 				<input type="hidden" name="about" value={message.about} />
 				<input type="hidden" name="kind" value={message.kind} />
 				<input type="hidden" name="person" value={message.personKey ?? ''} />
 				<input type="hidden" name="back" value={back} />
-				<button class="dark" type="submit">I sent it</button>
+				<Button variant="row">I sent it</Button>
 			</form>
 		</div>
 	{/if}
 </article>
 
 <style>
-	.msg {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
 	h3 {
-		margin: 0;
-		font-size: 1.25rem;
+		font-size: var(--fs-h2);
+		line-height: var(--lh-tight);
 	}
 	.done {
 		opacity: 0.85;

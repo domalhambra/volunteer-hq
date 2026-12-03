@@ -263,3 +263,35 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
   .bank { background: var(--bg); }
   .key-primary { box-shadow: none; }
 }
+
+/* 6. Page parts shared by the organizer's forms and lists ------------------- */
+.narrow { max-width: 48rem; }
+.stack { display: flex; flex-direction: column; gap: var(--gap-item); }
+.plain { display: flex; flex-direction: column; gap: var(--gap-item); }
+.back { min-height: var(--control-min); display: inline-flex; align-items: center; }
+.pill {
+  display: inline-block; padding: 0 var(--space-2); font-size: var(--fs-label); font-weight: 700;
+  color: var(--limonite-ink); background: var(--limonite-wash); border: 1px solid var(--limonite-fill); border-radius: var(--radius-key);
+}
+label { cursor: pointer; }
+legend { font-weight: 700; padding: 0; margin-bottom: var(--space-2); }
+fieldset { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-item); }
+fieldset > legend { flex-basis: 100%; }
+/* A choice is a radio or checkbox with its words, 36px tall at the least. */
+.choice { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); }
+.choice input { width: 20px; height: 20px; margin: 0; flex: none; }
+input[type="tel"], input[type="email"], input[type="time"] {
+  font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); max-width: 100%; min-width: 0;
+}
+/* A latched toggle key (aria-pressed): same sunk look as a chosen switch. */
+.key[aria-pressed="true"] { background: var(--sunk); border-color: var(--section-400); box-shadow: var(--inset-key); }
+.key[aria-pressed="true"]:hover { text-decoration: none; }
+/* A file: a term and its words in two columns. */
+.file { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--gap-item); }
+.file > div { display: contents; }
+.file dt { color: var(--text-muted); }
+/* A disclosure that reads as a key. */
+details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--link); font-weight: 700; }
+.copy { white-space: pre-wrap; margin: 0; font: inherit; }

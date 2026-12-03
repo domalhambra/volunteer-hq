@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords, whenWords } from '../../../lib/schedule/dates';
 	let { data, form }: PageProps = $props();
@@ -18,46 +19,48 @@
 	<title>Put someone somewhere | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/schedule">Back to the schedule</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/schedule">Back to the schedule</a></p>
 	<h1>{data.moving ? 'Move someone' : 'Put someone somewhere'}</h1>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if !data.person}
-		<section class="card stack">
-			<h2>Who?</h2>
-			<form method="GET" class="row">
-				{#if data.fixedShift}<input type="hidden" name="shift" value={data.fixedShift.key} />{/if}
-				<label for="q">Type a few letters of the name</label>
-				<input id="q" type="search" name="q" value={data.q} style="flex: 1 1 14rem" />
-				<button class="ghost" type="submit">Find</button>
-			</form>
-			<ul class="plain">
-				{#each data.people as p (p.key)}
-					<li>
-						<a class="ghost pick" href={keep({ person: p.key, ...(data.fixedShift ? { shift: data.fixedShift.key } : {}) })}>
-							<span><strong>{p.name}</strong>{#if p.line}<br /><span class="hint">{p.line}</span>{/if}</span>
-						</a>
-					</li>
-				{:else}
-					<li class="quiet">Nobody matches. <a href="/people/new">Add a person</a>.</li>
-				{/each}
-			</ul>
+		<section class="paper">
+			<div class="plate"><h2>Who?</h2></div>
+			<div class="card">
+				<form method="GET" class="row">
+					{#if data.fixedShift}<input type="hidden" name="shift" value={data.fixedShift.key} />{/if}
+					<label for="q">Type a few letters of the name</label>
+					<input id="q" type="search" name="q" value={data.q} class="grow" />
+					<Button variant="action">Find</Button>
+				</form>
+				<ul class="plain">
+					{#each data.people as p (p.key)}
+						<li>
+							<a class="pick" href={keep({ person: p.key, ...(data.fixedShift ? { shift: data.fixedShift.key } : {}) })}>
+								<strong>{p.name}</strong>{#if p.line}<span class="quiet">{p.line}</span>{/if}
+							</a>
+						</li>
+					{:else}
+						<li class="quiet">Nobody matches. <a href="/people/new">Add a person</a>.</li>
+					{/each}
+				</ul>
+			</div>
 		</section>
 	{:else}
-		<section class="card row">
-			<p style="flex: 1 1 16rem">
+		<section class="paper card row">
+			<p class="grow">
 				<span class="quiet">Who?</span><br /><strong>{data.person.name}</strong>
 				{#if data.person.usual || data.person.labels.length}
 					<br /><span class="quiet">Good to know: {[data.person.usual, ...data.person.labels].filter(Boolean).join(' · ')}</span>
 				{/if}
 			</p>
-			{#if !data.moving}<a class="ghost" href={data.fixedShift ? `/book?shift=${encodeURIComponent(data.fixedShift.key)}` : '/book'}>Change</a>{/if}
+			{#if !data.moving}<Button variant="row" href={data.fixedShift ? `/book?shift=${encodeURIComponent(data.fixedShift.key)}` : '/book'}>Change</Button>{/if}
 		</section>
 
 		{#if data.fixedShift}
 			{@const s = data.fixedShift}
-			<form method="POST" action="?/book" class="card stack">
+			<form method="POST" action="?/book" class="paper card">
 				<input type="hidden" name="person" value={data.person.key} />
 				<input type="hidden" name="shift" value={s.key} />
 				{#if data.moving}<input type="hidden" name="move" value={data.moving} />{/if}
@@ -71,35 +74,37 @@
 					</fieldset>
 					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
 				{/if}
-				<p><button class="button" type="submit">{data.moving ? `Move ${first} here` : 'Book'}</button></p>
+				<p><Button variant="primary">{data.moving ? `Move ${first} here` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>
 			</form>
 		{:else if !data.placeKey}
-			<section class="card stack">
-				<h2>Where?</h2>
-				<form method="GET" class="row">
-					<input type="hidden" name="person" value={data.person.key} />
-					{#if data.moving}<input type="hidden" name="move" value={data.moving} />{/if}
-					<label for="wq">Type a few letters</label>
-					<input id="wq" type="search" name="wq" value={data.wq} style="flex: 1 1 14rem" />
-					<button class="ghost" type="submit">Find</button>
-				</form>
-				<ul class="plain">
-					{#each data.places as p (p.key)}
-						<li>
-							<a class="ghost pick" href={keep({ place: p.key })}><span><strong>{p.name}</strong><br /><span class="hint">{p.line}</span></span></a>
-						</li>
-					{:else}
-						<li class="quiet">No place matches. <a href="/places/new">Add a place</a>.</li>
-					{/each}
-				</ul>
+			<section class="paper">
+				<div class="plate"><h2>Where?</h2></div>
+				<div class="card">
+					<form method="GET" class="row">
+						<input type="hidden" name="person" value={data.person.key} />
+						{#if data.moving}<input type="hidden" name="move" value={data.moving} />{/if}
+						<label for="wq">Type a few letters</label>
+						<input id="wq" type="search" name="wq" value={data.wq} class="grow" />
+						<Button variant="action">Find</Button>
+					</form>
+					<ul class="plain">
+						{#each data.places as p (p.key)}
+							<li>
+								<a class="pick" href={keep({ place: p.key })}><strong>{p.name}</strong><span class="quiet">{p.line}</span></a>
+							</li>
+						{:else}
+							<li class="quiet">No place matches. <a href="/places/new">Add a place</a>.</li>
+						{/each}
+					</ul>
+				</div>
 			</section>
 		{:else}
-			<section class="card row">
-				<p style="flex: 1 1 16rem"><span class="quiet">Where?</span><br /><strong>{data.placeName}</strong></p>
-				<a class="ghost" href={keep({})}>Change</a>
+			<section class="paper card row">
+				<p class="grow"><span class="quiet">Where?</span><br /><strong>{data.placeName}</strong></p>
+				<Button variant="row" href={keep({})}>Change</Button>
 			</section>
-			<form method="POST" action="?/book" class="card stack">
+			<form method="POST" action="?/book" class="paper card">
 				<input type="hidden" name="person" value={data.person.key} />
 				{#if data.moving}<input type="hidden" name="move" value={data.moving} />{/if}
 				<fieldset>
@@ -121,7 +126,7 @@
 					</fieldset>
 					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
 				{/if}
-				<p><button class="button" type="submit">{data.moving ? `Move ${first}` : 'Book'}</button></p>
+				<p><Button variant="primary">{data.moving ? `Move ${first}` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>
 			</form>
 		{/if}
@@ -129,21 +134,22 @@
 </main>
 
 <style>
-	.stack {
+	/* A pick is a whole row to tap: name, then its line. */
+	.pick {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		justify-content: center;
+		min-height: var(--control-h);
+		padding: var(--space-1) var(--space-3);
+		background: var(--paper);
+		border: 1px solid var(--control-edge);
+		border-radius: var(--radius);
+		color: var(--text-strong);
+		text-decoration: none;
 	}
-	.pick {
-		width: 100%;
-		box-sizing: border-box;
-		min-height: 3.5rem;
-		padding: 0.5rem 1rem;
-	}
-	.hint {
-		font-size: 1rem;
-		font-weight: 400;
-		color: #4a4f5a;
+	.pick:hover {
+		background: var(--section-050);
+		color: var(--text-strong);
 	}
 	.when {
 		flex-basis: 100%;

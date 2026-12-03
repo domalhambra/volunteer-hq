@@ -36,6 +36,19 @@ import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { moveOver } from '../../src/lib/server/app/settings';
+import { render } from 'svelte/server';
+import { readFileSync } from 'node:fs';
+import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
+import peoplePage from '../../src/routes/(app)/people/+page.svelte';
+import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
+import newPersonPage from '../../src/routes/(app)/people/new/+page.svelte';
+import placesPage from '../../src/routes/(app)/places/+page.svelte';
+import placePage from '../../src/routes/(app)/places/[key]/+page.svelte';
+import newPlacePage from '../../src/routes/(app)/places/new/+page.svelte';
+import bookPage from '../../src/routes/(app)/book/+page.svelte';
+import refillPage from '../../src/routes/(app)/refill/+page.svelte';
+import refillAskPage from '../../src/routes/(app)/refill/ask/+page.svelte';
+import afterPage from '../../src/routes/(app)/after/+page.svelte';
 import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
@@ -300,5 +313,91 @@ describe('messages', () => {
 		for (let i = 0; i < 2; i++)
 			await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'reminder', person: 'email:avery@example.org' } })));
 		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
+	});
+});
+
+describe('the organizer pages use the three controls', () => {
+	const html = async (page: unknown, load: () => Promise<unknown>) =>
+		render(page as never, { props: { data: await load(), form: null } as never }).body;
+	/** The words on each control of a kind, e.g. 'key-primary', in page order. */
+	const keys = (body: string, cls: string) =>
+		[...body.matchAll(new RegExp(`<(a|button)[^>]*class="key ${cls}"[^>]*>([\\s\\S]*?)</\\1>`, 'g'))].map((m) => m[2].replace(/<[^>]*>/g, '').trim());
+	const ev = (path: string, params: Record<string, string> = {}) => eventFor(db, orgId, { path, params });
+	const q = encodeURIComponent;
+
+	const PAGES: [string, () => Promise<string>][] = [
+		['schedule 1 day', () => html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')))],
+		['schedule 7 days', () => html(schedulePage, async () => schedule.load(await ev('/schedule?zoom=7')))],
+		['schedule 28 days', () => html(schedulePage, async () => schedule.load(await ev('/schedule?zoom=28')))],
+		['people', () => html(peoplePage, async () => people.load(await ev('/people')))],
+		['person', () => html(personPage, async () => person.load(await ev('/people/x', { key: BLAKE })))],
+		['add a person', () => html(newPersonPage, async () => ({}))],
+		['places', () => html(placesPage, async () => places.load(await ev('/places')))],
+		['place', () => html(placePage, async () => place.load(await ev('/places/x', { key: 'place:test plaza' })))],
+		['add a place', () => html(newPlacePage, async () => ({}))],
+		['book, who', () => html(bookPage, async () => book.load(await ev('/book')))],
+		['book, where', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}`)))],
+		['book, when', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}&shift=${q(PLAZA_FRI)}`)))],
+		['refill', () => html(refillPage, async () => refill.load(await ev(`/refill?shift=${q(PLAZA_FRI)}`)))],
+		['refill ask', () => html(refillAskPage, async () => refillAsk.load(await ev(`/refill/ask?shift=${q(PLAZA_FRI)}&person=${q(DEVON)}`)))],
+		['after', () => html(afterPage, async () => after.load(await ev(`/after?shift=${q(MARKET_THU)}`)))]
+	];
+
+	for (const moved of [false, true]) {
+		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one key-primary`, async (_name, run) => {
+			if (moved) await moveOver(db, orgId, new Date());
+			// These pages write to the records, so the mirror answers 403 on them.
+			if (!moved && (_name === 'after' || _name.startsWith('book'))) return;
+			const body = await run();
+			expect(keys(body, 'key-primary').length).toBeLessThanOrEqual(1);
+			expect(body).not.toMatch(/class="(ghost|dark|amberline|button)\b/);
+		});
+	}
+
+	test('the People page: filters in a switch bank, the controls in their kinds', async () => {
+		await moveOver(db, orgId, new Date());
+		const body = await html(peoplePage, async () => people.load(await ev('/people')));
+		expect(body).toMatch(/<nav class="bank" aria-label="Which people to show"/);
+		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
+		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Ask who is free', 'Bring in a list']));
+		expect(keys(body, 'key-primary')).toEqual(['Add a person']);
+	});
+
+	test('the People page in the mirror has no primary and no bring-in', async () => {
+		const body = await html(peoplePage, async () => people.load(await ev('/people')));
+		expect(keys(body, 'key-primary')).toEqual([]);
+		expect(body).not.toContain('Bring in a list');
+		expect(body).toContain('Ask who is free');
+	});
+
+	test('the schedule zoom is a switch bank and Earlier/Later a stepper', async () => {
+		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
+		expect(body).toMatch(/<nav class="bank" aria-label="How much to show"/);
+		expect(body).toMatch(/aria-current="page"[^>]*>1 day/);
+		expect(body).toMatch(/<nav class="bank stepper"/);
+		expect(body).toContain('>Earlier</a>');
+		expect(body).toContain('>Later</a>');
+	});
+
+	test('after the move the schedule has one primary: Put someone somewhere', async () => {
+		await moveOver(db, orgId, new Date());
+		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
+		expect(keys(body, 'key-primary')).toEqual(['Put someone somewhere']);
+	});
+
+	test('no touched file holds a hex color or a fixed rem size in a style block', () => {
+		const files = [
+			'src/routes/(app)/schedule/+page.svelte', 'src/lib/components/ShiftCard.svelte', 'src/lib/components/NeedsCard.svelte',
+			'src/lib/components/Marks.svelte', 'src/routes/(app)/people/+page.svelte', 'src/routes/(app)/people/[key]/+page.svelte',
+			'src/routes/(app)/people/new/+page.svelte', 'src/routes/(app)/places/+page.svelte', 'src/routes/(app)/places/[key]/+page.svelte',
+			'src/routes/(app)/places/new/+page.svelte', 'src/lib/components/PlaceForm.svelte', 'src/routes/(app)/book/+page.svelte',
+			'src/routes/(app)/refill/+page.svelte', 'src/routes/(app)/refill/ask/+page.svelte', 'src/routes/(app)/after/+page.svelte'
+		];
+		for (const f of files) {
+			const style = (readFileSync(f, 'utf8').match(/<style>[\s\S]*?<\/style>/g) ?? []).join('');
+			expect(style, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+			expect(style, f).not.toMatch(/font-size:\s*[\d.]+(rem|px)/);
+			expect(style, f).not.toMatch(/(padding|margin|gap)[^;]*[\d.]+(rem|px)/);
+		}
 	});
 });

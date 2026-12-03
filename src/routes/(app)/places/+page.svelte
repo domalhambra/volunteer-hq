@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { whenWords } from '../../../lib/schedule/dates';
 	let { data }: PageProps = $props();
@@ -10,37 +11,39 @@
 	<title>Places | Volunteer HQ</title>
 </svelte:head>
 
-<main class="wide">
-	<div class="row">
-		<div style="flex: 1 1 20rem">
+<main class="wrap">
+	<div class="head">
+		<div class="head-title">
 			<h1>Places</h1>
 			<p class="lead">
 				Where your volunteers go. {data.regular} regular {data.regular === 1 ? 'place' : 'places'} and {data.events} one-time
 				{data.events === 1 ? 'event' : 'events'}.
 			</p>
 		</div>
-		{#if data.moved}<a class="button" href="/places/new">Add a place</a>{/if}
+		{#if data.moved}
+			<div class="tools"><Button variant="primary" href="/places/new">Add a place</Button></div>
+		{/if}
 	</div>
-	<form method="GET" class="row">
-		<label for="q">Find a place</label>
-		<input id="q" type="search" name="q" value={data.q} style="flex: 1 1 16rem" />
-		<button class="ghost" type="submit">Find</button>
+	<form method="GET" class="find" role="search">
+		<label for="q" class="sr">Find a place</label>
+		<input id="q" type="search" name="q" value={data.q} placeholder="Find a place" />
+		<Button variant="action">Find</Button>
 	</form>
 	<p class="quiet">A dot is a person booked. A dashed dot is pencilled in. A ring is an open spot.</p>
 	{#if !data.moved}
 		<p class="quiet">To add or change a place, change the Locations or Events tab in the workbook.</p>
 	{/if}
-	<ul class="plain">
+	<ul class="paper list" aria-label="Places">
 		{#each data.places as p (p.key)}
-			<li class="card place">
-				<div style="flex: 1 1 18rem">
-					<a href={`/places/${encodeURIComponent(p.key)}`}><strong class="name">{p.name}</strong></a>
+			<li class="place">
+				<div>
+					<a href={`/places/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
 					{#if p.kind === 'event'}<span class="quiet"> One-time event</span>{/if}
-					{#if p.private}<span class="pill gap">Private</span>{/if}
+					{#if p.private}<span class="pill">Private</span>{/if}
 					<p class="quiet">{[p.address, p.area].filter(Boolean).join(' · ')}{p.private ? ' · Volunteers do not see this one' : ''}</p>
 					<p>{p.pattern}</p>
 				</div>
-				<div style="flex: 1 1 14rem">
+				<div>
 					{#if p.next}
 						<Marks
 							booked={p.next.people.filter((x) => x.state !== 'pencilled').length}
@@ -58,18 +61,29 @@
 				</div>
 			</li>
 		{:else}
-			<li class="card">No places yet.</li>
+			<li>No places yet.</li>
 		{/each}
 	</ul>
 </main>
 
 <style>
 	.place {
+		display: grid;
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+		gap: var(--space-2) var(--gap-row);
+	}
+	.find {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 1rem;
+		gap: var(--space-2);
+		max-width: 32rem;
 	}
-	.name {
-		font-size: 1.25rem;
+	.find input {
+		flex: 1 1 16rem;
+	}
+	@media (max-width: 699px) {
+		.place {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

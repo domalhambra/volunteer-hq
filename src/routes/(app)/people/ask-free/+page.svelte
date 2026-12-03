@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../../lib/components/Button.svelte';
 	import CopyBlock from '../../../../lib/components/CopyBlock.svelte';
 	import { gmailLink } from '../../../../lib/schedule/messages';
 	let { data }: PageProps = $props();
@@ -14,69 +15,74 @@
 	<title>Ask who is free | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/week">Back to the week's plan</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/week">Back to the week's plan</a></p>
 	<p class="quiet">For {data.range}</p>
 	<h1>Ask who is free next week</h1>
 	<p>You send this from your own email. The app gets the addresses and the words ready to copy. It sends nothing itself.</p>
 
-	<section class="card stack">
-		<h2>1. Who do you want to ask?</h2>
-		<div class="stack">
-			{#each choices as [key, label, hint] (key)}
-				<a class="ghost choicelink" href={`/people/ask-free?who=${key}`} aria-current={data.who === key ? 'true' : undefined}>
-					<span><strong>{label} · {data.counts[key]}</strong><br /><span class="hint">{hint}</span></span>
-				</a>
-			{/each}
+	<section class="paper">
+		<div class="plate"><h2>1. Who do you want to ask?</h2></div>
+		<div class="card">
+			<nav class="bank who-bank" aria-label="Who to ask">
+				{#each choices as [key, label, hint] (key)}
+					<a href={`/people/ask-free?who=${key}`} aria-current={data.who === key ? 'page' : undefined}>
+						<span><strong>{label}</strong> <span class="count">{data.counts[key]}</span><br /><span class="quiet">{hint}</span></span>
+					</a>
+				{/each}
+			</nav>
+			{#if data.noEmail.length}
+				<details>
+					<summary>{data.noEmail.length} of them have no email address</summary>
+					<ul>
+						{#each data.noEmail as p (p.key)}<li><a href={`/people/${encodeURIComponent(p.key)}`}>{p.name}</a></li>{/each}
+					</ul>
+				</details>
+			{/if}
 		</div>
-		{#if data.noEmail.length}
-			<details>
-				<summary>{data.noEmail.length} of them have no email address</summary>
-				<ul>
-					{#each data.noEmail as p (p.key)}<li><a href={`/people/${encodeURIComponent(p.key)}`}>{p.name}</a></li>{/each}
-				</ul>
-			</details>
-		{/if}
 	</section>
 
-	<section class="card stack">
-		<h2>2. Copy the {data.message.to.length} addresses</h2>
-		<CopyBlock label="Addresses" text={data.message.to.join(', ')} />
-		<p class="quiet">Paste them into Bcc, not To. Then nobody sees anyone else's address.</p>
+	<section class="paper">
+		<div class="plate"><h2>2. Copy the {data.message.to.length} addresses</h2></div>
+		<div class="card">
+			<CopyBlock label="Addresses" text={data.message.to.join(', ')} />
+			<p class="quiet">Paste them into Bcc, not To. Then nobody sees anyone else's address.</p>
+		</div>
 	</section>
 
-	<section class="card stack">
-		<h2>3. Copy the words</h2>
-		<CopyBlock label="Subject" text={data.message.subject} />
-		<CopyBlock label="Message" text={data.message.body} />
-		<p><a class="ghost" href={gmailLink(data.message)} target="_blank" rel="noopener">Open in Gmail</a></p>
-		{#if data.moved}
-			<p class="quiet">Keep the link: it is how the answers get back to your week's plan.</p>
-		{/if}
+	<section class="paper">
+		<div class="plate"><h2>3. Copy the words</h2></div>
+		<div class="card">
+			<CopyBlock label="Subject" text={data.message.subject} />
+			<CopyBlock label="Message" text={data.message.body} />
+			<p><Button variant="action" href={gmailLink(data.message)} target="_blank">Open in Gmail</Button></p>
+			{#if data.moved}
+				<p class="quiet">Keep the link: it is how the answers get back to your week's plan.</p>
+			{/if}
+		</div>
 	</section>
 
-	<section class="card stack">
-		<h2>4. Sent it?</h2>
-		{#if data.sent}<p class="quiet">You marked this sent on {data.sent}.</p>{/if}
-		<form method="POST" action={`?/asked&who=${data.who}`}>
-			<button class="button" type="submit">Yes, I sent it</button>
-		</form>
-		<p class="quiet">This marks these people as asked today, so the week's plan can show who has answered.</p>
+	<section class="paper">
+		<div class="plate"><h2>4. Sent it?</h2></div>
+		<div class="card">
+			{#if data.sent}<p class="quiet">You marked this sent on {data.sent}.</p>{/if}
+			<form method="POST" action={`?/asked&who=${data.who}`}>
+				<Button variant="primary">Yes, I sent it</Button>
+			</form>
+			<p class="quiet">This marks these people as asked today, so the week's plan can show who has answered.</p>
+		</div>
 	</section>
 </main>
 
 <style>
-	.stack {
+	.who-bank {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		align-items: stretch;
 	}
-	.choicelink {
-		min-height: 3.5rem;
-		padding: 0.5rem 1rem;
-	}
-	.hint {
-		font-weight: 400;
-		font-size: 1rem;
+	.who-bank > a {
+		min-height: var(--control-h);
+		padding-top: var(--space-2);
+		padding-bottom: var(--space-2);
 	}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from './Button.svelte';
 	// The text is selectable with one tap without JavaScript; the button copies it when JavaScript runs.
 	let { label, text }: { label: string; text: string } = $props();
 	let copied = $state(false);
@@ -16,15 +17,15 @@
 <div class="block">
 	<div class="row">
 		<strong>{label}</strong>
-		<button type="button" class="ghost" onclick={copy}>{copied ? 'Copied' : `Copy the ${label.toLowerCase()}`}</button>
+		<Button variant="row" type="button" onclick={copy}>{copied ? 'Copied' : `Copy the ${label.toLowerCase()}`}</Button>
 	</div>
-	<pre class="copy">{text}</pre>
+	<pre class="window copy">{text}</pre>
 </div>
 
 <style>
 	.block {
 		display: flex;
 		flex-direction: column;
-		gap: 0.375rem;
+		gap: var(--space-1);
 	}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from './Button.svelte';
 	let {
 		values = {},
 		changing = false,
@@ -21,11 +22,8 @@
 </script>
 
 <div class="stack">
-	<label for="pname">What do you call it?</label>
-	<input id="pname" type="text" name="name" value={values.name ?? ''} required />
-	<label for="paddress">Address</label>
-	<p class="quiet">Volunteers see this so they can find it. You can add it later.</p>
-	<input id="paddress" type="text" name="address" value={values.address ?? ''} />
+	<label class="field" for="pname">What do you call it?<input id="pname" type="text" name="name" value={values.name ?? ''} required /></label>
+	<label class="field" for="paddress">Address<span class="quiet">Volunteers see this so they can find it. You can add it later.</span><input id="paddress" type="text" name="address" value={values.address ?? ''} /></label>
 	<fieldset>
 		<legend>Part of town</legend>
 		{#each areas as a (a)}
@@ -46,25 +44,23 @@
 		{/each}
 	</fieldset>
 	{#if !changing}
-		<label for="pdate">Which date? (for just once)</label>
-		<input id="pdate" type="date" name="date" style="max-width: 14rem" />
+		<label class="field" for="pdate">Which date? (for just once)<input id="pdate" type="date" name="date" class="short" /></label>
 	{/if}
 	<fieldset>
 		<legend>What time?</legend>
-		<p class="quiet" style="flex-basis: 100%">
+		<p class="quiet full">
 			Long day? Add each shift as its own time, like 8 to 10 am, then 10 am to noon. Leave a row empty if you do not need it.
 		</p>
 		{#each times as t, i (i)}
-			<div class="row" style="flex-basis: 100%">
+			<div class="row full">
 				<label for={`start${i}`}>From</label>
-				<input id={`start${i}`} type="time" name="start" value={t.start} style="max-width: 10rem" />
+				<input id={`start${i}`} type="time" name="start" value={t.start} />
 				<label for={`end${i}`}>to</label>
-				<input id={`end${i}`} type="time" name="end" value={t.end} style="max-width: 10rem" />
+				<input id={`end${i}`} type="time" name="end" value={t.end} />
 			</div>
 		{/each}
 	</fieldset>
-	<label for="pspots">How many people each time?</label>
-	<input id="pspots" type="number" name="spots" min="1" max="99" value={values.spots ?? 2} style="max-width: 8rem" />
+	<label class="field" for="pspots">How many people each time?<input id="pspots" type="number" name="spots" min="1" max="99" value={values.spots ?? 2} /></label>
 	{#if !changing}
 		<fieldset>
 			<legend>Who can sign up for it? (for just once)</legend>
@@ -72,7 +68,7 @@
 			<label class="choice"><input type="radio" name="who" value="private" />Keep it private. You place people yourself.</label>
 		</fieldset>
 	{/if}
-	<p><button class="button" type="submit">{submit}</button></p>
+	<p><Button variant="primary">{submit}</Button></p>
 	<p class="quiet">You can change any of this later.</p>
 </div>
 
@@ -80,6 +76,12 @@
 	.stack {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: var(--gap-item);
+	}
+	.full {
+		flex-basis: 100%;
+	}
+	.short {
+		max-width: 14rem;
 	}
 </style>
