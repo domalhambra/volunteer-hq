@@ -55,8 +55,22 @@ describe('group scoping', () => {
 		const a = await makeOrg(db, 'A');
 		// The types already refuse this; the cast proves the runtime refusal too.
 		const noOrgId = org as never;
-		expect(() => forOrg(db, a).select(noOrgId)).toThrow(/org_id/);
-		expect(() => forOrg(db, a).update(noOrgId, {})).toThrow(/org_id/);
-		expect(() => forOrg(db, a).delete(noOrgId)).toThrow(/org_id/);
+		await expect(forOrg(db, a).select(noOrgId)).rejects.toThrow(/org_id/);
+		await expect(forOrg(db, a).update(noOrgId, {})).rejects.toThrow(/org_id/);
+		await expect(forOrg(db, a).delete(noOrgId)).rejects.toThrow(/org_id/);
+	});
+
+	test('an update that carries org_id or id is refused and the row stays put', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		await forOrg(db, a).insert(person, { name: 'One', source_key: 'k1', source_row: 2 });
+		const widened: Record<string, unknown> = { org_id: b };
+		await expect(forOrg(db, a).update(person, widened)).rejects.toThrow(/org_id/);
+		await expect(forOrg(db, a).update(person, { id: a } as Record<string, unknown>)).rejects.toThrow(
+			/id/
+		);
+		expect(await forOrg(db, a).select(person)).toHaveLength(1);
+		expect(await forOrg(db, b).select(person)).toEqual([]);
 	});
 });

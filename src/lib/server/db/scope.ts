@@ -30,27 +30,36 @@ export interface OrgDb {
  */
 export function forOrg(db: Db, orgId: string): OrgDb {
 	return {
-		select(table, where) {
+		async select(table, where) {
 			const col = orgColumn(table);
-			return db.select().from(table as PgTable).where(and(eq(col, orgId), where)) as never;
+			const rows = await db
+				.select()
+				.from(table as PgTable)
+				.where(and(eq(col, orgId), where));
+			return rows as never;
 		},
-		insert(table, values) {
+		async insert(table, values) {
 			orgColumn(table);
-			return db
+			const rows = await db
 				.insert(table)
 				.values({ ...values, org_id: orgId } as never)
-				.returning() as never;
+				.returning();
+			return rows as never;
 		},
-		update(table, set, where) {
+		async update(table, set, where) {
 			const col = orgColumn(table);
-			return db
+			// The types forbid these keys, but a widened object would pass the types.
+			if ('org_id' in set || 'id' in set) {
+				throw new Error('a scoped update cannot change org_id or id');
+			}
+			await db
 				.update(table)
 				.set(set as never)
-				.where(and(eq(col, orgId), where)) as unknown as Promise<void>;
+				.where(and(eq(col, orgId), where));
 		},
-		delete(table, where) {
+		async delete(table, where) {
 			const col = orgColumn(table);
-			return db.delete(table).where(and(eq(col, orgId), where)) as unknown as Promise<void>;
+			await db.delete(table).where(and(eq(col, orgId), where));
 		}
 	};
 }
