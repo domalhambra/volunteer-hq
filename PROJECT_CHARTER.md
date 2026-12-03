@@ -12,7 +12,9 @@ add-on a group turns on.
 
 The interface is the product. It must make volunteer coordination simple for a
 person with ADHD or a learning disability: one thing to do next, plain words,
-large type, and an Undo after every save.
+readable type, and an Undo after every save. Information comes first: enough
+on one screen that the organizer keeps their place without scrolling around,
+with just enough space between things to keep them in order.
 
 ## Done state
 

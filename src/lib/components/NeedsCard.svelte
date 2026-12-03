@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { NeedItem } from '../schedule/needs';
+	import Button from './Button.svelte';
 	let { items }: { items: NeedItem[] } = $props();
 	const first = $derived(items[0]);
 </script>
@@ -11,21 +12,21 @@
 		</p>
 		<p class="what">{first.words}</p>
 		<div class="row">
-			{#each first.actions as action, i (action.label)}
+			{#each first.actions as action (action.label)}
 				{#if 'href' in action}
-					<a class={i === 0 ? 'dark' : 'amberline'} href={action.href}>{action.label}</a>
+					<Button variant="action" href={action.href}>{action.label}</Button>
 				{:else}
 					<form method="POST" action={action.post}>
 						{#each Object.entries(action.fields) as [name, value] (name)}
 							<input type="hidden" {name} {value} />
 						{/each}
-						<button class={i === 0 ? 'dark' : 'amberline'} type="submit">{action.label}</button>
+						<Button variant="action">{action.label}</Button>
 					</form>
 				{/if}
 			{/each}
 			<form method="POST" action="/schedule?/notnow">
 				<input type="hidden" name="item" value={first.id} />
-				<button class="amberline" type="submit">Not now</button>
+				<Button variant="row">Not now</Button>
 			</form>
 		</div>
 	</section>

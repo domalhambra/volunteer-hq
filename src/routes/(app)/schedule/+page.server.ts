@@ -5,8 +5,10 @@ import { member, organizer } from '../../../lib/server/app/guard';
 import { needsFor, snoozeItem } from '../../../lib/server/app/needs';
 import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
 import { readGroup } from '../../../lib/server/mirror/screens';
-import { addDays, dateWords, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
+import { safeBack } from '../../../lib/server/safeBack';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,8 +21,10 @@ export const load: PageServerLoad = async (event) => {
 	const zoomText = event.url.searchParams.get('zoom');
 	const zoom = zoomText === '7' ? 7 : zoomText === '28' ? 28 : 1;
 	const asked = event.url.searchParams.get('day') ?? '';
-	// One day opens on tomorrow (design rule 1); the wider zooms count from today.
-	const from = ISO.test(asked) ? asked : zoom === 1 ? addDays(today, 1) : today;
+	// One day opens on tomorrow (design rule 1); 7 days count from today; the
+	// 28-day calendar is four whole weeks from the Monday of the asked day's week.
+	const start = ISO.test(asked) ? asked : zoom === 1 ? addDays(today, 1) : today;
+	const from = zoom === 28 ? mondayOf(start) : start;
 	const to = addDays(from, zoom - 1);
 	const organizerView = m.role === 'organizer';
 	const shifts = await shiftsBetween(db, group.id, from, to, {
@@ -40,6 +44,7 @@ export const load: PageServerLoad = async (event) => {
 		from,
 		to,
 		today,
+		zone: group.time_zone,
 		days,
 		title:
 			zoom === 1
@@ -52,27 +57,36 @@ export const load: PageServerLoad = async (event) => {
 					? 'The next 7 days'
 					: 'The next 28 days',
 		subtitle: zoom === 1 ? dateWords(from) : `${dateWords(from)} to ${dateWords(to)}`,
-		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(shown),
+		// The 28 days start on a Monday; days already gone do not count as open.
+		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(zoom === 28 ? shown.filter((s) => s.date >= today) : shown),
 		shifts: shown,
+		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
 		needs: organizerView ? await needsFor(db, group, now) : [],
 		organizer: organizerView,
 		moved: group.mode === 'moved'
 	};
 };
 
+/** Where a form asked to land: a path on this site, else the schedule. */
+const backTo = (form: FormData) => {
+	return safeBack(form.get('back'), '/schedule');
+};
+
 export const actions: Actions = {
 	/** "Not now": hides one item until tomorrow. */
 	notnow: async (event) => {
 		const { org } = organizer(event);
-		const item = String((await event.request.formData()).get('item') ?? '');
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
 		if (!item) return fail(400, { error: 'Nothing to hide.' });
 		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
-		redirect(303, '/schedule');
+		redirect(303, backTo(form));
 	},
 	/** "Leave it open": hides an opened spot until its shift starts. */
 	leave: async (event) => {
 		const { org } = organizer(event);
-		const item = String((await event.request.formData()).get('item') ?? '');
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
 		if (!item.startsWith('opened:')) return fail(400, { error: 'Nothing to leave open.' });
 		// The item names the shift key, whose date and start are its last two parts.
 		const m = /:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})-/.exec(item);
@@ -80,6 +94,6 @@ export const actions: Actions = {
 			? zonedInstant(m[1], m[2], org.time_zone)
 			: new Date(Date.now() + 7 * 86_400_000);
 		await snoozeItem(getDb(), org.id, item, until);
-		redirect(303, '/schedule');
+		redirect(303, backTo(form));
 	}
 };

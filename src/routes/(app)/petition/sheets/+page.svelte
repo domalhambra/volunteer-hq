@@ -1,97 +1,209 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import { shortDateWords } from '../../../../lib/schedule/dates';
+	import { dateWords, monthDayWords, shortDateWords } from '../../../../lib/schedule/dates';
+	import Button from '../../../../lib/components/Button.svelte';
+	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
+	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	let { data, form }: PageProps = $props();
-	const first = (n: string) => n.split(' ')[0];
+
+	const LIMIT = 10;
+	const n = (x: number) => Math.round(x).toLocaleString('en-US');
+	const plural = (x: number, one: string, many: string) => `${n(x)} ${x === 1 ? one : many}`;
+	/** "Sat, Dec 5". */
+	const day = (iso: string) =>
+		new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${iso}T00:00:00Z`));
+	const q = encodeURIComponent;
+
+	const needCount = $derived(data.needs.length);
+	const tabs = $derived([
+		{ href: '/petition', label: 'Signatures so far' },
+		{ href: '/petition/sheets', label: 'Who has sheets', current: true, count: needCount ? `${needCount} ${needCount === 1 ? 'needs' : 'need'} you` : undefined },
+		{ href: '/schedule?zoom=28', label: 'See where spots are open' }
+	]);
+	const filters = $derived([
+		{ href: '/petition/sheets', label: 'Everyone with sheets', count: data.counts.all, current: data.show === 'all' },
+		{ href: '/petition/sheets?show=held', label: 'Held over 10 days', count: data.counts.held, current: data.show === 'held' },
+		{ href: '/petition/sheets?show=asked', label: 'Asked for sheets', count: data.counts.asked, current: data.show === 'asked' },
+		{ href: '/petition/sheets?show=week', label: 'Pickup this week', count: data.counts.week, current: data.show === 'week' }
+	]);
+	const shown = $derived(data.more ? data.holders : data.holders.slice(0, LIMIT));
+	const hidden = $derived(data.holders.length - shown.length);
+	const where = (h: (typeof data.holders)[number]) =>
+		[h.area, h.zip, h.delivered ? `${h.delivered.by ? `${h.delivered.by} delivered` : 'Delivered'} ${shortDateWords(h.delivered.date)}` : null].filter(Boolean).join(' · ');
+	const pickupWords = (h: (typeof data.holders)[number]) =>
+		h.pickup
+			? `${h.pickup.runner} picks up ${day(h.pickup.date)}`
+			: h.nextPickup
+				? `Next pickup ${day(h.nextPickup)}`
+				: (h.daysHeld ?? 0) > 10
+					? 'No pickup set'
+					: 'No pickup needed yet';
 </script>
 
 <svelte:head>
 	<title>Who has sheets | Volunteer HQ</title>
 </svelte:head>
 
-<main class="wide">
-	<p><a href="/petition">Back to the petition</a></p>
-	<h1>Who has sheets</h1>
-	<p class="lead">
-		{data.holders.length} {data.holders.length === 1 ? 'person holds' : 'people hold'} sheets. {data.waiting.length}
-		{data.waiting.length === 1 ? 'request is' : 'requests are'} waiting for sheets.
-	</p>
-	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet Handoffs tab in the workbook.</p>{/if}
+<main class="wrap">
+	<div class="head">
+		<div class="head-title">
+			<p class="quiet">
+				{dateWords(data.today)}{#if data.byDate && data.daysLeft !== null && data.daysLeft >= 0}{` · ${plural(data.daysLeft, 'day', 'days')} until ${monthDayWords(data.byDate)}`}{/if}
+			</p>
+			<h1>Petition sheets</h1>
+		</div>
+		<SwitchBank label="Petition pages" items={tabs} />
+	</div>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
-	{#if data.runs.length}
-		<section class="stack">
-			<h2>Planned</h2>
-			{#each data.runs as r (r.id)}
-				<div class="card row">
-					<p style="flex: 1 1 18rem">
-						<strong>{r.kind === 'delivery' ? 'Delivery to' : 'Pickup from'} {data.names[r.personKey] ?? 'someone'}</strong><br />
-						{r.runner}, {shortDateWords(r.date)}{r.late ? ' · a day late or more' : ''}
-					</p>
+	<div class="row">
+		<p class="lead grow">
+			{#if data.counts.all}
+				{plural(data.counts.all, 'person holds', 'people hold')} {plural(data.sheetsOut, 'sheet', 'sheets')}.
+				{#if data.counts.held}<strong>{data.counts.held} {data.counts.held === 1 ? 'has' : 'have'} had them more than 10 days.</strong>{/if}
+			{:else}
+				Nobody holds sheets right now.
+			{/if}
+		</p>
+		{#if data.moved}
+			<Button variant="primary" href="/petition/handoff"
+				><svg class="plus" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
+			>
+		{/if}
+	</div>
+	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet Handoffs tab in the workbook.</p>{/if}
+
+	<NeedsCard items={data.needs} />
+
+	<div class="filters">
+		<SwitchBank label="Which people to show" items={filters} />
+		<form method="GET" class="find" role="search">
+			{#if data.show !== 'all'}<input type="hidden" name="show" value={data.show} />{/if}
+			<label for="find" class="sr">Find a person with sheets</label>
+			<input id="find" type="search" name="q" value={data.find} placeholder="Find a person" />
+		</form>
+	</div>
+
+	{#if data.show === 'asked'}
+		<ul class="paper list" aria-label="Asked for sheets">
+			{#each data.waiting as w (w.key)}
+				<li class="h">
+					<div class="holder-name"><a href={`/people/${q(w.personKey)}`}><strong>{w.name}</strong></a></div>
+					<div><p>Asked for {w.sheets ?? 'some'} {w.sheets === 1 ? 'sheet' : 'sheets'}</p>{#if w.asked}<p class="quiet">On {day(w.asked)}</p>{/if}</div>
+					<div>
+						{#if w.delivery}<p>{w.delivery.runner} delivers {day(w.delivery.date)}</p>{:else}<p>Nobody is set to deliver them</p>{/if}
+						{#if w.whoDelivers && !w.delivery}<p class="quiet">The workbook says {w.whoDelivers} delivers</p>{/if}
+					</div>
+					<div></div>
 					{#if data.moved}
-						<form method="POST" action="?/done" class="row">
-							<input type="hidden" name="run" value={r.id} />
-							<label for={`sh-${r.id}`}>Sheets</label>
-							<input id={`sh-${r.id}`} type="number" name="sheets" min="0" value={r.sheets ?? ''} style="width: 6rem" />
-							{#if r.kind === 'pickup'}
-								<label for={`sg-${r.id}`}>Signatures</label>
-								<input id={`sg-${r.id}`} type="number" name="signatures" min="0" style="width: 7rem" />
-							{/if}
-							<button class="dark" type="submit">{r.kind === 'delivery' ? 'Mark delivered' : 'Mark picked up'}</button>
-						</form>
-						<form method="POST" action="?/drop"><input type="hidden" name="run" value={r.id} /><button class="link" type="submit">It did not happen</button></form>
+						{#if w.delivery}
+							<Button variant="row" href={`#run-${w.delivery.id}`}>Mark delivered<span class="sr">: {w.name}</span></Button>
+						{:else}
+							<Button variant="row" href={`/petition/plan?kind=delivery&person=${q(w.personKey)}`}>Plan the delivery<span class="sr">{' '}for {w.name}</span></Button>
+						{/if}
 					{/if}
-				</div>
+				</li>
+			{:else}
+				<li>No requests waiting.</li>
 			{/each}
-		</section>
+		</ul>
+	{:else}
+		{#if shown.length}
+			<p class="quiet">
+				<span class="sheets" role="img" aria-label="1 sheet still out"><span class="sheet"></span></span> Each mark is one sheet still out. Longest held comes first.{#if data.moved}{' '}The button on each row is that person's next step: first you plan who goes and when, then you mark it done.{/if}
+			</p>
+		{/if}
+		<ul class="paper list" aria-label="Everyone with sheets">
+			{#each shown as h (h.key)}
+				<li class="h">
+					<div class="holder-name">
+						<a href={`/people/${q(h.key)}`}><strong>{h.name}</strong></a>
+						{#if where(h)}<p class="quiet">{where(h)}</p>{/if}
+					</div>
+					<div>
+						<p class="row tight">
+							<span><strong>{n(h.sheetsOut)}</strong> {h.sheetsOut === 1 ? 'sheet' : 'sheets'} out</span>
+							<span class="sheets" role="img" aria-label={`${plural(h.sheetsOut, 'sheet', 'sheets')} still out`}
+								>{#each Array.from({ length: Math.min(h.sheetsOut, 40) }, (_, i) => i) as i (i)}<span class="sheet"></span>{/each}</span
+							>
+						</p>
+						<p class="quiet">Back so far: {plural(h.back.sheets, 'sheet', 'sheets')}{h.back.signatures ? `, ${plural(h.back.signatures, 'signature', 'signatures')}` : ''}</p>
+					</div>
+					<div>
+						{#if h.estimate !== null}
+							<p>About {plural(h.estimate, 'signature', 'signatures')}</p>
+							{#if h.estimateAsOf}<p class="quiet">Estimate as of {shortDateWords(h.estimateAsOf)}</p>{/if}
+						{:else}
+							<p>No estimate yet</p>
+						{/if}
+					</div>
+					<div>
+						{#if h.daysHeld !== null}<p class:over={h.daysHeld > 10}>Held {plural(h.daysHeld, 'day', 'days')}</p>{/if}
+						<p class="quiet">{pickupWords(h)}</p>
+					</div>
+					{#if data.moved}
+						{#if h.pickup}
+							<Button variant="row" href={`#run-${h.pickup.id}`}>Mark picked up<span class="sr">: {h.name}</span></Button>
+						{:else if (h.daysHeld ?? 0) > 10}
+							<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
+						{:else}
+							<Button variant="row" href={`/petition/handoff?person=${q(h.key)}`}>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
+						{/if}
+					{/if}
+				</li>
+			{:else}
+				<li>{data.find || data.show !== 'all' ? 'Nobody here matches.' : 'Nobody holds sheets right now.'}</li>
+			{/each}
+		</ul>
+		{#if hidden > 0}
+			<p><Button variant="quiet" href={`/petition/sheets?${data.show !== 'all' ? `show=${data.show}&` : ''}${data.find ? `q=${q(data.find)}&` : ''}more=1`}>Show {n(hidden)} more</Button></p>
+		{/if}
 	{/if}
 
-	<section class="stack">
-		<h2>Holding sheets</h2>
-		{#each data.holders as h (h.key)}
-			<div class="card row">
-				<div style="flex: 1 1 18rem">
-					<a href={`/people/${encodeURIComponent(h.key)}`}><strong>{h.name}</strong></a>
-					<p>{h.sheetsOut} {h.sheetsOut === 1 ? 'sheet' : 'sheets'}{h.daysHeld !== null ? `, held ${h.daysHeld} ${h.daysHeld === 1 ? 'day' : 'days'}` : ''}{h.estimate !== null ? ` · about ${h.estimate} signatures, by their estimate` : ''}</p>
-					{#if h.area}<p class="quiet">{h.area}</p>{/if}
-				</div>
-				{#if h.pickup}
-					<p>Pickup planned {shortDateWords(h.pickup.date)} with {h.pickup.runner}</p>
-				{:else if data.moved}
-					<a class="dark" href={`/petition/plan?kind=pickup&person=${encodeURIComponent(h.key)}`}>Plan a pickup</a>
-				{:else if h.nextPickup}
-					<p>Next pickup {shortDateWords(h.nextPickup)}</p>
-				{/if}
-			</div>
-		{:else}
-			<p class="card">Nobody holds sheets right now.</p>
-		{/each}
-	</section>
-
-	<section class="stack">
-		<h2>Waiting for sheets</h2>
-		{#each data.waiting as w (w.key)}
-			<div class="card row">
-				<div style="flex: 1 1 18rem">
-					<a href={`/people/${encodeURIComponent(w.personKey)}`}><strong>{w.name}</strong></a>
-					<p>{w.sheets ?? 'Some'} sheets{w.asked ? `, asked ${shortDateWords(w.asked)}` : ''}{w.whoDelivers ? ` · ${w.whoDelivers} delivers` : ''}</p>
-				</div>
-				{#if w.delivery}
-					<p>Delivery planned {shortDateWords(w.delivery.date)} with {w.delivery.runner}</p>
-				{:else if data.moved}
-					<a class="dark" href={`/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}`}>Plan a delivery for {first(w.name)}</a>
-				{/if}
-			</div>
-		{:else}
-			<p class="card">No requests waiting.</p>
-		{/each}
-	</section>
+	{#if data.runs.length}
+		<section class="group" aria-labelledby="planned">
+			<h2 id="planned">Planned deliveries and pickups</h2>
+			<ul class="paper list">
+				{#each data.runs as r (r.id)}
+					<li class="row" id={`run-${r.id}`}>
+						<p class="grow">
+							<strong>{r.kind === 'delivery' ? 'Delivery to' : 'Pickup from'} {data.names[r.personKey] ?? 'someone'}</strong><br />
+							{r.runner}, {day(r.date)}{r.due ? ' · not marked done yet' : ''}
+						</p>
+						{#if data.moved}
+							<form method="POST" action="?/done" class="inline">
+								<input type="hidden" name="run" value={r.id} />
+								<label for={`sh-${r.id}`}>Sheets</label>
+								<input id={`sh-${r.id}`} type="number" name="sheets" min="0" value={r.sheets ?? ''} />
+								{#if r.kind === 'pickup'}
+									<label for={`sg-${r.id}`}>Signatures</label>
+									<input id={`sg-${r.id}`} type="number" name="signatures" min="0" />
+								{/if}
+								<Button variant="row">{r.kind === 'delivery' ? 'Mark delivered' : 'Mark picked up'}</Button>
+							</form>
+							<form method="POST" action="?/drop"><input type="hidden" name="run" value={r.id} /><Button variant="row">It did not happen</Button></form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 </main>
 
 <style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
+	.sheets { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); vertical-align: middle; }
+	.sheet { display: inline-block; width: 10px; height: 14px; border-radius: 2px; border: 2px solid var(--text-strong); background: var(--surface-raised); }
+	.h { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 10rem; gap: var(--space-1) var(--gap-row); align-items: center; }
+	.tight { gap: var(--space-2); }
+	.over { color: var(--limonite-ink); font-weight: 700; }
+	.filters { display: flex; flex-wrap: wrap; gap: var(--gap-item); align-items: center; }
+	.find { flex: 1 1 14rem; max-width: 20rem; }
+	.find input { width: 100%; }
+	@media (max-width: 999px) {
+		.h { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+		.holder-name { grid-column: 1 / -1; }
+	}
+	@media (max-width: 499px) {
+		.h { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

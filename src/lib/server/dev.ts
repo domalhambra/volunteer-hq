@@ -1,5 +1,7 @@
 /**
- * The local preview: `VHQ_DEV=seeded npm run dev`. Runs only under `vite dev`
+ * The local preview: `VHQ_DEV=seeded npm run dev`, or `VHQ_DEV=crowd` for the
+ * same group with 200 more made-up people (`tests/fixtures/crowd.ts`) and the
+ * app's own records around them. Runs only under `vite dev`
  * (the hook checks `dev`, which is false in every build). It puts the made-up
  * workbook in an in-memory Postgres, with its dates moved 52 weeks later so the
  * made-up Thursday is 2026-12-03, and signs every request in as a made-up
@@ -12,6 +14,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { eq } from 'drizzle-orm';
 import { makeWorkbook } from '../../../tests/fixtures/workbook';
+import { withCrowd } from '../../../tests/fixtures/crowd';
+import { seedCrowdRecords } from './devCrowd';
 import { readWorkbook } from '../workbook/read';
 import { setDb, type Db } from './db/client';
 import * as schema from './db/schema';
@@ -27,7 +31,8 @@ async function seed() {
 		.insert(schema.org)
 		.values({ name: 'Made-up Group', time_zone: 'America/New_York', workbook_id: 'made-up', petition_on: true, slug: 'made-up' })
 		.returning();
-	const result = readWorkbook(makeWorkbook());
+	const crowd = process.env.VHQ_DEV === 'crowd';
+	const result = readWorkbook(crowd ? withCrowd(makeWorkbook()) : makeWorkbook());
 	if (!result.ok) throw new Error('the made-up workbook did not read');
 	await applyRead(db, group.id, result, new Date('2025-12-01T12:00:00Z'));
 	for (const [table, column] of [
@@ -49,6 +54,7 @@ async function seed() {
 	] as const) {
 		await db.insert(schema.member).values({ org_id: group.id, email, role });
 	}
+	if (crowd) await seedCrowdRecords(db, group.id);
 	setDb(db);
 	return { db, orgId: group.id };
 }

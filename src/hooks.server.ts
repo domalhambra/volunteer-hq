@@ -15,7 +15,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	// The local preview only. Vite sets `import.meta.env.DEV` to false in a build,
 	// so the build leaves this branch and its import out.
-	if (import.meta.env.DEV && process.env.VHQ_DEV === 'seeded') {
+	if (import.meta.env.DEV && (process.env.VHQ_DEV === 'seeded' || process.env.VHQ_DEV === 'crowd')) {
 		const { devLocals } = await import('./lib/server/dev');
 		Object.assign(event.locals, await devLocals(event.url));
 		return resolve(event);

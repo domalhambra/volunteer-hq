@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Petition progress | Volunteer HQ mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="schedule-day.html"><span class="brand-org">Made-up Group</span><span class="brand-app">Volunteer HQ</span></a>
+    <nav class="nav" aria-label="Main"><a href="schedule-day.html">Schedule</a><a href="people.html">People</a><a href="#">Places</a><a href="#">Messages</a><a href="petition-progress.html" aria-current="page">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav>
+  </div>
+</header>
+<div class="status"><div class="wrap">
+  <p>Last matched your workbook at 9:59am on Thursday, December 3</p>
+  <p><a href="#">18 rows in the workbook to fix</a></p>
+</div></div>
+<main class="wrap">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false"><defs>
+  <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#FFFFFF"/><rect width="3" height="6" fill="#4973B3"/>
+  </pattern>
+  <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
+    <rect width="7" height="7" fill="#DBE3EE"/><circle cx="3.5" cy="3.5" r="1.6" fill="#174588"/>
+  </pattern>
+</defs></svg>
+<style>
+  .views > a { min-height: var(--control-h); }
+  .stand { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) auto; gap: var(--gap-item) var(--gap-row); align-items: center; }
+  .big { font-size: 44px; font-weight: 700; line-height: 1; color: var(--text-strong); }
+  .big span { font-size: var(--fs-h2); font-weight: 400; color: var(--text-muted); }
+  .pace p + p { margin-top: var(--space-1); }
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); }
+  .legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .legend .sw { flex: none; }
+  .grid100, .gauge, .chart { width: 100%; height: auto; display: block; }
+  .gauge .t { font: 17px var(--font); fill: #565B67; }
+  .gauge .v { font: 700 18px var(--font); fill: #1B1E26; }
+  .chart { max-width: 52rem; }
+  .chart .t { font: 14px var(--font); fill: #565B67; }
+  .chart .t.b { font-weight: 700; fill: #1B1E26; }
+  .chart .v { font: 700 15px var(--font); fill: #1B1E26; }
+  .chart .l { font: 15px var(--font); fill: #1B1E26; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-row); align-items: start; }
+  .yield { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
+  .card.factbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); align-items: end; text-align: left; gap: var(--gap-item) 24px; margin: 0; }
+  .factbar dt { font-size: 15px; color: #565B67; }
+  .factbar dd { margin: 0; }
+  .factbar .go { grid-column: 1 / -1; justify-self: start; }
+  .factbar .go a { white-space: nowrap; }
+  .tiles { display: flex; flex-direction: column; gap: var(--gap-row); }
+  .stat { font-size: 36px; font-weight: 700; line-height: 1; color: var(--text-strong); }
+  .keys { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); font-size: var(--fs-body); }
+  .keys li { display: inline-flex; align-items: center; gap: var(--space-2); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--rule); }
+  .daytable { font-size: var(--fs-label); }
+  .daytable th, .daytable td { text-align: right; padding: 2px 4px; }
+  .daytable th[scope="row"] { text-align: left; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--link); font-weight: 700; }
+  @media (max-width: 899px) {
+    .stand, .two, .yield { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<div class="head">
+  <div class="head-title"><p class="quiet">Due Monday, February 1 · 60 days left</p><h1>Petition progress</h1></div>
+  <nav class="bank views" aria-label="Petition pages">
+  <a href="petition-progress.html" aria-current="true">Signatures so far</a>
+  <a href="petition-sheets.html" >Who has sheets <span class="count">2 need you</span></a>
+  <a href="schedule-28.html">See where spots are open</a>
+</nav>
+</div>
+<section class="paper card stand" aria-label="Where you stand">
+  <div><p class="quiet">Signatures in hand</p><p class="big">1,071 <span>of 5,000</span></p></div>
+  <div class="pace">
+    <p>At the pace of the last 14 days you reach 5,000 on <strong>January 20</strong>. That is 12 days before February 1.</p>
+    <p>You need <strong>66 a day</strong>. The last 14 days brought <strong>82 a day</strong>.</p>
+  </div>
+</section>
+<section class="paper" aria-labelledby="grid">
+  <div class="plate"><h2 id="grid">Toward 5,000</h2></div>
+  <div class="card">
+    <svg class="gauge" role="img" viewBox="0 0 800 108" aria-label="Progress to 5,000 signatures: 1,071 validated, 0 turned in and not yet checked, about 2,086 still with volunteers, 1,843 still to collect. On pace today would be 1,591.">
+<rect x="20" y="34" width="760" height="30" rx="6" fill="#FFFFFF" stroke="#8A909C" stroke-width="1"/>
+<clipPath id="gclip"><rect x="20" y="34" width="760" height="30" rx="6"/></clipPath><g clip-path="url(#gclip)">
+<rect x="20.0" y="34" width="162.8" height="30" fill="#174588"><title>Validated: 1,071</title></rect>
+<rect x="182.8" y="34" width="0.0" height="30" fill="#4973B3"><title>Turned in, not yet checked: 0</title></rect>
+<rect x="182.8" y="34" width="317.1" height="30" fill="#D3DEEF"><title>Still with volunteers, their estimate: about 2,086</title></rect>
+<line x1="499.9" y1="34" x2="499.9" y2="64" stroke="#6A88BC" stroke-width="1"/>
+</g>
+<line x1="26" y1="35.5" x2="774" y2="35.5" stroke="#000" stroke-opacity=".08" stroke-width="2"/>
+<line x1="20.0" y1="64" x2="20.0" y2="70" stroke="#8A909C"/><text x="20.0" y="92" text-anchor="start" class="t">0</text>
+<line x1="172.0" y1="64" x2="172.0" y2="70" stroke="#8A909C"/><text x="172.0" y="92" text-anchor="middle" class="t">1,000</text>
+<line x1="324.0" y1="64" x2="324.0" y2="70" stroke="#8A909C"/><text x="324.0" y="92" text-anchor="middle" class="t">2,000</text>
+<line x1="476.0" y1="64" x2="476.0" y2="70" stroke="#8A909C"/><text x="476.0" y="92" text-anchor="middle" class="t">3,000</text>
+<line x1="628.0" y1="64" x2="628.0" y2="70" stroke="#8A909C"/><text x="628.0" y="92" text-anchor="middle" class="t">4,000</text>
+<line x1="780.0" y1="64" x2="780.0" y2="70" stroke="#8A909C"/><text x="780.0" y="92" text-anchor="end" class="t">5,000</text>
+<path d="M254.8 22 L268.8 22 L261.8 31 Z" fill="#1B1E26"/><line x1="261.8" y1="31" x2="261.8" y2="67" stroke="#1B1E26" stroke-width="2"/>
+<text x="261.8" y="15" text-anchor="middle" class="v">On pace today: 1,591</text>
+</svg>
+    <ul class="legend"><li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect x="1" y="1" width="16" height="16" rx="3" fill="#174588"/></svg><span>Validated</span><strong>1,071</strong></li><li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect x="1" y="1" width="16" height="16" rx="3" fill="#4973B3"/></svg><span>Turned in, not yet checked</span><strong>0</strong></li><li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect x="1" y="1" width="16" height="16" rx="3" fill="#D3DEEF" stroke="#6A88BC" stroke-width="1"/></svg><span>Still with volunteers, their estimate</span><strong>2,086</strong></li><li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect x="1" y="1" width="16" height="16" rx="3" fill="#FFFFFF" stroke="#8A909C" stroke-width="1"/></svg><span>Still to collect</span><strong>1,843</strong></li>
+      <li><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><line x1="9" y1="1" x2="9" y2="17" stroke="#020306" stroke-width="3" stroke-linecap="round"/></svg><span>To stay on pace from here: <strong>66 a day</strong>, <strong>about 460 a week</strong>.</span></li>
+    </ul>
+  </div>
+</section>
+  <section class="paper" aria-labelledby="pace">
+    <div class="plate"><h2 id="pace">Your pace so far</h2></div>
+    <div class="card">
+      
+      <ul class="keys">
+        <li><svg aria-hidden="true" width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="#4973B3" stroke-width="2.5" stroke-linecap="round"/></svg>In hand so far</li>
+        <li><svg aria-hidden="true" width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="#4973B3" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 6"/></svg>The pace you have, 82 a day</li>
+        <li><svg aria-hidden="true" width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="#565B67" stroke-width="2.5" stroke-linecap="round"/></svg>The pace you need, 66 a day</li>
+      </ul>
+      <svg class="chart" role="img" viewBox="0 0 560 320" aria-label="Signatures in hand over time. 1,071 today. The pace you need, 66 a day, reaches 5,000 on February 1. The pace you have, 82 a day, reaches 5,000 on January 20 and 5,991 by February 1.">
+  <line x1="56" y1="284.0" x2="430" y2="284.0" stroke="#B8C5C2"/><text x="48" y="289.0" text-anchor="end" class="t">0</text><line x1="56" y1="239.7" x2="430" y2="239.7" stroke="#D2D9D2"/><text x="48" y="244.7" text-anchor="end" class="t">1,000</text><line x1="56" y1="195.3" x2="430" y2="195.3" stroke="#D2D9D2"/><text x="48" y="200.3" text-anchor="end" class="t">2,000</text><line x1="56" y1="151.0" x2="430" y2="151.0" stroke="#D2D9D2"/><text x="48" y="156.0" text-anchor="end" class="t">3,000</text><line x1="56" y1="106.7" x2="430" y2="106.7" stroke="#D2D9D2"/><text x="48" y="111.7" text-anchor="end" class="t">4,000</text><line x1="56" y1="62.3" x2="430" y2="62.3" stroke="#D2D9D2"/><text x="48" y="67.3" text-anchor="end" class="t">5,000</text><line x1="56" y1="18.0" x2="430" y2="18.0" stroke="#D2D9D2"/><text x="48" y="23.0" text-anchor="end" class="t">6,000</text><text x="56.0" y="306" text-anchor="middle" class="t">Nov 5</text><text x="175.0" y="306" text-anchor="middle" class="t b">Today</text><text x="298.2" y="306" text-anchor="middle" class="t">Jan 1</text><text x="430.0" y="306" text-anchor="middle" class="t">Feb 1</text>
+  <line x1="175.0" y1="18" x2="175.0" y2="284" stroke="#B8C5C2"/>
+  <line x1="175.0" y1="236.5" x2="430.0" y2="62.3" stroke="#565B67" stroke-width="2.5" stroke-linecap="round"><title>Pace you need: 66 a day, to 5,000 on February 1</title></line>
+  <line x1="175.0" y1="236.5" x2="430.0" y2="18.4" stroke="#4973B3" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round"><title>Pace you have: 82 a day, to 5,991 on February 1</title></line>
+  <polyline fill="none" stroke="#4973B3" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="56.0,284.0 85.8,277.8 115.5,269.4 145.2,255.6 175.0,236.5"/>
+  <circle cx="85.8" cy="277.8" r="12" fill="transparent"><title>Nov 12: 140 in hand</title></circle><circle cx="115.5" cy="269.4" r="12" fill="transparent"><title>Nov 19: 330 in hand</title></circle><circle cx="145.2" cy="255.6" r="12" fill="transparent"><title>Nov 26: 640 in hand</title></circle>
+  <circle cx="175.0" cy="236.5" r="5" fill="#4973B3" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="165.0" y="226.5" text-anchor="end" class="v">1,071</text>
+  <circle cx="430.0" cy="62.3" r="5" fill="#565B67" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="430.0" cy="18.4" r="5" fill="#4973B3" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="440.0" y="23.4" class="v">5,991</text>
+  <text x="440.0" y="40.4" class="t">at this pace</text>
+  <text x="440.0" y="67.3" class="v">5,000</text>
+  <text x="440.0" y="84.3" class="t">the goal</text>
+</svg>
+      <p><strong>991 over</strong> on February 1 if nothing changes.</p>
+      <details><summary>See these numbers as a table</summary>
+        <table><thead><tr><th scope="col">Week ending</th><th scope="col">That week</th><th scope="col">In hand</th></tr></thead><tbody><tr><td>Nov 12</td><td>140</td><td>140</td></tr><tr><td>Nov 19</td><td>190</td><td>330</td></tr><tr><td>Nov 26</td><td>310</td><td>640</td></tr><tr><td>Dec 3</td><td>431</td><td>1,071</td></tr></tbody></table>
+      </details>
+    </div>
+  </section>
+<div class="yield">
+  <section class="paper" aria-labelledby="yield">
+    <div class="plate"><h2 id="yield">Where a volunteer's two hours count most</h2></div>
+    <div class="card">
+      <p class="quiet">Signatures per volunteer per shift, the top 6 places.</p>
+      <svg class="chart" role="img" viewBox="0 0 640 188" aria-label="Signatures per volunteer per shift, top 6 places. Specimen Square 31.8, Example Block Party (past) 29.4, Sample Farmers Market 26, Test Grocery 24.8, Mock Community Center 24.3, Example Metro Station North Entrance by the Bike Racks and the Coffee Cart 22.9.">
+  <line x1="250" y1="0" x2="250" y2="188" stroke="#B8C5C2"/>
+  <g><title>Specimen Square: about 31.8 signatures per volunteer per shift, from 6 shifts</title><text x="240" y="22" text-anchor="end" class="l">Specimen Square</text><rect x="250" y="9" width="318.0" height="18" rx="3" fill="#4973B3"/><text x="576.0" y="23" class="v">31.8</text></g><g><title>Example Block Party (past): about 29.4 signatures per volunteer per shift, from 5 shifts</title><text x="240" y="52" text-anchor="end" class="l">Example Block Party (past)</text><rect x="250" y="39" width="294.0" height="18" rx="3" fill="#4973B3"/><text x="552.0" y="53" class="v">29.4</text></g><g><title>Sample Farmers Market: about 26 signatures per volunteer per shift, from 20 shifts</title><text x="240" y="82" text-anchor="end" class="l">Sample Farmers Market</text><rect x="250" y="69" width="260.0" height="18" rx="3" fill="#4973B3"/><text x="518.0" y="83" class="v">26</text></g><g><title>Test Grocery: about 24.8 signatures per volunteer per shift, from 4 shifts</title><text x="240" y="112" text-anchor="end" class="l">Test Grocery</text><rect x="250" y="99" width="248.0" height="18" rx="3" fill="#4973B3"/><text x="506.0" y="113" class="v">24.8</text></g><g><title>Mock Community Center: about 24.3 signatures per volunteer per shift, from 10 shifts</title><text x="240" y="142" text-anchor="end" class="l">Mock Community Center</text><rect x="250" y="129" width="243.0" height="18" rx="3" fill="#4973B3"/><text x="501.0" y="143" class="v">24.3</text></g><g><title>Example Metro Station North Entrance by the Bike Racks and the Coffee Cart: about 22.9 signatures per volunteer per shift, from 9 shifts</title><text x="240" y="172" text-anchor="end" class="l">Example Metro Station Nort...</text><rect x="250" y="159" width="229.0" height="18" rx="3" fill="#4973B3"/><text x="487.0" y="173" class="v">22.9</text></g>
+</svg>
+      <details><summary>See all 11 places as a table</summary>
+        <table><thead><tr><th scope="col">Place</th><th scope="col">Per volunteer per shift</th><th scope="col">Shifts counted</th></tr></thead><tbody><tr><td>Specimen Square</td><td>31.8</td><td>6</td></tr><tr><td>Example Block Party (past)</td><td>29.4</td><td>5</td></tr><tr><td>Sample Farmers Market</td><td>26</td><td>20</td></tr><tr><td>Test Grocery</td><td>24.8</td><td>4</td></tr><tr><td>Mock Community Center</td><td>24.3</td><td>10</td></tr><tr><td>Example Metro Station North Entrance by the Bike Racks and the Coffee Cart</td><td>22.9</td><td>9</td></tr><tr><td>Fixture Park</td><td>22.3</td><td>21</td></tr><tr><td>Placeholder Pool</td><td>20</td><td>2</td></tr><tr><td>Rehearsal Hall</td><td>16</td><td>11</td></tr><tr><td>Example Market</td><td>12</td><td>1</td></tr><tr><td>Example Street Fair</td><td>8</td><td>1</td></tr></tbody></table>
+      </details>
+    </div>
+  </section>
+  <div class="tiles">
+    <section class="paper" aria-labelledby="check">
+      <div class="plate"><h2 id="check">How many count</h2></div>
+      <div class="card"><p class="stat">77 in 100</p><p>signatures checked so far were valid.</p><p class="quiet">1,392 checked, 1,071 valid. At that rate, the 2,086 still with volunteers should give about <strong>1,600</strong>.</p></div>
+    </section>
+  </div>
+</div>
+  <section class="paper" aria-labelledby="ahead">
+    <div class="plate"><h2 id="ahead">What the next 7 days should bring</h2></div>
+    <div class="card">
+      <p class="quiet">Worked out from who is booked where, at 23.5 per volunteer per shift.</p>
+      <ul class="keys">
+        <li><svg aria-hidden="true" width="18" height="18"><rect x="1" y="1" width="16" height="16" fill="#4973B3"/></svg>Booked</li>
+        <li><svg aria-hidden="true" width="18" height="18"><rect x="1" y="1" width="16" height="16" fill="#D3DEEF" stroke="#6A88BC" stroke-width="1"/></svg>If the open spots fill</li>
+      </ul>
+      <svg class="chart" role="img" viewBox="0 0 560 252" aria-label="Signatures expected each day for the next 7 days from booked shifts, against the 66 a day needed. Thursday 258, Friday 141, Saturday 376, Sunday 188, Monday 0, Tuesday 24, Wednesday 24. Thursday to Sunday are above the line; Monday to Wednesday are below it.">
+  <line x1="56" y1="220.0" x2="472" y2="220.0" stroke="#B8C5C2"/><text x="48" y="225.0" text-anchor="end" class="t">0</text><line x1="56" y1="170.0" x2="472" y2="170.0" stroke="#D2D9D2"/><text x="48" y="175.0" text-anchor="end" class="t">200</text><line x1="56" y1="120.0" x2="472" y2="120.0" stroke="#D2D9D2"/><text x="48" y="125.0" text-anchor="end" class="t">400</text><line x1="56" y1="70.0" x2="472" y2="70.0" stroke="#D2D9D2"/><text x="48" y="75.0" text-anchor="end" class="t">600</text><line x1="56" y1="20.0" x2="472" y2="20.0" stroke="#D2D9D2"/><text x="48" y="25.0" text-anchor="end" class="t">800</text><g><title>Thu 3: about 258 from booked shifts, 188 more if the open spots fill</title><rect x="71.7" y="155.5" width="28" height="64.5" fill="#4973B3"/><rect x="71.7" y="108.5" width="28" height="47.0" fill="#D3DEEF"/><path d="M72.2 155.5 V109.0 H99.2 V155.5" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="85.7" y="242" text-anchor="middle" class="t b">Thu 3</text></g><g><title>Fri 4: about 141 from booked shifts, 188 more if the open spots fill</title><rect x="131.1" y="184.8" width="28" height="35.2" fill="#4973B3"/><rect x="131.1" y="137.8" width="28" height="47.0" fill="#D3DEEF"/><path d="M131.6 184.8 V138.3 H158.6 V184.8" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="145.1" y="242" text-anchor="middle" class="t b">Fri 4</text></g><g><title>Sat 5: about 376 from booked shifts, 352 more if the open spots fill</title><rect x="190.6" y="126.0" width="28" height="94.0" fill="#4973B3"/><rect x="190.6" y="38.0" width="28" height="88.0" fill="#D3DEEF"/><path d="M191.1 126.0 V38.5 H218.1 V126.0" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="204.6" y="242" text-anchor="middle" class="t b">Sat 5</text></g><g><title>Sun 6: about 188 from booked shifts, 306 more if the open spots fill</title><rect x="250.0" y="173.0" width="28" height="47.0" fill="#4973B3"/><rect x="250.0" y="96.5" width="28" height="76.5" fill="#D3DEEF"/><path d="M250.5 173.0 V97.0 H277.5 V173.0" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="264.0" y="242" text-anchor="middle" class="t b">Sun 6</text></g><g><title>Mon 7: about 0 from booked shifts, 70 more if the open spots fill</title><rect x="309.4" y="202.5" width="28" height="17.5" fill="#D3DEEF"/><path d="M309.9 220.0 V203.0 H336.9 V220.0" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="323.4" y="242" text-anchor="middle" class="t b">Mon 7</text></g><g><title>Tue 8: about 24 from booked shifts, 70 more if the open spots fill</title><rect x="368.9" y="214.0" width="28" height="6.0" fill="#4973B3"/><rect x="368.9" y="196.5" width="28" height="17.5" fill="#D3DEEF"/><path d="M369.4 214.0 V197.0 H396.4 V214.0" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="382.9" y="242" text-anchor="middle" class="t b">Tue 8</text></g><g><title>Wed 9: about 24 from booked shifts, 94 more if the open spots fill</title><rect x="428.3" y="214.0" width="28" height="6.0" fill="#4973B3"/><rect x="428.3" y="190.5" width="28" height="23.5" fill="#D3DEEF"/><path d="M428.8 214.0 V191.0 H455.8 V214.0" fill="none" stroke="#6A88BC" stroke-width="1"/><text x="442.3" y="242" text-anchor="middle" class="t b">Wed 9</text></g>
+  <line x1="56" y1="203.5" x2="472" y2="203.5" stroke="#020306" stroke-width="2"><title>66 a day needed</title></line>
+  <text x="480" y="201.5" class="v">66 a day</text><text x="480" y="218.5" class="t">needed</text>
+</svg>
+      <div class="scroll"><table class="daytable">
+        <thead><tr><td></td><th scope="col">Thu 3</th><th scope="col">Fri 4</th><th scope="col">Sat 5</th><th scope="col">Sun 6</th><th scope="col">Mon 7</th><th scope="col">Tue 8</th><th scope="col">Wed 9</th></tr></thead>
+        <tbody><tr><th scope="row">Booked</th><td>258</td><td>141</td><td>376</td><td>188</td><td>0</td><td>24</td><td>24</td></tr><tr><th scope="row">If spots fill</th><td>+188</td><td>+188</td><td>+352</td><td>+306</td><td>+70</td><td>+70</td><td>+94</td></tr></tbody>
+      </table></div>
+      <p>In the next 7 days, booked shifts should bring about <strong>1,010</strong>. Thursday to Sunday each bring at least the <strong>66 a day</strong> that keeps you on pace. Monday has no one booked yet: <strong>filling its 3 open spots would bring about 71.</strong></p>
+      <div class="row"><a class="action" href="#">Fill Monday</a></div>
+    </div>
+  </section>
+<section class="paper facts" aria-labelledby="more">
+  <div class="plate"><h2 id="more">Other numbers</h2></div>
+  <dl class="card factbar">
+    <div><dt>Sheets out</dt><dd><strong>62</strong> with 14 people</dd></div>
+    <div><dt>Held over 10 days</dt><dd><strong>5</strong> people</dd></div>
+    <div><dt>Days left</dt><dd><strong>60</strong>, to February 1</dd></div>
+    <div><dt>Checked so far</dt><dd><strong>1,392</strong> signatures</dd></div>
+    <div class="go"><a class="action" href="petition-sheets.html">Manage the sheets</a></div>
+  </dl>
+</section>
+</main>
+<footer class="foot"><div class="wrap">
+  <p class="quiet">Made-up Group, Volunteer HQ</p>
+  <form method="POST" action="#" onsubmit="return false"><button class="quiet-key" type="submit">Sign out</button></form>
+</div></footer>
+</body>
+</html>

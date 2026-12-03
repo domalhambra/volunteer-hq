@@ -3,15 +3,58 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, daysBetween, shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
 type Group = typeof schema.org.$inferSelect;
 
-const isDrop = (what: string | null) => /drop|deliver|gave|left/i.test(what ?? '');
-const isPick = (what: string | null) => /pick|collect|turned|back/i.test(what ?? '');
+/** The five handoff kinds and the words each writes in What happened. */
+export const HANDOFF_KINDS = {
+	'dropped-off': 'Dropped off',
+	'picked-up': 'Picked up',
+	'dropped-at-office': 'Dropped at the office',
+	'left-at-drop-spot': 'Left at a drop spot',
+	'turned-in': 'Turned in to the Board'
+} as const;
+export type HandoffKind = keyof typeof HANDOFF_KINDS;
+
+/**
+ * What each kind does to the counts. Sheets out: a drop-off. Sheets back, with
+ * their signatures turned in: a pickup, the office, a drop spot. A turn-in to the
+ * Board is a record only. Any other words, as typed in the workbook, count as neither.
+ * The match ignores case and spaces at the ends.
+ */
+const EFFECT = new Map<string, 'out' | 'back'>([
+	['dropped off', 'out'],
+	['picked up', 'back'],
+	['dropped at the office', 'back'],
+	['left at a drop spot', 'back']
+]);
+const effect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
+const isDrop = (what: string | null) => effect(what) === 'out';
+const isPick = (what: string | null) => effect(what) === 'back';
+
+/** Sheets out per volunteer from their handoffs: drop-offs less sheets back. */
+export const sheetsOutFrom = (rows: { what_happened: string | null; sheets: number | null }[]) =>
+	rows.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) ? -(h.sheets ?? 0) : 0), 0);
+
+/**
+ * Signatures in hand on a date: validated in checks dated on or before it, plus
+ * turned in by handoffs on or before it less checked on or before it, never below zero.
+ */
+export function inHandOn(
+	batches: { date: string; checked: number; good: number }[],
+	handoffs: { date: string; what_happened: string | null; signatures: number | null }[],
+	date: string
+): number {
+	const b = batches.filter((x) => x.date <= date);
+	const checked = b.reduce((n, x) => n + x.checked, 0);
+	const validated = b.reduce((n, x) => n + x.good, 0);
+	const turnedIn = handoffs.filter((h) => h.date <= date && isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
+	return validated + Math.max(0, turnedIn - checked);
+}
 
 export type Holder = {
 	key: string;
@@ -19,10 +62,16 @@ export type Holder = {
 	short: string;
 	address: string | null;
 	area: string | null;
+	zip: string | null;
 	sheetsOut: number;
+	/** The last drop-off: who handed the sheets over, and when. */
+	delivered: { by: string | null; date: string } | null;
+	/** What has come back from this volunteer so far. */
+	back: { sheets: number; signatures: number };
 	since: string | null;
 	daysHeld: number | null;
 	estimate: number | null;
+	estimateAsOf: string | null;
 	pickup: { id: string; date: string; runner: string } | null;
 	nextPickup: string | null;
 };
@@ -45,15 +94,17 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const checked = batches.reduce((n, b) => n + b.checked, 0);
 	const validated = batches.reduce((n, b) => n + b.good, 0);
 	const turnedIn = handoffs.filter((h) => isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
-	const inHand = validated + Math.max(0, turnedIn - checked);
+	// Rows dated after today are not in hand yet, the same rule the chart uses.
+	const inHand = inHandOn(batches, handoffs, today);
 	const estimate = requests.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0);
 	const collected = bookings.reduce((n, b) => n + (b.signatures ?? 0), 0);
 
 	// Pace: what came in over the last 14 days, against what the goal still needs.
 	const recent =
 		handoffs.filter((h) => isPick(h.what_happened) && h.date >= addDays(today, -14)).reduce((n, h) => n + (h.signatures ?? 0), 0) / 14;
-	const daysLeft = goal?.by_date ? Math.max(1, daysBetween(today, goal.by_date)) : null;
-	const needed = goal && daysLeft ? Math.max(0, goal.signatures - inHand) / daysLeft : null;
+	// The true days left: zero on the due date, negative after it. The division never uses less than one.
+	const daysLeft = goal?.by_date ? daysBetween(today, goal.by_date) : null;
+	const needed = goal && daysLeft !== null ? Math.max(0, goal.signatures - inHand) / Math.max(1, daysLeft) : null;
 
 	// Signatures per volunteer per shift, by place: from shifts with a count.
 	const counted = bookings.filter((b) => b.signatures !== null);
@@ -74,16 +125,42 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		byPlace.set(k, { total: cur.total + (b.signatures ?? 0), n: cur.n + 1 });
 	}
 	const perShift = counted.length ? counted.reduce((n, b) => n + (b.signatures ?? 0), 0) / counted.length : 0;
-	const bookedNext7 = week.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
-	const forecast = Math.round(bookedNext7 * perShift);
+	const next7 = Array.from({ length: 7 }, (_, i) => {
+		const date = addDays(today, i);
+		const day = week.filter((s) => s.date === date);
+		const people = day.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+		const open = day.reduce((n, s) => n + s.open, 0);
+		return { date, people, booked: Math.round(people * perShift), ifFill: Math.round(open * perShift), open };
+	});
+
+	// Pace detail: the held pace carried forward, what the date needs per week, and the in-hand history.
+	const remaining = goal ? Math.max(0, goal.signatures - inHand) : null;
+	const reachDate = remaining === null ? null : remaining === 0 ? today : recent > 0 ? addDays(today, Math.ceil(remaining / recent)) : null;
+	const perWeek = needed === null ? null : Math.round((needed * 7) / 10) * 10;
+	const dated = [...batches.map((b) => b.date), ...handoffs.map((h) => h.date)].sort();
+	const start = dated[0] ?? null;
+	const onPaceToday =
+		goal && goal.by_date && start && daysBetween(start, goal.by_date) > 0
+			? Math.round((goal.signatures * Math.max(0, daysBetween(start, today))) / daysBetween(start, goal.by_date))
+			: null;
+	const history: { date: string; inHand: number }[] = [];
+	if (start) {
+		let d = addDays(start, (7 - weekday(start)) % 7);
+		for (; d <= today; d = addDays(d, 7)) history.push({ date: d, inHand: inHandOn(batches, handoffs, d) });
+		if (history[history.length - 1]?.date !== today) history.push({ date: today, inHand: inHandOn(batches, handoffs, today) });
+	}
+	const validRate = checked > 0 ? validated / checked : null;
+	const estimateValid = validRate === null ? null : Math.round((estimate * validRate) / 100) * 100;
 
 	// Who holds sheets: drop-offs less pick-ups, per volunteer.
 	const holders: Holder[] = [];
 	for (const key of new Set(handoffs.map((h) => h.person_key))) {
 		const mine = handoffs.filter((h) => h.person_key === key).sort((a, b) => a.date.localeCompare(b.date));
-		const out = mine.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) ? -(h.sheets ?? 0) : 0), 0);
+		const out = sheetsOutFrom(mine);
 		if (out <= 0) continue;
-		const since = [...mine].reverse().find((h) => isDrop(h.what_happened))?.date ?? null;
+		const lastDrop = [...mine].reverse().find((h) => isDrop(h.what_happened)) ?? null;
+		const since = lastDrop?.date ?? null;
+		const picked = mine.filter((h) => isPick(h.what_happened));
 		const p = personOf.get(key);
 		const req = requests.filter((r) => r.person_key === key).sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0];
 		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && !r.done_at);
@@ -93,10 +170,14 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			short: shortName(p?.name),
 			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
 			area: p?.home_quadrant ?? null,
+			zip: req?.zip ?? null,
 			sheetsOut: out,
+			delivered: lastDrop ? { by: lastDrop.handed_by_or_to, date: lastDrop.date } : null,
+			back: { sheets: picked.reduce((n, h) => n + (h.sheets ?? 0), 0), signatures: picked.reduce((n, h) => n + (h.signatures ?? 0), 0) },
 			since,
 			daysHeld: since ? daysBetween(since, today) : null,
 			estimate: req?.signatures_on_hand ?? null,
+			estimateAsOf: req?.estimate_as_of ?? null,
 			pickup: run ? { id: run.id, date: run.date, runner: run.runner } : null,
 			nextPickup: req?.next_pickup ?? null
 		});
@@ -124,8 +205,19 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		today,
 		goal,
 		numbers: { inHand, validated, turnedIn, checked, estimate, collected },
-		pace: { held: Math.round(recent), needed: needed === null ? null : Math.ceil(needed), daysLeft },
-		forecast,
+		pace: {
+			held: Math.round(recent),
+			needed: needed === null ? null : Math.ceil(needed),
+			daysLeft,
+			reachDate,
+			perWeek,
+			onPaceToday
+		},
+		history,
+		next7,
+		validRate,
+		estimateValid,
+		heldOver10: holders.filter((h) => (h.daysHeld ?? 0) > 10).length,
 		perShift: Math.round(perShift * 10) / 10,
 		byPlace: [...byPlace.entries()]
 			.map(([k, v]) => ({ name: nameOfPlace.get(k) ?? 'Somewhere', average: Math.round((v.total / v.n) * 10) / 10, shifts: v.n }))
@@ -139,7 +231,11 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 
 /** The petition's needs-you items (spec section 7). */
 export async function petitionNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
-	const s = await petitionState(db, group, now);
+	return petitionNeedsFrom(await petitionState(db, group, now), group);
+}
+
+/** The needs-you items from a state already read, so a page reads the records once. */
+export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, group: Group): NeedItem[] {
 	const at = zonedInstant(s.today, '12:00', group.time_zone);
 	const items: NeedItem[] = [];
 	const moved = group.mode === 'moved';
@@ -270,23 +366,42 @@ export async function cancelRun(db: Db, orgId: string, by: string, runId: string
 	});
 }
 
-/** Logs a handoff by hand (screen 23). */
+/** "Avery E.: Left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, at the front desk." */
+export function handoffSentence(h: { name: string | null; kind: HandoffKind; date: string; other: string; sheets: number | null; signatures: number | null; where: string | null }) {
+	const counts = [h.sheets !== null ? `${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}` : null, h.signatures !== null ? `${h.signatures} ${h.signatures === 1 ? 'signature' : 'signatures'}` : null]
+		.filter(Boolean)
+		.join(' and ');
+	return [
+		`${shortName(h.name)}: ${HANDOFF_KINDS[h.kind]}`,
+		counts || null,
+		`on ${dateWords(h.date)}`,
+		h.other ? `with ${h.other}` : null,
+		h.where ? `at ${h.where}` : null
+	]
+		.filter(Boolean)
+		.join(', ')
+		.concat('.');
+}
+
+/** Logs a handoff by hand (screen 23): one of the five kinds. */
 export async function logHandoff(
 	db: Db,
 	orgId: string,
 	by: string,
-	h: { personKey: string; date: string; what: 'Dropped off' | 'Picked up'; other: string; sheets: number | null; signatures: number | null; where: string | null }
+	h: { personKey: string; date: string; kind: HandoffKind; other: string; sheets: number | null; signatures: number | null; where: string | null }
 ) {
 	return inGroup(db, orgId, async (t) => {
 		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, h.personKey));
 		if (!p) return null;
-		const words = `Handoff logged: ${h.what.toLowerCase()} ${h.sheets ?? ''} sheets${h.what === 'Picked up' ? ' from' : ' with'} ${shortName(p.name)}.`.replace('  ', ' ');
+		const what = HANDOFF_KINDS[h.kind];
+		const sheets = h.sheets !== null ? `, ${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}` : '';
+		const words = `Handoff logged for ${shortName(p.name)}: ${what}${sheets}.`;
 		const { change } = await insertTracked(t, orgId, { by, words }, 'handoff', {
 			source_key: `app:${randomUUID()}`,
 			source_row: 0,
 			person_key: h.personKey,
 			date: h.date,
-			what_happened: h.what,
+			what_happened: what,
 			volunteer: p.name,
 			handed_by_or_to: h.other || null,
 			sheets: h.sheets,

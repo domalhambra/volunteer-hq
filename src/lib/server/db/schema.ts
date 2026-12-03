@@ -45,6 +45,9 @@ export const member = pgTable(
 		email: text('email').notNull(),
 		role: text('role', { enum: ['organizer', 'viewer'] }).notNull(),
 		sees_private: boolean('sees_private').notNull().default(false),
+		// When this member last opened Updates, and the start of the list they were shown.
+		updates_seen_at: timestamp('updates_seen_at', { withTimezone: true }),
+		updates_since: timestamp('updates_since', { withTimezone: true }),
 		// Decides which group an address signs into when it belongs to more than one.
 		created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
@@ -190,7 +193,9 @@ export const shift = pgTable(
 		date: date('date', { mode: 'string' }).notNull(),
 		start_time: text('start_time').notNull(),
 		end_time: text('end_time').notNull(),
-		spots: doublePrecision('spots').notNull()
+		spots: doublePrecision('spots').notNull(),
+		// The organizer's note from After a shift. The app's own: a read never writes it.
+		after_note: text('after_note')
 	},
 	(t) => [uniqueIndex('shift_org_source_key_idx').on(t.org_id, t.source_key)]
 );

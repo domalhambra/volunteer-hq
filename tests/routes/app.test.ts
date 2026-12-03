@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { rangeSentence } from '../../src/lib/server/app/schedule';
 import { eventFor, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -30,12 +31,39 @@ import * as messages from '../../src/routes/(app)/messages/+page.server';
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as move from '../../src/routes/(app)/settings/move/+page.server';
 import * as changes from '../../src/routes/(app)/changes/+page.server';
+import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
 import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { moveOver } from '../../src/lib/server/app/settings';
+import { render } from 'svelte/server';
+import { readFileSync } from 'node:fs';
+import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
+import peoplePage from '../../src/routes/(app)/people/+page.svelte';
+import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
+import newPersonPage from '../../src/routes/(app)/people/new/+page.svelte';
+import placesPage from '../../src/routes/(app)/places/+page.svelte';
+import placePage from '../../src/routes/(app)/places/[key]/+page.svelte';
+import newPlacePage from '../../src/routes/(app)/places/new/+page.svelte';
+import bookPage from '../../src/routes/(app)/book/+page.svelte';
+import refillPage from '../../src/routes/(app)/refill/+page.svelte';
+import refillAskPage from '../../src/routes/(app)/refill/ask/+page.svelte';
+import afterPage from '../../src/routes/(app)/after/+page.svelte';
+import weekPage from '../../src/routes/(app)/week/+page.svelte';
+import prioritiesPage from '../../src/routes/(app)/week/priorities/+page.svelte';
+import messagesPage from '../../src/routes/(app)/messages/+page.svelte';
+import settingsPage from '../../src/routes/(app)/settings/+page.svelte';
+import movePage from '../../src/routes/(app)/settings/move/+page.svelte';
+import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
+import petitionPage from '../../src/routes/(app)/petition/+page.svelte';
+import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
+import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
+import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
+import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
+import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
+import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
@@ -67,6 +95,8 @@ const bookingOf = async (personKey: string, shiftKey: string) =>
 /** Every action that changes the schedule or the records, with a form that would work after the move. */
 const CHANGES: [string, () => Promise<unknown>][] = [
 	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
+	['people coming', async () => people.actions.coming(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
+	['people cant', async () => people.actions.cant(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],
 	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } }))],
 	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } }))],
@@ -86,7 +116,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
 	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
-	['log a handoff', async () => handoff.actions.default(await eventFor(db, orgId, { form: { person: BLAKE, date: '2025-12-01', what: 'Dropped off', sheets: '3' } }))],
+	['log a handoff', async () => handoff.actions.save(await eventFor(db, orgId, { form: { personKey: BLAKE, date: '2025-12-01', what: 'dropped-off', sheets: '3' } }))],
 	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } }))]
 ];
 
@@ -128,6 +158,15 @@ describe('after the move, the same actions work', () => {
 		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
 	});
 
+	test('a back path with a backslash falls back, so an answer form cannot redirect off the site', async () => {
+		const booking = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const yes = (back: string) => outcome(async () => book.actions.yes(await eventFor(db, orgId, { form: { booking, back } })));
+		for (const back of ['/\\evil.org', '//evil.org']) {
+			expect((await yes(back)).thrown).toMatchObject({ status: 303, location: '/schedule' });
+		}
+		expect((await yes('/schedule?day=2025-12-05')).thrown).toMatchObject({ status: 303, location: '/schedule?day=2025-12-05' });
+	});
+
 	test('the move made repeating shifts from what the workbook showed', async () => {
 		const rules = await db.select().from(schema.shift_rule).where(eq(schema.shift_rule.org_id, orgId));
 		expect(rules.length).toBeGreaterThan(0);
@@ -167,10 +206,15 @@ describe('viewers (Review Focus 5)', () => {
 		['messages', async () => messages.load(await eventFor(db, orgId, { role: 'viewer', path: '/messages' }))],
 		['settings', async () => settings.load(await eventFor(db, orgId, { role: 'viewer', path: '/settings' }))],
 		['sheets', async () => sheets.load(await eventFor(db, orgId, { role: 'viewer', path: '/petition/sheets' }))],
-		['changes', async () => changes.load(await eventFor(db, orgId, { role: 'viewer', path: '/changes' }))]
+		['updates', async () => updates.load(await eventFor(db, orgId, { role: 'viewer', path: '/updates' }))]
 	];
 	test.each(ORGANIZER_LOADS)('%s answers 403', async (_n, run) => {
 		expect((await outcome(run)).thrown?.status).toBe(403);
+	});
+
+	test('the old What changed address sends everyone to Updates with a 308', async () => {
+		const out = await outcome(async () => changes.load(await eventFor(db, orgId, { path: '/changes' })));
+		expect(out.thrown).toMatchObject({ status: 308, location: '/updates' });
 	});
 
 	test('the schedule shows short names only, no needs, and no private event unless allowed', async () => {
@@ -318,3 +362,186 @@ describe('messages', () => {
 		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
 	});
 });
+
+describe('the organizer pages use the three controls', () => {
+	const html = async (page: unknown, load: () => Promise<unknown>) =>
+		render(page as never, { props: { data: await load(), form: null } as never }).body;
+	/** The words on each control of a kind, e.g. 'key-primary', in page order. */
+	const keys = (body: string, cls: string) =>
+		[...body.matchAll(new RegExp(`<(a|button)[^>]*class="key ${cls}"[^>]*>([\\s\\S]*?)</\\1>`, 'g'))].map((m) => m[2].replace(/<[^>]*>/g, '').trim());
+	const ev = (path: string, params: Record<string, string> = {}) => eventFor(db, orgId, { path, params });
+	const q = encodeURIComponent;
+
+	const PAGES: [string, () => Promise<string>][] = [
+		['schedule 1 day', () => html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')))],
+		['schedule 7 days', () => html(schedulePage, async () => schedule.load(await ev('/schedule?zoom=7')))],
+		['schedule 28 days', () => html(schedulePage, async () => schedule.load(await ev('/schedule?zoom=28')))],
+		['people', () => html(peoplePage, async () => people.load(await ev('/people')))],
+		['person', () => html(personPage, async () => person.load(await ev('/people/x', { key: BLAKE })))],
+		['add a person', () => html(newPersonPage, async () => ({}))],
+		['places', () => html(placesPage, async () => places.load(await ev('/places')))],
+		['place', () => html(placePage, async () => place.load(await ev('/places/x', { key: 'place:test plaza' })))],
+		['add a place', () => html(newPlacePage, async () => ({}))],
+		['book, who', () => html(bookPage, async () => book.load(await ev('/book')))],
+		['book, where', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}`)))],
+		['book, when', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}&shift=${q(PLAZA_FRI)}`)))],
+		['refill', () => html(refillPage, async () => refill.load(await ev(`/refill?shift=${q(PLAZA_FRI)}`)))],
+		['refill ask', () => html(refillAskPage, async () => refillAsk.load(await ev(`/refill/ask?shift=${q(PLAZA_FRI)}&person=${q(DEVON)}`)))],
+		['after', () => html(afterPage, async () => after.load(await ev(`/after?shift=${q(MARKET_THU)}`)))]
+	];
+
+	for (const moved of [false, true]) {
+		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one key-primary`, async (_name, run) => {
+			if (moved) await moveOver(db, orgId, new Date());
+			// These pages write to the records, so the mirror answers 403 on them.
+			if (!moved && (_name === 'after' || _name.startsWith('book'))) return;
+			const body = await run();
+			expect(keys(body, 'key-primary').length).toBeLessThanOrEqual(1);
+			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button)\b/);
+		});
+	}
+
+	test('the People page: filters in a switch bank, the controls in their kinds', async () => {
+		await moveOver(db, orgId, new Date());
+		const body = await html(peoplePage, async () => people.load(await ev('/people')));
+		expect(body).toMatch(/<nav class="bank" aria-label="Which people to show"/);
+		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
+		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Ask who is free', 'Bring in a list']));
+		expect(keys(body, 'key-primary')).toEqual(['Add a person']);
+	});
+
+	test('the People page in the mirror has no primary and no bring-in', async () => {
+		const body = await html(peoplePage, async () => people.load(await ev('/people')));
+		expect(keys(body, 'key-primary')).toEqual([]);
+		expect(body).not.toContain('Bring in a list');
+		expect(body).toContain('Ask who is free');
+	});
+
+	test('the schedule zoom is a switch bank and Earlier/Later a stepper', async () => {
+		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
+		expect(body).toMatch(/<nav class="bank" aria-label="How much to show"/);
+		expect(body).toMatch(/aria-current="page"[^>]*>1 day/);
+		expect(body).toMatch(/<nav class="bank stepper"/);
+		expect(body).toContain('>Earlier</a>');
+		expect(body).toContain('>Later</a>');
+	});
+
+	test('the 28 days open on the Monday of the asked week and step by four weeks', async () => {
+		const data = (await schedule.load(await ev('/schedule?zoom=28&day=2025-12-04'))) as { from: string; to: string; weeks: unknown[] };
+		expect([data.from, data.to, data.weeks.length]).toEqual(['2025-12-01', '2025-12-28', 4]);
+		const body = await html(schedulePage, async () => data);
+		expect(body).toContain('aria-label="Monday, December 1"');
+		expect(body).toContain('href="/schedule?zoom=28&amp;day=2025-12-29"');
+		expect(body).toContain('href="/schedule?zoom=1&amp;day=2025-12-04"');
+	});
+
+	test('the 28-day sentence counts open spots from today onward only', async () => {
+		// Saturday, December 6, 2025: Thursday and Friday of this week are past.
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		const data = (await schedule.load(await ev('/schedule?zoom=28&day=2025-12-04'))) as {
+			today: string; sentence: string; shifts: Parameters<typeof rangeSentence>[0];
+		};
+		const past = data.shifts.filter((s) => s.date < data.today);
+		expect(past.some((s) => s.open > 0)).toBe(true);
+		expect(data.sentence).toBe(rangeSentence(data.shifts.filter((s) => s.date >= data.today)));
+		expect(data.sentence).not.toBe(rangeSentence(data.shifts));
+		const body = await html(schedulePage, async () => data);
+		expect(body).toContain('aria-label="Monday, December 1"');
+	});
+
+	test('one day: fuller words per person, and the open spots of a place on one line', async () => {
+		// The test clock reads early December 2025; the ask was on Monday, December 1.
+		await db.update(schema.booking).set({ asked_at: new Date('2025-12-01T15:00:00Z') }).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.state, 'pencilled')));
+		for (const day of ['2025-12-04', '2025-12-05', '2025-12-06']) {
+			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; people: { state: string }[] }[] };
+			const body = await html(schedulePage, async () => data);
+			const open = data.shifts.filter((s) => s.open > 0);
+			expect(keys(body, 'key-row').filter((k) => k === 'Who could fill it')).toHaveLength(open.length);
+			for (const s of open.filter((s) => s.open > 1)) expect(body).toContain(`${s.open} open spots`);
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toContain('>Confirmed</span>');
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toContain('>Asked Monday</span>');
+		}
+	});
+
+	test('after the move the schedule has one primary: Put someone somewhere', async () => {
+		await moveOver(db, orgId, new Date());
+		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
+		expect(keys(body, 'key-primary')).toEqual(['Put someone somewhere']);
+	});
+
+	test('no touched file holds a hex color or a fixed rem size in a style block', () => {
+		const files = [
+			'src/routes/(app)/schedule/+page.svelte', 'src/lib/components/DayRow.svelte', 'src/lib/components/MonthGrid.svelte', 'src/lib/components/NeedsCard.svelte',
+			'src/lib/components/Marks.svelte', 'src/routes/(app)/people/+page.svelte', 'src/routes/(app)/people/[key]/+page.svelte',
+			'src/routes/(app)/people/new/+page.svelte', 'src/routes/(app)/places/+page.svelte', 'src/routes/(app)/places/[key]/+page.svelte',
+			'src/routes/(app)/places/new/+page.svelte', 'src/lib/components/PlaceForm.svelte', 'src/routes/(app)/book/+page.svelte',
+			'src/routes/(app)/refill/+page.svelte', 'src/routes/(app)/refill/ask/+page.svelte', 'src/routes/(app)/after/+page.svelte'
+		];
+		for (const f of files) {
+			const style = (readFileSync(f, 'utf8').match(/<style>[\s\S]*?<\/style>/g) ?? []).join('');
+			expect(style, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+			expect(style, f).not.toMatch(/font-size:\s*[\d.]+(rem|px)/);
+			expect(style, f).not.toMatch(/(padding|margin|gap)[^;]*[\d.]+(rem|px)/);
+		}
+	});
+
+	test('the app layout keeps no global that materials.css defines', () => {
+		const layout = readFileSync('src/routes/(app)/+layout.svelte', 'utf8');
+		for (const g of ['.who', '.pill', '.plus', '.choice', 'fieldset', 'legend', 'ul.plain', 'pre.copy', "input[type='email']"])
+			expect(layout, g).not.toContain(`:global(${g}`);
+	});
+
+});
+
+describe('the remaining pages use the controls too', () => {
+	const html = async (page: unknown, load: () => Promise<unknown>) =>
+		render(page as never, { props: { data: await load(), form: null } as never }).body;
+	const ev = (path: string, params: Record<string, string> = {}) => eventFor(db, orgId, { path, params });
+	const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
+
+	const PAGES: [string, () => Promise<string>][] = [
+		['week', () => html(weekPage, async () => week.load(await ev('/week')))],
+		['priorities', () => html(prioritiesPage, async () => priorities.load(await ev('/week/priorities')))],
+		['messages', () => html(messagesPage, async () => messages.load(await ev('/messages?day=2025-12-03')))],
+		['settings', () => html(settingsPage, async () => settings.load(await ev('/settings')))],
+		['move over', () => html(movePage, async () => move.load(await ev('/settings/move')))],
+		['updates', () => html(updatesPage, async () => updates.load(await ev('/updates')))],
+		['petition', () => html(petitionPage, async () => petition.load(await ev('/petition')))],
+		['sheets', () => html(sheetsPage, async () => sheets.load(await ev('/petition/sheets')))],
+		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],
+		['join', async () => html(joinPage, async () => join.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
+		['ask link', async () => {
+			const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: (await bookingOf(BLAKE, MARKET_THU)).source_key });
+			return html(askLinkPage, async () => askLink.load(await ev(`/a/${token}`, { token })));
+		}],
+		['my shifts', async () => {
+			const token = await personToken(db, orgId, BLAKE);
+			return html(minePage, async () => mine.load(await ev(`/v/${token}`, { token })));
+		}],
+		['can\'t make it', async () => {
+			const token = await personToken(db, orgId, BLAKE);
+			const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+			return html(cantPage, async () => cant.load(await ev(`/v/${token}/cant?booking=${encodeURIComponent(key)}`, { token })));
+		}]
+	];
+
+	for (const moved of [false, true]) {
+		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one primary and no old class`, async (_name, run) => {
+			if (moved) await moveOver(db, orgId, new Date());
+			const r = await outcome(run);
+			// A page the mirror shuts (403, 404) or one that sends you on has nothing to draw.
+			if (r.thrown) return;
+			const body = r.returned as string;
+			expect(primaries(body)).toBeLessThanOrEqual(1);
+			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button|link|who)\b/);
+			expect(body).not.toMatch(/<main(?![^>]*\bwrap\b)/);
+		});
+	}
+
+	test('a list row is a line, not an old who row', async () => {
+		await db.insert(schema.member).values({ org_id: orgId, email: 'row@example.org', role: 'viewer' });
+		const body = await html(settingsPage, async () => settings.load(await ev('/settings')));
+		expect(body).toMatch(/<ul class="paper lines">(<!--[^>]*-->|\s)*<li>/);
+	});
+});
+

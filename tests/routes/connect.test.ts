@@ -1,4 +1,6 @@
 import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
+import connectPage from '../../src/routes/home/connect/+page.svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -266,3 +268,31 @@ describe('problems and home', () => {
 		expect((data as { toFix: number }).toFix).toBe(1);
 	});
 });
+
+describe('the connect page keeps one primary action in each state', () => {
+	const draw = async (search = '') =>
+		render(connectPage as never, { props: { data: await connectLoad(event('organizer', undefined, search)), form: null } as never }).body.replace(/<!--[^>]*-->/g, '');
+	const keys = (body: string, cls: string) => (body.match(new RegExp(`class="key ${cls}"`, 'g')) ?? []).length;
+
+	test('before connecting: Connect is the primary', async () => {
+		const body = await draw();
+		expect(keys(body, 'key-primary')).toBe(1);
+		expect(body).toContain('key-primary">Connect</button>');
+	});
+
+	test('connected: Check the workbook now is the primary', async () => {
+		await connected();
+		const body = await draw();
+		expect(keys(body, 'key-primary')).toBe(1);
+		expect(body).toContain('key-primary">Check the workbook now</button>');
+	});
+
+	test('asking to stop: Yes, stop reading is the only primary', async () => {
+		await connected();
+		const body = await draw('?stop=1');
+		expect(keys(body, 'key-primary')).toBe(1);
+		expect(body).toContain('>Yes, stop reading</button>');
+		expect(body).toContain('key-action">Check the workbook now</button>');
+	});
+});
+

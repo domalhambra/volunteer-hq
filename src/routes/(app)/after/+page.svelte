@@ -1,48 +1,63 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	let { data }: PageProps = $props();
+	const SHEETS = [
+		['kept', 'Still with them'],
+		['handed', 'Handed to you'],
+		['dropped', 'Left at a drop spot']
+	];
 </script>
 
 <svelte:head>
 	<title>After a shift | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/schedule">Back to the schedule</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/schedule">Back to the schedule</a></p>
+	{#if data.place}<p class="quiet">{data.place}</p>{/if}
 	<h1>How did it go?</h1>
 	<p class="lead">{data.title}</p>
+	{#if data.petition}<p>{data.total}</p>{/if}
 	<form method="POST" action="?/save" class="stack">
 		<input type="hidden" name="shift" value={data.key} />
 		{#each data.people as p (p.key)}
 			<input type="hidden" name="booking" value={p.key} />
-			<fieldset>
+			<fieldset class="paper card">
 				<legend>{p.name}</legend>
 				{#each [['showed', 'Showed up'], ['late', 'Came late'], ['no-show', "Didn't show"]] as [v, l] (v)}
 					<label class="choice"><input type="radio" name={`att:${p.key}`} value={v} checked={(p.attendance ?? 'showed') === v} />{l}</label>
 				{/each}
 				<label class="choice"><input type="checkbox" name={`plus:${p.key}`} value="1" checked={p.plusOne} />Brought one more person</label>
 				{#if data.petition}
-					<div class="row" style="flex-basis: 100%">
+					<div class="row full">
 						<label for={`sig-${p.key}`}>Signatures collected</label>
-						<input id={`sig-${p.key}`} type="number" min="0" name={`sig:${p.key}`} value={p.signatures ?? ''} style="max-width: 8rem" />
+						<input id={`sig-${p.key}`} type="number" min="0" name={`sig:${p.key}`} value={p.signatures ?? ''} />
 					</div>
+					<fieldset class="full">
+						<legend>Where are the sheets now?</legend>
+						{#each SHEETS as [v, l] (v)}
+							<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} checked={p.sheets === v} />{l}</label>
+						{/each}
+						<label for={`where-${p.key}`}>If left at a drop spot: which spot, and where exactly</label>
+						<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} value={p.dropWhere} />
+					</fieldset>
 				{/if}
 			</fieldset>
 		{:else}
-			<p class="card">Nobody was booked on this shift.</p>
+			<p class="paper card">Nobody was booked on this shift.</p>
 		{/each}
-		<p><button class="button" type="submit">Save</button></p>
-	</form>
-	<form method="POST" action="?/skip">
-		<input type="hidden" name="shift" value={data.key} />
-		<button class="link" type="submit">Skip this shift</button>
+		<label for="note">A note about this shift (you can leave this empty)</label>
+		<textarea id="note" name="note" rows="3">{data.note}</textarea>
+		<div class="row">
+			<Button variant="primary">{data.next ? 'Save and go to the next' : 'Save'}</Button>
+			<Button variant="row" formaction="?/skip">Skip this shift</Button>
+		</div>
 	</form>
 </main>
 
 <style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
+	.full {
+		flex-basis: 100%;
 	}
 </style>

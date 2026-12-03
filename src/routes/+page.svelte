@@ -1,15 +1,13 @@
+<script lang="ts">
+	import Button from '../lib/components/Button.svelte';
+</script>
+
 <svelte:head>
 	<title>Volunteer HQ</title>
 </svelte:head>
 
-<main>
+<main class="wrap narrow">
 	<h1>Volunteer HQ</h1>
 	<p>See who is coming, and what needs you next.</p>
-	<a class="button" href="/sign-in">Sign in with Google</a>
+	<p><Button variant="primary" href="/sign-in">Sign in with Google</Button></p>
 </main>
-
-<style>
-	main {
-		max-width: 36rem;
-	}
-</style>

@@ -17,6 +17,12 @@ export type PersonOnShift = {
 	attendance: string | null;
 	afterDone: boolean;
 	signatures: number | null;
+	/** The date of the shift this booking is for. */
+	shiftDate: string;
+	/** The person came from a sign-up row and is not on People yet. */
+	isNew: boolean;
+	/** Where the booking came from: workbook, organizer, volunteer, signup. */
+	source: string;
 };
 
 export type ShiftView = {
@@ -131,7 +137,10 @@ export async function describeShifts(
 					askedAt: b.asked_at,
 					attendance: b.attendance,
 					afterDone: b.after_done,
-					signatures: b.signatures
+					signatures: b.signatures,
+					shiftDate: s.date,
+					isNew: person?.is_new ?? false,
+					source: b.source
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));
@@ -182,26 +191,6 @@ export function rangeSentence(shifts: ShiftView[]): string {
 			? 'Every spot is filled.'
 			: `${open} ${open === 1 ? 'spot is' : 'spots are'} still open.`;
 	return `${a} ${b}`;
-}
-
-/** The words next to a name (screen 26). */
-export function stateWords(state: BookingState): string {
-	switch (state) {
-		case 'confirmed':
-			return 'Confirmed';
-		case 'booked':
-			return 'Booked. Has not answered the reminder yet';
-		case 'pencilled':
-			return 'Pencilled in. Waiting to hear back';
-		case 'moved':
-			return 'Moved';
-		case 'cancelled':
-			return 'Cancelled';
-		case 'declined':
-			return 'Said no';
-		case 'lapsed':
-			return 'Never answered';
-	}
 }
 
 /** One shift, described, or null. */

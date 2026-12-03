@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, mondayOf } from '../../schedule/dates';
+import { addDays, mondayOf, shortName, timeWords } from '../../schedule/dates';
 import { describeShifts } from './schedule';
 
 export type PersonRow = {
@@ -23,23 +23,40 @@ export type PersonRow = {
 	canRunSheets: boolean;
 	area: string | null;
 	usualDaysLine: string | null;
+	/** The booking tomorrow, when there is one. `answered` is true once the person is Coming. */
+	tomorrow: { shiftKey: string; bookingKey: string; where: string; start: string; end: string; answered: boolean } | null;
+	/** Cancelled in the last 48 hours on a shift in the next 7 days. */
+	justCancelled: boolean;
+	/** Ids of the Group labels this person wears. */
+	groups: string[];
 };
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /** Every person who is not archived, with what the People list needs. */
-export async function peopleList(db: Db, orgId: string, today: string): Promise<PersonRow[]> {
+export async function peopleList(db: Db, orgId: string, today: string, now: Date = new Date()): Promise<PersonRow[]> {
 	const scoped = forOrg(db, orgId);
 	const monday = mondayOf(today);
-	const [people, bookings, shifts, availability, contacts, followUps] = await Promise.all([
+	const tomorrowDate = addDays(today, 1);
+	const weekAhead = addDays(today, 7);
+	const since = now.getTime() - 48 * 3_600_000;
+	const [people, bookings, shifts, availability, contacts, followUps, places, events, labels, links] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
 		scoped.select(schema.booking),
 		scoped.select(schema.shift),
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
 		scoped.select(schema.contact),
-		scoped.select(schema.follow_up)
+		scoped.select(schema.follow_up),
+		scoped.select(schema.place),
+		scoped.select(schema.event),
+		scoped.select(schema.label, eq(schema.label.kind, 'group')),
+		scoped.select(schema.person_label)
 	]);
 	const shiftDate = new Map(shifts.map((s) => [s.source_key, s.date]));
+	const shiftByKey = new Map(shifts.map((s) => [s.source_key, s]));
+	const placeName = new Map(places.map((x) => [x.source_key, x.name]));
+	const eventName = new Map(events.map((x) => [x.source_key, x.event]));
+	const groupIds = new Set(labels.map((l) => l.id));
 	const sunday = addDays(monday, 6);
 	return people
 		.map((p): PersonRow => {
@@ -56,6 +73,22 @@ export async function peopleList(db: Db, orgId: string, today: string): Promise<
 			const open = followUps
 				.filter((f) => f.person_key === p.source_key && !f.done_at)
 				.sort((a, b) => a.due.localeCompare(b.due))[0];
+			const tomorrowBookings = mine
+				.filter((b) => (b.state === 'booked' || b.state === 'confirmed') && shiftDate.get(b.shift_key) === tomorrowDate)
+				.sort((a, b) => (shiftByKey.get(a.shift_key)?.start_time ?? '').localeCompare(shiftByKey.get(b.shift_key)?.start_time ?? ''));
+			const next = tomorrowBookings.find((b) => b.state === 'booked') ?? tomorrowBookings[0];
+			const nextShift = next ? shiftByKey.get(next.shift_key) : undefined;
+			const justCancelled = mine.some((b) => {
+				const d = shiftDate.get(b.shift_key);
+				return (
+					b.state === 'cancelled' &&
+					!!b.answered_at &&
+					b.answered_at.getTime() >= since &&
+					!!d &&
+					d >= today &&
+					d <= weekAhead
+				);
+			});
 			return {
 				key: p.source_key,
 				name: p.name ?? p.email ?? p.phone ?? 'No name',
@@ -72,17 +105,52 @@ export async function peopleList(db: Db, orgId: string, today: string): Promise<
 				everWorked: mine.some((b) => b.attendance === 'showed' || b.attendance === 'late' || b.state === 'confirmed'),
 				canRunSheets: p.can_run_sheets,
 				area: p.home_quadrant,
-				usualDaysLine: [p.usual_days, p.usual_times].filter(Boolean).join(', ') || null
+				usualDaysLine: [p.usual_days, p.usual_times].filter(Boolean).join(', ') || null,
+				tomorrow:
+					next && nextShift
+						? {
+								shiftKey: nextShift.source_key,
+								bookingKey: next.source_key,
+								where:
+									(nextShift.place_key ? placeName.get(nextShift.place_key) : eventName.get(nextShift.event_key ?? '')) ??
+									'the shift',
+								start: nextShift.start_time,
+								end: nextShift.end_time,
+								answered: next.state === 'confirmed'
+							}
+						: null,
+				justCancelled,
+				groups: links.filter((l) => l.person_key === p.source_key && groupIds.has(l.label_id)).map((l) => l.label_id)
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The Group labels that have at least one person in `people`, by name. */
+export async function groupLabels(db: Db, orgId: string, people: PersonRow[]) {
+	const labels = await forOrg(db, orgId).select(schema.label, eq(schema.label.kind, 'group'));
+	return labels
+		.map((l) => ({ id: l.id, name: l.name, count: people.filter((p) => p.groups.includes(l.id)).length }))
+		.filter((l) => l.count > 0)
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /**
- * Who to contact first: a reminder due today or earlier, then a next step with
- * the oldest contact first, then new people never contacted.
+ * Who to contact first: people booked tomorrow who have not answered, then
+ * people who just cancelled, then a reminder due today or earlier, then a next
+ * step with the oldest contact first, then new people never contacted.
  */
 export function contactFirst(people: PersonRow[], today: string): PersonRow[] {
+	const unanswered = people
+		.filter((p) => p.tomorrow && !p.tomorrow.answered)
+		.sort((a, b) => a.tomorrow!.start.localeCompare(b.tomorrow!.start) || a.name.localeCompare(b.name));
+	const cancelled = people.filter((p) => p.justCancelled && !unanswered.includes(p));
+	const urgent = new Set([...unanswered, ...cancelled]);
+	const rest = people.filter((p) => !urgent.has(p));
+	return [...unanswered, ...cancelled, ...restOf(rest, today)];
+}
+
+function restOf(people: PersonRow[], today: string): PersonRow[] {
 	const due = people
 		.filter((p) => p.followUp && p.followUp.due <= today)
 		.sort((a, b) => a.followUp!.due.localeCompare(b.followUp!.due));
@@ -95,9 +163,13 @@ export function contactFirst(people: PersonRow[], today: string): PersonRow[] {
 
 /** A short line under a name on the People list. */
 export function personLine(p: PersonRow, today: string): string {
+	if (p.tomorrow && !p.tomorrow.answered)
+		return `Booked tomorrow: ${p.tomorrow.where}, ${timeWords(p.tomorrow.start, p.tomorrow.end)}. Has not answered.`;
+	if (p.justCancelled) return `Cancelled in the last 2 days. ${shortName(p.name)}'s spot is open.`;
 	if (p.followUp && p.followUp.due <= today) return `Your reminder: ${p.followUp.text}`;
 	if (p.nextStep) return `Next step: ${p.nextStep}`;
 	if (p.isNew && !p.lastContact) return 'New. Signed up, never contacted';
+	if (p.tomorrow) return `Coming tomorrow: ${p.tomorrow.where}, ${timeWords(p.tomorrow.start, p.tomorrow.end)}.`;
 	if (p.upcoming > 0) return `${p.upcoming} ${p.upcoming === 1 ? 'shift' : 'shifts'} coming up`;
 	return p.status ?? '';
 }

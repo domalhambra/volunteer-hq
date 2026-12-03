@@ -112,6 +112,43 @@ Dom approved building every stage on one branch with one merge at the end, and a
 |---|---|---|
 | Wherever a volunteer picks a spot (the sign-up page, the open spots on their own page, the other spots offered after "I can't make it", and any calendar-like view built later), the app shows the place, the time and how many spots are open. It never shows who holds the other spots, not even a first name. `openSpots` returns no `partners` field, so the names never reach the page's data. A volunteer still sees the first names of the people on a shift they hold. | Dom, 2026-12-03: privacy. The sign-up page is public, so any name on it goes to anyone with the link. Before this change the open spots carried first names. Test: "open spots show how many are open and never who is booked there". | A volunteer who wants to join a friend asks the organizer. |
 
+## 2026-12-03, a crowd for the local preview
+
+Dom asked for 200 more example volunteers that fill in edge cases, to see the app scaled up.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The crowd goes through the workbook reader (`tests/fixtures/crowd.ts`), not straight into the tables. Only what the workbook cannot hold (contacts, notes, labels, sheet runs, the goal) is written directly (`src/lib/server/devCrowd.ts`). | The screens then see what a real read gives them, original rows and problems included, and the reader is exercised at scale. | None beyond a slower preview start. |
+| Fixed seeds, fixed dates around 2026-12-03. | A page looks the same each time the preview starts, so a comment on it still points at the same thing. | The made-up "today" drifts from the real one; the preview shows a fixed week. |
+| Phones in the 555-0110 to 0199 range, emails at example domains. | Both are kept for fiction, and the range stays clear of the base fixture's 0101 to 0105, which a signup row would otherwise match. A test holds both. | None. |
+
+## 2026-12-03, information first
+
+Dom reviewed the preview with 200 made-up people: everything was too spaced out, and the 28-day view stopped reading as a calendar.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The charter and spec drop "large type" and add "information first". Body text stays 18 px or more; controls go from 44 px to 36 px or taller. (Dom) | A person with a learning disability also loses their place when a screen shows five things and the rest needs scrolling. Text size was never the problem; the layout was. | 36 px is under the 44 px of WCAG 2.5.5 (level AAA) and well over the 24 px of 2.5.8 (level AA). A person who taps with less precision has a smaller target. |
+
+## 2026-12-03, the information-first redesign
+
+Built over eleven tasks. The design is `superpowers/specs/2026-12-03-information-first-redesign-design.md`, the plan `superpowers/plans/2026-12-03-information-first-redesign.md`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The app uses the Plateworks material look (windows, wells, paper, keys), as a recorded exception. Plateworks' color standards document is not edited here. Its material-look scope needs Dom's amendment there, in the workspace. | The look was chosen for this app so that a control reads as something to press and a filter as a switch. The canon lives outside this repo and this repo does not change it. | The canon and this app disagree until the amendment is made. |
+| Colors come only from `src/lib/styles/tokens.css`, canon values only, and a test fails on any hex elsewhere in `src/`. The canon token `--azurite-wash` (`#DBE3EE`) was added for the petition charts. | One place to change a color, and a test that keeps it that way. | A new color needs a canon value first. |
+| Buttons come in four weights: primary, action, row and quiet. The frame is one row, with Sign out in the footer. | One primary action to a screen, and actions that do not look like filters. | A fifth weight means a design change, not a class. |
+| Updates shows what changed since the member's last visit. Its window opens two days back on a first visit, and at the last visit once an hour has passed, so a reload within the hour shows the same list. `/changes` redirects to it, and its Undo action stays. | The organizer asks "what happened while I was away", and an open window that moves under a reload loses the place. | A window kept on the member row (`member.updates_seen_at`, `updates_since`). |
+| Dismiss on a message exists only on Messages. It is a `message_sent` row of kind `dismissed`, it writes nothing on the person's history, and Undo removes the row. | Not sending is a choice the organizer should be able to make and take back, without a false record that a message went. | One more kind of row to read past. |
+| The petition's pace, history, next 7 days and valid rate are worked out from dated rows (handoffs, checks, bookings). No new table. | Nothing extra to enter, and the numbers cannot drift from the records. | A past date that was typed wrongly moves the history. |
+| Petition wording never says behind, late or short. It says where things stand and what the date needs. | A volunteer count is not a failing. The organizer decides what a number means. | Less blunt than some organizers want. |
+| A handoff has five kinds. Dropped off counts as sheets out. Picked up, Dropped at the office and Left at a drop spot count as sheets back, with their signatures. Turned in to the Board changes no count. Any other words count as neither. The match trims spaces and ignores case. | The workbook's rows carry free text in What happened. An exact table counts what it knows and leaves the rest alone, so a typo never moves a total. | A new kind written in the workbook counts as neither until it is added to the table. |
+| "Handed to you" or "Left at a drop spot" on After a shift moves all the sheets the person holds, so a partial return overstates what came back. | A handoff with no count would change nothing: sheets out would stay where it was. A volunteer who keeps some sheets is logged on the handoff page, with the number. | Sheets out drops to 0 and "held over 10 days" goes quiet until the handoff page is used to correct it. |
+| After a shift keeps a note on the shift (`shift.after_note`, migration 0006). | The organizer wants to say what the numbers do not. | One column. |
+| On the schedule, the 28-day calendar is a grid from 1024 px up and a list below. Past days leave the open count. | A seven-column grid is unreadable on a phone. A past spot cannot be filled. | Two renderings of the month to keep alike. |
+| Each petition chart and the day table scroll inside a wrapper that takes focus (`tabindex="0"`, `role="region"`) and has a name. | A keyboard cannot scroll a region it cannot focus, and a label on the SVG alone does not make the scroller reachable. | A tab stop for each chart. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

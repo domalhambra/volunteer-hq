@@ -1,0 +1,209 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+
+import * as schema from '../../src/lib/server/db/schema';
+import { contactFirst, peopleList, personLine } from '../../src/lib/server/app/people';
+import * as people from '../../src/routes/(app)/people/+page.server';
+import peoplePage from '../../src/routes/(app)/people/+page.svelte';
+import { moveOver } from '../../src/lib/server/app/settings';
+import { eventFor, outcome } from '../helpers/event';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+// 10 am on Wednesday in New York. Tomorrow is Thursday, 2025-12-04.
+const NOW = new Date('2025-12-03T15:00:00Z');
+const TODAY = '2025-12-03';
+const DEVON = 'email:devon@example.org';
+const CASEY = 'email:casey@example.org';
+const BLAKE = 'email:blake@example.org';
+const AVERY = 'email:avery@example.org';
+
+let db: Db;
+let orgId: string;
+
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOW);
+	db = await testDb();
+	held.db = db;
+	orgId = await seededGroup(db);
+	// The made-up workbook has its own Thursday bookings; these tests set up their own.
+	await db.delete(schema.booking).where(eq(schema.booking.org_id, orgId));
+});
+
+async function shiftOn(key: string, date: string, start: string, end: string) {
+	await db.insert(schema.shift).values({ org_id: orgId, source_key: key, source_row: 0, place_key: 'place:test plaza', date, start_time: start, end_time: end, spots: 5 });
+}
+async function book(key: string, person: string, shift: string, state: schema.BookingState, answeredAt: Date | null = null) {
+	await db.insert(schema.booking).values({ org_id: orgId, source_key: key, source_row: 0, person_key: person, shift_key: shift, state, answered_at: answeredAt, source: 'organizer' });
+}
+const rows = async () => peopleList(db, orgId, TODAY, NOW);
+const names = (list: { name: string }[]) => list.map((p) => p.name);
+
+describe('the evening-before calls', () => {
+	test('booked tomorrow and not answered is first in To contact today; confirmed is not', async () => {
+		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
+		await book('b:devon', DEVON, 's:tom', 'booked');
+		await book('b:casey', CASEY, 's:tom', 'confirmed');
+		// A reminder due today would otherwise come first.
+		await db.insert(schema.follow_up).values({ org_id: orgId, person_key: BLAKE, due: TODAY, text: 'Call', created_by: 'x', created_at: NOW } as never);
+		const list = await rows();
+		const devon = list.find((p) => p.key === DEVON)!;
+		const casey = list.find((p) => p.key === CASEY)!;
+		expect(devon.tomorrow).toMatchObject({ shiftKey: 's:tom', bookingKey: 'b:devon', where: 'Test Plaza', start: '13:00', answered: false });
+		expect(casey.tomorrow).toMatchObject({ answered: true });
+		const first = contactFirst(list, TODAY);
+		expect(first[0].key).toBe(DEVON);
+		expect(first.map((p) => p.key)).not.toContain(CASEY);
+		expect(personLine(devon, TODAY)).toBe('Booked tomorrow: Test Plaza, 1 to 3 pm. Has not answered.');
+	});
+
+	test('a reminder marked sent does not take the person off tomorrow', async () => {
+		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
+		await book('b:devon', DEVON, 's:tom', 'booked');
+		await db.insert(schema.message_sent).values({ org_id: orgId, about: 'reminder:s:tom', kind: 'reminder', person_key: DEVON, at: NOW, by: 'organizer@example.org' });
+		expect((await rows()).find((p) => p.key === DEVON)!.tomorrow).toMatchObject({ answered: false });
+	});
+
+	test('tomorrow is the next calendar day in the group\'s time zone', async () => {
+		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
+		await book('b:devon', DEVON, 's:tom', 'booked');
+		// 11 pm Wednesday in New York is already Thursday in UTC.
+		const lateWed = new Date('2025-12-04T04:00:00Z');
+		const late = await peopleList(db, orgId, '2025-12-03', lateWed);
+		expect(late.find((p) => p.key === DEVON)!.tomorrow).not.toBeNull();
+		const onThursday = await peopleList(db, orgId, '2025-12-04', new Date('2025-12-04T15:00:00Z'));
+		expect(onThursday.find((p) => p.key === DEVON)!.tomorrow).toBeNull();
+	});
+
+	test('a cancellation yesterday for a shift in 3 days is listed after the unanswered, and an old or far one is not', async () => {
+		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
+		await shiftOn('s:soon', '2025-12-06', '10:00', '12:00');
+		await shiftOn('s:far', '2025-12-20', '10:00', '12:00');
+		await book('b:devon', DEVON, 's:tom', 'booked');
+		await book('b:casey', CASEY, 's:soon', 'cancelled', new Date('2025-12-02T15:00:00Z'));
+		await book('b:blake', BLAKE, 's:soon', 'cancelled', new Date('2025-11-28T15:00:00Z'));
+		await book('b:avery', AVERY, 's:far', 'cancelled', new Date('2025-12-02T15:00:00Z'));
+		const list = await rows();
+		expect(list.filter((p) => p.justCancelled).map((p) => p.key)).toEqual([CASEY]);
+		expect(contactFirst(list, TODAY).slice(0, 2).map((p) => p.key)).toEqual([DEVON, CASEY]);
+		expect(personLine(list.find((p) => p.key === CASEY)!, TODAY)).toMatch(/^Cancelled in the last 2 days\./);
+	});
+
+	test('?group= filters, and the switch bank lists only groups with people', async () => {
+		const [students, empty] = await db
+			.insert(schema.label)
+			.values([
+				{ org_id: orgId, kind: 'group', name: 'Students' },
+				{ org_id: orgId, kind: 'group', name: 'Nobody here' }
+			])
+			.returning();
+		await db.insert(schema.person_label).values({ org_id: orgId, person_key: DEVON, label_id: students.id });
+		const data = (await people.load(await eventFor(db, orgId, { path: `/people?group=${students.id}&show=all` }))) as {
+			people: { key: string }[];
+			groups: { id: string; name: string }[];
+			group: string;
+		};
+		expect(data.people.map((p) => p.key)).toEqual([DEVON]);
+		expect(data.groups.map((g) => g.name)).toEqual(['Students']);
+		expect(data.groups.map((g) => g.id)).not.toContain(empty.id);
+		const all = (await people.load(await eventFor(db, orgId, { path: '/people?group=nonsense&show=all' }))) as { people: unknown[]; group: string };
+		expect(all.group).toBe('');
+		expect(all.people.length).toBeGreaterThan(1);
+	});
+});
+
+describe('Left a message and Can\'t help now', () => {
+	beforeEach(async () => {
+		await moveOver(db, orgId, NOW);
+	});
+
+	test('the forms carry show, group and search, and the redirect rebuilds the view without ?/contact', async () => {
+		const event = await eventFor(db, orgId, { path: '/people?/contact', form: { person: BLAKE, kind: 'left-message', show: 'contact', group: 'g1', q: 'bla' } });
+		const r = await outcome(async () => people.actions.contact(event));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/people?group=g1&show=contact&q=bla' });
+		expect(r.thrown?.location).not.toContain('/contact');
+		const bare = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { path: '/people?/contact', form: { person: BLAKE, kind: 'left-message' } })));
+		expect(bare.thrown).toMatchObject({ status: 303, location: '/people' });
+	});
+
+	test('each contact form on a row posts the view it came from', async () => {
+		const data = await people.load(await eventFor(db, orgId, { path: '/people?show=all&group=g1&q=a' }));
+		const body = render(peoplePage as never, { props: { data, form: null } as never }).body;
+		const forms = [...body.matchAll(/<form[^>]*action="\?\/contact"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+		expect(forms.length).toBeGreaterThan(0);
+		for (const f of forms) {
+			expect(f).toMatch(/name="show" value="all"/);
+			expect(f).toMatch(/name="q" value="a"/);
+		}
+	});
+});
+
+describe('Coming and Can\'t make it', () => {
+	const stateOf = async (key: string) => (await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.source_key, key))))[0].state;
+	const html = async (path: string) => render(peoplePage as never, { props: { data: await people.load(await eventFor(db, orgId, { path })), form: null } as never }).body;
+
+	beforeEach(async () => {
+		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
+		await book('b:devon', DEVON, 's:tom', 'booked');
+	});
+
+	test('in mirror mode the rows show neither button and posting either is 403 with nothing written', async () => {
+		const body = await html('/people');
+		expect(body).not.toContain('Coming</');
+		expect(body).not.toContain("Can't make it");
+		for (const action of [people.actions.coming, people.actions.cant]) {
+			const before = await db.select().from(schema.change);
+			const r = await outcome(async () => action(await eventFor(db, orgId, { form: { booking: 'b:devon' } })));
+			expect(r.thrown?.status).toBe(403);
+			expect(await db.select().from(schema.change)).toEqual(before);
+			expect(await stateOf('b:devon')).toBe('booked');
+		}
+	});
+
+	describe('after the move', () => {
+		beforeEach(async () => {
+			await moveOver(db, orgId, NOW);
+		});
+
+		test('the unanswered row offers both buttons and the answered row only Can\'t make it', async () => {
+			await shiftOn('s:tom2', '2025-12-04', '16:00', '18:00');
+			await book('b:casey', CASEY, 's:tom2', 'confirmed');
+			const body = await html('/people?show=all');
+			expect(body.match(/>Coming</g)).toHaveLength(1);
+			expect(body.match(/>Can't make it</g)).toHaveLength(2);
+			expect(body).toContain('Booked tomorrow: Test Plaza, 1 to 3 pm. Has not answered.');
+		});
+
+		test('Coming confirms and goes back to /people keeping the group, with a flash line', async () => {
+			const event = await eventFor(db, orgId, { form: { booking: 'b:devon', group: 'g1', show: 'contact' } });
+			const r = await outcome(async () => people.actions.coming(event));
+			expect(r.thrown).toMatchObject({ status: 303, location: '/people?group=g1&show=contact' });
+			expect(await stateOf('b:devon')).toBe('confirmed');
+			const flash = JSON.parse((event as never as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+			expect(flash.words).toBe('Saved. Devon T. is coming to Test Plaza tomorrow, 1 to 3 pm.');
+			expect(flash.undo).toBeTruthy();
+		});
+
+		test('Can\'t make it cancels and the person is then listed as just cancelled', async () => {
+			const r = await outcome(async () => people.actions.cant(await eventFor(db, orgId, { form: { booking: 'b:devon' } })));
+			expect(r.thrown).toMatchObject({ status: 303, location: '/people' });
+			expect(await stateOf('b:devon')).toBe('cancelled');
+			const after = await rows();
+			expect(names(after.filter((p) => p.tomorrow))).toEqual([]);
+			expect(after.find((p) => p.key === DEVON)!.justCancelled).toBe(true);
+		});
+
+		test('a booking that is not booked any more says so and changes nothing', async () => {
+			await db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.source_key, 'b:devon'));
+			const event = await eventFor(db, orgId, { form: { booking: 'b:devon' } });
+			await outcome(async () => people.actions.coming(event));
+			expect(await stateOf('b:devon')).toBe('cancelled');
+			expect(JSON.parse((event as never as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toMatch(/cannot make it/);
+		});
+	});
+});

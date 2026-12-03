@@ -1,0 +1,344 @@
+import { readFileSync } from 'node:fs';
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import Gauge from '../../src/lib/components/petition/Gauge.svelte';
+import WeekBars from '../../src/lib/components/petition/WeekBars.svelte';
+import PlaceBars from '../../src/lib/components/petition/PlaceBars.svelte';
+import PaceChart from '../../src/lib/components/petition/PaceChart.svelte';
+import FactBar from '../../src/lib/components/petition/FactBar.svelte';
+import ProgressPage from '../../src/routes/(app)/petition/+page.svelte';
+import SheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
+
+/** Attributes of every `<tag class="...cls...">` in the markup. */
+const shapes = (body: string, tag: string, cls: string) =>
+	[...body.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, 'g'))]
+		.map((m) => m[1])
+		.filter((a) => new RegExp(`class="[^"]*\\b${cls}\\b`).test(a))
+		.map((a) => Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])));
+const nums = (o: Record<string, string>, ...keys: string[]) => keys.map((k) => Number(o[k]));
+/** What a person reads or hears: the text, plus every aria-label and title. */
+const words = (body: string) =>
+	[
+		body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' '),
+		...[...body.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1])
+	].join(' ');
+/** The text run together, as a reader takes it in: tags gone, spaces collapsed. */
+const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+const NO_NAN = /NaN|Infinity/;
+
+// The approved mockup's figures (days run Thursday, December 3 to Wednesday, December 9).
+const next7 = [
+	{ date: '2026-12-03', booked: 258, ifFill: 188, open: 8, people: 11 },
+	{ date: '2026-12-04', booked: 141, ifFill: 188, open: 8, people: 6 },
+	{ date: '2026-12-05', booked: 376, ifFill: 352, open: 15, people: 16 },
+	{ date: '2026-12-06', booked: 188, ifFill: 306, open: 13, people: 8 },
+	{ date: '2026-12-07', booked: 0, ifFill: 71, open: 3, people: 0 },
+	{ date: '2026-12-08', booked: 24, ifFill: 70, open: 3, people: 1 },
+	{ date: '2026-12-09', booked: 23, ifFill: 94, open: 4, people: 1 }
+];
+const places = [
+	['Specimen Square', 31.8, 6],
+	['Example Block Party (past)', 29.4, 5],
+	['Sample Farmers Market', 26, 20],
+	['Test Grocery', 24.8, 4],
+	['Mock Community Center', 24.3, 10],
+	['Example Metro Station North Entrance by the Bike Racks and the Coffee Cart', 22.9, 9],
+	['Fixture Park', 22.3, 21],
+	['Placeholder Pool', 20, 2],
+	['Rehearsal Hall', 16, 11],
+	['Example Market', 12, 1],
+	['Example Street Fair', 8, 1]
+].map(([name, average, shifts]) => ({ name: name as string, average: average as number, shifts: shifts as number }));
+
+const pageData = (over: Record<string, unknown> = {}) => ({
+	today: '2026-12-03',
+	goal: { signatures: 5000, byDate: '2027-02-01' },
+	numbers: { inHand: 1071, validated: 1071, turnedIn: 1392, checked: 1392, estimate: 2086, collected: 1500 },
+	pace: { held: 82, needed: 66, daysLeft: 60, reachDate: '2027-01-20', perWeek: 460, onPaceToday: 1591 },
+	history: [
+		{ date: '2026-11-08', inHand: 140 },
+		{ date: '2026-11-15', inHand: 330 },
+		{ date: '2026-11-22', inHand: 640 },
+		{ date: '2026-12-03', inHand: 1071 }
+	],
+	next7,
+	perShift: 23.5,
+	byPlace: places,
+	validRate: 1071 / 1392,
+	estimateValid: 1600,
+	heldOver10: 5,
+	sheetsOut: 62,
+	holders: 14,
+	needCount: 2,
+	organizer: true,
+	moved: true,
+	on: true,
+	...over
+});
+const page = (over: Record<string, unknown> = {}) => render(ProgressPage as never, { props: { data: pageData(over), form: null } as never }).body;
+
+describe('Gauge', () => {
+	const gauge = (p: Partial<Record<'goal' | 'validated' | 'turnedIn' | 'withVolunteers', number>> & { onPaceToday?: number | null }) =>
+		render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591, ...p } }).body;
+
+	it("its four parts fill the goal's width exactly", () => {
+		const segs = shapes(gauge({}), 'rect', 'seg').filter((s) => s.y === '34');
+		expect(segs).toHaveLength(4);
+		expect(segs.reduce((n, s) => n + Number(s.width), 0)).toBeCloseTo(760, 5);
+		// Each part starts where the one before it ends.
+		for (let i = 1; i < segs.length; i++) expect(Number(segs[i].x)).toBeCloseTo(Number(segs[i - 1].x) + Number(segs[i - 1].width), 5);
+	});
+
+	it('still fills the width, and no more, when the counts run past the goal', () => {
+		const segs = shapes(gauge({ validated: 4000, turnedIn: 900, withVolunteers: 3000 }), 'rect', 'seg').filter((s) => s.y === '34');
+		expect(segs.reduce((n, s) => n + Number(s.width), 0)).toBeCloseTo(760, 5);
+		expect(segs.every((s) => Number(s.width) >= 0)).toBe(true);
+	});
+
+	it('names the four counts and the on-pace notch', () => {
+		const label = gauge({}).match(/<svg class="gauge[^"]*" role="img"[^>]*aria-label="([^"]*)"/)?.[1] ?? '';
+		for (const part of ['1,071 validated', '0 turned in and not yet checked', 'about 2,086 still with volunteers', '1,843 still to collect', 'On pace today'])
+			expect(label).toContain(part);
+	});
+
+	it('draws no notch and no NaN with no pace and a goal of 0', () => {
+		const body = gauge({ goal: 0, onPaceToday: null });
+		expect(body).not.toMatch(NO_NAN);
+		expect(body).not.toContain('On pace today');
+	});
+});
+
+describe('WeekBars', () => {
+	it('sits each pale part right on its booked part, at the same width', () => {
+		const body = render(WeekBars, { props: { days: next7, needed: 66 } }).body;
+		const solid = shapes(body, 'rect', 'booked').filter((s) => s.x !== '1');
+		const pale = shapes(body, 'rect', 'fill').filter((s) => s.x !== '1');
+		// Monday has no one booked, so it has a pale part and no booked part.
+		expect(solid).toHaveLength(6);
+		expect(pale).toHaveLength(7);
+		for (const p of pale) {
+			const [x, y, w, h] = nums(p, 'x', 'y', 'width', 'height');
+			const s = solid.find((r) => r.x === p.x);
+			const top = s ? Number(s.y) : 220;
+			expect(y + h).toBeCloseTo(top, 5);
+			if (s) expect(Number(s.width)).toBe(w);
+			expect(w).toBe(28);
+			expect(x).toBeGreaterThan(0);
+		}
+	});
+
+	it('draws the needed line and puts the numbers in its label', () => {
+		const body = render(WeekBars, { props: { days: next7, needed: 66 } }).body;
+		expect(shapes(body, 'line', 'needed')).toHaveLength(1);
+		expect(body).toMatch(/aria-label="[^"]*66 a day needed[^"]*Thursday 258[^"]*Monday 0/);
+	});
+
+	it('draws no line and no NaN when nothing is booked and there is no goal', () => {
+		const empty = next7.map((d) => ({ ...d, booked: 0, ifFill: 0, open: 0, people: 0 }));
+		const body = render(WeekBars, { props: { days: empty, needed: null } }).body;
+		expect(body).not.toMatch(NO_NAN);
+		expect(shapes(body, 'line', 'needed')).toHaveLength(0);
+	});
+});
+
+describe('PlaceBars', () => {
+	it('draws the top 6 of 11 places and offers all 11 as a table', () => {
+		const body = render(PlaceBars, { props: { places, top: 6 } }).body;
+		expect(shapes(body, 'rect', 'place')).toHaveLength(6);
+		expect(body).toContain('See all 11 places as a table');
+		expect(body.match(/<tr><td>/g)).toHaveLength(11);
+		expect(body).toContain('Example Metro Station Nort...');
+	});
+
+	it('draws no NaN when every place averages 0', () => {
+		const body = render(PlaceBars, { props: { places: places.map((p) => ({ ...p, average: 0 })), top: 6 } }).body;
+		expect(body).not.toMatch(NO_NAN);
+	});
+});
+
+describe('PaceChart', () => {
+	it('carries its numbers in its label and labels both ends', () => {
+		const body = render(PaceChart, { props: { history: pageData().history, goal: 5000, byDate: '2027-02-01', held: 82, needed: 66 } }).body;
+		expect(body).toMatch(/aria-label="Signatures in hand over time\. 1,071 today\. The pace you need, 66 a day, reaches 5,000 on February 1\. The pace you have, 82 a day, reaches 5,000 on January 20 and 5,991 by February 1\."/);
+		expect(body).toContain('at this pace');
+		expect(body).toContain('the goal');
+		expect(body).not.toMatch(NO_NAN);
+	});
+
+	it('draws one point of history without NaN', () => {
+		const body = render(PaceChart, { props: { history: [{ date: '2026-12-03', inHand: 0 }], goal: 5000, byDate: null, held: 0, needed: null } }).body;
+		expect(body).not.toMatch(NO_NAN);
+	});
+});
+
+describe('FactBar', () => {
+	it('sets each fact as a term and its value, the number in bold', () => {
+		const body = render(FactBar, { props: { facts: [{ label: 'Sheets out', value: '62 with 14 people' }] } }).body;
+		expect(body).toMatch(/<dt[^>]*>Sheets out<\/dt>\s*<dd[^>]*>(<!--[^>]*-->)?<strong>62<\/strong>(<!--[^>]*-->)? with 14 people<\/dd>/);
+	});
+});
+
+describe('the progress page', () => {
+	it('reads in the mockup order, every chart an image with its numbers', () => {
+		const body = page();
+		const order = ['Signatures so far', 'Signatures in hand', 'Toward 5,000', 'Your pace so far', "Where a volunteer's two hours count most", 'How many count', 'What the next 7 days should bring', 'Other numbers'];
+		const t = text(body);
+		const at = order.map((h) => t.indexOf(h));
+		expect(at.every((i) => i >= 0)).toBe(true);
+		expect([...at].sort((a, b) => a - b)).toEqual(at);
+		for (const svg of body.match(/<svg class="(gauge|chart)[^>]*>/g) ?? []) {
+			expect(svg).toContain('role="img"');
+			expect(svg).toMatch(/aria-label="[^"]*\d/);
+		}
+		expect((body.match(/<svg class="(gauge|chart)/g) ?? []).length).toBe(4);
+	});
+
+	it('says where you stand in the mockup words', () => {
+		const t = text(page());
+		expect(t).toContain('At the pace of the last 14 days you reach 5,000 on January 20. That is 12 days before February 1.');
+		expect(t).toContain('You need 66 a day. The last 14 days brought 82 a day.');
+		expect(t).toContain('To stay on pace from here: 66 a day, about 460 a week.');
+		expect(t).toContain('991 over on February 1 if nothing changes.');
+		expect(t).toContain('77 in 100');
+		expect(t).toContain('1,392 checked, 1,071 valid. At that rate, the 2,086 still with volunteers should give about 1,600.');
+		expect(t).toContain('Due Monday, February 1 · 60 days left');
+		expect(t).toContain('Sheets out62 with 14 people');
+	});
+
+	it('never says behind, late or short', () => {
+		for (const over of [{}, { pace: { held: 20, needed: 66, daysLeft: 60, reachDate: '2027-06-01', perWeek: 460, onPaceToday: 1591 } }])
+			expect(words(page(over))).not.toMatch(/behind|late|short/i);
+	});
+
+	it('the sentence and the bars count the same days', () => {
+		const body = page();
+		const total = next7.reduce((n, d) => n + d.booked, 0);
+		expect(text(body)).toContain(`In the next 7 days, booked shifts should bring about ${total.toLocaleString('en-US')}.`);
+		const cells = [...(body.match(/<th scope="row"[^>]*>Booked<\/th>([\s\S]*?)<\/tr>/)?.[1] ?? '').matchAll(/<td[^>]*>([\d,]+)<\/td>/g)].map((m) => Number(m[1].replace(',', '')));
+		expect(cells.reduce((n, c) => n + c, 0)).toBe(total);
+	});
+
+	it('has one primary: fill the first day under the line, on that day', () => {
+		const body = page();
+		const primaries = [...body.matchAll(/<a class="key key-primary" href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)];
+		expect(primaries).toHaveLength(1);
+		expect(primaries[0][1]).toBe('/schedule?zoom=1&amp;day=2026-12-07');
+		expect(primaries[0][2].replace(/<[^>]*>/g, '').trim()).toBe('Fill Monday');
+	});
+
+	it('offers no fill when no day is under the line, and none in the mirror', () => {
+		expect(page({ next7: next7.map((d) => ({ ...d, booked: 100 })) })).not.toContain('key-primary');
+		expect(page({ moved: false })).not.toContain('key-primary');
+	});
+
+	it('with no goal: asks for one, and draws no goal chart and no NaN', () => {
+		for (const goal of [null]) {
+			const body = page({ goal, pace: { held: 0, needed: null, daysLeft: null, reachDate: null, perWeek: null, onPaceToday: null }, byPlace: places.map((p) => ({ ...p, average: 0 })) });
+			expect(text(body)).toContain('Set a goal in Settings to see your pace.');
+			expect(text(page({ goal, organizer: false }))).toContain('No goal has been set yet.');
+			expect(text(page({ goal, organizer: false }))).not.toContain('Set a goal in Settings');
+			expect(body).not.toContain('class="gauge');
+			expect(body).not.toContain('Signatures in hand over time');
+			expect(body).not.toContain('key-primary');
+			expect(body).not.toMatch(NO_NAN);
+		}
+	});
+
+	it('the tab rail: three keys, this one current, with the count that needs you', () => {
+		const body = page();
+		expect(body).toMatch(/<nav class="bank" aria-label="Petition pages"/);
+		expect(body).toMatch(/aria-current="page"[^>]*>Signatures so far/);
+		expect(body).toMatch(/Who has sheets\s*(<!--[^>]*-->)?<span class="count">2 need you<\/span>/);
+		expect(body).toContain('href="/schedule?zoom=28"');
+	});
+});
+
+describe('the sheets page', () => {
+	const holder = (over: Record<string, unknown>) => ({
+		key: 'email:made-up@example.org', name: 'Devon Wright', short: 'Devon W.', address: null, area: 'Northwest', zip: '20010',
+		sheetsOut: 8, since: '2026-11-17', daysHeld: 16, estimate: 90, estimateAsOf: '2026-11-30',
+		delivered: { by: 'Dennis', date: '2026-11-17' }, back: { sheets: 2, signatures: 31 }, pickup: null, nextPickup: null, ...over
+	});
+	const sheetsData = (over: Record<string, unknown> = {}) => ({
+		today: '2026-12-03', byDate: '2027-02-01', daysLeft: 60, show: 'all', find: '', more: false,
+		counts: { all: 2, held: 1, asked: 0, week: 1 }, sheetsOut: 11, needs: [],
+		holders: [holder({}), holder({ key: 'email:other@example.org', name: 'Grace Kim', sheetsOut: 3, daysHeld: 3, pickup: { id: 'run1', date: '2026-12-05', runner: 'Sam O.' } })],
+		waiting: [], runs: [], names: {}, moved: true, ...over
+	});
+	const sheets = (over: Record<string, unknown> = {}) => render(SheetsPage as never, { props: { data: sheetsData(over), form: null } as never }).body;
+
+	it('draws one mark per sheet out and each row its next step', () => {
+		const body = sheets();
+		expect(body).toMatch(/aria-label="8 sheets still out"/);
+		expect(body).toContain('Northwest · 20010 · Dennis delivered Nov 17');
+		expect(body).toContain('Back so far: 2 sheets, 31 signatures');
+		expect(body).toContain('Sam O. picks up Sat, Dec 5');
+		expect(body).toMatch(/class="key key-row" href="\/petition\/plan\?kind=pickup[^"]*">(<!---->)?Plan a pickup/);
+		expect(body).toMatch(/class="key key-row" href="#run-run1">(<!---->)?Mark picked up/);
+		expect(text(body)).toContain('2 people hold 11 sheets.');
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
+	});
+
+	it('in the mirror: no primary and no row buttons', () => {
+		const body = sheets({ moved: false });
+		expect(body).not.toContain('key-primary');
+		expect(body).not.toContain('key-row');
+		expect(body).toContain('Sheet Handoffs tab in the workbook');
+	});
+
+	it('never says behind, late or short', () => {
+		const runs = [{ id: 'run1', kind: 'pickup', date: '2026-12-01', runner: 'Sam O.', personKey: 'email:other@example.org', sheets: 3, due: true }];
+		expect(words(sheets({ runs }))).not.toMatch(/behind|late|short/i);
+	});
+});
+
+describe('chart labels stay readable on a phone', () => {
+	const fsLabel = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-label:\s*(\d+)px/)?.[1]);
+	const fsBody = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-body:\s*(\d+)px/)?.[1]);
+	it.each(['Gauge', 'PaceChart', 'WeekBars', 'PlaceBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
+		const src = readFileSync(`src/lib/components/petition/${name}.svelte`, 'utf8');
+		const vbWidth = Number(src.match(/<svg class="(?:gauge|chart)"[^>]*viewBox=\{?["`]0 0 (\d+)/)?.[1]);
+		const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+		// The SVG is never narrower than its viewBox: one unit is at least one pixel.
+		expect(style).toMatch(new RegExp(`\\.(gauge|chart) \\{[^}]*min-width: ${vbWidth}px`));
+		// A narrow card scrolls the chart inside itself, not the page.
+		expect(src).toMatch(/<div class="frame-scroll"[^>]*><svg class="(gauge|chart)"/);
+		expect(style).toMatch(/\.frame-scroll \{ overflow-x: auto; \}/);
+		// Every SVG text class is set from the label or body size, both 15px or more.
+		const sizes = [...style.matchAll(/font-size: var\(--(fs-label|fs-body)\)/g)].map((m) => (m[1] === 'fs-label' ? fsLabel : fsBody));
+		expect(sizes.length).toBeGreaterThan(0);
+		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(15);
+		expect(style).not.toMatch(/font-size:(?!\s*var\(--fs-(label|body)\))/);
+	});
+});
+
+describe('keyboard scrolling', () => {
+	const bodies = {
+		gauge: render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591 } }).body,
+		pace: render(PaceChart, { props: { history: pageData().history, goal: 5000, byDate: '2027-02-01', held: 82, needed: 66 } }).body,
+		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body,
+		places: render(PlaceBars, { props: { places, top: 6 } }).body
+	};
+	/** Every wrapper that can scroll sideways, with its attributes. */
+	const wrappers = (body: string) =>
+		[...body.matchAll(/<div\b([^>]*)>/g)]
+			.map((m) => m[1])
+			.filter((a) => /class="(frame-scroll|scroll)( [^"]*)?"/.test(a))
+			.map((a) => Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])));
+
+	it.each(Object.entries(bodies))('%s can be scrolled with the keyboard and is named', (_name, body) => {
+		const found = wrappers(body);
+		expect(found.length).toBeGreaterThan(0);
+		for (const w of found) {
+			expect(w.tabindex).toBe('0');
+			expect(w.role).toBe('region');
+			expect(w['aria-label']?.length).toBeGreaterThan(5);
+		}
+	});
+
+	it("gives the week's chart and its table different names", () => {
+		const names = wrappers(bodies.week).map((w) => w['aria-label']);
+		expect(names).toHaveLength(2);
+		expect(new Set(names).size).toBe(2);
+	});
+});

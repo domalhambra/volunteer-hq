@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 
 import { forOrg } from '../db/scope';
-import { addDays, shortName, weekday } from '../../schedule/dates';
+import { addDays, shortName, timeWords, weekday } from '../../schedule/dates';
 import { shiftsBetween, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
@@ -19,7 +19,30 @@ export type PriorityView = {
 	booked: number;
 	pencilled: number;
 	open: number;
+	/** "Mon, Wed, 5 to 7 pm". Empty when there are no shifts. */
+	days: string;
+	/** "2 booked, 1 pencilled in, 1 open". */
+	counts: string;
 };
+
+/**
+ * "Mon, Wed, 5 to 7 pm": days that share a time are named together, and a day
+ * with more than one time lists them: "Sat, 10 am to 1 pm and 7 to 8 pm".
+ */
+export function daysWords(shifts: { date: string; start: string; end: string }[]): string {
+	const daysOf = new Map<string, Set<number>>();
+	for (const s of [...shifts].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))) {
+		const k = `${s.start}-${s.end}`;
+		daysOf.set(k, (daysOf.get(k) ?? new Set()).add(weekday(s.date)));
+	}
+	const timesOf = new Map<string, string[]>();
+	for (const [k, days] of daysOf) {
+		const names = [...days].sort((a, b) => a - b).map((d) => DAY_NAMES[d - 1]).join(', ');
+		const [start, end] = k.split('-');
+		timesOf.set(names, [...(timesOf.get(names) ?? []), timeWords(start, end)]);
+	}
+	return [...timesOf].map(([names, times]) => `${names}, ${times.join(' and ')}`).join('; ');
+}
 
 export type FreePerson = {
 	key: string;
@@ -50,15 +73,20 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 			if (!typed) continue;
 			const key = row[`place_or_event_${rank}_key`];
 			const mine = shifts.filter((s) => s.where.key === key);
+			const booked = mine.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+			const pencilled = mine.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0);
+			const open = mine.reduce((n, s) => n + s.open, 0);
 			slots.push({
 				rank,
 				typed,
 				key,
 				name: mine[0]?.where.name ?? typed,
 				shifts: mine,
-				booked: mine.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0),
-				pencilled: mine.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0),
-				open: mine.reduce((n, s) => n + s.open, 0)
+				booked,
+				pencilled,
+				open,
+				days: daysWords(mine),
+				counts: `${booked} booked, ${pencilled} pencilled in, ${open} open`
 			});
 		}
 	}
@@ -84,7 +112,13 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 			};
 		})
 		.sort((a, b) => Number(!!b.fits) - Number(!!a.fits) || a.name.localeCompare(b.name));
-	return { row, slots, free, shifts };
+	// Asked who is free this week, and no answer since: the row has the ask and no day.
+	const askedNoAnswer = availability
+		.filter((a) => a.asked_on && DAYS.every((d) => a[d] === null))
+		.map((a) => ({ key: a.person_key, name: personBy.get(a.person_key)?.name ?? a.name ?? 'Someone', askedOn: a.asked_on! }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	const askedCount = availability.filter((a) => a.asked_on).length;
+	return { row, slots, free, shifts, askedNoAnswer, askedCount };
 }
 
 /** "Free Sat and Sun". */

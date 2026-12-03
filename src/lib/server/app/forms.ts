@@ -6,6 +6,14 @@ export const timeField = (v: FormDataEntryValue | null) => {
 	return /^\d{2}:\d{2}$/.test(s) ? s : null;
 };
 
+/** A count from a number field: finite, never below zero, rounded; else null (blank or not a number). */
+export const count = (v: FormDataEntryValue | null) => {
+	const s = String(v ?? '').trim();
+	if (s === '') return null;
+	const n = Number(s);
+	return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+};
+
 export const dateField = (v: FormDataEntryValue | null) => {
 	const s = String(v ?? '').trim();
 	return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;

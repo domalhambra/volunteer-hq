@@ -8,11 +8,11 @@
 	<title>Add a place | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/places">Back to places</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/places">Back to places</a></p>
 	<h1>Add a place</h1>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-	<form method="POST" class="card">
+	<form method="POST" class="paper card">
 		<PlaceForm submit="Add this place" />
 	</form>
 </main>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -7,11 +8,11 @@
 	<title>Sign up | {data.group}</title>
 </svelte:head>
 
-<main>
+<main class="wrap">
 	<p class="quiet">{data.group}</p>
 	{#if data.done !== null}
 		<h1>You're in</h1>
-		<p class="card">
+		<p class="paper card">
 			{Number(data.done) > 0
 				? `You picked ${data.done} ${data.done === '1' ? 'spot' : 'spots'}. Thank you.`
 				: 'Thank you. The organizer has your details.'}
@@ -47,18 +48,19 @@
 			{:else}
 				<p class="quiet">No open spots right now. Sign up anyway, and the organizer will be in touch.</p>
 			{/each}
-			<p><button class="dark" type="submit">Sign me up</button></p>
+			<p><Button variant="primary">Sign me up</Button></p>
 		</form>
 	{/if}
 </main>
 
 <style>
 	.spot {
-		min-height: 4rem;
-		padding: 0.5rem 0.875rem;
+		min-height: var(--control-h);
+		padding-top: var(--space-2);
+		padding-bottom: var(--space-2);
 		align-items: flex-start;
 	}
 	.spot input {
-		margin-top: 0.25rem;
+		margin-top: var(--space-1);
 	}
 </style>

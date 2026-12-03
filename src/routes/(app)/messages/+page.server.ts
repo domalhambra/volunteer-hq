@@ -2,9 +2,10 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
-import { bookingMessages, markSent, reminders, sentMarks } from '../../../lib/server/app/outbox';
+import { bookingMessages, dismissMessage, markSent, reminders, sentMarks } from '../../../lib/server/app/outbox';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords } from '../../../lib/schedule/dates';
+import { safeBack } from '../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -52,7 +53,16 @@ export const actions: Actions = {
 			});
 			flash(event.cookies, 'Marked sent. It is written on the person’s contact history.');
 		}
-		const back = String(form.get('back') ?? '');
-		redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/messages');
+		redirect(303, safeBack(form.get('back'), '/messages'));
+	},
+	dismiss: async (event) => {
+		const { member, org } = organizer(event);
+		const form = await event.request.formData();
+		const about = String(form.get('about') ?? '');
+		if (about) {
+			const r = await dismissMessage(getDb(), org.id, member.email, about, String(form.get('kind') ?? 'message'));
+			flash(event.cookies, r.words, r.change || undefined);
+		}
+		redirect(303, safeBack(form.get('back'), '/messages'));
 	}
 };

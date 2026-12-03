@@ -26,7 +26,8 @@ export const TRACKED = {
 	label: { table: schema.label, key: schema.label.id },
 	sheet_run: { table: schema.sheet_run, key: schema.sheet_run.id },
 	signature_batch: { table: schema.signature_batch, key: schema.signature_batch.id },
-	goal: { table: schema.goal, key: schema.goal.id }
+	goal: { table: schema.goal, key: schema.goal.id },
+	message_sent: { table: schema.message_sent, key: schema.message_sent.id }
 } as const satisfies Record<string, { table: PgTable & { org_id: PgColumn }; key: PgColumn }>;
 
 export type Tracked = keyof typeof TRACKED;

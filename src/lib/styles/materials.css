@@ -1,0 +1,331 @@
+/* Materials, base type, page frame and parts for Volunteer HQ.
+   Reads tokens.css; holds no hex colors. Bevels, shadows and highlights are
+   black or white with alpha. */
+
+/* 3. Materials, lighter --------------------------------------------------------
+   Metal runs --surface-raised to --section-100 (HD runs to --section-200).
+   A well is --section-150 with a shallow inset (HD: --section-200, deeper).
+   Paper is --surface-raised on the --surface page ground. */
+:root {
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);        /* a plate's edge: decorative */
+  --control-edge: var(--border);           /* a control's edge: 3.68:1, a UI boundary */
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);              /* a chosen key, a pressed control */
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);              /* hairline between rows on paper */
+
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+}
+
+/* 4. Base ------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.label { font-size: var(--fs-label); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+.group { display: flex; flex-direction: column; gap: var(--gap-item); margin-top: calc(var(--gap-group) - var(--gap-row)); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+/* 5. Parts ------------------------------------------------------------------ */
+
+/* Top bar: one metal plate, one row. Group name largest; Volunteer HQ under it. */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+}
+.bar .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-6); flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong); min-height: var(--control-h); justify-content: center; }
+.brand:hover { color: var(--text-strong); }
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-label); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; scrollbar-width: thin; padding: 2px; }
+.nav a {
+  display: inline-flex; align-items: center; height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-key); color: var(--text-strong); text-decoration: none; white-space: nowrap;
+}
+/* A link on metal is engraved text; under the pointer it takes an accent underline. */
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; color: var(--text-strong); }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) {
+  .bar .wrap { gap: var(--space-1); }
+  .nav { flex-basis: 100%; margin: 0 calc(-1 * var(--space-2)); }
+}
+
+/* Status line under the bar: one compact line on the page ground. */
+.status { border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8); }
+.status .wrap { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.status p:not(.attention) { color: var(--text-muted); }
+
+/* Footer: plain and quiet. Sign out lives here. */
+.foot { border-top: 1px solid var(--rule); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8); margin-top: var(--gap-group); }
+.foot .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item); padding-top: var(--space-3); padding-bottom: var(--space-4); }
+
+/* Page head: title on the left, its tools on the right. */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gap-item) var(--gap-row); }
+.head-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.lead { font-size: var(--fs-body); }
+
+/* --- Controls: four kinds, each with its own look ---------------------------
+   .key-primary  the one primary action: a filled azurite key, strongest
+   .key-action   an action: a raised metal button, standing proud (canon rule 10)
+   .key-row   a repeated row action or a dismiss: flat paper, an edge, no relief
+   .bank     filters and views: one tray of keys; the chosen key is sunk
+   .stepper  Earlier and Later: two keys in a tray, each with a chevron  */
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-4);
+  font: inherit; font-weight: 700; line-height: 1.15; text-decoration: none; text-align: center;
+  border-radius: var(--radius); cursor: pointer;
+}
+.key-primary {
+  background: var(--accent-fill); color: var(--accent-on-fill);
+  border: 1px solid var(--accent-fill); box-shadow: var(--primary-shadow);
+  padding: 0 var(--space-4);
+}
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-primary:active { box-shadow: var(--inset-key); }
+
+.key-action {
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); color: var(--text-strong);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-action:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.key-action:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+.key-row {
+  min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
+  background: var(--paper); color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: none;
+}
+.key-row:hover { background: var(--section-050); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+/* Switch bank: a shallow well holding one set of keys. */
+.bank {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); max-width: 100%;
+}
+.bank > a, .bank > label, .bank > button {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-min); padding: 0 var(--space-3);
+  font: inherit; font-weight: 400; color: var(--text-strong); text-decoration: none; cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--metal-edge); border-radius: var(--radius-key);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > a:hover, .bank > label:hover, .bank > button:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.bank input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.bank > [aria-current], .bank > [aria-pressed="true"], .bank > label:has(input:checked) {
+  background: var(--sunk); background-image: none; border-color: var(--section-400);
+  box-shadow: var(--inset-key); font-weight: 700;
+}
+/* The lamp on a chosen key: shape and words carry the state, the lamp adds color. */
+.bank > [aria-current]::before, .bank > label:has(input:checked)::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fill);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.bank > label:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.bank .count { font-size: var(--fs-label); color: var(--text-muted); font-weight: 400; }
+.bank > [aria-current] .count { color: var(--text); }
+.bank.toggles > [aria-pressed="false"] .tick { display: none; }
+
+/* A stepper is marked class="bank stepper": the same tray, keys that never latch. */
+.stepper .prev::before, .stepper .next::after {
+  content: ""; width: 8px; height: 8px; border: solid var(--text-strong); border-width: 0 0 2px 2px;
+}
+.stepper .prev::before { transform: rotate(45deg); margin-left: 2px; }
+.stepper .next::after { transform: rotate(-135deg); margin-right: 2px; }
+
+/* Quiet key: a dismiss or a low-weight action. Flat, no edge until it is under the pointer. */
+.key-quiet {
+  min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
+  background: transparent; color: var(--text-strong); border: 1px solid transparent; box-shadow: none;
+}
+.key-quiet:hover { background: var(--section-050); border-color: var(--control-edge); text-decoration: underline; text-decoration-color: var(--link); }
+.key-quiet:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+/* A well: a shallow cut in the page that holds controls or a note. */
+.well { background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius); box-shadow: var(--inset); padding: var(--pad-card); }
+
+/* A window: a read-only field cut in the page, for text people copy. */
+.window {
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); padding: var(--pad-card);
+}
+
+/* Attention: an amber note that is not a call to act. */
+.attention {
+  background: var(--limonite-wash); color: var(--limonite-ink);
+  border: 1px solid var(--limonite-fill); border-left-width: 6px; border-radius: var(--radius);
+  padding: var(--pad-card) var(--space-4);
+}
+
+/* Fields: a field is a window cut in the page. */
+input[type="search"], input[type="text"], input[type="date"], input[type="number"], textarea {
+  font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); max-width: 100%; min-width: 0;
+}
+textarea { padding: var(--space-2) var(--space-3); width: 100%; resize: vertical; }
+input[type="number"] { width: 6rem; }
+label.field { display: flex; flex-direction: column; gap: var(--space-1); }
+
+/* Paper: cards and lists. */
+.paper { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+/* A card is paper with padding. A bare .card carries the paper look itself, so pages
+   that have not moved to .paper keep their fill and edge; inside .paper it is only padding. */
+.card {
+  padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--gap-item);
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.card.row { flex-direction: row; }
+.paper .card { background: none; border: 0; border-radius: 0; }
+.list > li, .list > .li { padding: var(--pad-card); border-top: 1px solid var(--rule); }
+.list > li:first-child, .list > .li:first-child { border-top: 0; }
+
+/* Title plate: a metal plate carrying only a label (a section head on a card). */
+.plate {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-item); flex-wrap: wrap;
+  padding: var(--space-2) var(--pad-card); color: var(--text-strong);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge); box-shadow: var(--bevel-hi), var(--bevel-lo);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.plate h2 { font-size: var(--fs-h2); }
+.plate .label { color: var(--section-800); }
+
+/* Needs you: an amber card with one main button. */
+.needs {
+  background: var(--limonite-wash); border: 1px solid var(--limonite-fill); border-left-width: 6px;
+  border-radius: var(--radius); padding: var(--pad-card) var(--space-4);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--gap-row);
+}
+.needs .count { color: var(--limonite-ink); font-weight: 700; flex-basis: 100%; }
+.needs .what { flex: 1 1 24rem; }
+
+/* Marks: filled dot booked, dashed dot pencilled in, amber ring an open spot. */
+.marks { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--text-strong); }
+.dot.dashed { background: var(--surface-raised); border: 2px dashed var(--text-strong); }
+.dot.ring { background: var(--surface-raised); border: 3px solid var(--limonite-fill); }
+.marks.sm { gap: 2px; }
+.marks.sm .dot { width: var(--dot-sm); height: var(--dot-sm); }
+.marks.sm .dot.dashed { border-width: 1.5px; }
+.marks.sm .dot.ring { border-width: 2px; }
+.who { display: inline-flex; align-items: center; gap: 6px; }
+.state { color: var(--text-muted); }
+
+.lateness { color: var(--limonite-ink); font-weight: 700; }
+
+/* Fallbacks (canon rule 7): every material becomes the flat surface it stands on. */
+@media (prefers-contrast: more), (forced-colors: active), print {
+  .bar, .key-action, .bank, .bank > *, .plate, .stepper, .well, .window { background-image: none !important; box-shadow: none !important; }
+  .bar, .plate, .key-action, .bank > * { background-color: var(--surface-raised) !important; }
+  .bank { background: var(--bg); }
+  .key-primary { box-shadow: none; }
+}
+
+/* 6. Page parts shared by the organizer's forms and lists ------------------- */
+.narrow { max-width: 48rem; }
+.stack { display: flex; flex-direction: column; gap: var(--gap-item); }
+.plain { display: flex; flex-direction: column; gap: var(--gap-item); }
+.back { min-height: var(--control-min); display: inline-flex; align-items: center; }
+/* A pill is a small neutral tag; .gap makes it amber (new, private). */
+.pill {
+  display: inline-block; padding: 0 var(--space-2); font-size: var(--fs-label); font-weight: 700;
+  color: var(--link-hover); background: var(--section-100); border: 1px solid var(--section-300); border-radius: var(--radius-key);
+}
+.pill.gap { color: var(--limonite-ink); background: var(--limonite-wash); border-color: var(--limonite-fill); }
+.plus {
+  display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-key);
+  background: var(--text-strong); color: var(--surface-raised); font-size: var(--fs-label);
+}
+label { cursor: pointer; }
+legend { font-weight: 700; padding: 0; margin-bottom: var(--space-2); }
+fieldset { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-item); }
+fieldset > legend { flex-basis: 100%; }
+/* A choice is a radio or checkbox with its words, 36px tall at the least. */
+.choice { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); }
+.choice input { width: 20px; height: 20px; margin: 0; flex: none; }
+input[type="tel"], input[type="email"], input[type="time"], select {
+  font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); max-width: 100%; min-width: 0;
+}
+/* A latched toggle key (aria-pressed): same sunk look as a chosen switch. */
+.key[aria-pressed="true"] { background: var(--sunk); border-color: var(--section-400); box-shadow: var(--inset-key); }
+.key[aria-pressed="true"]:hover { text-decoration: none; }
+/* A file: a term and its words in two columns. */
+.file { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--gap-item); }
+.file > div { display: contents; }
+.file dt { color: var(--text-muted); }
+/* A disclosure that reads as a key. */
+details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--link); font-weight: 700; }
+.copy { white-space: pre-wrap; margin: 0; font: inherit; user-select: all; }
+
+/* 7. Rows, tiles, tables, meters --------------------------------------------- */
+/* A line list: paper with one row per item, the words on the left and the row's
+   controls on the right. */
+.lines { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.lines > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--gap-item); padding: var(--pad-card); border-top: 1px solid var(--rule);
+}
+.lines > li:first-child { border-top: 0; }
+.lines > li > .grow { flex: 1 1 16rem; }
+/* A line list inside a card sits flush; the card already has the edge. */
+.card > .lines { border-radius: var(--radius); }
+/* Tiles: cards side by side, wrapping on a narrow screen. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--gap-row); align-items: stretch; }
+.big { font-size: var(--fs-title); line-height: var(--lh-tight); }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--gap-item); }
+.inline > .grow { flex: 1 1 14rem; }
+label { font-weight: 700; }
+.choice { font-weight: 400; }
+table { border-collapse: collapse; width: 100%; background: var(--paper); }
+th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule); vertical-align: top; }
+/* A meter: a label, a track and a number. The fill is the only part that is not a token width. */
+.meter { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr auto; gap: var(--gap-item); align-items: center; }
+.meter .track { display: block; height: var(--space-4); background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--space-4); overflow: hidden; box-shadow: var(--inset); }
+.meter .fill { display: block; height: 100%; background: var(--accent-fill); }
+/* A honeypot field: off screen, for robots only. */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

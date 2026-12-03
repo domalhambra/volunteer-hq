@@ -98,13 +98,11 @@ export async function placeDetail(db: Db, orgId: string, key: string, today: str
 	const [event] = isEvent ? await scoped.select(schema.event, eq(schema.event.source_key, key)) : [];
 	if (!place && !event) return null;
 	const rules = place ? await scoped.select(schema.shift_rule, eq(schema.shift_rule.place_key, key)) : [];
-	const shifts = await scoped.select(
-		schema.shift,
-		and(
-			eq(isEvent ? schema.shift.event_key : schema.shift.place_key, key),
-			gte(schema.shift.date, isEvent ? '0000-01-01' : today)
-		)
-	);
+	// An event shows all its shifts, past ones too; a place shows from today.
+	// (Postgres has no year 0, so "every date" is no date condition at all.)
+	const shifts = isEvent
+		? await scoped.select(schema.shift, eq(schema.shift.event_key, key))
+		: await scoped.select(schema.shift, and(eq(schema.shift.place_key, key), gte(schema.shift.date, today)));
 	const views = await describeShifts(db, orgId, shifts.filter((s) => s.date <= addDays(today, AHEAD_DAYS)), {
 		seesPrivate: true
 	});

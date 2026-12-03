@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import MessageCard from '../../../../lib/components/MessageCard.svelte';
 	import { dateWords } from '../../../../lib/schedule/dates';
+	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -9,8 +10,8 @@
 	<title>Plan a delivery or pickup | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/petition/sheets">Back to who has sheets</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/petition/sheets">Back to who has sheets</a></p>
 	{#if data.stage === 'words'}
 		<h1>The words for {data.message.toName}</h1>
 		<p>Saved. The sheets and counts change only when it is marked done, by {data.message.toName} from the link or by you.</p>
@@ -18,8 +19,9 @@
 	{:else}
 		<h1>Plan a {data.kind} {data.kind === 'delivery' ? 'to' : 'from'} {data.name.split(' ')[0]}</h1>
 		{#if data.address}<p>{data.address}{data.dropOff ? ` · ${data.dropOff}` : ''}</p>{/if}
+		{#if data.asked}<p>{data.asked}.</p>{/if}
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-		<form method="POST" class="card stack">
+		<form method="POST" class="paper card">
 			<input type="hidden" name="kind" value={data.kind} />
 			<input type="hidden" name="person" value={data.personKey} />
 			<fieldset>
@@ -41,21 +43,13 @@
 			<label for="where">Where exactly (you can leave this empty)</label>
 			<input id="where" type="text" name="where" />
 			<label for="sheets">How many sheets</label>
-			<input id="sheets" type="number" name="sheets" min="0" style="max-width: 8rem" />
+			<input id="sheets" type="number" name="sheets" min="0" value={data.sheets ?? ''} />
 			<fieldset>
 				<legend>Does the runner know yet?</legend>
 				<label class="choice"><input type="radio" name="how" value="write" checked />No. Save and write the message</label>
 				<label class="choice"><input type="radio" name="how" value="knows" />Yes, already told them. Just save</label>
 			</fieldset>
-			<p><button class="button" type="submit">Save</button></p>
+			<p><Button variant="primary">Save</Button></p>
 		</form>
 	{/if}
 </main>
-
-<style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-</style>

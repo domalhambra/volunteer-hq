@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Petition sheets | Volunteer HQ mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="schedule-day.html"><span class="brand-org">Made-up Group</span><span class="brand-app">Volunteer HQ</span></a>
+    <nav class="nav" aria-label="Main"><a href="schedule-day.html">Schedule</a><a href="people.html">People</a><a href="#">Places</a><a href="#">Messages</a><a href="petition-progress.html" aria-current="page">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav>
+  </div>
+</header>
+<div class="status"><div class="wrap">
+  <p>Last matched your workbook at 9:59am on Thursday, December 3</p>
+  <p><a href="#">18 rows in the workbook to fix</a></p>
+</div></div>
+<main class="wrap">
+<style>
+  .sheets { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .sheet { display: inline-block; width: 10px; height: 14px; border-radius: 2px; border: 2px solid var(--text-strong); background: var(--surface-raised); }
+  .h { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 10rem; gap: var(--space-1) var(--gap-row); align-items: center; }
+  .h > a.quiet-key { justify-self: stretch; }
+  .over { color: var(--limonite-ink); font-weight: 700; }
+  .views > a { min-height: var(--control-h); }
+  .filters { display: flex; flex-wrap: wrap; gap: var(--gap-item); align-items: center; }
+  .filters input { flex: 1 1 14rem; max-width: 20rem; }
+  .plus { width: 16px; height: 16px; }
+  @media (max-width: 999px) {
+    .h { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .h .h-who { grid-column: 1 / -1; }
+    .h > a.quiet-key { grid-column: 1 / -1; justify-self: start; }
+  }
+  @media (max-width: 499px) { .h { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<div class="head">
+  <div class="head-title"><p class="quiet">Thursday, December 3 · 60 days until February 1</p><h1>Petition sheets</h1></div>
+  <nav class="bank views" aria-label="Petition pages">
+  <a href="petition-progress.html" >Signatures so far</a>
+  <a href="petition-sheets.html" aria-current="true">Who has sheets <span class="count">2 need you</span></a>
+  <a href="schedule-28.html">See where spots are open</a>
+</nav>
+</div>
+<div class="row">
+  <p class="lead grow">14 people hold 62 sheets. <strong>5 have had them more than 10 days.</strong></p>
+  <a class="primary" href="#"><svg class="plus" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12"/></svg>Log a handoff</a>
+</div>
+<section class="needs" aria-label="Needs you">
+  <p class="count">One thing needs you (1 of 2)</p>
+  <p class="what">Maya Chen asked for 5 sheets 2 days ago. Nobody is set to deliver them.</p>
+  <div class="row"><a class="action" href="#">Plan the delivery</a><button class="quiet-key" type="button">Not now</button></div>
+</section>
+<div class="filters">
+  <div class="bank" role="group" aria-label="Which people to show">
+    <a href="#" aria-current="true">Everyone with sheets <span class="count">14</span></a>
+    <a href="#">Held over 10 days <span class="count">5</span></a>
+    <a href="#">Asked for sheets <span class="count">2</span></a>
+    <a href="#">Pickup this week <span class="count">4</span></a>
+  </div>
+  <label for="find" class="sr">Find a person with sheets</label>
+  <input id="find" type="search" placeholder="Find a person">
+</div>
+<p class="quiet"><span class="sheets" role="img" aria-label="1 sheet still out"><span class="sheet"></span></span> Each mark is one sheet still out. Longest held comes first. The button on each row is that person's next step: first you plan who goes and when, then you mark it done.</p>
+<ul class="paper list" aria-label="Everyone with sheets">
+<li class="h">
+      <div class="h-who"><a href="person.html"><strong>Devon Wright</strong></a><p class="quiet">Northwest · 20010 · Dennis delivered Nov 17</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>8</strong> sheets out</span><span class="sheets" role="img" aria-label="8 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 2 sheets, 31 signatures</p></div>
+      <div><p>About 90 signatures</p><p class="quiet">Estimate as of Nov 30</p></div>
+      <div><p class="over">Held 16 days</p><p class="quiet">No pickup set</p></div>
+      <a class="quiet-key" href="#" aria-label="Plan a pickup from Devon Wright">Plan a pickup</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Ana Reyes</strong></a><p class="quiet">Southeast · 20003 · Sam O. delivered Nov 19</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>6</strong> sheets out</span><span class="sheets" role="img" aria-label="6 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 0 sheets</p></div>
+      <div><p>About 70 signatures</p><p class="quiet">Estimate as of Nov 28</p></div>
+      <div><p class="over">Held 14 days</p><p class="quiet">Sam O. picks up Sat, Dec 5</p></div>
+      <a class="quiet-key" href="#" aria-label="Mark picked up: Ana Reyes">Mark picked up</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Lena Park</strong></a><p class="quiet">Southeast · 20003 · Leave with the front desk</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>5</strong> sheets out</span><span class="sheets" role="img" aria-label="5 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 4 sheets, 58 signatures</p></div>
+      <div><p>About 60 signatures</p><p class="quiet">Estimate as of Dec 2</p></div>
+      <div><p class="over">Held 12 days</p><p class="quiet">No pickup set</p></div>
+      <a class="quiet-key" href="#" aria-label="Plan a pickup from Lena Park">Plan a pickup</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Omar Haddad</strong></a><p class="quiet">Northeast · 20017 · Dennis delivered Nov 22</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>6</strong> sheets out</span><span class="sheets" role="img" aria-label="6 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 0 sheets</p></div>
+      <div><p>No estimate yet</p><p class="quiet">Never asked</p></div>
+      <div><p class="over">Held 11 days</p><p class="quiet">No pickup set</p></div>
+      <a class="quiet-key" href="#" aria-label="Plan a pickup from Omar Haddad">Plan a pickup</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Priya Kapoor</strong></a><p class="quiet">Northwest · 20011 · James T. delivered Nov 25</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>4</strong> sheets out</span><span class="sheets" role="img" aria-label="4 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 3 sheets, 44 signatures</p></div>
+      <div><p>About 35 signatures</p><p class="quiet">Estimate as of Dec 1</p></div>
+      <div><p>Held 8 days</p><p class="quiet">James T. picks up Fri, Dec 4</p></div>
+      <a class="quiet-key" href="#" aria-label="Mark picked up: Priya Kapoor">Mark picked up</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Sam Okafor</strong></a><p class="quiet">Northeast · 20017 · Picked up at the office Nov 27</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>5</strong> sheets out</span><span class="sheets" role="img" aria-label="5 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 6 sheets, 82 signatures</p></div>
+      <div><p>About 40 signatures</p><p class="quiet">Estimate as of Dec 2</p></div>
+      <div><p>Held 6 days</p><p class="quiet">Dropping off Mon, Dec 7</p></div>
+      <a class="quiet-key" href="#" aria-label="Mark dropped off: Sam Okafor">Mark dropped off</a>
+    </li><li class="h">
+      <div class="h-who"><a href="person.html"><strong>Grace Kim</strong></a><p class="quiet">Northwest · 20011 · Dennis delivered Nov 30</p></div>
+      <div><p class="row" style="gap: var(--space-2)"><span><strong>3</strong> sheets out</span><span class="sheets" role="img" aria-label="3 sheets still out"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></span></p><p class="quiet">Back so far: 0 sheets</p></div>
+      <div><p>About 10 signatures</p><p class="quiet">Estimate as of Dec 2</p></div>
+      <div><p>Held 3 days</p><p class="quiet">No pickup needed yet</p></div>
+      <a class="quiet-key" href="#" aria-label="Log a handoff for Grace Kim">Log a handoff</a>
+    </li>
+</ul>
+<p><button class="quiet-key" type="button">Show 7 more</button></p>
+</main>
+<footer class="foot"><div class="wrap">
+  <p class="quiet">Made-up Group, Volunteer HQ</p>
+  <form method="POST" action="#" onsubmit="return false"><button class="quiet-key" type="submit">Sign out</button></form>
+</div></footer>
+</body>
+</html>

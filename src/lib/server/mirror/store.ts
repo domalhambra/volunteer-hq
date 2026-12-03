@@ -204,6 +204,9 @@ async function store(
 	});
 }
 
+/** Columns on a mirrored table that only the app writes. A read leaves them as they are. */
+const KEPT_ON_READ = new Map<MirroredTable, string[]>([[schema.shift, ['after_note']]]);
+
 /**
  * Inserts the group's rows, or updates the group's row with the same key. Every
  * row carries this org_id and the conflict target includes it, so the statement
@@ -211,9 +214,10 @@ async function store(
  */
 async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[]) {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
+	const kept = KEPT_ON_READ.get(table) ?? [];
 	const set = Object.fromEntries(
 		Object.entries(columns)
-			.filter(([key]) => !['id', 'org_id', 'source_key'].includes(key))
+			.filter(([key]) => !['id', 'org_id', 'source_key', ...kept].includes(key))
 			.map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)])
 	);
 	for (const part of chunks(rows)) {

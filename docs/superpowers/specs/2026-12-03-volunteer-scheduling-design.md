@@ -23,7 +23,8 @@ Plateworks Tools product for any group that schedules volunteers. Petition
 tracking is an add-on that a group turns on.
 
 **Who it is for.** An organizer who finds a spreadsheet overwhelming: someone
-who loses the thread in a wide grid, works alone and late, and needs the screen
+who loses the thread in a wide grid, and equally when a screen shows so little
+that they must scroll to find where they were, works alone and late, and needs the screen
 to say what to do next. The interface must make volunteer coordination simple
 for a person with ADHD or a learning disability.
 
@@ -92,9 +93,10 @@ These rules decide every screen. A screen that breaks one is wrong.
 6. **Choices are buttons, not typing.** Times, days, places and reasons are offered as buttons. A count is always a field the person can type in, with plus and minus as an extra.
 7. **A question that depends on an answer appears under that answer**, on the same page (screen 24, the drop spot).
 8. **No gendered pronouns in the interface.** The app does not know them.
-9. **Readable by default.** Atkinson Hyperlegible, body text 18 px or more, touch targets 44 px or more, contrast at WCAG AA, every state shown by words and shape as well as color, full keyboard use, no emoji.
+9. **Readable by default.** Atkinson Hyperlegible, body text 18 px or more, controls 36 px or taller, contrast at WCAG AA, every state shown by words and shape as well as color, full keyboard use, no emoji.
 10. **The same marks everywhere.** A filled dot is a person booked. A dashed dot is a person pencilled in. An amber ring is an open spot.
 11. **Least exposure.** A person's phone and address appear only where the task needs them, and only to the person who needs them.
+12. **Information first.** A screen shows as much as it can while staying in order: tight, even spacing, compact rows over large cards, the page as wide as the screen allows. Space separates groups, not every item. (Changed 2026-12-03: the first build was too spaced out to keep one's place.)
 
 The colors, type and spacing in the mockups are placeholders. Final values come
 from the Plateworks color and typography canon when the build starts.

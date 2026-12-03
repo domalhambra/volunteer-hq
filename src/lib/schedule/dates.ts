@@ -77,6 +77,12 @@ export const dateWords = (iso: string) =>
 export const dayWords = (iso: string) =>
 	`${formatUtc(iso, { weekday: 'short' })} ${Number(iso.slice(8, 10))}`;
 
+/** "December 4". */
+export const monthDayWords = (iso: string) => formatUtc(iso, { month: 'long', day: 'numeric' });
+
+/** "Thursday". */
+export const weekdayWords = (iso: string) => formatUtc(iso, { weekday: 'long' });
+
 /** "Dec 4". */
 export const shortDateWords = (iso: string) => formatUtc(iso, { month: 'short', day: 'numeric' });
 
@@ -99,6 +105,20 @@ export function timeWords(start: string, end: string): string {
 	if (!a.half) return `${a.words} to ${tail}`;
 	if (a.half === b.half) return `${a.words} to ${tail}`;
 	return `${a.words} ${a.half} to ${tail}`;
+}
+
+/** "5:20 pm": the clock time of an instant in the zone. An unknown zone falls back to UTC. */
+export function clockAt(at: Date, zone: string): string {
+	const format = (timeZone: string) =>
+		new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(at);
+	let hhmm: string;
+	try {
+		hhmm = format(zone);
+	} catch {
+		hhmm = format('UTC');
+	}
+	const c = clock(hhmm);
+	return c.half ? `${c.words} ${c.half}` : c.words;
 }
 
 /** "Avery E.": the first name and the last name's initial. */
