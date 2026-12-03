@@ -52,6 +52,12 @@ Each ruling keeps its number from the build ledger. R4 is the neon-serverless ro
 | R26 | Under the lock, a store or a failure whose start time is earlier than `last_matched_at` writes nothing and is reported as `changed`. `runAll` dates each group's read when it starts. | A slow older read must never cover a newer one. | Low. |
 | R27 | `event.status` holds the Status cell as typed (migration 0003). `bookable` stays. | The Shifts status words turned Going and Maybe into nothing. | Low: nothing was deployed, so no data moves. |
 
+## 2026-12-03, first deploy
+
+| Decision | Why | Source |
+|---|---|---|
+| The sign-in route passes `{ external: ['https://accounts.google.com'] }` to `redirect`. Only Google's origin is allowed, not every external address. | Kit 3 throws `redirect_external_not_allowed` on an external redirect without permission. The first deploy answered 500 on `/sign-in`. A list of one origin keeps the route from sending a person anywhere else. | First deploy check; `tests/routes/sign-in.test.ts` |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
