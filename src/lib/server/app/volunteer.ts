@@ -1,0 +1,183 @@
+import { and, eq, gte, lte } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { forOrg } from '../db/scope';
+import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
+import { describeShifts, type ShiftView } from './schedule';
+import { findToken } from './tokens';
+
+type Group = typeof schema.org.$inferSelect;
+type Person = typeof schema.person.$inferSelect;
+
+/** The group and person a personal link belongs to, or null. Only for a group that moved over. */
+export async function fromPersonLink(db: Db, token: string) {
+	const row = await findToken(db, token);
+	if (!row || row.kind !== 'person' || !row.person_key) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
+	if (!group || group.mode !== 'moved') return null;
+	const [person] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, row.person_key));
+	if (!person || person.archived) return null;
+	return { group, person, token: row };
+}
+
+/** The group behind a public page address, only once it moved over. */
+export async function groupBySlug(db: Db, slug: string): Promise<Group | null> {
+	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
+	return group && group.mode === 'moved' ? group : null;
+}
+
+/** What a volunteer may see of a shift: no other person's details beyond a first name. */
+export type PublicShift = {
+	key: string;
+	date: string;
+	start: string;
+	end: string;
+	where: string;
+	address: string | null;
+	partners: string[];
+	open: number;
+};
+
+export function publicShift(s: ShiftView, self?: string): PublicShift {
+	return {
+		key: s.key,
+		date: s.date,
+		start: s.start,
+		end: s.end,
+		where: s.where.name,
+		address: s.where.address,
+		partners: s.people.filter((p) => p.personKey !== self).map((p) => p.short.split(' ')[0]),
+		open: s.open
+	};
+}
+
+/** Open spots a volunteer can take: not private, not started, in the next `days` days. */
+export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<PublicShift[]> {
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
+	const events = await scoped.select(schema.event, gte(schema.event.date, today));
+	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
+	return views
+		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
+		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
+		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
+		.map((s) => publicShift(s, self));
+}
+
+/** A volunteer's own shifts from today on, with the booking key and state. */
+export async function myShifts(db: Db, group: Group, personKey: string, now: Date) {
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
+	const keys = [...new Set(bookings.map((b) => b.shift_key))];
+	if (!keys.length) return [];
+	const shifts = (await scoped.select(schema.shift, gte(schema.shift.date, today))).filter((s) => keys.includes(s.source_key));
+	// A volunteer booked onto a private event sees it on their own page (spec section 9).
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true });
+	return views
+		.flatMap((s) =>
+			[...s.people, ...s.gone]
+				.filter((p) => p.personKey === personKey && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
+				.map((p) => ({ shift: publicShift(s, personKey), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
+		)
+		.filter((x) => x.start > now)
+		.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/**
+ * Finds a person by email, ignoring case, then by phone digits. No match makes
+ * a new person marked New. A match overwrites nothing (spec section 7).
+ */
+export async function matchOrAdd(
+	t: Db,
+	orgId: string,
+	who: { name: string; email: string | null; phone: string | null },
+	source: string
+): Promise<{ person: Person; isNew: boolean }> {
+	const scoped = forOrg(t, orgId);
+	const people = await scoped.select(schema.person);
+	const email = who.email?.trim().toLowerCase() || null;
+	const digits = (who.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') || null;
+	const found =
+		(email && people.find((p) => p.email?.trim().toLowerCase() === email)) ||
+		(digits && digits.length >= 10 && people.find((p) => (p.phone ?? '').replace(/\D/g, '').replace(/^1(\d{10})$/, '$1') === digits)) ||
+		null;
+	if (found) {
+		if (found.archived) await scoped.update(schema.person, { archived: false }, eq(schema.person.id, found.id));
+		return { person: found, isNew: false };
+	}
+	const [made] = await scoped.insert(schema.person, {
+		source_key: `app:${randomUUID()}`,
+		source_row: 0,
+		name: who.name.trim() || null,
+		email,
+		phone: digits,
+		source_tab: source,
+		is_new: true
+	});
+	return { person: made, isNew: true };
+}
+
+/** Stores what someone typed on a public page as sign-up answers on their person. */
+export async function storeAnswers(t: Db, orgId: string, personKey: string, tab: string, who: { name: string; email: string | null; phone: string | null }, answers: { question: string; answer: string }[], today: string) {
+	if (!answers.length) return;
+	await forOrg(t, orgId).insert(schema.signup_answer, {
+		source_key: `app:${randomUUID()}`,
+		source_row: 0,
+		tab,
+		person_key: personKey,
+		name: who.name || null,
+		email: who.email,
+		phone: who.phone,
+		submitted_on: today,
+		came_in_by: tab,
+		answers
+	});
+}
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+/** "When are you free": the person's days, times and areas for one week. */
+export async function saveFree(
+	t: Db,
+	orgId: string,
+	personKey: string,
+	name: string | null,
+	monday: string,
+	free: { days: number[]; times: string; areas: string }
+) {
+	const scoped = forOrg(t, orgId);
+	const values = Object.fromEntries(DAYS.map((d, i) => [d, free.days.includes(i + 1)])) as Record<(typeof DAYS)[number], boolean>;
+	const [row] = await scoped.select(schema.availability, and(eq(schema.availability.person_key, personKey), eq(schema.availability.week_of, monday)));
+	const set = { ...values, times_they_can_do: free.times || null, areas_theyd_go_to: free.areas || null };
+	if (row) await scoped.update(schema.availability, set, eq(schema.availability.id, row.id));
+	else
+		await scoped.insert(schema.availability, {
+			source_key: `app:availability:${personKey}:${monday}`,
+			source_row: 0,
+			person_key: personKey,
+			name,
+			week_of: monday,
+			...set
+		});
+}
+
+export const nextMonday = (zone: string, now: Date) => addDays(mondayOf(todayIn(zone, now)), 7);
+
+/** The group and booking behind a one-use ask link, or null. Only for a group that moved over. */
+export async function fromAskLink(db: Db, token: string) {
+	const row = await findToken(db, token);
+	if (!row || row.kind !== 'ask' || !row.booking_key) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
+	if (!group || group.mode !== 'moved') return null;
+	const [booking] = await forOrg(db, group.id).select(schema.booking, eq(schema.booking.source_key, row.booking_key));
+	if (!booking) return null;
+	return { tokenId: row.id, group, booking };
+}
+
+export const markTokenUsed = (db: Db, orgId: string, id: string) =>
+	forOrg(db, orgId).update(schema.token, { used_at: new Date() }, eq(schema.token.id, id));

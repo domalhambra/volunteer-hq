@@ -65,7 +65,7 @@
 			<div class="row">
 				<a class="ghost" href={`/messages?day=${data.from}`}>Messages for this day</a>
 				{#if !data.moved}
-					<p class="quiet">To change who goes where, change the workbook. The app shows it within 5 minutes.</p>
+					<p class="quiet">To change who goes where, change the workbook. The app shows it within 15 minutes, or at once from Check the workbook now.</p>
 				{/if}
 			</div>
 		{/if}

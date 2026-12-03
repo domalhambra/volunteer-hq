@@ -135,7 +135,7 @@ DATABASE_URL="$(security find-generic-password -s vhq-database-url-direct -w)" n
 1. In Netlify, open "Deploys". Select "Trigger deploy", then "Deploy project without cache".
 2. Wait for "Published".
 3. Open "Logs", then "Functions". Find `read-workbooks`.
-4. Check that it shows the schedule `*/5 * * * *`, which means every 5 minutes.
+4. Check that it shows the schedule `*/15 0-4,11-23 * * *`, which means every 15 minutes from 6 am to midnight Eastern.
 5. If the function is missing, read the deploy log for the error. Fix it before you go on.
 
 ## Part 6. Record the property

@@ -1,0 +1,108 @@
+import { fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { getDb } from '../../../lib/server/db/client';
+import { flash, organizer } from '../../../lib/server/app/guard';
+import { readGroup } from '../../../lib/server/mirror/screens';
+import {
+	addMember,
+	getGoal,
+	isTimeZone,
+	members,
+	moveBack,
+	removeMember,
+	setGoal,
+	setSeesPrivate,
+	updateGroup
+} from '../../../lib/server/app/settings';
+import { lastMatchedWords } from '../../../lib/words';
+
+const ZONES = [
+	'America/New_York',
+	'America/Chicago',
+	'America/Denver',
+	'America/Phoenix',
+	'America/Los_Angeles',
+	'America/Anchorage',
+	'Pacific/Honolulu'
+];
+
+export const load: PageServerLoad = async (event) => {
+	const { member, org } = organizer(event);
+	const db = getDb();
+	const group = (await readGroup(db, org.id)) ?? org;
+	return {
+		me: member.id,
+		members: await members(db, org.id),
+		group: {
+			name: group.name,
+			zone: group.time_zone,
+			mode: group.mode,
+			petitionOn: group.petition_on,
+			connected: !!group.workbook_id,
+			lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
+			canMoveBack: group.mode === 'moved' && !group.first_change_at,
+			slug: group.slug
+		},
+		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
+		goal: await getGoal(db, org.id),
+		origin: event.url.origin
+	};
+};
+
+const back = '/settings';
+
+export const actions: Actions = {
+	add: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const role = form.get('role') === 'viewer' ? 'viewer' : 'organizer';
+		const problem = await addMember(getDb(), org.id, String(form.get('email') ?? ''), role, form.get('private') === '1');
+		if (problem) return fail(400, { error: problem });
+		flash(event.cookies, `Saved. That address can sign in now, as ${role === 'viewer' ? 'a viewer' : 'an organizer'}.`);
+		redirect(303, back);
+	},
+	remove: async (event) => {
+		const { org } = organizer(event);
+		const problem = await removeMember(getDb(), org.id, String((await event.request.formData()).get('id') ?? ''));
+		if (problem) return fail(400, { error: problem });
+		flash(event.cookies, 'Saved. That address can no longer sign in.');
+		redirect(303, back);
+	},
+	private: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		await setSeesPrivate(getDb(), org.id, String(form.get('id') ?? ''), form.get('on') === '1');
+		redirect(303, back);
+	},
+	zone: async (event) => {
+		const { org } = organizer(event);
+		const zone = String((await event.request.formData()).get('zone') ?? '');
+		if (!isTimeZone(zone)) return fail(400, { error: 'Pick a time zone.' });
+		await updateGroup(getDb(), org.id, { time_zone: zone });
+		flash(event.cookies, 'Saved. The time zone is changed.');
+		redirect(303, back);
+	},
+	petition: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		await updateGroup(getDb(), org.id, { petition_on: form.get('on') === '1' });
+		redirect(303, back);
+	},
+	goal: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const n = Number(form.get('signatures'));
+		const by = String(form.get('by') ?? '');
+		if (!Number.isInteger(n) || n < 1) return fail(400, { error: 'Write how many signatures, as a number.' });
+		await setGoal(getDb(), org.id, n, /^\d{4}-\d{2}-\d{2}$/.test(by) ? by : null);
+		flash(event.cookies, 'Saved. The petition goal is set.');
+		redirect(303, back);
+	},
+	moveback: async (event) => {
+		const { org } = organizer(event);
+		const ok = await moveBack(getDb(), org.id);
+		if (!ok) return fail(400, { error: 'The app has been changed since the move, so it cannot go back. Take a copy of everything instead.' });
+		flash(event.cookies, 'Moved back. The app reads the workbook again; the next read brings it up to date.');
+		redirect(303, back);
+	}
+};

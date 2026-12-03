@@ -1,0 +1,126 @@
+import { and, eq } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { forOrg } from '../db/scope';
+import { todayIn } from '../../schedule/dates';
+import { extendShifts, rulesFromWorkbook } from './places';
+import { lockGroup } from './history';
+import { lapsePencils } from './book';
+
+export const members = async (db: Db, orgId: string) =>
+	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
+
+export async function addMember(db: Db, orgId: string, email: string, role: 'organizer' | 'viewer', seesPrivate: boolean) {
+	const clean = email.trim().toLowerCase();
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return 'Write a Google address.';
+	const scoped = forOrg(db, orgId);
+	if ((await scoped.select(schema.member, eq(schema.member.email, clean))).length) return 'That address can already sign in.';
+	await scoped.insert(schema.member, { email: clean, role, sees_private: role === 'viewer' && seesPrivate });
+	return null;
+}
+
+/** Removes a member and their sessions. The last organizer stays. */
+export async function removeMember(db: Db, orgId: string, id: string) {
+	const scoped = forOrg(db, orgId);
+	const all = await scoped.select(schema.member);
+	const target = all.find((m) => m.id === id);
+	if (!target) return 'That person is not in the group.';
+	if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
+		return 'The group needs at least one organizer.';
+	await scoped.delete(schema.session, eq(schema.session.member_id, id));
+	await scoped.delete(schema.member, eq(schema.member.id, id));
+	return null;
+}
+
+export async function setSeesPrivate(db: Db, orgId: string, id: string, on: boolean) {
+	await forOrg(db, orgId).update(schema.member, { sees_private: on }, and(eq(schema.member.id, id), eq(schema.member.role, 'viewer')));
+}
+
+export function isTimeZone(value: string): boolean {
+	try {
+		new Intl.DateTimeFormat('en-US', { timeZone: value });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** `org` is a system table without org_id; it is changed by its id only. */
+export const updateGroup = (db: Db, orgId: string, set: Partial<typeof schema.org.$inferInsert>) =>
+	db.update(schema.org).set(set).where(eq(schema.org.id, orgId));
+
+export async function getGoal(db: Db, orgId: string) {
+	const [g] = await forOrg(db, orgId).select(schema.goal);
+	return g ?? null;
+}
+
+export async function setGoal(db: Db, orgId: string, signatures: number, byDate: string | null) {
+	const scoped = forOrg(db, orgId);
+	await scoped.delete(schema.goal);
+	await scoped.insert(schema.goal, { signatures, by_date: byDate });
+}
+
+const slugify = (name: string) =>
+	name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '')
+		.slice(0, 30) || 'group';
+
+/**
+ * The move over (spec section 10). After a last good read: the group stops
+ * being read, editing turns on, each regular place gets repeating shifts from
+ * what the workbook showed, and the public pages get an address.
+ */
+export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || group.mode === 'moved') return false;
+		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
+		await t.update(schema.org).set({ mode: 'moved', moved_at: now, first_change_at: null, slug }).where(eq(schema.org.id, orgId));
+		const today = todayIn(group.time_zone, now);
+		await rulesFromWorkbook(t, orgId, today);
+		await extendShifts(t, orgId, today);
+		return true;
+	});
+}
+
+/**
+ * Moves back to reading the workbook, while nothing has been changed in the app.
+ * The repeating shifts made at the move are removed; the next read replaces the rest.
+ */
+export async function moveBack(db: Db, orgId: string) {
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || group.mode !== 'moved' || group.first_change_at) return false;
+		const scoped = forOrg(t, orgId);
+		await scoped.delete(schema.shift_rule);
+		await scoped.delete(schema.shift, eq(schema.shift.source_row, 0));
+		await t.update(schema.org).set({ mode: 'mirror', moved_at: null }).where(eq(schema.org.id, orgId));
+		return true;
+	});
+}
+
+/** The upkeep a moved group needs: shifts 28 days ahead, and pencil-ins that ran out. */
+export async function upkeep(db: Db, now: Date = new Date()) {
+	const groups = await db.select().from(schema.org).where(eq(schema.org.mode, 'moved'));
+	for (const g of groups) {
+		try {
+			const today = todayIn(g.time_zone, now);
+			await db.transaction(async (tx) => {
+				const t = tx as unknown as Db;
+				await lockGroup(t, g.id);
+				await extendShifts(t, g.id, today);
+			});
+			await lapsePencils(db, g.id, g.time_zone, now);
+		} catch {
+			console.error(`upkeep failed: group ${g.id}`);
+		}
+	}
+}
+

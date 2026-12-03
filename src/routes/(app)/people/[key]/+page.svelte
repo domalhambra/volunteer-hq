@@ -62,7 +62,7 @@
 	{#if data.moved}
 		<p><a class="button" href={`/book?person=${encodeURIComponent(data.key)}`}>Put {first} somewhere</a></p>
 	{:else}
-		<p class="quiet">To change {first}'s details or shifts, change the workbook. The app shows it within 5 minutes.</p>
+		<p class="quiet">To change {first}'s details or shifts, change the workbook. The app shows it within 15 minutes, or at once from Check the workbook now.</p>
 	{/if}
 
 	<section class="card stack">
