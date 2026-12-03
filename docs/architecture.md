@@ -39,8 +39,11 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/workbook/cells.ts` | Cell parsers: `parseDate`, `parseTimeRange`, `parsePhone`, `parseYes`, `parseStatus`, `parseSpots`, plus `parseText` and `parseNumber`. | `tests/workbook/cells.test.ts` |
 | `src/lib/workbook/tabs/common.ts` | `Problem`, `ProblemKind`, and `readTab`, which walks a tab's rows and skips blank ones. | `tests/workbook/tabs.test.ts` |
 | `src/lib/workbook/tabs/*.ts` | One parser per tab (`parsePeople`, `parseShifts`, `parseLocations`, `parseEvents`, `parseAvailability`, `parsePriorities`, `parsePetitionSheets`, `parseHandoffs`) and `parseSignups`, shared by the three signup tabs. | `tests/workbook/tabs.test.ts` |
+| `src/lib/workbook/keys.ts` | `norm` and the record keys: `personKey`, `placeKey`, `eventKey`, `shiftKey`, `bookingKey`, and `keyring`, which appends `#2` to a key already used. | `tests/workbook/read.test.ts` |
+| `src/lib/workbook/read.ts` | `readWorkbook`: the whole workbook into keyed records, `originals`, problems and counts per tab. Matches names and places across tabs. | `tests/workbook/read.test.ts` |
+| `src/lib/workbook/match.ts` | `placeShifts`: groups Shifts rows into shifts and bookings, sets spots, and lists double bookings and shifts over their spots. | `tests/workbook/read.test.ts` |
 
-Later tasks add the cross-tab rules and the fetcher. Each adds its row here when it lands.
+Later tasks add the fetcher and the store. Each adds its row here when it lands.
 
 ## Workbook shape
 
@@ -52,7 +55,20 @@ The tab names, header rows and header texts live in one place, the `TABS` consta
 
 Each tab parser takes a grid and that tab's located columns and returns `{ rows, problems, rowsIn }`. It reads one tab and knows nothing about the others. Every row keeps its 1-based `sourceRow` and the whole `original` row, extra columns included. A row of blank cells is skipped and not counted in `rowsIn`.
 
-A problem holds the tab, the sheet row, a kind and the exact header text. It never holds a cell value. A Shifts row with a text date, an unreadable time or an unknown status is listed and not placed. A short phone or a text Date asked is listed and the row is still placed. Shifts keep the volunteer and place as trimmed text. Matching names between tabs, grouping shifts, double booking and over-filled spots are the next task's rules.
+A problem holds the tab, the sheet row, a kind and the exact header text. It never holds a cell value. A Shifts row with a text date, an unreadable time or an unknown status is listed and not placed. A short phone or a text Date asked is listed and the row is still placed. Shifts keep the volunteer and place as trimmed text. Matching between tabs is the reader's job, below.
+
+## Reading a workbook
+
+`readWorkbook` in `src/lib/workbook/read.ts` runs `locate` first. A missing tab or header returns `ok: false` with its name, and nothing is parsed. Otherwise it runs every tab parser and applies the rules that need more than one tab. It is a pure function: no database and no network.
+
+- **Names.** Names are compared with `norm`: trimmed, lowercased, inner spaces made one. A Shifts Volunteer, an Availability Name, a Petition sheets Volunteer and a Sheet Handoffs sheet holder must match exactly one person on People. No match is `unknown-person`; two matches is `same-name-twice`. Either way the row is listed and not placed. Who delivers, Who picks up and Handed by or to stay as text and are not matched.
+- **Places.** A Shifts Location matches a Locations row by name, else an Events row with the same name on the shift's date. No match, or a blank Location, is `unknown-place` and the row is not placed. A Priorities slot matches a place, else an event of that name (the one in that week when there are several). An unknown slot is listed with its column and the row is still placed with the slots that matched.
+- **Shifts.** Shifts rows with the same place or event, date and time are one shift. Its spots are the first Spots number among its rows, else the place's People wanted per shift, else 2. An event's shift uses its rows' Spots, else 2. A row with no volunteer is an open shift: it makes the shift and no booking.
+- **Bookings.** Each row with a volunteer is a booking with its state and the row's own columns (signatures, the three counts, retriever, deliverer, campaign contact, notes, wants to petition near). A person on two shifts that overlap on one date is `double-booked`, and an over-filled shift is `over-spots` on its first row. Both count only pencilled, booked and confirmed bookings, and both leave the rows placed. Each row is listed once.
+- **Events.** Status Going makes an event bookable. A ticked Confidential makes it private.
+- **Signups.** Each signup row matches a person by email, then by phone digits. No match adds a person marked `isNew`; a later row with the same email or phone joins that same new person. Each row's answers are kept as question and answer pairs.
+- **Keys.** Each record has a key built from what the row says (`src/lib/workbook/keys.ts`), unique within its table: a second row with the same key gets `#2` appended.
+- **Originals and counts.** `originals` holds every non-blank row of every read tab, with the table and key it went to, or null when it was not placed. For every tab, rows in equals rows placed plus rows listed and not placed. A row that is listed and placed counts as placed.
 
 ## Runtime behavior worth knowing
 
