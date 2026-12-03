@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import Gauge from '../../src/lib/components/petition/Gauge.svelte';
@@ -234,6 +235,8 @@ describe('the progress page', () => {
 		for (const goal of [null]) {
 			const body = page({ goal, pace: { held: 0, needed: null, daysLeft: null, reachDate: null, perWeek: null, onPaceToday: null }, byPlace: places.map((p) => ({ ...p, average: 0 })) });
 			expect(text(body)).toContain('Set a goal in Settings to see your pace.');
+			expect(text(page({ goal, organizer: false }))).toContain('No goal has been set yet.');
+			expect(text(page({ goal, organizer: false }))).not.toContain('Set a goal in Settings');
 			expect(body).not.toContain('class="gauge');
 			expect(body).not.toContain('Signatures in hand over time');
 			expect(body).not.toContain('key-primary');
@@ -286,5 +289,25 @@ describe('the sheets page', () => {
 	it('never says behind, late or short', () => {
 		const runs = [{ id: 'run1', kind: 'pickup', date: '2026-12-01', runner: 'Sam O.', personKey: 'email:other@example.org', sheets: 3, due: true }];
 		expect(words(sheets({ runs }))).not.toMatch(/behind|late|short/i);
+	});
+});
+
+describe('chart labels stay readable on a phone', () => {
+	const fsLabel = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-label:\s*(\d+)px/)?.[1]);
+	const fsBody = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-body:\s*(\d+)px/)?.[1]);
+	it.each(['Gauge', 'PaceChart', 'WeekBars', 'PlaceBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
+		const src = readFileSync(`src/lib/components/petition/${name}.svelte`, 'utf8');
+		const vbWidth = Number(src.match(/<svg class="(?:gauge|chart)"[^>]*viewBox=\{?["`]0 0 (\d+)/)?.[1]);
+		const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+		// The SVG is never narrower than its viewBox: one unit is at least one pixel.
+		expect(style).toMatch(new RegExp(`\\.(gauge|chart) \\{[^}]*min-width: ${vbWidth}px`));
+		// A narrow card scrolls the chart inside itself, not the page.
+		expect(src).toMatch(/<div class="frame-scroll"><svg class="(gauge|chart)"/);
+		expect(style).toMatch(/\.frame-scroll \{ overflow-x: auto; \}/);
+		// Every SVG text class is set from the label or body size, both 15px or more.
+		const sizes = [...style.matchAll(/font-size: var\(--(fs-label|fs-body)\)/g)].map((m) => (m[1] === 'fs-label' ? fsLabel : fsBody));
+		expect(sizes.length).toBeGreaterThan(0);
+		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(15);
+		expect(style).not.toMatch(/font-size:(?!\s*var\(--fs-(label|body)\))/);
 	});
 });

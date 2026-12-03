@@ -58,7 +58,7 @@
 	);
 </script>
 
-<svg class="gauge" role="img" viewBox="0 0 800 108" aria-label={label}>
+<div class="frame-scroll"><svg class="gauge" role="img" viewBox="0 0 800 108" aria-label={label}>
 	<defs><clipPath id="gauge-clip"><rect x={X} y="34" width={W} height="30" rx="6" /></clipPath></defs>
 	<g clip-path="url(#gauge-clip)">
 		{#each parts as p (p.cls)}
@@ -76,7 +76,7 @@
 		<line class="notch-line" x1={notch.x} y1="31" x2={notch.x} y2="67" />
 		<text class="v" x={notch.x} y="15" text-anchor={notch.anchor}>On pace today: {num(onPaceToday ?? 0)}</text>
 	{/if}
-</svg>
+</svg></div>
 <ul class="legend">
 	<li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect class="seg valid" x="1" y="1" width="16" height="16" rx="3" /></svg><span>Validated</span><strong>{num(validated)}</strong></li>
 	<li><svg class="sw" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><rect class="seg turned" x="1" y="1" width="16" height="16" rx="3" /></svg><span>Turned in, not yet checked</span><strong>{num(turnedIn)}</strong></li>
@@ -86,7 +86,9 @@
 </ul>
 
 <style>
-	.gauge { width: 100%; height: auto; display: block; }
+	/* Drawn no smaller than its viewBox, so its 15-unit labels stay 15px or more; a narrow card scrolls it. */
+	.frame-scroll { overflow-x: auto; }
+	.gauge { width: 100%; min-width: 800px; height: auto; display: block; }
 	.valid { fill: var(--link-hover); }
 	.turned { fill: var(--accent-fill); }
 	.out { fill: var(--azurite-wash); }
@@ -103,4 +105,5 @@
 	.legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); }
 	.legend :global(li) { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.sw { flex: none; }
+	.legend strong { white-space: nowrap; }
 </style>

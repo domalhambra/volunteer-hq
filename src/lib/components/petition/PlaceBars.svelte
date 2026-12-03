@@ -27,7 +27,7 @@
 <p class="quiet">
 	Signatures per volunteer per shift{places.length > shown.length ? `, the top ${shown.length} places` : ', by place'}.
 </p>
-<svg class="chart" role="img" viewBox={`0 0 640 ${height}`} aria-label={label}>
+<div class="frame-scroll"><svg class="chart" role="img" viewBox={`0 0 640 ${height}`} aria-label={label}>
 	<line class="base" x1={X} y1="0" x2={X} y2={height} />
 	{#each shown as p, i (i)}
 		{@const w = r1(ratio(p.average, max) * MAX_W)}
@@ -38,7 +38,7 @@
 			<text class="v" x={r1(X + w + 8)} y={i * ROW + 23}>{p.average}</text>
 		</g>
 	{/each}
-</svg>
+</svg></div>
 <details>
 	<summary>{tableLink}</summary>
 	<table>
@@ -48,7 +48,9 @@
 </details>
 
 <style>
-	.chart { width: 100%; height: auto; display: block; max-width: 52rem; }
+	/* Drawn no smaller than its viewBox, so its 15-unit labels stay 15px or more; a narrow card scrolls it. */
+	.frame-scroll { overflow-x: auto; }
+	.chart { width: 100%; min-width: 640px; height: auto; display: block; max-width: 52rem; }
 	.base { stroke: var(--section-300); }
 	.place { fill: var(--accent-fill); }
 	.l { font-size: var(--fs-label); fill: var(--text); }

@@ -77,7 +77,7 @@
 		{/if}
 	{/if}
 </ul>
-<svg class="chart" role="img" viewBox="0 0 560 320" aria-label={label}>
+<div class="frame-scroll"><svg class="chart" role="img" viewBox="0 0 560 320" aria-label={label}>
 	{#each grid as g (g)}
 		<line class={g === 0 ? 'base' : 'grid'} x1={X0} y1={y(g)} x2={X1} y2={y(g)} />
 		<text class="t" x="48" y={y(g) + 5} text-anchor="end">{num(g)}</text>
@@ -106,10 +106,12 @@
 		<text class="v" x={X1 + 10} y={ends.gY + 5}>{num(goal)}</text>
 		<text class="t" x={X1 + 10} y={ends.gY + 22}>the goal</text>
 	{/if}
-</svg>
+</svg></div>
 
 <style>
-	.chart { width: 100%; height: auto; display: block; max-width: 52rem; }
+	/* Drawn no smaller than its viewBox, so its 15-unit labels stay 15px or more; a narrow card scrolls it. */
+	.frame-scroll { overflow-x: auto; }
+	.chart { width: 100%; min-width: 560px; height: auto; display: block; max-width: 52rem; }
 	.keys { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); }
 	.keys li { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.grid { stroke: var(--section-200); }

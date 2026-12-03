@@ -46,7 +46,7 @@
 	<li><svg aria-hidden="true" width="18" height="18"><rect class="booked" x="1" y="1" width="16" height="16" /></svg>Booked</li>
 	<li><svg aria-hidden="true" width="18" height="18"><rect class="fill edged" x="1" y="1" width="16" height="16" /></svg>If the open spots fill</li>
 </ul>
-<svg class="chart" role="img" viewBox="0 0 560 252" aria-label={label}>
+<div class="frame-scroll"><svg class="chart" role="img" viewBox="0 0 560 252" aria-label={label}>
 	{#each grid as g (g)}
 		<line class={g === 0 ? 'base' : 'grid'} x1={X0} y1={y(g)} x2={X1} y2={y(g)} />
 		<text class="t" x="48" y={y(g) + 5} text-anchor="end">{num(g)}</text>
@@ -67,7 +67,7 @@
 		<text class="v" x="480" y={y(line) - 2}>{num(line)} a day</text>
 		<text class="t" x="480" y={y(line) + 15}>needed</text>
 	{/if}
-</svg>
+</svg></div>
 <div class="scroll">
 	<table class="daytable">
 		<thead><tr><td></td>{#each days as d (d.date)}<th scope="col">{dayWords(d.date)}</th>{/each}</tr></thead>
@@ -79,7 +79,9 @@
 </div>
 
 <style>
-	.chart { width: 100%; height: auto; display: block; max-width: 52rem; }
+	/* Drawn no smaller than its viewBox, so its 15-unit labels stay 15px or more; a narrow card scrolls it. */
+	.frame-scroll { overflow-x: auto; }
+	.chart { width: 100%; min-width: 560px; height: auto; display: block; max-width: 52rem; }
 	.keys { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--gap-row); }
 	.keys li { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.grid { stroke: var(--section-200); }

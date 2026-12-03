@@ -82,7 +82,7 @@
 					<p>{#each parts(line, PACE_BOLD) as p, j (j)}{#if p.b}<strong>{p.t}</strong>{:else}{p.t}{/if}{/each}</p>
 				{/each}
 			{:else}
-				<p>Set a goal in Settings to see your pace.</p>
+				{#if data.organizer}<p>Set a goal in Settings to see your pace.</p>{:else}<p>No goal has been set yet.</p>{/if}
 			{/if}
 		</div>
 	</section>
@@ -93,7 +93,7 @@
 			<div class="card">
 				<Gauge goal={goal.signatures} validated={data.numbers.validated} turnedIn={notChecked} withVolunteers={data.numbers.estimate} onPaceToday={data.pace.onPaceToday}>
 					{#if needed}
-						<li>
+						<li class="pace-key">
 							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><line class="notch-key" x1="9" y1="1" x2="9" y2="17" /></svg>
 							<span>To stay on pace from here: <strong>{n(needed)} a day</strong>{#if data.pace.perWeek !== null}, <strong>about {n(data.pace.perWeek)} a week</strong>{/if}.</span>
 						</li>
@@ -186,7 +186,7 @@
 	.figure span { font-size: var(--fs-h2); font-weight: 400; color: var(--text-muted); }
 	.pace p + p { margin-top: var(--space-1); }
 	.notch-key { stroke: var(--text-strong); stroke-width: 3; stroke-linecap: round; }
-	li { display: inline-flex; align-items: center; gap: var(--space-2); }
+	.pace-key { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.yield { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
 	.stat { font-size: calc(var(--fs-title) * 1.2); font-weight: 700; line-height: 1; color: var(--text-strong); }
 	@media (max-width: 899px) {
