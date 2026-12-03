@@ -27,7 +27,8 @@
 <p class="quiet">
 	Signatures per volunteer per shift{places.length > shown.length ? `, the top ${shown.length} places` : ', by place'}.
 </p>
-<div class="frame-scroll"><svg class="chart" role="img" viewBox={`0 0 640 ${height}`} aria-label={label}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="frame-scroll" tabindex="0" role="region" aria-label="Chart of signatures by place"><svg class="chart" role="img" viewBox={`0 0 640 ${height}`} aria-label={label}>
 	<line class="base" x1={X} y1="0" x2={X} y2={height} />
 	{#each shown as p, i (i)}
 		{@const w = r1(ratio(p.average, max) * MAX_W)}

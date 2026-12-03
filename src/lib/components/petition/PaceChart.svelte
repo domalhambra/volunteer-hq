@@ -77,7 +77,8 @@
 		{/if}
 	{/if}
 </ul>
-<div class="frame-scroll"><svg class="chart" role="img" viewBox="0 0 560 320" aria-label={label}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="frame-scroll" tabindex="0" role="region" aria-label="Chart of signatures in hand over time"><svg class="chart" role="img" viewBox="0 0 560 320" aria-label={label}>
 	{#each grid as g (g)}
 		<line class={g === 0 ? 'base' : 'grid'} x1={X0} y1={y(g)} x2={X1} y2={y(g)} />
 		<text class="t" x="48" y={y(g) + 5} text-anchor="end">{num(g)}</text>

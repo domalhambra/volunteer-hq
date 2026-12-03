@@ -46,7 +46,8 @@
 	<li><svg aria-hidden="true" width="18" height="18"><rect class="booked" x="1" y="1" width="16" height="16" /></svg>Booked</li>
 	<li><svg aria-hidden="true" width="18" height="18"><rect class="fill edged" x="1" y="1" width="16" height="16" /></svg>If the open spots fill</li>
 </ul>
-<div class="frame-scroll"><svg class="chart" role="img" viewBox="0 0 560 252" aria-label={label}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="frame-scroll" tabindex="0" role="region" aria-label="Chart of signatures booked by day, next 7 days"><svg class="chart" role="img" viewBox="0 0 560 252" aria-label={label}>
 	{#each grid as g (g)}
 		<line class={g === 0 ? 'base' : 'grid'} x1={X0} y1={y(g)} x2={X1} y2={y(g)} />
 		<text class="t" x="48" y={y(g) + 5} text-anchor="end">{num(g)}</text>
@@ -68,7 +69,8 @@
 		<text class="t" x="480" y={y(line) + 15}>needed</text>
 	{/if}
 </svg></div>
-<div class="scroll">
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="scroll" tabindex="0" role="region" aria-label="Table of signatures booked by day, next 7 days">
 	<table class="daytable">
 		<thead><tr><td></td>{#each days as d (d.date)}<th scope="col">{dayWords(d.date)}</th>{/each}</tr></thead>
 		<tbody>

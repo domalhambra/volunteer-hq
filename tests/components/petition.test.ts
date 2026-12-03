@@ -302,12 +302,43 @@ describe('chart labels stay readable on a phone', () => {
 		// The SVG is never narrower than its viewBox: one unit is at least one pixel.
 		expect(style).toMatch(new RegExp(`\\.(gauge|chart) \\{[^}]*min-width: ${vbWidth}px`));
 		// A narrow card scrolls the chart inside itself, not the page.
-		expect(src).toMatch(/<div class="frame-scroll"><svg class="(gauge|chart)"/);
+		expect(src).toMatch(/<div class="frame-scroll"[^>]*><svg class="(gauge|chart)"/);
 		expect(style).toMatch(/\.frame-scroll \{ overflow-x: auto; \}/);
 		// Every SVG text class is set from the label or body size, both 15px or more.
 		const sizes = [...style.matchAll(/font-size: var\(--(fs-label|fs-body)\)/g)].map((m) => (m[1] === 'fs-label' ? fsLabel : fsBody));
 		expect(sizes.length).toBeGreaterThan(0);
 		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(15);
 		expect(style).not.toMatch(/font-size:(?!\s*var\(--fs-(label|body)\))/);
+	});
+});
+
+describe('keyboard scrolling', () => {
+	const bodies = {
+		gauge: render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591 } }).body,
+		pace: render(PaceChart, { props: { history: pageData().history, goal: 5000, byDate: '2027-02-01', held: 82, needed: 66 } }).body,
+		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body,
+		places: render(PlaceBars, { props: { places, top: 6 } }).body
+	};
+	/** Every wrapper that can scroll sideways, with its attributes. */
+	const wrappers = (body: string) =>
+		[...body.matchAll(/<div\b([^>]*)>/g)]
+			.map((m) => m[1])
+			.filter((a) => /class="(frame-scroll|scroll)( [^"]*)?"/.test(a))
+			.map((a) => Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])));
+
+	it.each(Object.entries(bodies))('%s can be scrolled with the keyboard and is named', (_name, body) => {
+		const found = wrappers(body);
+		expect(found.length).toBeGreaterThan(0);
+		for (const w of found) {
+			expect(w.tabindex).toBe('0');
+			expect(w.role).toBe('region');
+			expect(w['aria-label']?.length).toBeGreaterThan(5);
+		}
+	});
+
+	it("gives the week's chart and its table different names", () => {
+		const names = wrappers(bodies.week).map((w) => w['aria-label']);
+		expect(names).toHaveLength(2);
+		expect(new Set(names).size).toBe(2);
 	});
 });

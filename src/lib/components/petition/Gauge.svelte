@@ -58,7 +58,8 @@
 	);
 </script>
 
-<div class="frame-scroll"><svg class="gauge" role="img" viewBox="0 0 800 108" aria-label={label}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="frame-scroll" tabindex="0" role="region" aria-label="Gauge of signatures in hand against the goal"><svg class="gauge" role="img" viewBox="0 0 800 108" aria-label={label}>
 	<defs><clipPath id="gauge-clip"><rect x={X} y="34" width={W} height="30" rx="6" /></clipPath></defs>
 	<g clip-path="url(#gauge-clip)">
 		{#each parts as p (p.cls)}
