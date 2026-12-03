@@ -465,9 +465,9 @@ Dom approved these on 2026-12-03.
 | 9 | Name, address, and Johnny Decimal home. | Volunteer HQ, at a `plateworks.org` subdomain Dom picks, as project 51. |
 | 10 | Pricing, and how it is sold. | Not in this version. |
 
-Still open, each with the choice this document assumes:
+Dom confirmed these on 2026-12-03, after the two changes above:
 
-| # | Question | Assumed |
+| # | Question | Decision |
 |---|---|---|
 | 11 | In mirror mode, can anything in the app change the schedule? | No. The workbook is the only place to edit until the move. |
 | 12 | How does the app get to read the workbook? | The organizer shares it with the app's viewer address. |

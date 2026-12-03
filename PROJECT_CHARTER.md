@@ -1,0 +1,82 @@
+# Project Charter: Volunteer HQ
+
+_Chartered 2026-12-03, the day the design was approved. Nothing is built yet._
+
+## What it is
+
+A web app that schedules volunteers, for an organizer who finds a spreadsheet
+overwhelming. It replaces the Volunteer HQ workbook, a Google Sheet and its
+script that one DC petition campaign uses today. It is a Plateworks Tools
+product for any group that schedules volunteers. Petition tracking is an
+add-on a group turns on.
+
+The interface is the product. It must make volunteer coordination simple for a
+person with ADHD or a learning disability: one thing to do next, plain words,
+large type, and an Undo after every save.
+
+## Done state
+
+Version 1 is done when the first organizer has moved off the workbook and runs
+the campaign from the app alone. Success is that organizer being glad to bring
+a volunteer list in and starting to use it without help.
+
+The way there has two modes. First the app mirrors the organizer's workbook,
+read every 5 minutes, and shows it in a clearer form while the workbook stays
+the place to edit. When the organizer is ready, they move over, and the app
+becomes the place to edit.
+
+## Current status (2026-12-03)
+
+- Design approved by Dom. Spec: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
+- First plan written and being built: stages 1 and 2, the foundation and the workbook reader. Plan: `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md`.
+- Mockups: 39 screens on a private canvas, https://claude.ai/artifact/XUmwdZjqjbkuo2VvbGsn1a. Every name and number on it is made up.
+- Not yet made: the Neon database, the Google Cloud client and service account, the Netlify site, the subdomain.
+
+## Location and filing
+
+- **Repo folder:** `50-59 Properties, continued/51 Volunteer HQ/` (51 because 20-29 is full).
+- **GitHub:** `domalhambra/volunteer-hq`, private.
+- **Netlify site and address:** not made. A `plateworks.org` subdomain that Dom picks.
+- **Workspace filing:** JDex row 51 and the Projects table in Plateworks OS, from 2026-12-03.
+- **Began from:** the brainstorm handoff of 2026-12-02 in Plateworks OS, `00-09 System/01 Docs/superpowers/handoffs/`.
+
+## Architecture
+
+SvelteKit on Netlify, Postgres on Neon. Pages render on the server and forms
+work without JavaScript. The workbook reader is a pure function from cell grids
+to rows and problems, tested on made-up workbooks; a thin fetcher gets the
+grids from Google through a service account that the organizer adds to the
+file as a viewer. Organizers and viewers sign in with Google. Detail:
+`docs/architecture.md`.
+
+## Logging
+
+Each session ends with an entry in `plateworks-session-log`. Open work is a
+to-do in Basecamp, Plateworks Admin, list Apps. Decisions that bind this repo
+go in `docs/decisions.md`.
+
+## Verification gates
+
+- `npm test`: Vitest, including the docs check, group scoping, and every workbook rule on made-up rows.
+- `npm run check` and `npm run build` pass before a commit.
+- The reader is rehearsed on a private copy of the workbook, with each tab's count checked by hand, before the first organizer connects.
+
+## Milestones
+
+- [x] Design approved, with mirror mode and messages to copy. 2026-12-03
+- [ ] Foundation: the app, the database, Google sign-in, the operator form
+- [ ] Workbook reader on made-up workbooks, reading every 5 minutes
+- [ ] First deploy and the rehearsal on a private copy
+- [ ] The mirror's screens and messages to copy
+- [ ] The first organizer connects a workbook
+- [ ] The move over: editing, booking rules, volunteer pages
+- [ ] The first organizer runs on the app alone
+
+## Guardrails
+
+- **Real volunteer data never enters this repo.** No rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and headers.
+- **The workbook is only read.** The Google scope is read-only, and no code path writes to a sheet.
+- **Least exposure.** A volunteer sees their own details and the open spots. A viewer sees short names. Logs carry tab names, row numbers and counts, never a cell value.
+- **The app sends nothing in version 1.** No email, no text. It writes each message for the organizer to send from their own mail.
+- **Secrets** live in Netlify's environment settings and the macOS login Keychain, never in a file.
+- **The organizer's working tools are not touched.** The live workbook, its script and its form stay as the organizer has them.

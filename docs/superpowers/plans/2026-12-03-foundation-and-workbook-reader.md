@@ -37,7 +37,7 @@
 
 | Path | Responsibility |
 |---|---|
-| `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/README.md`, `docs/decisions.md`, `docs/architecture.md`, `docs/changing-things.md` | The docs floor and the two Medium files. |
+| `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/README.md`, `docs/decisions.md`, `docs/architecture.md`, `docs/changing-things.md`, `PROJECT_CHARTER.md` | The docs floor, the two Medium files, and the charter. `DESIGN.md`, the handbook and `docs/handoffs/` (the rest of the Large tier with handbook) come with the screens in the next plan. |
 | `scripts/docs_check.py`, `tests/docs.test.ts` | The vendored docs check, run by the test run. |
 | `src/lib/server/db/schema.ts` | Every table. |
 | `src/lib/server/db/client.ts` | `getDb()`, and `forOrg(db, orgId)`. |
@@ -60,6 +60,7 @@
 **Files:**
 - Create: the SvelteKit app at the repo root (`package.json`, `svelte.config.js`, `vite.config.ts`, `tsconfig.json`, `src/app.html`, `src/routes/+page.svelte`, `netlify.toml`, `.env.example`, `.gitignore`)
 - Create: `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/README.md`, `docs/decisions.md`, `docs/architecture.md`, `docs/changing-things.md`
+- Modify: `PROJECT_CHARTER.md` (exists; keep it, and quote it from `CLAUDE.md` and `docs/README.md`)
 - Create: `scripts/docs_check.py` (copy of Plateworks OS `00-09 System/01 Docs/scripts/docs_check.py`, unchanged)
 - Test: `tests/docs.test.ts`, `tests/smoke.test.ts`
 
@@ -67,7 +68,7 @@
 - Produces: `npm test` (Vitest, run once), `npm run check` (svelte-check), `npm run build`.
 
 - [ ] **Step 1: Scaffold.** `npx sv create . --template minimal --types ts --no-add-ons`, then add `@sveltejs/adapter-netlify` and `vitest`. Node 22 in `netlify.toml` and `.nvmrc`. `.env.example` names: `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `OPERATOR_EMAILS`, `ORIGIN`.
-- [ ] **Step 2: Write the failing docs test.** `tests/docs.test.ts` spawns `python3 scripts/docs_check.py --require docs/architecture.md --require docs/changing-things.md --require docs/decisions.md --known-absent PROJECT_CHARTER.md` and asserts exit code 0.
+- [ ] **Step 2: Write the failing docs test.** `tests/docs.test.ts` spawns `python3 scripts/docs_check.py --require docs/architecture.md --require docs/changing-things.md --require docs/decisions.md --require PROJECT_CHARTER.md` and asserts exit code 0.
 - [ ] **Step 3: Run `npm test`.** Expected: FAIL, missing files.
 - [ ] **Step 4: Write the floor files** to Plateworks OS `00-09 System/00 Resources/documentation-standard.md`. `CLAUDE.md` is a router under the standard's budget and carries the Global Constraints above as rules. `docs/decisions.md` records, dated 2026-12-03: the stack; mirror first; no sending service; service account as viewer; Google sign-in. `README.md` says what the app is, who it is for, and that no real data may enter the repo.
 - [ ] **Step 5: Home page.** `src/routes/+page.svelte` shows "Volunteer HQ" and a "Sign in with Google" link to `/sign-in`. `tests/smoke.test.ts` asserts the build output exists after `npm run build`.
