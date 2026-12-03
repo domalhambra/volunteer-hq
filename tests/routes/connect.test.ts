@@ -1,0 +1,230 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { makeWorkbook } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { fakeGoogle, failingGoogle, SHEET_ID, token } from '../mirror/google';
+
+const held = vi.hoisted(() => ({ db: null as unknown, fetchFn: null as unknown }));
+
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('../../src/lib/server/mirror/run', async (original) => {
+	const actual = await original<typeof import('../../src/lib/server/mirror/run')>();
+	return {
+		...actual,
+		runRead: (db: never, orgId: string, now: Date) =>
+			actual.runRead(db, orgId, now, held.fetchFn as typeof fetch, { token })
+	};
+});
+
+import { actions as connectActions, load as connectLoad } from '../../src/routes/home/connect/+page.server';
+import { load as problemsLoad } from '../../src/routes/home/problems/+page.server';
+import { load as homeLoad } from '../../src/routes/home/+page.server';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+const KEY = JSON.stringify({ client_email: 'reader@made-up.iam.example.com', private_key: 'x' });
+const LINK = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
+
+let db: Db;
+let orgId: string;
+
+const getOrg = async () =>
+	(await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+
+function event(role: 'organizer' | 'viewer', form?: Record<string, string>, search = '') {
+	const body = new FormData();
+	for (const [k, v] of Object.entries(form ?? {})) body.set(k, v);
+	return {
+		locals: {
+			member: { id: 'm1', org_id: orgId, email: 'a@example.org', role, sees_private: false },
+			org: { id: orgId, name: 'Made-up Group' },
+			operator: null
+		},
+		url: new URL(`http://localhost/home/connect${search}`),
+		request: new Request('http://localhost/home/connect', { method: 'POST', body })
+	} as never;
+}
+
+beforeEach(async () => {
+	vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	db = await testDb();
+	held.db = db;
+	orgId = await makeOrg(db, 'Made-up Group');
+	await db.update(schema.org).set({ time_zone: 'America/New_York' }).where(eq(schema.org.id, orgId));
+	held.fetchFn = fakeGoogle(makeWorkbook());
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
+});
+
+async function connected() {
+	await connectActions.connect(event('organizer', { link: LINK }));
+}
+
+describe('who may use the screens', () => {
+	test('a viewer gets 403 on connect, its actions and problems', async () => {
+		await expect(Promise.resolve().then(() => connectLoad(event('viewer')))).rejects.toMatchObject({ status: 403 });
+		for (const name of ['connect', 'check', 'stop'] as const) {
+			await expect(
+				Promise.resolve().then(() => connectActions[name](event('viewer', { link: LINK, confirm: 'yes' })))
+			).rejects.toMatchObject({ status: 403 });
+		}
+		await expect(Promise.resolve().then(() => problemsLoad(event('viewer')))).rejects.toMatchObject({ status: 403 });
+		expect((await getOrg()).workbook_id).toBeNull();
+	});
+});
+
+describe('connect', () => {
+	test('before connecting, the load gives the address to share', async () => {
+		const data = await connectLoad(event('organizer'));
+		expect(data).toMatchObject({ connected: false, serviceEmail: 'reader@made-up.iam.example.com' });
+	});
+
+	test('a bad link shows the not-found words and saves nothing', async () => {
+		const result = await connectActions.connect(event('organizer', { link: 'hello world' }));
+		expect(result).toMatchObject({
+			status: 400,
+			data: { words: 'The app cannot find that workbook. Check the link.' }
+		});
+		expect((await getOrg()).workbook_id).toBeNull();
+		expect(await forOrg(db, orgId).select(schema.import_run)).toHaveLength(0);
+	});
+
+	test('a good link saves the id, reads at once and shows the counts', async () => {
+		await connectActions.connect(event('organizer', { link: LINK }));
+		const group = await getOrg();
+		expect(group.workbook_id).toBe(SHEET_ID);
+		expect(group.last_matched_at).not.toBeNull();
+		const data = (await connectLoad(event('organizer'))) as never as {
+			connected: boolean;
+			lastMatched: string;
+			counts: { tab: string; rowsIn: number; placed: number; problems: number }[];
+		};
+		expect(data.connected).toBe(true);
+		expect(data.lastMatched).toMatch(/^Last matched your workbook at \d{1,2}:\d{2}(am|pm) on /);
+		expect(data.counts.map((c) => c.tab)[0]).toBe('People');
+		expect(data.counts.find((c) => c.tab === 'People')?.rowsIn).toBeGreaterThan(0);
+	});
+
+	test('a link Google cannot open is saved and says why', async () => {
+		held.fetchFn = failingGoogle(403, 'x');
+		await connectActions.connect(event('organizer', { link: LINK }));
+		expect((await getOrg()).workbook_id).toBe(SHEET_ID);
+		const data = (await connectLoad(event('organizer'))) as never as { readError: string; lastMatched: string };
+		expect(data.readError).toContain('Share it with the address below, as a viewer.');
+		expect(data.lastMatched).toBe('The app has not read your workbook yet.');
+	});
+
+	test('Check the workbook now runs a read', async () => {
+		await connected();
+		const before = (await getOrg()).last_matched_at!;
+		await new Promise((r) => setTimeout(r, 5));
+		await connectActions.check(event('organizer'));
+		expect((await getOrg()).last_matched_at!.getTime()).toBeGreaterThan(before.getTime());
+		expect(await forOrg(db, orgId).select(schema.import_run)).toHaveLength(2);
+	});
+
+	test('a moved group cannot connect, check or stop', async () => {
+		await connected();
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		for (const name of ['connect', 'check', 'stop'] as const) {
+			await expect(
+				Promise.resolve().then(() => connectActions[name](event('organizer', { link: LINK, confirm: 'yes' })))
+			).rejects.toMatchObject({ status: 403 });
+		}
+		expect((await getOrg()).workbook_id).toBe(SHEET_ID);
+		expect((await forOrg(db, orgId).select(schema.person)).length).toBeGreaterThan(0);
+	});
+});
+
+describe('stop reading', () => {
+	test('?stop=1 asks once, and nothing changes until the confirm button', async () => {
+		await connected();
+		expect(await connectLoad(event('organizer', undefined, '?stop=1'))).toMatchObject({ stopping: true });
+		expect(await connectLoad(event('organizer'))).toMatchObject({ stopping: false });
+		await connectActions.stop(event('organizer'));
+		expect((await getOrg()).workbook_id).toBe(SHEET_ID);
+	});
+
+	test('confirming clears the id, the error and every mirrored row', async () => {
+		await connected();
+		await db.update(schema.org).set({ last_read_error: 'google-error' }).where(eq(schema.org.id, orgId));
+		const scoped = forOrg(db, orgId);
+		expect((await scoped.select(schema.import_row)).length).toBeGreaterThan(0);
+		await connectActions.stop(event('organizer', { confirm: 'yes' }));
+		const group = await getOrg();
+		expect(group.workbook_id).toBeNull();
+		expect(group.last_read_error).toBeNull();
+		for (const table of [
+			schema.person, schema.place, schema.event, schema.shift, schema.booking,
+			schema.availability, schema.priority, schema.sheet_request, schema.handoff,
+			schema.signup_answer, schema.import_row, schema.problem
+		]) {
+			expect(await scoped.select(table)).toHaveLength(0);
+		}
+	});
+
+	test('another group keeps its rows', async () => {
+		await connected();
+		const other = await makeOrg(db, 'Other');
+		await forOrg(db, other).insert(schema.problem, { tab: 'People', row_number: 3, kind: 'no-name', column_name: null });
+		await connectActions.stop(event('organizer', { confirm: 'yes' }));
+		expect(await forOrg(db, other).select(schema.problem)).toHaveLength(1);
+	});
+});
+
+describe('problems and home', () => {
+	test('problems return tab, row, kind and column and nothing else', async () => {
+		const wb = makeWorkbook();
+		held.fetchFn = fakeGoogle(wb);
+		await connected();
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.problem, { tab: 'Shifts', row_number: 9, kind: 'unknown-person', column_name: 'Volunteer' });
+		const data = (await problemsLoad(event('organizer'))) as never as {
+			tabs: { tab: string; problems: Record<string, unknown>[] }[];
+			workbookUrl: string;
+		};
+		expect(data.workbookUrl).toBe(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`);
+		const shifts = data.tabs.find((t) => t.tab === 'Shifts')!;
+		const mine = shifts.problems.find((p) => p.row === 9)!;
+		expect(Object.keys(mine).sort()).toEqual(['column', 'kind', 'row', 'words']);
+		expect(mine).toMatchObject({ column: 'Volunteer', words: 'This name is not on the People tab.' });
+		expect(JSON.stringify(data)).not.toContain('cells');
+	});
+
+	test('problems with no workbook return no tabs and no link', async () => {
+		const data = await problemsLoad(event('organizer'));
+		expect(data).toMatchObject({ tabs: [], workbookUrl: null });
+	});
+
+	test('home gives a viewer the name and the last-matched line only', async () => {
+		const org = { id: orgId, name: 'Made-up Group', time_zone: 'America/New_York', last_matched_at: new Date('2025-12-03T19:05:00Z'), last_read_error: 'timeout', workbook_id: SHEET_ID };
+		const e = { locals: { member: { role: 'viewer' }, org } } as never;
+		const data = await homeLoad(e);
+		expect(data).toEqual({
+			orgName: 'Made-up Group',
+			role: 'viewer',
+			lastMatched: 'Last matched your workbook at 2:05pm on Wednesday, December 3'
+		});
+	});
+
+	test('home gives an organizer the read error, the count and the connect link state', async () => {
+		await connected();
+		await forOrg(db, orgId).insert(schema.problem, { tab: 'Shifts', row_number: 9, kind: 'no-name', column_name: null });
+		await forOrg(db, orgId).insert(schema.problem, { tab: 'Shifts', row_number: 9, kind: 'no-date', column_name: 'Date' });
+		await db.update(schema.org).set({ last_read_error: 'timeout' }).where(eq(schema.org.id, orgId));
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const data = await homeLoad({ locals: { member: { role: 'organizer' }, org } } as never);
+		expect(data).toMatchObject({
+			role: 'organizer',
+			connected: true,
+			readError: 'Google did not answer. The app will try again in a few minutes.'
+		});
+		expect((data as { toFix: number }).toFix).toBeGreaterThanOrEqual(1);
+	});
+});

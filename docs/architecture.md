@@ -31,7 +31,13 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/hooks.server.ts` | Reads the two cookies and sets `locals.member`, `locals.org` and `locals.operator`. | `tests/auth/access.test.ts` |
 | `src/routes/sign-in/`, `src/routes/sign-out/` | Start and finish Google sign-in, and end both sessions. | `tests/auth/access.test.ts` |
 | `src/routes/admin/` | The operator form: create a group, add someone. | `tests/auth/access.test.ts` |
-| `src/routes/home/` | The signed-in landing page for a member. | `tests/auth/access.test.ts` |
+| `src/routes/home/` | The signed-in landing page: the group's name, when it last matched, and for an organizer the read error, the count of rows to fix and a link to Connect. A viewer sees the name and the last-matched line only. | `tests/auth/access.test.ts`, `tests/routes/connect.test.ts` |
+| `src/routes/home/connect/` | Organizers only. Connect a workbook (the address to share, a link field, then `runRead` at once), see when it last matched and the counts per tab, "Check the workbook now", and "Stop reading this workbook" with a confirm step that works without JavaScript. | `tests/routes/connect.test.ts` |
+| `src/routes/home/problems/` | Organizers only. The Problems list grouped by tab, each as the row, the column and `problemWords`, with a link that opens the workbook. Returns tab, row, kind and column only, never a cell. | `tests/routes/connect.test.ts` |
+| `src/lib/words.ts` | Every sentence the organizer reads about a problem row or a failed read: `problemWords`, `readErrorWords`, `parseReadError`, `lastMatchedWords`. A kind with no words gets a fallback. | `tests/words.test.ts` |
+| `src/lib/server/mirror/screens.ts` | What the screens read: `readGroup` (fresh), `newestCounts`, `problemList`, `rowsToFix`. | `tests/routes/connect.test.ts` |
+| `src/lib/server/mirror/stop.ts` | `stopReading`: one transaction under the group's lock that clears `workbook_id` and `last_read_error` and deletes the mirrored rows, `import_row` and `problem`. | `tests/routes/connect.test.ts` |
+| `src/routes/+layout.svelte` | The favicon (the Plateworks mark), the self-hosted Atkinson Hyperlegible 400 and 700, and the shared styles: ground, ink, accent, the 56px button, the amber box. | `tests/smoke.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 | `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
@@ -97,10 +103,22 @@ A problem holds the tab, the sheet row, a kind and the exact header text. It nev
 - **The schedule.** `netlify/functions/read-workbooks.mts` runs every 5 minutes and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
 - **Logs.** Group ids, tab and header names, row counts and error kinds. Never a cell value, never a message from Google or the driver.
 
+## Screens
+
+- **Who.** `/home/connect` and `/home/problems` call `requireMember(event, 'organizer')`, so a viewer gets 403. Every action does too, and refuses a group that has moved over with 403.
+- **Connect.** `sheetIdFromLink` takes a full link (with or without the scheme, or a multi-account `/u/1/` link) or a bare id. A link it cannot read shows the `not-found` words and saves nothing. A good one saves `workbook_id` and calls `runRead` at once; if Google then refuses, the id stays and the page says why.
+- **Words.** `src/lib/words.ts` holds all of it. `org.last_read_error` is stored as `kind` or `kind: detail`; `parseReadError` splits it and `readErrorWords` turns it into a sentence. The kinds `not-shared`, `not-found`, `google-error`, `timeout`, `missing-tab` and `missing-header` have their own; any other kind (a store error, `crashed`, `not-configured`, an unknown one) gets "The app could not read the workbook. It will try again in a few minutes."
+- **Last matched.** Written in the group's time zone with `Intl.DateTimeFormat`, as in "2:05pm on Thursday, December 3". An unknown time zone name falls back to UTC.
+- **Counts.** The table on Connect is the `counts` of the newest `import_run` with `ok` true. "Rows to fix" there is the stored count of rows listed and not placed. The link on `/home` counts each sheet row once on the Problems list, so a row that is placed and still listed is in the link and not in the table.
+- **Problems.** The load returns the tab, row, kind, column and the words. `import_row.cells` is never read by a page. The link opens the workbook at `https://docs.google.com/spreadsheets/d/{workbook_id}/edit`, with no tab id.
+- **Stop.** The link goes to `?stop=1`, which shows "Stop reading this workbook?" and a "Yes, stop reading" button. Only that button, which sends `confirm=yes`, runs the action, so it works without JavaScript. `stopReading` leaves `import_run` and `last_matched_at` alone.
+- **Copy.** The service account address is always on the page as text. The Copy button appears only after the page loads with JavaScript.
+- **Loads read the group fresh.** After a form action SvelteKit re-runs the load with the same `locals`, so Connect reads the group from the database, not from `locals.org`.
+
 ## Runtime behavior worth knowing
 
 - Pages render on the server. Forms work without JavaScript.
-- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/`, `src/lib/server/mirror/` and the admin route import a table directly. One more exception: `src/lib/server/auth/` queries `session`, `member`, `org` and `operator_session` without `forOrg`, because a session is found by its token hash before the group is known.
+- Every query goes through one scoped helper, so one group never reads another group's rows. The helper is `forOrg` in `src/lib/server/db/scope.ts`. It refuses a table with no `org_id` column, and its `update` and `delete` always carry the group filter. Only `src/lib/server/db/`, `src/lib/server/mirror/`, the connect route and the admin route import a table directly. One more exception: `src/lib/server/auth/` queries `session`, `member`, `org` and `operator_session` without `forOrg`, because a session is found by its token hash before the group is known.
 
 ## Sign-in
 

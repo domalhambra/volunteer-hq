@@ -37,7 +37,11 @@ describe('sheetIdFromLink', () => {
 			sheetIdFromLink(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?gid=123#gid=123`)
 		).toBe(SHEET_ID);
 		expect(sheetIdFromLink(`  ${SHEET_ID}  `)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`https://docs.google.com/spreadsheets/u/1/d/${SHEET_ID}/edit`)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`docs.google.com/spreadsheets/d/${SHEET_ID}/edit`)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`http://docs.google.com/spreadsheets/d/${SHEET_ID}`)).toBe(SHEET_ID);
 		expect(sheetIdFromLink('https://example.com/not-a-sheet')).toBeNull();
+		expect(sheetIdFromLink(`https://example.com/spreadsheets/d/${SHEET_ID}/edit`)).toBeNull();
 		expect(sheetIdFromLink('hello world')).toBeNull();
 		expect(sheetIdFromLink('')).toBeNull();
 	});

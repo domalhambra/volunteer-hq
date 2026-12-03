@@ -1,0 +1,103 @@
+import { describe, expect, test } from 'vitest';
+import {
+	lastMatchedWords,
+	parseReadError,
+	problemWords,
+	readErrorWords
+} from '../src/lib/words';
+import type { ProblemKind } from '../src/lib/workbook/tabs/common';
+
+const KINDS: Record<ProblemKind, string> = {
+	'date-as-text': 'The date is typed as words. Pick it from the calendar in that cell.',
+	'time-unreadable': 'The app could not read the time. Write it like 2-4pm.',
+	'short-phone': 'The phone number is too short.',
+	'no-name': 'This row has no name.',
+	'no-date': 'This row has no date.',
+	'unknown-person': 'This name is not on the People tab.',
+	'unknown-place': 'This place is not on the Locations tab or the Events tab.',
+	'same-name-twice': 'Two people on the People tab have this name.',
+	'double-booked': 'This person is in two places at the same time.',
+	'over-spots': 'More people are booked than this shift has spots.',
+	'unknown-status': 'The app does not know this status.'
+};
+
+describe('problemWords', () => {
+	test.each(Object.entries(KINDS))('%s has its words', (kind, words) => {
+		expect(problemWords({ tab: 'Shifts', row: 5, kind: kind as ProblemKind })).toBe(words);
+	});
+
+	test('a made-up kind still gets words', () => {
+		const words = problemWords({ tab: 'Shifts', row: 5, kind: 'brand-new' as ProblemKind });
+		expect(words.length).toBeGreaterThan(0);
+	});
+});
+
+describe('readErrorWords', () => {
+	test('every fetch failure kind', () => {
+		expect(readErrorWords('not-shared')).toBe(
+			'The app cannot open the workbook. Share it with the address below, as a viewer.'
+		);
+		expect(readErrorWords('not-found')).toBe('The app cannot find that workbook. Check the link.');
+		expect(readErrorWords('google-error')).toBe(
+			'Google did not answer. The app will try again in a few minutes.'
+		);
+		expect(readErrorWords('timeout')).toBe(
+			'Google did not answer. The app will try again in a few minutes.'
+		);
+	});
+
+	test('a missing tab and a missing header name what is missing', () => {
+		expect(readErrorWords('missing-tab', 'Events')).toBe(
+			'The app could not find the tab named Events.'
+		);
+		expect(readErrorWords('missing-header', 'Events, Status')).toBe(
+			'On the Events tab, the app could not find the column named Status.'
+		);
+	});
+
+	test('anything else gets the fallback', () => {
+		const fallback = 'The app could not read the workbook. It will try again in a few minutes.';
+		for (const kind of ['store-failed', 'crashed', 'read-failed', 'not-configured', 'who-knows']) {
+			expect(readErrorWords(kind)).toBe(fallback);
+		}
+	});
+
+	test('a missing tab with no name still gets words', () => {
+		expect(readErrorWords('missing-tab').length).toBeGreaterThan(0);
+		expect(readErrorWords('missing-header').length).toBeGreaterThan(0);
+	});
+});
+
+describe('parseReadError', () => {
+	test('splits the stored text into a kind and a detail', () => {
+		expect(parseReadError('not-shared')).toEqual({ kind: 'not-shared' });
+		expect(parseReadError('missing-header: Events, Status')).toEqual({
+			kind: 'missing-header',
+			detail: 'Events, Status'
+		});
+	});
+});
+
+describe('lastMatchedWords', () => {
+	test('says when, in the group time zone', () => {
+		const at = new Date('2025-12-03T19:05:00Z');
+		expect(lastMatchedWords(at, 'America/New_York')).toBe(
+			'Last matched your workbook at 2:05pm on Wednesday, December 3'
+		);
+		expect(lastMatchedWords(at, 'America/Los_Angeles')).toBe(
+			'Last matched your workbook at 11:05am on Wednesday, December 3'
+		);
+	});
+
+	test('before any good read', () => {
+		expect(lastMatchedWords(null, 'America/New_York')).toBe(
+			'The app has not read your workbook yet.'
+		);
+	});
+
+	test('a bad time zone does not crash', () => {
+		expect(lastMatchedWords(new Date('2025-12-03T19:05:00Z'), 'Nowhere/Land')).toContain(
+			'Last matched your workbook at'
+		);
+	});
+});

@@ -61,7 +61,9 @@ export const googleToken: TokenProvider = async () => {
 /** The sheet id from a full Google Sheets link, or from a bare id. Null for anything else. */
 export function sheetIdFromLink(text: string): string | null {
 	const trimmed = text.trim();
-	const fromLink = /^https?:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(trimmed);
+	// The scheme is optional, and a multi-account link has `/u/<n>` before `/d/`.
+	const fromLink =
+		/^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/.exec(trimmed);
 	if (fromLink) return fromLink[1];
 	return /^[A-Za-z0-9_-]{20,}$/.test(trimmed) ? trimmed : null;
 }

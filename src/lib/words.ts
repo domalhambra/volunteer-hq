@@ -1,0 +1,85 @@
+import type { Problem, ProblemKind } from './workbook/tabs/common';
+
+/** The words for each kind of problem row. Plain language, one sentence each. */
+const PROBLEM_WORDS: Record<ProblemKind, string> = {
+	'date-as-text': 'The date is typed as words. Pick it from the calendar in that cell.',
+	'time-unreadable': 'The app could not read the time. Write it like 2-4pm.',
+	'short-phone': 'The phone number is too short.',
+	'no-name': 'This row has no name.',
+	'no-date': 'This row has no date.',
+	'unknown-person': 'This name is not on the People tab.',
+	'unknown-place': 'This place is not on the Locations tab or the Events tab.',
+	'same-name-twice': 'Two people on the People tab have this name.',
+	'double-booked': 'This person is in two places at the same time.',
+	'over-spots': 'More people are booked than this shift has spots.',
+	'unknown-status': 'The app does not know this status.'
+};
+
+const FALLBACK_PROBLEM = 'The app could not use this row.';
+const FALLBACK_READ = 'The app could not read the workbook. It will try again in a few minutes.';
+const NO_ANSWER = 'Google did not answer. The app will try again in a few minutes.';
+
+export function problemWords(p: Problem): string {
+	return PROBLEM_WORDS[p.kind] ?? FALLBACK_PROBLEM;
+}
+
+/**
+ * The words for why the last read failed. `kind` and `detail` come from
+ * `org.last_read_error`, stored as `kind` or `kind: detail`. A missing header's
+ * detail is `tab, header`. Any kind not named here gets the fallback.
+ */
+export function readErrorWords(kind: string, detail?: string): string {
+	switch (kind) {
+		case 'not-shared':
+			return 'The app cannot open the workbook. Share it with the address below, as a viewer.';
+		case 'not-found':
+			return 'The app cannot find that workbook. Check the link.';
+		case 'google-error':
+		case 'timeout':
+			return NO_ANSWER;
+		case 'missing-tab':
+			return detail ? `The app could not find the tab named ${detail}.` : 'The app could not find a tab.';
+		case 'missing-header': {
+			const at = detail ? detail.indexOf(', ') : -1;
+			if (!detail || at < 0) return 'The app could not find a column.';
+			return `On the ${detail.slice(0, at)} tab, the app could not find the column named ${detail.slice(at + 2)}.`;
+		}
+		default:
+			return FALLBACK_READ;
+	}
+}
+
+/** Splits the stored `kind` or `kind: detail`. */
+export function parseReadError(stored: string): { kind: string; detail?: string } {
+	const at = stored.indexOf(': ');
+	return at < 0 ? { kind: stored } : { kind: stored.slice(0, at), detail: stored.slice(at + 2) };
+}
+
+/** "Last matched your workbook at 2:05pm on Thursday, December 3", in the group's time zone. */
+export function lastMatchedWords(at: Date | null, timeZone: string): string {
+	if (!at) return 'The app has not read your workbook yet.';
+	const format = (zone: string) => {
+		const time = new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			hour: 'numeric',
+			minute: '2-digit',
+			hour12: true
+		})
+			.format(at)
+			.replace(/\s/g, '')
+			.toLowerCase();
+		const day = new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			weekday: 'long',
+			month: 'long',
+			day: 'numeric'
+		}).format(at);
+		return `Last matched your workbook at ${time} on ${day}`;
+	};
+	try {
+		return format(timeZone);
+	} catch {
+		// A time zone name the runtime does not know.
+		return format('UTC');
+	}
+}
