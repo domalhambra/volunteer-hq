@@ -337,7 +337,7 @@ find, and tries again at the next read.
 | Events | Events. "Confidential" becomes Private. |
 | Availability | Availability by person and week. |
 | Priorities | Priorities by week. |
-| Petition sheets, Sheet handoffs | The petition add-on. |
+| Petition sheets, Sheet Handoffs | The petition add-on. |
 | Signups, Phone & text signups, Form responses (raw) | Each answer goes to its person's page as sign-up answers. A person or booking that is not already there is added. |
 | How to use, Calendar, Tally, Problems, Form slots, Calendar data | Not read. The app computes these. Screen 8 must name all six. The mockup names four. |
 
@@ -391,7 +391,7 @@ why. Lines are never edited or deleted.
 ## 13. Export
 
 One Excel file. Tabs use the workbook's names: People, Shifts, Locations,
-Events, Availability, Priorities, Petition sheets, Sheet handoffs, and History.
+Events, Availability, Priorities, Petition sheets, Sheet Handoffs, and History.
 A group that leaves takes everything.
 
 ## 14. Data
