@@ -340,7 +340,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	'Petition sheets': [{ Delivered: false, 'Sheets still out': 0, 'Filled sheets back (from Sheet handoffs)': 0 }],
 	Signups: [
 		{ 'Is this a cell number?': false },
-		{ 'Full Name': '#N/A' } // an ARRAYFORMULA with nothing to show gives an error value
+		{ 'Full Name': '#N/A' }, // an ARRAYFORMULA with nothing to show gives an error value
+		{ 'Full Name': '#N/A No matches are found in FILTER evaluation.' } // as the Sheets API returns it
 	]
 };
 

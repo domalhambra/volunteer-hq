@@ -3,12 +3,19 @@ import type { Cell } from './shape';
 export const isBlank = (cell: Cell | undefined) =>
 	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
 
-/** The error values Sheets returns for a formula that fails, such as `#N/A`. Exact text only. */
-const ERROR_VALUES = new Set(['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!']);
+/** The error codes Sheets returns for a formula that fails, such as `#N/A`. */
+const ERROR_CODES = ['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!'];
 
-/** A cell that holds a formula's error value, not something a person typed. */
-export const isErrorValue = (cell: Cell | undefined) =>
-	typeof cell === 'string' && ERROR_VALUES.has(cell.trim());
+/**
+ * A cell that holds a formula's error value, not something a person typed: an
+ * error code alone, or the code, whitespace and Google's explanation, as the
+ * Sheets API returns it (`#N/A No matches are found in FILTER evaluation.`).
+ */
+export const isErrorValue = (cell: Cell | undefined) => {
+	if (typeof cell !== 'string') return false;
+	const text = cell.trim();
+	return ERROR_CODES.some((code) => text === code || (text.startsWith(code) && /\s/.test(text[code.length])));
+};
 
 /**
  * True when the row holds nothing a person typed in the columns that count: each
