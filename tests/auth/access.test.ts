@@ -196,15 +196,19 @@ describe('memberForGoogle', () => {
 		const db = await testDb();
 		const first = await makeOrg(db, 'First');
 		const second = await makeOrg(db, 'Second');
+		// Explicit times: two inserts in the same instant tie on created_at, and
+		// the tiebreak is a random id, so the test failed about one run in eight.
 		await forOrg(db, first).insert(member, {
 			email: 'a@example.org',
 			role: 'viewer',
-			sees_private: false
+			sees_private: false,
+			created_at: new Date('2026-01-01T00:00:00Z')
 		});
 		await forOrg(db, second).insert(member, {
 			email: 'a@example.org',
 			role: 'organizer',
-			sees_private: false
+			sees_private: false,
+			created_at: new Date('2026-01-02T00:00:00Z')
 		});
 		const found = await memberForGoogle(db, {
 			email: 'a@example.org',
