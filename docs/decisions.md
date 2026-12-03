@@ -161,6 +161,7 @@ The stress test put about 1,000 made-up rows next to the real ones in the rehear
 | A shift at an event on another day is `event-other-day`, not `unknown-place`. | "Not on the Locations or Events tab" sent the organizer looking for a typo that was not there. | None found. |
 | A time range with no am or pm, as in "9-5", reads as daytime hours. "9-5" was unreadable before. | Organizers type event hours that way. | An early-morning or late-night range written without am or pm reads as daytime. |
 | Locations may have an Address column, read when present and never required. | The workbook has no place addresses, so reminders went out with none. | None: a workbook without the column reads as before. |
+| A whole date in an hours cell is read as the month and day typed: September 5 is "9-5". | Sheets turns a typed "9-5" into a date. The first fix read the text, and the production read still listed 9 event hours as unreadable. | A date meant as a date in an hours cell reads as hours. Day-month locales would read May 9; this workbook is US. |
 | A read deletes the rows it no longer has in one statement per table. | It listed every stored row first; the store took 8.6 seconds from a Mac and 7.7 after. Neon and Netlify functions are both in us-east-2, so the live store is much faster. | None found. |
 
 ## Rejected and deferred
