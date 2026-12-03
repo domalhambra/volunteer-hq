@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { finishRun, inHandOn, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
+import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 
@@ -101,5 +102,67 @@ describe('petition', () => {
 		expect(s.history.every((h, i, a) => i === 0 || h.date > a[i - 1].date)).toBe(true);
 		expect(s.next7.map((d) => d.date)[0]).toBe(s.today);
 		expect(s.heldOver10).toBe(s.holders.filter((h) => (h.daysHeld ?? 0) > 10).length);
+	});
+
+	test('pace numbers from a fixture with known figures', async () => {
+		await db.delete(schema.handoff).where(eq(schema.handoff.org_id, orgId));
+		await db.delete(schema.signature_batch).where(eq(schema.signature_batch.org_id, orgId));
+		await db.delete(schema.goal).where(eq(schema.goal.org_id, orgId));
+		await db.insert(schema.goal).values({ org_id: orgId, signatures: 1000, by_date: '2026-01-07' });
+		await db.insert(schema.handoff).values({
+			org_id: orgId,
+			source_key: 'fixture:1',
+			source_row: 1,
+			person_key: 'email:avery@example.org',
+			date: '2025-11-28',
+			what_happened: 'Picked up',
+			signatures: 140
+		});
+		const s = await petitionState(db, await group(), NOW);
+		// 140 in hand; 140 in the last 14 days is 10 a day; 860 left at 10 a day is 86 days from December 8.
+		expect(s.numbers.inHand).toBe(140);
+		expect(s.pace.held).toBe(10);
+		expect(s.pace.reachDate).toBe('2026-03-04');
+		// 860 over 30 days, times 7, to the nearest 10.
+		expect(s.pace.perWeek).toBe(200);
+		// 1,000 x 10 days elapsed of 40 from the first row to the date.
+		expect(s.pace.onPaceToday).toBe(250);
+		expect(s.history.at(-1)).toEqual({ date: '2025-12-08', inHand: 140 });
+		expect(s.history[0]).toEqual({ date: '2025-11-30', inHand: 140 });
+	});
+
+	const sentenceOf = (s: { next7: Parameters<typeof next7Sentence>[0]['next7'] }) => next7Sentence({ next7: s.next7, needed: null });
+
+	test('with no counted bookings, next7 still counts the people booked', async () => {
+		await db.update(schema.booking).set({ signatures: null }).where(eq(schema.booking.org_id, orgId));
+		const [place] = await db.select().from(schema.place).where(eq(schema.place.org_id, orgId));
+		await db.insert(schema.shift).values([
+			{ org_id: orgId, source_key: 'fixture:s1', source_row: 1, place_key: place.source_key, date: '2025-12-09', start_time: '10:00', end_time: '12:00', spots: 3 },
+			{ org_id: orgId, source_key: 'fixture:s2', source_row: 2, place_key: place.source_key, date: '2025-12-10', start_time: '10:00', end_time: '12:00', spots: 2 }
+		]);
+		await db.insert(schema.booking).values({
+			org_id: orgId,
+			source_key: 'fixture:b1',
+			source_row: 1,
+			person_key: 'email:avery@example.org',
+			shift_key: 'fixture:s1',
+			state: 'booked',
+			signatures: null
+		});
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.perShift).toBe(0);
+		for (const d of s.next7) {
+			expect(d.booked).toBe(0);
+			expect(d.ifFill).toBe(0);
+		}
+		expect(s.next7.find((d) => d.date === '2025-12-09')).toMatchObject({ people: 1, open: 2, booked: 0 });
+		expect(s.next7.find((d) => d.date === '2025-12-10')).toMatchObject({ people: 0, open: 2 });
+		expect(sentenceOf(s)).toContain('Wednesday has no one booked yet: 2 open spots.');
+		const sentence = sentenceOf(s);
+		for (const d of s.next7.filter((d) => d.people > 0)) {
+			const name = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long' }).format(new Date(`${d.date}T00:00:00Z`));
+			expect(sentence).not.toContain(`${name} has no one booked`);
+		}
+		expect(sentence).not.toMatch(/would bring about 0/);
 	});
 });

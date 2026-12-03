@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { next7Sentence, paceSentence } from '../../src/lib/schedule/petitionWords';
 
 // The approved mockup's figures (the day-by-day values sum to 1,010).
-const next7 = [
+const next7raw = [
 	{ date: '2026-12-03', booked: 258, ifFill: 188, open: 8 },
 	{ date: '2026-12-04', booked: 141, ifFill: 188, open: 8 },
 	{ date: '2026-12-05', booked: 376, ifFill: 352, open: 15 },
@@ -11,6 +11,8 @@ const next7 = [
 	{ date: '2026-12-08', booked: 24, ifFill: 70, open: 3 },
 	{ date: '2026-12-09', booked: 23, ifFill: 94, open: 4 }
 ];
+
+const next7 = next7raw.map((d) => ({ ...d, people: d.booked > 0 ? Math.max(1, Math.round(d.booked / 23.5)) : 0 }));
 
 describe('paceSentence', () => {
 	test('on pace: the mockup copy', () => {
@@ -37,13 +39,30 @@ describe('next7Sentence', () => {
 
 	test('a single day, and several empty days', () => {
 		const days = [
-			{ date: '2026-12-03', booked: 90, ifFill: 10, open: 1 },
-			{ date: '2026-12-04', booked: 0, ifFill: 47, open: 2 },
-			{ date: '2026-12-05', booked: 0, ifFill: 24, open: 1 }
+			{ date: '2026-12-03', booked: 90, ifFill: 10, open: 1, people: 4 },
+			{ date: '2026-12-04', booked: 0, ifFill: 47, open: 2, people: 0 },
+			{ date: '2026-12-05', booked: 0, ifFill: 24, open: 1, people: 0 }
 		];
 		expect(next7Sentence({ next7: days, needed: 66 })).toBe(
 			'In the next 7 days, booked shifts should bring about 90. Thursday brings at least the 66 a day that keeps you on pace. Friday and Saturday have no one booked yet: filling their open spots would bring about 47 and 24.'
 		);
+	});
+});
+
+describe('next7Sentence with no estimate (perShift 0)', () => {
+	const day = (date: string, people: number, open: number) => ({ date, people, open, booked: 0, ifFill: 0 });
+	test('a booked day never gets the no-one-booked clause; an empty day gives the open count only', () => {
+		const out = next7Sentence({ next7: [day('2026-12-03', 3, 2), day('2026-12-04', 0, 3), day('2026-12-05', 0, 0)], needed: null });
+		expect(out).toBe('In the next 7 days, booked shifts should bring about 0. Friday has no one booked yet: 3 open spots.');
+		expect(out).not.toMatch(/Thursday/);
+		expect(out).not.toMatch(/would bring about 0/);
+	});
+	test('several empty days, no estimate', () => {
+		const out = next7Sentence({ next7: [day('2026-12-03', 0, 2), day('2026-12-04', 0, 3)], needed: 66 });
+		expect(out).toContain('Thursday and Friday have no one booked yet: 2 and 3 open spots.');
+	});
+	test('everyone booked: no clause at all', () => {
+		expect(next7Sentence({ next7: [day('2026-12-03', 2, 2)], needed: null })).not.toMatch(/no one booked/);
 	});
 });
 

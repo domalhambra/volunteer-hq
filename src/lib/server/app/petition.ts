@@ -95,9 +95,9 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const next7 = Array.from({ length: 7 }, (_, i) => {
 		const date = addDays(today, i);
 		const day = week.filter((s) => s.date === date);
-		const booked = day.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+		const people = day.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
 		const open = day.reduce((n, s) => n + s.open, 0);
-		return { date, booked: Math.round(booked * perShift), ifFill: Math.round(open * perShift), open };
+		return { date, people, booked: Math.round(people * perShift), ifFill: Math.round(open * perShift), open };
 	});
 
 	// Pace detail: the held pace carried forward, what the date needs per week, and the in-hand history.

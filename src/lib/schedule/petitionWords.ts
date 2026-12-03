@@ -4,7 +4,8 @@
  * describe the effort as behind, late or short.
  */
 
-export type Next7Day = { date: string; booked: number; ifFill: number; open: number };
+/** `booked` and `ifFill` are signature estimates; `people` is the head count booked. */
+export type Next7Day = { date: string; booked: number; ifFill: number; open: number; people: number };
 
 const num = (n: number) => Math.round(n).toLocaleString('en-US');
 const utc = (iso: string, opts: Intl.DateTimeFormatOptions) =>
@@ -81,12 +82,18 @@ export function next7Sentence(o: { next7: Next7Day[]; needed: number | null }): 
 			out += ` ${span} ${best.length === 1 ? 'brings' : 'each bring'} at least the ${num(needed)} a day that keeps you on pace.`;
 		}
 	}
-	const empty = o.next7.filter((d) => d.booked === 0 && d.open > 0);
+	const empty = o.next7.filter((d) => d.people === 0 && d.open > 0);
+	const days = joined(empty.map((d) => weekdayName(d.date)));
 	if (empty.length === 1) {
 		const d = empty[0];
-		out += ` ${weekdayName(d.date)} has no one booked yet: filling its ${plural(d.open, 'open spot', 'open spots')} would bring about ${num(d.ifFill)}.`;
+		out +=
+			d.ifFill > 0
+				? ` ${days} has no one booked yet: filling its ${plural(d.open, 'open spot', 'open spots')} would bring about ${num(d.ifFill)}.`
+				: ` ${days} has no one booked yet: ${plural(d.open, 'open spot', 'open spots')}.`;
 	} else if (empty.length > 1) {
-		out += ` ${joined(empty.map((d) => weekdayName(d.date)))} have no one booked yet: filling their open spots would bring about ${joined(empty.map((d) => num(d.ifFill)))}.`;
+		out += empty.every((d) => d.ifFill > 0)
+			? ` ${days} have no one booked yet: filling their open spots would bring about ${joined(empty.map((d) => num(d.ifFill)))}.`
+			: ` ${days} have no one booked yet: ${joined(empty.map((d) => num(d.open)))} open spots.`;
 	}
 	return out;
 }
