@@ -53,8 +53,11 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 	};
 }
 
+/** An open spot as a volunteer sees it: where, when and how many are open. Never who is there. */
+export type OpenSpot = Omit<PublicShift, 'partners'>;
+
 /** Open spots a volunteer can take: not private, not started, in the next `days` days. */
-export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<PublicShift[]> {
+export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
@@ -65,7 +68,10 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => publicShift(s, self));
+		.map((s) => {
+			const { partners: _, ...spot } = publicShift(s, self);
+			return spot;
+		});
 }
 
 /** A volunteer's own shifts from today on, with the booking key and state. */

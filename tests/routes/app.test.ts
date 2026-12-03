@@ -229,6 +229,22 @@ describe('volunteer links (Review Focus 4)', () => {
 		for (const other of ['avery@', 'casey@', 'devon@', '555']) expect(JSON.stringify(data)).not.toContain(other);
 	});
 
+	test('open spots show how many are open and never who is booked there', async () => {
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const placed = await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		expect(placed.ok).toBe(true);
+		const token = await personToken(db, orgId, DEVON);
+		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}` }))) as { spots: { key: string }[] };
+		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { spots: { key: string }[] };
+		// Blake now holds a spot on the plaza shift, which still has one open.
+		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
+		expect(own.spots.map((s) => s.key)).toContain(PLAZA_FRI);
+		for (const spots of [signUp.spots, own.spots]) {
+			for (const s of spots) expect(s).not.toHaveProperty('partners');
+			expect(JSON.stringify(spots)).not.toContain('Blake');
+		}
+	});
+
 	test('the ask link: opening changes nothing; yes books', async () => {
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: key });

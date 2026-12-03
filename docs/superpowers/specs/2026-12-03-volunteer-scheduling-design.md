@@ -279,6 +279,7 @@ there", "I can't make it", the ask link and the runner's two buttons.
 ## 9. Privacy
 
 - A volunteer sees their own details and the open spots. A volunteer sees a shift partner's first name only.
+- An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's own page and in any calendar view for volunteers. Dom, 2026-12-03.
 - A viewer sees short names. No phones, no addresses, no notes.
 - A runner gets one volunteer's address, in one message, for one errand.
 - Private events are hidden from the sign-up page and the open-spots list, from the week email by default, and from viewers unless an organizer turns that on for a viewer. A volunteer whom the organizer books onto a private event sees it on their own page and its messages are written for the organizer to send.
