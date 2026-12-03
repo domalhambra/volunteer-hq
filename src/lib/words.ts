@@ -3,6 +3,7 @@ import type { Problem, ProblemKind } from './workbook/tabs/common';
 /** The words for each kind of problem row. Plain language, one sentence each. */
 const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'date-as-text': 'The date is typed as words. Pick it from the calendar in that cell.',
+	'date-unreadable': 'The app could not read the date. Pick it from the calendar in that cell.',
 	'time-unreadable': 'The app could not read the time. Write it like 2-4pm.',
 	'short-phone': 'The phone number is too short.',
 	'no-name': 'This row has no name.',

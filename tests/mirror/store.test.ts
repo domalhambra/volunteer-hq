@@ -143,12 +143,12 @@ describe('applyRead', () => {
 			event: 'Example Street Fair',
 			start_time: '10:00',
 			end_time: '16:00',
-			status: 'confirmed',
+			status: 'Confirmed',
 			bookable: false,
 			private: false
 		});
 		const festival = await one(scoped.select(schema.event, eq(schema.event.source_key, FESTIVAL)));
-		expect(festival).toMatchObject({ confidential: true, private: true });
+		expect(festival).toMatchObject({ confidential: true, private: true, status: 'Tentative' });
 
 		const shift = await one(scoped.select(schema.shift, eq(schema.shift.source_key, MARKET_THU)));
 		expect(shift).toMatchObject({

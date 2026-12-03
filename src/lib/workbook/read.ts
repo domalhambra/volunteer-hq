@@ -1,8 +1,8 @@
-import { isBlankRow, parseText } from './cells';
+import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
 import { locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
-import type { Problem, ProblemKind, RowBase } from './tabs/common';
+import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
 import { parseHandoffs, type HandoffRow } from './tabs/handoffs';
@@ -121,9 +121,11 @@ export function readWorkbook(wb: Workbook): ReadResult {
 
 	const originals: OriginalRow[] = [];
 	const originalAt = new Map<string, OriginalRow>();
-	for (const tab of Object.values(TABS)) {
+	for (const key of Object.keys(TABS) as TabKey[]) {
+		const tab = TABS[key];
+		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]);
 		wb[tab.name].slice(tab.headerRow).forEach((cells, i) => {
-			if (isBlankRow(cells)) return;
+			if (isBlankRow(cells, counted)) return;
 			const original: OriginalRow = {
 				tab: tab.name,
 				row: tab.headerRow + i + 1,
@@ -192,12 +194,12 @@ export function readWorkbook(wb: Workbook): ReadResult {
 		parseLocations(wb[TABS.locations.name], columns.locations)
 	)) {
 		const record: PlaceRecord = {
-			key: placeKeys(placeKey(row.name ?? '')),
+			key: placeKeys(placeKey(row.name)),
 			sourceRow: row.sourceRow,
 			...fields(row)
 		};
 		places.push(record);
-		const name = norm(row.name ?? '');
+		const name = norm(row.name);
 		if (!placeByName.has(name)) placeByName.set(name, record);
 		place(TABS.locations.name, row.sourceRow, 'places', record.key);
 	}
@@ -205,13 +207,12 @@ export function readWorkbook(wb: Workbook): ReadResult {
 	// Events.
 	const events: EventRecord[] = [];
 	const eventKeys = keyring();
-	const statusColumn = columns.events['Status'];
 	for (const row of parse('events', () => parseEvents(wb[TABS.events.name], columns.events))) {
 		const record: EventRecord = {
 			key: eventKeys(eventKey(row.date, row.event ?? '')),
 			sourceRow: row.sourceRow,
 			...fields(row),
-			bookable: norm(parseText(row.original[statusColumn]) ?? '') === 'going',
+			bookable: norm(row.status ?? '') === 'going',
 			private: row.confidential === true
 		};
 		events.push(record);

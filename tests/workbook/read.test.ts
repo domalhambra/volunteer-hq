@@ -9,7 +9,12 @@ import {
 	shiftKey
 } from '../../src/lib/workbook/keys';
 import { NOT_READ, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withRenamedHeader, withoutTab } from '../fixtures/workbook';
+import {
+	makeWorkbook,
+	withLeftoverRows,
+	withRenamedHeader,
+	withoutTab
+} from '../fixtures/workbook';
 
 // Fixture dates: Thursday 2025-12-04, Friday 2025-12-05, Saturday 2025-12-06.
 const THU = 45995;
@@ -415,10 +420,15 @@ describe('readWorkbook', () => {
 		expect(state(6)).toBe('cancelled');
 	});
 
+	test('an event keeps its Status as typed: Going and Maybe are not lost', () => {
+		const result = read(withCell('Events', 3, 'Status', '  Maybe ', withCell('Events', 2, 'Status', 'Going')));
+		expect(result.events.map((e) => e.status)).toEqual(['Going', 'Maybe', 'Asked']);
+	});
+
 	test('a Confidential event is private; a Going event is bookable', () => {
 		const result = read(withCell('Events', 2, 'Status', 'Going'));
 		const fair = result.events.find((e) => e.key === FAIR);
-		expect(fair).toMatchObject({ bookable: true, private: false });
+		expect(fair).toMatchObject({ bookable: true, private: false, status: 'Going' });
 		const festival = result.events.find((e) => e.event === 'Sample Festival');
 		expect(festival).toMatchObject({ bookable: false, private: true });
 	});
@@ -590,6 +600,75 @@ describe('readWorkbook', () => {
 			{ tab: 'Availability', row: 2, column: 'Name' },
 			{ tab: 'Petition sheets', row: 4, column: 'Volunteer' }
 		]);
+	});
+
+	test('Review Focus 3: rows with only checkboxes, computed values or unread columns are not counted or listed', () => {
+		const plain = read(makeWorkbook());
+		const leftover = read(withLeftoverRows());
+		expect(leftover.problems).toEqual([]);
+		expect(leftover.counts).toEqual(plain.counts);
+		expect(leftover.originals).toEqual(plain.originals);
+		expect(leftover.places.map((p) => p.key)).toEqual(plain.places.map((p) => p.key));
+	});
+
+	test('a Locations row with no name is no-name and is not a place', () => {
+		const result = read(withAdded('Locations', [{ Area: 'Somewhere', 'People wanted per shift': 2 }]));
+		expect(problemsOf(result, 'no-name')).toEqual([{ tab: 'Locations', row: 5, column: 'Location' }]);
+		expect(result.places).toHaveLength(3);
+		expect(result.places.map((p) => p.key)).not.toContain('place:');
+		expect(result.counts['Locations']).toEqual({ rowsIn: 4, placed: 3, problems: 1 });
+		expectBalanced(result);
+	});
+
+	describe('never throws on any value in a date column', () => {
+		const DATE_COLUMNS: Record<string, string[]> = {
+			People: ['Last contact'],
+			Shifts: ['Date'],
+			Events: ['Date'],
+			Availability: ['Week of (Monday)', 'Asked on'],
+			Priorities: ['Week of (Monday)'],
+			'Petition sheets': ['Date asked', 'Next pickup', 'Estimate as of'],
+			'Sheet Handoffs': ['Date'],
+			Signups: ['Timestamp'],
+			'Phone & text signups': ['Date added'],
+			'Form responses (raw)': ['Timestamp']
+		};
+		const VALUES: Cell[] = [
+			3000000,
+			2025550123,
+			-2025550123,
+			2958466,
+			2958465,
+			1,
+			0,
+			-1,
+			0.5,
+			1e300,
+			-1e300,
+			Number.MAX_VALUE,
+			Number.NaN,
+			Number.POSITIVE_INFINITY,
+			Number.NEGATIVE_INFINITY,
+			true,
+			false,
+			'',
+			'  ',
+			'Thursday',
+			'2025-12-04',
+			null
+		];
+		for (const [tab, headers] of Object.entries(DATE_COLUMNS)) {
+			for (const header of headers) {
+				test(`${tab}, ${header}`, () => {
+					for (const value of VALUES) {
+						const row = headerRowOf(tab) + 1;
+						const result = readWorkbook(withCell(tab, row, header, value));
+						expect(result.ok, String(value)).toBe(true);
+						if (result.ok) expectBalanced(result);
+					}
+				});
+			}
+		}
 	});
 
 	test('reading the same workbook twice gives the same keys', () => {

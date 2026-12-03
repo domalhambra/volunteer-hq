@@ -311,3 +311,44 @@ export function withoutTab(workbook: Workbook, tab: string) {
 	delete copy[tab];
 	return copy as Workbook;
 }
+
+/**
+ * Rows no one typed in, the way a real workbook has them below its last entry:
+ * an unticked or ticked checkbox, a formula's result, a form-settings cell, a
+ * cell under no header. Each one is blank to the reader (Review Focus 3).
+ */
+export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
+	People: [{ 'Volunteer prospect': false, 'DC resident': false }],
+	Shifts: [
+		{ Confirmed: false }, // checkbox only
+		{ Spots: '0 of 2' }, // computed only
+		{ Spots: 0, Confirmed: true }
+	],
+	Locations: [
+		{ 'Sign-up form settings': 'Yes' }, // settings only
+		{ 'Change the yellow cells': 4, '': 'Made up' }
+	],
+	Events: [
+		{ 'Shifts placed': 0, Confidential: false },
+		{ 'Place list for Shifts (automatic)': 'Example Market' }
+	],
+	Availability: [
+		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
+	],
+	Priorities: [{ 'Shifts booked that week': 0, 'Still needs a shift': 3 }],
+	'Petition sheets': [{ Delivered: false, 'Sheets still out': 0, 'Filled sheets back (from Sheet handoffs)': 0 }],
+	Signups: [{ 'Is this a cell number?': false }]
+};
+
+/** A copy with `LEFTOVER_ROWS` added below each tab's rows. Reads exactly as the workbook does without them. */
+export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook {
+	const copy = { ...workbook };
+	for (const [tab, records] of Object.entries(LEFTOVER_ROWS)) {
+		const headers = workbook[tab][headerRowOf(tab) - 1];
+		const added = records.map((record) =>
+			headers.map((h) => record[String(h ?? '')] ?? null)
+		);
+		copy[tab] = [...workbook[tab], ...added];
+	}
+	return copy;
+}

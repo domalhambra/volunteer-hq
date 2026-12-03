@@ -25,12 +25,30 @@ describe('parseDate', () => {
 		[45995, { ok: true, iso: '2025-12-04' }],
 		[45995.6, { ok: true, iso: '2025-12-04' }],
 		[1, { ok: true, iso: '1899-12-31' }],
+		[2958465, { ok: true, iso: '9999-12-31' }],
+		[2958465.9, { ok: true, iso: '9999-12-31' }],
 		['12/4', { ok: false, kind: 'date-as-text' }],
 		['Thu, Nov 19', { ok: false, kind: 'date-as-text' }],
 		[true, { ok: false, kind: 'date-as-text' }],
 		['', blank()],
 		['   ', blank()],
 		[null, blank()]
+	]);
+});
+
+describe('parseDate: a number no date can be made from is date-unreadable', () => {
+	const bad = { ok: false, kind: 'date-unreadable' } as const;
+	table(parseDate, [
+		[3000000, bad], // would be year 10113
+		[2025550123, bad], // a phone number in a date column; toISOString would throw
+		[2958466, bad],
+		[0, bad],
+		[0.5, bad],
+		[-1, bad],
+		[-2025550123, bad],
+		[Number.NaN, bad],
+		[Number.POSITIVE_INFINITY, bad],
+		[Number.MAX_VALUE, bad]
 	]);
 });
 

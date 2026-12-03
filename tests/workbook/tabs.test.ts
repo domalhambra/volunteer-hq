@@ -9,7 +9,7 @@ import { parsePriorities } from '../../src/lib/workbook/tabs/priorities';
 import { parsePetitionSheets } from '../../src/lib/workbook/tabs/petitionSheets';
 import { parseHandoffs } from '../../src/lib/workbook/tabs/handoffs';
 import { parseSignups } from '../../src/lib/workbook/tabs/signups';
-import { makeWorkbook } from '../fixtures/workbook';
+import { makeWorkbook, withLeftoverRows } from '../fixtures/workbook';
 
 const PHONE = 'Phone Number -- Only digits please';
 
@@ -75,6 +75,13 @@ describe('every tab parser', () => {
 				);
 				expect(result.rows).toHaveLength(count);
 				expect(result.rowsIn).toBe(count);
+			});
+
+			test('rows with only checkboxes, computed values or unread columns are skipped and not counted', () => {
+				const result = run(withLeftoverRows());
+				expect(result.rows).toHaveLength(count);
+				expect(result.rowsIn).toBe(count);
+				expect(result.problems).toEqual([]);
 			});
 
 			test('a tab with headers only has no rows and no problems', () => {
@@ -183,6 +190,9 @@ describe('Shifts', () => {
 		});
 		return parseShifts(w['Shifts'], columnsOf(w).shifts);
 	};
+	/** A Shifts row holding only the given cells, by header. */
+	const shiftRow = (cells: Record<string, Cell>) =>
+		TABS.shifts.headers.map((h) => cells[h] ?? null);
 
 	test('reads a shift into typed fields', () => {
 		const w = makeWorkbook();
@@ -216,6 +226,26 @@ describe('Shifts', () => {
 		expect(result.rows).toHaveLength(6);
 		expect(result.rowsIn).toBe(7);
 		expect(result.rows.map((r) => r.sourceRow)).not.toContain(4);
+	});
+
+	test.each([3000000, 2025550123])(
+		'a date serial of %d is one date-unreadable problem and the shift is not placed',
+		(serial) => {
+			const result = edited((rows) => (rows[2][0] = serial));
+			expect(result.problems).toEqual([
+				{ tab: 'Shifts', row: 4, kind: 'date-unreadable', column: 'Date' }
+			]);
+			expect(result.rows).toHaveLength(6);
+			expect(result.rowsIn).toBe(7);
+		}
+	);
+
+	test('a row with only an unticked Confirmed box or only a Spots result is skipped', () => {
+		const result = edited((rows) => {
+			rows.push(shiftRow({ Confirmed: false }), shiftRow({ Spots: '0 of 2' }));
+		});
+		expect(result.rowsIn).toBe(7);
+		expect(result.problems).toEqual([]);
 	});
 
 	test('an unreadable time is a problem and the shift is not placed', () => {
@@ -439,6 +469,20 @@ describe('Availability, Priorities, Handoffs and Petition sheets', () => {
 		expect(result.rows[0]).toMatchObject({ askedOn: null, thu: true, mon: false });
 	});
 
+	test('an impossible Asked on serial is date-unreadable; the row is placed with a null date', () => {
+		const w = withRows('Availability', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			copy[0][11] = 3000000;
+			return copy;
+		});
+		const result = parseAvailability(w['Availability'], columnsOf(w).availability);
+		expect(result.problems).toEqual([
+			{ tab: 'Availability', row: 2, kind: 'date-unreadable', column: 'Asked on' }
+		]);
+		expect(result.rows).toHaveLength(3);
+		expect(result.rows[0].askedOn).toBeNull();
+	});
+
 	test('Priorities rows are read below row 4 and numbered by sheet row', () => {
 		const w = makeWorkbook();
 		const result = parsePriorities(w['Priorities'], columnsOf(w).priorities);
@@ -504,6 +548,16 @@ describe('Availability, Priorities, Handoffs and Petition sheets', () => {
 });
 
 describe('Locations', () => {
+	test('a row with no name but other read cells is no-name and is not placed', () => {
+		const w = withRows('Locations', (rows) => [...rows, [null, 'Somewhere', 'NW', null, 2]]);
+		const result = parseLocations(w['Locations'], columnsOf(w).locations);
+		expect(result.rows).toHaveLength(3);
+		expect(result.rowsIn).toBe(4);
+		expect(result.problems).toEqual([
+			{ tab: 'Locations', row: 5, kind: 'no-name', column: 'Location' }
+		]);
+	});
+
 	test('reads a place', () => {
 		const w = makeWorkbook();
 		const { rows } = parseLocations(w['Locations'], columnsOf(w).locations);

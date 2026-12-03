@@ -7,10 +7,11 @@ import {
 	parseTimeRange,
 	parseYes
 } from '../cells';
-import type { Cell, Grid } from '../shape';
+import { COMPUTED, SIGNUP_TABS, TABS, type Cell, type Grid, type TabKey } from '../shape';
 
 export type ProblemKind =
 	| 'date-as-text'
+	| 'date-unreadable'
 	| 'time-unreadable'
 	| 'short-phone'
 	| 'no-name'
@@ -59,14 +60,17 @@ export class RowReader {
 	problem(kind: ProblemKind, column: string) {
 		this.problems.push({ tab: this.tab, row: this.sourceRow, kind, column });
 	}
-	/** Text is a problem, blank is null. The caller decides whether a null date blocks the row. */
+	/** Text or an impossible number is a problem, blank is null. The caller decides whether a null date blocks the row. */
 	softDate(header: string): string | null {
 		const date = parseDate(this.cell(header));
 		if (date.ok) return date.iso;
-		if (date.kind === 'date-as-text') this.problem('date-as-text', header);
+		if (date.kind !== 'blank') this.problem(date.kind, header);
 		return null;
 	}
-	/** A date the row cannot be placed without. Text is `date-as-text`, blank is `no-date`; both return null. */
+	/**
+	 * A date the row cannot be placed without. Text is `date-as-text`, an
+	 * impossible number `date-unreadable`, blank `no-date`; each returns null.
+	 */
 	requiredDate(header: string): string | null {
 		if (isBlank(this.cell(header))) {
 			this.problem('no-date', header);
@@ -96,8 +100,29 @@ export class RowReader {
 	}
 }
 
+const KEY_OF: Record<string, TabKey> = Object.fromEntries(
+	(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, key])
+);
+
 /**
- * Walks the rows below the header row. Blank rows are skipped and not counted.
+ * The columns that decide whether a row is blank: the tab's read headers less
+ * the computed ones. On a signup tab every column with a header is read, so
+ * every one counts. Columns outside these (form settings, the workbook's own
+ * formulas, columns with no header) never make a row count.
+ */
+export function countedColumns(tab: string, grid: Grid, headerRow: number, columns: Columns): number[] {
+	if (SIGNUP_TABS.includes(tab)) {
+		return (grid[headerRow - 1] ?? []).flatMap((header, i) => (isBlank(header) ? [] : [i]));
+	}
+	const computed: readonly string[] = COMPUTED[KEY_OF[tab]] ?? [];
+	return Object.entries(columns)
+		.filter(([header]) => !computed.includes(header))
+		.map(([, index]) => index);
+}
+
+/**
+ * Walks the rows below the header row. Blank rows (see `isBlankRow` and
+ * `countedColumns`) are skipped and not counted.
  * `read` returns the placed row, or null when the row cannot be placed.
  */
 export function readTab<Row>(
@@ -110,8 +135,9 @@ export function readTab<Row>(
 	const rows: Row[] = [];
 	const problems: Problem[] = [];
 	let rowsIn = 0;
+	const counted = countedColumns(tab, grid, headerRow, columns);
 	grid.slice(headerRow).forEach((original, i) => {
-		if (isBlankRow(original)) return;
+		if (isBlankRow(original, counted)) return;
 		rowsIn += 1;
 		const row = read(new RowReader(tab, headerRow + i + 1, original, columns, problems));
 		if (row) rows.push(row);

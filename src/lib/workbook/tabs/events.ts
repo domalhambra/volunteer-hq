@@ -1,5 +1,4 @@
 import { TABS, type Grid } from '../shape';
-import { parseStatus, type Status } from '../cells';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type EventRow = RowBase & {
@@ -12,7 +11,8 @@ export type EventRow = RowBase & {
 	estCrowd: number | null;
 	estDcResidents: number | null;
 	whosGoing: string | null;
-	status: Status | null;
+	/** The Status cell as typed, trimmed: Going, Maybe, Confirmed or anything else. */
+	status: string | null;
 	notes: string | null;
 	shiftsPlaced: number | null;
 	confidential: boolean | null;
@@ -35,7 +35,7 @@ export function parseEvents(grid: Grid, columns: Columns) {
 			estCrowd: r.number('Est. crowd'),
 			estDcResidents: r.number('Est. DC residents'),
 			whosGoing: r.text("Who's going (lead)"),
-			status: parseStatus(r.cell('Status')),
+			status: r.text('Status'),
 			notes: r.text('Notes'),
 			shiftsPlaced: r.number('Shifts placed'),
 			confidential: r.yes('Confidential')

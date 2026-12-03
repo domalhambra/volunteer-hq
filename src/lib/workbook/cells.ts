@@ -3,8 +3,13 @@ import type { Cell } from './shape';
 export const isBlank = (cell: Cell | undefined) =>
 	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
 
-/** True when every cell is null, empty or only spaces. */
-export const isBlankRow = (row: Cell[]) => row.every(isBlank);
+/**
+ * True when the row holds nothing a person typed in the columns that count: each
+ * of those cells is null, empty, only spaces, or a checkbox (ticked or not). A
+ * checkbox alone is not a row: the workbook fills them down the whole tab.
+ */
+export const isBlankRow = (row: Cell[], counted: readonly number[]) =>
+	counted.every((i) => isBlank(row[i]) || typeof row[i] === 'boolean');
 
 /** Trimmed text, or null when the cell is blank. Numbers and booleans become their text. */
 export function parseText(cell: Cell | undefined): string | null {
@@ -22,16 +27,24 @@ export function parseNumber(cell: Cell | undefined): number | null {
 const SERIAL_ZERO = Date.UTC(1899, 11, 30);
 const DAY = 86_400_000;
 
-export type DateResult = { ok: true; iso: string } | { ok: false; kind: 'date-as-text' | 'blank' };
+/** The serial for 9999-12-31, the last date Sheets can show. */
+export const LAST_SERIAL = 2_958_465;
+
+export type DateResult =
+	| { ok: true; iso: string }
+	| { ok: false; kind: 'date-as-text' | 'date-unreadable' | 'blank' };
 
 /**
  * A true date arrives as a serial number (days since 1899-12-30), read with UTC
  * arithmetic so no local time zone shifts it. A fraction is a time of day and is
- * dropped. A typed-in date arrives as text and is never guessed at.
+ * dropped. A typed-in date arrives as text and is never guessed at. A number
+ * outside 1 to 9999-12-31 is `date-unreadable`: no date can be made from it.
  */
 export function parseDate(cell: Cell | undefined): DateResult {
 	if (isBlank(cell)) return { ok: false, kind: 'blank' };
-	if (typeof cell !== 'number' || !Number.isFinite(cell)) return { ok: false, kind: 'date-as-text' };
+	if (typeof cell !== 'number') return { ok: false, kind: 'date-as-text' };
+	if (!Number.isFinite(cell) || cell < 1 || Math.floor(cell) > LAST_SERIAL)
+		return { ok: false, kind: 'date-unreadable' };
 	const iso = new Date(SERIAL_ZERO + Math.floor(cell) * DAY).toISOString().slice(0, 10);
 	return { ok: true, iso };
 }

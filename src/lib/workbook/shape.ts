@@ -165,6 +165,24 @@ export const TABS = {
 
 export type TabKey = keyof typeof TABS;
 
+/**
+ * Read columns that the workbook computes with a formula. They are read, but a
+ * row that holds only these (and checkboxes) is blank: not counted, not listed.
+ * The other computed columns sit outside the read headers and never count.
+ */
+export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
+	shifts: ['Spots'],
+	events: ['Shifts placed'],
+	availability: ['Placed that week']
+};
+
+/** The tabs whose every headed column is kept, as a question and its answer. */
+export const SIGNUP_TABS: readonly string[] = [
+	TABS.signups.name,
+	TABS.phoneSignups.name,
+	TABS.formResponses.name
+];
+
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [
 	'How to use',

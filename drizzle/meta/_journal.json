@@ -22,6 +22,13 @@
       "when": 1796269687363,
       "tag": "0002_lively_blue_shield",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796272548513,
+      "tag": "0003_event_status_as_typed",
+      "breakpoints": true
     }
   ]
 }

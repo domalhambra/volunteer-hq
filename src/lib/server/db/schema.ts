@@ -123,7 +123,8 @@ export const place = pgTable(
 	'place',
 	{
 		...mirrored(),
-		name: text('name'),
+		// A Locations row with no name is listed, never placed.
+		name: text('name').notNull(),
 		area: text('area'),
 		quadrant: text('quadrant'),
 		days: text('days'),
@@ -144,7 +145,8 @@ export const event = pgTable(
 		est_crowd: doublePrecision('est_crowd'),
 		est_dc_residents: doublePrecision('est_dc_residents'),
 		whos_going: text('whos_going'),
-		status: text('status', { enum: STATUS }),
+		// The Status cell as typed (Going, Maybe, ...): not the Shifts status words.
+		status: text('status'),
 		notes: text('notes'),
 		shifts_placed: doublePrecision('shifts_placed'),
 		confidential: boolean('confidential'),
