@@ -3,13 +3,22 @@ import type { Cell } from './shape';
 export const isBlank = (cell: Cell | undefined) =>
 	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
 
+/** The error values Sheets returns for a formula that fails, such as `#N/A`. Exact text only. */
+const ERROR_VALUES = new Set(['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!']);
+
+/** A cell that holds a formula's error value, not something a person typed. */
+export const isErrorValue = (cell: Cell | undefined) =>
+	typeof cell === 'string' && ERROR_VALUES.has(cell.trim());
+
 /**
  * True when the row holds nothing a person typed in the columns that count: each
- * of those cells is null, empty, only spaces, or a checkbox (ticked or not). A
- * checkbox alone is not a row: the workbook fills them down the whole tab.
+ * of those cells is null, empty, only spaces, a checkbox (ticked or not), or a
+ * formula's error value. A checkbox alone is not a row: the workbook fills them
+ * down the whole tab. An error value alone is not a row either: an ARRAYFORMULA
+ * with nothing to show leaves `#N/A` in its first cell.
  */
 export const isBlankRow = (row: Cell[], counted: readonly number[]) =>
-	counted.every((i) => isBlank(row[i]) || typeof row[i] === 'boolean');
+	counted.every((i) => isBlank(row[i]) || typeof row[i] === 'boolean' || isErrorValue(row[i]));
 
 /** Trimmed text, or null when the cell is blank. Numbers and booleans become their text. */
 export function parseText(cell: Cell | undefined): string | null {

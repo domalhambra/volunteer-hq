@@ -322,7 +322,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	Shifts: [
 		{ Confirmed: false }, // checkbox only
 		{ Spots: '0 of 2' }, // computed only
-		{ Spots: 0, Confirmed: true }
+		{ Spots: 0, Confirmed: true },
+		{ Date: '#REF!' } // a formula's error value only
 	],
 	Locations: [
 		{ 'Sign-up form settings': 'Yes' }, // settings only
@@ -337,7 +338,10 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	],
 	Priorities: [{ 'Shifts booked that week': 0, 'Still needs a shift': 3 }],
 	'Petition sheets': [{ Delivered: false, 'Sheets still out': 0, 'Filled sheets back (from Sheet handoffs)': 0 }],
-	Signups: [{ 'Is this a cell number?': false }]
+	Signups: [
+		{ 'Is this a cell number?': false },
+		{ 'Full Name': '#N/A' } // an ARRAYFORMULA with nothing to show gives an error value
+	]
 };
 
 /** A copy with `LEFTOVER_ROWS` added below each tab's rows. Reads exactly as the workbook does without them. */

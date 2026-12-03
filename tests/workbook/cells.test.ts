@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	isBlankRow,
 	parseDate,
 	parsePhone,
 	parseSpots,
@@ -130,4 +131,19 @@ describe('parseSpots', () => {
 		['', null],
 		[null, null]
 	]);
+});
+
+describe('isBlankRow and error values', () => {
+	test('a row whose only content is a Sheets error value is blank', () => {
+		for (const error of ['#N/A', '#REF!', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!', '#ERROR!', '#SPILL!']) {
+			expect(isBlankRow([error, null, false], [0, 1, 2])).toBe(true);
+		}
+	});
+	test('typed text that starts with # is not an error value', () => {
+		expect(isBlankRow(['#5 Made Up St', null], [0, 1])).toBe(false);
+		expect(isBlankRow(['#N/A please call', null], [0, 1])).toBe(false);
+	});
+	test('an error value beside typed text keeps the row', () => {
+		expect(isBlankRow(['#N/A', 'Made Up Name'], [0, 1])).toBe(false);
+	});
 });

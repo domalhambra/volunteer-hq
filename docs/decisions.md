@@ -59,6 +59,28 @@ Each ruling keeps its number from the build ledger. R4 is the neon-serverless ro
 | The sign-in route passes `{ external: ['https://accounts.google.com'] }` to `redirect`. Only Google's origin is allowed, not every external address. | Kit 3 throws `redirect_external_not_allowed` on an external redirect without permission. The first deploy answered 500 on `/sign-in`. A list of one origin keeps the route from sending a person anywhere else. | First deploy check; `tests/routes/sign-in.test.ts` |
 | The primary address is `volunteer.ankitdc.org`, not a `plateworks.org` subdomain. `vhq.plateworks.org` stays as an alias, sent there with a 301 in `netlify.toml`. This supersedes spec decision 9's address. | Dom bought `ankitdc.org` and chose this address. Sign-in cookies are per host and `ORIGIN` names one host, so a sign-in begun on the old host would fail at the callback. The redirect keeps one host. | Dom, 2026-12-03 |
 | A workbook tab matches its app name exactly, else by `norm` (capitals and spaces) when exactly one title matches. Two loose matches and no exact one count as missing. The grid is stored under the app name. | The real workbook titles the tab `Sheet handoffs`; the reader wanted `Sheet Handoffs` and every read stopped. Columns and person names already match this way. | Rehearsal, 2026-12-02; `tests/mirror/fetch.test.ts` |
+| A row whose only content in the counted columns is a Sheets error value (`#N/A`, `#REF!`, and the rest, exact text) is blank: not counted, not listed. | In the rehearsal, Signups row 2 held only an ARRAYFORMULA whose result was an error, because the tab it draws from is empty. The app counted it and listed `no-name`, a problem no organizer can fix. Typed text that starts with `#` still counts. | Rehearsal, 2026-12-02; `tests/workbook/cells.test.ts`, `withLeftoverRows` |
+
+
+## 2026-12-02, rehearsal on a private copy
+
+The copy was the real workbook's copy, owned by Dom and shared only with the service account as a viewer. Counts only; no row content was written anywhere. The second count was a counts-only script that follows this runbook's counting rules, written apart from the app's reader, run with the service account. It printed tab names and numbers only.
+
+| Tab | Independent count | App "Rows in" | Problems listed |
+|---|---|---|---|
+| People | 39 | 39 | 0 |
+| Shifts | 25 | 25 | 3 |
+| Locations | 75 | 75 | 0 |
+| Events | 18 | 18 | 6 |
+| Availability | 7 | 7 | 0 |
+| Priorities | 10 | 10 | 0 |
+| Petition sheets | 16 | 16 | 0 |
+| Sheet Handoffs (titled `Sheet handoffs`) | 12 | 12 | 0 |
+| Signups | 0 | 1 before the fix | 1 before the fix |
+| Phone & text signups | 0 | 0 | 0 |
+| Form responses (raw) | 0 | 0 | 0 |
+
+Two reader fixes came from it: tab titles match regardless of capitals and spaces, and a row holding only a formula's error value is blank. Both rows are above. The Shifts and Events problems are rows the app read and listed for the organizer, not counting errors.
 
 ## Rejected and deferred
 
