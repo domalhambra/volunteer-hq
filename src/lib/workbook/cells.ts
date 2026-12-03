@@ -1,6 +1,6 @@
 import type { Cell } from './shape';
 
-const isBlank = (cell: Cell | undefined) =>
+export const isBlank = (cell: Cell | undefined) =>
 	cell === null || cell === undefined || (typeof cell === 'string' && cell.trim() === '');
 
 /** True when every cell is null, empty or only spaces. */

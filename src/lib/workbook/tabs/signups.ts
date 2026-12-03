@@ -1,5 +1,5 @@
-import { parsePhone } from '../cells';
-import { TABS, type Grid } from '../shape';
+import { parseDate, parsePhone, parseText } from '../cells';
+import { TABS, type Cell, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type SignupAnswer = { question: string; answer: string };
@@ -10,6 +10,9 @@ export type SignupRow = RowBase & {
 	email: string | null;
 	/** Digits only, or null when blank. */
 	phone: string | null;
+	/** The Timestamp or Date added cell as an ISO date; null when blank or text. */
+	submittedOn: string | null;
+	cameInBy: string | null;
 	/** Every other non-blank cell, the question being the column's exact header text. */
 	answers: SignupAnswer[];
 };
@@ -25,7 +28,18 @@ export function parseSignups(tabName: string, grid: Grid, columns: Columns) {
 	const tab = Object.values(TABS).find((t) => t.name === tabName);
 	if (!tab) throw new Error(`Not a signup tab: ${tabName}`);
 	const headers = grid[tab.headerRow - 1] ?? [];
-	const located = new Set([columns['Full Name'], columns['Email'], columns[PHONE]]);
+	const indexOf = (header: string) =>
+		headers.findIndex((h) => String(h ?? '').trim().toLowerCase() === header.toLowerCase());
+	const submittedCol = indexOf(tabName === 'Phone & text signups' ? 'Date added' : 'Timestamp');
+	const cameInByCol = indexOf('Came in by');
+	const located = new Set([
+		columns['Full Name'],
+		columns['Email'],
+		columns[PHONE],
+		submittedCol,
+		cameInByCol
+	]);
+	const at = (row: Cell[], i: number): Cell => (i < 0 ? null : (row[i] ?? null));
 	return readTab<SignupRow>(tabName, grid, tab.headerRow, columns, (r) => {
 		const name = r.text('Full Name');
 		const email = r.text('Email')?.toLowerCase() ?? null;
@@ -40,6 +54,15 @@ export function parseSignups(tabName: string, grid: Grid, columns: Columns) {
 			if (cell === null || cell === undefined || (typeof cell === 'string' && !cell.trim())) return;
 			answers.push({ question: String(headers[i] ?? ''), answer: String(cell).trim() });
 		});
-		return { ...r.base(), name, email, phone, answers };
+		const submitted = parseDate(at(r.original, submittedCol));
+		return {
+			...r.base(),
+			name,
+			email,
+			phone,
+			submittedOn: submitted.ok ? submitted.iso : null,
+			cameInBy: parseText(at(r.original, cameInByCol)),
+			answers
+		};
 	});
 }

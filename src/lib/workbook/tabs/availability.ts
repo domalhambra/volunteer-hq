@@ -22,7 +22,7 @@ export type AvailabilityRow = RowBase & {
 export function parseAvailability(grid: Grid, columns: Columns) {
 	const tab = TABS.availability;
 	return readTab<AvailabilityRow>(tab.name, grid, tab.headerRow, columns, (r) => {
-		const weekOf = r.softDate('Week of (Monday)');
+		const weekOf = r.requiredDate('Week of (Monday)');
 		const askedOn = r.softDate('Asked on');
 		if (!weekOf) return null;
 		return {

@@ -1,4 +1,5 @@
 import {
+	isBlank,
 	isBlankRow,
 	parseDate,
 	parseNumber,
@@ -13,6 +14,7 @@ export type ProblemKind =
 	| 'time-unreadable'
 	| 'short-phone'
 	| 'no-name'
+	| 'no-date'
 	| 'unknown-person'
 	| 'unknown-place'
 	| 'same-name-twice'
@@ -63,6 +65,14 @@ export class RowReader {
 		if (date.ok) return date.iso;
 		if (date.kind === 'date-as-text') this.problem('date-as-text', header);
 		return null;
+	}
+	/** A date the row cannot be placed without. Text is `date-as-text`, blank is `no-date`; both return null. */
+	requiredDate(header: string): string | null {
+		if (isBlank(this.cell(header))) {
+			this.problem('no-date', header);
+			return null;
+		}
+		return this.softDate(header);
 	}
 	/** Quiet date for columns where text is not a problem. */
 	quietDate(header: string): string | null {

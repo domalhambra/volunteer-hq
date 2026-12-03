@@ -12,7 +12,8 @@ export type ShiftRow = RowBase & {
 	spots: number | null;
 	/** Trimmed text as typed. Matching it to a person is Task 6's job. */
 	volunteer: string | null;
-	status: Status;
+	/** Null for an open shift (no volunteer and no status). */
+	status: Status | null;
 	wantsToPetitionNear: string | null;
 	confirmed: boolean | null;
 	signatures: number | null;
@@ -20,26 +21,34 @@ export type ShiftRow = RowBase & {
 	campaignContact: string | null;
 	retriever: string | null;
 	deliverer: string | null;
-	withCirculator: boolean | null;
-	inFieldHands: boolean | null;
-	validated: boolean | null;
+	withCirculator: number | null;
+	inFieldHands: number | null;
+	validated: number | null;
 };
 
 /**
- * A row with a text date, an unreadable time or an unknown status is listed as a
+ * A row with a text or blank date, an unreadable time or an unknown status is listed as a
  * problem and not placed. Tentative with the Confirmed box ticked becomes
  * confirmed; otherwise Status alone decides.
  */
 export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
 	return readTab<ShiftRow>(tab.name, grid, tab.headerRow, columns, (r) => {
-		const date = r.softDate('Date');
+		const date = r.requiredDate('Date');
 		const time = r.time('Time');
-		let status = parseStatus(r.cell('Status'));
-		if (!status) r.problem('unknown-status', 'Status');
+		const volunteer = r.text('Volunteer');
+		const statusCell = r.text('Status');
+		let status: Status | null = parseStatus(statusCell);
+		let unknown = false;
+		if (statusCell && !status) {
+			r.problem('unknown-status', 'Status');
+			unknown = true;
+		} else if (!statusCell && volunteer) {
+			status = 'pencilled';
+		}
 		const confirmed = r.yes('Confirmed');
 		if (status === 'booked' && confirmed === true) status = 'confirmed';
-		if (!date || !time || !status) return null;
+		if (!date || !time || unknown) return null;
 		return {
 			...r.base(),
 			date,
@@ -47,7 +56,7 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			end: time.end,
 			location: r.text('Location'),
 			spots: parseSpots(r.cell('Spots')),
-			volunteer: r.text('Volunteer'),
+			volunteer,
 			status,
 			wantsToPetitionNear: r.text('Wants to petition near'),
 			confirmed,
@@ -56,9 +65,9 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			campaignContact: r.text('Campaign contact'),
 			retriever: r.text('Retriever'),
 			deliverer: r.text('Deliverer'),
-			withCirculator: r.yes('With circulator'),
-			inFieldHands: r.yes('In field hands'),
-			validated: r.yes('Validated')
+			withCirculator: r.number('With circulator'),
+			inFieldHands: r.number('In field hands'),
+			validated: r.number('Validated')
 		};
 	});
 }

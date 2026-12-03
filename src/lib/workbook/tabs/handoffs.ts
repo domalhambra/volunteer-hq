@@ -16,7 +16,7 @@ export type HandoffRow = RowBase & {
 export function parseHandoffs(grid: Grid, columns: Columns) {
 	const tab = TABS.handoffs;
 	return readTab<HandoffRow>(tab.name, grid, tab.headerRow, columns, (r) => {
-		const date = r.softDate('Date');
+		const date = r.requiredDate('Date');
 		if (!date) return null;
 		return {
 			...r.base(),

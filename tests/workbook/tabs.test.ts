@@ -275,6 +275,101 @@ describe('Shifts', () => {
 	});
 });
 
+describe('ruling fixes', () => {
+	const shiftsWith = (change: (rows: Cell[][]) => void) => {
+		const w = withRows('Shifts', (rows) => {
+			const copy = rows.map((r) => r.slice());
+			change(copy);
+			return copy;
+		});
+		return parseShifts(w['Shifts'], columnsOf(w).shifts);
+	};
+
+	test('a blank required date is a no-date problem and the row is not placed, on every dated tab', () => {
+		const blankFirst = (tab: string, col: number) => {
+			const w = withRows(tab, (rows) => {
+				const copy = rows.map((r) => r.slice());
+				copy[0][col] = null;
+				return copy;
+			});
+			return w;
+		};
+		const cases: [string, number, string, number, () => { rows: unknown[]; problems: unknown[]; rowsIn: number }][] = [];
+		const s = blankFirst('Shifts', 0);
+		cases.push(['Shifts', 0, 'Date', 2, () => parseShifts(s['Shifts'], columnsOf(s).shifts)]);
+		const e = blankFirst('Events', 0);
+		cases.push(['Events', 0, 'Date', 2, () => parseEvents(e['Events'], columnsOf(e).events)]);
+		const a = blankFirst('Availability', 1);
+		cases.push(['Availability', 1, 'Week of (Monday)', 2, () => parseAvailability(a['Availability'], columnsOf(a).availability)]);
+		const p = blankFirst('Priorities', 0);
+		cases.push(['Priorities', 0, 'Week of (Monday)', 5, () => parsePriorities(p['Priorities'], columnsOf(p).priorities)]);
+		const h = blankFirst('Sheet Handoffs', 0);
+		cases.push(['Sheet Handoffs', 0, 'Date', 2, () => parseHandoffs(h['Sheet Handoffs'], columnsOf(h).handoffs)]);
+		for (const [tab, , column, row, run] of cases) {
+			const result = run();
+			expect(result.problems, tab).toEqual([{ tab, row, kind: 'no-date', column }]);
+			expect(result.rows.length + 1, tab).toBe(result.rowsIn);
+		}
+	});
+
+	test('a blank status with a volunteer is pencilled and raises no problem', () => {
+		const result = shiftsWith((rows) => (rows[1][5] = null));
+		expect(result.problems).toEqual([]);
+		expect(result.rows[1].status).toBe('pencilled');
+	});
+
+	test('a shift with no volunteer and no status is an open shift: placed, nulls, no problem', () => {
+		const result = shiftsWith((rows) => {
+			rows[1][4] = null;
+			rows[1][5] = null;
+		});
+		expect(result.problems).toEqual([]);
+		expect(result.rows).toHaveLength(7);
+		expect(result.rows[1]).toMatchObject({ volunteer: null, status: null });
+	});
+
+	test('non-blank unknown status text is still unknown-status', () => {
+		const result = shiftsWith((rows) => {
+			rows[1][4] = null;
+			rows[1][5] = 'Maybe';
+		});
+		expect(result.problems.map((p) => p.kind)).toEqual(['unknown-status']);
+	});
+
+	test('With circulator, In field hands, Validated and Signatures are numbers', () => {
+		const result = shiftsWith((rows) => {
+			rows[0][8] = 12;
+			rows[0][13] = 5;
+			rows[0][14] = '3';
+			rows[0][15] = 'n/a';
+		});
+		expect(result.rows[0]).toMatchObject({
+			signatures: 12,
+			withCirculator: 5,
+			inFieldHands: 3,
+			validated: null
+		});
+	});
+
+	test('a text signup timestamp gives a null submittedOn and no problem', () => {
+		const w = makeWorkbook();
+		const grid = w['Phone & text signups'].map((r) => r.slice());
+		grid[1][0] = 'last week';
+		const w2 = makeWorkbook({ 'Phone & text signups': grid });
+		const result = parseSignups('Phone & text signups', w2['Phone & text signups'], columnsOf(w2).phoneSignups);
+		expect(result.rows[0].submittedOn).toBeNull();
+		expect(result.rows[1].submittedOn).toBe('2025-12-04');
+		expect(result.problems).toEqual([]);
+		expect(result.rows[0].answers.map((a) => a.question)).not.toContain('Date added');
+	});
+
+	test('Form responses (raw) reads Timestamp and has no Came in by', () => {
+		const w = makeWorkbook();
+		const result = parseSignups('Form responses (raw)', w['Form responses (raw)'], columnsOf(w).formResponses);
+		expect(result.rows[0]).toMatchObject({ submittedOn: '2025-12-04', cameInBy: null });
+	});
+});
+
 describe('Events', () => {
 	test('reads times, and an unreadable Hours cell is a problem but the event is placed', () => {
 		const w = withRows('Events', (rows) => {
@@ -429,11 +524,14 @@ describe('signup tabs', () => {
 			question: 'What shifts can you sign up for? [10am–12pm]',
 			answer: 'Yes'
 		});
-		expect(rows[0].answers).toContainEqual({ question: 'Came in by', answer: 'Web form' });
+		expect(rows[0].cameInBy).toBe('Web form');
+		expect(rows[0].submittedOn).toBe('2025-12-04');
 		const questions = rows[0].answers.map((a) => a.question);
 		expect(questions).not.toContain('Full Name');
 		expect(questions).not.toContain('Email');
 		expect(questions).not.toContain(PHONE);
+		expect(questions).not.toContain('Came in by');
+		expect(questions).not.toContain('Timestamp');
 	});
 
 	test('a duplicated question header keeps both answers as separate entries', () => {

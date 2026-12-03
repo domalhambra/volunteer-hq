@@ -22,7 +22,7 @@ export type EventRow = RowBase & {
 export function parseEvents(grid: Grid, columns: Columns) {
 	const tab = TABS.events;
 	return readTab<EventRow>(tab.name, grid, tab.headerRow, columns, (r) => {
-		const date = r.softDate('Date');
+		const date = r.requiredDate('Date');
 		const hours = r.time('Hours');
 		if (!date) return null;
 		return {
