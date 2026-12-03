@@ -5,6 +5,7 @@ import { flash, organizer } from '../../../lib/server/app/guard';
 import { bookingMessages, dismissMessage, markSent, reminders, sentMarks } from '../../../lib/server/app/outbox';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords } from '../../../lib/schedule/dates';
+import { safeBack } from '../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -52,8 +53,7 @@ export const actions: Actions = {
 			});
 			flash(event.cookies, 'Marked sent. It is written on the person’s contact history.');
 		}
-		const back = String(form.get('back') ?? '');
-		redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/messages');
+		redirect(303, safeBack(form.get('back'), '/messages'));
 	},
 	dismiss: async (event) => {
 		const { member, org } = organizer(event);
@@ -63,7 +63,6 @@ export const actions: Actions = {
 			const r = await dismissMessage(getDb(), org.id, member.email, about, String(form.get('kind') ?? 'message'));
 			flash(event.cookies, r.words, r.change || undefined);
 		}
-		const back = String(form.get('back') ?? '');
-		redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/messages');
+		redirect(303, safeBack(form.get('back'), '/messages'));
 	}
 };

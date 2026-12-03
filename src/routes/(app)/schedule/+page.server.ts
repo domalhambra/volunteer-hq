@@ -8,6 +8,7 @@ import { readGroup } from '../../../lib/server/mirror/screens';
 import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
+import { safeBack } from '../../../lib/server/safeBack';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -68,8 +69,7 @@ export const load: PageServerLoad = async (event) => {
 
 /** Where a form asked to land: a path on this site, else the schedule. */
 const backTo = (form: FormData) => {
-	const back = String(form.get('back') ?? '');
-	return back.startsWith('/') && !back.startsWith('//') ? back : '/schedule';
+	return safeBack(form.get('back'), '/schedule');
 };
 
 export const actions: Actions = {

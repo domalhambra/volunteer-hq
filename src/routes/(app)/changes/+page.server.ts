@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
 import { undo } from '../../../lib/server/app/history';
+import { safeBack } from '../../../lib/server/safeBack';
 
 // What changed is now Updates. The page moved; the Undo action stays here,
 // because the saved-note toast posts to /changes?/undo.
@@ -21,7 +22,7 @@ export const actions: Actions = {
 		if (referer) {
 			try {
 				const u = new URL(referer);
-				if (u.origin === event.url.origin) back = u.pathname + u.search;
+				if (u.origin === event.url.origin) back = safeBack(u.pathname + u.search, '/updates');
 			} catch {
 				back = '/updates';
 			}

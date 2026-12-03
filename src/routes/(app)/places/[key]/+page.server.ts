@@ -12,6 +12,7 @@ import {
 } from '../../../../lib/server/app/places';
 import { timeField, timesFrom } from '../../../../lib/server/app/forms';
 import { todayIn } from '../../../../lib/schedule/dates';
+import { safeBack } from '../../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -69,7 +70,7 @@ export const actions: Actions = {
 		if (!done) return fail(404, { error: 'That shift is not on the schedule.' });
 		if ('error' in done) return fail(400, { error: done.error });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, String(form.get('back') || back(event.params.key)));
+		redirect(303, safeBack(form.get('back'), back(event.params.key)));
 	},
 	shift: async (event) => {
 		const { member, org } = changer(event);

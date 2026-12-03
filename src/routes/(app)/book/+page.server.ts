@@ -7,6 +7,7 @@ import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { safeBack } from '../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
@@ -77,8 +78,7 @@ async function answerAction(event: Parameters<Actions[string]>[0], action: Answe
 	} else {
 		flash(event.cookies, done.words, done.change);
 	}
-	const back = String(form.get('back') ?? '');
-	redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/schedule');
+	redirect(303, safeBack(form.get('back'), '/schedule'));
 }
 
 export const actions: Actions = {

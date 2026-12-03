@@ -158,6 +158,15 @@ describe('after the move, the same actions work', () => {
 		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
 	});
 
+	test('a back path with a backslash falls back, so an answer form cannot redirect off the site', async () => {
+		const booking = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const yes = (back: string) => outcome(async () => book.actions.yes(await eventFor(db, orgId, { form: { booking, back } })));
+		for (const back of ['/\\evil.org', '//evil.org']) {
+			expect((await yes(back)).thrown).toMatchObject({ status: 303, location: '/schedule' });
+		}
+		expect((await yes('/schedule?day=2025-12-05')).thrown).toMatchObject({ status: 303, location: '/schedule?day=2025-12-05' });
+	});
+
 	test('the move made repeating shifts from what the workbook showed', async () => {
 		const rules = await db.select().from(schema.shift_rule).where(eq(schema.shift_rule.org_id, orgId));
 		expect(rules.length).toBeGreaterThan(0);
