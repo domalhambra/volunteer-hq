@@ -5,6 +5,7 @@ import {
 	readOperatorSession,
 	readSession
 } from './lib/server/auth/session';
+import { activeOperator } from './lib/server/auth/google';
 import { getDb } from './lib/server/db/client';
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -24,7 +25,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			}
 		}
 		if (operatorToken) {
-			event.locals.operator = await readOperatorSession(db, operatorToken);
+			event.locals.operator = activeOperator(await readOperatorSession(db, operatorToken));
 		}
 	}
 	return resolve(event);

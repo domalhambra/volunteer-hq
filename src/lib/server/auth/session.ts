@@ -87,3 +87,18 @@ export async function readOperatorSession(db: Db, token: string): Promise<string
 export async function deleteOperatorSession(db: Db, token: string): Promise<void> {
 	await db.delete(operator_session).where(eq(operator_session.token_hash, hashToken(token)));
 }
+
+interface CookieJar {
+	get(name: string): string | undefined;
+	delete(name: string, options: { path: string }): void;
+}
+
+/** Ends any existing sign-in on this browser, so a new sign-in starts as one identity. */
+export async function clearSignIn(db: Db, cookies: CookieJar): Promise<void> {
+	const token = cookies.get(SESSION_COOKIE);
+	const operatorToken = cookies.get(OPERATOR_COOKIE);
+	if (token) await deleteSession(db, token);
+	if (operatorToken) await deleteOperatorSession(db, operatorToken);
+	cookies.delete(SESSION_COOKIE, { path: '/' });
+	cookies.delete(OPERATOR_COOKIE, { path: '/' });
+}

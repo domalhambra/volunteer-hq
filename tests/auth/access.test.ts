@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { load as adminLoad } from '../../src/routes/admin/+page.server';
 import { load as homeLoad } from '../../src/routes/home/+page.server';
-import { isOperator, memberForGoogle, requireMember } from '../../src/lib/server/auth/google';
+import { activeOperator, isOperator, memberForGoogle, requireMember } from '../../src/lib/server/auth/google';
 import { member } from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { makeOrg, testDb } from '../helpers/db';
@@ -145,5 +145,14 @@ describe('memberForGoogle', () => {
 			email_verified: true
 		});
 		expect(found?.org_id).toBe(second);
+	});
+});
+
+describe('activeOperator', () => {
+	test('a session whose email is no longer listed is not an operator', () => {
+		expect(activeOperator('dom@example.org', 'dom@example.org')).toBe('dom@example.org');
+		expect(activeOperator('dom@example.org', 'other@example.org')).toBeNull();
+		expect(activeOperator('dom@example.org', '')).toBeNull();
+		expect(activeOperator(null, 'dom@example.org')).toBeNull();
 	});
 });

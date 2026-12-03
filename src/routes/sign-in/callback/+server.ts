@@ -6,6 +6,7 @@ import {
 	OPERATOR_COOKIE,
 	SESSION_COOKIE,
 	SESSION_SECONDS,
+	clearSignIn,
 	createOperatorSession,
 	createSession
 } from '../../../lib/server/auth/session';
@@ -46,6 +47,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const operator = isOperator(email);
 	if (!found && !operator) redirect(303, '/sign-in/not-added');
 
+	await clearSignIn(db, cookies);
 	if (operator) {
 		const { token } = await createOperatorSession(db, email);
 		cookies.set(OPERATOR_COOKIE, token, cookieOptions);

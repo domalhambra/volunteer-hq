@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import {
+	clearSignIn,
 	createOperatorSession,
 	createSession,
 	deleteOperatorSession,
@@ -89,5 +90,31 @@ describe('operator sessions', () => {
 		expect(await db.select().from(operator_session).where(eq(operator_session.email, 'x'))).toEqual(
 			[]
 		);
+	});
+});
+
+describe('clearSignIn', () => {
+	test('deletes both rows and both cookies before a new sign-in', async () => {
+		const { db, orgId, m } = await setup();
+		const a = await createSession(db, m.id);
+		const b = await createOperatorSession(db, 'op@example.org');
+		const jar: Record<string, string> = { vhq_session: a.token, vhq_operator: b.token };
+		const deleted: string[] = [];
+		const cookies = {
+			get: (n: string) => jar[n],
+			delete: (n: string) => {
+				deleted.push(n);
+			}
+		};
+		await clearSignIn(db, cookies);
+		expect(await readSession(db, a.token)).toBeNull();
+		expect(await readOperatorSession(db, b.token)).toBeNull();
+		expect(await forOrg(db, orgId).select(session)).toEqual([]);
+		expect(deleted.sort()).toEqual(['vhq_operator', 'vhq_session']);
+	});
+
+	test('works when no cookies are present', async () => {
+		const { db } = await setup();
+		await clearSignIn(db, { get: () => undefined, delete: () => {} });
 	});
 });

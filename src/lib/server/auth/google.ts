@@ -33,6 +33,14 @@ export function isOperator(
 		.some((e) => e === wanted);
 }
 
+/** The operator session's email, only while it is still on the list. De-listing revokes access. */
+export function activeOperator(
+	email: string | null,
+	list: string | undefined = process.env.OPERATOR_EMAILS
+): string | null {
+	return email && isOperator(email, list) ? email : null;
+}
+
 /**
  * The member a verified Google address signs in as, or null. An address in more
  * than one group gets the most recently added membership.
