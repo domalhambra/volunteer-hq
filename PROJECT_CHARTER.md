@@ -30,13 +30,13 @@ becomes the place to edit.
 - Design approved by Dom. Spec: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
 - First plan written and being built: stages 1 and 2, the foundation and the workbook reader. Plan: `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md`.
 - Mockups: 39 screens on a private canvas, https://claude.ai/artifact/XUmwdZjqjbkuo2VvbGsn1a. Every name and number on it is made up.
-- Not yet made: the Neon database, the Google Cloud client and service account, the Netlify site, the subdomain.
+- First deploy made 2026-12-02: Neon project `volunteer-hq`, Google Cloud project `volunteer-hq-516605` (sign-in client and the service account `volunteer-hq-reader`), Netlify site `plateworks-volunteer-hq` at https://volunteer.ankitdc.org. The rehearsal is next.
 
 ## Location and filing
 
 - **Repo folder:** `50-59 Properties, continued/51 Volunteer HQ/` (51 because 20-29 is full).
 - **GitHub:** `domalhambra/volunteer-hq`, private.
-- **Netlify site and address:** not made. A `plateworks.org` subdomain that Dom picks.
+- **Netlify site and address:** `plateworks-volunteer-hq`, at https://volunteer.ankitdc.org. `vhq.plateworks.org` redirects there.
 - **Workspace filing:** JDex row 51 and the Projects table in Plateworks OS, from 2026-12-03.
 - **Began from:** the brainstorm handoff of 2026-12-02 in Plateworks OS, `00-09 System/01 Docs/superpowers/handoffs/`.
 
