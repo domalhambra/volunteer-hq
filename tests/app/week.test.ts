@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { weekPlan } from '../../src/lib/server/app/week';
 import { testDb } from '../helpers/db';
@@ -86,5 +87,22 @@ describe('the week page', () => {
 		expect(t).toContain('Devon Testwell');
 		expect(t).toContain('Asked Monday, December 1');
 		expect(t).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+	});
+});
+
+describe('two Priorities rows for one week', () => {
+	test('a blank row above the filled one does not hide the week', async () => {
+		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week', source_row: 1, week_of: MONDAY });
+		const plan = await weekPlan(db, orgId, MONDAY);
+		expect(plan.slots.map((s) => s.name)).toContain('Example Market');
+	});
+});
+
+describe('saving priorities with two rows for one week', () => {
+	test('the save changes the row the week page shows', async () => {
+		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week-2', source_row: 1, week_of: MONDAY });
+		const { weekRow } = await import('../../src/lib/server/app/week');
+		const shown = weekRow(await db.select().from(schema.priority).where(eq(schema.priority.week_of, MONDAY)));
+		expect(shown?.source_key).not.toBe('fixture:blank-week-2');
 	});
 });

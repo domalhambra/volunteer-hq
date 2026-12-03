@@ -70,7 +70,7 @@ export type TimeResult =
 	| { ok: false; kind: 'time-unreadable' | 'blank' };
 
 const RANGE =
-	/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i;
+	/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i;
 
 const minutes = (hour: number, minute: number, pm: boolean) =>
 	((hour % 12) + (pm ? 12 : 0)) * 60 + minute;
@@ -78,9 +78,10 @@ const clock = (total: number) =>
 	`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 
 /**
- * Reads "8–10am", "10am–12pm", "4:30-6pm", "10 am - 12 pm". The end always needs
- * am or pm. A start without one takes the end's half of the day, unless that
- * would put it after the end.
+ * Reads "8–10am", "10am–12pm", "4:30-6pm", "10 am - 12 pm", and "9-5" with no am
+ * or pm at all, read as daytime hours. When only the start has am or pm, the
+ * range is unreadable. A start without one takes the end's half of the day,
+ * unless that would put it after the end.
  */
 export function parseTimeRange(cell: Cell | undefined): TimeResult {
 	if (isBlank(cell)) return { ok: false, kind: 'blank' };
@@ -91,6 +92,17 @@ export function parseTimeRange(cell: Cell | undefined): TimeResult {
 	const [startHour, startMin, endHour, endMin] = [m[1], m[2] ?? '0', m[4], m[5] ?? '0'].map(Number);
 	if ([startHour, endHour].some((h) => h < 1 || h > 12) || [startMin, endMin].some((n) => n > 59))
 		return bad;
+	if (!m[3] && !m[6]) {
+		// No am or pm at all, as in "9-5": daytime hours. 7 to 11 are morning,
+		// 12 and 1 to 6 afternoon; an end before the start moves to the evening.
+		const pm = (h: number) => h === 12 || h < 7;
+		const start = minutes(startHour, startMin, pm(startHour));
+		let end = minutes(endHour, endMin, pm(endHour));
+		if (end <= start && endHour < 12) end += 12 * 60;
+		if (end <= start || end > 24 * 60) return bad;
+		return { ok: true, start: clock(start), end: clock(end) };
+	}
+	if (!m[6]) return bad;
 	const endPm = m[6].toLowerCase() === 'pm';
 	const end = minutes(endHour, endMin, endPm);
 	let start: number;

@@ -150,6 +150,19 @@ Built over eleven tasks. The design is `superpowers/specs/2026-12-03-information
 | On the schedule, the 28-day calendar is a grid from 1024 px up and a list below. Past days leave the open count. | A seven-column grid is unreadable on a phone. A past spot cannot be filled. | Two renderings of the month to keep alike. |
 | Each petition chart and the day table scroll inside a wrapper that takes focus (`tabindex="0"`, `role="region"`) and has a name. | A keyboard cannot scroll a region it cannot focus, and a label on the SVG alone does not make the scroller reachable. | A tab stop for each chart. |
 
+## 2026-12-03, fixes from the stress test
+
+The stress test put about 1,000 made-up rows next to the real ones in the rehearsal copy. Dom asked for every issue it found to be fixed.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A Week of (Monday) date that is not a Monday moves to the Monday of its week, and the row is listed as `week-not-monday`. | A Wednesday date was stored and matched no week, so that availability never showed. | A date meant for the next week lands a week early; the listed row says so. |
+| When Priorities has two rows for a week, the first with a place typed sets the week, and a later row with places is listed as `same-week-twice`. Saving priorities changes that same row. | The workbook keeps a blank row for each week; a second filled row was ignored, and a save could change the row the page does not show. | Two filled rows for one week show only the first. |
+| A shift at an event on another day is `event-other-day`, not `unknown-place`. | "Not on the Locations or Events tab" sent the organizer looking for a typo that was not there. | None found. |
+| A time range with no am or pm, as in "9-5", reads as daytime hours. "9-5" was unreadable before. | Organizers type event hours that way. | An early-morning or late-night range written without am or pm reads as daytime. |
+| Locations may have an Address column, read when present and never required. | The workbook has no place addresses, so reminders went out with none. | None: a workbook without the column reads as before. |
+| A read deletes the rows it no longer has in one statement per table. | It listed every stored row first; the store took 8.6 seconds from a Mac and 7.7 after. Neon and Netlify functions are both in us-east-2, so the live store is much faster. | None found. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

@@ -21,7 +21,10 @@ export type ProblemKind =
 	| 'same-name-twice'
 	| 'double-booked'
 	| 'over-spots'
-	| 'unknown-status';
+	| 'unknown-status'
+	| 'week-not-monday'
+	| 'same-week-twice'
+	| 'event-other-day';
 
 /** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
 export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };
@@ -77,6 +80,18 @@ export class RowReader {
 			return null;
 		}
 		return this.softDate(header);
+	}
+	/**
+	 * A required week-of date. A date that is not a Monday moves back to the
+	 * Monday of its week and is listed as `week-not-monday`; the row is still placed.
+	 */
+	weekOf(header: string): string | null {
+		const date = this.requiredDate(header);
+		if (!date) return null;
+		const day = new Date(date + 'T00:00:00Z').getUTCDay();
+		if (day === 1) return date;
+		this.problem('week-not-monday', header);
+		return new Date(Date.parse(date + 'T00:00:00Z') - ((day + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
 	}
 	/** Quiet date for columns where text is not a problem. */
 	quietDate(header: string): string | null {

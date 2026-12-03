@@ -7,6 +7,7 @@ export type LocationRow = RowBase & {
 	quadrant: string | null;
 	days: string | null;
 	peopleWanted: number | null;
+	address: string | null;
 };
 
 /** A row with no name is a no-name problem and is not placed: a place is found by its name. */
@@ -24,7 +25,8 @@ export function parseLocations(grid: Grid, columns: Columns) {
 			area: r.text('Area'),
 			quadrant: r.text('Quadrant'),
 			days: r.text('Days'),
-			peopleWanted: r.number('People wanted per shift')
+			peopleWanted: r.number('People wanted per shift'),
+			address: r.text('Address')
 		};
 	});
 }
