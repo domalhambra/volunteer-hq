@@ -25,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
 		slots: plan.slots,
 		free: plan.free.map((f) => ({ ...f, askedOn: f.askedOn ? dateWords(f.askedOn) : null, freeWords: freeWords(f.days) })),
 		askedNoAnswer: plan.askedNoAnswer.map((a) => ({ ...a, askedOn: dateWords(a.askedOn) })),
+		askedCount: plan.askedCount,
 		moved: org.mode === 'moved'
 	};
 };

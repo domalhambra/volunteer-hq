@@ -1,14 +1,15 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getDb } from '../../../lib/server/db/client';
 import * as schema from '../../../lib/server/db/schema';
 import { forOrg } from '../../../lib/server/db/scope';
 import { changer, flash } from '../../../lib/server/app/guard';
 import { describeShiftByKey } from '../../../lib/server/app/schedule';
-import { afterQueue, saveAfter, signaturesOn, type AfterEntry } from '../../../lib/server/app/after';
+import { afterHandoffKey, afterQueue, saveAfter, signaturesOn, type AfterEntry } from '../../../lib/server/app/after';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords, todayIn, weekdayWords } from '../../../lib/schedule/dates';
+import { HANDOFF_KINDS } from '../../../lib/server/app/petition';
 
 /** Where Save goes: the oldest shift still waiting for its after-record, else the schedule. */
 async function nextAfter(org: { id: string; time_zone: string }, besides: string) {
@@ -25,6 +26,15 @@ export const load: PageServerLoad = async (event) => {
 	const queue = await afterQueue(db, org.id, org.time_zone, new Date());
 	const at = queue.findIndex((x) => x.key === s.key);
 	const [row] = await forOrg(db, org.id).select(schema.shift, eq(schema.shift.source_key, s.key));
+	// The sheets answer saved before, from the handoff it wrote. "Still with them" writes none, so it reads as no answer.
+	const saved = s.people.length
+		? await forOrg(db, org.id).select(schema.handoff, inArray(schema.handoff.source_key, s.people.map((p) => afterHandoffKey(p.bookingKey))))
+		: [];
+	const sheetsOf = (bookingKey: string) => {
+		const h = saved.find((x) => x.source_key === afterHandoffKey(bookingKey));
+		if (!h) return { sheets: null, dropWhere: '' };
+		return h.what_happened === HANDOFF_KINDS['left-at-drop-spot'] ? { sheets: 'dropped', dropWhere: h.where_text ?? '' } : { sheets: 'handed', dropWhere: '' };
+	};
 	const thisShift = s.people.reduce((n, p) => n + (p.signatures ?? 0), 0);
 	const day = s.date === todayIn(org.time_zone) ? 'Today' : weekdayWords(s.date);
 	return {
@@ -32,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 		title: `${s.where.name}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
 		place: at >= 0 ? `Shift ${at + 1} of ${queue.length}` : null,
 		next: await nextAfter(org, s.key),
-		people: s.people.map((p) => ({ key: p.bookingKey, name: p.name, attendance: p.attendance, plusOne: p.plusOne, signatures: p.signatures })),
+		people: s.people.map((p) => ({ key: p.bookingKey, name: p.name, attendance: p.attendance, plusOne: p.plusOne, signatures: p.signatures, ...sheetsOf(p.bookingKey) })),
 		note: row?.after_note ?? '',
 		total: `This shift: ${thisShift} ${thisShift === 1 ? 'signature' : 'signatures'}. ${day} so far: ${await signaturesOn(db, org.id, s.date)}.`,
 		petition: group.petition_on

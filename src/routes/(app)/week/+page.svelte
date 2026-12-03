@@ -94,7 +94,7 @@
 					</div>
 				</li>
 			{:else}
-				<li class="quiet">Everyone you asked this week has answered.</li>
+				<li class="quiet">{data.askedCount ? 'Everyone you asked this week has answered.' : 'Nobody is waiting on an answer this week.'}</li>
 			{/each}
 		</ul>
 	</section>

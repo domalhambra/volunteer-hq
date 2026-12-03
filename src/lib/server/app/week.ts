@@ -117,7 +117,8 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 		.filter((a) => a.asked_on && DAYS.every((d) => a[d] === null))
 		.map((a) => ({ key: a.person_key, name: personBy.get(a.person_key)?.name ?? a.name ?? 'Someone', askedOn: a.asked_on! }))
 		.sort((a, b) => a.name.localeCompare(b.name));
-	return { row, slots, free, shifts, askedNoAnswer };
+	const askedCount = availability.filter((a) => a.asked_on).length;
+	return { row, slots, free, shifts, askedNoAnswer, askedCount };
 }
 
 /** "Free Sat and Sun". */

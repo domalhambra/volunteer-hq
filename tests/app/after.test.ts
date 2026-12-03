@@ -90,6 +90,27 @@ describe('saveAfter: where the sheets are now, and the shift note', () => {
 		expect(rows[0]).toMatchObject({ what_happened: 'Left at a drop spot', where_text: 'Front desk', sheets: 6, signatures: 15 });
 	});
 
+	test('saving again with the sheets still with them, or no answer, takes the earlier handoff off, in the history', async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		const entry = { bookingKey: b.source_key, attendance: 'showed' as const, plusOne: false, signatures: 12, sheets: 'handed' as const, dropWhere: null };
+		for (const now of ['kept', null] as const) {
+			await saveAfter(db, orgId, 'o', MARKET_THU, [entry], null);
+			expect(await appHandoffs()).toHaveLength(1);
+			await saveAfter(db, orgId, 'o', MARKET_THU, [{ ...entry, sheets: now }], null);
+			expect(await appHandoffs(), String(now)).toEqual([]);
+		}
+		const lines = await db.select().from(schema.change).where(eq(schema.change.record_key, `app:after:${b.source_key}`));
+		const off = lines.filter((l) => l.after === null);
+		expect(off).toHaveLength(2);
+		expect(off[0].words).toBe('Handoff taken off for Avery E.: the sheets are still with them.');
+	});
+
+	test('a null note leaves the saved note as it is', async () => {
+		await saveAfter(db, orgId, 'o', MARKET_THU, [], 'Keep me.');
+		await saveAfter(db, orgId, 'o', MARKET_THU, [], null);
+		expect((await shiftRow(MARKET_THU)).after_note).toBe('Keep me.');
+	});
+
 	test('the shift note goes on the shift, and an empty note clears it', async () => {
 		await saveAfter(db, orgId, 'o', MARKET_THU, [], 'Busy morning. The table was moved inside.');
 		expect((await shiftRow(MARKET_THU)).after_note).toBe('Busy morning. The table was moved inside.');
@@ -139,6 +160,19 @@ describe('the After a shift page', () => {
 		for (const w of ['Still with them', 'Handed to you', 'Left at a drop spot']) expect(t).toContain(w);
 		expect(primaries(body)).toEqual(['Save and go to the next']);
 		expect(body).toMatch(/<textarea[^>]*name="note"/);
+	});
+
+	test('the form preloads the saved sheets answer and drop spot', async () => {
+		const a = await bookingOf(AVERY, MARKET_THU);
+		const b = await bookingOf(BLAKE, MARKET_THU);
+		await saveAfter(db, orgId, 'o', MARKET_THU, [
+			{ bookingKey: a.source_key, attendance: 'showed', plusOne: false, signatures: 12, sheets: 'dropped', dropWhere: 'Front desk' },
+			{ bookingKey: b.source_key, attendance: 'showed', plusOne: false, signatures: null, sheets: 'handed', dropWhere: null }
+		], null);
+		const body = await page(MARKET_THU);
+		expect(body).toMatch(new RegExp(`name="sheets:${a.source_key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" value="dropped" checked`));
+		expect(body).toMatch(new RegExp(`name="sheets:${b.source_key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" value="handed" checked`));
+		expect(body).toMatch(/name="where:[^"]*" value="Front desk"/);
 	});
 
 	test('the last shift in the queue saves with plain Save', async () => {

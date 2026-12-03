@@ -63,6 +63,19 @@ describe('each priority with its days, times and counts', () => {
 });
 
 describe('the week page', () => {
+	const pageText = async () => text(render(weekPage as never, { props: { data: await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` })), form: null } as never }).body);
+
+	test('nobody asked at all: nobody is waiting on an answer', async () => {
+		await db.update(schema.availability).set({ asked_on: null });
+		expect(await pageText()).toContain('Nobody is waiting on an answer this week.');
+	});
+
+	test('asked, and everyone answered: says so', async () => {
+		const t = await pageText();
+		expect(t).toContain('Everyone you asked this week has answered.');
+		expect(t).not.toContain('Nobody is waiting on an answer this week.');
+	});
+
 	test('shows the days, the counts, dates in words and who has not answered', async () => {
 		await db.insert(schema.availability).values({ org_id: orgId, source_key: 'app:availability:devon', source_row: 0, person_key: DEVON, week_of: MONDAY, asked_on: '2025-12-01' });
 		const data = await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` }));

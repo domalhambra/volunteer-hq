@@ -116,7 +116,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
 	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
-	['log a handoff', async () => handoff.actions.default(await eventFor(db, orgId, { form: { person: BLAKE, date: '2025-12-01', what: 'Dropped off', sheets: '3' } }))],
+	['log a handoff', async () => handoff.actions.save(await eventFor(db, orgId, { form: { personKey: BLAKE, date: '2025-12-01', what: 'dropped-off', sheets: '3' } }))],
 	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } }))]
 ];
 

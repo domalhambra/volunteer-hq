@@ -37,10 +37,10 @@
 					<fieldset class="full">
 						<legend>Where are the sheets now?</legend>
 						{#each SHEETS as [v, l] (v)}
-							<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} />{l}</label>
+							<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} checked={p.sheets === v} />{l}</label>
 						{/each}
 						<label for={`where-${p.key}`}>If left at a drop spot: which spot, and where exactly</label>
-						<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} />
+						<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} value={p.dropWhere} />
 					</fieldset>
 				{/if}
 			</fieldset>

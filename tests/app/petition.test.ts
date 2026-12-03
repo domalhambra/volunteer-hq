@@ -245,6 +245,14 @@ describe('the five handoff kinds', () => {
 describe('the Log a handoff page', () => {
 	const AVERY = 'email:avery@example.org';
 	const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+	/** Every key prefix the app makes: a person's, and the app's own records. */
+	const KEY = /\b(email|phone|name|app):/;
+	/** What a person can see or pick: option values, the values of fields that are not hidden, and the text. */
+	const seen = (body: string) => [
+		...[...body.matchAll(/<option[^>]*value="([^"]*)"/g)].map((m) => m[1]),
+		...[...body.matchAll(/<input(?![^>]*type="hidden")[^>]*value="([^"]*)"/g)].map((m) => m[1]),
+		text(body)
+	];
 
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
@@ -253,55 +261,103 @@ describe('the Log a handoff page', () => {
 	});
 	afterEach(() => vi.useRealTimers());
 
-	const page = async (path: string, form: unknown = null) =>
-		render(handoffPage as never, { props: { data: await handoffRoute.load(await eventFor(db, orgId, { path })), form } as never }).body;
+	const loadAt = async (path: string) => handoffRoute.load(await eventFor(db, orgId, { path }));
+	const page = async (path: string, form: unknown = null) => render(handoffPage as never, { props: { data: await loadAt(path), form } as never }).body;
+	const act = async (name: 'review' | 'edit' | 'save', form: Record<string, string>) =>
+		outcome(async () => handoffRoute.actions[name](await eventFor(db, orgId, { path: '/petition/handoff', form })));
+	const full = { person: 'Avery Example', what: 'left-at-drop-spot', date: '2025-12-05', sheets: '4', signatures: '31', where: 'Example Library desk', other: 'Blake Sample' };
 
-	test('the chosen person: what they hold', async () => {
-		const data = (await handoffRoute.load(await eventFor(db, orgId, { path: `/petition/handoff?person=${encodeURIComponent(AVERY)}` }))) as { holds: string };
-		expect(data.holds).toBe('Has 6 sheets out, about 70 signatures');
-		expect(text(await page(`/petition/handoff?person=${encodeURIComponent(AVERY)}`))).toContain('Avery Example. Has 6 sheets out, about 70 signatures.');
+	test('a link with the key: the name as text, what they hold, and Change person', async () => {
+		const body = await page(`/petition/handoff?person=${encodeURIComponent(AVERY)}`);
+		expect(text(body)).toContain('Whose sheets: Avery Example . Has 6 sheets out, about 70 signatures.');
+		expect(text(body)).toContain('Change person');
+		expect(body).toContain(`<input type="hidden" name="personKey" value="${AVERY}"`);
+		expect(body).not.toMatch(/list="people-names"/);
+		for (const x of seen(body)) expect(x).not.toMatch(KEY);
 	});
 
 	test('someone who holds no sheets, and someone with no estimate', async () => {
-		const blake = (await handoffRoute.load(await eventFor(db, orgId, { path: '/petition/handoff?person=email%3Ablake%40example.org' }))) as { holds: string };
-		expect(blake.holds).toBe('Has no sheets out');
-		const casey = (await handoffRoute.load(await eventFor(db, orgId, { path: '/petition/handoff?person=email%3Acasey%40example.org' }))) as { holds: string };
-		expect(casey.holds).toBe('Has 5 sheets out');
+		const blake = (await loadAt('/petition/handoff?person=email%3Ablake%40example.org')) as { start: { holds: string } };
+		expect(blake.start.holds).toBe('Has no sheets out');
+		const casey = (await loadAt('/petition/handoff?person=email%3Acasey%40example.org')) as { start: { holds: string } };
+		expect(casey.start.holds).toBe('Has 5 sheets out');
 	});
 
-	test('a searchable picker: an input with a datalist of names, whose values are the keys', async () => {
+	test('one picker, by name: no option value or visible field holds a key', async () => {
 		const body = await page('/petition/handoff');
-		expect(body).toMatch(/<input[^>]*name="person"[^>]*list="people-names"|<input[^>]*list="people-names"[^>]*name="person"/);
-		expect(body).toMatch(/<datalist id="people-names">/);
-		expect(body).toContain(`<option value="${AVERY}">Avery Example</option>`);
+		expect(body.match(/list="people-names"/g)).toHaveLength(1);
+		expect(body.match(/Whose sheets\?/g)).toHaveLength(1);
+		expect(body).toContain('<option value="Avery Example">');
+		for (const x of seen(body)) expect(x).not.toMatch(KEY);
 	});
 
-	test('all five kinds are offered', async () => {
-		const body = text(await page('/petition/handoff'));
-		for (const words of Object.values(HANDOFF_KINDS)) expect(body).toContain(words);
+	test('all five kinds are offered, none chosen for you', async () => {
+		const body = await page('/petition/handoff');
+		for (const words of Object.values(HANDOFF_KINDS)) expect(text(body)).toContain(words);
+		expect(body).not.toMatch(/name="what"[^>]*checked/);
 	});
 
-	test('Check the handoff gives a summary sentence before Save, and Save writes it', async () => {
-		const form = { person: AVERY, what: 'left-at-drop-spot', date: '2025-12-05', sheets: '4', signatures: '31', where: 'Example Library desk', other: '' };
-		const review = (await handoffRoute.actions.review(await eventFor(db, orgId, { path: '/petition/handoff', form }))) as { review: { sentence: string } };
-		expect(review.review.sentence).toBe('Avery E.: Left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, at Example Library desk.');
-		const body = text(await page('/petition/handoff', review));
-		expect(body).toContain(review.review.sentence);
-		expect(body.indexOf(review.review.sentence)).toBeLessThan(body.indexOf('Save the handoff'));
-		// One primary in each state: Check the handoff, then Save the handoff.
-		expect((await page('/petition/handoff', review)).match(/class="key key-primary"/g)).toHaveLength(1);
+	test('Check gives the summary before Save, with the name as text; Save writes it', async () => {
+		const review = await act('review', full);
+		const r = review.returned as { review: { sentence: string }; values: { personKey: string } };
+		expect(r.review.sentence).toBe('Avery E.: Left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, with Blake Sample, at Example Library desk.');
+		expect(r.values.personKey).toBe(AVERY);
+		const body = await page('/petition/handoff', r);
+		expect(text(body)).toContain('Avery Example. Has 6 sheets out, about 70 signatures.');
+		expect(text(body).indexOf(r.review.sentence)).toBeLessThan(text(body).indexOf('Save the handoff'));
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
 		expect((await page('/petition/handoff')).match(/class="key key-primary"/g)).toHaveLength(1);
-		expect(await db.select().from(schema.handoff).then((r) => r.filter((h) => h.source_key.startsWith('app:')))).toEqual([]);
-		const saved = await outcome(async () => handoffRoute.actions.default(await eventFor(db, orgId, { path: '/petition/handoff', form })));
+		for (const x of seen(body)) expect(x).not.toMatch(KEY);
+		expect((await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'))).toEqual([]);
+		// Save posts what the review page carries: the hidden key and the fields.
+		const saved = await act('save', { ...full, personKey: AVERY, person: 'Avery Example' });
 		expect(saved.thrown).toMatchObject({ status: 303 });
 		const [row] = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'));
-		expect(row).toMatchObject({ what_happened: 'Left at a drop spot', sheets: 4, signatures: 31, where_text: 'Example Library desk' });
+		expect(row).toMatchObject({ person_key: AVERY, what_happened: 'Left at a drop spot', sheets: 4, signatures: 31, where_text: 'Example Library desk' });
 	});
 
-	test('a typed full name finds the person when the key was not picked', async () => {
-		const form = { person: 'avery example', what: 'picked-up', date: '2025-12-05', sheets: '1' };
-		const review = (await handoffRoute.actions.review(await eventFor(db, orgId, { path: '/petition/handoff', form }))) as { review: { person: string } };
-		expect(review.review.person).toBe(AVERY);
+	test('a duplicate name is told apart, and resolves to the person meant', async () => {
+		await db.insert(schema.person).values({ org_id: orgId, source_key: 'email:avery.two@example.org', source_row: 99, name: 'Avery Example', email: 'avery.two@example.org' });
+		const body = await page('/petition/handoff');
+		expect(body).toContain('<option value="Avery Example (avery@example.org)">');
+		expect(body).toContain('<option value="Avery Example (avery.two@example.org)">');
+		for (const x of seen(body)) expect(x).not.toMatch(KEY);
+		const r = (await act('review', { ...full, person: 'Avery Example (avery.two@example.org)' })).returned as { values: { personKey: string } };
+		expect(r.values.personKey).toBe('email:avery.two@example.org');
+		// The bare name is two people now, so it does not resolve.
+		const bare = (await act('review', full)).returned as { status: number; data: { error: string } };
+		expect(bare.data.error).toBe('No one by that name. Pick a name from the list.');
+	});
+
+	test('an unknown name: the error, and every other field kept', async () => {
+		const r = (await act('review', { ...full, person: 'Nobody Known' })).returned as { status: number; data: { error: string; values: Record<string, string> } };
+		expect(r.status).toBe(400);
+		expect(r.data.error).toBe('No one by that name. Pick a name from the list.');
+		const body = await page('/petition/handoff', r.data);
+		expect(text(body)).toContain('No one by that name. Pick a name from the list.');
+		expect(body).toMatch(/<input id="person"[^>]*value="Nobody Known"/);
+		expect(body).toMatch(/name="what" value="left-at-drop-spot" checked/);
+		for (const [id, value] of [['date', '2025-12-05'], ['sheets', '4'], ['signatures', '31'], ['where', 'Example Library desk'], ['other', 'Blake Sample']])
+			expect(body, id).toMatch(new RegExp(`<input id="${id}"[^>]*value="${value}"`));
+		expect((await act('save', { ...full, person: 'Nobody Known' })).returned).toMatchObject({ status: 400 });
+	});
+
+	test('what happened, missing or unknown: Pick what happened.', async () => {
+		for (const what of ['', 'Gave back']) {
+			const r = (await act('review', { ...full, what })).returned as { data: { error: string; values: { sheets: string } } };
+			expect(r.data.error).toBe('Pick what happened.');
+			expect(r.data.values.sheets).toBe('4');
+			expect((await act('save', { ...full, personKey: AVERY, what })).returned).toMatchObject({ status: 400 });
+		}
+		expect((await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'))).toEqual([]);
+	});
+
+	test('Change person keeps the other fields and brings the picker back', async () => {
+		const r = (await act('edit', { ...full, personKey: AVERY, change: 'person' })).returned as { values: Record<string, string> };
+		expect(r.values.personKey).toBe('');
+		const body = await page('/petition/handoff', r);
+		expect(body).toMatch(/list="people-names"/);
+		expect(body).toMatch(/<input id="sheets"[^>]*value="4"/);
 	});
 });
 
