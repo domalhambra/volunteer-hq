@@ -29,6 +29,13 @@
       "when": 1796272548513,
       "tag": "0003_event_status_as_typed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796279722624,
+      "tag": "0004_app_records",
+      "breakpoints": true
     }
   ]
 }
