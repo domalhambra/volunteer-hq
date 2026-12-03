@@ -2,6 +2,11 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	let { data }: PageProps = $props();
+	const SHEETS = [
+		['kept', 'Still with them'],
+		['handed', 'Handed to you'],
+		['dropped', 'Left at a drop spot']
+	];
 </script>
 
 <svelte:head>
@@ -10,8 +15,10 @@
 
 <main class="wrap narrow">
 	<p><a class="back" href="/schedule">Back to the schedule</a></p>
+	{#if data.place}<p class="quiet">{data.place}</p>{/if}
 	<h1>How did it go?</h1>
 	<p class="lead">{data.title}</p>
+	{#if data.petition}<p>{data.total}</p>{/if}
 	<form method="POST" action="?/save" class="stack">
 		<input type="hidden" name="shift" value={data.key} />
 		{#each data.people as p (p.key)}
@@ -27,16 +34,25 @@
 						<label for={`sig-${p.key}`}>Signatures collected</label>
 						<input id={`sig-${p.key}`} type="number" min="0" name={`sig:${p.key}`} value={p.signatures ?? ''} />
 					</div>
+					<fieldset class="full">
+						<legend>Where are the sheets now?</legend>
+						{#each SHEETS as [v, l] (v)}
+							<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} />{l}</label>
+						{/each}
+						<label for={`where-${p.key}`}>If left at a drop spot: which spot, and where exactly</label>
+						<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} />
+					</fieldset>
 				{/if}
 			</fieldset>
 		{:else}
 			<p class="paper card">Nobody was booked on this shift.</p>
 		{/each}
-		<p><Button variant="primary">Save</Button></p>
-	</form>
-	<form method="POST" action="?/skip">
-		<input type="hidden" name="shift" value={data.key} />
-		<Button variant="row">Skip this shift</Button>
+		<label for="note">A note about this shift (you can leave this empty)</label>
+		<textarea id="note" name="note" rows="3">{data.note}</textarea>
+		<div class="row">
+			<Button variant="primary">{data.next ? 'Save and go to the next' : 'Save'}</Button>
+			<Button variant="row" formaction="?/skip">Skip this shift</Button>
+		</div>
 	</form>
 </main>
 

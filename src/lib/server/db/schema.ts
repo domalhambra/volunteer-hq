@@ -193,7 +193,9 @@ export const shift = pgTable(
 		date: date('date', { mode: 'string' }).notNull(),
 		start_time: text('start_time').notNull(),
 		end_time: text('end_time').notNull(),
-		spots: doublePrecision('spots').notNull()
+		spots: doublePrecision('spots').notNull(),
+		// The organizer's note from After a shift. The app's own: a read never writes it.
+		after_note: text('after_note')
 	},
 	(t) => [uniqueIndex('shift_org_source_key_idx').on(t.org_id, t.source_key)]
 );

@@ -107,6 +107,20 @@ export function timeWords(start: string, end: string): string {
 	return `${a.words} ${a.half} to ${tail}`;
 }
 
+/** "5:20 pm": the clock time of an instant in the zone. An unknown zone falls back to UTC. */
+export function clockAt(at: Date, zone: string): string {
+	const format = (timeZone: string) =>
+		new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(at);
+	let hhmm: string;
+	try {
+		hhmm = format(zone);
+	} catch {
+		hhmm = format('UTC');
+	}
+	const c = clock(hhmm);
+	return c.half ? `${c.words} ${c.half}` : c.words;
+}
+
 /** "Avery E.": the first name and the last name's initial. */
 export function shortName(name: string | null | undefined): string {
 	const words = (name ?? '').trim().split(/\s+/).filter(Boolean);

@@ -13,7 +13,8 @@
 <main class="wrap narrow">
 	<p><a class="back" href={`/schedule?day=${data.shift.date}`}>Back to the day</a></p>
 	<h1>{data.title}</h1>
-	<p class="lead">{data.when}</p>
+	{#if data.opened}<p class="lead">{data.opened}</p>{/if}
+	<p class={data.opened ? '' : 'lead'}>{data.when}</p>
 	<p>{data.state}</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 

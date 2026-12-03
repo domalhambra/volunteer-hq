@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { mondayOf, weekday } from '../../schedule/dates';
+import { mondayOf, shortName, weekday } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -108,6 +108,42 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 		});
 	}
 	fits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-	return { shift: view as ShiftView, fits };
+	return { shift: view as ShiftView, fits, opened: await opened(db, orgId, s.source_key, bookings, people) };
+}
+
+export type Opened = { who: string; when: Date; why: string | null };
+
+/**
+ * Who cancelled on this shift last, when, and why. The time is when the person
+ * answered, or the history line that cancelled it. A workbook row carries no time,
+ * so a cancellation with none is left out. `why` is the booking's note.
+ */
+async function opened(
+	db: Db,
+	orgId: string,
+	shiftKey: string,
+	bookings: (typeof schema.booking.$inferSelect)[],
+	people: (typeof schema.person.$inferSelect)[]
+): Promise<Opened | null> {
+	const cancelled = bookings.filter((b) => b.shift_key === shiftKey && b.state === 'cancelled');
+	if (!cancelled.length) return null;
+	const lines = await forOrg(db, orgId).select(
+		schema.change,
+		and(eq(schema.change.table_name, 'booking'), inArray(schema.change.record_key, cancelled.map((b) => b.source_key)))
+	);
+	const timed = cancelled
+		.map((b) => {
+			const line = lines
+				.filter((l) => l.record_key === b.source_key && !l.undone_at && (l.after as { state?: string } | null)?.state === 'cancelled')
+				.sort((x, y) => y.at.getTime() - x.at.getTime())[0];
+			return { b, when: b.answered_at ?? line?.at ?? null };
+		})
+		.filter((x): x is { b: (typeof cancelled)[number]; when: Date } => x.when !== null)
+		.sort((x, y) => y.when.getTime() - x.when.getTime());
+	const last = timed[0];
+	if (!last) return null;
+	const name = people.find((p) => p.source_key === last.b.person_key)?.name ?? null;
+	const why = (last.b.notes ?? '').trim().replace(/[.\s]+$/, '');
+	return { who: shortName(name), when: last.when, why: why || null };
 }
 

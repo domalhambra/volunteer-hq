@@ -40,7 +40,9 @@
 				{#if s.shifts.length === 0}
 					<p class="attention">No shifts at {s.typed} this week.</p>
 				{:else}
+					<p>{s.days}</p>
 					<Marks booked={s.booked} pencilled={s.pencilled} open={s.open} />
+					<p>{s.counts}</p>
 					<p class="pill" class:gap={s.open > 0}>{s.open === 0 ? 'Covered' : `Still needs ${s.open}`}</p>
 					{#if s.open > 0}
 						{@const first = s.shifts.find((x) => x.open > 0)}
@@ -61,7 +63,7 @@
 				<li>
 					<div class="grow">
 						<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>
-						<p class="quiet">{[f.areas ? `Will go to ${f.areas}` : null, f.askedOn ? `Told you ${f.askedOn}` : null].filter(Boolean).join(' · ')}</p>
+						<p class="quiet">{[f.areas ? `Will go to ${f.areas}` : null, f.askedOn ? `Asked ${f.askedOn}` : null].filter(Boolean).join(' · ')}</p>
 					</div>
 					<div class="grow">
 						<span class="days" role="img" aria-label={f.freeWords}>
@@ -76,6 +78,23 @@
 				</li>
 			{:else}
 				<li class="quiet">Nobody is free and unplaced this week.</li>
+			{/each}
+		</ul>
+	</section>
+
+	<section class="group">
+		<h2>Asked, no answer yet · {data.askedNoAnswer.length}</h2>
+		<p class="quiet">People you asked who is free this week, who have not said yet.</p>
+		<ul class="paper lines">
+			{#each data.askedNoAnswer as a (a.key)}
+				<li>
+					<div class="grow">
+						<a href={`/people/${encodeURIComponent(a.key)}`}><strong>{a.name}</strong></a>
+						<p class="quiet">Asked {a.askedOn}</p>
+					</div>
+				</li>
+			{:else}
+				<li class="quiet">Everyone you asked this week has answered.</li>
 			{/each}
 		</ul>
 	</section>
