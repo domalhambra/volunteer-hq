@@ -11,6 +11,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `runbooks/first-deploy.md` | You are putting the app on the internet for the first time: Neon, Google Cloud, Netlify, the address. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
+| `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
 | `superpowers/specs/2026-12-03-volunteer-scheduling-design.md` | You are building or changing behavior. It is the design for version 1. |
 | `superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` | You are working on stage 1 or stage 2: the foundation and the workbook reader. |
