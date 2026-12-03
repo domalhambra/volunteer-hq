@@ -1,5 +1,5 @@
 {
-  "id": "afd70418-85b6-4fa0-937f-202c4134482e",
+  "id": "7383ab94-90a7-4a20-aa63-1e602b875a5e",
   "prevId": "deacd57a-a34d-41f4-99d9-1476862dd995",
   "version": "7",
   "dialect": "postgresql",
@@ -307,6 +307,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "changed_by": {
+          "name": "changed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {

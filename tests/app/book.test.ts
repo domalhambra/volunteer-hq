@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, test } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import * as schema from '../../src/lib/server/db/schema';
+import { answer, lapsePencils, movePerson, placePerson } from '../../src/lib/server/app/book';
+import { undo } from '../../src/lib/server/app/history';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+const ZONE = 'America/New_York';
+const NOW = new Date('2025-12-02T12:00:00Z');
+const AVERY = 'email:avery@example.org';
+const BLAKE = 'email:blake@example.org';
+const CASEY = 'email:casey@example.org';
+const DEVON = 'email:devon@example.org';
+const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
+const LIBRARY_THU = 'shift:place:sample library:2025-12-04:19:30-20:30';
+const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
+
+let db: Db;
+let orgId: string;
+
+beforeEach(async () => {
+	db = await testDb();
+	orgId = await seededGroup(db);
+	await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+});
+
+const place = (personKey: string, shiftKey: string, pencil = false) =>
+	placePerson(db, orgId, ZONE, { personKey, shiftKey, pencil, source: 'organizer', by: 'organizer@example.org', now: NOW });
+
+const bookingOf = async (personKey: string, shiftKey: string) =>
+	(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey)))).sort(
+		(a, b) => Number(b.source_key.startsWith('app:')) - Number(a.source_key.startsWith('app:'))
+	)[0];
+
+async function addShift(key: string, date: string, start: string, end: string, spots: number) {
+	await db.insert(schema.shift).values({ org_id: orgId, source_key: key, source_row: 0, place_key: 'place:test plaza', date, start_time: start, end_time: end, spots });
+}
+
+describe('booking', () => {
+	test('a free person is booked, with a history line, and the group is marked as changed', async () => {
+		const done = await place(DEVON, PLAZA_FRI);
+		expect(done).toMatchObject({ ok: true, words: 'Saved. Devon T. is at Test Plaza on Friday, 11 am to 2 pm.' });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
+		const lines = await db.select().from(schema.change).where(eq(schema.change.org_id, orgId));
+		expect(lines).toHaveLength(1);
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(group.first_change_at).not.toBeNull();
+	});
+
+	test('a full shift refuses, and a pencil-in holds a spot', async () => {
+		expect(await place(DEVON, MARKET_THU)).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
+	});
+
+	test('two people for the last spot at once: one wins', async () => {
+		await addShift('shift:last', '2025-12-06', '09:00', '10:00', 1);
+		const results = await Promise.all([place(DEVON, 'shift:last'), place(CASEY, 'shift:last')]);
+		expect(results.filter((r) => r.ok)).toHaveLength(1);
+		expect(results.find((r) => !r.ok)).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
+	});
+
+	test('an overlapping shift is refused and named; a pencil-in counts', async () => {
+		await addShift('shift:evening', '2025-12-04', '19:00', '20:00', 3);
+		const casey = await place(CASEY, 'shift:evening');
+		expect(casey.ok).toBe(false);
+		if (!casey.ok) expect(casey.why).toBe('That overlaps another shift: Sample Library on Thursday, 7:30 to 8:30 pm. Pick another time.');
+		await addShift('shift:morning', '2025-12-04', '10:00', '11:00', 3);
+		const blake = await place(BLAKE, 'shift:morning');
+		expect(blake.ok).toBe(false);
+		await addShift('shift:after', '2025-12-04', '12:00', '13:00', 3);
+		expect((await place(BLAKE, 'shift:after')).ok).toBe(true);
+	});
+
+	test('a person already on the shift, a started shift, and an unknown person are refused', async () => {
+		expect(await place(AVERY, MARKET_THU)).toEqual({ ok: false, why: 'That person is already on this shift.' });
+		await addShift('shift:past', '2025-12-01', '09:00', '10:00', 3);
+		expect(await place(DEVON, 'shift:past')).toEqual({ ok: false, why: 'That shift has already started.' });
+		expect(await place('email:nobody@example.org', PLAZA_FRI)).toEqual({ ok: false, why: 'That person is not on your list.' });
+	});
+});
+
+describe('answers', () => {
+	const who = { by: 'organizer@example.org', as: 'organizer' as const };
+	const act = (key: string, a: Parameters<typeof answer>[4]) => answer(db, orgId, ZONE, key, a, who, NOW);
+
+	test('pencilled in, said yes, coming, cannot make it, put back', async () => {
+		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		expect(await act(b, 'yes')).toMatchObject({ ok: true });
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('booked');
+		expect(await act(b, 'yes')).toEqual({ ok: false, why: 'That person is already booked.' });
+		expect(await act(b, 'confirm')).toMatchObject({ ok: true });
+		expect(await act(b, 'cancel')).toMatchObject({ ok: true, words: "Saved. Blake S. can't make it to Example Market on Thursday, 9 am to noon. The spot is open." });
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('cancelled');
+		expect(await act(b, 'putback')).toMatchObject({ ok: true });
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('booked');
+	});
+
+	test('said no frees the spot; put back after the spot was taken is refused', async () => {
+		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		await act(b, 'yes');
+		await act(b, 'cancel');
+		expect((await place(DEVON, MARKET_THU)).ok).toBe(true);
+		const back = await act(b, 'putback');
+		expect(back.ok).toBe(false);
+		if (!back.ok) expect(back.why).toMatch(/^The spot is taken now/);
+	});
+
+	test('a plus one takes no spot', async () => {
+		const a = (await bookingOf(AVERY, MARKET_THU)).source_key;
+		expect(await act(a, 'plusone')).toMatchObject({ ok: true });
+		expect((await bookingOf(AVERY, MARKET_THU)).plus_one).toBe(true);
+	});
+
+	test('moving makes the old booking Moved and a new one Booked', async () => {
+		const c = (await bookingOf(CASEY, LIBRARY_THU)).source_key;
+		const moved = await movePerson(db, orgId, ZONE, c, PLAZA_FRI, 'organizer@example.org', NOW);
+		expect(moved).toMatchObject({ ok: true, words: 'Saved. Casey P. moved to Test Plaza on Friday, 11 am to 2 pm.' });
+		expect((await bookingOf(CASEY, LIBRARY_THU)).state).toBe('moved');
+		expect((await bookingOf(CASEY, PLAZA_FRI)).state).toBe('booked');
+	});
+
+	test('a pencil-in lapses when its shift starts', async () => {
+		expect(await lapsePencils(db, orgId, ZONE, new Date('2025-12-04T15:00:00Z'))).toBe(1);
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('lapsed');
+	});
+});
+
+describe('undo', () => {
+	test('undo a booking removes it; undo again is refused', async () => {
+		const done = await place(DEVON, PLAZA_FRI);
+		if (!done.ok) throw new Error(done.why);
+		expect(await undo(db, orgId, done.change, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
+		expect(await undo(db, orgId, done.change, 'organizer@example.org')).toEqual({ ok: false, why: 'That change was already undone.' });
+	});
+
+	test('undo is refused once the record changed again', async () => {
+		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const who = { by: 'organizer@example.org', as: 'organizer' as const };
+		const yes = await answer(db, orgId, ZONE, b, 'yes', who, NOW);
+		await answer(db, orgId, ZONE, b, 'confirm', who, NOW);
+		if (!yes.ok) throw new Error(yes.why);
+		expect(await undo(db, orgId, yes.change, 'organizer@example.org')).toEqual({
+			ok: false,
+			why: 'It has changed again since, so the app cannot put it back.'
+		});
+	});
+
+	test('undo puts a state back', async () => {
+		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		const yes = await answer(db, orgId, ZONE, b, 'yes', { by: 'o', as: 'organizer' }, NOW);
+		if (!yes.ok) throw new Error(yes.why);
+		expect(await undo(db, orgId, yes.change, 'o')).toMatchObject({ ok: true });
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+	});
+
+	test('another group cannot undo this group change', async () => {
+		const done = await place(DEVON, PLAZA_FRI);
+		if (!done.ok) throw new Error(done.why);
+		const other = await seededGroup(db, undefined, 'Other Group');
+		expect(await undo(db, other, done.change, 'o')).toEqual({ ok: false, why: 'That change is not in the history.' });
+	});
+});

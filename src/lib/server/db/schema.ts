@@ -221,7 +221,10 @@ export const booking = pgTable(
 		// workbook, organizer, volunteer, signup.
 		source: text('source').notNull().default('workbook'),
 		// The after-shift record was saved or skipped.
-		after_done: boolean('after_done').notNull().default(false)
+		after_done: boolean('after_done').notNull().default(false),
+		// Who last changed the state: organizer or volunteer. A change by an
+		// organizer to a booked person offers the "Shift changed" message.
+		changed_by: text('changed_by')
 	},
 	(t) => [uniqueIndex('booking_org_source_key_idx').on(t.org_id, t.source_key)]
 );

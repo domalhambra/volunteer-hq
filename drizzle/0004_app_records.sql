@@ -137,6 +137,7 @@ ALTER TABLE "booking" ADD COLUMN "asked_at" timestamp with time zone;--> stateme
 ALTER TABLE "booking" ADD COLUMN "answered_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "booking" ADD COLUMN "source" text DEFAULT 'workbook' NOT NULL;--> statement-breakpoint
 ALTER TABLE "booking" ADD COLUMN "after_done" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "booking" ADD COLUMN "changed_by" text;--> statement-breakpoint
 ALTER TABLE "event" ADD COLUMN "archived" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "org" ADD COLUMN "moved_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "org" ADD COLUMN "first_change_at" timestamp with time zone;--> statement-breakpoint

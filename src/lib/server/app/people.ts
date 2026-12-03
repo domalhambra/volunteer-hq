@@ -22,6 +22,7 @@ export type PersonRow = {
 	everWorked: boolean;
 	canRunSheets: boolean;
 	area: string | null;
+	usualDaysLine: string | null;
 };
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -70,7 +71,8 @@ export async function peopleList(db: Db, orgId: string, today: string): Promise<
 				placedThisWeek: dates.some((d) => d >= monday && d <= sunday),
 				everWorked: mine.some((b) => b.attendance === 'showed' || b.attendance === 'late' || b.state === 'confirmed'),
 				canRunSheets: p.can_run_sheets,
-				area: p.home_quadrant
+				area: p.home_quadrant,
+				usualDaysLine: [p.usual_days, p.usual_times].filter(Boolean).join(', ') || null
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));

@@ -1,4 +1,4 @@
-import { and, gte, inArray, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type BookingState } from '../db/schema';
@@ -202,4 +202,11 @@ export function stateWords(state: BookingState): string {
 		case 'lapsed':
 			return 'Never answered';
 	}
+}
+
+/** One shift, described, or null. */
+export async function describeShiftByKey(db: Db, orgId: string, key: string): Promise<ShiftView | null> {
+	const rows = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, key));
+	const [view] = await describeShifts(db, orgId, rows, { seesPrivate: true });
+	return view ?? null;
 }

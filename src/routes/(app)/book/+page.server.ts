@@ -1,0 +1,115 @@
+import { fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { getDb } from '../../../lib/server/db/client';
+import { changer, flash } from '../../../lib/server/app/guard';
+import { peopleList, personDetail } from '../../../lib/server/app/people';
+import { placesList } from '../../../lib/server/app/places';
+import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
+import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
+import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+
+export const load: PageServerLoad = async (event) => {
+	const { org } = changer(event);
+	const db = getDb();
+	const q = event.url.searchParams;
+	const today = todayIn(org.time_zone);
+	const personKey = q.get('person') ?? '';
+	const placeKey = q.get('place') ?? '';
+	const shiftKey = q.get('shift') ?? '';
+	const moving = q.get('move') ?? '';
+	const person = personKey ? await personDetail(db, org.id, personKey) : null;
+	const fixedShift = shiftKey ? await describeShiftByKey(db, org.id, shiftKey) : null;
+
+	let people: { key: string; name: string; line: string }[] = [];
+	if (!person) {
+		const find = (q.get('q') ?? '').trim().toLowerCase();
+		const all = await peopleList(db, org.id, today);
+		people = all
+			.filter((p) => !find || p.name.toLowerCase().includes(find))
+			.slice(0, find ? 50 : 30)
+			.map((p) => ({ key: p.key, name: p.name, line: [p.usualDaysLine, p.area].filter(Boolean).join(' · ') }));
+	}
+	let places: { key: string; name: string; line: string }[] = [];
+	if (person && !fixedShift && !placeKey) {
+		const find = (q.get('wq') ?? '').trim().toLowerCase();
+		places = (await placesList(db, org.id, today))
+			.filter((p) => !find || p.name.toLowerCase().includes(find))
+			.map((p) => ({
+				key: p.key,
+				name: p.name,
+				line: `${p.pattern}${p.next ? ` · next: ${p.next.open ? `${p.next.open} open` : 'full'}` : ''}`
+			}));
+	}
+	let shifts: Awaited<ReturnType<typeof shiftsBetween>> = [];
+	if (person && placeKey && !fixedShift) {
+		const now = new Date();
+		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true })).filter(
+			(s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now
+		);
+	}
+	const labels = person ? person.labels.filter((l) => l.on && l.kind === 'good-to-know').map((l) => l.name) : [];
+	return {
+		person: person
+			? { key: personKey, name: person.person.name ?? 'This person', usual: [person.person.usual_days, person.person.usual_times].filter(Boolean).join(', '), labels }
+			: null,
+		people,
+		places,
+		placeKey,
+		placeName: shifts[0]?.where.name ?? (placeKey ? (await placesList(db, org.id, today)).find((p) => p.key === placeKey)?.name ?? '' : ''),
+		shifts,
+		fixedShift,
+		moving,
+		today,
+		q: q.get('q') ?? '',
+		wq: q.get('wq') ?? ''
+	};
+};
+
+async function answerAction(event: Parameters<Actions[string]>[0], action: Answer) {
+	const { member, org } = changer(event);
+	const form = await event.request.formData();
+	const done = await answer(getDb(), org.id, org.time_zone, String(form.get('booking') ?? ''), action, {
+		by: member.email,
+		as: 'organizer'
+	});
+	if (!done.ok) {
+		flash(event.cookies, done.why);
+	} else {
+		flash(event.cookies, done.words, done.change);
+	}
+	const back = String(form.get('back') ?? '');
+	redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/schedule');
+}
+
+export const actions: Actions = {
+	book: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const personKey = String(form.get('person') ?? '');
+		const shiftKey = String(form.get('shift') ?? '');
+		if (!shiftKey) return fail(400, { error: 'Pick when.' });
+		const moving = String(form.get('move') ?? '');
+		const done = moving
+			? await movePerson(getDb(), org.id, org.time_zone, moving, shiftKey, member.email)
+			: await placePerson(getDb(), org.id, org.time_zone, {
+					personKey,
+					shiftKey,
+					pencil: form.get('how') === 'pencil',
+					plusOne: form.get('plusone') === '1',
+					source: 'organizer',
+					by: member.email
+				});
+		if (!done.ok) return fail(400, { error: done.why });
+		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey);
+		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change);
+		redirect(303, `/schedule?day=${shift?.date ?? ''}`);
+	},
+	yes: (event) => answerAction(event, 'yes'),
+	no: (event) => answerAction(event, 'no'),
+	confirm: (event) => answerAction(event, 'confirm'),
+	cancel: (event) => answerAction(event, 'cancel'),
+	remove: (event) => answerAction(event, 'remove'),
+	putback: (event) => answerAction(event, 'putback'),
+	plusone: (event) => answerAction(event, 'plusone'),
+	noplusone: (event) => answerAction(event, 'noplusone')
+};

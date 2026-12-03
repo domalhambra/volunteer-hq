@@ -13,6 +13,7 @@
 	const pencilled = $derived(shift.people.filter((p) => p.state === 'pencilled').length);
 	const filled = $derived(shift.spots - shift.open);
 	const first = (short: string) => short.split(' ')[0];
+	const back = $derived(`/schedule?day=${shift.date}`);
 </script>
 
 <article class="card shift" id={`shift-${shift.key}`}>
@@ -44,6 +45,28 @@
 				<span>
 					{#if p.state === 'confirmed'}Confirmed{:else if p.state === 'booked'}Booked{:else}Pencilled in{/if}
 				</span>
+				{#if organizer && moved}
+					<details class="more">
+						<summary>Change</summary>
+						<div class="row">
+							{#if p.state === 'booked'}
+								<form method="POST" action="/book?/confirm">
+									<input type="hidden" name="booking" value={p.bookingKey} /><input type="hidden" name="back" value={back} />
+									<button class="ghost" type="submit">{first(p.short)} is coming</button>
+								</form>
+							{/if}
+							<a class="ghost" href={`/book?person=${encodeURIComponent(p.personKey)}&move=${encodeURIComponent(p.bookingKey)}`}>Move to another shift</a>
+							<form method="POST" action={p.plusOne ? '/book?/noplusone' : '/book?/plusone'}>
+								<input type="hidden" name="booking" value={p.bookingKey} /><input type="hidden" name="back" value={back} />
+								<button class="ghost" type="submit">{p.plusOne ? 'No +1' : 'Bringing +1'}</button>
+							</form>
+							<form method="POST" action={p.state === 'pencilled' ? '/book?/no' : '/book?/cancel'}>
+								<input type="hidden" name="booking" value={p.bookingKey} /><input type="hidden" name="back" value={back} />
+								<button class="ghost" type="submit">{first(p.short)} can't make it</button>
+							</form>
+						</div>
+					</details>
+				{/if}
 				{#if organizer && moved && p.state === 'pencilled'}
 					<span class="row">
 						<form method="POST" action="/book?/yes">
@@ -72,6 +95,16 @@
 </article>
 
 <style>
+	.more {
+		flex-basis: 100%;
+	}
+	.more summary {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		cursor: pointer;
+		color: #1d4ed8;
+	}
 	.shift {
 		display: flex;
 		flex-direction: column;
