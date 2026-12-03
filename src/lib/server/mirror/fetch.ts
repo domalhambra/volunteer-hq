@@ -56,6 +56,16 @@ export function serviceAccountEmail(): string {
 	return serviceAccount().client_email;
 }
 
+/** The address to share with, or null when the app has no service account key yet. */
+export function serviceAccountEmailOrNull(): string | null {
+	try {
+		return serviceAccountEmail();
+	} catch (e) {
+		if (e instanceof ServiceAccountConfigError) return null;
+		throw e;
+	}
+}
+
 /** The production token path: the service account, asking for `SCOPE` only. */
 export const googleToken: TokenProvider = async () => {
 	const { client_email, private_key } = serviceAccount();

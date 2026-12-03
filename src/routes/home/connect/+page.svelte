@@ -1,19 +1,25 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
+	import { NOT_CONFIGURED } from '../../../lib/words';
 
 	let { data, form }: PageProps = $props();
 
 	// The address is always on the page as text. The Copy button only exists with JavaScript.
 	let canCopy = $state(false);
-	let copied = $state(false);
+	// Read out by a screen reader through the live region below the button.
+	let copyNote = $state('');
 	onMount(() => {
 		canCopy = Boolean(navigator.clipboard);
 	});
 	async function copy() {
 		if (!data.serviceEmail) return;
-		await navigator.clipboard.writeText(data.serviceEmail);
-		copied = true;
+		try {
+			await navigator.clipboard.writeText(data.serviceEmail);
+			copyNote = 'Copied';
+		} catch {
+			copyNote = 'The app could not copy it. Select the address and copy it yourself.';
+		}
 	}
 </script>
 
@@ -36,24 +42,25 @@
 			{#if data.serviceEmail}
 				<p class="address"><code>{data.serviceEmail}</code></p>
 				{#if canCopy}
-					<button class="button secondary" type="button" onclick={copy}>
-						{copied ? 'Copied' : 'Copy'}
-					</button>
+					<button class="button secondary" type="button" onclick={copy}>Copy</button>
 				{/if}
+				<p aria-live="polite">{copyNote}</p>
 			{:else}
-				<p class="attention">The app is not set up to read workbooks yet.</p>
+				<p class="attention">{NOT_CONFIGURED}</p>
 			{/if}
 		</section>
 
-		<form class="card" method="POST" action="?/connect">
-			<h2>Step 2</h2>
-			{#if form && 'words' in form}
-				<p class="attention" role="alert">{form.words}</p>
-			{/if}
-			<label for="link">Paste the workbook's link</label>
-			<input id="link" name="link" type="text" autocomplete="off" spellcheck="false" required />
-			<button class="button" type="submit">Connect</button>
-		</form>
+		{#if data.serviceEmail}
+			<form class="card" method="POST" action="?/connect">
+				<h2>Step 2</h2>
+				{#if form && 'words' in form}
+					<p class="attention" role="alert">{form.words}</p>
+				{/if}
+				<label for="link">Paste the workbook's link</label>
+				<input id="link" name="link" type="text" autocomplete="off" spellcheck="false" required />
+				<button class="button" type="submit">Connect</button>
+			</form>
+		{/if}
 	{:else}
 		<h1>Your workbook</h1>
 		<p>{data.lastMatched}</p>
@@ -74,7 +81,7 @@
 						<th scope="col">Tab</th>
 						<th scope="col">Rows in</th>
 						<th scope="col">Rows placed</th>
-						<th scope="col">Rows to fix</th>
+						<th scope="col">Rows left out</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -90,9 +97,14 @@
 			</table>
 		{/if}
 
-		<form method="POST" action="?/check">
-			<button class="button" type="submit">Check the workbook now</button>
-		</form>
+		{#if data.serviceEmail}
+			<form method="POST" action="?/check">
+				<!-- While the stop question is open, its answer is the one primary action. -->
+				<button class={data.stopping ? 'button secondary' : 'button'} type="submit">
+					Check the workbook now
+				</button>
+			</form>
+		{/if}
 
 		{#if data.stopping}
 			<form class="card" method="POST" action="?/stop">

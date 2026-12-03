@@ -21,10 +21,13 @@
 
 	{#if 'connected' in data}
 		{#if data.readError}
-			<p class="attention" role="status">
-				{data.readError}
-				<a href="/home/connect">Open your workbook settings</a>
-			</p>
+			<div class="attention" role="status">
+				<p>{data.readError}</p>
+				{#if data.shareAddress}
+					<p><code>{data.shareAddress}</code></p>
+				{/if}
+				<p><a href="/home/connect">Open your workbook settings</a></p>
+			</div>
 		{/if}
 		{#if fix}
 			<p><a href="/home/problems">{fix}</a></p>

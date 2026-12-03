@@ -5,15 +5,31 @@ import type { Db } from '../db/client';
 import { member } from '../db/schema';
 import type { Member, Org } from './session';
 
+/** A setting the app needs is not set. Names the variable only, never a value. */
+export class MissingSettingError extends Error {
+	constructor(readonly variable: string) {
+		super(`${variable} is not set`);
+		this.name = 'MissingSettingError';
+	}
+}
+
+/** The variable's value, or a `MissingSettingError` naming it when it is unset or empty. */
+function required(variable: string): string {
+	const value = process.env[variable];
+	if (!value) throw new MissingSettingError(variable);
+	return value;
+}
+
 /**
  * Builds the Google client at request time, so the environment is never read at import.
  * Kit 3 deprecates `$env/dynamic/private`, so this reads `process.env`, as `getDb` does.
+ * A missing setting throws `MissingSettingError` rather than sign-in failing later at Google.
  */
 export function googleClient(): Google {
 	return new Google(
-		process.env.GOOGLE_CLIENT_ID ?? '',
-		process.env.GOOGLE_CLIENT_SECRET ?? '',
-		`${process.env.ORIGIN ?? ''}/sign-in/callback`
+		required('GOOGLE_CLIENT_ID'),
+		required('GOOGLE_CLIENT_SECRET'),
+		`${required('ORIGIN')}/sign-in/callback`
 	);
 }
 

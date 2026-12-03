@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { requireMember } from '../../lib/server/auth/google';
 import { getDb } from '../../lib/server/db/client';
+import { serviceAccountEmailOrNull } from '../../lib/server/mirror/fetch';
 import { rowsToFix } from '../../lib/server/mirror/screens';
 import { lastMatchedWords, parseReadError, readErrorWords } from '../../lib/words';
 
@@ -17,6 +18,8 @@ export const load: PageServerLoad = async (event) => {
 		lastMatched,
 		connected,
 		readError: stored ? readErrorWords(stored.kind, stored.detail) : null,
+		// The not-shared words say "the address below", so the address is shown with them.
+		shareAddress: stored?.kind === 'not-shared' ? serviceAccountEmailOrNull() : null,
 		toFix: connected && org.last_matched_at ? await rowsToFix(getDb(), org.id) : null
 	};
 };

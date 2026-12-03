@@ -20,6 +20,7 @@ export const load: PageServerLoad = async (event) => {
 		});
 	}
 	return {
+		connected: Boolean(group.workbook_id),
 		tabs,
 		workbookUrl: group.workbook_id
 			? `https://docs.google.com/spreadsheets/d/${group.workbook_id}/edit`

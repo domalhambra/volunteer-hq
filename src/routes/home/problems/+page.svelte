@@ -12,7 +12,10 @@
 	<p><a href="/home">Back</a></p>
 	<h1>Rows to fix</h1>
 
-	{#if data.tabs.length === 0}
+	{#if !data.connected}
+		<p>No workbook is connected yet.</p>
+		<p><a class="button" href="/home/connect">Connect your workbook</a></p>
+	{:else if data.tabs.length === 0}
 		<p>Nothing to fix. Every row was read.</p>
 	{:else}
 		{#each data.tabs as t (t.tab)}

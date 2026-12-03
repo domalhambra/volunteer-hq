@@ -18,6 +18,8 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 
 const FALLBACK_PROBLEM = 'The app could not use this row.';
 const FALLBACK_READ = 'The app could not read the workbook. It will try again in a few minutes.';
+/** The app has no service account key, so no workbook can be read yet. */
+export const NOT_CONFIGURED = 'The app is not set up to read workbooks yet.';
 const NO_ANSWER = 'Google did not answer. The app will try again in a few minutes.';
 
 export function problemWords(p: Problem): string {
@@ -35,6 +37,8 @@ export function readErrorWords(kind: string, detail?: string): string {
 			return 'The app cannot open the workbook. Share it with the address below, as a viewer.';
 		case 'not-found':
 			return 'The app cannot find that workbook. Check the link.';
+		case 'not-configured':
+			return NOT_CONFIGURED;
 		case 'google-error':
 		case 'timeout':
 			return NO_ANSWER;

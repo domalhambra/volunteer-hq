@@ -47,6 +47,10 @@ describe('readErrorWords', () => {
 		);
 	});
 
+	test('a missing service account key has its own words, with no promise to try again', () => {
+		expect(readErrorWords('not-configured')).toBe('The app is not set up to read workbooks yet.');
+	});
+
 	test('a missing tab and a missing header name what is missing', () => {
 		expect(readErrorWords('missing-tab', 'Events')).toBe(
 			'The app could not find the tab named Events.'
@@ -58,7 +62,7 @@ describe('readErrorWords', () => {
 
 	test('anything else gets the fallback', () => {
 		const fallback = 'The app could not read the workbook. It will try again in a few minutes.';
-		for (const kind of ['store-failed', 'crashed', 'read-failed', 'not-configured', 'who-knows']) {
+		for (const kind of ['store-failed', 'crashed', 'read-failed', 'who-knows']) {
 			expect(readErrorWords(kind)).toBe(fallback);
 		}
 	});

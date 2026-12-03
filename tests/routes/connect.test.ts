@@ -6,15 +6,21 @@ import { makeWorkbook } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { fakeGoogle, failingGoogle, SHEET_ID, token } from '../mirror/google';
 
-const held = vi.hoisted(() => ({ db: null as unknown, fetchFn: null as unknown }));
+const held = vi.hoisted(() => ({
+	db: null as unknown,
+	fetchFn: null as unknown,
+	options: [] as unknown[]
+}));
 
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 vi.mock('../../src/lib/server/mirror/run', async (original) => {
 	const actual = await original<typeof import('../../src/lib/server/mirror/run')>();
 	return {
 		...actual,
-		runRead: (db: never, orgId: string, now: Date) =>
-			actual.runRead(db, orgId, now, held.fetchFn as typeof fetch, { token })
+		runRead: (db: never, orgId: string, now: Date, _fetch: unknown, options: object = {}) => {
+			held.options.push(options);
+			return actual.runRead(db, orgId, now, held.fetchFn as typeof fetch, { ...options, token });
+		}
 	};
 });
 
@@ -55,6 +61,7 @@ beforeEach(async () => {
 	orgId = await makeOrg(db, 'Made-up Group');
 	await db.update(schema.org).set({ time_zone: 'America/New_York' }).where(eq(schema.org.id, orgId));
 	held.fetchFn = fakeGoogle(makeWorkbook());
+	held.options = [];
 });
 
 afterEach(() => {
@@ -129,6 +136,25 @@ describe('connect', () => {
 		expect(await forOrg(db, orgId).select(schema.import_run)).toHaveLength(2);
 	});
 
+	test('Connect and Check the workbook now fetch with the 8-second timeout', async () => {
+		await connected();
+		await connectActions.check(event('organizer'));
+		expect(held.options).toEqual([{ timeoutMs: 8_000 }, { timeoutMs: 8_000 }]);
+	});
+
+	test('with no service account key, the form is hidden, connect saves nothing, and the words say so', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+		const data = await connectLoad(event('organizer'));
+		expect(data).toMatchObject({ connected: false, serviceEmail: null });
+		const result = await connectActions.connect(event('organizer', { link: LINK }));
+		expect(result).toMatchObject({
+			status: 400,
+			data: { words: 'The app is not set up to read workbooks yet.' }
+		});
+		expect((await getOrg()).workbook_id).toBeNull();
+		expect(held.options).toEqual([]);
+	});
+
 	test('a moved group cannot connect, check or stop', async () => {
 		await connected();
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
@@ -198,9 +224,20 @@ describe('problems and home', () => {
 		expect(JSON.stringify(data)).not.toContain('cells');
 	});
 
-	test('problems with no workbook return no tabs and no link', async () => {
+	test('problems with no workbook return no tabs, no link, and not connected', async () => {
 		const data = await problemsLoad(event('organizer'));
-		expect(data).toMatchObject({ tabs: [], workbookUrl: null });
+		expect(data).toMatchObject({ connected: false, tabs: [], workbookUrl: null });
+	});
+
+	test('home shows the address to share with when the workbook is not shared', async () => {
+		held.fetchFn = failingGoogle(403, 'x');
+		await connected();
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const data = await homeLoad({ locals: { member: { role: 'organizer' }, org } } as never);
+		expect(data).toMatchObject({
+			readError: 'The app cannot open the workbook. Share it with the address below, as a viewer.',
+			shareAddress: 'reader@made-up.iam.example.com'
+		});
 	});
 
 	test('home gives a viewer the name and the last-matched line only', async () => {
@@ -226,6 +263,6 @@ describe('problems and home', () => {
 			connected: true,
 			readError: 'Google did not answer. The app will try again in a few minutes.'
 		});
-		expect((data as { toFix: number }).toFix).toBeGreaterThanOrEqual(1);
+		expect((data as { toFix: number }).toFix).toBe(1);
 	});
 });

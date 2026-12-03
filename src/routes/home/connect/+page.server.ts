@@ -5,8 +5,8 @@ import { requireMember } from '../../../lib/server/auth/google';
 import { getDb } from '../../../lib/server/db/client';
 import * as schema from '../../../lib/server/db/schema';
 import {
-	ServiceAccountConfigError,
-	serviceAccountEmail,
+	INTERACTIVE_TIMEOUT_MS,
+	serviceAccountEmailOrNull,
 	sheetIdFromLink
 } from '../../../lib/server/mirror/fetch';
 import { runRead } from '../../../lib/server/mirror/run';
@@ -15,18 +15,10 @@ import { GroupMovedError } from '../../../lib/server/mirror/store';
 import { stopReading } from '../../../lib/server/mirror/stop';
 import {
 	lastMatchedWords,
+	NOT_CONFIGURED,
 	parseReadError,
 	readErrorWords
 } from '../../../lib/words';
-
-function shareAddress(): string | null {
-	try {
-		return serviceAccountEmail();
-	} catch (e) {
-		if (e instanceof ServiceAccountConfigError) return null;
-		throw e;
-	}
-}
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = requireMember(event, 'organizer');
@@ -37,7 +29,8 @@ export const load: PageServerLoad = async (event) => {
 		moved: group.mode === 'moved',
 		connected,
 		stopping: connected && event.url.searchParams.get('stop') === '1',
-		serviceEmail: shareAddress(),
+		// Null when the app has no service account key: the page then hides the Connect form.
+		serviceEmail: serviceAccountEmailOrNull(),
 		lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
 		readError: stored ? readErrorWords(stored.kind, stored.detail) : null,
 		counts: connected ? await newestCounts(getDb(), org.id) : []
@@ -55,6 +48,8 @@ async function guard(event: Parameters<typeof requireMember>[0]) {
 export const actions: Actions = {
 	connect: async (event) => {
 		const { org } = await guard(event);
+		// Without a key no read can work, so nothing is saved.
+		if (!serviceAccountEmailOrNull()) return fail(400, { words: NOT_CONFIGURED });
 		const form = await event.request.formData();
 		const sheetId = sheetIdFromLink(String(form.get('link') ?? ''));
 		if (!sheetId) return fail(400, { words: readErrorWords('not-found') });
@@ -63,13 +58,13 @@ export const actions: Actions = {
 			.update(schema.org)
 			.set({ workbook_id: sheetId })
 			.where(and(eq(schema.org.id, org.id), eq(schema.org.mode, 'mirror')));
-		await runRead(db, org.id, new Date());
+		await runRead(db, org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
 		return { saved: true };
 	},
 
 	check: async (event) => {
 		const { org } = await guard(event);
-		await runRead(getDb(), org.id, new Date());
+		await runRead(getDb(), org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
 		return { checked: true };
 	},
 

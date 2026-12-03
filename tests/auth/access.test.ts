@@ -1,7 +1,14 @@
-import { describe, expect, test } from 'vitest';
-import { load as adminLoad } from '../../src/routes/admin/+page.server';
+import { describe, expect, test, vi } from 'vitest';
+import { actions as adminActions, load as adminLoad } from '../../src/routes/admin/+page.server';
 import { load as homeLoad } from '../../src/routes/home/+page.server';
-import { activeOperator, isOperator, memberForGoogle, requireMember } from '../../src/lib/server/auth/google';
+import {
+	activeOperator,
+	googleClient,
+	isOperator,
+	memberForGoogle,
+	MissingSettingError,
+	requireMember
+} from '../../src/lib/server/auth/google';
 import { member } from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { makeOrg, testDb } from '../helpers/db';
@@ -72,6 +79,65 @@ describe('page loads', () => {
 				)
 			)
 		).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe('/admin actions', () => {
+	const form = (fields: Record<string, string>) => {
+		const body = new FormData();
+		for (const [k, v] of Object.entries(fields)) body.set(k, v);
+		return new Request('http://localhost/admin', { method: 'POST', body });
+	};
+	const fields = { name: 'Made-up Group', time_zone: 'America/New_York', org_id: 'o1', email: 'x@example.org', role: 'viewer' };
+
+	test.each(Object.keys(adminActions))('%s is 404 for a non-operator, signed in or not', async (name) => {
+		for (const locals of [
+			{ member: memberRow('organizer'), org: orgRow, operator: null },
+			{ member: null, org: null, operator: null }
+		]) {
+			await expect(
+				Promise.resolve().then(() =>
+					adminActions[name]({ locals, request: form(fields) } as never)
+				)
+			).rejects.toMatchObject({ status: 404 });
+		}
+	});
+});
+
+describe('googleClient', () => {
+	test.each(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ORIGIN'])(
+		'a missing %s throws an error naming it and holding no value',
+		(variable) => {
+			vi.stubEnv('GOOGLE_CLIENT_ID', 'made-up-client-id');
+			vi.stubEnv('GOOGLE_CLIENT_SECRET', 'made-up-secret-value');
+			vi.stubEnv('ORIGIN', 'https://made-up.example');
+			vi.stubEnv(variable, '');
+			try {
+				const error = (() => {
+					try {
+						googleClient();
+					} catch (e) {
+						return e;
+					}
+				})();
+				expect(error).toBeInstanceOf(MissingSettingError);
+				expect((error as MissingSettingError).variable).toBe(variable);
+				expect(String(error)).not.toMatch(/made-up/);
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		}
+	);
+
+	test('with every setting it builds', () => {
+		vi.stubEnv('GOOGLE_CLIENT_ID', 'made-up-client-id');
+		vi.stubEnv('GOOGLE_CLIENT_SECRET', 'made-up-secret-value');
+		vi.stubEnv('ORIGIN', 'https://made-up.example');
+		try {
+			expect(googleClient()).toBeDefined();
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 
