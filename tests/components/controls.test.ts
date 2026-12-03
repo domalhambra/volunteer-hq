@@ -5,6 +5,7 @@ import Button from '../../src/lib/components/Button.svelte';
 import SwitchBank from '../../src/lib/components/SwitchBank.svelte';
 import Stepper from '../../src/lib/components/Stepper.svelte';
 import { createRawSnippet } from 'svelte';
+import { sourceFiles } from '../helpers/sources';
 
 const text = (t: string) => createRawSnippet(() => ({ render: () => `<span>${t}</span>` }));
 
@@ -88,6 +89,8 @@ describe('tokens', () => {
 		expect(css).toContain(decl);
 	});
 
-	// Turned on in Task 3, when the last page has moved to the tokens.
-	it.todo('no file under src/ other than tokens.css contains a hex color');
+	it('no file under src/ other than tokens.css contains a hex color', () => {
+		const offenders = sourceFiles('src').filter((f) => !f.endsWith('styles/tokens.css') && /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(f, 'utf8')));
+		expect(offenders).toEqual([]);
+	});
 });

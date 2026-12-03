@@ -49,6 +49,19 @@ import bookPage from '../../src/routes/(app)/book/+page.svelte';
 import refillPage from '../../src/routes/(app)/refill/+page.svelte';
 import refillAskPage from '../../src/routes/(app)/refill/ask/+page.svelte';
 import afterPage from '../../src/routes/(app)/after/+page.svelte';
+import weekPage from '../../src/routes/(app)/week/+page.svelte';
+import prioritiesPage from '../../src/routes/(app)/week/priorities/+page.svelte';
+import messagesPage from '../../src/routes/(app)/messages/+page.svelte';
+import settingsPage from '../../src/routes/(app)/settings/+page.svelte';
+import movePage from '../../src/routes/(app)/settings/move/+page.svelte';
+import changesPage from '../../src/routes/(app)/changes/+page.svelte';
+import petitionPage from '../../src/routes/(app)/petition/+page.svelte';
+import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
+import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
+import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
+import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
+import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
+import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
@@ -408,3 +421,56 @@ describe('the organizer pages use the three controls', () => {
 	});
 
 });
+
+describe('the remaining pages use the controls too', () => {
+	const html = async (page: unknown, load: () => Promise<unknown>) =>
+		render(page as never, { props: { data: await load(), form: null } as never }).body;
+	const ev = (path: string, params: Record<string, string> = {}) => eventFor(db, orgId, { path, params });
+	const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
+
+	const PAGES: [string, () => Promise<string>][] = [
+		['week', () => html(weekPage, async () => week.load(await ev('/week')))],
+		['priorities', () => html(prioritiesPage, async () => priorities.load(await ev('/week/priorities')))],
+		['messages', () => html(messagesPage, async () => messages.load(await ev('/messages?day=2025-12-03')))],
+		['settings', () => html(settingsPage, async () => settings.load(await ev('/settings')))],
+		['move over', () => html(movePage, async () => move.load(await ev('/settings/move')))],
+		['changes', () => html(changesPage, async () => changes.load(await ev('/changes')))],
+		['petition', () => html(petitionPage, async () => petition.load(await ev('/petition')))],
+		['sheets', () => html(sheetsPage, async () => sheets.load(await ev('/petition/sheets')))],
+		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],
+		['join', async () => html(joinPage, async () => join.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
+		['ask link', async () => {
+			const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: (await bookingOf(BLAKE, MARKET_THU)).source_key });
+			return html(askLinkPage, async () => askLink.load(await ev(`/a/${token}`, { token })));
+		}],
+		['my shifts', async () => {
+			const token = await personToken(db, orgId, BLAKE);
+			return html(minePage, async () => mine.load(await ev(`/v/${token}`, { token })));
+		}],
+		['can\'t make it', async () => {
+			const token = await personToken(db, orgId, BLAKE);
+			const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+			return html(cantPage, async () => cant.load(await ev(`/v/${token}/cant?booking=${encodeURIComponent(key)}`, { token })));
+		}]
+	];
+
+	for (const moved of [false, true]) {
+		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one primary and no old class`, async (_name, run) => {
+			if (moved) await moveOver(db, orgId, new Date());
+			const r = await outcome(run);
+			// A page the mirror shuts (403, 404) or one that sends you on has nothing to draw.
+			if (r.thrown) return;
+			const body = r.returned as string;
+			expect(primaries(body)).toBeLessThanOrEqual(1);
+			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button|link|who)\b/);
+			expect(body).not.toMatch(/<main(?![^>]*\bwrap\b)/);
+		});
+	}
+
+	test('a list row is a line, not an old who row', async () => {
+		await db.insert(schema.member).values({ org_id: orgId, email: 'row@example.org', role: 'viewer' });
+		const body = await html(settingsPage, async () => settings.load(await ev('/settings')));
+		expect(body).toMatch(/<ul class="paper lines">(<!--[^>]*-->|\s)*<li>/);
+	});
+});
+

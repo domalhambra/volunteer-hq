@@ -73,11 +73,6 @@
 </div>
 
 <style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: var(--gap-item);
-	}
 	.full {
 		flex-basis: 100%;
 	}

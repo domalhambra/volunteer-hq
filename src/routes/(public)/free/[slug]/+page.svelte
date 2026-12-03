@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 	const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 </script>
@@ -8,11 +9,11 @@
 	<title>When are you free? | {data.group}</title>
 </svelte:head>
 
-<main>
+<main class="wrap">
 	<p class="quiet">{data.group}</p>
 	{#if data.done}
 		<h1>Thank you</h1>
-		<p class="card">Your organizer has your days. You'll hear back about where to go.</p>
+		<p class="paper card">Your organizer has your days. You'll hear back about where to go.</p>
 	{:else}
 		<h1>When are you free?</h1>
 		<p>For {data.range}.</p>
@@ -35,7 +36,7 @@
 				{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" value={a} />{a}</label>{/each}
 			</fieldset>
 			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
-			<p><button class="dark" type="submit">Send my days</button></p>
+			<p><Button variant="primary">Send my days</Button></p>
 		</form>
 	{/if}
 </main>

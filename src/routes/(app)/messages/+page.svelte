@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	import CopyBlock from '../../../lib/components/CopyBlock.svelte';
 	import MessageCard from '../../../lib/components/MessageCard.svelte';
 	import { timeWords } from '../../../lib/schedule/dates';
@@ -11,22 +12,30 @@
 	<title>Messages to send | Volunteer HQ</title>
 </svelte:head>
 
-<main class="wide">
-	<h1>Messages to send</h1>
-	<p class="lead">
-		{data.waiting === 0 ? 'Nothing waiting to send.' : `${data.waiting} ${data.waiting === 1 ? 'message is' : 'messages are'} waiting.`}
-	</p>
+<main class="wrap">
+	<div class="head">
+		<div class="head-title">
+			<p class="quiet">
+				{data.waiting === 0 ? 'Nothing waiting to send.' : `${data.waiting} ${data.waiting === 1 ? 'message is' : 'messages are'} waiting.`}
+			</p>
+			<h1>Messages to send</h1>
+		</div>
+		<div class="tools">
+			<Button variant="action" href="/week/email">Email the week</Button>
+			<Button variant="action" href="/people/ask-free">Ask who is free</Button>
+		</div>
+	</div>
 	<p class="quiet">
 		The app writes each message. You send it from your own email. Then tap "I sent it", and the date goes on the person's
 		contact history.{data.moved ? '' : ' Volunteers answer by replying to you; change the workbook with their answer.'}
 	</p>
 
 	{#each data.days as day (day.date)}
-		<section class="stack">
+		<section class="group">
 			<h2>Reminders for {day.title}</h2>
 			{#if day.groups.length === 0}<p class="quiet">Nobody is booked that day.</p>{/if}
 			{#each day.groups as g (g.shift.key)}
-				<div class="card stack">
+				<div class="stack">
 					<h3>{g.shift.where.name}, {timeWords(g.shift.start, g.shift.end)}</h3>
 					{#if g.together}
 						<details>
@@ -46,7 +55,7 @@
 	{/each}
 
 	{#if data.others.length}
-		<section class="stack">
+		<section class="group">
 			<h2>After changes you made</h2>
 			{#each data.others as m (m.about)}
 				<MessageCard message={m} title={`${titleOf[m.kind] ?? 'Message'}, to ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} />
@@ -55,25 +64,16 @@
 	{/if}
 
 	{#if data.text}
-		<section class="card stack">
-			<h2>Tomorrow as a text message</h2>
-			<CopyBlock label="Text" text={data.text} />
+		<section class="paper">
+			<div class="plate"><h2>Tomorrow as a text message</h2></div>
+			<div class="card"><CopyBlock label="Text" text={data.text} /></div>
 		</section>
 	{/if}
-
-	<div class="row">
-		<a class="ghost" href="/week/email">Email the week</a>
-		<a class="ghost" href="/people/ask-free">Ask who is free</a>
-	</div>
 </main>
 
 <style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
 	h3 {
-		margin: 0;
+		font-size: var(--fs-h2);
+		line-height: var(--lh-tight);
 	}
 </style>

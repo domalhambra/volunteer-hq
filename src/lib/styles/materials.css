@@ -301,3 +301,31 @@ input[type="tel"], input[type="email"], input[type="time"], select {
 /* A disclosure that reads as a key. */
 details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--link); font-weight: 700; }
 .copy { white-space: pre-wrap; margin: 0; font: inherit; user-select: all; }
+
+/* 7. Rows, tiles, tables, meters --------------------------------------------- */
+/* A line list: paper with one row per item, the words on the left and the row's
+   controls on the right. */
+.lines { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.lines > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--gap-item); padding: var(--pad-card); border-top: 1px solid var(--rule);
+}
+.lines > li:first-child { border-top: 0; }
+.lines > li > .grow { flex: 1 1 16rem; }
+/* A line list inside a card sits flush; the card already has the edge. */
+.card > .lines { border-radius: var(--radius); }
+/* Tiles: cards side by side, wrapping on a narrow screen. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--gap-row); align-items: stretch; }
+.big { font-size: var(--fs-title); line-height: var(--lh-tight); }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--gap-item); }
+.inline > .grow { flex: 1 1 14rem; }
+label { font-weight: 700; }
+.choice { font-weight: 400; }
+table { border-collapse: collapse; width: 100%; background: var(--paper); }
+th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule); vertical-align: top; }
+/* A meter: a label, a track and a number. The fill is the only part that is not a token width. */
+.meter { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr auto; gap: var(--gap-item); align-items: center; }
+.meter .track { display: block; height: var(--space-4); background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--space-4); overflow: hidden; box-shadow: var(--inset); }
+.meter .fill { display: block; height: 100%; background: var(--accent-fill); }
+/* A honeypot field: off screen, for robots only. */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

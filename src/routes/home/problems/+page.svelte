@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 
+	import Button from '../../../lib/components/Button.svelte';
+
 	let { data }: PageProps = $props();
 </script>
 
@@ -8,23 +10,23 @@
 	<title>Rows to fix | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/home">Back</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/home">Back</a></p>
 	<h1>Rows to fix</h1>
 
 	{#if !data.connected}
 		<p>No workbook is connected yet.</p>
-		<p><a class="button" href="/home/connect">Connect your workbook</a></p>
+		<p><Button variant="primary" href="/home/connect">Connect your workbook</Button></p>
 	{:else if data.tabs.length === 0}
 		<p>Nothing to fix. Every row was read.</p>
 	{:else}
 		{#each data.tabs as t (t.tab)}
-			<section class="card">
+			<section class="paper card">
 				<h2>{t.tab}</h2>
 				{#if data.workbookUrl}
 					<p><a href={data.workbookUrl} target="_blank" rel="noreferrer">Open the workbook</a></p>
 				{/if}
-				<ul>
+				<ul class="stack">
 					{#each t.problems as p (`${p.row}-${p.kind}-${p.column ?? ''}`)}
 						<li>
 							<strong>Row {p.row}</strong>{#if p.column}, {p.column}{/if}
@@ -37,20 +39,3 @@
 		{/each}
 	{/if}
 </main>
-
-<style>
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-
-	section {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-</style>

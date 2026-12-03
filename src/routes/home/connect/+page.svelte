@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	import { NOT_CONFIGURED } from '../../../lib/words';
 
 	let { data, form }: PageProps = $props();
@@ -27,8 +28,8 @@
 	<title>{data.connected ? 'Your workbook' : 'Connect your workbook'} | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/home">Back</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/home">Back</a></p>
 
 	{#if data.moved}
 		<h1>Your workbook</h1>
@@ -36,13 +37,13 @@
 	{:else if !data.connected}
 		<h1>Connect your workbook</h1>
 
-		<section class="card">
+		<section class="paper card">
 			<h2>Step 1</h2>
 			<p>Share your workbook with this address, as a viewer</p>
 			{#if data.serviceEmail}
 				<p class="address"><code>{data.serviceEmail}</code></p>
 				{#if canCopy}
-					<button class="button secondary" type="button" onclick={copy}>Copy</button>
+					<Button variant="action" type="button" onclick={copy}>Copy</Button>
 				{/if}
 				<p aria-live="polite">{copyNote}</p>
 			{:else}
@@ -51,14 +52,14 @@
 		</section>
 
 		{#if data.serviceEmail}
-			<form class="card" method="POST" action="?/connect">
+			<form class="paper card" method="POST" action="?/connect">
 				<h2>Step 2</h2>
 				{#if form && 'words' in form}
 					<p class="attention" role="alert">{form.words}</p>
 				{/if}
 				<label for="link">Paste the workbook's link</label>
 				<input id="link" name="link" type="text" autocomplete="off" spellcheck="false" required />
-				<button class="button" type="submit">Connect</button>
+				<Button variant="primary">Connect</Button>
 			</form>
 		{/if}
 	{:else}
@@ -100,16 +101,14 @@
 		{#if data.serviceEmail}
 			<form method="POST" action="?/check">
 				<!-- While the stop question is open, its answer is the one primary action. -->
-				<button class={data.stopping ? 'button secondary' : 'button'} type="submit">
-					Check the workbook now
-				</button>
+				<Button variant={data.stopping ? 'action' : 'primary'}>Check the workbook now</Button>
 			</form>
 		{/if}
 
 		{#if data.stopping}
-			<form class="card" method="POST" action="?/stop">
+			<form class="paper card" method="POST" action="?/stop">
 				<h2>Stop reading this workbook?</h2>
-				<button class="button" type="submit" name="confirm" value="yes">Yes, stop reading</button>
+				<Button variant="primary" name="confirm" value="yes">Yes, stop reading</Button>
 				<a href="/home/connect">No, keep reading</a>
 			</form>
 		{:else}
@@ -119,34 +118,6 @@
 </main>
 
 <style>
-	label {
-		font-weight: 700;
-		display: block;
-	}
-
-	input {
-		box-sizing: border-box;
-		width: 100%;
-		min-height: 3.5rem;
-		margin: 0.5rem 0 1rem;
-		padding: 0 1rem;
-		border: 2px solid #4a4f5a;
-		border-radius: 0.75rem;
-		font: inherit;
-	}
-
-	section,
-	form.card {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.75rem;
-	}
-
-	form.card input {
-		margin-bottom: 0;
-	}
-
 	.address {
 		user-select: all;
 		word-break: break-all;
@@ -155,19 +126,6 @@
 	code {
 		font-family: inherit;
 		font-weight: 700;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		background: #fff;
-	}
-
-	th,
-	td {
-		padding: 0.75rem 1rem;
-		border-bottom: 1px solid #d5d9e0;
-		text-align: left;
 	}
 
 	td {

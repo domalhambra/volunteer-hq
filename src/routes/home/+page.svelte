@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 
+	import Button from '../../lib/components/Button.svelte';
+
 	let { data }: PageProps = $props();
 	const fix = $derived(
 		'toFix' in data && data.toFix !== null
@@ -15,8 +17,8 @@
 	<title>{data.orgName} | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/schedule">Back to the schedule</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/schedule">Back to the schedule</a></p>
 	<h1>{data.orgName}</h1>
 	<p>{data.lastMatched}</p>
 
@@ -36,11 +38,11 @@
 		{#if data.connected}
 			<p><a href="/home/connect">Your workbook</a></p>
 		{:else}
-			<p><a class="button" href="/home/connect">Connect your workbook</a></p>
+			<p><Button variant="primary" href="/home/connect">Connect your workbook</Button></p>
 		{/if}
 	{/if}
 
 	<form method="POST" action="/sign-out">
-		<button class="button secondary" type="submit">Sign out</button>
+		<Button variant="row">Sign out</Button>
 	</form>
 </main>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -7,8 +8,8 @@
 	<title>Bring in a list | Volunteer HQ</title>
 </svelte:head>
 
-<main>
-	<p><a href="/people">Back to people</a></p>
+<main class="wrap narrow">
+	<p><a class="back" href="/people">Back to people</a></p>
 	<h1>Bring in a list</h1>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 	{#if form && 'step' in form && form.step === 'match'}
@@ -18,7 +19,7 @@
 			<input type="hidden" name="data" value={form.data} />
 			<input type="hidden" name="headers" value={JSON.stringify(form.headers)} />
 			{#each form.headers as h, i (i)}
-				<div class="card stack">
+				<div class="paper card">
 					<label for={`col${i}`}>{h || `Column ${i + 1}`}</label>
 					<p class="quiet">{form.sample.map((r) => r[i]).filter(Boolean).join(' · ') || 'Empty in the first rows'}</p>
 					<select id={`col${i}`} name={`col${i}`}>
@@ -26,24 +27,16 @@
 					</select>
 				</div>
 			{/each}
-			<p><button class="button" type="submit">Bring them in</button></p>
+			<p><Button variant="primary">Bring them in</Button></p>
 			<p class="quiet">Someone already on your list is matched by email, then phone. What you have for them stays; the new columns are kept as notes.</p>
 		</form>
 	{:else}
 		<p>A CSV or an Excel file with one person per row and a header row on top.</p>
-		<form method="POST" action="?/read" enctype="multipart/form-data" class="card stack">
+		<form method="POST" action="?/read" enctype="multipart/form-data" class="paper card">
 			<label for="file">The file</label>
 			<input id="file" type="file" name="file" accept=".csv,.xlsx" />
-			<p><button class="button" type="submit">Read the file</button></p>
+			<p><Button variant="primary">Read the file</Button></p>
 			<p class="quiet">Nothing is saved until you say where each column goes.</p>
 		</form>
 	{/if}
 </main>
-
-<style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-</style>
