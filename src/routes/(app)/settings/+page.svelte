@@ -72,9 +72,9 @@
 		{#if data.group.mode === 'moved' && data.group.slug}
 			<h3>Your public pages</h3>
 			<p>Sign-up page for new volunteers:</p>
-			<pre class="copy">{data.origin}/join/{data.group.slug}</pre>
+			<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
 			<p>"When are you free" page:</p>
-			<pre class="copy">{data.origin}/free/{data.group.slug}</pre>
+			<pre class="window copy">{data.origin}/free/{data.group.slug}</pre>
 		{/if}
 	</section>
 
