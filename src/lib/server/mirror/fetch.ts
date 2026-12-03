@@ -1,0 +1,166 @@
+import { JWT } from 'google-auth-library';
+import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
+
+/** The only Google scope the app asks for. No code path writes to a sheet. */
+export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+
+const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+/** The scheduled read's fetch timeout. */
+const TIMEOUT_MS = 20_000;
+/**
+ * The fetch timeout for a read a person waits on (Connect, Check the workbook
+ * now). It leaves room to store the read inside Netlify's 10-second limit for
+ * a page request.
+ */
+export const INTERACTIVE_TIMEOUT_MS = 8_000;
+
+export type FetchFailure = 'not-shared' | 'not-found' | 'google-error' | 'timeout';
+export type FetchResult =
+	| { ok: true; workbook: Workbook }
+	| { ok: false; kind: FetchFailure };
+
+/** Returns a Google access token for the read-only scope. */
+export type TokenProvider = () => Promise<string>;
+export type FetchOptions = { token?: TokenProvider; timeoutMs?: number };
+
+/**
+ * `GOOGLE_SERVICE_ACCOUNT_JSON` is missing or is not a service account key.
+ * The message is fixed; no part of the value is ever included.
+ */
+export class ServiceAccountConfigError extends Error {
+	constructor() {
+		super('GOOGLE_SERVICE_ACCOUNT_JSON is missing or is not a service account key');
+		this.name = 'ServiceAccountConfigError';
+	}
+}
+
+/** Reads the key from the environment when called, never at import time. */
+function serviceAccount(): { client_email: string; private_key: string } {
+	const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+	if (!raw) throw new ServiceAccountConfigError();
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		throw new ServiceAccountConfigError();
+	}
+	const { client_email, private_key } = (parsed ?? {}) as Record<string, unknown>;
+	if (typeof client_email !== 'string' || typeof private_key !== 'string') {
+		throw new ServiceAccountConfigError();
+	}
+	return { client_email, private_key };
+}
+
+/** The address a group shares its workbook with. */
+export function serviceAccountEmail(): string {
+	return serviceAccount().client_email;
+}
+
+/** The address to share with, or null when the app has no service account key yet. */
+export function serviceAccountEmailOrNull(): string | null {
+	try {
+		return serviceAccountEmail();
+	} catch (e) {
+		if (e instanceof ServiceAccountConfigError) return null;
+		throw e;
+	}
+}
+
+/** The production token path: the service account, asking for `SCOPE` only. */
+export const googleToken: TokenProvider = async () => {
+	const { client_email, private_key } = serviceAccount();
+	const client = new JWT({ email: client_email, key: private_key, scopes: [SCOPE] });
+	const { token } = await client.getAccessToken();
+	if (!token) throw new Error('no token');
+	return token;
+};
+
+/** The sheet id from a full Google Sheets link, or from a bare id. Null for anything else. */
+export function sheetIdFromLink(text: string): string | null {
+	const trimmed = text.trim();
+	// The scheme is optional, and a multi-account link has `/u/<n>` before `/d/`.
+	const fromLink =
+		/^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/.exec(trimmed);
+	if (fromLink) return fromLink[1];
+	return /^[A-Za-z0-9_-]{20,}$/.test(trimmed) ? trimmed : null;
+}
+
+const cellOf = (value: unknown): Cell =>
+	typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+		? value
+		: null;
+
+/**
+ * Fetches every tab the app reads, as grids of cells. Two calls: the tab titles
+ * first, because `values:batchGet` fails whole when one range names an absent
+ * tab, then one batchGet for the tabs that are there. An absent tab is left out
+ * of the workbook, and `readWorkbook` names it. One timeout covers the whole
+ * fetch: 20 seconds unless `timeoutMs` says otherwise. Nothing is logged here.
+ */
+export async function fetchWorkbook(
+	sheetId: string,
+	fetchFn: typeof fetch = fetch,
+	{ token = googleToken, timeoutMs = TIMEOUT_MS }: FetchOptions = {}
+): Promise<FetchResult> {
+	const signal = AbortSignal.timeout(timeoutMs);
+	/** Rejects when the timeout fires, whatever the promise is waiting on. */
+	const within = <T>(promise: Promise<T>) =>
+		new Promise<T>((resolve, reject) => {
+			const stop = () => reject(signal.reason);
+			if (signal.aborted) return stop();
+			signal.addEventListener('abort', stop, { once: true });
+			promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+		});
+
+	try {
+		let bearer: string;
+		try {
+			bearer = await within(token());
+		} catch (error) {
+			if (error instanceof ServiceAccountConfigError) throw error;
+			if (signal.aborted) return { ok: false, kind: 'timeout' };
+			return { ok: false, kind: 'google-error' };
+		}
+		const call = (url: string) =>
+			within(fetchFn(url, { signal, headers: { authorization: `Bearer ${bearer}` } }));
+		const failure = (status: number): FetchFailure | null =>
+			status === 403 ? 'not-shared' : status === 404 ? 'not-found' : status >= 200 && status < 300 ? null : 'google-error';
+		const id = encodeURIComponent(sheetId);
+
+		const titles = await call(`${API}/${id}?fields=sheets.properties.title`);
+		const titlesFailure = failure(titles.status);
+		if (titlesFailure) return { ok: false, kind: titlesFailure };
+		const meta = (await within(titles.json())) as {
+			sheets?: { properties?: { title?: unknown } }[];
+		};
+		const present = new Set((meta.sheets ?? []).map((s) => s.properties?.title));
+		const wanted = Object.values(TABS)
+			.map((t) => t.name)
+			.filter((name) => present.has(name));
+		if (wanted.length === 0) return { ok: true, workbook: {} };
+
+		const query = [
+			...wanted.map((name) => `ranges=${encodeURIComponent(`'${name.replaceAll("'", "''")}'`)}`),
+			'valueRenderOption=UNFORMATTED_VALUE',
+			'dateTimeRenderOption=SERIAL_NUMBER'
+		].join('&');
+		const values = await call(`${API}/${id}/values:batchGet?${query}`);
+		const valuesFailure = failure(values.status);
+		if (valuesFailure) return { ok: false, kind: valuesFailure };
+		const body = (await within(values.json())) as { valueRanges?: { values?: unknown[][] }[] };
+		const ranges = body.valueRanges ?? [];
+		if (ranges.length !== wanted.length) return { ok: false, kind: 'google-error' };
+
+		const workbook: Workbook = {};
+		wanted.forEach((name, i) => {
+			const grid: Grid = (ranges[i].values ?? []).map((row) =>
+				Array.isArray(row) ? row.map(cellOf) : []
+			);
+			workbook[name] = grid;
+		});
+		return { ok: true, workbook };
+	} catch (error) {
+		if (error instanceof ServiceAccountConfigError) throw error;
+		return { ok: false, kind: signal.aborted ? 'timeout' : 'google-error' };
+	}
+}

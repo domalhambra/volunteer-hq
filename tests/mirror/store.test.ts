@@ -1,0 +1,433 @@
+import { eq } from 'drizzle-orm';
+import { describe, expect, test } from 'vitest';
+import type { Db } from '../../src/lib/server/db/client';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import {
+	applyRead,
+	GroupMovedError,
+	NewerReadError,
+	StoreError,
+	type ReadOk
+} from '../../src/lib/server/mirror/store';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
+import { makeWorkbook } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const LATER = new Date('2025-12-07T12:05:00Z');
+const DAY = 86_400_000;
+
+const AVERY = 'email:avery@example.org';
+const ERIN = 'email:erin@example.org';
+const MARKET = 'place:example market';
+const FAIR = 'event:2025-12-06:example street fair';
+const FESTIVAL = 'event:2025-12-12:sample festival';
+const MARKET_THU = `shift:${MARKET}:2025-12-04:09:00-12:00`;
+
+/** Every mirrored table, by the ReadResult array that fills it. */
+const MIRRORED = {
+	people: schema.person,
+	places: schema.place,
+	events: schema.event,
+	shifts: schema.shift,
+	bookings: schema.booking,
+	availability: schema.availability,
+	priorities: schema.priority,
+	sheetRequests: schema.sheet_request,
+	handoffs: schema.handoff,
+	signupAnswers: schema.signup_answer
+} as const;
+type Mirrored = keyof typeof MIRRORED;
+const NAMES = Object.keys(MIRRORED) as Mirrored[];
+
+function read(workbook: Workbook = makeWorkbook()): ReadOk {
+	const result = readWorkbook(workbook);
+	if (!result.ok) throw new Error('expected the workbook to read');
+	return result;
+}
+
+const headerRowOf = (tab: string) =>
+	Object.values(TABS).find((t) => t.name === tab)?.headerRow ?? 1;
+
+/** A copy with one cell changed, by sheet row (1-based) and header text. */
+function withCell(tab: string, row: number, header: string, value: Cell, base = makeWorkbook()) {
+	const grid = base[tab].map((r) => r.slice());
+	const col = grid[headerRowOf(tab) - 1].indexOf(header);
+	grid[row - 1][col] = value;
+	return { ...base, [tab]: grid };
+}
+
+/** A copy without one sheet row (1-based). */
+function withoutRow(tab: string, row: number, base = makeWorkbook()) {
+	return { ...base, [tab]: base[tab].filter((_, i) => i !== row - 1) };
+}
+
+const byKey = <T extends { source_key: string }>(rows: T[]) =>
+	[...rows].sort((a, b) => a.source_key.localeCompare(b.source_key));
+
+async function rowsOf(db: Db, orgId: string, name: Mirrored) {
+	return byKey(await forOrg(db, orgId).select(MIRRORED[name]));
+}
+
+/** Every row a read writes for one group, in a stable order. */
+async function snapshot(db: Db, orgId: string) {
+	const scoped = forOrg(db, orgId);
+	const tables: Record<string, unknown[]> = {};
+	for (const name of NAMES) tables[name] = await rowsOf(db, orgId, name);
+	const order = (a: { tab: string; row_number: number }, b: { tab: string; row_number: number }) =>
+		a.tab.localeCompare(b.tab) || a.row_number - b.row_number;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+	return {
+		tables,
+		importRows: (await scoped.select(schema.import_row)).sort(order),
+		problems: (await scoped.select(schema.problem)).sort(order),
+		runs: await scoped.select(schema.import_run),
+		group
+	};
+}
+
+const one = async <T>(rows: Promise<T[]> | T[]) => {
+	const list = await rows;
+	expect(list).toHaveLength(1);
+	return list[0];
+};
+
+describe('applyRead', () => {
+	test('storing the made-up workbook puts every placed row in its table', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await db.update(schema.org).set({ last_read_error: 'timeout' }).where(eq(schema.org.id, a));
+		const result = read();
+
+		const { runId } = await applyRead(db, a, result, NOW);
+
+		for (const name of NAMES) {
+			const rows = await rowsOf(db, a, name);
+			const records = result[name] as { key: string; sourceRow: number }[];
+			expect(
+				rows.map((r) => r.source_key),
+				name
+			).toEqual(records.map((r) => r.key).sort());
+			for (const record of records) {
+				const row = rows.find((r) => r.source_key === record.key)!;
+				expect(row.source_row, `${name} ${record.key}`).toBe(record.sourceRow);
+				expect(row.org_id).toBe(a);
+			}
+		}
+
+		const scoped = forOrg(db, a);
+		const avery = await one(scoped.select(schema.person, eq(schema.person.source_key, AVERY)));
+		expect(avery).toMatchObject({
+			name: 'Avery Example',
+			email: 'avery@example.org',
+			phone: '2025550101',
+			ward: 1,
+			list_year: 2025,
+			dc_resident: true,
+			volunteer_prospect: true,
+			last_contact: '2025-12-01',
+			drop_off_instructions: 'Leave with front desk',
+			source_tab: 'People',
+			is_new: false
+		});
+		const erin = await one(scoped.select(schema.person, eq(schema.person.source_key, ERIN)));
+		expect(erin).toMatchObject({ name: 'Erin Newcomer', source_tab: 'Signups', is_new: true });
+
+		const market = await one(scoped.select(schema.place, eq(schema.place.source_key, MARKET)));
+		expect(market).toMatchObject({ name: 'Example Market', quadrant: 'NW', people_wanted: 2 });
+
+		const fair = await one(scoped.select(schema.event, eq(schema.event.source_key, FAIR)));
+		expect(fair).toMatchObject({
+			date: '2025-12-06',
+			event: 'Example Street Fair',
+			start_time: '10:00',
+			end_time: '16:00',
+			status: 'Confirmed',
+			bookable: false,
+			private: false
+		});
+		const festival = await one(scoped.select(schema.event, eq(schema.event.source_key, FESTIVAL)));
+		expect(festival).toMatchObject({ confidential: true, private: true, status: 'Tentative' });
+
+		const shift = await one(scoped.select(schema.shift, eq(schema.shift.source_key, MARKET_THU)));
+		expect(shift).toMatchObject({
+			place_key: MARKET,
+			event_key: null,
+			date: '2025-12-04',
+			start_time: '09:00',
+			end_time: '12:00',
+			spots: 2
+		});
+
+		const booking = await one(
+			scoped.select(schema.booking, eq(schema.booking.source_key, `booking:${AVERY}|${MARKET_THU}`))
+		);
+		expect(booking).toMatchObject({
+			person_key: AVERY,
+			shift_key: MARKET_THU,
+			state: 'confirmed',
+			signatures: 12
+		});
+
+		const week = await one(
+			scoped.select(schema.availability, eq(schema.availability.person_key, AVERY))
+		);
+		expect(week).toMatchObject({
+			week_of: '2025-12-01',
+			thu: true,
+			mon: false,
+			placed_that_week: 2
+		});
+
+		const priority = await one(
+			scoped.select(schema.priority, eq(schema.priority.week_of, '2025-12-01'))
+		);
+		expect(priority).toMatchObject({
+			place_or_event_1: 'Example Market',
+			place_or_event_1_key: MARKET,
+			place_or_event_2_key: FAIR,
+			place_or_event_4: null
+		});
+
+		const request = (await scoped.select(schema.sheet_request)).find(
+			(r) => r.person_key === AVERY
+		)!;
+		expect(request).toMatchObject({ date_asked: '2025-12-01', sheets_needed: 10, delivered: true });
+
+		const handoff = await one(
+			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'handoff:3'))
+		);
+		expect(handoff).toMatchObject({ date: '2025-12-05', signatures: 31, where_text: 'Test Plaza' });
+
+		const signup = await one(
+			scoped.select(schema.signup_answer, eq(schema.signup_answer.source_key, 'signup:Signups:2'))
+		);
+		expect(signup).toMatchObject({ tab: 'Signups', person_key: AVERY, submitted_on: '2025-12-04' });
+		expect(signup.answers).toEqual(
+			result.signupAnswers.find((s) => s.key === 'signup:Signups:2')!.answers
+		);
+
+		const importRows = await scoped.select(schema.import_row);
+		expect(importRows).toHaveLength(result.originals.length);
+		expect(importRows.every((r) => r.run_id === runId)).toBe(true);
+		const first = result.originals[0];
+		expect(importRows.find((r) => r.tab === first.tab && r.row_number === first.row)).toMatchObject(
+			{
+				cells: first.cells,
+				target_table: first.targetTable,
+				target_key: first.targetKey
+			}
+		);
+
+		expect(await scoped.select(schema.problem)).toHaveLength(result.problems.length);
+
+		const run = await one(scoped.select(schema.import_run));
+		expect(run).toMatchObject({ id: runId, ok: true, error_kind: null, counts: result.counts });
+		expect(run.started_at.getTime()).toBe(NOW.getTime());
+		expect(run.finished_at).toBeInstanceOf(Date);
+
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, a));
+		expect(group.last_matched_at?.getTime()).toBe(NOW.getTime());
+		expect(group.last_read_error).toBeNull();
+	});
+
+	test('storing the same read twice makes no duplicates and keeps row ids', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const result = read();
+		await applyRead(db, a, result, NOW);
+		const before = await snapshot(db, a);
+
+		await applyRead(db, a, read(), LATER);
+		const after = await snapshot(db, a);
+
+		expect(after.tables).toEqual(before.tables);
+		expect(after.importRows).toHaveLength(result.originals.length);
+		expect(after.problems).toHaveLength(result.problems.length);
+		expect(after.runs).toHaveLength(2);
+		expect(after.group.last_matched_at?.getTime()).toBe(LATER.getTime());
+	});
+
+	test('a row changed in the workbook is changed after the next read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const [before] = await forOrg(db, a).select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(before.notes).toBe('Made up');
+
+		await applyRead(db, a, read(withCell('People', 2, 'Notes', 'Changed later')), LATER);
+
+		const after = await one(
+			forOrg(db, a).select(schema.person, eq(schema.person.source_key, AVERY))
+		);
+		expect(after.notes).toBe('Changed later');
+		expect(after.id).toBe(before.id);
+	});
+
+	test('a row deleted from the workbook is gone after the next read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const first = read();
+		await applyRead(db, a, first, NOW);
+		expect(await rowsOf(db, a, 'availability')).toHaveLength(3);
+
+		// Casey's week is the last Availability row (sheet row 4).
+		const second = read(withoutRow('Availability', 4));
+		await applyRead(db, a, second, LATER);
+
+		const left = byKey(await forOrg(db, a).select(schema.availability));
+		expect(left.map((r) => r.source_key)).toEqual(second.availability.map((r) => r.key).sort());
+		expect(left).toHaveLength(2);
+		expect(left.some((r) => r.person_key === 'email:casey@example.org')).toBe(false);
+		const rows = await forOrg(db, a).select(
+			schema.import_row,
+			eq(schema.import_row.tab, 'Availability')
+		);
+		expect(rows).toHaveLength(2);
+	});
+
+	test('a problem fixed in the workbook leaves the problem list', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const broken = read(withCell('Shifts', 2, 'Date', 'Thu, Dec 4'));
+		await applyRead(db, a, broken, NOW);
+		const listed = await forOrg(db, a).select(schema.problem, eq(schema.problem.tab, 'Shifts'));
+		expect(listed).toContainEqual(
+			expect.objectContaining({ row_number: 2, kind: 'date-as-text', column_name: 'Date' })
+		);
+
+		const fixed = read();
+		await applyRead(db, a, fixed, LATER);
+
+		const problems = await forOrg(db, a).select(schema.problem);
+		expect(problems).toHaveLength(fixed.problems.length);
+		expect(problems.some((p) => p.tab === 'Shifts' && p.row_number === 2)).toBe(false);
+	});
+
+	test("one group's read never touches another group's rows", async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		await applyRead(db, a, read(), NOW);
+		const before = await snapshot(db, a);
+
+		await applyRead(db, b, read(), NOW);
+		await applyRead(
+			db,
+			b,
+			read(withoutRow('Locations', 4, withCell('People', 2, 'Notes', 'B only'))),
+			LATER
+		);
+
+		expect(await snapshot(db, a)).toEqual(before);
+		const bAvery = await one(
+			forOrg(db, b).select(schema.person, eq(schema.person.source_key, AVERY))
+		);
+		expect(bAvery.notes).toBe('B only');
+		expect((await rowsOf(db, b, 'places')).map((p) => p.source_key)).not.toContain(
+			'place:test plaza'
+		);
+	});
+
+	test('two reads at once for one group leave exactly one copy of the rows', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const result = read();
+
+		await Promise.all([applyRead(db, a, result, NOW), applyRead(db, a, read(), LATER)]);
+
+		for (const name of NAMES) {
+			expect(await rowsOf(db, a, name), name).toHaveLength(result[name].length);
+		}
+		const after = await snapshot(db, a);
+		expect(after.importRows).toHaveLength(result.originals.length);
+		expect(after.problems).toHaveLength(result.problems.length);
+		expect(after.runs).toHaveLength(2);
+	});
+
+	test('a group that has moved over is refused', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, a));
+
+		await expect(applyRead(db, a, read(), NOW)).rejects.toThrow(GroupMovedError);
+
+		const after = await snapshot(db, a);
+		for (const name of NAMES) expect(after.tables[name], name).toEqual([]);
+		expect(after.importRows).toEqual([]);
+		expect(after.runs).toEqual([]);
+		expect(after.group.last_matched_at).toBeNull();
+	});
+
+	test('a read dated before the stored one is refused and writes nothing', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), LATER);
+		const before = await snapshot(db, a);
+
+		const older = read(withCell('People', 2, 'Notes', 'Never stored'));
+		await expect(applyRead(db, a, older, NOW)).rejects.toThrow(NewerReadError);
+
+		expect(await snapshot(db, a)).toEqual(before);
+		// The same start time again is not older, so it stores.
+		await applyRead(db, a, older, LATER);
+		expect((await snapshot(db, a)).runs).toHaveLength(2);
+	});
+
+	test('a failure halfway leaves the previous read whole', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const before = await snapshot(db, a);
+
+		// A changed person and a deleted place are written before handoffs; then a
+		// handoff whose date Postgres refuses makes the transaction fail.
+		const next = read(withoutRow('Locations', 4, withCell('People', 2, 'Notes', 'Never stored')));
+		const handoffs = next.handoffs.map((h, i) =>
+			i === next.handoffs.length - 1 ? { ...h, date: 'not a date' } : h
+		);
+
+		const error = await applyRead(db, a, { ...next, handoffs }, LATER).catch((e: unknown) => e);
+
+		expect(await snapshot(db, a)).toEqual(before);
+		// The error names the Postgres code only: no query, no cell value.
+		expect(error).toBeInstanceOf(StoreError);
+		expect((error as StoreError).code).toBe('22007');
+		expect(String(error)).not.toMatch(/insert|not a date|Example|Never stored/);
+		expect((error as Error).cause).toBeUndefined();
+	});
+
+	test('runs older than 7 days are deleted', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		const scoped = forOrg(db, a);
+		const old = new Date(NOW.getTime() - 8 * DAY);
+		const recent = new Date(NOW.getTime() - 6 * DAY);
+		await scoped.insert(schema.import_run, {
+			started_at: old,
+			finished_at: old,
+			ok: false,
+			error_kind: 'timeout'
+		});
+		await scoped.insert(schema.import_run, {
+			started_at: recent,
+			finished_at: recent,
+			ok: false,
+			error_kind: 'timeout'
+		});
+		await forOrg(db, b).insert(schema.import_run, { started_at: old, finished_at: old, ok: false });
+
+		const { runId } = await applyRead(db, a, read(), NOW);
+
+		const runs = await scoped.select(schema.import_run);
+		expect(runs.map((r) => r.started_at.getTime()).sort()).toEqual([
+			recent.getTime(),
+			NOW.getTime()
+		]);
+		expect(runs.map((r) => r.id)).toContain(runId);
+		expect(await forOrg(db, b).select(schema.import_run)).toHaveLength(1);
+	});
+});

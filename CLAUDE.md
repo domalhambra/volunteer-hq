@@ -1,0 +1,43 @@
+# CLAUDE.md
+
+Volunteer HQ is a web app that schedules volunteers, for an organizer who finds a spreadsheet overwhelming. It replaces one campaign's Volunteer HQ workbook. SvelteKit on Netlify, Postgres on Neon. It is a Plateworks Tools product. The charter is `PROJECT_CHARTER.md`.
+
+This file routes. It does not restate. The index of every document is `docs/README.md`.
+
+## Read this before changing that
+
+| Changing | Read first |
+|---|---|
+| Anything about what the app is, its done state, or its guardrails | `PROJECT_CHARTER.md` |
+| Behavior, screens, rules, messages, the workbook reader | `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md` |
+| The current stage of work | `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` |
+| The shape, the module map, delivery, environment variables | `docs/architecture.md` |
+| Any task: which file, which test, which check | `docs/changing-things.md` |
+| A choice that looks odd, or recording a new one | `docs/decisions.md` |
+| Any doc | `docs/README.md` |
+
+## Rules that will bite you
+
+- Real volunteer data never enters this repo: no rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and column headers.
+- The workbook is only read. The Google scope is `https://www.googleapis.com/auth/spreadsheets.readonly`. No code path writes to a sheet.
+- Never log a cell value. Logs carry tab names, row numbers, counts and error kinds only.
+- Every group table carries `org_id`. The two system tables, `org` and `operator_session`, do not: the operator is in no group. Every query on a group table goes through the scoped helper.
+- Secrets live in Netlify environment settings and the macOS login Keychain, never in a file. The repo holds `.env.example` with names only.
+- Pages render on the server and forms work without JavaScript.
+- Interface text: body 18px or larger, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes.
+- Palette: ground `#F4F5F7`, ink `#16181D`, secondary `#4A4F5A`, accent `#1D4ED8`, attention `#FFF4E5` with `#7A3E00` text.
+- The app sends no email and no text.
+- No model identifier in any commit, pull request or file.
+- Work on a `claude/*` branch. Never commit to `main`.
+- Quote only paths that exist. The docs check fails on a dead path.
+
+## Working here
+
+- `npm test` runs Vitest once, including the docs check.
+- `npm run check` and `npm run build` must also pass before a commit.
+- The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
+- A new document needs a row in `docs/README.md`.
+
+## Session logging
+
+Log each session to `plateworks-session-log`. Its convention file is self-contained. A cloud session that cloned only this repo clones that one too.

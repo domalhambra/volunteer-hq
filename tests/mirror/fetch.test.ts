@@ -1,0 +1,151 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+const jwtOptions: unknown[] = [];
+vi.mock('google-auth-library', () => ({
+	JWT: class {
+		constructor(options: unknown) {
+			jwtOptions.push(options);
+		}
+		async getAccessToken() {
+			return { token: 'minted-token' };
+		}
+	}
+}));
+
+import {
+	fetchWorkbook,
+	googleToken,
+	serviceAccountEmail,
+	ServiceAccountConfigError,
+	sheetIdFromLink
+} from '../../src/lib/server/mirror/fetch';
+import { TABS } from '../../src/lib/workbook/shape';
+import { makeWorkbook, withoutTab } from '../fixtures/workbook';
+import { fakeGoogle, failingGoogle, SHEET_ID, token, type Call } from './google';
+
+const KEY = JSON.stringify({ client_email: 'reader@made-up.iam.example.com', private_key: 'not-a-key' });
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	jwtOptions.length = 0;
+});
+
+describe('sheetIdFromLink', () => {
+	test('sheetIdFromLink reads an edit link, a link with a gid, and a bare id', () => {
+		expect(sheetIdFromLink(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`)).toBe(SHEET_ID);
+		expect(
+			sheetIdFromLink(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?gid=123#gid=123`)
+		).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`  ${SHEET_ID}  `)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`https://docs.google.com/spreadsheets/u/1/d/${SHEET_ID}/edit`)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`docs.google.com/spreadsheets/d/${SHEET_ID}/edit`)).toBe(SHEET_ID);
+		expect(sheetIdFromLink(`http://docs.google.com/spreadsheets/d/${SHEET_ID}`)).toBe(SHEET_ID);
+		expect(sheetIdFromLink('https://example.com/not-a-sheet')).toBeNull();
+		expect(sheetIdFromLink(`https://example.com/spreadsheets/d/${SHEET_ID}/edit`)).toBeNull();
+		expect(sheetIdFromLink('hello world')).toBeNull();
+		expect(sheetIdFromLink('')).toBeNull();
+	});
+});
+
+describe('service account', () => {
+	test('the email comes from the key', () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		expect(serviceAccountEmail()).toBe('reader@made-up.iam.example.com');
+	});
+
+	test('a missing or malformed key throws a named error that holds no part of the value', () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+		expect(() => serviceAccountEmail()).toThrow(ServiceAccountConfigError);
+		const secret = 'secret-private-material';
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', `{"private_key": "${secret}", oops`);
+		try {
+			serviceAccountEmail();
+			expect.unreachable();
+		} catch (error) {
+			expect(error).toBeInstanceOf(ServiceAccountConfigError);
+			expect(String((error as Error).message)).not.toContain(secret);
+		}
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: 'a@b.c' }));
+		expect(() => serviceAccountEmail()).toThrow(ServiceAccountConfigError);
+	});
+});
+
+describe('fetchWorkbook', () => {
+	test('the request asks for unformatted values, serial dates, and the read-only scope', async () => {
+		vi.stubEnv('GOOGLE_SERVICE_ACCOUNT_JSON', KEY);
+		expect(await googleToken()).toBe('minted-token');
+		expect(jwtOptions).toHaveLength(1);
+		expect(jwtOptions[0]).toMatchObject({
+			email: 'reader@made-up.iam.example.com',
+			scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly']
+		});
+
+		const calls: Call[] = [];
+		const wb = makeWorkbook();
+		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(wb, calls), { token });
+		const read = Object.fromEntries(
+			Object.values(TABS).map((t) => [t.name, wb[t.name]])
+		);
+		expect(result).toEqual({ ok: true, workbook: read });
+
+		expect(calls).toHaveLength(2);
+		const [titles, batch] = calls.map((c) => new URL(c.url));
+		expect(titles.pathname).toBe(`/v4/spreadsheets/${SHEET_ID}`);
+		expect(titles.searchParams.get('fields')).toBe('sheets.properties.title');
+		expect(batch.pathname).toBe(`/v4/spreadsheets/${SHEET_ID}/values:batchGet`);
+		expect(batch.searchParams.get('valueRenderOption')).toBe('UNFORMATTED_VALUE');
+		expect(batch.searchParams.get('dateTimeRenderOption')).toBe('SERIAL_NUMBER');
+		expect(batch.searchParams.getAll('ranges')).toEqual(
+			Object.values(TABS).map((t) => `'${t.name}'`)
+		);
+		for (const call of calls) {
+			expect((call.init?.headers as Record<string, string>).authorization).toBe('Bearer test-token');
+			expect(call.init?.method ?? 'GET').toBe('GET');
+		}
+	});
+
+	test('an absent tab is left out, and is the only tab left out', async () => {
+		const calls: Call[] = [];
+		const result = await fetchWorkbook(
+			SHEET_ID,
+			fakeGoogle(withoutTab(makeWorkbook(), 'Shifts'), calls),
+			{ token }
+		);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.workbook).not.toHaveProperty('Shifts');
+		expect(result.workbook).toHaveProperty('People');
+		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
+		expect(ranges).not.toContain("'Shifts'");
+	});
+
+	test('403 is not-shared; 404 is not-found; 500 is google-error; a hang is timeout', async () => {
+		const kind = async (fetchFn: typeof fetch, timeoutMs?: number) =>
+			fetchWorkbook(SHEET_ID, fetchFn, { token, timeoutMs });
+		expect(await kind(failingGoogle(403, 'x'))).toEqual({ ok: false, kind: 'not-shared' });
+		expect(await kind(failingGoogle(404, 'x'))).toEqual({ ok: false, kind: 'not-found' });
+		expect(await kind(failingGoogle(500, 'x'))).toEqual({ ok: false, kind: 'google-error' });
+		expect(await kind(failingGoogle(429, 'x'))).toEqual({ ok: false, kind: 'google-error' });
+
+		const hang = ((_url: string, init?: RequestInit) =>
+			new Promise((_, reject) =>
+				init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+			)) as unknown as typeof fetch;
+		expect(await kind(hang, 20)).toEqual({ ok: false, kind: 'timeout' });
+		const refuses = (async () => {
+			throw new TypeError('network down');
+		}) as unknown as typeof fetch;
+		expect(await kind(refuses)).toEqual({ ok: false, kind: 'google-error' });
+	});
+
+	test('a 403 on the second call is not-shared too', async () => {
+		let n = 0;
+		const base = fakeGoogle(makeWorkbook());
+		const second = ((url: string, init?: RequestInit) =>
+			++n === 2 ? Promise.resolve(new Response('{}', { status: 403 })) : base(url, init)) as typeof fetch;
+		expect(await fetchWorkbook(SHEET_ID, second, { token })).toEqual({
+			ok: false,
+			kind: 'not-shared'
+		});
+	});
+});

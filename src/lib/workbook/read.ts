@@ -1,0 +1,393 @@
+import { isBlankRow } from './cells';
+import { eventKey, keyring, norm, personKey, placeKey } from './keys';
+import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
+import { locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
+import { parseAvailability, type AvailabilityRow } from './tabs/availability';
+import { parseEvents, type EventRow } from './tabs/events';
+import { parseHandoffs, type HandoffRow } from './tabs/handoffs';
+import { parseLocations, type LocationRow } from './tabs/locations';
+import { parsePeople, type PersonRow } from './tabs/people';
+import { parsePetitionSheets, type PetitionSheetRow } from './tabs/petitionSheets';
+import { parsePriorities, type PriorityRow } from './tabs/priorities';
+import { parseShifts } from './tabs/shifts';
+import { parseSignups, type SignupRow } from './tabs/signups';
+
+export type { BookingRecord, ShiftRecord } from './match';
+
+/** A parsed row without its sheet position and raw cells; those live in `originals`. */
+type Fields<Row extends RowBase> = Omit<Row, 'sourceRow' | 'original'>;
+/** Every placed record carries its key and the sheet row it came from. */
+export type Keyed = { key: string; sourceRow: number };
+
+export type PersonRecord = Keyed &
+	Omit<Fields<PersonRow>, 'name'> & {
+		/** Null only for a new person from a signup row with an email or phone and no name. */
+		name: string | null;
+		/** `People`, or the signup tab that first named a new person. */
+		sourceTab: string;
+		/** True when the person came from a signup row and is not on People. */
+		isNew: boolean;
+	};
+export type PlaceRecord = Keyed & Fields<LocationRow>;
+export type EventRecord = Keyed &
+	Fields<EventRow> & {
+		/** The Status cell reads Going. */
+		bookable: boolean;
+		/** The Confidential cell is ticked. */
+		private: boolean;
+	};
+export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: string };
+export type PriorityRecord = Keyed &
+	Fields<PriorityRow> & {
+		/** The place or event key each slot matched; null when the slot is blank or unknown. */
+		placeOrEvent1Key: string | null;
+		placeOrEvent2Key: string | null;
+		placeOrEvent3Key: string | null;
+		placeOrEvent4Key: string | null;
+	};
+export type SheetRequestRecord = Keyed & Fields<PetitionSheetRow> & { personKey: string };
+export type HandoffRecord = Keyed & Fields<HandoffRow> & { personKey: string };
+export type SignupAnswersRecord = Keyed & Fields<SignupRow> & { tab: string; personKey: string };
+
+export type TargetTable =
+	| 'people'
+	| 'places'
+	| 'events'
+	| 'shifts'
+	| 'bookings'
+	| 'availability'
+	| 'priorities'
+	| 'sheetRequests'
+	| 'handoffs'
+	| 'signupAnswers';
+
+/** One non-blank source row of a read tab, and where it went. Target is null when the row was not placed. */
+export type OriginalRow = {
+	tab: string;
+	row: number;
+	cells: Cell[];
+	targetTable: TargetTable | null;
+	targetKey: string | null;
+};
+
+/** `placed` counts rows in the result, listed or not; `problems` counts rows listed and not placed. */
+export type TabCount = { rowsIn: number; placed: number; problems: number };
+
+export type ReadResult =
+	| {
+			ok: true;
+			people: PersonRecord[];
+			places: PlaceRecord[];
+			events: EventRecord[];
+			shifts: ShiftRecord[];
+			bookings: BookingRecord[];
+			availability: AvailabilityRecord[];
+			priorities: PriorityRecord[];
+			sheetRequests: SheetRequestRecord[];
+			handoffs: HandoffRecord[];
+			signupAnswers: SignupAnswersRecord[];
+			originals: OriginalRow[];
+			problems: Problem[];
+			/** Keyed by the real tab name, one entry for every read tab. */
+			counts: Record<string, TabCount>;
+	  }
+	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
+
+const fields = <Row extends RowBase>({ sourceRow: _s, original: _o, ...rest }: Row): Fields<Row> =>
+	rest;
+
+const SLOTS = [1, 2, 3, 4] as const;
+const SIGNUP_TABS = ['signups', 'phoneSignups', 'formResponses'] as const;
+const TAB_ORDER: string[] = Object.values(TABS).map((t) => t.name);
+
+/** Adds `days` to an ISO date, in UTC. */
+const plusDays = (iso: string, days: number) =>
+	new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Reads a whole workbook into keyed records ready to store, every source row
+ * with where it went, every problem, and a count per tab. Pure: no database,
+ * no network. A missing tab or header stops the read before any parsing.
+ */
+export function readWorkbook(wb: Workbook): ReadResult {
+	const located = locate(wb);
+	if (!located.ok) return located;
+	const columns = located.columns;
+
+	const problems: Problem[] = [];
+	const list = (tab: string, row: number, kind: ProblemKind, column: string) =>
+		problems.push({ tab, row, kind, column });
+
+	const originals: OriginalRow[] = [];
+	const originalAt = new Map<string, OriginalRow>();
+	for (const key of Object.keys(TABS) as TabKey[]) {
+		const tab = TABS[key];
+		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]);
+		wb[tab.name].slice(tab.headerRow).forEach((cells, i) => {
+			if (isBlankRow(cells, counted)) return;
+			const original: OriginalRow = {
+				tab: tab.name,
+				row: tab.headerRow + i + 1,
+				cells,
+				targetTable: null,
+				targetKey: null
+			};
+			originals.push(original);
+			originalAt.set(`${tab.name}\n${original.row}`, original);
+		});
+	}
+	const place = (tab: string, row: number, targetTable: TargetTable, targetKey: string) => {
+		const original = originalAt.get(`${tab}\n${row}`)!;
+		original.targetTable = targetTable;
+		original.targetKey = targetKey;
+	};
+
+	const rowsIn: Record<string, number> = {};
+	const parse = <Row>(
+		key: TabKey,
+		run: () => { rows: Row[]; problems: Problem[]; rowsIn: number }
+	) => {
+		const result = run();
+		problems.push(...result.problems);
+		rowsIn[TABS[key].name] = result.rowsIn;
+		return result.rows;
+	};
+
+	// People, and the indexes every other tab matches against.
+	const people: PersonRecord[] = [];
+	const personKeys = keyring();
+	const byName = new Map<string, PersonRecord[]>();
+	const byEmail = new Map<string, PersonRecord>();
+	const byPhone = new Map<string, PersonRecord>();
+	const index = (person: PersonRecord) => {
+		if (person.email && !byEmail.has(person.email)) byEmail.set(person.email, person);
+		if (person.phone && !byPhone.has(person.phone)) byPhone.set(person.phone, person);
+	};
+	for (const row of parse('people', () => parsePeople(wb[TABS.people.name], columns.people))) {
+		const person: PersonRecord = {
+			key: personKeys(personKey(row)),
+			sourceRow: row.sourceRow,
+			...fields(row),
+			sourceTab: TABS.people.name,
+			isNew: false
+		};
+		people.push(person);
+		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
+		index(person);
+		place(TABS.people.name, row.sourceRow, 'people', person.key);
+	}
+
+	/** A name matches exactly one person on People, or it is listed and the row is not placed. */
+	const matchPerson = (tab: string, row: number, column: string, name: string | null) => {
+		const found = name ? (byName.get(norm(name)) ?? []) : [];
+		if (found.length === 1) return found[0].key;
+		list(tab, row, found.length > 1 ? 'same-name-twice' : 'unknown-person', column);
+		return null;
+	};
+
+	// Places.
+	const places: PlaceRecord[] = [];
+	const placeKeys = keyring();
+	const placeByName = new Map<string, PlaceRecord>();
+	for (const row of parse('locations', () =>
+		parseLocations(wb[TABS.locations.name], columns.locations)
+	)) {
+		const record: PlaceRecord = {
+			key: placeKeys(placeKey(row.name)),
+			sourceRow: row.sourceRow,
+			...fields(row)
+		};
+		places.push(record);
+		const name = norm(row.name);
+		if (!placeByName.has(name)) placeByName.set(name, record);
+		place(TABS.locations.name, row.sourceRow, 'places', record.key);
+	}
+
+	// Events.
+	const events: EventRecord[] = [];
+	const eventKeys = keyring();
+	for (const row of parse('events', () => parseEvents(wb[TABS.events.name], columns.events))) {
+		const record: EventRecord = {
+			key: eventKeys(eventKey(row.date, row.event ?? '')),
+			sourceRow: row.sourceRow,
+			...fields(row),
+			bookable: norm(row.status ?? '') === 'going',
+			private: row.confidential === true
+		};
+		events.push(record);
+		place(TABS.events.name, row.sourceRow, 'events', record.key);
+	}
+
+	// Shifts and bookings.
+	const shiftRows = parse('shifts', () => parseShifts(wb[TABS.shifts.name], columns.shifts));
+	const { shifts, bookings } = placeShifts(shiftRows, {
+		placeFor: (name, date) => {
+			const found = placeByName.get(norm(name));
+			if (found) return { key: found.key, isPlace: true, peopleWanted: found.peopleWanted };
+			const event = events.find((e) => e.date === date && norm(e.event ?? '') === norm(name));
+			return event ? { key: event.key, isPlace: false, peopleWanted: null } : null;
+		},
+		matchPerson: (row, name) => matchPerson(TABS.shifts.name, row, 'Volunteer', name),
+		list: (row, kind, column) => list(TABS.shifts.name, row, kind, column),
+		place: (row, table, key) => place(TABS.shifts.name, row, table, key)
+	});
+
+	// Availability.
+	const availability: AvailabilityRecord[] = [];
+	const availabilityKeys = keyring();
+	const availabilityTab = TABS.availability.name;
+	for (const row of parse('availability', () =>
+		parseAvailability(wb[availabilityTab], columns.availability)
+	)) {
+		const pk = matchPerson(availabilityTab, row.sourceRow, 'Name', row.name);
+		if (!pk) continue;
+		const key = availabilityKeys(`availability:${pk}:${row.weekOf}`);
+		availability.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
+		place(availabilityTab, row.sourceRow, 'availability', key);
+	}
+
+	// Priorities: a slot names a place, or an event (the one in that week when there are several).
+	const priorities: PriorityRecord[] = [];
+	const priorityKeys = keyring();
+	const prioritiesTab = TABS.priorities.name;
+	for (const row of parse('priorities', () =>
+		parsePriorities(wb[prioritiesTab], columns.priorities)
+	)) {
+		const weekEnd = plusDays(row.weekOf, 6);
+		const slotKey = (n: (typeof SLOTS)[number]) => {
+			const text = row[`placeOrEvent${n}`];
+			if (!text) return null;
+			const found = placeByName.get(norm(text));
+			if (found) return found.key;
+			const named = events.filter((e) => norm(e.event ?? '') === norm(text));
+			const event = named.find((e) => e.date >= row.weekOf && e.date <= weekEnd) ?? named[0];
+			if (event) return event.key;
+			list(prioritiesTab, row.sourceRow, 'unknown-place', `Place or event ${n}`);
+			return null;
+		};
+		const key = priorityKeys(`priority:${row.weekOf}`);
+		priorities.push({
+			key,
+			sourceRow: row.sourceRow,
+			...fields(row),
+			placeOrEvent1Key: slotKey(1),
+			placeOrEvent2Key: slotKey(2),
+			placeOrEvent3Key: slotKey(3),
+			placeOrEvent4Key: slotKey(4)
+		});
+		place(prioritiesTab, row.sourceRow, 'priorities', key);
+	}
+
+	// Petition sheets. Who delivers and Who picks up stay as text.
+	const sheetRequests: SheetRequestRecord[] = [];
+	const sheetKeys = keyring();
+	const sheetsTab = TABS.petitionSheets.name;
+	for (const row of parse('petitionSheets', () =>
+		parsePetitionSheets(wb[sheetsTab], columns.petitionSheets)
+	)) {
+		const pk = matchPerson(sheetsTab, row.sourceRow, 'Volunteer', row.volunteer);
+		if (!pk) continue;
+		const key = sheetKeys(`sheet:${pk}:${row.dateAsked ?? row.sourceRow}`);
+		sheetRequests.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
+		place(sheetsTab, row.sourceRow, 'sheetRequests', key);
+	}
+
+	// Sheet Handoffs. Handed by or to stays as text.
+	const handoffs: HandoffRecord[] = [];
+	const handoffKeys = keyring();
+	const handoffsTab = TABS.handoffs.name;
+	for (const row of parse('handoffs', () => parseHandoffs(wb[handoffsTab], columns.handoffs))) {
+		const pk = matchPerson(handoffsTab, row.sourceRow, 'Volunteer (sheet holder)', row.volunteer);
+		if (!pk) continue;
+		const key = handoffKeys(`handoff:${row.sourceRow}`);
+		handoffs.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
+		place(handoffsTab, row.sourceRow, 'handoffs', key);
+	}
+
+	// Signups: matched by email, then phone. No match adds one new person, whom later rows also match.
+	const signupAnswers: SignupAnswersRecord[] = [];
+	const signupKeys = keyring();
+	for (const tabKey of SIGNUP_TABS) {
+		const tab = TABS[tabKey].name;
+		for (const row of parse(tabKey, () => parseSignups(tab, wb[tab], columns[tabKey]))) {
+			let person =
+				(row.email && byEmail.get(row.email)) || (row.phone && byPhone.get(row.phone)) || null;
+			if (!person) {
+				person = newPerson(personKeys(personKey(row)), tab, row);
+				people.push(person);
+				index(person);
+			}
+			const key = signupKeys(`signup:${tab}:${row.sourceRow}`);
+			signupAnswers.push({
+				key,
+				sourceRow: row.sourceRow,
+				tab,
+				personKey: person.key,
+				...fields(row)
+			});
+			place(tab, row.sourceRow, 'signupAnswers', key);
+		}
+	}
+
+	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
+
+	const counts: Record<string, TabCount> = {};
+	for (const tab of TAB_ORDER) {
+		const placedRows = new Set(
+			originals.filter((o) => o.tab === tab && o.targetTable).map((o) => o.row)
+		);
+		const listedRows = new Set(
+			problems.filter((p) => p.tab === tab && !placedRows.has(p.row)).map((p) => p.row)
+		);
+		counts[tab] = { rowsIn: rowsIn[tab], placed: placedRows.size, problems: listedRows.size };
+	}
+
+	return {
+		ok: true,
+		people,
+		places,
+		events,
+		shifts,
+		bookings,
+		availability,
+		priorities,
+		sheetRequests,
+		handoffs,
+		signupAnswers,
+		originals,
+		problems,
+		counts
+	};
+}
+
+/** A person known only from a signup row. Every People column but name, email and phone is empty. */
+function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
+	return {
+		key,
+		sourceRow: row.sourceRow,
+		sourceTab: tab,
+		isNew: true,
+		name: row.name,
+		phone: row.phone,
+		email: row.email,
+		status: null,
+		lastContact: null,
+		nextStep: null,
+		ankitsCategory: null,
+		volunteerProspect: null,
+		wantsToPetitionNear: null,
+		homeQuadrant: null,
+		homeAddress: null,
+		zip: null,
+		dcResident: null,
+		notes: null,
+		ward: null,
+		listYear: null,
+		vanId: null,
+		unit: null,
+		dropOffInstructions: null,
+		usualDays: null,
+		usualTimes: null
+	};
+}

@@ -1,0 +1,62 @@
+# Decisions
+
+Dated sections, newest last. A reversed decision stays in place, marked superseded, and the new one goes under its own date. The numbered decisions in the spec are in `superpowers/specs/2026-12-03-volunteer-scheduling-design.md`, section 16.
+
+## 2026-12-03
+
+| Decision | Why | Source |
+|---|---|---|
+| The stack is SvelteKit on Netlify, with Postgres on Neon. | Pages render on the server and forms work without JavaScript. That serves the accessibility rules and slow phones. Plateworks already runs both hosts. | Spec section 15, decision 1 |
+| The app reaches Neon with the `@neondatabase/serverless` Pool and the drizzle-orm neon-serverless driver. | The workbook read needs interactive transactions. The HTTP driver cannot run them. | Plan, stage 1 |
+| Tests run the database in PGlite. | Tests need a real Postgres engine with no network and no real data. | Plan, stage 1 |
+| Mirror first. The app reads the workbook every 5 minutes, and the workbook stays the place to edit until the organizer moves over. | The organizer keeps a working tool while the app earns trust. In mirror mode nothing in the app changes the schedule. | Spec section 10, decisions 3 and 11 |
+| The app sends no email and no text. It writes messages for the organizer to copy. | No sending service means no sender reputation, no consent rules to run, and no data leaving to a third party. Messages in mirror mode carry no answer links. | Spec sections 8 and 15, decisions 1 and 14 |
+| The organizer shares the workbook with the app's service account as a viewer. | Sharing with a viewer address needs no Google approval screen, does not expire, and the organizer can stop it by removing the share. | Spec section 10, decision 12 |
+| The Google scope for the workbook is read-only. No code path writes to a sheet. | The workbook is the organizer's working tool. The app must not be able to damage it. | Spec section 10, rule 3 |
+| Organizers and viewers sign in with Google, asking for the address only. | The app sends no email, so it cannot send sign-in links. Google sign-in needs no password and no message. | Spec section 15, decision 13 |
+| No real volunteer data enters this repo. Fixtures are made-up rows under the real tab names and headers. | A volunteer's details belong to the organizer and the volunteer. A repo is copied and read by many tools. | Charter, Guardrails |
+| The docs check is vendored from Plateworks OS and runs in the test suite. | A quoted path that no longer exists is a bug. The check finds it. | Documentation standard |
+| A mirrored record refers to another by its key (`person_key`, `shift_key`), not by its id. | A read writes every table in one pass, in any order, with no lookup of ids. The keys are what the reader builds from the workbook and are unique per group. | Plan, Task 7 |
+| Workbook numbers are stored as `double precision`. | A cell may hold a fraction. A read must not fail in the database where the reader accepted the value. | Plan, Task 7 |
+
+## 2026-12-03, rulings made while building stages 1 and 2
+
+Each ruling keeps its number from the build ledger. R4 is the neon-serverless row above. Rows are in number order.
+
+| Ruling | Decision | Why | Cost if wrong |
+|---|---|---|---|
+| R1 | The smoke test renders the home page on the server and checks its text, instead of checking build output. | A test must not depend on an earlier command. | One small test. |
+| R2 | The vendored `scripts/docs_check.py` is registered in the Plateworks OS vendored list. | The copy lives outside its source repo. | One table row. |
+| R3 | Task 2 made only the tables sign-in and scoping need; Task 7 added every mirrored table in its own migration. | The plan could not define the schema before the reader types it copies. | Columns move between two migrations. |
+| R5 | The sign-in claim check is its own function, tested directly. | It can be tested without mocking Google. | A refactor. |
+| R6 | Shifts Spots: a number as is; text like "1 of 2" gives the 2; else the place's People wanted per shift; else 2. | The real Spots cell is computed text, so a number-only rule would always fall back. | One parser line. |
+| R7 | A Shifts row with Status Tentative and the Confirmed box ticked is confirmed; otherwise Status alone decides. | The workbook's reminder script ticks that box when a volunteer says they will be there. | One mapping line. |
+| R8 | An unknown person on Availability, Petition sheets or Sheet Handoffs is listed and not placed. An unknown place in a Priorities slot is listed; the row keeps the slots that matched. | It mirrors the Shifts rules. | Rows move between placed and listed. |
+| R9 | The fetch asks for the tab titles first, then one `values:batchGet` for the tabs present. | A `batchGet` with one absent tab fails whole, so the app could not name the missing tab. | One extra request per read. |
+| R10 | Sign-in reads session, member and org directly, outside the scoped helper. | The group is unknown before sign-in. | Two queries move. |
+| R11 | An address in several groups signs into the newest membership. There is no group switcher. | Version 1 has one group per organizer. | A picker later. |
+| R12 | The operator has a system table, `operator_session`, and its own cookie, `vhq_operator`. It has no `org_id`. | The operator must reach `/admin` before any group exists, and `session.member_id` cannot be null. | One table. |
+| R13 | Problems found inside one tab come from the tab parsers; problems across tabs come from the whole-workbook read. | The cross-tab rules need every tab. | Problems move between two files. |
+| R14 | Signup rows with an email or phone and no name are placed and matched later. | The Phone and text tab may lack names. | A few rows move to problems. |
+| R15 | A blank required date is the problem `no-date`, and the row is not placed. | Counts must balance. | One word string. |
+| R16 | A Shifts row with a volunteer and a blank Status is pencilled. A row with no volunteer is an open shift, placed with no booking. | The sheet has open-slot rows, and a name with no status is someone asked. | A few rows change state. |
+| R17 | The petition counts (With circulator, In field hands, Validated, Signatures) are numbers. | The sheet tracks signature counts. | Three column types. |
+| R18 | A signup's timestamp and Came in by are stored as such, not as answers. | A timestamp is not an answer. | Low. |
+| R19 | Each mirrored table has a fixed key format built from the row; a second row with the same key gets `#2`. | The store upserts on these keys, so a row keeps its id from read to read. | Ids churn between reads. |
+| R20 | Who delivers, Who picks up, and Handed by or to stay as text and are not matched to People. | Runners may not be on People. | Low. |
+| R21 | `no-date` reads "This row has no date." Any other read error reads "The app could not read the workbook. It will try again in a few minutes." | Every kind needs words. | Low. |
+| R22 | The Problems list links to the workbook, not to the tab; the tab name heads each group. | A tab link needs a stored tab id. | Add the id to the titles call. |
+| R23 | "Stop reading" has a confirm step that works without JavaScript and runs in one transaction under the read's lock. It clears the workbook id, the error, the time, the mirrored rows and the read history. | Forms must work without JavaScript, and a stop must not race a read. | Low. |
+| R24 | A row holding only checkboxes, computed values (Spots, Shifts placed, Placed that week) or cells outside the tab's read headers is blank: not counted, not listed. A Locations row with no name is `no-name`, not placed. | The workbook fills checkboxes and formulas down every tab. Counting them floods the Problems list (Review Focus 3). | A few rows move between skipped and listed. |
+| R25 | A date serial outside 1 to 2958465 (9999-12-31) is the problem `date-unreadable`: "The app could not read the date. Pick it from the calendar in that cell." | Such a number made every read fail. The `date-as-text` words say the date is typed as words, which is false for a number. | One more word string. |
+| R26 | Under the lock, a store or a failure whose start time is earlier than `last_matched_at` writes nothing and is reported as `changed`. `runAll` dates each group's read when it starts. | A slow older read must never cover a newer one. | Low. |
+| R27 | `event.status` holds the Status cell as typed (migration 0003). `bookable` stays. | The Shifts status words turned Going and Maybe into nothing. | Low: nothing was deployed, so no data moves. |
+
+## Rejected and deferred
+
+| Option | Status | Why |
+|---|---|---|
+| A nicer page on top of the Google Sheet | Rejected | It is still the spreadsheet. The last-spot race, the lag and the privacy limits stay. It cannot serve a second group. |
+| A layer over a bought scheduling service | Rejected | The data sits with another company, and the interface is the product. |
+| A sending service for email or text | Deferred | Not in version 1. |
+| Pricing and how the app is sold | Deferred | Not in version 1. |

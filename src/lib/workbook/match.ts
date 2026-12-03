@@ -1,0 +1,155 @@
+import type { Status } from './cells';
+import { bookingKey, keyring, shiftKey } from './keys';
+import type { ProblemKind } from './tabs/common';
+import type { ShiftRow } from './tabs/shifts';
+
+/** Shifts rows with the same place or event, date and time are one shift. */
+export type ShiftRecord = {
+	key: string;
+	/** The shift's first source row on Shifts. */
+	sourceRow: number;
+	/** Exactly one of placeKey and eventKey is set. */
+	placeKey: string | null;
+	eventKey: string | null;
+	date: string;
+	start: string;
+	end: string;
+	spots: number;
+};
+
+/** One Shifts row that names a volunteer. */
+export type BookingRecord = {
+	key: string;
+	sourceRow: number;
+	personKey: string;
+	shiftKey: string;
+	state: Status;
+	signatures: number | null;
+	withCirculator: number | null;
+	inFieldHands: number | null;
+	validated: number | null;
+	retriever: string | null;
+	deliverer: string | null;
+	campaignContact: string | null;
+	notes: string | null;
+	wantsToPetitionNear: string | null;
+};
+
+/** What the Shifts rules need from the rest of the workbook. */
+export type ShiftContext = {
+	/** A Locations row by name, else an Events row by name on that date. */
+	placeFor(
+		name: string,
+		date: string
+	): { key: string; isPlace: boolean; peopleWanted: number | null } | null;
+	/** The person's key, or null after listing the row. */
+	matchPerson(row: number, name: string): string | null;
+	list(row: number, kind: ProblemKind, column: string): void;
+	place(row: number, table: 'shifts' | 'bookings', key: string): void;
+};
+
+const DEFAULT_SPOTS = 2;
+const ACTIVE: ReadonlySet<Status | null> = new Set<Status | null>([
+	'pencilled',
+	'booked',
+	'confirmed'
+]);
+
+type Group = {
+	shift: ShiftRecord;
+	rows: ShiftRow[];
+	peopleWanted: number | null;
+	active: number;
+};
+
+/**
+ * Groups placed Shifts rows into shifts and bookings, then lists double
+ * bookings and shifts over their spots. Both kinds leave their rows placed.
+ */
+export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
+	const groups = new Map<string, Group>();
+	const bookings: BookingRecord[] = [];
+	const active: { row: ShiftRow; personKey: string }[] = [];
+	const bookingKeys = keyring();
+
+	for (const row of rows) {
+		const target = row.location ? ctx.placeFor(row.location, row.date) : null;
+		if (!target) ctx.list(row.sourceRow, 'unknown-place', 'Location');
+		const pk = row.volunteer ? ctx.matchPerson(row.sourceRow, row.volunteer) : null;
+		if (!target || (row.volunteer && !pk)) continue;
+
+		const key = shiftKey(target.key, row.date, row.start, row.end);
+		let group = groups.get(key);
+		if (!group) {
+			group = {
+				shift: {
+					key,
+					sourceRow: row.sourceRow,
+					placeKey: target.isPlace ? target.key : null,
+					eventKey: target.isPlace ? null : target.key,
+					date: row.date,
+					start: row.start,
+					end: row.end,
+					spots: DEFAULT_SPOTS
+				},
+				rows: [],
+				peopleWanted: target.isPlace ? target.peopleWanted : null,
+				active: 0
+			};
+			groups.set(key, group);
+		}
+		group.rows.push(row);
+
+		if (!pk || !row.status) {
+			ctx.place(row.sourceRow, 'shifts', key);
+			continue;
+		}
+		const booking: BookingRecord = {
+			key: bookingKeys(bookingKey(pk, key)),
+			sourceRow: row.sourceRow,
+			personKey: pk,
+			shiftKey: key,
+			state: row.status,
+			signatures: row.signatures,
+			withCirculator: row.withCirculator,
+			inFieldHands: row.inFieldHands,
+			validated: row.validated,
+			retriever: row.retriever,
+			deliverer: row.deliverer,
+			campaignContact: row.campaignContact,
+			notes: row.notes,
+			wantsToPetitionNear: row.wantsToPetitionNear
+		};
+		bookings.push(booking);
+		ctx.place(row.sourceRow, 'bookings', booking.key);
+		if (ACTIVE.has(row.status)) {
+			group.active += 1;
+			active.push({ row, personKey: pk });
+		}
+	}
+
+	for (const group of groups.values()) {
+		const fromRows = group.rows.find((r) => r.spots !== null)?.spots;
+		group.shift.spots = fromRows ?? group.peopleWanted ?? DEFAULT_SPOTS;
+	}
+
+	// One person on two shifts whose times overlap on one date. Each row is listed once.
+	const doubled = new Set<number>();
+	for (const [i, a] of active.entries()) {
+		for (const b of active.slice(i + 1)) {
+			if (a.personKey !== b.personKey || a.row.date !== b.row.date) continue;
+			if (a.row.start < b.row.end && b.row.start < a.row.end) {
+				doubled.add(a.row.sourceRow);
+				doubled.add(b.row.sourceRow);
+			}
+		}
+	}
+	for (const row of [...doubled].sort((x, y) => x - y)) ctx.list(row, 'double-booked', 'Volunteer');
+
+	for (const group of groups.values()) {
+		if (group.active > group.shift.spots)
+			ctx.list(group.shift.sourceRow, 'over-spots', 'Volunteer');
+	}
+
+	return { shifts: [...groups.values()].map((g) => g.shift), bookings };
+}

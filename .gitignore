@@ -1,0 +1,23 @@
+node_modules
+
+# Output
+.output
+.netlify
+/.svelte-kit
+/build
+
+# Controller working files
+.superpowers/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*

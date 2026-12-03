@@ -1,0 +1,417 @@
+import { eq, getTableColumns, inArray, lt, sql } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { forOrg } from '../db/scope';
+import type { ReadResult } from '../../workbook/read';
+
+/** A read that found every tab and header. */
+export type ReadOk = Extract<ReadResult, { ok: true }>;
+
+/** The group has moved over: the app is the place to edit, and the workbook is no longer read. */
+export class GroupMovedError extends Error {
+	constructor() {
+		super('the group has moved over, so the workbook is no longer read');
+		this.name = 'GroupMovedError';
+	}
+}
+
+/** The workbook was disconnected or changed after it was fetched, so the read is dropped. Nothing was written. */
+export class WorkbookChangedError extends Error {
+	constructor() {
+		super('the workbook was disconnected or changed during the read');
+		this.name = 'WorkbookChangedError';
+	}
+}
+
+/**
+ * A newer read already landed (the group's `last_matched_at` is later than this
+ * read's start), so this older one is dropped. Nothing was written.
+ */
+export class NewerReadError extends Error {
+	constructor() {
+		super('a newer read already landed');
+		this.name = 'NewerReadError';
+	}
+}
+
+/**
+ * Storing failed and nothing changed. Carries the Postgres error code only:
+ * the driver's own error holds the query's parameters, which are cell values.
+ */
+export class StoreError extends Error {
+	constructor(readonly code: string | undefined) {
+		super(`storing the read failed${code ? ` (Postgres ${code})` : ''}`);
+		this.name = 'StoreError';
+	}
+}
+
+const KEEP_RUNS_MS = 7 * 86_400_000;
+/** Rows per insert, well under Postgres's limit of 65,535 parameters for the widest table. */
+const CHUNK = 500;
+
+type MirroredTable =
+	| typeof schema.person
+	| typeof schema.place
+	| typeof schema.event
+	| typeof schema.shift
+	| typeof schema.booking
+	| typeof schema.availability
+	| typeof schema.priority
+	| typeof schema.sheet_request
+	| typeof schema.handoff
+	| typeof schema.signup_answer;
+
+type Batch = { table: MirroredTable; rows: { source_key: string }[] };
+/** Pairs a table with its rows so the types check each mapping. */
+const batch = <T extends MirroredTable>(
+	table: T,
+	rows: Omit<T['$inferInsert'], 'id' | 'org_id'>[]
+): Batch => ({ table, rows });
+
+const chunks = <T>(list: T[]) =>
+	Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) =>
+		list.slice(i * CHUNK, (i + 1) * CHUNK)
+	);
+
+/**
+ * Stores one good read as the group's mirror, in one transaction. A second read
+ * for the same group waits on the lock. Each mirrored table is upserted by key,
+ * so a row keeps its id from read to read, and rows the read no longer has are
+ * deleted. The original rows and the Problems list are replaced whole. Nothing
+ * is logged. Throws `GroupMovedError` for a group that has moved over,
+ * `WorkbookChangedError` when the workbook changed after the fetch,
+ * `NewerReadError` when a read that started later already stored, and
+ * `StoreError` for anything else; in every case the last good read stays whole.
+ */
+export async function applyRead(
+	db: Db,
+	orgId: string,
+	result: ReadOk,
+	now: Date,
+	fetchedWorkbookId?: string
+): Promise<{ runId: string }> {
+	try {
+		return await store(db, orgId, result, now, fetchedWorkbookId);
+	} catch (error) {
+		if (
+			error instanceof GroupMovedError ||
+			error instanceof WorkbookChangedError ||
+			error instanceof NewerReadError
+		)
+			throw error;
+		throw new StoreError(postgresCode(error));
+	}
+}
+
+/** The SQLSTATE of a Postgres error, here or as the cause of the driver's error. */
+function postgresCode(error: unknown): string | undefined {
+	for (let e = error; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
+		const code = (e as { code?: unknown }).code;
+		if (typeof code === 'string') return code;
+	}
+	return undefined;
+}
+
+async function store(
+	db: Db,
+	orgId: string,
+	result: ReadOk,
+	now: Date,
+	fetchedWorkbookId?: string
+) {
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await t.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+
+		// `org` has no org_id, so it is read and changed by its id.
+		const [group] = await t
+			.select({
+				mode: schema.org.mode,
+				workbookId: schema.org.workbook_id,
+				lastMatchedAt: schema.org.last_matched_at
+			})
+			.from(schema.org)
+			.where(eq(schema.org.id, orgId));
+		if (!group) throw new Error('no such group');
+		if (group.mode === 'moved') throw new GroupMovedError();
+		// A read that fetched before a stop or a change must not write after it.
+		if (fetchedWorkbookId !== undefined && group.workbookId !== fetchedWorkbookId) {
+			throw new WorkbookChangedError();
+		}
+		// A read that started earlier than the one already stored is older news.
+		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
+
+		const scoped = forOrg(t, orgId);
+		for (const { table, rows } of mirrorBatches(result)) {
+			await upsert(t, orgId, table, rows);
+			const keep = new Set(rows.map((r) => r.source_key));
+			const stale = (await scoped.select(table))
+				.filter((r) => !keep.has(r.source_key))
+				.map((r) => r.id);
+			for (const ids of chunks(stale)) await scoped.delete(table, inArray(table.id, ids));
+		}
+
+		await scoped.delete(schema.import_row);
+		await scoped.delete(schema.problem);
+		await scoped.delete(
+			schema.import_run,
+			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
+		);
+		const [run] = await scoped.insert(schema.import_run, {
+			started_at: now,
+			ok: true,
+			error_kind: null,
+			counts: result.counts
+		});
+
+		// Bulk inserts: forOrg inserts one row at a time, so these set org_id themselves.
+		for (const part of chunks(result.originals)) {
+			await t.insert(schema.import_row).values(
+				part.map((o) => ({
+					org_id: orgId,
+					run_id: run.id,
+					tab: o.tab,
+					row_number: o.row,
+					cells: o.cells,
+					target_table: o.targetTable,
+					target_key: o.targetKey
+				}))
+			);
+		}
+		for (const part of chunks(result.problems)) {
+			await t.insert(schema.problem).values(
+				part.map((p) => ({
+					org_id: orgId,
+					tab: p.tab,
+					row_number: p.row,
+					kind: p.kind,
+					column_name: p.column ?? null
+				}))
+			);
+		}
+
+		await scoped.update(
+			schema.import_run,
+			{ finished_at: new Date() },
+			eq(schema.import_run.id, run.id)
+		);
+		await t
+			.update(schema.org)
+			.set({ last_matched_at: now, last_read_error: null })
+			.where(eq(schema.org.id, orgId));
+		return { runId: run.id };
+	});
+}
+
+/**
+ * Inserts the group's rows, or updates the group's row with the same key. Every
+ * row carries this org_id and the conflict target includes it, so the statement
+ * reaches no other group's rows. The id is never changed.
+ */
+async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[]) {
+	const columns = getTableColumns(table) as Record<string, PgColumn>;
+	const set = Object.fromEntries(
+		Object.entries(columns)
+			.filter(([key]) => !['id', 'org_id', 'source_key'].includes(key))
+			.map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)])
+	);
+	for (const part of chunks(rows)) {
+		await db
+			.insert(table)
+			.values(part.map((row) => ({ ...row, org_id: orgId })) as never)
+			.onConflictDoUpdate({ target: [columns.org_id, columns.source_key], set });
+	}
+}
+
+/** Each mirrored table with its rows from the read: one column per record field. */
+function mirrorBatches(r: ReadOk): Batch[] {
+	return [
+		batch(
+			schema.person,
+			r.people.map((p) => ({
+				source_key: p.key,
+				source_row: p.sourceRow,
+				name: p.name,
+				phone: p.phone,
+				email: p.email,
+				status: p.status,
+				last_contact: p.lastContact,
+				next_step: p.nextStep,
+				ankits_category: p.ankitsCategory,
+				volunteer_prospect: p.volunteerProspect,
+				wants_to_petition_near: p.wantsToPetitionNear,
+				home_quadrant: p.homeQuadrant,
+				home_address: p.homeAddress,
+				zip: p.zip,
+				dc_resident: p.dcResident,
+				notes: p.notes,
+				ward: p.ward,
+				list_year: p.listYear,
+				van_id: p.vanId,
+				unit: p.unit,
+				drop_off_instructions: p.dropOffInstructions,
+				usual_days: p.usualDays,
+				usual_times: p.usualTimes,
+				source_tab: p.sourceTab,
+				is_new: p.isNew
+			}))
+		),
+		batch(
+			schema.place,
+			r.places.map((p) => ({
+				source_key: p.key,
+				source_row: p.sourceRow,
+				name: p.name,
+				area: p.area,
+				quadrant: p.quadrant,
+				days: p.days,
+				people_wanted: p.peopleWanted
+			}))
+		),
+		batch(
+			schema.event,
+			r.events.map((e) => ({
+				source_key: e.key,
+				source_row: e.sourceRow,
+				date: e.date,
+				event: e.event,
+				address: e.address,
+				start_time: e.start,
+				end_time: e.end,
+				est_crowd: e.estCrowd,
+				est_dc_residents: e.estDcResidents,
+				whos_going: e.whosGoing,
+				status: e.status,
+				notes: e.notes,
+				shifts_placed: e.shiftsPlaced,
+				confidential: e.confidential,
+				bookable: e.bookable,
+				private: e.private
+			}))
+		),
+		batch(
+			schema.shift,
+			r.shifts.map((s) => ({
+				source_key: s.key,
+				source_row: s.sourceRow,
+				place_key: s.placeKey,
+				event_key: s.eventKey,
+				date: s.date,
+				start_time: s.start,
+				end_time: s.end,
+				spots: s.spots
+			}))
+		),
+		batch(
+			schema.booking,
+			r.bookings.map((b) => ({
+				source_key: b.key,
+				source_row: b.sourceRow,
+				person_key: b.personKey,
+				shift_key: b.shiftKey,
+				state: b.state,
+				signatures: b.signatures,
+				with_circulator: b.withCirculator,
+				in_field_hands: b.inFieldHands,
+				validated: b.validated,
+				retriever: b.retriever,
+				deliverer: b.deliverer,
+				campaign_contact: b.campaignContact,
+				notes: b.notes,
+				wants_to_petition_near: b.wantsToPetitionNear
+			}))
+		),
+		batch(
+			schema.availability,
+			r.availability.map((a) => ({
+				source_key: a.key,
+				source_row: a.sourceRow,
+				person_key: a.personKey,
+				name: a.name,
+				week_of: a.weekOf,
+				mon: a.mon,
+				tue: a.tue,
+				wed: a.wed,
+				thu: a.thu,
+				fri: a.fri,
+				sat: a.sat,
+				sun: a.sun,
+				times_they_can_do: a.timesTheyCanDo,
+				areas_theyd_go_to: a.areasTheydGoTo,
+				asked_on: a.askedOn,
+				placed_that_week: a.placedThatWeek,
+				notes: a.notes
+			}))
+		),
+		batch(
+			schema.priority,
+			r.priorities.map((p) => ({
+				source_key: p.key,
+				source_row: p.sourceRow,
+				week_of: p.weekOf,
+				place_or_event_1: p.placeOrEvent1,
+				place_or_event_2: p.placeOrEvent2,
+				place_or_event_3: p.placeOrEvent3,
+				place_or_event_4: p.placeOrEvent4,
+				place_or_event_1_key: p.placeOrEvent1Key,
+				place_or_event_2_key: p.placeOrEvent2Key,
+				place_or_event_3_key: p.placeOrEvent3Key,
+				place_or_event_4_key: p.placeOrEvent4Key,
+				notes: p.notes
+			}))
+		),
+		batch(
+			schema.sheet_request,
+			r.sheetRequests.map((s) => ({
+				source_key: s.key,
+				source_row: s.sourceRow,
+				person_key: s.personKey,
+				date_asked: s.dateAsked,
+				volunteer: s.volunteer,
+				home_address: s.homeAddress,
+				home_quadrant: s.homeQuadrant,
+				zip: s.zip,
+				sheets_needed: s.sheetsNeeded,
+				who_delivers: s.whoDelivers,
+				delivered: s.delivered,
+				notes: s.notes,
+				who_picks_up: s.whoPicksUp,
+				next_pickup: s.nextPickup,
+				signatures_on_hand: s.signaturesOnHand,
+				estimate_as_of: s.estimateAsOf
+			}))
+		),
+		batch(
+			schema.handoff,
+			r.handoffs.map((h) => ({
+				source_key: h.key,
+				source_row: h.sourceRow,
+				person_key: h.personKey,
+				date: h.date,
+				what_happened: h.whatHappened,
+				volunteer: h.volunteer,
+				handed_by_or_to: h.handedByOrTo,
+				sheets: h.sheets,
+				signatures: h.signatures,
+				where_text: h.where,
+				notes: h.notes
+			}))
+		),
+		batch(
+			schema.signup_answer,
+			r.signupAnswers.map((s) => ({
+				source_key: s.key,
+				source_row: s.sourceRow,
+				tab: s.tab,
+				person_key: s.personKey,
+				name: s.name,
+				email: s.email,
+				phone: s.phone,
+				submitted_on: s.submittedOn,
+				came_in_by: s.cameInBy,
+				answers: s.answers
+			}))
+		)
+	];
+}

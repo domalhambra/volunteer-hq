@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'vitest';
+import { locate, NOT_READ, TABS } from '../../src/lib/workbook/shape';
+import {
+	makeWorkbook,
+	withColumnsSwapped,
+	withExtraColumn,
+	withoutTab,
+	withRenamedHeader
+} from '../fixtures/workbook';
+
+describe('workbook shape', () => {
+	test('finds every header in the made-up workbook', () => {
+		const result = locate(makeWorkbook());
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		for (const [key, tab] of Object.entries(TABS)) {
+			expect(Object.keys(result.columns[key as keyof typeof TABS])).toEqual([...tab.headers]);
+		}
+		expect(result.columns.people['Name']).toBe(0);
+		expect(result.columns.shifts['Volunteer']).toBe(4);
+	});
+
+	test('the six tabs that are not read are ignored', () => {
+		const workbook = makeWorkbook();
+		for (const name of NOT_READ) expect(workbook[name]).toBeDefined();
+		expect(locate(workbook).ok).toBe(true);
+	});
+
+	test('a missing tab is named', () => {
+		expect(locate(withoutTab(makeWorkbook(), 'Shifts'))).toEqual({
+			ok: false,
+			missingTab: 'Shifts'
+		});
+	});
+
+	test('a renamed header is named with its tab', () => {
+		const workbook = withRenamedHeader(makeWorkbook(), 'People', 'Best phone', 'Cell');
+		expect(locate(workbook)).toEqual({
+			ok: false,
+			missingHeader: { tab: 'People', header: 'Best phone' }
+		});
+	});
+
+	test('a moved column is found by its text', () => {
+		const workbook = withColumnsSwapped(makeWorkbook(), 'People', 'Name', 'Email');
+		const result = locate(workbook);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.people['Name']).toBe(2);
+		expect(result.columns.people['Email']).toBe(0);
+		expect(result.columns.people['Best phone']).toBe(1);
+	});
+
+	test('an added column breaks nothing', () => {
+		const result = locate(withExtraColumn(makeWorkbook(), 'People', 'My extra', 1));
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.people['Name']).toBe(0);
+		expect(result.columns.people['Best phone']).toBe(2);
+	});
+
+	test('header text is matched without case or outer spaces', () => {
+		const workbook = withRenamedHeader(makeWorkbook(), 'People', 'Best phone', '  best PHONE ');
+		const result = locate(workbook);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.people['Best phone']).toBe(1);
+	});
+
+	test('Priorities headers are read from row 4', () => {
+		const workbook = makeWorkbook();
+		expect(workbook['Priorities'][0][0]).toBe('Weekly priorities');
+		const result = locate(workbook);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.priorities['Place or event 3']).toBe(3);
+		expect(
+			locate(withRenamedHeader(workbook, 'Priorities', 'Notes', 'Remarks'))
+		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Notes' } });
+	});
+
+	test('the signup tabs need only name, email and phone', () => {
+		const result = locate(makeWorkbook());
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(Object.keys(result.columns.signups)).toEqual([
+			'Full Name',
+			'Email',
+			'Phone Number -- Only digits please'
+		]);
+		expect(result.columns.signups['Full Name']).toBe(2);
+		expect(result.columns.formResponses['Full Name']).toBe(1);
+	});
+});
