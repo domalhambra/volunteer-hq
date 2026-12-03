@@ -19,6 +19,7 @@
 	{:else}
 		<h1>Plan a {data.kind} {data.kind === 'delivery' ? 'to' : 'from'} {data.name.split(' ')[0]}</h1>
 		{#if data.address}<p>{data.address}{data.dropOff ? ` · ${data.dropOff}` : ''}</p>{/if}
+		{#if data.asked}<p>{data.asked}.</p>{/if}
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 		<form method="POST" class="paper card">
 			<input type="hidden" name="kind" value={data.kind} />
@@ -42,7 +43,7 @@
 			<label for="where">Where exactly (you can leave this empty)</label>
 			<input id="where" type="text" name="where" />
 			<label for="sheets">How many sheets</label>
-			<input id="sheets" type="number" name="sheets" min="0" />
+			<input id="sheets" type="number" name="sheets" min="0" value={data.sheets ?? ''} />
 			<fieldset>
 				<legend>Does the runner know yet?</legend>
 				<label class="choice"><input type="radio" name="how" value="write" checked />No. Save and write the message</label>

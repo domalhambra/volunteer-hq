@@ -1,10 +1,20 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
-import { finishRun, inHandOn, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
+import { HANDOFF_KINDS, finishRun, inHandOn, logHandoff, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
 import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { eventFor, outcome } from '../helpers/event';
+
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+
+import * as handoffRoute from '../../src/routes/(app)/petition/handoff/+page.server';
+import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
+import * as planRoute from '../../src/routes/(app)/petition/plan/+page.server';
+import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -14,6 +24,7 @@ const group = async () => (await db.select().from(schema.org).where(eq(schema.or
 
 beforeEach(async () => {
 	db = await testDb();
+	held.db = db;
 	orgId = await seededGroup(db);
 	await db.update(schema.org).set({ mode: 'moved', petition_on: true }).where(eq(schema.org.id, orgId));
 });
@@ -165,5 +176,158 @@ describe('petition', () => {
 		}
 		expect(sentence).not.toMatch(/about 0\b/);
 		expect(sentence).toContain('1 person is booked.');
+	});
+});
+
+describe('the five handoff kinds', () => {
+	const AVERY = 'email:avery@example.org';
+	const only = async (what: string, sheets: number | null, signatures: number | null) => {
+		await db.delete(schema.handoff).where(eq(schema.handoff.org_id, orgId));
+		await db.delete(schema.signature_batch).where(eq(schema.signature_batch.org_id, orgId));
+		const row = (n: number, w: string, sh: number | null, sig: number | null) => ({
+			org_id: orgId, source_key: `fixture:k${n}`, source_row: n, person_key: AVERY, date: '2025-12-02', what_happened: w, sheets: sh, signatures: sig
+		});
+		// Ten sheets out first, so a kind that brings sheets back shows in sheets out.
+		await db.insert(schema.handoff).values([row(1, 'Dropped off', 10, null), row(2, what, sheets, signatures)]);
+		const s = await petitionState(db, await group(), NOW);
+		return { out: s.holders.find((h) => h.key === AVERY)?.sheetsOut ?? 0, turnedIn: s.numbers.turnedIn, inHand: s.numbers.inHand };
+	};
+
+	test('the kinds and their words', () => {
+		expect(HANDOFF_KINDS).toEqual({
+			'dropped-off': 'Dropped off',
+			'picked-up': 'Picked up',
+			'dropped-at-office': 'Dropped at the office',
+			'left-at-drop-spot': 'Left at a drop spot',
+			'turned-in': 'Turned in to the Board'
+		});
+	});
+
+	test('Dropped off puts sheets out and counts no signatures', async () => {
+		expect(await only('Dropped off', 3, 9)).toEqual({ out: 13, turnedIn: 0, inHand: 0 });
+	});
+
+	test.each(['Picked up', 'Dropped at the office', 'Left at a drop spot'])('%s brings sheets back and turns signatures in', async (what) => {
+		expect(await only(what, 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
+	});
+
+	test('Turned in to the Board is a record only: no count changes', async () => {
+		expect(await only('Turned in to the Board', 4, 30)).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
+	});
+
+	test('other words count as neither, even ones the old matching took', async () => {
+		for (const what of ['Gave back', 'Collected', 'Left with neighbor', 'Delivered', 'Sheets back']) expect(await only(what, 4, 30), what).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
+	});
+
+	test('the table ignores case and spaces at the ends, as a typed cell may have them', async () => {
+		expect(await only('  picked UP ', 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
+	});
+
+	test('inHandOn uses the same table', () => {
+		const rows = [
+			{ date: '2025-12-01', what_happened: 'Left at a drop spot', signatures: 10 },
+			{ date: '2025-12-01', what_happened: 'Turned in to the Board', signatures: 99 },
+			{ date: '2025-12-01', what_happened: 'Gave back', signatures: 99 }
+		];
+		expect(inHandOn([], rows, '2025-12-02')).toBe(10);
+	});
+
+	test('logHandoff writes each kind with its words', async () => {
+		for (const [kind, words] of Object.entries(HANDOFF_KINDS)) {
+			const done = await logHandoff(db, orgId, 'o', { personKey: AVERY, date: '2025-12-05', kind: kind as keyof typeof HANDOFF_KINDS, other: '', sheets: 2, signatures: null, where: null });
+			expect(done?.words).toBe(`Saved. Handoff logged for Avery E.: ${words}, 2 sheets.`);
+		}
+		const rows = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'));
+		expect(rows.map((r) => r.what_happened).sort()).toEqual(Object.values(HANDOFF_KINDS).sort());
+	});
+});
+
+describe('the Log a handoff page', () => {
+	const AVERY = 'email:avery@example.org';
+	const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+		await db.update(schema.sheet_request).set({ signatures_on_hand: 70 }).where(eq(schema.sheet_request.person_key, AVERY));
+	});
+	afterEach(() => vi.useRealTimers());
+
+	const page = async (path: string, form: unknown = null) =>
+		render(handoffPage as never, { props: { data: await handoffRoute.load(await eventFor(db, orgId, { path })), form } as never }).body;
+
+	test('the chosen person: what they hold', async () => {
+		const data = (await handoffRoute.load(await eventFor(db, orgId, { path: `/petition/handoff?person=${encodeURIComponent(AVERY)}` }))) as { holds: string };
+		expect(data.holds).toBe('Has 6 sheets out, about 70 signatures');
+		expect(text(await page(`/petition/handoff?person=${encodeURIComponent(AVERY)}`))).toContain('Avery Example. Has 6 sheets out, about 70 signatures.');
+	});
+
+	test('someone who holds no sheets, and someone with no estimate', async () => {
+		const blake = (await handoffRoute.load(await eventFor(db, orgId, { path: '/petition/handoff?person=email%3Ablake%40example.org' }))) as { holds: string };
+		expect(blake.holds).toBe('Has no sheets out');
+		const casey = (await handoffRoute.load(await eventFor(db, orgId, { path: '/petition/handoff?person=email%3Acasey%40example.org' }))) as { holds: string };
+		expect(casey.holds).toBe('Has 5 sheets out');
+	});
+
+	test('a searchable picker: an input with a datalist of names, whose values are the keys', async () => {
+		const body = await page('/petition/handoff');
+		expect(body).toMatch(/<input[^>]*name="person"[^>]*list="people-names"|<input[^>]*list="people-names"[^>]*name="person"/);
+		expect(body).toMatch(/<datalist id="people-names">/);
+		expect(body).toContain(`<option value="${AVERY}">Avery Example</option>`);
+	});
+
+	test('all five kinds are offered', async () => {
+		const body = text(await page('/petition/handoff'));
+		for (const words of Object.values(HANDOFF_KINDS)) expect(body).toContain(words);
+	});
+
+	test('Check the handoff gives a summary sentence before Save, and Save writes it', async () => {
+		const form = { person: AVERY, what: 'left-at-drop-spot', date: '2025-12-05', sheets: '4', signatures: '31', where: 'Example Library desk', other: '' };
+		const review = (await handoffRoute.actions.review(await eventFor(db, orgId, { path: '/petition/handoff', form }))) as { review: { sentence: string } };
+		expect(review.review.sentence).toBe('Avery E.: Left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, at Example Library desk.');
+		const body = text(await page('/petition/handoff', review));
+		expect(body).toContain(review.review.sentence);
+		expect(body.indexOf(review.review.sentence)).toBeLessThan(body.indexOf('Save the handoff'));
+		// One primary in each state: Check the handoff, then Save the handoff.
+		expect((await page('/petition/handoff', review)).match(/class="key key-primary"/g)).toHaveLength(1);
+		expect((await page('/petition/handoff')).match(/class="key key-primary"/g)).toHaveLength(1);
+		expect(await db.select().from(schema.handoff).then((r) => r.filter((h) => h.source_key.startsWith('app:')))).toEqual([]);
+		const saved = await outcome(async () => handoffRoute.actions.default(await eventFor(db, orgId, { path: '/petition/handoff', form })));
+		expect(saved.thrown).toMatchObject({ status: 303 });
+		const [row] = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'));
+		expect(row).toMatchObject({ what_happened: 'Left at a drop spot', sheets: 4, signatures: 31, where_text: 'Example Library desk' });
+	});
+
+	test('a typed full name finds the person when the key was not picked', async () => {
+		const form = { person: 'avery example', what: 'picked-up', date: '2025-12-05', sheets: '1' };
+		const review = (await handoffRoute.actions.review(await eventFor(db, orgId, { path: '/petition/handoff', form }))) as { review: { person: string } };
+		expect(review.review.person).toBe(AVERY);
+	});
+});
+
+describe('Plan a run', () => {
+	const CASEY = 'email:casey@example.org';
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-04T15:00:00Z'));
+		// Casey asked on Tuesday, December 2.
+		await db.update(schema.sheet_request).set({ date_asked: '2025-12-02' }).where(eq(schema.sheet_request.person_key, CASEY));
+	});
+	afterEach(() => vi.useRealTimers());
+
+	test('a delivery shows the request and prefills its sheets', async () => {
+		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(CASEY)}` }))) as { asked: string | null; sheets: number | null };
+		expect(data.asked).toBe('Asked for 5 sheets on Tuesday');
+		expect(data.sheets).toBe(5);
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('Asked for 5 sheets on Tuesday.');
+		expect(body).toMatch(/<input id="sheets"[^>]*value="5"/);
+	});
+
+	test('with no request: no line, nothing prefilled', async () => {
+		await db.delete(schema.sheet_request).where(eq(schema.sheet_request.person_key, CASEY));
+		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(CASEY)}` }))) as { asked: string | null; sheets: number | null };
+		expect(data.asked).toBeNull();
+		expect(data.sheets).toBeNull();
 	});
 });

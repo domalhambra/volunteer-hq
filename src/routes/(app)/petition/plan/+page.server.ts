@@ -8,7 +8,10 @@ import { runnerTokenFor } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
 import { dateField } from '../../../../lib/server/app/forms';
-import { addDays, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
+import { forOrg } from '../../../../lib/server/db/scope';
+import * as schema from '../../../../lib/server/db/schema';
+import { eq } from 'drizzle-orm';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
@@ -42,8 +45,25 @@ export const load: PageServerLoad = async (event) => {
 	const found = await personDetail(db, org.id, personKey);
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
+	// A delivery answers the volunteer's latest open request: how many, and when they asked.
+	const request =
+		kind === 'delivery'
+			? (await forOrg(db, org.id).select(schema.sheet_request, eq(schema.sheet_request.person_key, personKey)))
+					.filter((r) => !r.delivered)
+					.sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0]
+			: undefined;
+	const sheets = request?.sheets_needed ?? null;
+	const askedWhen = (d: string) => {
+		const ago = daysBetween(d, today);
+		return ago === 0 ? 'today' : ago === 1 ? 'yesterday' : ago > 1 && ago < 7 ? `on ${weekdayWords(d)}` : `on ${shortDateWords(d)}`;
+	};
+	const asked = request
+		? [`Asked for ${sheets === null ? 'sheets' : `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`}`, request.date_asked ? askedWhen(request.date_asked) : null].filter(Boolean).join(' ')
+		: null;
 	return {
 		stage: 'plan' as const,
+		asked,
+		sheets,
 		kind,
 		personKey,
 		name: found.person.name ?? 'Someone',
