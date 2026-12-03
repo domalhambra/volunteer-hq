@@ -33,6 +33,12 @@
 				<input type="hidden" name="back" value={back} />
 				<Button variant="row">I sent it</Button>
 			</form>
+			<form method="POST" action="/messages?/dismiss">
+				<input type="hidden" name="about" value={message.about} />
+				<input type="hidden" name="kind" value={message.kind} />
+				<input type="hidden" name="back" value={back} />
+				<Button variant="row">Dismiss</Button>
+			</form>
 		</div>
 	{/if}
 </article>

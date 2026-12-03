@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { booked, changed, placeReminder, reminder, type Message, type ShiftFacts } from '../../schedule/messages';
 import { describeShifts, type ShiftView } from './schedule';
+import { inGroup, insertTracked } from './history';
 import { personToken } from './tokens';
 
 type Group = typeof schema.org.$inferSelect;
@@ -38,6 +39,39 @@ export async function markSent(
 	if (m.personKey) await scoped.insert(schema.contact, { person_key: m.personKey, at: new Date(), kind: 'emailed', by });
 }
 
+/**
+ * "Dismiss": the message will not be offered again, and nothing is written on
+ * the person's contact history. Undo removes the row. Dismissing what is
+ * already handled changes nothing and offers no Undo.
+ */
+export async function dismissMessage(
+	db: Db,
+	orgId: string,
+	by: string,
+	about: string,
+	kind: string
+): Promise<{ words: string; change: string }> {
+	return inGroup(db, orgId, async (t) => {
+		const [already] = await forOrg(t, orgId).select(schema.message_sent, eq(schema.message_sent.about, about));
+		if (already) return { words: 'Already handled.', change: '' };
+		const words = "Dismissed. It won't come back.";
+		const { change } = await insertTracked(t, orgId, { by, words }, 'message_sent', {
+			about,
+			kind: 'dismissed',
+			person_key: null,
+			at: new Date(),
+			by
+		});
+		return { words, change };
+	});
+}
+
+/** The `about` of every message the organizer dismissed. */
+async function dismissedAbouts(db: Db, orgId: string): Promise<Set<string>> {
+	const rows = await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.kind, 'dismissed'));
+	return new Set(rows.map((r) => r.about));
+}
+
 export type ReminderGroup = { shift: ShiftView; each: Message[]; together: Message | null };
 
 /**
@@ -55,6 +89,7 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	const people = keys.length ? await scoped.select(schema.person, inArray(schema.person.source_key, keys)) : [];
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
 	const moved = group.mode === 'moved';
+	const dismissed = await dismissedAbouts(db, group.id);
 	const out = [];
 	for (const date of dates) {
 		const groups: ReminderGroup[] = [];
@@ -77,11 +112,11 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 				);
 			}
 			const emails = v.people.filter((x) => x.state !== 'pencilled').map((x) => emailOf.get(x.personKey)).filter((e): e is string => !!e);
-			groups.push({
-				shift: v,
-				each,
-				together: emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name }) : null
-			});
+			const together = emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name }) : null;
+			const left = each.filter((m) => !dismissed.has(m.about));
+			const togetherLeft = together && !dismissed.has(together.about) ? together : null;
+			if ((each.length || together) && !left.length && !togetherLeft) continue;
+			groups.push({ shift: v, each: left, together: togetherLeft });
 		}
 		out.push({ date, groups });
 	}
@@ -118,5 +153,6 @@ export async function bookingMessages(db: Db, group: Group, now: Date, origin: s
 			out.push(changed({ ...base, from: facts(v), to: to ? facts(to) : null }));
 		}
 	}
-	return out;
+	const dismissed = await dismissedAbouts(db, group.id);
+	return out.filter((m) => !dismissed.has(m.about));
 }
