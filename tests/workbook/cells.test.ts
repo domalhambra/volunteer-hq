@@ -84,6 +84,20 @@ describe('parseTimeRange', () => {
 	]);
 });
 
+describe('parseTimeRange: Sheets turns a typed "9-5" into a date', () => {
+	const serial = (y: number, m: number, d: number) =>
+		(Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86_400_000;
+	table(parseTimeRange, [
+		[serial(2026, 9, 5), range('09:00', '17:00')],
+		[serial(2027, 10, 2), range('10:00', '14:00')],
+		[serial(2026, 6, 9), range('18:00', '21:00')],
+		[serial(2026, 9, 12), range('09:00', '12:00')],
+		[serial(2026, 12, 25), unreadable], // 25 is no hour
+		[serial(2026, 5, 5), unreadable],
+		[serial(2026, 9, 5) + 0.5, unreadable] // a date with a time is not typed hours
+	]);
+});
+
 describe('parsePhone', () => {
 	table(parsePhone, [
 		[2025550123, { digits: '2025550123', short: false }],

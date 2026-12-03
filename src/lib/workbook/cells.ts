@@ -82,10 +82,20 @@ const clock = (total: number) =>
  * or pm at all, read as daytime hours. When only the start has am or pm, the
  * range is unreadable. A start without one takes the end's half of the day,
  * unless that would put it after the end.
+ *
+ * Sheets turns a typed "9-5" into a date, September 5, so the cell arrives as a
+ * whole date serial. That date is read back as the month and day typed: "9-5".
+ * A date with a time of day is not typed hours.
  */
 export function parseTimeRange(cell: Cell | undefined): TimeResult {
 	if (isBlank(cell)) return { ok: false, kind: 'blank' };
 	const bad: TimeResult = { ok: false, kind: 'time-unreadable' };
+	if (typeof cell === 'number' && Number.isInteger(cell)) {
+		const date = parseDate(cell);
+		if (!date.ok) return bad;
+		const [, month, day] = date.iso.split('-').map(Number);
+		return parseTimeRange(`${month}-${day}`);
+	}
 	if (typeof cell !== 'string') return bad;
 	const m = RANGE.exec(cell.trim());
 	if (!m) return bad;
