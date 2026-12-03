@@ -124,6 +124,7 @@
 							<form method="POST" action="?/contact">
 								<input type="hidden" name="person" value={p.key} />
 								<input type="hidden" name="kind" value={kind} />
+								{@render keep()}
 								<Button variant="row">{label}</Button>
 							</form>
 						{/each}

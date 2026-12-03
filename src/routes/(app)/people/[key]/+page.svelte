@@ -214,7 +214,7 @@
 									<input type="hidden" name="id" value={l.id} />
 									<input type="hidden" name="name" value={l.name} />
 									<input type="hidden" name="on" value={l.on ? '0' : '1'} />
-									<button class="key key-row" aria-pressed={l.on} type="submit">{l.on ? `✓ ${l.name}` : l.name}</button>
+									<button class="key key-row" aria-pressed={l.on} type="submit">{l.name}</button>
 								</form>
 							{/each}
 						</div>
@@ -238,7 +238,7 @@
 									<input type="hidden" name="id" value={l.id} />
 									<input type="hidden" name="name" value={l.name} />
 									<input type="hidden" name="on" value={l.on ? '0' : '1'} />
-									<button class="key key-row" aria-pressed={l.on} type="submit">{l.on ? `✓ ${l.name}` : l.name}</button>
+									<button class="key key-row" aria-pressed={l.on} type="submit">{l.name}</button>
 								</form>
 							{/each}
 						</div>
@@ -246,7 +246,7 @@
 							<form method="POST" action="?/runner" class="row">
 								<input type="hidden" name="on" value={p.can_run_sheets ? '0' : '1'} />
 								<button class="key key-row" aria-pressed={p.can_run_sheets} type="submit">
-									{p.can_run_sheets ? '✓ ' : ''}Can deliver and pick up petition sheets
+									Can deliver and pick up petition sheets
 								</button>
 							</form>
 						{/if}

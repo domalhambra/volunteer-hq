@@ -9,6 +9,7 @@ import { describeShiftByKey } from '../../../lib/server/app/schedule';
 import { afterHandoffKey, afterQueue, saveAfter, signaturesOn, type AfterEntry } from '../../../lib/server/app/after';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords, todayIn, weekdayWords } from '../../../lib/schedule/dates';
+import { count } from '../../../lib/server/app/forms';
 import { HANDOFF_KINDS } from '../../../lib/server/app/petition';
 
 /** Where Save goes: the oldest shift still waiting for its after-record, else the schedule. */
@@ -60,13 +61,14 @@ export const actions: Actions = {
 			const k = String(v);
 			const a = String(form.get(`att:${k}`) ?? '');
 			const sig = String(form.get(`sig:${k}`) ?? '').trim();
-			const sheets = String(form.get(`sheets:${k}`) ?? '');
+			// A field that was never sent (petition off, or no radio chosen) leaves the handoff alone.
+			const sheets = org.petition_on && form.has(`sheets:${k}`) ? String(form.get(`sheets:${k}`)) : undefined;
 			return {
 				bookingKey: k,
 				attendance: a === 'showed' || a === 'late' || a === 'no-show' ? a : null,
 				plusOne: form.get(`plus:${k}`) === '1',
-				signatures: sig === '' ? null : Math.max(0, Math.round(Number(sig))) || 0,
-				sheets: (SHEETS as readonly string[]).includes(sheets) ? (sheets as AfterEntry['sheets']) : null,
+				signatures: count(sig),
+				sheets: sheets === undefined ? undefined : (SHEETS as readonly string[]).includes(sheets) ? (sheets as AfterEntry['sheets']) : null,
 				dropWhere: String(form.get(`where:${k}`) ?? '').trim() || null
 			};
 		});

@@ -89,6 +89,14 @@ describe('tokens', () => {
 		expect(css).toContain(decl);
 	});
 
+	it('no rgba outside tokens.css restates a palette color: only black and white alpha shadows', () => {
+		const offenders = sourceFiles('src')
+			.filter((f) => !f.endsWith('styles/tokens.css'))
+			.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)].map((m) => `${f}: ${m[0]}`))
+			.filter((s) => !/\(\s*0\s*,\s*0\s*,\s*0$|\(\s*255\s*,\s*255\s*,\s*255$/.test(s));
+		expect(offenders).toEqual([]);
+	});
+
 	it('no file under src/ other than tokens.css contains a hex color', () => {
 		const offenders = sourceFiles('src').filter((f) => !f.endsWith('styles/tokens.css') && /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(f, 'utf8')));
 		expect(offenders).toEqual([]);

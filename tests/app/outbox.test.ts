@@ -39,7 +39,7 @@ describe('dismissMessage', () => {
 		expect((await forOrg(db, orgId).select(schema.contact)).length).toBe(contacts);
 		const [row] = await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.about, target));
 		expect(row.kind).toBe('dismissed');
-		expect([...(await sentMarks(db, orgId)).keys()]).toContain(target);
+		expect([...(await sentMarks(db, orgId)).keys()]).not.toContain(target);
 	});
 
 	test('Undo brings it back, and dismissing again hides it again', async () => {

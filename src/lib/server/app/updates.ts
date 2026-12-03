@@ -17,6 +17,8 @@ const FALLBACK = 2 * 86_400_000;
  * `canUndo` is true only for a change that Undo can still reverse.
  */
 export type UpdateLine = {
+	/** The change id, or the sign-up row's source key: unique within the list. */
+	id: string;
 	at: Date;
 	words: string;
 	kind: 'change' | 'signup';
@@ -73,6 +75,7 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
 	const lines: UpdateLine[] = [];
 	for (const c of await recentChanges(db, group.id, since, 1000)) {
 		lines.push({
+			id: c.id,
 			at: c.at,
 			words: c.words,
 			kind: 'change',
@@ -96,6 +99,7 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
 		if (!s.submitted_on) continue;
 		const who = shortName(s.name ?? people.get(s.person_key)?.name);
 		lines.push({
+			id: s.source_key,
 			at: zonedInstant(s.submitted_on, '12:00', zone),
 			words: `${who} signed up${cameInBy(s.tab)}.`,
 			kind: 'signup',

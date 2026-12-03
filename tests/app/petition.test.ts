@@ -66,6 +66,22 @@ describe('petition', () => {
 		expect(s.holders.find((h) => h.key === 'email:casey@example.org')).toBeUndefined();
 	});
 
+	test('after the due date the days left are zero or negative, not one, and the headline in hand skips future rows', async () => {
+		await db.delete(schema.goal).where(eq(schema.goal.org_id, orgId));
+		await db.insert(schema.goal).values({ org_id: orgId, signatures: 1000, by_date: '2025-12-08' });
+		expect((await petitionState(db, await group(), NOW)).pace.daysLeft).toBe(0);
+		await db.update(schema.goal).set({ by_date: '2025-12-05' }).where(eq(schema.goal.org_id, orgId));
+		const late = await petitionState(db, await group(), NOW);
+		expect(late.pace.daysLeft).toBe(-3);
+		expect(late.pace.needed).not.toBeNaN();
+		expect(late.pace.perWeek).not.toBeNaN();
+		const before = late.numbers.inHand;
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'app:future', source_row: 0, person_key: 'email:casey@example.org', date: '2025-12-20', what_happened: 'Picked up', sheets: 1, signatures: 500 });
+		const after = await petitionState(db, await group(), NOW);
+		expect(after.numbers.inHand).toBe(before);
+		expect(after.history.at(-1)?.inHand).toBe(before);
+	});
+
 	test('inHandOn is zero before any row, and counts only rows on or before the date', () => {
 		const batches = [{ date: '2025-12-05', checked: 20, good: 18 }];
 		const handoffs = [

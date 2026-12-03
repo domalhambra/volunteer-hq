@@ -31,6 +31,8 @@
   --accent-on-fill: #FFFFFF;
   /* Azurite wash (strat-tokens.json): the pale part of a petition chart */
   --azurite-wash: #DBE3EE;
+  /* The azurite fill at 25% alpha: the halo round a chosen key's lamp */
+  --accent-ring: rgba(73, 115, 179, 0.25);
   /* Limonite, the caution family (§1, strat-palette.json) */
   --limonite-ink: #835800;
   --limonite-fill: #9B6900;

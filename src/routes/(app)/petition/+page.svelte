@@ -49,7 +49,7 @@
 	const facts = $derived([
 		{ label: 'Sheets out', value: `${n(data.sheetsOut)} with ${people(data.holders)}` },
 		{ label: 'Held over 10 days', value: people(data.heldOver10) },
-		...(byDate && data.pace.daysLeft !== null ? [{ label: 'Days left', value: `${n(data.pace.daysLeft)}, to ${monthDayWords(byDate)}` }] : []),
+		...(byDate && data.pace.daysLeft !== null && data.pace.daysLeft >= 0 ? [{ label: 'Days left', value: `${n(data.pace.daysLeft)}, to ${monthDayWords(byDate)}` }] : []),
 		{ label: 'Checked so far', value: `${n(data.numbers.checked)} signatures` }
 	]);
 
@@ -63,7 +63,7 @@
 <main class="wrap">
 	<div class="head">
 		<div class="head-title">
-			{#if byDate && data.pace.daysLeft !== null}<p class="quiet">Due {dateWords(byDate)} · {n(data.pace.daysLeft)} {data.pace.daysLeft === 1 ? 'day' : 'days'} left</p>{/if}
+			{#if byDate && data.pace.daysLeft !== null}<p class="quiet">Due {dateWords(byDate)} · {data.pace.daysLeft < 0 ? 'the date has passed' : data.pace.daysLeft === 0 ? 'due today' : `${n(data.pace.daysLeft)} ${data.pace.daysLeft === 1 ? 'day' : 'days'} left`}</p>{/if}
 			<h1>Petition progress</h1>
 		</div>
 		<SwitchBank label="Petition pages" items={tabs} />

@@ -76,10 +76,12 @@
 					<span class="row">
 						<form method="POST" action="/book?/yes">
 							<input type="hidden" name="booking" value={p.bookingKey} />
+							<input type="hidden" name="back" value={back} />
 							<Button variant="row">{first(p.short)} said yes</Button>
 						</form>
 						<form method="POST" action="/book?/no">
 							<input type="hidden" name="booking" value={p.bookingKey} />
+							<input type="hidden" name="back" value={back} />
 							<Button variant="row">{first(p.short)} said no</Button>
 						</form>
 					</span>

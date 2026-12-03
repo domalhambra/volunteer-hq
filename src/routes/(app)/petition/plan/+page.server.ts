@@ -7,7 +7,7 @@ import { planRun, runForToken, runners } from '../../../../lib/server/app/petiti
 import { runnerTokenFor } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
-import { dateField } from '../../../../lib/server/app/forms';
+import { count, dateField } from '../../../../lib/server/app/forms';
 import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
@@ -88,7 +88,7 @@ export const actions: Actions = {
 		if (!runner) return fail(400, { error: 'Pick who goes, or write a name.' });
 		const date = dateField(form.get('date'));
 		if (!date) return fail(400, { error: 'Pick the day.' });
-		const sheets = String(form.get('sheets') ?? '').trim() === '' ? null : Number(form.get('sheets'));
+		const sheets = count(form.get('sheets'));
 		const knows = form.get('how') === 'knows';
 		const done = await planRun(getDb(), org.id, member.email, {
 			kind,

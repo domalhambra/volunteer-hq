@@ -74,7 +74,6 @@
 	</div>
 </footer>
 
-
 <style>
 	.toast {
 		display: flex;

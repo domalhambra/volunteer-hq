@@ -117,6 +117,32 @@ describe('the evening-before calls', () => {
 	});
 });
 
+describe('Left a message and Can\'t help now', () => {
+	beforeEach(async () => {
+		await moveOver(db, orgId, NOW);
+	});
+
+	test('the forms carry show, group and search, and the redirect rebuilds the view without ?/contact', async () => {
+		const event = await eventFor(db, orgId, { path: '/people?/contact', form: { person: BLAKE, kind: 'left-message', show: 'contact', group: 'g1', q: 'bla' } });
+		const r = await outcome(async () => people.actions.contact(event));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/people?group=g1&show=contact&q=bla' });
+		expect(r.thrown?.location).not.toContain('/contact');
+		const bare = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { path: '/people?/contact', form: { person: BLAKE, kind: 'left-message' } })));
+		expect(bare.thrown).toMatchObject({ status: 303, location: '/people' });
+	});
+
+	test('each contact form on a row posts the view it came from', async () => {
+		const data = await people.load(await eventFor(db, orgId, { path: '/people?show=all&group=g1&q=a' }));
+		const body = render(peoplePage as never, { props: { data, form: null } as never }).body;
+		const forms = [...body.matchAll(/<form[^>]*action="\?\/contact"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+		expect(forms.length).toBeGreaterThan(0);
+		for (const f of forms) {
+			expect(f).toMatch(/name="show" value="all"/);
+			expect(f).toMatch(/name="q" value="a"/);
+		}
+	});
+});
+
 describe('Coming and Can\'t make it', () => {
 	const stateOf = async (key: string) => (await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.source_key, key))))[0].state;
 	const html = async (path: string) => render(peoplePage as never, { props: { data: await people.load(await eventFor(db, orgId, { path })), form: null } as never }).body;

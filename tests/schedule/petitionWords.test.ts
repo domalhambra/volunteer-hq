@@ -112,4 +112,8 @@ describe('paceOutcome', () => {
 		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: null, goal: 5000, byDate: null })).toBeNull();
 		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: 40, goal: 0, byDate: '2027-02-01' })).toBeNull();
 	});
+
+	test('past the date it says so, with what is in hand', () => {
+		expect(paceOutcome({ inHand: 900, held: 50, daysLeft: -3, goal: 1000, byDate: '2025-12-05' })).toBe('December 5 has passed. 900 of 1,000 are in hand.');
+	});
 });

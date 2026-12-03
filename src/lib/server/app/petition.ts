@@ -94,15 +94,17 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const checked = batches.reduce((n, b) => n + b.checked, 0);
 	const validated = batches.reduce((n, b) => n + b.good, 0);
 	const turnedIn = handoffs.filter((h) => isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
-	const inHand = validated + Math.max(0, turnedIn - checked);
+	// Rows dated after today are not in hand yet, the same rule the chart uses.
+	const inHand = inHandOn(batches, handoffs, today);
 	const estimate = requests.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0);
 	const collected = bookings.reduce((n, b) => n + (b.signatures ?? 0), 0);
 
 	// Pace: what came in over the last 14 days, against what the goal still needs.
 	const recent =
 		handoffs.filter((h) => isPick(h.what_happened) && h.date >= addDays(today, -14)).reduce((n, h) => n + (h.signatures ?? 0), 0) / 14;
-	const daysLeft = goal?.by_date ? Math.max(1, daysBetween(today, goal.by_date)) : null;
-	const needed = goal && daysLeft ? Math.max(0, goal.signatures - inHand) / daysLeft : null;
+	// The true days left: zero on the due date, negative after it. The division never uses less than one.
+	const daysLeft = goal?.by_date ? daysBetween(today, goal.by_date) : null;
+	const needed = goal && daysLeft !== null ? Math.max(0, goal.signatures - inHand) / Math.max(1, daysLeft) : null;
 
 	// Signatures per volunteer per shift, by place: from shifts with a count.
 	const counted = bookings.filter((b) => b.signatures !== null);
@@ -123,8 +125,6 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		byPlace.set(k, { total: cur.total + (b.signatures ?? 0), n: cur.n + 1 });
 	}
 	const perShift = counted.length ? counted.reduce((n, b) => n + (b.signatures ?? 0), 0) / counted.length : 0;
-	const bookedNext7 = week.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
-	const forecast = Math.round(bookedNext7 * perShift);
 	const next7 = Array.from({ length: 7 }, (_, i) => {
 		const date = addDays(today, i);
 		const day = week.filter((s) => s.date === date);
@@ -136,8 +136,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	// Pace detail: the held pace carried forward, what the date needs per week, and the in-hand history.
 	const remaining = goal ? Math.max(0, goal.signatures - inHand) : null;
 	const reachDate = remaining === null ? null : remaining === 0 ? today : recent > 0 ? addDays(today, Math.ceil(remaining / recent)) : null;
-	const neededRaw = goal && daysLeft ? Math.max(0, goal.signatures - inHand) / daysLeft : null;
-	const perWeek = neededRaw === null ? null : Math.round((neededRaw * 7) / 10) * 10;
+	const perWeek = needed === null ? null : Math.round((needed * 7) / 10) * 10;
 	const dated = [...batches.map((b) => b.date), ...handoffs.map((h) => h.date)].sort();
 	const start = dated[0] ?? null;
 	const onPaceToday =
@@ -219,7 +218,6 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		validRate,
 		estimateValid,
 		heldOver10: holders.filter((h) => (h.daysHeld ?? 0) > 10).length,
-		forecast,
 		perShift: Math.round(perShift * 10) / 10,
 		byPlace: [...byPlace.entries()]
 			.map(([k, v]) => ({ name: nameOfPlace.get(k) ?? 'Somewhere', average: Math.round((v.total / v.n) * 10) / 10, shifts: v.n }))

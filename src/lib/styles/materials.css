@@ -161,7 +161,7 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 /* The lamp on a chosen key: shape and words carry the state, the lamp adds color. */
 .bank > [aria-current]::before, .bank > label:has(input:checked)::before {
   content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fill);
-  box-shadow: 0 0 0 3px rgba(73, 115, 179, 0.25);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .bank > label:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .bank .count { font-size: var(--fs-label); color: var(--text-muted); font-weight: 400; }

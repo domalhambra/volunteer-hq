@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
 import { cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 
@@ -53,8 +54,7 @@ export const actions: Actions = {
 	done: async (event) => {
 		const { member, org } = changer(event);
 		const form = await event.request.formData();
-		const num = (k: string) => (String(form.get(k) ?? '').trim() === '' ? null : Number(form.get(k)));
-		const done = await finishRun(getDb(), org.id, member.email, String(form.get('run') ?? ''), { sheets: num('sheets'), signatures: num('signatures'), where: null }, todayIn(org.time_zone));
+		const done = await finishRun(getDb(), org.id, member.email, String(form.get('run') ?? ''), { sheets: count(form.get('sheets')), signatures: count(form.get('signatures')), where: null }, todayIn(org.time_zone));
 		if (!done) return fail(404, { error: 'That plan is not open any more.' });
 		flash(event.cookies, done.words, done.change);
 		redirect(303, '/petition/sheets');

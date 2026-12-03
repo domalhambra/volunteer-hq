@@ -66,19 +66,27 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+/** Where a form asked to land: a path on this site, else the schedule. */
+const backTo = (form: FormData) => {
+	const back = String(form.get('back') ?? '');
+	return back.startsWith('/') && !back.startsWith('//') ? back : '/schedule';
+};
+
 export const actions: Actions = {
 	/** "Not now": hides one item until tomorrow. */
 	notnow: async (event) => {
 		const { org } = organizer(event);
-		const item = String((await event.request.formData()).get('item') ?? '');
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
 		if (!item) return fail(400, { error: 'Nothing to hide.' });
 		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
-		redirect(303, '/schedule');
+		redirect(303, backTo(form));
 	},
 	/** "Leave it open": hides an opened spot until its shift starts. */
 	leave: async (event) => {
 		const { org } = organizer(event);
-		const item = String((await event.request.formData()).get('item') ?? '');
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
 		if (!item.startsWith('opened:')) return fail(400, { error: 'Nothing to leave open.' });
 		// The item names the shift key, whose date and start are its last two parts.
 		const m = /:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})-/.exec(item);
@@ -86,6 +94,6 @@ export const actions: Actions = {
 			? zonedInstant(m[1], m[2], org.time_zone)
 			: new Date(Date.now() + 7 * 86_400_000);
 		await snoozeItem(getDb(), org.id, item, until);
-		redirect(303, '/schedule');
+		redirect(303, backTo(form));
 	}
 };

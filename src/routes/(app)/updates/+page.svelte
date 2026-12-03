@@ -11,12 +11,13 @@
 <main class="wrap narrow">
 	<h1>Updates</h1>
 	<p class="lead">
-		What happened since your last visit, and anything that needs you. You can undo any change.
+		What happened since your last visit, and anything that needs you.{data.moved ? ' You can undo any change.' : ''}
 	</p>
 
-	<h2>Needs you</h2>
+	<h2 id="needs-heading">Needs you</h2>
+	<section aria-labelledby="needs-heading">
 	{#each data.needs as item, i (item.id)}
-		<section class="needs" aria-label="Needs you">
+		<article class="needs">
 			<p class="count">{i + 1} of {data.needs.length}</p>
 			<p class="what">{item.words}</p>
 			<div class="row">
@@ -28,19 +29,22 @@
 							{#each Object.entries(action.fields) as [name, value] (name)}
 								<input type="hidden" {name} {value} />
 							{/each}
+							<input type="hidden" name="back" value="/updates" />
 							<Button variant="action">{action.label}</Button>
 						</form>
 					{/if}
 				{/each}
 				<form method="POST" action="/schedule?/notnow">
 					<input type="hidden" name="item" value={item.id} />
+					<input type="hidden" name="back" value="/updates" />
 					<Button variant="row">Not now</Button>
 				</form>
 			</div>
-		</section>
+		</article>
 	{:else}
 		<p class="quiet">Nothing needs you right now.</p>
 	{/each}
+	</section>
 
 	<h2>What happened</h2>
 	{#if !data.moved}

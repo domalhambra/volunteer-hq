@@ -371,7 +371,7 @@ test('no log line holds a cell value', ...);                            // spy o
 - Create: `docs/runbooks/first-deploy.md`, `docs/runbooks/rehearse-a-workbook.md`
 - Modify: `docs/README.md`, `docs/architecture.md`
 
-Steps 2 to 5 need Dom. They create accounts and secrets, which wait for his typed yes. An agent stops after step 1 and hands over.
+Steps 2 to 5 need Dom. They create accounts and secrets, which wait for Dom's typed yes. An agent stops after step 1 and hands over.
 
 - [ ] **Step 1: Write both runbooks** with the standard's status line. `first-deploy.md` lists, in order: make the Neon database and run `npx drizzle-kit migrate`; make a Google Cloud project with a sign-in client (redirect `{ORIGIN}/sign-in/callback`) and a service account with the Sheets API on and no roles; set the six environment values in Netlify; link the repo; open `/admin` and make the first group. `rehearse-a-workbook.md` says: use a private copy, never the working file; share the copy with the service account as a viewer; connect; compare each tab's rows in to the copy's row count by hand; record the counts only, never a row.
 - [ ] **Step 2 (Dom): Follow `first-deploy.md`.** Check: signing in with an operator address opens `/admin`.

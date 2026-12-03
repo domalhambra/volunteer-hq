@@ -19,9 +19,9 @@ export const facts = (s: ShiftView): ShiftFacts => ({
 	end: s.end
 });
 
-/** Messages already marked sent, by `about`, with the date. */
+/** Messages already marked sent, by `about`, with the date. A dismissed message was not sent. */
 export async function sentMarks(db: Db, orgId: string) {
-	const rows = await forOrg(db, orgId).select(schema.message_sent);
+	const rows = (await forOrg(db, orgId).select(schema.message_sent)).filter((r) => r.kind !== 'dismissed');
 	return new Map(rows.map((r) => [r.about, shortDateWords(r.at.toISOString().slice(0, 10))]));
 }
 

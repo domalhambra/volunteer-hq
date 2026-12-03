@@ -105,6 +105,39 @@ describe('saveAfter: where the sheets are now, and the shift note', () => {
 		expect(off[0].words).toBe('Handoff taken off for Avery E.: the sheets are still with them.');
 	});
 
+	test('a sheets question never asked (undefined) leaves an earlier handoff as it is', async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		const entry = { bookingKey: b.source_key, attendance: 'showed' as const, plusOne: false, signatures: 12, sheets: 'handed' as const, dropWhere: null };
+		await saveAfter(db, orgId, 'o', MARKET_THU, [entry], null);
+		await saveAfter(db, orgId, 'o', MARKET_THU, [{ ...entry, sheets: undefined }], null);
+		expect(await appHandoffs()).toHaveLength(1);
+	});
+
+	test('the save action with the petition off posts no sheets field and keeps the earlier handoff; turning it on again changes nothing', async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		const post = async (form: Record<string, string | string[]>) =>
+			outcome(async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU, booking: b.source_key, [`att:${b.source_key}`]: 'showed', [`sig:${b.source_key}`]: '12', ...form } })));
+		await post({ [`sheets:${b.source_key}`]: 'handed' });
+		expect(await appHandoffs()).toHaveLength(1);
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		await post({});
+		expect(await appHandoffs()).toHaveLength(1);
+		// Even a hand-built post that names the field is ignored with the petition off.
+		await post({ [`sheets:${b.source_key}`]: 'kept' });
+		expect(await appHandoffs()).toHaveLength(1);
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		await post({ [`sheets:${b.source_key}`]: 'kept' });
+		expect(await appHandoffs()).toEqual([]);
+	});
+
+	test('signatures from a hand-built post: Infinity, a negative and text are not counts', async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		for (const [sig, want] of [['Infinity', null], ['-4', 0], ['abc', null], ['11.6', 12]] as const) {
+			await outcome(async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU, booking: b.source_key, [`sig:${b.source_key}`]: sig } })));
+			expect((await bookingOf(AVERY, MARKET_THU)).signatures, sig).toBe(want);
+		}
+	});
+
 	test('a null note leaves the saved note as it is', async () => {
 		await saveAfter(db, orgId, 'o', MARKET_THU, [], 'Keep me.');
 		await saveAfter(db, orgId, 'o', MARKET_THU, [], null);

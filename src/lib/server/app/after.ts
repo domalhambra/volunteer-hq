@@ -13,8 +13,11 @@ export type AfterEntry = {
 	attendance: 'showed' | 'late' | 'no-show' | null;
 	plusOne: boolean;
 	signatures: number | null;
-	/** Where the sheets are now: still with them, handed to the organizer, or left at a drop spot. */
-	sheets: 'kept' | 'handed' | 'dropped' | null;
+	/**
+	 * Where the sheets are now: still with them, handed to the organizer, or left at a drop spot.
+	 * Undefined means the question was never asked (the petition is off): the handoff stays as it is.
+	 */
+	sheets?: 'kept' | 'handed' | 'dropped' | null;
 	dropWhere: string | null;
 };
 
@@ -25,8 +28,8 @@ export const afterHandoffKey = (bookingKey: string) => `app:after:${bookingKey}`
  * Saves who showed up, came late or didn't show, with +1 and signatures (screen 24).
  * Sheets handed to the organizer write a "Picked up" handoff; sheets left at a
  * drop spot write "Left at a drop spot" with where. Both carry the sheets the
- * person held. Saving again with the sheets still with them, or no answer, takes
- * that handoff off. The note goes on the shift: an empty note clears it, a null
+ * person held. Saving again with the sheets still with them takes that handoff off;
+ * a sheets question that was never asked leaves it as it is. The note goes on the shift: an empty note clears it, a null
  * note leaves it.
  */
 export async function saveAfter(
@@ -56,8 +59,8 @@ export async function saveAfter(
 			const key = afterHandoffKey(b.source_key);
 			const theirs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, b.person_key));
 			const earlier = theirs.some((h) => h.source_key === key);
-			if (e && e.sheets !== 'handed' && e.sheets !== 'dropped' && earlier) {
-				// Now still with them, or no answer: the handoff this record wrote before comes off.
+			if (e && e.sheets !== undefined && e.sheets !== 'handed' && e.sheets !== 'dropped' && earlier) {
+				// Now still with them, or answered with nothing: the handoff this record wrote before comes off.
 				last = (await deleteTracked(t, orgId, { by, words: `Handoff taken off for ${name}: the sheets are still with them.` }, 'handoff', key)) ?? last;
 			}
 			if (shift && (e?.sheets === 'handed' || e?.sheets === 'dropped')) {

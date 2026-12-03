@@ -24,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 			date: d.date,
 			heading: dateWords(d.date),
 			lines: d.lines.map((l) => ({
-				key: l.changeId ?? `${l.kind}:${l.at.getTime()}:${l.words}`,
+				key: l.changeId ?? `signup:${l.id}`,
 				changeId: l.changeId,
 				kind: l.kind,
 				words: l.words,

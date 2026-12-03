@@ -58,7 +58,7 @@ export const actions: Actions = {
 		const done = await logContact(getDb(), org.id, member.email, key, kind);
 		if (!done) return fail(404, { error: 'That person is not on your list.' });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, `/people${event.url.search}`);
+		redirect(303, viewUrl(form));
 	},
 	coming: (event) => answerAction(event, 'confirm'),
 	cant: (event) => answerAction(event, 'cancel')
@@ -74,11 +74,16 @@ async function answerAction(event: Parameters<Actions[string]>[0], action: 'conf
 	});
 	if (done.ok) flash(event.cookies, done.words, done.change);
 	else flash(event.cookies, done.why);
+	redirect(303, viewUrl(form));
+}
+
+/** The People view a form was posted from: show, group and search carried back, never the action's own query. */
+function viewUrl(form: FormData) {
 	const back = new URLSearchParams();
 	for (const k of ['group', 'show', 'q']) {
 		const v = String(form.get(k) ?? '');
 		if (v) back.set(k, v);
 	}
 	const qs = back.toString();
-	redirect(303, qs ? `/people?${qs}` : '/people');
+	return qs ? `/people?${qs}` : '/people';
 }
