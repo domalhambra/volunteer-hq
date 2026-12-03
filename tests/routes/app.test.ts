@@ -30,6 +30,7 @@ import * as messages from '../../src/routes/(app)/messages/+page.server';
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as move from '../../src/routes/(app)/settings/move/+page.server';
 import * as changes from '../../src/routes/(app)/changes/+page.server';
+import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
 import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
@@ -54,7 +55,7 @@ import prioritiesPage from '../../src/routes/(app)/week/priorities/+page.svelte'
 import messagesPage from '../../src/routes/(app)/messages/+page.svelte';
 import settingsPage from '../../src/routes/(app)/settings/+page.svelte';
 import movePage from '../../src/routes/(app)/settings/move/+page.svelte';
-import changesPage from '../../src/routes/(app)/changes/+page.svelte';
+import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
 import petitionPage from '../../src/routes/(app)/petition/+page.svelte';
 import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
 import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
@@ -193,10 +194,15 @@ describe('viewers (Review Focus 5)', () => {
 		['messages', async () => messages.load(await eventFor(db, orgId, { role: 'viewer', path: '/messages' }))],
 		['settings', async () => settings.load(await eventFor(db, orgId, { role: 'viewer', path: '/settings' }))],
 		['sheets', async () => sheets.load(await eventFor(db, orgId, { role: 'viewer', path: '/petition/sheets' }))],
-		['changes', async () => changes.load(await eventFor(db, orgId, { role: 'viewer', path: '/changes' }))]
+		['updates', async () => updates.load(await eventFor(db, orgId, { role: 'viewer', path: '/updates' }))]
 	];
 	test.each(ORGANIZER_LOADS)('%s answers 403', async (_n, run) => {
 		expect((await outcome(run)).thrown?.status).toBe(403);
+	});
+
+	test('the old What changed address sends everyone to Updates with a 308', async () => {
+		const out = await outcome(async () => changes.load(await eventFor(db, orgId, { path: '/changes' })));
+		expect(out.thrown).toMatchObject({ status: 308, location: '/updates' });
 	});
 
 	test('the schedule shows short names only, no needs, and no private event unless allowed', async () => {
@@ -450,7 +456,7 @@ describe('the remaining pages use the controls too', () => {
 		['messages', () => html(messagesPage, async () => messages.load(await ev('/messages?day=2025-12-03')))],
 		['settings', () => html(settingsPage, async () => settings.load(await ev('/settings')))],
 		['move over', () => html(movePage, async () => move.load(await ev('/settings/move')))],
-		['changes', () => html(changesPage, async () => changes.load(await ev('/changes')))],
+		['updates', () => html(updatesPage, async () => updates.load(await ev('/updates')))],
 		['petition', () => html(petitionPage, async () => petition.load(await ev('/petition')))],
 		['sheets', () => html(sheetsPage, async () => sheets.load(await ev('/petition/sheets')))],
 		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],

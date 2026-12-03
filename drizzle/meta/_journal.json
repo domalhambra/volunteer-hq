@@ -36,6 +36,13 @@
       "when": 1796280515661,
       "tag": "0004_app_records",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796316158119,
+      "tag": "0005_loud_nextwave",
+      "breakpoints": true
     }
   ]
 }

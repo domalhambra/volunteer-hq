@@ -1,0 +1,80 @@
+<script lang="ts">
+	import type { PageProps } from './$types';
+	import Button from '../../../lib/components/Button.svelte';
+	let { data }: PageProps = $props();
+</script>
+
+<svelte:head>
+	<title>Updates | Volunteer HQ</title>
+</svelte:head>
+
+<main class="wrap narrow">
+	<h1>Updates</h1>
+	<p class="lead">
+		What happened since your last visit, and anything that needs you. You can undo any change.
+	</p>
+
+	<h2>Needs you</h2>
+	{#each data.needs as item, i (item.id)}
+		<section class="needs" aria-label="Needs you">
+			<p class="count">{i + 1} of {data.needs.length}</p>
+			<p class="what">{item.words}</p>
+			<div class="row">
+				{#each item.actions as action (action.label)}
+					{#if 'href' in action}
+						<Button variant="action" href={action.href}>{action.label}</Button>
+					{:else}
+						<form method="POST" action={action.post}>
+							{#each Object.entries(action.fields) as [name, value] (name)}
+								<input type="hidden" {name} {value} />
+							{/each}
+							<Button variant="action">{action.label}</Button>
+						</form>
+					{/if}
+				{/each}
+				<form method="POST" action="/schedule?/notnow">
+					<input type="hidden" name="item" value={item.id} />
+					<Button variant="row">Not now</Button>
+				</form>
+			</div>
+		</section>
+	{:else}
+		<p class="quiet">Nothing needs you right now.</p>
+	{/each}
+
+	<h2>What happened</h2>
+	{#if !data.moved}
+		<p class="quiet">Before the move, changes happen in the workbook, so this list stays short.</p>
+	{/if}
+	{#each data.days as day (day.date)}
+		<h3>{day.heading}</h3>
+		<ul class="lines">
+			{#each day.lines as l (l.key)}
+				<li>
+					<span class="grow">
+						<span class="quiet">{l.meta}</span><br />
+						{#if l.href}
+							<a href={l.href}>{l.words}</a>
+						{:else}
+							<span class:undone={l.undone}>{l.words}</span>{l.undone ? ' (undone)' : ''}
+						{/if}
+					</span>
+					{#if l.canUndo && l.changeId}
+						<form method="POST" action="/changes?/undo">
+							<input type="hidden" name="change" value={l.changeId} />
+							<Button variant="row">Undo</Button>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="quiet">Nothing has happened since your last visit.</p>
+	{/each}
+</main>
+
+<style>
+	.undone {
+		text-decoration: line-through;
+	}
+</style>

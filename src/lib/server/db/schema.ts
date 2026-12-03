@@ -45,6 +45,9 @@ export const member = pgTable(
 		email: text('email').notNull(),
 		role: text('role', { enum: ['organizer', 'viewer'] }).notNull(),
 		sees_private: boolean('sees_private').notNull().default(false),
+		// When this member last opened Updates, and the start of the list they were shown.
+		updates_seen_at: timestamp('updates_seen_at', { withTimezone: true }),
+		updates_since: timestamp('updates_since', { withTimezone: true }),
 		// Decides which group an address signs into when it belongs to more than one.
 		created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},

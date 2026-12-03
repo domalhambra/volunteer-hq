@@ -37,7 +37,7 @@ You can move back until you make your first change. After that, **Take a copy of
 ## After the move
 
 - **Put someone somewhere**: who, where, when. Then **Book** if they said yes, or **Pencil in** if you are waiting. Nothing is saved until you tap the button.
-- Every save says what it saved and offers **Undo**. **What changed** lists every change, newest first.
+- Every save says what it saved and offers **Undo**. **Updates** (in the menu) lists what happened since your last visit, newest day first: every change, with Undo, and every new sign-up. Everything that needs you is listed at the top. Reload within the hour and the list stays the same; come back later and it starts from your last visit.
 - A person's page: tap what just happened ("We talked", "Left a message"), set a reminder, add Good to know labels, notes, and their own link.
 - **Their own link** lets a volunteer see their shifts, say "I'll be there" or "I can't make it", and take open spots. Send it with "Write the message with the link".
 - **Places**: add a place with its days, times and spots. The app keeps its shifts 4 weeks ahead.

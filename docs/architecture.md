@@ -61,6 +61,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/server/app/schedule.ts` | `shiftsBetween` and `describeShifts`: shifts with their place or event and the people on them; the day and range sentences. | `tests/app/schedule.test.ts` |
 | `src/lib/server/app/book.ts` | The booking rules: `placePerson`, `answer`, `movePerson`, `lapsePencils`. Capacity and overlap under the group's lock. | `tests/app/book.test.ts` |
 | `src/lib/server/app/history.ts` | `TRACKED`, `inGroup`, `insertTracked`, `updateTracked`, `deleteTracked`, `logChange` and `undo`. | `tests/app/book.test.ts` |
+| `src/lib/server/app/updates.ts` | `openUpdates` (the window's start: two days on a first visit, else the last visit once an hour has passed; kept in `member.updates_seen_at` and `updates_since`) and `updatesFor` (every needs-you item, then changes and sign-ups grouped by day in the group's zone, newest first). | `tests/app/updates.test.ts` |
 | `src/lib/server/app/places.ts` | Places and events: the list, one place, adding, changing the days and times, removing, spots on a shift, and `extendShifts` (28 days ahead). `rulesFromWorkbook` at the move. | `tests/app/places.test.ts` |
 | `src/lib/server/app/people.ts`, `personEdit.ts` | The People list, who to contact first, one person's page, and every change on a person. | `tests/routes/app.test.ts` |
 | `src/lib/server/app/week.ts` | The week's plan and setting its priorities. | `tests/routes/app.test.ts` |
@@ -70,12 +71,12 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/server/app/settings.ts` | Members, time zone, the goal, `moveOver`, `moveBack`, and `upkeep` for groups that moved. | `tests/routes/app.test.ts` |
 | `src/lib/server/app/exportBook.ts`, `importList.ts` | The Excel export of everything, and bringing in a CSV or Excel list. | `tests/routes/app.test.ts`, `tests/schedule/csv.test.ts` |
 | `src/lib/server/app/guard.ts` | `member`, `organizer`, `changer` (403 in mirror mode), and the one-time saved note with its Undo. | `tests/routes/app.test.ts` |
-| `src/routes/(app)/` | The signed-in pages: schedule, people, places, week, messages, refill, book, after, petition, changes, export, import, settings. | `tests/routes/app.test.ts` |
+| `src/routes/(app)/` | The signed-in pages: schedule, people, places, week, messages, refill, book, after, petition, updates, changes (a 308 to updates; it keeps the Undo action), export, import, settings. | `tests/routes/app.test.ts` |
 | `src/routes/(public)/` | The pages with no sign-in: `/v/` a person's own page, `/a/` an ask, `/r/` a runner's errand, `/join/` sign up, `/free/` when are you free. | `tests/routes/app.test.ts` |
 | `src/lib/components/` | Shared pieces: the marks, the needs-you card, a shift card, a message card, a copy block, the place form. | Rendered by the pages above. |
 | `src/lib/styles/tokens.css`, `materials.css` | The design tokens (the only hex colors in `src/`), then the materials, base type, frame parts, controls and paper. Imported once by `src/routes/+layout.svelte`. | `tests/components/controls.test.ts` |
 | `src/lib/components/Button.svelte`, `SwitchBank.svelte`, `Stepper.svelte` | The controls: a button or link in four weights, a tray of filter keys with counts, and the Earlier and Later pair. | `tests/components/controls.test.ts` |
-| `src/routes/(app)/+layout.svelte` | The frame: one-row top bar, status line, saved-note toast with Undo, footer with Sign out. `/updates` redirects to `/changes` until its page is built. | `tests/routes/frame.test.ts` |
+| `src/routes/(app)/+layout.svelte` | The frame: one-row top bar, status line, saved-note toast with Undo, footer with Sign out. The toast posts Undo to `/changes?/undo`. | `tests/routes/frame.test.ts` |
 | `src/lib/server/dev.ts` | The local preview with made-up data. Never in a build. | None. |
 | `src/lib/server/devCrowd.ts` | For `VHQ_DEV=crowd`: the app's own made-up records (contacts, notes, reminders, labels, sheet runs, the goal and checks, the week's recipients). Never in a build. | None. |
 
