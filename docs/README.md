@@ -19,6 +19,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` | You are working on stage 1 or stage 2: the foundation and the workbook reader. |
 | `superpowers/plans/2026-12-03-mirror-screens-to-move-over.md` | You are working on stages 3 to 9: the screens, messages, the move over, volunteer pages, the petition add-on. |
 | `superpowers/plans/2026-12-03-information-first-redesign.md` | You are working on the information-first redesign: tokens, materials, controls, the frame, then each page. |
+| `superpowers/plans/2026-12-03-mirror-mode-lost-features.md` | You are working on the lost features a mirror-mode group can use: Places, Connect, the viewer page, Ask who is free and Don't contact. |
 
 ## Outside the docs folder
 
