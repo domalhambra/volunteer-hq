@@ -3,3 +3,11 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# The first address. Sign-in cookies are per host, so every path goes to the
+# primary address before anything runs (docs/decisions.md, first deploy).
+[[redirects]]
+  from = "https://vhq.plateworks.org/*"
+  to = "https://volunteer.ankitdc.org/:splat"
+  status = 301
+  force = true

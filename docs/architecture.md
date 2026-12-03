@@ -145,7 +145,7 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 - Host: Netlify, built with the Netlify adapter. Node 22, set in `netlify.toml` and `.nvmrc`.
 - Build: `npm run build`.
 - Database: Neon Postgres.
-- Domain: a `plateworks.org` subdomain that Dom picks. Not made yet.
+- Domain: `volunteer.ankitdc.org`, the primary address on the Netlify site `plateworks-volunteer-hq`. DNS is a CNAME in Cloudflare, DNS only. The first address, `vhq.plateworks.org`, is an alias that `netlify.toml` sends to the primary address with a 301.
 - First deploy: `runbooks/first-deploy.md`. Before a real workbook is connected: `runbooks/rehearse-a-workbook.md`.
 - Environment variables: the names are in `.env.example`. The values live in Netlify environment settings and the macOS login Keychain, never in a file.
 
