@@ -1,0 +1,273 @@
+/**
+ * Every message the app writes for the organizer to send (spec section 8). The
+ * app sends nothing. A message has who it goes to, a subject and the words. A
+ * message to more than one volunteer puts the addresses in Bcc. In mirror mode
+ * no message carries an answer link; `link` is passed only after the move.
+ */
+import { dateWords, shortDateWords, timeWords } from './dates';
+
+export type Message = {
+	/** Identifies the message for "I sent it". */
+	about: string;
+	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'free' | 'week' | 'link' | 'runner';
+	to: string[];
+	bcc: boolean;
+	subject: string;
+	body: string;
+	personKey?: string;
+	/** The first name of the one person it goes to. */
+	toName?: string;
+};
+
+export type ShiftFacts = {
+	where: string;
+	address: string | null;
+	date: string;
+	start: string;
+	end: string;
+};
+
+const first = (name: string) => name.trim().split(/\s+/)[0] || 'there';
+const at = (s: ShiftFacts) => `${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`;
+const block = (s: ShiftFacts) =>
+	[dateWords(s.date), timeWords(s.start, s.end), s.where, s.address].filter(Boolean).join('\n');
+const sign = (group: string) => `Thanks,\n${group}`;
+const list = (names: string[]) =>
+	names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/** The day-before reminder to one person. Worded "See you tomorrow" when already confirmed. */
+export function reminder(o: {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	shift: ShiftFacts;
+	partners: string[];
+	confirmed: boolean;
+	group: string;
+	link?: string | null;
+}): Message {
+	const lines = o.confirmed
+		? [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)]
+		: [`Hi ${first(o.name)}. You're signed up for tomorrow.`, '', block(o.shift)];
+	if (o.partners.length) lines.push('', `You'll be with ${list(o.partners)}.`);
+	if (!o.confirmed) {
+		lines.push('', 'Can you still make it?');
+		if (o.link) lines.push(`Tap here to say yes or no: ${o.link}`);
+		else lines.push('Reply to this email to say yes or no.');
+		lines.push('Either answer helps. If you cannot come, saying so now gives someone else time to take the spot.');
+	} else if (o.link) {
+		lines.push('', `Plans changed? Tap here: ${o.link}`);
+	}
+	lines.push('', 'Bringing a friend? Just bring them. No need to sign them up.', '', sign(o.group));
+	return {
+		about: `reminder:${o.bookingKey}`,
+		kind: 'reminder',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: o.confirmed
+			? `See you tomorrow at ${o.shift.where}`
+			: `Tomorrow at ${timeWords(o.shift.start, o.shift.end).split(' to ')[0]}: ${o.shift.where}. Can you still make it?`,
+		body: lines.join('\n'),
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** One reminder for everyone on a shift, in Bcc. It carries no personal links. */
+export function placeReminder(o: { shiftKey: string; emails: string[]; shift: ShiftFacts; group: string }): Message {
+	return {
+		about: `reminder-place:${o.shiftKey}`,
+		kind: 'reminder',
+		to: o.emails,
+		bcc: true,
+		subject: `Tomorrow: ${o.shift.where}, ${timeWords(o.shift.start, o.shift.end)}`,
+		body: [
+			"Hi all. You're signed up for tomorrow.",
+			'',
+			block(o.shift),
+			'',
+			'Can you still make it? Reply to this email to say yes or no.',
+			'',
+			'Bringing a friend? Just bring them.',
+			'',
+			sign(o.group)
+		].join('\n')
+	};
+}
+
+export function booked(o: {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	shift: ShiftFacts;
+	group: string;
+	link?: string | null;
+}): Message {
+	const lines = [`Hi ${first(o.name)}. You're booked. Thank you.`, '', block(o.shift), ''];
+	if (o.link) lines.push(`Your shifts, any time: ${o.link}`, '');
+	lines.push("You'll get a reminder the day before.", '', sign(o.group));
+	return {
+		about: `booked:${o.bookingKey}`,
+		kind: 'booked',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `You're booked: ${o.shift.where}, ${shortDateWords(o.shift.date)}`,
+		body: lines.join('\n'),
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+export function changed(o: {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	from: ShiftFacts;
+	to: ShiftFacts | null;
+	group: string;
+	link?: string | null;
+}): Message {
+	const lines = [`Hi ${first(o.name)}. Your shift changed.`, '', `You were down for ${at(o.from)}.`];
+	lines.push(o.to ? `Now you're at:\n\n${block(o.to)}` : 'That shift is off for you now. Thank you for being ready to help.');
+	if (o.link) lines.push('', `Your shifts, any time: ${o.link}`);
+	lines.push('', 'Questions? Reply to this email.', '', sign(o.group));
+	return {
+		about: `changed:${o.bookingKey}`,
+		kind: 'changed',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `Your shift changed: ${o.from.where}, ${shortDateWords(o.from.date)}`,
+		body: lines.join('\n'),
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** "Can you take this spot". With a link after the move; a reply before it. */
+export function ask(o: {
+	about: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	shift: ShiftFacts;
+	partners: string[];
+	group: string;
+	link?: string | null;
+}): Message {
+	const with_ = o.partners.length ? `, with ${list(o.partners)}` : '';
+	const tail = o.link ? `Yes or no, tap here: ${o.link}` : 'Yes or no? Just reply.';
+	return {
+		about: o.about,
+		kind: 'ask',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `Can you take a spot at ${o.shift.where}?`,
+		body: `Hi ${first(o.name)}. A spot opened up at ${o.shift.where}, ${dateWords(o.shift.date)}, ${timeWords(o.shift.start, o.shift.end)}${with_}. Could you take it? ${tail}\n\n${sign(o.group)}`,
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** "Who is free next week": one message, addresses in Bcc, one shared link after the move. */
+export function whoIsFree(o: { monday: string; sunday: string; emails: string[]; group: string; link?: string | null }): Message {
+	const range = `${shortDateWords(o.monday)} to ${shortDateWords(o.sunday)}`;
+	const how = o.link ? `Tap here and pick your days. It takes a minute: ${o.link}` : 'Reply with the days and times you could do, and the parts of town you would go to.';
+	return {
+		about: `free:${o.monday}`,
+		kind: 'free',
+		to: o.emails,
+		bcc: true,
+		subject: `Can you help the week of ${shortDateWords(o.monday)}?`,
+		body: `Hi all,\n\nWe are out again next week, ${range}. Which days could you help?\n\n${how}\n\n${sign(o.group)}`
+	};
+}
+
+/** "The week" for named staff: places, times and short names only. */
+export function theWeek(o: {
+	monday: string;
+	from: string;
+	to: string;
+	emails: string[];
+	sentence: string;
+	extra: string;
+	days: { date: string; lines: string[] }[];
+	group: string;
+}): Message {
+	const body = [
+		...(o.extra.trim() ? [o.extra.trim(), ''] : []),
+		o.sentence,
+		'',
+		...o.days.flatMap((d) => [`${dateWords(d.date)}`, ...d.lines.map((l) => `  ${l}`), '']),
+		`Sent from Volunteer HQ for ${o.group}.`
+	].join('\n');
+	return {
+		about: `week:${o.from}`,
+		kind: 'week',
+		to: o.emails,
+		bcc: false,
+		subject: `Volunteer schedule, ${shortDateWords(o.from)} to ${shortDateWords(o.to)}`,
+		body
+	};
+}
+
+export function yourLink(o: { personKey: string; name: string; email: string | null; link: string; group: string }): Message {
+	return {
+		about: `link:${o.personKey}:${o.link.slice(-8)}`,
+		kind: 'link',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: 'Your shifts, in one place',
+		body: `Hi ${first(o.name)}. This is your own page for volunteering with ${o.group}. You can see your shifts, say if you can make it, and pick open spots:\n\n${o.link}\n\nKeep this link to yourself. No password needed.\n\n${sign(o.group)}`,
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** A new Gmail draft with the three parts filled in. */
+export function gmailLink(m: Message): string {
+	const params = new URLSearchParams({ view: 'cm', fs: '1', su: m.subject, body: m.body });
+	if (m.to.length) params.set(m.bcc ? 'bcc' : 'to', m.to.join(','));
+	return `https://mail.google.com/mail/?${params.toString()}`;
+}
+
+/** A text message: the words only, for a phone. */
+export const smsLink = (phone: string, body: string) =>
+	`sms:${phone.replace(/\D/g, '')}?&body=${encodeURIComponent(body)}`;
+
+/** A delivery or pickup request to one runner: one volunteer's address, one errand (spec section 9). */
+export function runnerRequest(o: {
+	runId: string;
+	kind: 'delivery' | 'pickup';
+	runner: string;
+	email: string | null;
+	volunteer: string;
+	address: string | null;
+	where: string | null;
+	date: string;
+	sheets: number | null;
+	group: string;
+	link?: string | null;
+}): Message {
+	const what = o.kind === 'delivery' ? `drop off ${o.sheets ?? 'some'} petition sheets with` : 'pick up petition sheets from';
+	const lines = [
+		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,
+		'',
+		[o.where, o.address].filter(Boolean).join('\n') || 'Ask me for the address.',
+		''
+	];
+	if (o.link) lines.push(`When it is done, tap here: ${o.link}`, '');
+	else lines.push('Reply to tell me when it is done.', '');
+	lines.push(sign(o.group));
+	return {
+		about: `runner:${o.runId}`,
+		kind: 'runner',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: o.kind === 'delivery' ? `Petition sheets to ${first(o.volunteer)}, ${shortDateWords(o.date)}` : `Pick up petition sheets from ${first(o.volunteer)}, ${shortDateWords(o.date)}`,
+		body: lines.join('\n'),
+		toName: first(o.runner)
+	};
+}

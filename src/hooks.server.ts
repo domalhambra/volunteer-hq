@@ -13,6 +13,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.org = null;
 	event.locals.operator = null;
 
+	// The local preview only. Vite sets `import.meta.env.DEV` to false in a build,
+	// so the build leaves this branch and its import out.
+	if (import.meta.env.DEV && process.env.VHQ_DEV === 'seeded') {
+		const { devLocals } = await import('./lib/server/dev');
+		Object.assign(event.locals, await devLocals(event.url));
+		return resolve(event);
+	}
+
 	const token = event.cookies.get(SESSION_COOKIE);
 	const operatorToken = event.cookies.get(OPERATOR_COOKIE);
 	if (token || operatorToken) {

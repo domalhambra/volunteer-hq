@@ -1,0 +1,151 @@
+import { and, eq, gte, lte } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+
+import { forOrg } from '../db/scope';
+import { addDays, shortName, weekday } from '../../schedule/dates';
+import { shiftsBetween, type ShiftView } from './schedule';
+import { inGroup, insertTracked, updateTracked } from './history';
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export type PriorityView = {
+	rank: number;
+	typed: string;
+	key: string | null;
+	name: string;
+	shifts: ShiftView[];
+	booked: number;
+	pencilled: number;
+	open: number;
+};
+
+export type FreePerson = {
+	key: string;
+	name: string;
+	short: string;
+	days: boolean[];
+	times: string | null;
+	areas: string | null;
+	askedOn: string | null;
+	fits: { shift: ShiftView; words: string } | null;
+};
+
+/** The week's priorities, how many people each still needs, and who is free and not placed. */
+export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivate = true) {
+	const sunday = addDays(monday, 6);
+	const scoped = forOrg(db, orgId);
+	const [priorities, shifts, availability, people] = await Promise.all([
+		scoped.select(schema.priority, eq(schema.priority.week_of, monday)),
+		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }),
+		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
+		scoped.select(schema.person)
+	]);
+	const row = priorities.sort((a, b) => a.source_row - b.source_row)[0] ?? null;
+	const slots: PriorityView[] = [];
+	if (row) {
+		for (const rank of [1, 2, 3, 4] as const) {
+			const typed = row[`place_or_event_${rank}`];
+			if (!typed) continue;
+			const key = row[`place_or_event_${rank}_key`];
+			const mine = shifts.filter((s) => s.where.key === key);
+			slots.push({
+				rank,
+				typed,
+				key,
+				name: mine[0]?.where.name ?? typed,
+				shifts: mine,
+				booked: mine.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0),
+				pencilled: mine.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0),
+				open: mine.reduce((n, s) => n + s.open, 0)
+			});
+		}
+	}
+	const placed = new Set(shifts.flatMap((s) => s.people.map((p) => p.personKey)));
+	const personBy = new Map(people.map((p) => [p.source_key, p]));
+	const free: FreePerson[] = availability
+		.filter((a) => DAYS.some((d) => a[d]) && !placed.has(a.person_key))
+		.map((a) => {
+			const p = personBy.get(a.person_key);
+			const days = DAYS.map((d) => a[d] === true);
+			const fit = slots
+				.flatMap((s) => s.shifts)
+				.find((s) => s.open > 0 && days[weekday(s.date) - 1]);
+			return {
+				key: a.person_key,
+				name: p?.name ?? a.name ?? 'Someone',
+				short: shortName(p?.name ?? a.name),
+				days,
+				times: a.times_they_can_do,
+				areas: a.areas_theyd_go_to,
+				askedOn: a.asked_on,
+				fits: fit ? { shift: fit, words: `${fit.where.name}, ${DAY_NAMES[weekday(fit.date) - 1]}` } : null
+			};
+		})
+		.sort((a, b) => Number(!!b.fits) - Number(!!a.fits) || a.name.localeCompare(b.name));
+	return { row, slots, free, shifts };
+}
+
+/** "Free Sat and Sun". */
+export const freeWords = (days: boolean[]) => {
+	const names = DAY_NAMES.filter((_, i) => days[i]);
+	return names.length > 1 ? `Free ${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : `Free ${names[0] ?? 'no days'}`;
+};
+
+/** The places and events that can be a priority in a week. */
+export async function priorityChoices(db: Db, orgId: string, monday: string) {
+	const scoped = forOrg(db, orgId);
+	const [places, events] = await Promise.all([
+		scoped.select(schema.place, eq(schema.place.archived, false)),
+		scoped.select(
+			schema.event,
+			and(gte(schema.event.date, monday), lte(schema.event.date, addDays(monday, 6)), eq(schema.event.archived, false))
+		)
+	]);
+	return [
+		...places.map((p) => ({ key: p.source_key, name: p.name })),
+		...events.map((e) => ({ key: e.source_key, name: `${e.event ?? 'Event'} (one-time)` }))
+	].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Sets the week's priorities: up to four places or events, and a note. */
+export async function setPriorities(
+	db: Db,
+	orgId: string,
+	by: string,
+	monday: string,
+	keys: (string | null)[],
+	note: string
+) {
+	const choices = await priorityChoices(db, orgId, monday);
+	const nameOf = new Map(choices.map((c) => [c.key, c.name.replace(/ \(one-time\)$/, '')]));
+	const clean = keys.slice(0, 4).map((k) => (k && nameOf.has(k) ? k : null));
+	const values = {
+		place_or_event_1: clean[0] ? nameOf.get(clean[0])! : null,
+		place_or_event_2: clean[1] ? nameOf.get(clean[1])! : null,
+		place_or_event_3: clean[2] ? nameOf.get(clean[2])! : null,
+		place_or_event_4: clean[3] ? nameOf.get(clean[3])! : null,
+		place_or_event_1_key: clean[0],
+		place_or_event_2_key: clean[1],
+		place_or_event_3_key: clean[2],
+		place_or_event_4_key: clean[3],
+		notes: note.trim() || null
+	};
+	return inGroup(db, orgId, async (t) => {
+		const [row] = await forOrg(t, orgId).select(schema.priority, eq(schema.priority.week_of, monday));
+		const words = `Priorities set for the week of ${monday}.`;
+		if (row) {
+			const done = await updateTracked(t, orgId, { by, words }, 'priority', row.source_key, values);
+			return { words: `Saved. ${words}`, change: done?.change };
+		}
+		const { change } = await insertTracked(t, orgId, { by, words }, 'priority', {
+			source_key: `app:priority:${monday}`,
+			source_row: 0,
+			week_of: monday,
+			...values
+		});
+		return { words: `Saved. ${words}`, change };
+	});
+}
+

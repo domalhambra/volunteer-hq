@@ -16,6 +16,7 @@
 </svelte:head>
 
 <main>
+	<p><a href="/schedule">Back to the schedule</a></p>
 	<h1>{data.orgName}</h1>
 	<p>{data.lastMatched}</p>
 

@@ -1,6 +1,6 @@
 # Project Charter: Volunteer HQ
 
-_Chartered 2026-12-03, the day the design was approved. Nothing is built yet._
+_Chartered 2026-12-03, the day the design was approved._
 
 ## What it is
 
@@ -28,7 +28,8 @@ becomes the place to edit.
 ## Current status (2026-12-03)
 
 - Design approved by Dom. Spec: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
-- First plan written and being built: stages 1 and 2, the foundation and the workbook reader. Plan: `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md`.
+- Stages 1 and 2 built: the foundation and the workbook reader. Plan: `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md`.
+- Stages 3 to 9 built 2026-12-02: the mirror's screens, messages to copy, the petition screens, the move over with editing, booking rules, history and Undo, export, volunteer pages and links, petition runs and handoffs, the viewer view and list import. Plan: `docs/superpowers/plans/2026-12-03-mirror-screens-to-move-over.md`. What is left is the organizer's part: connect the real workbook, use the mirror, and move over when ready. The organizer's guide is `docs/handbook.md`.
 - Mockups: 39 screens on a private canvas, https://claude.ai/artifact/XUmwdZjqjbkuo2VvbGsn1a. Every name and number on it is made up.
 - First deploy made 2026-12-02: Neon project `volunteer-hq`, Google Cloud project `volunteer-hq-516605` (sign-in client and the service account `volunteer-hq-reader`), Netlify site `plateworks-volunteer-hq` at https://volunteer.ankitdc.org. The rehearsal on a private copy passed 2026-12-02: all 11 tabs matched an independent count (`docs/decisions.md`).
 
@@ -64,12 +65,12 @@ go in `docs/decisions.md`.
 ## Milestones
 
 - [x] Design approved, with mirror mode and messages to copy. 2026-12-03
-- [ ] Foundation: the app, the database, Google sign-in, the operator form
-- [ ] Workbook reader on made-up workbooks, reading every 5 minutes
+- [x] Foundation: the app, the database, Google sign-in, the operator form. 2026-12-03
+- [x] Workbook reader on made-up workbooks, reading on a schedule. 2026-12-03
 - [x] First deploy and the rehearsal on a private copy. 2026-12-02
-- [ ] The mirror's screens and messages to copy
+- [x] The mirror's screens and messages to copy. 2026-12-02
 - [ ] The first organizer connects a workbook
-- [ ] The move over: editing, booking rules, volunteer pages
+- [x] The move over: editing, booking rules, volunteer pages, the petition add-on, export and import, built and tested. 2026-12-02
 - [ ] The first organizer runs on the app alone
 
 ## Guardrails

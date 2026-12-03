@@ -25,7 +25,13 @@ export const org = pgTable('org', {
 	workbook_id: text('workbook_id'),
 	last_matched_at: timestamp('last_matched_at', { withTimezone: true }),
 	last_read_error: text('last_read_error'),
-	petition_on: boolean('petition_on').notNull().default(false)
+	petition_on: boolean('petition_on').notNull().default(false),
+	// When the group moved over, and when the app first changed a record after it.
+	// The move can be undone while first_change_at is null.
+	moved_at: timestamp('moved_at', { withTimezone: true }),
+	first_change_at: timestamp('first_change_at', { withTimezone: true }),
+	// The public sign-up and "when are you free" pages use this in their address.
+	slug: text('slug').unique()
 });
 
 export const member = pgTable(
@@ -74,7 +80,18 @@ export const operator_session = pgTable('operator_session', {
 // Workbook numbers are double precision: a cell may hold a fraction, and a read
 // must not fail where the reader did not. Dates are ISO strings, times "HH:MM".
 
-const STATUS = ['pencilled', 'booked', 'confirmed', 'moved', 'cancelled'] as const;
+const STATUS = [
+	'pencilled',
+	'booked',
+	'confirmed',
+	'moved',
+	'cancelled',
+	'declined',
+	'lapsed'
+] as const;
+export type BookingState = (typeof STATUS)[number];
+/** The states that hold a spot. */
+export const HOLDS_SPOT: readonly BookingState[] = ['pencilled', 'booked', 'confirmed'];
 
 /** The columns every mirrored table starts with. */
 const mirrored = () => ({
@@ -114,7 +131,9 @@ export const person = pgTable(
 		usual_times: text('usual_times'),
 		// `People`, or the signup tab that first named a person not on People.
 		source_tab: text('source_tab').notNull().default('People'),
-		is_new: boolean('is_new').notNull().default(false)
+		is_new: boolean('is_new').notNull().default(false),
+		can_run_sheets: boolean('can_run_sheets').notNull().default(false),
+		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('person_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -128,7 +147,9 @@ export const place = pgTable(
 		area: text('area'),
 		quadrant: text('quadrant'),
 		days: text('days'),
-		people_wanted: doublePrecision('people_wanted')
+		people_wanted: doublePrecision('people_wanted'),
+		address: text('address'),
+		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('place_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -153,7 +174,8 @@ export const event = pgTable(
 		// The Status cell reads Going.
 		bookable: boolean('bookable').notNull(),
 		// Confidential is ticked.
-		private: boolean('private').notNull()
+		private: boolean('private').notNull(),
+		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('event_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -188,7 +210,21 @@ export const booking = pgTable(
 		deliverer: text('deliverer'),
 		campaign_contact: text('campaign_contact'),
 		notes: text('notes'),
-		wants_to_petition_near: text('wants_to_petition_near')
+		wants_to_petition_near: text('wants_to_petition_near'),
+		// Bringing one more person, who takes no spot.
+		plus_one: boolean('plus_one').notNull().default(false),
+		// After the shift: showed, late or no-show.
+		attendance: text('attendance', { enum: ['showed', 'late', 'no-show'] }),
+		// When the organizer asked (pencilled in), and when the person answered.
+		asked_at: timestamp('asked_at', { withTimezone: true }),
+		answered_at: timestamp('answered_at', { withTimezone: true }),
+		// workbook, organizer, volunteer, signup.
+		source: text('source').notNull().default('workbook'),
+		// The after-shift record was saved or skipped.
+		after_done: boolean('after_done').notNull().default(false),
+		// Who last changed the state: organizer or volunteer. A change by an
+		// organizer to a booked person offers the "Shift changed" message.
+		changed_by: text('changed_by')
 	},
 	(t) => [uniqueIndex('booking_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -347,3 +383,168 @@ export const problem = pgTable(
 	},
 	(t) => [index('problem_org_idx').on(t.org_id)]
 );
+
+// ---- The app's own records ----
+//
+// These are not mirrored: a read never touches them. In mirror mode they hold
+// only what the workbook has no place for ("I sent it", "Not now", the week's
+// recipients). They refer to people and shifts by key, which a read keeps stable.
+
+const own = () => ({
+	id: uuid('id').primaryKey().defaultRandom(),
+	org_id: uuid('org_id')
+		.notNull()
+		.references(() => org.id)
+});
+
+/** A place's repeating shift: one weekday, one time range. */
+export const shift_rule = pgTable('shift_rule', {
+	...own(),
+	place_key: text('place_key').notNull(),
+	// 1 is Monday, 7 is Sunday.
+	weekday: integer('weekday').notNull(),
+	start_time: text('start_time').notNull(),
+	end_time: text('end_time').notNull(),
+	spots: integer('spots').notNull()
+});
+
+/** Good to know labels, Groups and parts of town. */
+export const label = pgTable('label', {
+	...own(),
+	kind: text('kind', { enum: ['good-to-know', 'group', 'area'] }).notNull(),
+	name: text('name').notNull()
+});
+
+export const person_label = pgTable('person_label', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	label_id: uuid('label_id')
+		.notNull()
+		.references(() => label.id, { onDelete: 'cascade' })
+});
+
+/** A dated note on a person. */
+export const note = pgTable('note', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	at: timestamp('at', { withTimezone: true }).notNull(),
+	by: text('by').notNull(),
+	text: text('text').notNull()
+});
+
+/** Contact history: one line per call, text, email or message sent. */
+export const contact = pgTable('contact', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	at: timestamp('at', { withTimezone: true }).notNull(),
+	kind: text('kind').notNull(),
+	by: text('by').notNull()
+});
+
+/** A reminder to get back to a person on a date. */
+export const follow_up = pgTable('follow_up', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	due: date('due', { mode: 'string' }).notNull(),
+	text: text('text').notNull(),
+	done_at: timestamp('done_at', { withTimezone: true })
+});
+
+/** "I sent it": a message the organizer says went out. `about` identifies the message. */
+export const message_sent = pgTable(
+	'message_sent',
+	{
+		...own(),
+		about: text('about').notNull(),
+		kind: text('kind').notNull(),
+		person_key: text('person_key'),
+		at: timestamp('at', { withTimezone: true }).notNull(),
+		by: text('by').notNull()
+	},
+	(t) => [uniqueIndex('message_sent_org_about_idx').on(t.org_id, t.about)]
+);
+
+/** "Not now" on a needs-you item, until the given time. */
+export const snooze = pgTable(
+	'snooze',
+	{
+		...own(),
+		item: text('item').notNull(),
+		until: timestamp('until', { withTimezone: true }).notNull()
+	},
+	(t) => [uniqueIndex('snooze_org_item_idx').on(t.org_id, t.item)]
+);
+
+/** Who gets "The week". */
+export const week_recipient = pgTable('week_recipient', {
+	...own(),
+	name: text('name').notNull(),
+	email: text('email').notNull()
+});
+
+/**
+ * A link: a person's own page, a one-use answer to an ask, or a runner's errand.
+ * The token is kept so the organizer can send the link again; turning a link off
+ * sets `revoked_at` and a new one is made.
+ */
+export const token = pgTable('token', {
+	...own(),
+	token: text('token').notNull().unique(),
+	kind: text('kind', { enum: ['person', 'ask', 'runner'] }).notNull(),
+	person_key: text('person_key'),
+	booking_key: text('booking_key'),
+	run_id: uuid('run_id'),
+	created_at: timestamp('created_at', { withTimezone: true }).notNull(),
+	revoked_at: timestamp('revoked_at', { withTimezone: true }),
+	used_at: timestamp('used_at', { withTimezone: true })
+});
+
+/** One history line. `before` and `after` are the record's fields, for Undo. */
+export const change = pgTable(
+	'change',
+	{
+		...own(),
+		at: timestamp('at', { withTimezone: true }).notNull(),
+		by: text('by').notNull(),
+		words: text('words').notNull(),
+		table_name: text('table_name').notNull(),
+		record_key: text('record_key').notNull(),
+		before: jsonb('before').$type<Record<string, unknown> | null>(),
+		after: jsonb('after').$type<Record<string, unknown> | null>(),
+		undone_at: timestamp('undone_at', { withTimezone: true }),
+		// Set on the line an Undo wrote, pointing at the line it reversed.
+		undoes: uuid('undoes')
+	},
+	(t) => [index('change_org_at_idx').on(t.org_id, t.at)]
+);
+
+/** The petition goal. One row per group. */
+export const goal = pgTable('goal', {
+	...own(),
+	signatures: integer('signatures').notNull(),
+	by_date: date('by_date', { mode: 'string' })
+});
+
+/** "Record a check": how many signatures were checked, how many were good. */
+export const signature_batch = pgTable('signature_batch', {
+	...own(),
+	date: date('date', { mode: 'string' }).notNull(),
+	checked: integer('checked').notNull(),
+	good: integer('good').notNull()
+});
+
+/** A planned delivery or pickup of petition sheets. */
+export const sheet_run = pgTable('sheet_run', {
+	...own(),
+	kind: text('kind', { enum: ['delivery', 'pickup'] }).notNull(),
+	// The volunteer the sheets go to or come from.
+	person_key: text('person_key').notNull(),
+	runner: text('runner').notNull(),
+	runner_key: text('runner_key'),
+	date: date('date', { mode: 'string' }).notNull(),
+	where_text: text('where_text'),
+	sheets: integer('sheets'),
+	signatures: integer('signatures'),
+	done_at: timestamp('done_at', { withTimezone: true }),
+	runner_knows: boolean('runner_knows').notNull().default(false)
+});

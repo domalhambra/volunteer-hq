@@ -1,0 +1,126 @@
+/**
+ * Dates are ISO strings (`2025-12-04`) in the group's time zone, times are
+ * `HH:MM`. Arithmetic on a date uses UTC, so no local zone shifts it.
+ */
+
+const DAY = 86_400_000;
+
+const asUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const toIso = (d: Date) => d.toISOString().slice(0, 10);
+
+/** The date it is now in the zone. An unknown zone falls back to UTC. */
+export function todayIn(zone: string, now: Date = new Date()): string {
+	const format = (timeZone: string) =>
+		new Intl.DateTimeFormat('en-CA', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		}).format(now);
+	try {
+		return format(zone);
+	} catch {
+		return format('UTC');
+	}
+}
+
+export const addDays = (iso: string, n: number) => toIso(new Date(asUtc(iso).getTime() + n * DAY));
+
+/** 1 is Monday, 7 is Sunday. */
+export const weekday = (iso: string) => asUtc(iso).getUTCDay() || 7;
+
+export const mondayOf = (iso: string) => addDays(iso, 1 - weekday(iso));
+
+/** Whole days from `a` to `b`. */
+export const daysBetween = (a: string, b: string) =>
+	Math.round((asUtc(b).getTime() - asUtc(a).getTime()) / DAY);
+
+/** The offset of the zone from UTC at an instant, in minutes. */
+function offsetMinutes(zone: string, at: Date): number {
+	let parts: Intl.DateTimeFormatPart[];
+	try {
+		parts = new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			hourCycle: 'h23',
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit'
+		}).formatToParts(at);
+	} catch {
+		return 0;
+	}
+	const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+	const local = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'));
+	return Math.round((local - at.getTime()) / 60_000);
+}
+
+/** The instant a local date and time happen in the zone. */
+export function zonedInstant(iso: string, time: string, zone: string): Date {
+	const [h, m] = time.split(':').map(Number);
+	const naive = asUtc(iso).getTime() + (h * 60 + m) * 60_000;
+	// Two passes settle the offset around a daylight-saving change.
+	let guess = naive - offsetMinutes(zone, new Date(naive)) * 60_000;
+	guess = naive - offsetMinutes(zone, new Date(guess)) * 60_000;
+	return new Date(guess);
+}
+
+const formatUtc = (iso: string, options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(asUtc(iso));
+
+/** "Thursday, December 4". */
+export const dateWords = (iso: string) =>
+	formatUtc(iso, { weekday: 'long', month: 'long', day: 'numeric' });
+
+/** "Thu 4". */
+export const dayWords = (iso: string) =>
+	`${formatUtc(iso, { weekday: 'short' })} ${Number(iso.slice(8, 10))}`;
+
+/** "Dec 4". */
+export const shortDateWords = (iso: string) => formatUtc(iso, { month: 'short', day: 'numeric' });
+
+function clock(time: string): { words: string; half: 'am' | 'pm' | null } {
+	const [h, m] = time.split(':').map(Number);
+	if (m === 0 && h === 12) return { words: 'noon', half: null };
+	if (m === 0 && h === 0) return { words: 'midnight', half: null };
+	const hour = h % 12 || 12;
+	return {
+		words: m ? `${hour}:${String(m).padStart(2, '0')}` : `${hour}`,
+		half: h < 12 ? 'am' : 'pm'
+	};
+}
+
+/** "10 am to noon", "4 to 6 pm", "9 am to 1 pm". */
+export function timeWords(start: string, end: string): string {
+	const a = clock(start);
+	const b = clock(end);
+	const tail = b.half ? `${b.words} ${b.half}` : b.words;
+	if (!a.half) return `${a.words} to ${tail}`;
+	if (a.half === b.half) return `${a.words} to ${tail}`;
+	return `${a.words} ${a.half} to ${tail}`;
+}
+
+/** "Avery E.": the first name and the last name's initial. */
+export function shortName(name: string | null | undefined): string {
+	const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return 'Someone';
+	if (words.length === 1) return words[0];
+	return `${words[0]} ${words[words.length - 1][0].toUpperCase()}.`;
+}
+
+/** "today", "tomorrow", "on Saturday" within the week ahead, else "on Dec 12". */
+export function whenWords(iso: string, today: string): string {
+	const d = daysBetween(today, iso);
+	if (d === 0) return 'today';
+	if (d === 1) return 'tomorrow';
+	if (d === -1) return 'yesterday';
+	if (d > 1 && d < 7) return `on ${formatUtc(iso, { weekday: 'long' })}`;
+	return `on ${shortDateWords(iso)}`;
+}
+
+/** "202 555 0101" for ten digits; anything else as stored. */
+export function phoneWords(phone: string | null | undefined): string {
+	const d = (phone ?? '').replace(/\D/g, '');
+	return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (phone ?? '');
+}

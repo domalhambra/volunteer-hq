@@ -1,0 +1,65 @@
+import { describe, expect, test } from 'vitest';
+import {
+	addDays,
+	dateWords,
+	dayWords,
+	mondayOf,
+	shortName,
+	timeWords,
+	todayIn,
+	weekday,
+	zonedInstant
+} from '../../src/lib/schedule/dates';
+
+describe('dates in the group zone', () => {
+	test('today is the date in the zone, not in UTC', () => {
+		// 03:00 UTC on the 4th is still the 3rd in New York.
+		expect(todayIn('America/New_York', new Date('2025-12-04T03:00:00Z'))).toBe('2025-12-03');
+		expect(todayIn('UTC', new Date('2025-12-04T03:00:00Z'))).toBe('2025-12-04');
+		expect(todayIn('Not/AZone', new Date('2025-12-04T03:00:00Z'))).toBe('2025-12-04');
+	});
+
+	test('adding days crosses months and years', () => {
+		expect(addDays('2025-12-31', 1)).toBe('2026-01-01');
+		expect(addDays('2025-03-01', -1)).toBe('2025-02-28');
+	});
+
+	test('Monday is 1 and Sunday is 7; a week starts on Monday', () => {
+		expect(weekday('2025-12-01')).toBe(1);
+		expect(weekday('2025-12-07')).toBe(7);
+		expect(mondayOf('2025-12-07')).toBe('2025-12-01');
+		expect(mondayOf('2025-12-01')).toBe('2025-12-01');
+	});
+
+	test('a local time becomes the right instant', () => {
+		expect(zonedInstant('2025-12-04', '09:00', 'America/New_York').toISOString()).toBe(
+			'2025-12-04T14:00:00.000Z'
+		);
+		expect(zonedInstant('2025-07-04', '09:00', 'America/New_York').toISOString()).toBe(
+			'2025-07-04T13:00:00.000Z'
+		);
+	});
+});
+
+describe('words', () => {
+	test('a date and a short day', () => {
+		expect(dateWords('2025-12-04')).toBe('Thursday, December 4');
+		expect(dayWords('2025-12-04')).toBe('Thu 4');
+	});
+
+	test('a time range drops the first am or pm when both halves match', () => {
+		expect(timeWords('10:00', '12:00')).toBe('10 am to noon');
+		expect(timeWords('09:00', '13:00')).toBe('9 am to 1 pm');
+		expect(timeWords('16:00', '18:00')).toBe('4 to 6 pm');
+		expect(timeWords('16:30', '18:00')).toBe('4:30 to 6 pm');
+		expect(timeWords('09:00', '11:00')).toBe('9 to 11 am');
+		expect(timeWords('00:00', '01:00')).toBe('midnight to 1 am');
+	});
+
+	test('a short name is the first name and an initial', () => {
+		expect(shortName('Avery Example')).toBe('Avery E.');
+		expect(shortName('  Avery  ')).toBe('Avery');
+		expect(shortName('Mary Ann de Example')).toBe('Mary E.');
+		expect(shortName(null)).toBe('Someone');
+	});
+});

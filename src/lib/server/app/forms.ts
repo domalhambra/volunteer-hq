@@ -1,0 +1,39 @@
+import type { NewPlace } from './places';
+
+/** "17:00" from a time field, or null. */
+export const timeField = (v: FormDataEntryValue | null) => {
+	const s = String(v ?? '').trim();
+	return /^\d{2}:\d{2}$/.test(s) ? s : null;
+};
+
+export const dateField = (v: FormDataEntryValue | null) => {
+	const s = String(v ?? '').trim();
+	return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+};
+
+/** Pairs of `start`/`end` fields, in order, skipping a pair left empty. */
+export function timesFrom(form: FormData) {
+	const starts = form.getAll('start').map(timeField);
+	const ends = form.getAll('end').map(timeField);
+	const out: { start: string; end: string }[] = [];
+	starts.forEach((s, i) => {
+		const e = ends[i];
+		if (s && e) out.push({ start: s, end: e });
+	});
+	return out;
+}
+
+/** The add-a-place form, read. */
+export function placeFrom(form: FormData): NewPlace {
+	return {
+		name: String(form.get('name') ?? ''),
+		address: String(form.get('address') ?? '').trim() || null,
+		area: String(form.get('area') ?? '').trim() || null,
+		once: form.get('often') === 'once',
+		days: form.getAll('day').map(Number).filter((d) => d >= 1 && d <= 7),
+		date: dateField(form.get('date')),
+		times: timesFrom(form),
+		spots: Number(form.get('spots') ?? 2),
+		private: form.get('who') === 'private'
+	};
+}

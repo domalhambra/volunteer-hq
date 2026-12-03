@@ -1,0 +1,316 @@
+import { eq, inArray } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { forOrg } from '../db/scope';
+import { addDays, daysBetween, shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import type { NeedItem } from '../../schedule/needs';
+import { shiftsBetween } from './schedule';
+import { inGroup, insertTracked, updateTracked } from './history';
+
+type Group = typeof schema.org.$inferSelect;
+
+const isDrop = (what: string | null) => /drop|deliver|gave|left/i.test(what ?? '');
+const isPick = (what: string | null) => /pick|collect|turned|back/i.test(what ?? '');
+
+export type Holder = {
+	key: string;
+	name: string;
+	short: string;
+	address: string | null;
+	area: string | null;
+	sheetsOut: number;
+	since: string | null;
+	daysHeld: number | null;
+	estimate: number | null;
+	pickup: { id: string; date: string; runner: string } | null;
+	nextPickup: string | null;
+};
+
+/** Everything the petition screens read, in one pass. */
+export async function petitionState(db: Db, group: Group, now: Date) {
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const [goalRows, batches, handoffs, requests, runs, bookings, people] = await Promise.all([
+		scoped.select(schema.goal),
+		scoped.select(schema.signature_batch),
+		scoped.select(schema.handoff),
+		scoped.select(schema.sheet_request),
+		scoped.select(schema.sheet_run),
+		scoped.select(schema.booking),
+		scoped.select(schema.person)
+	]);
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const goal = goalRows[0] ?? null;
+	const checked = batches.reduce((n, b) => n + b.checked, 0);
+	const validated = batches.reduce((n, b) => n + b.good, 0);
+	const turnedIn = handoffs.filter((h) => isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
+	const inHand = validated + Math.max(0, turnedIn - checked);
+	const estimate = requests.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0);
+	const collected = bookings.reduce((n, b) => n + (b.signatures ?? 0), 0);
+
+	// Pace: what came in over the last 14 days, against what the goal still needs.
+	const recent =
+		handoffs.filter((h) => isPick(h.what_happened) && h.date >= addDays(today, -14)).reduce((n, h) => n + (h.signatures ?? 0), 0) / 14;
+	const daysLeft = goal?.by_date ? Math.max(1, daysBetween(today, goal.by_date)) : null;
+	const needed = goal && daysLeft ? Math.max(0, goal.signatures - inHand) / daysLeft : null;
+
+	// Signatures per volunteer per shift, by place: from shifts with a count.
+	const counted = bookings.filter((b) => b.signatures !== null);
+	const shifts = counted.length
+		? await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(counted.map((b) => b.shift_key))]))
+		: [];
+	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true });
+	const nameOfPlace = new Map(week.map((s) => [s.where.key, s.where.name]));
+	const placeRows = await scoped.select(schema.place);
+	const events = await scoped.select(schema.event);
+	for (const p of placeRows) nameOfPlace.set(p.source_key, p.name);
+	for (const e of events) nameOfPlace.set(e.source_key, e.event ?? 'Event');
+	const byPlace = new Map<string, { total: number; n: number }>();
+	for (const b of counted) {
+		const s = shifts.find((x) => x.source_key === b.shift_key);
+		const k = s?.place_key ?? s?.event_key ?? '';
+		const cur = byPlace.get(k) ?? { total: 0, n: 0 };
+		byPlace.set(k, { total: cur.total + (b.signatures ?? 0), n: cur.n + 1 });
+	}
+	const perShift = counted.length ? counted.reduce((n, b) => n + (b.signatures ?? 0), 0) / counted.length : 0;
+	const bookedNext7 = week.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+	const forecast = Math.round(bookedNext7 * perShift);
+
+	// Who holds sheets: drop-offs less pick-ups, per volunteer.
+	const holders: Holder[] = [];
+	for (const key of new Set(handoffs.map((h) => h.person_key))) {
+		const mine = handoffs.filter((h) => h.person_key === key).sort((a, b) => a.date.localeCompare(b.date));
+		const out = mine.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) ? -(h.sheets ?? 0) : 0), 0);
+		if (out <= 0) continue;
+		const since = [...mine].reverse().find((h) => isDrop(h.what_happened))?.date ?? null;
+		const p = personOf.get(key);
+		const req = requests.filter((r) => r.person_key === key).sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0];
+		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && !r.done_at);
+		holders.push({
+			key,
+			name: p?.name ?? 'Someone',
+			short: shortName(p?.name),
+			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
+			area: p?.home_quadrant ?? null,
+			sheetsOut: out,
+			since,
+			daysHeld: since ? daysBetween(since, today) : null,
+			estimate: req?.signatures_on_hand ?? null,
+			pickup: run ? { id: run.id, date: run.date, runner: run.runner } : null,
+			nextPickup: req?.next_pickup ?? null
+		});
+	}
+	holders.sort((a, b) => (b.daysHeld ?? 0) - (a.daysHeld ?? 0));
+
+	const waiting = requests
+		.filter((r) => !r.delivered)
+		.map((r) => {
+			const p = personOf.get(r.person_key);
+			const run = runs.find((x) => x.person_key === r.person_key && x.kind === 'delivery' && !x.done_at);
+			return {
+				key: r.source_key,
+				personKey: r.person_key,
+				name: p?.name ?? r.volunteer ?? 'Someone',
+				short: shortName(p?.name ?? r.volunteer),
+				asked: r.date_asked,
+				sheets: r.sheets_needed,
+				whoDelivers: r.who_delivers,
+				delivery: run ? { id: run.id, date: run.date, runner: run.runner } : null
+			};
+		});
+
+	return {
+		today,
+		goal,
+		numbers: { inHand, validated, turnedIn, checked, estimate, collected },
+		pace: { held: Math.round(recent), needed: needed === null ? null : Math.ceil(needed), daysLeft },
+		forecast,
+		perShift: Math.round(perShift * 10) / 10,
+		byPlace: [...byPlace.entries()]
+			.map(([k, v]) => ({ name: nameOfPlace.get(k) ?? 'Somewhere', average: Math.round((v.total / v.n) * 10) / 10, shifts: v.n }))
+			.sort((a, b) => b.average - a.average),
+		holders,
+		waiting,
+		runs: runs.filter((r) => !r.done_at).sort((a, b) => a.date.localeCompare(b.date)),
+		late: runs.filter((r) => !r.done_at && r.date < today)
+	};
+}
+
+/** The petition's needs-you items (spec section 7). */
+export async function petitionNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
+	const s = await petitionState(db, group, now);
+	const at = zonedInstant(s.today, '12:00', group.time_zone);
+	const items: NeedItem[] = [];
+	const moved = group.mode === 'moved';
+	for (const w of s.waiting.filter((w) => !w.delivery)) {
+		items.push({
+			id: `petition-deliver:${w.key}`,
+			words: `${w.short} asked for petition sheets${w.asked ? ` on ${shortDateWords(w.asked)}` : ''}. No delivery is planned.`,
+			actions: [moved ? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
+			at
+		});
+	}
+	for (const r of s.late) {
+		items.push({
+			id: `petition-late:${r.id}`,
+			words: `The ${r.kind} planned for ${shortDateWords(r.date)} with ${r.runner} is not marked done.`,
+			actions: [{ label: 'See the plan', href: '/petition/sheets' }],
+			at
+		});
+	}
+	for (const h of s.holders.filter((h) => (h.daysHeld ?? 0) > 10 && !h.pickup)) {
+		items.push({
+			id: `petition-held:${h.key}:${h.since}`,
+			words: `${h.short} has held ${h.sheetsOut} sheets for ${h.daysHeld} days. No pickup is planned.`,
+			actions: [moved ? { label: 'Plan a pickup', href: `/petition/plan?kind=pickup&person=${encodeURIComponent(h.key)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
+			at
+		});
+	}
+	return items;
+}
+
+/** People who can deliver and pick up, those covering the volunteer's part of town first. */
+export async function runners(db: Db, orgId: string, forPerson: string) {
+	const scoped = forOrg(db, orgId);
+	const [people, labels, links] = await Promise.all([
+		scoped.select(schema.person, eq(schema.person.archived, false)),
+		scoped.select(schema.label),
+		scoped.select(schema.person_label)
+	]);
+	const target = people.find((p) => p.source_key === forPerson);
+	const area = (target?.home_quadrant ?? '').toLowerCase();
+	const covers = (key: string) =>
+		links
+			.filter((l) => l.person_key === key)
+			.map((l) => labels.find((x) => x.id === l.label_id))
+			.some((l) => l?.kind === 'area' && !!area && l.name.toLowerCase().startsWith(area.length === 2 ? { nw: 'northw', ne: 'northe', se: 'southe', sw: 'southw' }[area] ?? area : area));
+	return people
+		.filter((p) => p.can_run_sheets && p.source_key !== forPerson)
+		.map((p) => ({ key: p.source_key, name: p.name ?? 'Someone', covers: covers(p.source_key) }))
+		.sort((a, b) => Number(b.covers) - Number(a.covers) || a.name.localeCompare(b.name));
+}
+
+/** Plans a delivery or pickup. The sheets and counts change only when it is marked done. */
+export async function planRun(
+	db: Db,
+	orgId: string,
+	by: string,
+	run: { kind: 'delivery' | 'pickup'; personKey: string; runner: string; runnerKey: string | null; date: string; where: string | null; sheets: number | null; runnerKnows: boolean }
+) {
+	return inGroup(db, orgId, async (t) => {
+		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, run.personKey));
+		if (!p) return null;
+		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
+		const { row, change } = await insertTracked(t, orgId, { by, words }, 'sheet_run', {
+			kind: run.kind,
+			person_key: run.personKey,
+			runner: run.runner,
+			runner_key: run.runnerKey,
+			date: run.date,
+			where_text: run.where,
+			sheets: run.sheets,
+			runner_knows: run.runnerKnows
+		});
+		return { id: String(row.id), words: `Saved. ${words}`, change };
+	});
+}
+
+/** Marks a planned run done: the handoff log gets its line, and a delivery marks the request delivered. */
+export async function finishRun(
+	db: Db,
+	orgId: string,
+	by: string,
+	runId: string,
+	done: { sheets: number | null; signatures: number | null; where: string | null },
+	today: string
+) {
+	return inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || run.done_at) return null;
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		const name = shortName(p?.name);
+		const words = run.kind === 'delivery' ? `${run.runner} delivered sheets to ${name}.` : `${run.runner} picked up sheets from ${name}.`;
+		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', runId, {
+			done_at: new Date(),
+			sheets: done.sheets ?? run.sheets,
+			signatures: done.signatures
+		});
+		await insertTracked(t, orgId, { by, words: `Handoff logged: ${words}` }, 'handoff', {
+			source_key: `app:${randomUUID()}`,
+			source_row: 0,
+			person_key: run.person_key,
+			date: today,
+			what_happened: run.kind === 'delivery' ? 'Dropped off' : 'Picked up',
+			volunteer: p?.name ?? null,
+			handed_by_or_to: run.runner,
+			sheets: done.sheets ?? run.sheets,
+			signatures: done.signatures,
+			where_text: done.where ?? run.where_text
+		});
+		if (run.kind === 'delivery') {
+			const reqs = (await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, run.person_key))).filter((r) => !r.delivered);
+			for (const r of reqs) await updateTracked(t, orgId, { by, words: `${name}'s sheet request is delivered.` }, 'sheet_request', r.source_key, { delivered: true });
+		}
+		return { words: `Saved. ${words}`, change: upd?.change };
+	});
+}
+
+/** A run the runner could not do goes back to the organizer as not done. */
+export async function cancelRun(db: Db, orgId: string, by: string, runId: string) {
+	return inGroup(db, orgId, async (t) => {
+		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || run.done_at) return null;
+		const { id: _id, ...rest } = run;
+		await forOrg(t, orgId).delete(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		const { logChange } = await import('./history');
+		const change = await logChange(t, orgId, { by, words: `${run.runner} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
+		return { words: `Saved. The ${run.kind} is off the plan.`, change };
+	});
+}
+
+/** Logs a handoff by hand (screen 23). */
+export async function logHandoff(
+	db: Db,
+	orgId: string,
+	by: string,
+	h: { personKey: string; date: string; what: 'Dropped off' | 'Picked up'; other: string; sheets: number | null; signatures: number | null; where: string | null }
+) {
+	return inGroup(db, orgId, async (t) => {
+		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, h.personKey));
+		if (!p) return null;
+		const words = `Handoff logged: ${h.what.toLowerCase()} ${h.sheets ?? ''} sheets${h.what === 'Picked up' ? ' from' : ' with'} ${shortName(p.name)}.`.replace('  ', ' ');
+		const { change } = await insertTracked(t, orgId, { by, words }, 'handoff', {
+			source_key: `app:${randomUUID()}`,
+			source_row: 0,
+			person_key: h.personKey,
+			date: h.date,
+			what_happened: h.what,
+			volunteer: p.name,
+			handed_by_or_to: h.other || null,
+			sheets: h.sheets,
+			signatures: h.signatures,
+			where_text: h.where
+		});
+		return { words: `Saved. ${words}`, change };
+	});
+}
+
+/** "Record a check": how many were checked, how many were good. */
+export async function recordCheck(db: Db, orgId: string, by: string, c: { date: string; checked: number; good: number }) {
+	return inGroup(db, orgId, async (t) => {
+		const words = `Check recorded: ${c.good} good of ${c.checked}.`;
+		const { change } = await insertTracked(t, orgId, { by, words }, 'signature_batch', c);
+		return { words: `Saved. ${words}`, change };
+	});
+}
+
+/** The runner's errand behind a runner link. */
+export async function runForToken(db: Db, orgId: string, runId: string) {
+	const scoped = forOrg(db, orgId);
+	const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	if (!run) return null;
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+	return { run, person: p ?? null };
+}

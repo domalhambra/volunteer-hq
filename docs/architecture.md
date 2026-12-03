@@ -51,7 +51,28 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/server/mirror/store.ts` | `applyRead`: stores one good read as a group's mirror, in one transaction under a per-group lock. `GroupMovedError`, `WorkbookChangedError`, `NewerReadError` and `StoreError`. | `tests/mirror/store.test.ts` |
 | `src/lib/server/mirror/fetch.ts` | `fetchWorkbook` (tab titles, then one `values:batchGet` for the tabs present, each matched to its app name exactly, else by `norm` when only one title matches; a 20-second timeout, or `INTERACTIVE_TIMEOUT_MS`, 8 seconds, when a person waits), `sheetIdFromLink`, `serviceAccountEmail`, `serviceAccountEmailOrNull`, and `googleToken`, the read-only service-account token. | `tests/mirror/fetch.test.ts` |
 | `src/lib/server/mirror/run.ts` | `runRead`: fetch, read and store one group, or record why not. `runAll`: every mirroring group, one after another, each dated when it starts. | `tests/mirror/run.test.ts` |
-| `netlify/functions/read-workbooks.mts` | The scheduled function, `*/5 * * * *`. Calls `runAll`. | No test of its own: it is one line. `runAll` is tested in `tests/mirror/run.test.ts`. |
+| `netlify/functions/read-workbooks.mts` | The scheduled function, `*/15 0-4,11-23 * * *`: every 15 minutes from 6 am to midnight Eastern. Calls `runAll`, then `upkeep` for groups that moved over. | No test of its own: it is one line. `runAll` is tested in `tests/mirror/run.test.ts`. |
+
+| `src/lib/schedule/dates.ts` | Dates in the group's zone (`todayIn`, `zonedInstant`, `mondayOf`), and the words for dates, times, names and phones. | `tests/schedule/dates.test.ts` |
+| `src/lib/schedule/needs.ts` | `needsYou`: the needs-you items from shifts, nearest first, less what "Not now" hides. | `tests/schedule/needs.test.ts` |
+| `src/lib/schedule/messages.ts` | Every message the app writes, as pure functions, and `gmailLink`. No answer link before the move. | `tests/schedule/messages.test.ts` |
+| `src/lib/schedule/csv.ts` | `parseCsv`, and `guessField`, which sets a contributions or donations column to Leave out. | `tests/schedule/csv.test.ts` |
+| `src/lib/server/app/schedule.ts` | `shiftsBetween` and `describeShifts`: shifts with their place or event and the people on them; the day and range sentences. | `tests/app/schedule.test.ts` |
+| `src/lib/server/app/book.ts` | The booking rules: `placePerson`, `answer`, `movePerson`, `lapsePencils`. Capacity and overlap under the group's lock. | `tests/app/book.test.ts` |
+| `src/lib/server/app/history.ts` | `TRACKED`, `inGroup`, `insertTracked`, `updateTracked`, `deleteTracked`, `logChange` and `undo`. | `tests/app/book.test.ts` |
+| `src/lib/server/app/places.ts` | Places and events: the list, one place, adding, changing the days and times, removing, spots on a shift, and `extendShifts` (28 days ahead). `rulesFromWorkbook` at the move. | `tests/app/places.test.ts` |
+| `src/lib/server/app/people.ts`, `personEdit.ts` | The People list, who to contact first, one person's page, and every change on a person. | `tests/routes/app.test.ts` |
+| `src/lib/server/app/week.ts` | The week's plan and setting its priorities. | `tests/routes/app.test.ts` |
+| `src/lib/server/app/outbox.ts`, `recipients.ts`, `askFree.ts`, `refill.ts` | The messages offered now, "I sent it", the week's recipients, who to ask about next week, and who fits an open spot. | `tests/routes/app.test.ts` |
+| `src/lib/server/app/petition.ts`, `after.ts` | The petition add-on's numbers, holders, runs, handoffs and checks, its needs-you items, and the after-shift record. | `tests/app/petition.test.ts` |
+| `src/lib/server/app/volunteer.ts`, `tokens.ts` | Public pages: a person, ask or runner link to its group; open spots; matching a sign-up by email then phone. | `tests/routes/app.test.ts` |
+| `src/lib/server/app/settings.ts` | Members, time zone, the goal, `moveOver`, `moveBack`, and `upkeep` for groups that moved. | `tests/routes/app.test.ts` |
+| `src/lib/server/app/exportBook.ts`, `importList.ts` | The Excel export of everything, and bringing in a CSV or Excel list. | `tests/routes/app.test.ts`, `tests/schedule/csv.test.ts` |
+| `src/lib/server/app/guard.ts` | `member`, `organizer`, `changer` (403 in mirror mode), and the one-time saved note with its Undo. | `tests/routes/app.test.ts` |
+| `src/routes/(app)/` | The signed-in pages: schedule, people, places, week, messages, refill, book, after, petition, changes, export, import, settings. | `tests/routes/app.test.ts` |
+| `src/routes/(public)/` | The pages with no sign-in: `/v/` a person's own page, `/a/` an ask, `/r/` a runner's errand, `/join/` sign up, `/free/` when are you free. | `tests/routes/app.test.ts` |
+| `src/lib/components/` | Shared pieces: the marks, the needs-you card, a shift card, a message card, a copy block, the place form. | Rendered by the pages above. |
+| `src/lib/server/dev.ts` | The local preview with made-up data. Never in a build. | None. |
 
 Each later task adds its row here when it lands.
 
@@ -106,7 +127,7 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 - **Two calls.** `values:batchGet` fails whole when one range names an absent tab, so the first call is `spreadsheets.get` for the tab titles. The second is one `batchGet` for the tabs that are there, with `UNFORMATTED_VALUE` and `SERIAL_NUMBER`. An absent tab is left out of the workbook, and `readWorkbook` names it.
 - **Failures.** 403 is `not-shared`, 404 is `not-found`, any other non-2xx or a network error is `google-error`, and the timeout, which covers both calls, is `timeout`. The scheduled read allows 20 seconds. Connect and "Check the workbook now" pass 8 seconds, so a read a person waits on fits inside Netlify's page time limit, about 10 seconds.
 - **A run.** `runRead(db, orgId, now)` fetches, reads and stores. On any failure it sets `org.last_read_error` (a kind, then the tab or header name where there is one, such as `missing-header: Events, Status`) and adds one `import_run` with `ok` false. The failure write takes the same lock and runs only while `workbook_id` is still the fetched one and no newer read has stored (`last_matched_at` is not later than `now`); otherwise nothing is written and the result is `changed`. It changes nothing else: mirrored rows, `import_row`, `problem` and `last_matched_at` stay as the last good read left them. It prunes only failed runs older than 7 days; no `import_row` hangs off a failed run. It never deletes a good run, because `import_row` cascades from it. A group that has moved over is skipped and nothing is written.
-- **The schedule.** `netlify/functions/read-workbooks.mts` runs every 5 minutes and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. Each group's read is dated when it starts, not when the schedule fired. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
+- **The schedule.** `netlify/functions/read-workbooks.mts` runs every 15 minutes from 6 am to midnight Eastern and calls `runAll`, which reads every group with a `workbook_id` and mode `mirror`, one after another. Each group's read is dated when it starts, not when the schedule fired. A failure in one group is caught and the next group runs. The query over all groups is a bootstrap query, like auth's.
 - **Logs.** Group ids, tab and header names, row counts and error kinds. Never a cell value, never a message from Google or the driver.
 - **The pool.** pg-pool re-emits an error on an idle connection on the pool itself. With no listener that crashes the function, so `makePool` listens and logs the code or name only.
 
@@ -123,6 +144,16 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 - **One primary action.** While the stop question is open, "Yes, stop reading" is the only primary button; "Check the workbook now" turns secondary.
 - **Loads read the group fresh.** After a form action SvelteKit re-runs the load with the same `locals`, so Connect reads the group from the database, not from `locals.org`.
 
+## After the reader: the app
+
+- **Two modes.** In mirror mode the pages read the mirrored tables and every change action answers 403 through `changer`. After the move (`org.mode = 'moved'`) the reader stops and the same tables are the app's own. Records the app makes have keys that start with `app:`.
+- **Every change.** Runs in `inGroup`: one transaction under `pg_advisory_xact_lock(hashtext(orgId))`, the read's lock. It writes the record and one `change` line with the record before and after. The page shows a note with Undo, held for one page in the cookie `vhq_flash`.
+- **Booking.** A shift has spots; pencilled in, booked and confirmed hold one, a +1 does not. A person cannot hold two overlapping shifts. Both are checked inside the locked transaction. A booking row is never deleted; its state moves.
+- **Shifts ahead.** After the move each regular place has `shift_rule` rows. `extendShifts` makes the shifts 28 days ahead, skipping any that exist for the same place, date and times. The scheduled function runs `upkeep` for moved groups: extend, and lapse pencil-ins whose shift started.
+- **Public pages.** A link's token is the only way a volunteer is known. `findToken` is the one lookup not scoped by group; everything after it is scoped to the token's group. Opening a link changes nothing; a button's POST does. Links work only for a group that has moved over.
+- **Messages.** Written, never sent. "I sent it" writes `message_sent` and a contact line.
+- **Local preview.** `VHQ_DEV=seeded npm run dev` runs the made-up workbook in memory, dates moved 52 weeks later, signed in as a made-up organizer (`?as=viewer` for a viewer, `?dev-move` to move over). The hook checks `import.meta.env.DEV`, so a build leaves it out.
+
 ## Runtime behavior worth knowing
 
 - Pages render on the server. Forms work without JavaScript.
@@ -132,7 +163,7 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 
 - `/sign-in` sends the browser to Google with scopes `openid` and `email` only, plus state and a PKCE verifier held in short-lived HttpOnly cookies.
 - `/sign-in/callback` checks the state, reads `email` and `email_verified` from the ID token, and ends there when the email is not verified.
-- A verified address that is a member gets a session in the cookie `vhq_session` and goes to `/home`. An address in more than one group signs into the most recently added membership. There is no group switcher.
+- A verified address that is a member gets a session in the cookie `vhq_session` and goes to `/schedule`, which opens on tomorrow. An address in more than one group signs into the most recently added membership. There is no group switcher.
 - A verified address on `OPERATOR_EMAILS` also gets an operator session in the cookie `vhq_operator`, kept in the table `operator_session`. The operator may have no member row, so an operator who is not a member goes to `/admin`. `/admin` checks `locals.operator` and answers 404 to anyone else.
 - An address that is neither gets the page that says it has not been added, and no session.
 - Both cookies are HttpOnly, Secure and SameSite=Lax, last 30 days, and hold a random token. The database holds only its SHA-256. Signing out (a POST to `/sign-out`) clears both cookies and deletes both rows.

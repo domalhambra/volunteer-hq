@@ -2,7 +2,7 @@
 
 Volunteer HQ is a web app that schedules volunteers. It is for an organizer who finds a spreadsheet overwhelming: one thing to do next, plain words, large type, and an Undo after every save. It replaces the Volunteer HQ workbook that one campaign uses today.
 
-It starts as a mirror. The app reads the organizer's Google workbook every 5 minutes and shows it in a clearer form. The workbook stays the place to edit until the organizer moves over. SvelteKit on Netlify, Postgres on Neon. The app sends no email and no text.
+It starts as a mirror. The app reads the organizer's Google workbook every 15 minutes through the day and shows it in a clearer form. The workbook stays the place to edit until the organizer moves over. SvelteKit on Netlify, Postgres on Neon. The app sends no email and no text.
 
 No real volunteer data may enter this repo. That covers code, specs, tests, fixtures, logs and commit messages. Every name and number in a fixture is made up.
 
