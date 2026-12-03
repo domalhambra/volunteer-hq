@@ -40,11 +40,11 @@
 					{#if g.together}
 						<details>
 							<summary>Or send one email to everyone at {g.shift.where.name}, in Bcc</summary>
-							<MessageCard message={g.together} title={`Everyone at ${g.shift.where.name}`} sent={data.sent[g.together.about] ?? null} />
+							<MessageCard message={g.together} title={`Everyone at ${g.shift.where.name}`} sent={data.sent[g.together.about] ?? null} dismissable />
 						</details>
 					{/if}
 					{#each g.each as m (m.about)}
-						<MessageCard message={m} title={`To ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} />
+						<MessageCard message={m} title={`To ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} dismissable />
 					{/each}
 					{#if g.shift.people.some((p) => p.state === 'pencilled')}
 						<p class="quiet">Pencilled-in people get no reminder until they say yes.</p>
@@ -58,7 +58,7 @@
 		<section class="group">
 			<h2>After changes you made</h2>
 			{#each data.others as m (m.about)}
-				<MessageCard message={m} title={`${titleOf[m.kind] ?? 'Message'}, to ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} />
+				<MessageCard message={m} title={`${titleOf[m.kind] ?? 'Message'}, to ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} dismissable />
 			{/each}
 		</section>
 	{/if}

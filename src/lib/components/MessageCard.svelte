@@ -7,8 +7,9 @@
 		message,
 		title,
 		sent = null,
-		back = ''
-	}: { message: Message; title: string; sent?: string | null; back?: string } = $props();
+		back = '',
+		dismissable = false
+	}: { message: Message; title: string; sent?: string | null; back?: string; dismissable?: boolean } = $props();
 </script>
 
 <article class="card msg" class:done={!!sent}>
@@ -33,12 +34,14 @@
 				<input type="hidden" name="back" value={back} />
 				<Button variant="row">I sent it</Button>
 			</form>
+			{#if dismissable}
 			<form method="POST" action="/messages?/dismiss">
 				<input type="hidden" name="about" value={message.about} />
 				<input type="hidden" name="kind" value={message.kind} />
 				<input type="hidden" name="back" value={back} />
 				<Button variant="row">Dismiss</Button>
 			</form>
+			{/if}
 		</div>
 	{/if}
 </article>
