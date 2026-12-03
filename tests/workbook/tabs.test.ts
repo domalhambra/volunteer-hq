@@ -312,6 +312,12 @@ describe('ruling fixes', () => {
 		}
 	});
 
+	test('a blank Shifts Time is listed, not placed, and the counts balance', () => {
+		const result = shiftsWith((rows) => (rows[0][1] = null));
+		expect(result.problems).toEqual([{ tab: 'Shifts', row: 2, kind: 'time-unreadable', column: 'Time' }]);
+		expect(result.rows.length + 1).toBe(result.rowsIn);
+	});
+
 	test('a blank status with a volunteer is pencilled and raises no problem', () => {
 		const result = shiftsWith((rows) => (rows[1][5] = null));
 		expect(result.problems).toEqual([]);

@@ -35,7 +35,7 @@ export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
 	return readTab<ShiftRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const date = r.requiredDate('Date');
-		const time = r.time('Time');
+		const time = r.requiredTime('Time');
 		const volunteer = r.text('Volunteer');
 		const statusCell = r.text('Status');
 		let status: Status | null = parseStatus(statusCell);

@@ -34,7 +34,6 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/routes/home/` | The signed-in landing page for a member. | `tests/auth/access.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
-
 | `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `NOT_READ`, and `locate`, which finds each header in a grid of cells. | `tests/workbook/shape.test.ts` |
 | `tests/fixtures/workbook.ts` | `makeWorkbook()`: a made-up workbook with the real tab names and headers, plus helpers that edit a copy. | `tests/workbook/shape.test.ts` |
 | `src/lib/workbook/cells.ts` | Cell parsers: `parseDate`, `parseTimeRange`, `parsePhone`, `parseYes`, `parseStatus`, `parseSpots`, plus `parseText` and `parseNumber`. | `tests/workbook/cells.test.ts` |

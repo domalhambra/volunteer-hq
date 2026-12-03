@@ -79,6 +79,14 @@ export class RowReader {
 		const date = parseDate(this.cell(header));
 		return date.ok ? date.iso : null;
 	}
+	/** A time range the row cannot be placed without: blank or unreadable is `time-unreadable`. */
+	requiredTime(header: string): { start: string; end: string } | null {
+		if (isBlank(this.cell(header))) {
+			this.problem('time-unreadable', header);
+			return null;
+		}
+		return this.time(header);
+	}
 	/** A time range: unreadable is a problem, blank is null. */
 	time(header: string): { start: string; end: string } | null {
 		const time = parseTimeRange(this.cell(header));
