@@ -76,11 +76,13 @@ The copy was the real workbook's copy, owned by Dom and shared only with the ser
 | Priorities | 10 | 10 | 0 |
 | Petition sheets | 16 | 16 | 0 |
 | Sheet Handoffs (titled `Sheet handoffs`) | 12 | 12 | 0 |
-| Signups | 0 | 1 before the fix | 1 before the fix |
+| Signups | 0 | 0 (1 before the fixes) | 0 (1 before the fixes) |
 | Phone & text signups | 0 | 0 | 0 |
 | Form responses (raw) | 0 | 0 | 0 |
 
 After the first error-value fix the app still read Signups as 1: the API returns the code with Google's explanation, `#N/A No matches are found in FILTER evaluation.`, and the fix matched the bare code only. The rule now takes both. Two reader fixes came from it: tab titles match regardless of capitals and spaces, and a row holding only a formula's error value is blank. Both rows are above. The Shifts and Events problems are rows the app read and listed for the organizer, not counting errors.
+
+Result: passed. The read at 06:24 UTC on 2026-12-03 matched the independent count on all 11 tabs.
 
 ## Rejected and deferred
 
