@@ -97,3 +97,13 @@ export function next7Sentence(o: { next7: Next7Day[]; needed: number | null }): 
 	}
 	return out;
 }
+
+/** The line under the pace chart: where the pace of the last 14 days lands on the date. */
+export function paceOutcome(o: { inHand: number; held: number; daysLeft: number | null; goal: number; byDate: string | null }): string | null {
+	if (!o.byDate || o.daysLeft === null || !(o.goal > 0)) return null;
+	const at = Math.round(o.inHand + o.held * o.daysLeft);
+	const over = at - o.goal;
+	if (over > 0) return `${num(over)} over on ${monthDay(o.byDate)} if nothing changes.`;
+	if (over === 0) return `Right at ${num(o.goal)} on ${monthDay(o.byDate)} if nothing changes.`;
+	return `About ${num(at)} of ${num(o.goal)} on ${monthDay(o.byDate)} if nothing changes.`;
+}

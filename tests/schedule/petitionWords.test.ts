@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { next7Sentence, paceSentence } from '../../src/lib/schedule/petitionWords';
+import { next7Sentence, paceOutcome, paceSentence } from '../../src/lib/schedule/petitionWords';
 
 // The approved mockup's figures (the day-by-day values sum to 1,010).
 const next7raw = [
@@ -90,5 +90,21 @@ describe('wording', () => {
 		}
 		expect(paceSentence(paces[3]!)).toEqual(['The last 14 days brought 12 a day.']);
 		expect(paceSentence(paces[4]!)).toHaveLength(1);
+	});
+});
+
+describe('paceOutcome', () => {
+	test('over: the mockup line', () => {
+		expect(paceOutcome({ inHand: 1071, held: 82, daysLeft: 60, goal: 5000, byDate: '2027-02-01' })).toBe('991 over on February 1 if nothing changes.');
+	});
+	test('under: the number it lands on, with no word of falling short', () => {
+		const line = paceOutcome({ inHand: 1071, held: 20, daysLeft: 60, goal: 5000, byDate: '2027-02-01' });
+		expect(line).toBe('About 2,271 of 5,000 on February 1 if nothing changes.');
+		expect(line).not.toMatch(/behind|late|short/i);
+	});
+	test('exactly on, and no line without a date or a goal', () => {
+		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: 40, goal: 5000, byDate: '2027-02-01' })).toBe('Right at 5,000 on February 1 if nothing changes.');
+		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: null, goal: 5000, byDate: null })).toBeNull();
+		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: 40, goal: 0, byDate: '2027-02-01' })).toBeNull();
 	});
 });

@@ -2,21 +2,50 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { cancelRun, finishRun, petitionState } from '../../../../lib/server/app/petition';
+import { cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
 import { readGroup } from '../../../../lib/server/mirror/screens';
-import { todayIn } from '../../../../lib/schedule/dates';
+import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
+
+const SHOWS = ['all', 'held', 'asked', 'week'] as const;
+type Show = (typeof SHOWS)[number];
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const group = (await readGroup(getDb(), org.id)) ?? org;
 	const s = await petitionState(getDb(), group, new Date());
+	const q = event.url.searchParams;
+	const raw = q.get('show') ?? 'all';
+	const show: Show = (SHOWS as readonly string[]).includes(raw) ? (raw as Show) : 'all';
+	const find = (q.get('q') ?? '').trim();
+	const weekEnd = addDays(s.today, 6);
+	const pickupThisWeek = (h: (typeof s.holders)[number]) => {
+		const d = h.pickup?.date ?? h.nextPickup;
+		return !!d && d >= s.today && d <= weekEnd;
+	};
+	const named = (name: string) => !find || name.toLowerCase().includes(find.toLowerCase());
+	const holders = s.holders.filter(
+		(h) => named(h.name) && (show === 'all' || (show === 'held' && (h.daysHeld ?? 0) > 10) || (show === 'week' && pickupThisWeek(h)))
+	);
 	return {
-		holders: s.holders,
-		waiting: s.waiting,
-		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, late: r.date < s.today })),
+		today: s.today,
+		byDate: s.goal?.by_date ?? null,
+		daysLeft: s.goal?.by_date ? daysBetween(s.today, s.goal.by_date) : null,
+		show,
+		find,
+		more: q.get('more') === '1',
+		counts: {
+			all: s.holders.length,
+			held: s.heldOver10,
+			asked: s.waiting.length,
+			week: s.holders.filter(pickupThisWeek).length
+		},
+		sheetsOut: s.holders.reduce((n, h) => n + h.sheetsOut, 0),
+		needs: group.petition_on ? petitionNeedsFrom(s, group) : [],
+		holders: show === 'asked' ? [] : holders,
+		waiting: show === 'asked' ? s.waiting.filter((w) => named(w.name)) : [],
+		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, due: r.date < s.today })),
 		names: Object.fromEntries([...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
-		moved: group.mode === 'moved',
-		today: s.today
+		moved: group.mode === 'moved'
 	};
 };
 

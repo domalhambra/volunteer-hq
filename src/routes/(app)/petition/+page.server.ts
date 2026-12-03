@@ -2,9 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { changer, flash, member } from '../../../lib/server/app/guard';
-import { petitionState, recordCheck } from '../../../lib/server/app/petition';
+import { petitionNeedsFrom, petitionState, recordCheck } from '../../../lib/server/app/petition';
 import { readGroup } from '../../../lib/server/mirror/screens';
-import { dateWords } from '../../../lib/schedule/dates';
 import { dateField } from '../../../lib/server/app/forms';
 
 export const load: PageServerLoad = async (event) => {
@@ -13,13 +12,21 @@ export const load: PageServerLoad = async (event) => {
 	const s = await petitionState(getDb(), group, new Date());
 	const organizerView = m.role === 'organizer';
 	return {
-		goal: s.goal ? { signatures: s.goal.signatures, by: s.goal.by_date ? dateWords(s.goal.by_date) : null } : null,
+		today: s.today,
+		// A goal of no signatures is no goal: every ratio on the page divides by it.
+		goal: s.goal && s.goal.signatures > 0 ? { signatures: s.goal.signatures, byDate: s.goal.by_date } : null,
 		numbers: s.numbers,
 		pace: s.pace,
-		forecast: s.forecast,
+		history: s.history,
+		next7: s.next7,
 		perShift: s.perShift,
 		byPlace: s.byPlace,
-		holders: organizerView ? s.holders.length : null,
+		validRate: s.validRate,
+		estimateValid: s.estimateValid,
+		heldOver10: s.heldOver10,
+		sheetsOut: s.holders.reduce((n, h) => n + h.sheetsOut, 0),
+		holders: s.holders.length,
+		needCount: organizerView && group.petition_on ? petitionNeedsFrom(s, group).length : null,
 		organizer: organizerView,
 		moved: group.mode === 'moved',
 		on: group.petition_on

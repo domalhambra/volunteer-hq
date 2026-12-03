@@ -35,10 +35,16 @@ export type Holder = {
 	short: string;
 	address: string | null;
 	area: string | null;
+	zip: string | null;
 	sheetsOut: number;
+	/** The last drop-off: who handed the sheets over, and when. */
+	delivered: { by: string | null; date: string } | null;
+	/** What has come back from this volunteer so far. */
+	back: { sheets: number; signatures: number };
 	since: string | null;
 	daysHeld: number | null;
 	estimate: number | null;
+	estimateAsOf: string | null;
 	pickup: { id: string; date: string; runner: string } | null;
 	nextPickup: string | null;
 };
@@ -126,7 +132,9 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const mine = handoffs.filter((h) => h.person_key === key).sort((a, b) => a.date.localeCompare(b.date));
 		const out = mine.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) ? -(h.sheets ?? 0) : 0), 0);
 		if (out <= 0) continue;
-		const since = [...mine].reverse().find((h) => isDrop(h.what_happened))?.date ?? null;
+		const lastDrop = [...mine].reverse().find((h) => isDrop(h.what_happened)) ?? null;
+		const since = lastDrop?.date ?? null;
+		const picked = mine.filter((h) => isPick(h.what_happened));
 		const p = personOf.get(key);
 		const req = requests.filter((r) => r.person_key === key).sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0];
 		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && !r.done_at);
@@ -136,10 +144,14 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			short: shortName(p?.name),
 			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
 			area: p?.home_quadrant ?? null,
+			zip: req?.zip ?? null,
 			sheetsOut: out,
+			delivered: lastDrop ? { by: lastDrop.handed_by_or_to, date: lastDrop.date } : null,
+			back: { sheets: picked.reduce((n, h) => n + (h.sheets ?? 0), 0), signatures: picked.reduce((n, h) => n + (h.signatures ?? 0), 0) },
 			since,
 			daysHeld: since ? daysBetween(since, today) : null,
 			estimate: req?.signatures_on_hand ?? null,
+			estimateAsOf: req?.estimate_as_of ?? null,
 			pickup: run ? { id: run.id, date: run.date, runner: run.runner } : null,
 			nextPickup: req?.next_pickup ?? null
 		});
@@ -194,7 +206,11 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 
 /** The petition's needs-you items (spec section 7). */
 export async function petitionNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
-	const s = await petitionState(db, group, now);
+	return petitionNeedsFrom(await petitionState(db, group, now), group);
+}
+
+/** The needs-you items from a state already read, so a page reads the records once. */
+export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, group: Group): NeedItem[] {
 	const at = zonedInstant(s.today, '12:00', group.time_zone);
 	const items: NeedItem[] = [];
 	const moved = group.mode === 'moved';

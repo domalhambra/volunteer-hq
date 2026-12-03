@@ -77,6 +77,12 @@ export const dateWords = (iso: string) =>
 export const dayWords = (iso: string) =>
 	`${formatUtc(iso, { weekday: 'short' })} ${Number(iso.slice(8, 10))}`;
 
+/** "December 4". */
+export const monthDayWords = (iso: string) => formatUtc(iso, { month: 'long', day: 'numeric' });
+
+/** "Thursday". */
+export const weekdayWords = (iso: string) => formatUtc(iso, { weekday: 'long' });
+
 /** "Dec 4". */
 export const shortDateWords = (iso: string) => formatUtc(iso, { month: 'short', day: 'numeric' });
 
