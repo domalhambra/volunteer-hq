@@ -110,3 +110,33 @@ checks counts by hand.
 
 **Open:** a test that recounts the schedule views from the mirrored bookings
 for a made-up month, so a screen can never show a count the data does not hold.
+
+## What the 2 December call adds
+
+The organizer, a helper and Dom walked through the workbook on 2026-12-02. The
+call backs up the lessons above and adds the points below. People are named
+here by role.
+
+- **The field director's one page.** The field director will not use the full
+  workbook. Asked what that page needs, the organizer said: who is signed up
+  for what, what has no one signed up, and a record of who is free, so the
+  organizer can phone someone free in the right part of town and ask them to
+  take the empty shift. The first two are lessons 1 and 2. The third is the
+  Refill screen (screens 33 and 34), which the workbook never had.
+- **Blank Status, seen live.** The organizer asked why the old Calendar had no
+  colour. The answer was that no one was confirmed. That is lesson 5.
+- **Access the sheet cannot control.** The candidate wants the team to have
+  edit access in a shared Drive. A sheet can only warn before a protected tab
+  is changed. The app's viewer role gives read-only access.
+- **Open spots without names.** Volunteers want to see which places and times
+  need people, and pick one themselves. Dom's rule, 2026-12-03: an open spot
+  shows the place, the time and how many spots are open, never who holds the
+  others. This is in spec section 9 and `decisions.md`, and the app now
+  follows it.
+- **The helper's three goals, as said on the call:** volunteers sign up for a shift
+  without touching the spreadsheet, two people cannot take the same last spot,
+  and as little hand reconciliation as possible. The capacity rule covers the
+  second.
+- **Sheets out with no record.** A large batch of petition sheets went out with
+  no record of who took them, and none came back. The petition add-on's
+  "who has sheets" exists for this.
