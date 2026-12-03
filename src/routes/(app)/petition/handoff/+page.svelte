@@ -46,7 +46,6 @@
 				<p>Whose sheets: <strong>{v.name}</strong>. {v.holds}.</p>
 				<input type="hidden" name="personKey" value={v.personKey} />
 				<input type="hidden" name="person" value={v.person} />
-				<p><Button variant="quiet" formaction="?/edit" name="change" value="person">Change person</Button></p>
 			{:else}
 				<label for="person">Whose sheets? (the volunteer who holds them; type a name to search)</label>
 				<input id="person" type="text" name="person" list="people-names" value={v.person} autocomplete="off" />
@@ -70,7 +69,11 @@
 			<input id="signatures" type="number" name="signatures" min="0" value={v.signatures} />
 			<label for="where">Where (you can leave this empty)</label>
 			<input id="where" type="text" name="where" value={v.where} />
-			<p><Button variant="primary">Check the handoff</Button></p>
+			<!-- The primary comes first in the form, so Enter in any field checks the handoff. -->
+			<div class="row">
+				<Button variant="primary">Check the handoff</Button>
+				{#if v.personKey}<Button variant="quiet" formaction="?/edit" name="change" value="person">Change person</Button>{/if}
+			</div>
 		{/if}
 	</form>
 </main>

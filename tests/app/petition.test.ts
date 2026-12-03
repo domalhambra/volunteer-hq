@@ -352,6 +352,29 @@ describe('the Log a handoff page', () => {
 		expect((await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'))).toEqual([]);
 	});
 
+	test('in every state the first submit button is the primary, so Enter runs Check or Save', async () => {
+		const firstSubmit = (body: string) => {
+			const forms = [...body.matchAll(/<form[^>]*method="POST"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+			expect(forms).toHaveLength(1);
+			return forms[0].match(/<button(?![^>]*type="button")[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+		};
+		const review = (await act('review', full)).returned;
+		const unknown = (await act('review', { ...full, person: 'Nobody Known' })).returned as { data: unknown };
+		const states: [string, string, string][] = [
+			['empty', await page('/petition/handoff'), 'Check the handoff'],
+			['person found', await page(`/petition/handoff?person=${encodeURIComponent(AVERY)}`), 'Check the handoff'],
+			['unknown name', await page('/petition/handoff', unknown.data), 'Check the handoff'],
+			['review', await page('/petition/handoff', review), 'Save the handoff']
+		];
+		for (const [name, body, words] of states) {
+			const first = firstSubmit(body);
+			expect(first, name).toContain('class="key key-primary"');
+			expect(first, name).toContain(words);
+		}
+		// Change person is still offered once a person is found.
+		expect(states[1][1]).toContain('Change person');
+	});
+
 	test('Change person keeps the other fields and brings the picker back', async () => {
 		const r = (await act('edit', { ...full, personKey: AVERY, change: 'person' })).returned as { values: Record<string, string> };
 		expect(r.values.personKey).toBe('');
