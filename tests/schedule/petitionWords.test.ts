@@ -53,9 +53,13 @@ describe('next7Sentence with no estimate (perShift 0)', () => {
 	const day = (date: string, people: number, open: number) => ({ date, people, open, booked: 0, ifFill: 0 });
 	test('a booked day never gets the no-one-booked clause; an empty day gives the open count only', () => {
 		const out = next7Sentence({ next7: [day('2026-12-03', 3, 2), day('2026-12-04', 0, 3), day('2026-12-05', 0, 0)], needed: null });
-		expect(out).toBe('In the next 7 days, booked shifts should bring about 0. Friday has no one booked yet: 3 open spots.');
+		expect(out).toBe('In the next 7 days, 3 people are booked. Friday has no one booked yet: 3 open spots.');
 		expect(out).not.toMatch(/Thursday/);
 		expect(out).not.toMatch(/would bring about 0/);
+	});
+	test('one person booked, and no one booked', () => {
+		expect(next7Sentence({ next7: [day('2026-12-03', 1, 0)], needed: null })).toBe('In the next 7 days, 1 person is booked.');
+		expect(next7Sentence({ next7: [day('2026-12-03', 0, 0)], needed: null })).toBe('No one is booked in the next 7 days yet.');
 	});
 	test('several empty days, no estimate', () => {
 		const out = next7Sentence({ next7: [day('2026-12-03', 0, 2), day('2026-12-04', 0, 3)], needed: 66 });
@@ -86,6 +90,7 @@ describe('wording', () => {
 		for (const s of all) {
 			expect(s).not.toMatch(/behind|late|short/i);
 			expect(s).not.toMatch(/NaN|undefined|—/);
+			expect(s).not.toMatch(/about 0\b/);
 			expect(s.trim()).not.toBe('');
 		}
 		expect(paceSentence(paces[3]!)).toEqual(['The last 14 days brought 12 a day.']);

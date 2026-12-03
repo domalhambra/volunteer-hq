@@ -163,6 +163,7 @@ describe('petition', () => {
 			const name = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long' }).format(new Date(`${d.date}T00:00:00Z`));
 			expect(sentence).not.toContain(`${name} has no one booked`);
 		}
-		expect(sentence).not.toMatch(/would bring about 0/);
+		expect(sentence).not.toMatch(/about 0\b/);
+		expect(sentence).toContain('1 person is booked.');
 	});
 });

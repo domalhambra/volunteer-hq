@@ -65,7 +65,14 @@ export function paceSentence(o: {
 /** The next-7-days sentence: what booked shifts bring, and what the empty days could. */
 export function next7Sentence(o: { next7: Next7Day[]; needed: number | null }): string {
 	const total = o.next7.reduce((n, d) => n + d.booked, 0);
-	let out = `In the next 7 days, booked shifts should bring about ${num(total)}.`;
+	const people = o.next7.reduce((n, d) => n + d.people, 0);
+	// With no estimate to give, state the head count instead of "about 0".
+	let out =
+		total > 0
+			? `In the next 7 days, booked shifts should bring about ${num(total)}.`
+			: people > 0
+				? `In the next 7 days, ${plural(people, 'person is', 'people are')} booked.`
+				: 'No one is booked in the next 7 days yet.';
 	const needed = o.needed;
 	if (needed !== null && needed > 0) {
 		// The longest run of consecutive days that each meet the daily need.
