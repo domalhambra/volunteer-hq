@@ -54,6 +54,7 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
 3. Do not count these rows. The app skips them too:
    - A blank row.
    - A row whose only content is checkboxes, ticked or not.
+   - A row whose only content is a formula's error, such as `#N/A`.
    - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability.
    - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, the columns marked "(from ...)" and Sheets still out on Petition sheets, and any column with no header.
    - On the three signup tabs every column with a header is read, so a row with any answer in it counts.
