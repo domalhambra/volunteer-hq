@@ -11,6 +11,15 @@ Use this runbook once, after `first-deploy.md`, before the organizer connects th
 - Write down counts only. Never write a row, a name, an address or a phone number. This covers notes, `docs/decisions.md`, commits and chat.
 - The app only reads. It cannot change the copy.
 
+## The workbook's script
+
+The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a copy" copies the script's code. It does not copy its triggers or its saved settings: a test copy had 0 triggers. The app reads through the Sheets API as a viewer, and that runs no script. The risk is you, working inside the copy:
+
+- Do not use the "Volunteer HQ" menu in the copy. "Set up the sign-up form" builds an older form that sends email.
+- Do not run any function in the Apps Script editor of the copy.
+- If Google shows "Authorization required" in the copy, select "Cancel". The prompt means script code is about to run as you.
+- Count without editing. Scroll and read; do not type in a cell. A script can run on an edit, as you.
+
 ## What you need
 
 - A finished `first-deploy.md`, with the first group made.
@@ -83,7 +92,7 @@ Use this runbook once, after `first-deploy.md`, before the organizer connects th
 
 1. On `/home/connect`, select "Stop reading this workbook". Then select "Yes, stop reading".
 2. In Google Sheets, delete `Rehearsal copy`. If the copy made a copy of a Google Form, delete that Form too. Empty the Drive trash.
-3. Check that the working file was never connected and never shared with the service account.
+3. Check that the working file is not connected and is not shared with the service account. If it was, select "Stop reading this workbook" for it and remove the service account from its sharing. On 2026-12-02 it was connected for a few minutes before the rehearsal; the read failed on a tab name, and Neon held no row from it after the stop.
 
 ## Check
 
