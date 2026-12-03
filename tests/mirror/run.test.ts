@@ -119,6 +119,61 @@ describe('runRead', () => {
 		expect((await scoped.select(schema.import_row)).length).toBeGreaterThan(0);
 	});
 
+	test('a failed run prunes failed runs older than 7 days and never a good run', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const daysBefore = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+		await runRead(db, orgId, daysBefore(9), fakeGoogle(makeWorkbook()), options);
+		const scoped = forOrg(db, orgId);
+		const importRows = await scoped.select(schema.import_row);
+		expect(importRows.length).toBeGreaterThan(0);
+		for (const days of [8, 1]) {
+			await scoped.insert(schema.import_run, {
+				started_at: daysBefore(days),
+				finished_at: daysBefore(days),
+				ok: false,
+				error_kind: 'google-error',
+				counts: null
+			});
+		}
+
+		await runRead(db, orgId, NOW, failingGoogle(500, 'x'), options);
+
+		const runs = await scoped.select(schema.import_run);
+		expect(runs.map((r) => [r.ok, r.started_at.getTime()]).sort()).toEqual(
+			[
+				[true, daysBefore(9).getTime()],
+				[false, daysBefore(1).getTime()],
+				[false, NOW.getTime()]
+			].sort()
+		);
+		expect(await scoped.select(schema.import_row)).toEqual(importRows);
+	});
+
+	test('a date no date can be made from is listed and the read still stores', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = makeWorkbook();
+		const shifts = wb['Shifts'].map((r) => r.slice());
+		shifts[1][0] = 3000000;
+		shifts[2][0] = 2025550123;
+		const people = wb['People'].map((r) => r.slice());
+		people[1][TABS.people.headers.indexOf('Last contact')] = 3000000;
+		const result = await runRead(db, orgId, NOW, fakeGoogle({ ...wb, Shifts: shifts, People: people }), options);
+		expect(result).toEqual({ ok: true });
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(
+			problems
+				.filter((p) => p.kind === 'date-unreadable')
+				.map((p) => [p.tab, p.row_number])
+				.sort()
+		).toEqual([
+			['Shifts', 2],
+			['Shifts', 3]
+		]);
+	});
+
 	test('a group that has moved over is skipped and nothing is written', async () => {
 		const { db, orgId } = await linkedOrg('Moved', 'moved');
 		const calls = vi.fn(fakeGoogle(makeWorkbook()));
@@ -167,7 +222,7 @@ describe('runAll', () => {
 			if (url.includes('broken-sheet')) throw new Error('boom');
 			return google(url, init);
 		}) as typeof fetch;
-		const results = await runAll(db, NOW, fetchFn, options);
+		const results = await runAll(db, () => NOW, fetchFn, options);
 
 		expect(results.map((r) => r.orgId).sort()).toEqual([broken, good].sort());
 		expect((await getOrg(db, broken)).last_read_error).toBe('google-error');
@@ -197,12 +252,17 @@ describe('runAll', () => {
 			}
 			return realTransaction(run);
 		}) as never);
-		const results = await runAll(db, NOW, failOnceThenGood(google), options);
+		const results = await runAll(db, () => NOW, failOnceThenGood(google), options);
 		expect(results).toHaveLength(2);
 		expect(results.filter((r) => r.result.kind === 'crashed')).toHaveLength(1);
 		expect(results.filter((r) => r.result.ok)).toHaveLength(1);
 	});
 });
+
+/** A copy of the made-up workbook without its last People row, so a stale read would change the mirror. */
+function withoutPerson(workbook: ReturnType<typeof makeWorkbook>) {
+	return { ...workbook, People: workbook['People'].slice(0, -1) };
+}
 
 function failOnceThenGood(good: typeof fetch): typeof fetch {
 	let failing = true;
@@ -215,8 +275,17 @@ function failOnceThenGood(good: typeof fetch): typeof fetch {
 	}) as typeof fetch;
 }
 
-describe('a stop or a change during the fetch', () => {
+describe('a stop, a change or a newer read during the fetch', () => {
 	/** A fake Google that runs `during` before it answers, as a stop would land mid-fetch. */
+	/** Runs `during` once, before the first call only. */
+	const once = (during: () => Promise<void>) => {
+		let done = false;
+		return async () => {
+			if (done) return;
+			done = true;
+			await during();
+		};
+	};
 	const slow = (inner: typeof fetch, during: () => Promise<void>): typeof fetch =>
 		(async (input: string | URL | Request, init?: RequestInit) => {
 			await during();
@@ -257,6 +326,61 @@ describe('a stop or a change during the fetch', () => {
 		expect(after.runs).toHaveLength(0);
 		expect(after.rows).toHaveLength(0);
 		expect(after.problems).toHaveLength(0);
+	});
+
+	test('an older good read that lands after a newer one writes nothing', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const newer = () =>
+			runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options).then((r) => {
+				expect(r).toEqual({ ok: true });
+			});
+		let snapshot: Awaited<ReturnType<typeof everything>> | undefined;
+		const older = withoutPerson(makeWorkbook());
+		const result = await runRead(
+			db,
+			orgId,
+			NOW,
+			slow(
+				fakeGoogle(older),
+				once(async () => {
+					await newer();
+					snapshot = await everything(db, orgId);
+				})
+			),
+			options
+		);
+		expect(result).toEqual({ ok: false, kind: 'changed' });
+		const after = await everything(db, orgId);
+		expect(after).toEqual(snapshot);
+		expect(after.org.last_matched_at).toEqual(LATER);
+		expect(after.runs.map((r) => [r.ok, r.started_at])).toEqual([[true, LATER]]);
+	});
+
+	test('an older failed read that lands after a newer good one writes no error and no run', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		let snapshot: Awaited<ReturnType<typeof everything>> | undefined;
+		const result = await runRead(
+			db,
+			orgId,
+			NOW,
+			slow(
+				failingGoogle(500, 'x'),
+				once(async () => {
+					await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
+					snapshot = await everything(db, orgId);
+				})
+			),
+			options
+		);
+		expect(result).toEqual({ ok: false, kind: 'changed' });
+		const after = await everything(db, orgId);
+		expect(after).toEqual(snapshot);
+		expect(after.org.last_read_error).toBeNull();
+		expect(after.org.last_matched_at).toEqual(LATER);
+		expect(after.runs.map((r) => r.ok)).toEqual([true]);
 	});
 
 	test('after the workbook is changed, a read of the old one writes nothing', async () => {

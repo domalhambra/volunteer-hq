@@ -1,10 +1,19 @@
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { readWorkbook } from '../../workbook/read';
 import { fetchWorkbook, ServiceAccountConfigError, type FetchOptions } from './fetch';
-import { applyRead, GroupMovedError, StoreError, WorkbookChangedError } from './store';
+import {
+	applyRead,
+	GroupMovedError,
+	NewerReadError,
+	StoreError,
+	WorkbookChangedError
+} from './store';
+
+/** Failed runs are kept this long. A good run prunes every older run; a failed one prunes only failed ones. */
+const KEEP_FAILED_RUNS_MS = 7 * 86_400_000;
 
 export type RunResult = { ok: boolean; kind?: string; detail?: string };
 
@@ -12,8 +21,11 @@ export type RunResult = { ok: boolean; kind?: string; detail?: string };
  * Reads one group's workbook and stores it. On any failure the group's
  * `last_read_error` and one `import_run` with `ok` false are written, and
  * nothing else changes: the mirrored rows, `import_row`, `problem`, older runs
- * and `last_matched_at` stay as the last good read left them. Failures never
- * prune `import_run`, because `import_row` cascades from it.
+ * and `last_matched_at` stay as the last good read left them. A failure prunes
+ * only failed runs older than 7 days, never a good run, because `import_row`
+ * cascades from the good run. A read older than the one already stored (its
+ * `now` is earlier than `last_matched_at`) writes nothing, failed or not, and
+ * returns `changed`.
  *
  * Logs group ids, error kinds, tab or header names and counts. Never a cell
  * value, never a message from Google or the driver.
@@ -37,23 +49,38 @@ export async function runRead(
 	/**
 	 * Records a failed read. Takes the group's lock and writes only while the
 	 * group still has the workbook that was fetched, so a stop that committed
-	 * during the fetch is not undone. On a mismatch nothing is written.
+	 * during the fetch is not undone, and only while no newer read has stored,
+	 * so an old failure never covers a newer success. Otherwise nothing is written.
 	 */
 	const fail = async (kind: string, detail?: string): Promise<RunResult> => {
 		const message = detail ? `${kind}: ${detail}` : kind;
 		const wrote = await db.transaction(async (tx) => {
 			const t = tx as unknown as Db;
 			await t.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
-			const [now_] = await t
-				.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id })
+			const [current] = await t
+				.select({
+					mode: schema.org.mode,
+					workbookId: schema.org.workbook_id,
+					lastMatchedAt: schema.org.last_matched_at
+				})
 				.from(schema.org)
 				.where(eq(schema.org.id, orgId));
-			if (!now_ || now_.mode !== 'mirror' || now_.workbookId !== fetchedId) return false;
+			if (!current || current.mode !== 'mirror' || current.workbookId !== fetchedId) return false;
+			if (current.lastMatchedAt && current.lastMatchedAt > now) return false;
 			await t
 				.update(schema.org)
 				.set({ last_read_error: message })
 				.where(eq(schema.org.id, orgId));
-			await forOrg(t, orgId).insert(schema.import_run, {
+			const scoped = forOrg(t, orgId);
+			// Only failed runs: no import_row hangs off them, so nothing cascades.
+			await scoped.delete(
+				schema.import_run,
+				and(
+					eq(schema.import_run.ok, false),
+					lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_FAILED_RUNS_MS))
+				)
+			);
+			await scoped.insert(schema.import_run, {
 				started_at: now,
 				finished_at: new Date(),
 				ok: false,
@@ -94,7 +121,9 @@ export async function runRead(
 		await applyRead(db, orgId, result, now, fetchedId);
 	} catch (error) {
 		if (error instanceof GroupMovedError) return { ok: false, kind: 'moved' };
-		if (error instanceof WorkbookChangedError) return { ok: false, kind: 'changed' };
+		if (error instanceof WorkbookChangedError || error instanceof NewerReadError) {
+			return { ok: false, kind: 'changed' };
+		}
 		if (error instanceof StoreError) return fail('store-failed', error.code);
 		return fail('store-failed');
 	}
@@ -105,11 +134,13 @@ export async function runRead(
 
 /**
  * Runs a read for every group that has a workbook and has not moved over, one
- * after another. One group's failure never stops the next.
+ * after another. One group's failure never stops the next. Each group's read
+ * takes its own start time from `clock` when it begins, so a later group's
+ * read is never dated before an earlier group's work finished.
  */
 export async function runAll(
 	db: Db,
-	now: Date,
+	clock: () => Date = () => new Date(),
 	fetchFn: typeof fetch = fetch,
 	options: FetchOptions = {}
 ): Promise<{ orgId: string; result: RunResult }[]> {
@@ -121,7 +152,7 @@ export async function runAll(
 	const results: { orgId: string; result: RunResult }[] = [];
 	for (const { id } of groups) {
 		try {
-			results.push({ orgId: id, result: await runRead(db, id, now, fetchFn, options) });
+			results.push({ orgId: id, result: await runRead(db, id, clock(), fetchFn, options) });
 		} catch {
 			console.error(`read crashed: group ${id}`);
 			results.push({ orgId: id, result: { ok: false, kind: 'crashed' } });

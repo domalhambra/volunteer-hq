@@ -25,6 +25,17 @@ export class WorkbookChangedError extends Error {
 }
 
 /**
+ * A newer read already landed (the group's `last_matched_at` is later than this
+ * read's start), so this older one is dropped. Nothing was written.
+ */
+export class NewerReadError extends Error {
+	constructor() {
+		super('a newer read already landed');
+		this.name = 'NewerReadError';
+	}
+}
+
+/**
  * Storing failed and nothing changed. Carries the Postgres error code only:
  * the driver's own error holds the query's parameters, which are cell values.
  */
@@ -68,8 +79,10 @@ const chunks = <T>(list: T[]) =>
  * for the same group waits on the lock. Each mirrored table is upserted by key,
  * so a row keeps its id from read to read, and rows the read no longer has are
  * deleted. The original rows and the Problems list are replaced whole. Nothing
- * is logged. Throws `GroupMovedError` for a group that has moved over, and
- * `StoreError` for anything else; either way the last good read stays whole.
+ * is logged. Throws `GroupMovedError` for a group that has moved over,
+ * `WorkbookChangedError` when the workbook changed after the fetch,
+ * `NewerReadError` when a read that started later already stored, and
+ * `StoreError` for anything else; in every case the last good read stays whole.
  */
 export async function applyRead(
 	db: Db,
@@ -81,7 +94,12 @@ export async function applyRead(
 	try {
 		return await store(db, orgId, result, now, fetchedWorkbookId);
 	} catch (error) {
-		if (error instanceof GroupMovedError || error instanceof WorkbookChangedError) throw error;
+		if (
+			error instanceof GroupMovedError ||
+			error instanceof WorkbookChangedError ||
+			error instanceof NewerReadError
+		)
+			throw error;
 		throw new StoreError(postgresCode(error));
 	}
 }
@@ -108,7 +126,11 @@ async function store(
 
 		// `org` has no org_id, so it is read and changed by its id.
 		const [group] = await t
-			.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id })
+			.select({
+				mode: schema.org.mode,
+				workbookId: schema.org.workbook_id,
+				lastMatchedAt: schema.org.last_matched_at
+			})
 			.from(schema.org)
 			.where(eq(schema.org.id, orgId));
 		if (!group) throw new Error('no such group');
@@ -117,6 +139,8 @@ async function store(
 		if (fetchedWorkbookId !== undefined && group.workbookId !== fetchedWorkbookId) {
 			throw new WorkbookChangedError();
 		}
+		// A read that started earlier than the one already stored is older news.
+		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {

@@ -5,7 +5,14 @@ import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape'
 export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+/** The scheduled read's fetch timeout. */
 const TIMEOUT_MS = 20_000;
+/**
+ * The fetch timeout for a read a person waits on (Connect, Check the workbook
+ * now). It leaves room to store the read inside Netlify's 10-second limit for
+ * a page request.
+ */
+export const INTERACTIVE_TIMEOUT_MS = 8_000;
 
 export type FetchFailure = 'not-shared' | 'not-found' | 'google-error' | 'timeout';
 export type FetchResult =
@@ -77,8 +84,8 @@ const cellOf = (value: unknown): Cell =>
  * Fetches every tab the app reads, as grids of cells. Two calls: the tab titles
  * first, because `values:batchGet` fails whole when one range names an absent
  * tab, then one batchGet for the tabs that are there. An absent tab is left out
- * of the workbook, and `readWorkbook` names it. One 20-second timeout covers
- * the whole fetch. Nothing is logged here.
+ * of the workbook, and `readWorkbook` names it. One timeout covers the whole
+ * fetch: 20 seconds unless `timeoutMs` says otherwise. Nothing is logged here.
  */
 export async function fetchWorkbook(
 	sheetId: string,

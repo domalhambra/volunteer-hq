@@ -6,6 +6,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import {
 	applyRead,
 	GroupMovedError,
+	NewerReadError,
 	StoreError,
 	type ReadOk
 } from '../../src/lib/server/mirror/store';
@@ -358,6 +359,21 @@ describe('applyRead', () => {
 		expect(after.importRows).toEqual([]);
 		expect(after.runs).toEqual([]);
 		expect(after.group.last_matched_at).toBeNull();
+	});
+
+	test('a read dated before the stored one is refused and writes nothing', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), LATER);
+		const before = await snapshot(db, a);
+
+		const older = read(withCell('People', 2, 'Notes', 'Never stored'));
+		await expect(applyRead(db, a, older, NOW)).rejects.toThrow(NewerReadError);
+
+		expect(await snapshot(db, a)).toEqual(before);
+		// The same start time again is not older, so it stores.
+		await applyRead(db, a, older, LATER);
+		expect((await snapshot(db, a)).runs).toHaveLength(2);
 	});
 
 	test('a failure halfway leaves the previous read whole', async () => {
