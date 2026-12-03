@@ -46,7 +46,7 @@
 	<p><a class="back" href="/people">Back to people</a></p>
 	<div class="head">
 		<div class="head-title">
-			<h1>{name}{#if p.is_new}{' '}<span class="pill">New</span>{/if}</h1>
+			<h1>{name}{#if p.is_new}{' '}<span class="pill gap">New</span>{/if}</h1>
 			<div class="row">
 				{#if p.phone}
 					<span>{phoneWords(p.phone)}</span>
@@ -88,7 +88,7 @@
 							{#each data.contactKinds as [kind, label] (kind)}
 								<form method="POST" action="?/contact">
 									<input type="hidden" name="kind" value={kind} />
-									<Button variant="quiet">{label}</Button>
+									<Button variant="row">{label}</Button>
 								</form>
 							{/each}
 						</div>
@@ -341,7 +341,7 @@
 				</section>
 
 				<form method="POST" action="?/archive">
-					<Button variant="quiet">Take {first} off the list</Button>
+					<Button variant="row">Take {first} off the list</Button>
 				</form>
 			{/if}
 		</div>

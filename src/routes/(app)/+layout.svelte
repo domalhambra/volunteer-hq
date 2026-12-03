@@ -178,106 +178,8 @@
 	:global(.grid > *) {
 		flex: 1 1 18rem;
 	}
-	:global(ul.plain) {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--gap-item);
-	}
-	:global(.who) {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: center;
-		gap: var(--space-1) var(--gap-item);
-		padding: var(--space-3);
-		border-radius: var(--radius);
-		background: var(--surface);
-	}
-	:global(.who.pencil) {
-		background: var(--surface-raised);
-		border: 2px dashed var(--text);
-	}
-	:global(.who.open) {
-		background: var(--surface-raised);
-		border: 2px dashed var(--limonite-fill);
-		color: var(--limonite-ink);
-		font-weight: 700;
-	}
-	:global(.pill) {
-		align-self: flex-start;
-		display: inline-block;
-		padding: var(--space-1) var(--space-3);
-		border-radius: 999px;
-		background: var(--section-100);
-		color: var(--link-hover);
-		font-weight: 700;
-		font-size: var(--fs-label);
-	}
-	:global(.pill.gap) {
-		background: var(--limonite-wash);
-		color: var(--limonite-ink);
-	}
-	:global(.plus) {
-		display: inline-block;
-		margin-left: var(--space-1);
-		padding: 0 var(--space-2);
-		border-radius: 999px;
-		background: var(--text);
-		color: var(--surface-raised);
-		font-size: var(--fs-label);
-	}
 	:global(label) {
 		font-weight: 700;
-	}
-	:global(input[type='email']),
-	:global(input[type='tel']),
-	:global(input[type='time']),
-	:global(select) {
-		font: inherit;
-		color: var(--text);
-		min-height: var(--control-h);
-		padding: 0 var(--space-3);
-		background: var(--surface-raised);
-		border: 1px solid var(--control-edge);
-		border-radius: var(--radius);
-		max-width: 100%;
-		min-width: 0;
-	}
-	:global(.choice) {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: var(--control-min);
-		padding: 0 var(--space-3);
-		border: 1px solid var(--control-edge);
-		border-radius: var(--radius);
-		background: var(--surface-raised);
-		font-weight: 400;
-		cursor: pointer;
-	}
-	:global(.choice:has(input:checked)) {
-		border: 2px solid var(--accent-fill);
-		background: var(--section-050);
-		font-weight: 700;
-	}
-	:global(.choice input) {
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-	:global(fieldset) {
-		border: 1px solid var(--paper-edge);
-		border-radius: var(--radius);
-		padding: var(--space-4);
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-	:global(legend) {
-		font-weight: 700;
-		padding: 0 var(--space-1);
 	}
 	:global(table) {
 		border-collapse: collapse;
@@ -290,15 +192,5 @@
 		padding: var(--space-2) var(--space-3);
 		border-bottom: 1px solid var(--rule);
 		vertical-align: top;
-	}
-	:global(pre.copy) {
-		white-space: pre-wrap;
-		font: inherit;
-		background: var(--surface-raised);
-		border: 1px solid var(--paper-edge);
-		border-radius: var(--radius);
-		padding: var(--space-3) var(--space-4);
-		margin: 0;
-		user-select: all;
 	}
 </style>

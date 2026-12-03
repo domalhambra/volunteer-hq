@@ -26,7 +26,7 @@
 			{/each}
 			<form method="POST" action="/schedule?/notnow">
 				<input type="hidden" name="item" value={first.id} />
-				<Button variant="quiet">Not now</Button>
+				<Button variant="row">Not now</Button>
 			</form>
 		</div>
 	</section>

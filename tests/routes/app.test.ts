@@ -350,7 +350,7 @@ describe('the organizer pages use the three controls', () => {
 			if (!moved && (_name === 'after' || _name.startsWith('book'))) return;
 			const body = await run();
 			expect(keys(body, 'key-primary').length).toBeLessThanOrEqual(1);
-			expect(body).not.toMatch(/class="(ghost|dark|amberline|button)\b/);
+			expect(body).not.toMatch(/class="[^"]*\b(ghost|dark|amberline|button)\b/);
 		});
 	}
 
@@ -400,4 +400,11 @@ describe('the organizer pages use the three controls', () => {
 			expect(style, f).not.toMatch(/(padding|margin|gap)[^;]*[\d.]+(rem|px)/);
 		}
 	});
+
+	test('the app layout keeps no global that materials.css defines', () => {
+		const layout = readFileSync('src/routes/(app)/+layout.svelte', 'utf8');
+		for (const g of ['.who', '.pill', '.plus', '.choice', 'fieldset', 'legend', 'ul.plain', 'pre.copy', "input[type='email']"])
+			expect(layout, g).not.toContain(`:global(${g}`);
+	});
+
 });

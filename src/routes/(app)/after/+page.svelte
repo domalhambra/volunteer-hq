@@ -36,7 +36,7 @@
 	</form>
 	<form method="POST" action="?/skip">
 		<input type="hidden" name="shift" value={data.key} />
-		<Button variant="quiet">Skip this shift</Button>
+		<Button variant="row">Skip this shift</Button>
 	</form>
 </main>
 

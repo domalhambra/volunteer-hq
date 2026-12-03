@@ -62,7 +62,7 @@
 			<li class="p">
 				<div class="nm">
 					<a href={`/people/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
-					{#if p.isNew}<span class="pill">New</span>{/if}
+					{#if p.isNew}<span class="pill gap">New</span>{/if}
 				</div>
 				<div class="what">
 					<p>{p.line}</p>
@@ -84,7 +84,7 @@
 							<form method="POST" action="?/contact">
 								<input type="hidden" name="person" value={p.key} />
 								<input type="hidden" name="kind" value={kind} />
-								<Button variant="quiet">{label}</Button>
+								<Button variant="row">{label}</Button>
 							</form>
 						{/each}
 					</div>

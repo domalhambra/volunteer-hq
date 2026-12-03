@@ -39,7 +39,7 @@
 				<div>
 					<a href={`/places/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
 					{#if p.kind === 'event'}<span class="quiet"> One-time event</span>{/if}
-					{#if p.private}<span class="pill">Private</span>{/if}
+					{#if p.private}<span class="pill gap">Private</span>{/if}
 					<p class="quiet">{[p.address, p.area].filter(Boolean).join(' · ')}{p.private ? ' · Volunteers do not see this one' : ''}</p>
 					<p>{p.pattern}</p>
 				</div>

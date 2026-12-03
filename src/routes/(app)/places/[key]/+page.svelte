@@ -83,7 +83,7 @@
 
 	{#if data.moved}
 		<form method="POST" action="?/remove">
-			<Button variant="quiet">Remove {name}</Button>
+			<Button variant="row">Remove {name}</Button>
 		</form>
 		<p class="quiet">Removing takes off the shifts with nobody on them. Shifts with people stay until you move those people.</p>
 	{:else}
