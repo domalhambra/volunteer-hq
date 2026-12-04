@@ -320,7 +320,7 @@
 				</details>
 			{/if}
 
-			{#if data.moved}
+			{#if data.links}
 				<section class="paper" id="link">
 					<div class="plate"><h2>{first}'s own link</h2></div>
 					<div class="card">
@@ -339,7 +339,9 @@
 						{/if}
 					</div>
 				</section>
+			{/if}
 
+			{#if data.moved}
 				<form method="POST" action="?/archive">
 					<Button variant="row">Take {first} off the list</Button>
 				</form>

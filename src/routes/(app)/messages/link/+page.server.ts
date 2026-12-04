@@ -1,14 +1,14 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { changer } from '../../../../lib/server/app/guard';
+import { linker } from '../../../../lib/server/app/guard';
 import { personDetail } from '../../../../lib/server/app/people';
 import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { yourLink } from '../../../../lib/schedule/messages';
 
 export const load: PageServerLoad = async (event) => {
-	const { org } = changer(event);
+	const { org } = linker(event);
 	const key = event.url.searchParams.get('person') ?? '';
 	const found = await personDetail(getDb(), org.id, key);
 	if (!found) error(404, 'That person is not on your list.');

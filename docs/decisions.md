@@ -255,6 +255,12 @@ Google will not move the sign-in screen out of Testing without a home page, a pr
 | The pages are plain words written from what the code does, not a lawyer's template. | They must be true for this app: openid and email only, sign-in cookies only, Netlify, Neon and Google, no analytics, no sending. | Not legal advice. A campaign with its own policy may need the two kept in step. |
 | Both are public pages at `/privacy` and `/terms`, linked from the home page. | Google's review checks that the home page links the privacy policy. | None. |
 
+## 2026-12-04, volunteer links in a synced group
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| An organizer makes, shows and replaces a person's own link in a synced group, as in a moved one (`linker` in `src/lib/server/app/guard.ts`), and writes the message with it. A mirror group still has none. Test: `tests/routes/personLinks.test.ts`. | The link is how a volunteer books in a synced group (D13), and it lives only in the app, so nothing reaches the workbook. Before, only a moved group could make one, so no volunteer could be given a link. | None found: the volunteer pages were already open in synced. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

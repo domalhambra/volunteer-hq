@@ -1,6 +1,6 @@
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { requireMember } from '../auth/google';
-import { appEdits } from './mode';
+import { appEdits, canChange } from './mode';
 
 type Ev = Pick<RequestEvent, 'locals'>;
 
@@ -50,3 +50,14 @@ export function takeFlash(cookies: Cookies): Flash | null {
 /** The workbook's address, for "Change this in the workbook". */
 export const workbookLink = (id: string | null) =>
 	id ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit` : null;
+
+/**
+ * An organizer of a synced or moved group, for a person's own link. The link
+ * lives only in the app (never in the workbook), and in a synced group it is how
+ * a volunteer books (D13). A mirror group has no volunteer pages: 403.
+ */
+export function linker(event: Ev) {
+	const found = requireMember(event, 'organizer');
+	if (!canChange(found.org.mode)) error(403, 'Volunteer links start when changes go into the workbook.');
+	return found;
+}
