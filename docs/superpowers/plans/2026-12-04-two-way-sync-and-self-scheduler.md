@@ -35,7 +35,7 @@
 
 The workbook steps in spec section 8 belong to the "VolunteerHQ Sheet Edits" session. This plan needs only one of them before it can write: **hidden ID columns on Shifts and People in the rehearsal copy** (spec section 8 step 4). Tasks 1 to 5 can be built and tested without it; the rehearsal run in Task 6 needs it.
 
-**Sunday, Dec 6:** Tasks 1 to 6. The booking page writes Tentative rows to the rehearsal copy.
+**Sunday, Dec 6:** Tasks 1 to 5, 5b and 6. The booking page writes Tentative rows to the rehearsal copy.
 **After Sunday:** Tasks 7, 8, 8b, 9 and 10, then the real workbook on Dom's word.
 
 Also from the Sheet Edits session, not this plan: the nightly backup copy of the workbook (spec 5.1), made by a time-driven Apps Script trigger inside the workbook.
@@ -211,6 +211,22 @@ test('someone not found by link, phone or email is sent to the Setup form', ...)
 - [ ] **Step 3: Implement.** The Setup form address is a group setting (`org.setup_form_url text`, same migration).
 - [ ] **Step 4: Run** `npm test` and `npm run check` — expect pass.
 - [ ] **Step 5: Commit** `git commit -m "Self-scheduler: a booking lands on Shifts as Tentative"`
+
+### Task 5b: The reader reads Places
+
+**Why:** the workbook is merging Locations and Events into one **Places** tab (Dom, Dec 4; built by the "Events/Locations consolidation" session). The live reader requires both old tabs, so retiring them would break every read, as the People headers did on Dec 4.
+
+**Places columns (as built, Dec 4):** Name, Type (Location or Event), Area, Quadrant, People wanted per shift, Notes, Days (locations), Date (events), Address, Hours, Est. crowd, Est. DC residents, Who's going (lead), Status (type to override), Confidential, Status now (automatic), Shifts placed, Signatures collected, Last went, Next 7 days, Place list for Shifts (automatic). Columns marked automatic are formulas: read, never written.
+
+**Files:** `src/lib/workbook/shape.ts`, `read.ts`, `tabs/locations.ts`, `tabs/events.ts` (or a new `tabs/places.ts`), `exportBook.ts`; test `tests/workbook/places.test.ts`.
+
+**Mapping:** a Type Location row becomes a location (Name → Location, Days (locations) → Days, Area, Quadrant, People wanted per shift, Address). A Type Event row becomes an event (Name → Event, Date (events) → Date, Address, Hours, Est. crowd, Est. DC residents, Who's going (lead), Status: the override when typed, else Status now, Notes, Shifts placed, Confidential). The app's place and event records and keys stay as they are.
+
+**Transition:** when the workbook has Places, read it and ignore Locations and Events. When it does not, read the old tabs as today. Done means: (1) a workbook with only Places reads; (2) a workbook with only the old tabs reads; (3) the keys a place or event gets are the same both ways, so bookings and history survive the switch; (4) after deploy, a live read passes. Only then do the old tabs get renamed "OLD …" and, on Dom's yes, deleted.
+
+Task 8b's Locations writer writes to Places instead, and never to an automatic column.
+
+- [ ] **Steps 1 to 5:** tests for (1) to (3), FAIL, implement, PASS, commit `"Reader: the Places tab"`.
 
 ### Task 6: First test on the live workbook (Sunday)
 
