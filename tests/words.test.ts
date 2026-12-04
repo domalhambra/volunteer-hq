@@ -17,6 +17,7 @@ const KINDS: Record<ProblemKind, string> = {
 	'unknown-person': 'This name is not on the People tab.',
 	'unknown-place': 'This place is not on the Locations tab or the Events tab.',
 	'same-name-twice': 'Two people on the People tab have this name.',
+	'same-circulator-twice': 'This circulator already has a row on the Sheets tab. The app used the first row.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',
 	'unknown-status': 'The app does not know this status.',

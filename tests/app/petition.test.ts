@@ -49,6 +49,11 @@ describe('petition', () => {
 		expect(casey?.sheetsOut).toBe(5);
 	});
 
+	test('a holder ZIP comes from People, since Sheets holds none', async () => {
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.holders.find((h) => h.key === 'email:avery@example.org')?.zip).toBe('20001');
+	});
+
 	test('a request with no delivery planned needs you, until a delivery is planned', async () => {
 		let items = await petitionNeeds(db, await group(), NOW);
 		expect(items.some((i) => i.id.startsWith('petition-deliver:'))).toBe(true);
@@ -64,6 +69,15 @@ describe('petition', () => {
 		const s = await petitionState(db, await group(), NOW);
 		expect(s.numbers.turnedIn).toBe(71);
 		expect(s.holders.find((h) => h.key === 'email:casey@example.org')).toBeUndefined();
+		const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-09');
+		expect(logged.map((h) => h.what_happened)).toEqual(['Filled sheets picked up']);
+	});
+
+	test('a delivery marked done logs the workbook words for sheets out', async () => {
+		const run = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Avery Example', runnerKey: null, date: '2025-12-10', where: null, sheets: 8, runnerKnows: true });
+		await finishRun(db, orgId, 'o', run!.id, { sheets: 8, signatures: null, where: null }, '2025-12-10');
+		const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-10');
+		expect(logged.map((h) => h.what_happened)).toEqual(['Blank sheets delivered']);
 	});
 
 	test('after the due date the days left are zero or negative, not one, and the headline in hand skips future rows', async () => {
@@ -211,11 +225,11 @@ describe('the five handoff kinds', () => {
 
 	test('the kinds and their words', () => {
 		expect(HANDOFF_KINDS).toEqual({
-			'dropped-off': 'Dropped off',
-			'picked-up': 'Picked up',
-			'dropped-at-office': 'Dropped at the office',
-			'left-at-drop-spot': 'Left at a drop spot',
-			'turned-in': 'Turned in to the Board'
+			'dropped-off': 'Blank sheets delivered',
+			'picked-up': 'Filled sheets picked up',
+			'dropped-at-office': 'Filled sheets dropped off',
+			'left-at-drop-spot': 'Sheets left at a drop spot',
+			'turned-in': 'Turned in to campaign'
 		});
 	});
 
@@ -240,12 +254,21 @@ describe('the five handoff kinds', () => {
 		expect(await only('Blank sheets delivered', 3, 9)).toEqual({ out: 13, turnedIn: 0, inHand: 0 });
 	});
 
-	test.each(['Filled sheets picked up', 'Filled sheets dropped off', 'Sheets left at a drop spot', 'Turned in to campaign'])(
+	test.each(['Filled sheets picked up', 'Filled sheets dropped off', 'Sheets left at a drop spot'])(
 		'%s, from the workbook, brings sheets back and turns signatures in',
 		async (what) => {
 			expect(await only(what, 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
 		}
 	);
+
+	test('Turned in to campaign, from the workbook, is a record only: no count changes', async () => {
+		expect(await only('Turned in to campaign', 4, 30)).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
+	});
+
+	test('the old app words still count as before', async () => {
+		expect(await only('Dropped off', 3, 9)).toEqual({ out: 13, turnedIn: 0, inHand: 0 });
+		for (const what of ['Picked up', 'Dropped at the office', 'Left at a drop spot']) expect(await only(what, 4, 30), what).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
+	});
 
 	test('a holder from the workbook words shows with the sheets still out and the day they went out', async () => {
 		await db.delete(schema.handoff).where(eq(schema.handoff.org_id, orgId));
@@ -270,6 +293,7 @@ describe('the five handoff kinds', () => {
 		const rows = [
 			{ date: '2025-12-01', what_happened: 'Left at a drop spot', signatures: 10 },
 			{ date: '2025-12-01', what_happened: 'Turned in to the Board', signatures: 99 },
+			{ date: '2025-12-01', what_happened: 'Turned in to campaign', signatures: 99 },
 			{ date: '2025-12-01', what_happened: 'Gave back', signatures: 99 }
 		];
 		expect(inHandOn([], rows, '2025-12-02')).toBe(10);
@@ -343,7 +367,7 @@ describe('the Log a handoff page', () => {
 	test('Check gives the summary before Save, with the name as text; Save writes it', async () => {
 		const review = await act('review', full);
 		const r = review.returned as { review: { sentence: string }; values: { personKey: string } };
-		expect(r.review.sentence).toBe('Avery E.: Left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, with Blake Sample, at Example Library desk.');
+		expect(r.review.sentence).toBe('Avery E.: Sheets left at a drop spot, 4 sheets and 31 signatures, on Friday, December 5, with Blake Sample, at Example Library desk.');
 		expect(r.values.personKey).toBe(AVERY);
 		const body = await page('/petition/handoff', r);
 		expect(text(body)).toContain('Avery Example. Has 6 sheets out, about 70 signatures.');
@@ -356,7 +380,7 @@ describe('the Log a handoff page', () => {
 		const saved = await act('save', { ...full, personKey: AVERY, person: 'Avery Example' });
 		expect(saved.thrown).toMatchObject({ status: 303 });
 		const [row] = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'));
-		expect(row).toMatchObject({ person_key: AVERY, what_happened: 'Left at a drop spot', sheets: 4, signatures: 31, where_text: 'Example Library desk' });
+		expect(row).toMatchObject({ person_key: AVERY, what_happened: 'Sheets left at a drop spot', sheets: 4, signatures: 31, where_text: 'Example Library desk' });
 	});
 
 	test('a duplicate name is told apart, and resolves to the person meant', async () => {

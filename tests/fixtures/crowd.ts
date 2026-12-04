@@ -336,26 +336,26 @@ export function withCrowd(base: Workbook): Workbook {
 		{ 'Week of (Monday)': MON + 21, 'Place or event 1': 'Rehearsal Hall', 'Place or event 2': 'A Place Nobody Added' }
 	]);
 
-	// Petition sheets: about 45 holders, some for weeks, some never delivered.
+	// Sheets: about 45 circulators, one row each, some holding sheets for weeks, some never delivered.
 	const holders = bookable.filter(() => r.chance(0.25)).slice(0, 45);
 	append(
 		wb,
-		'Petition sheets',
+		'Sheets',
 		holders.map((p, i) => {
-			const asked = TODAY - r.int(0, 40);
 			const delivered = r.chance(0.7);
+			const needed = r.pick([2, 5, 5, 10, 10, 20, 50]);
 			return {
-				'Date asked': asked,
-				Volunteer: p.name,
-				'Home address': `${r.int(100, 4999)} Example St ${p.quadrant ?? 'NW'}`,
-				'Home quadrant': p.quadrant,
-				ZIP: '20001',
-				'Sheets needed': r.pick([2, 5, 5, 10, 10, 20, 50]),
+				Stage: delivered ? 'Has sheets' : 'Ready for sheets',
+				Circulator: p.name,
+				Onboarded: TODAY - r.int(0, 40),
+				'Delivery address': r.chance(0.3) ? `${r.int(100, 4999)} Example St ${p.quadrant ?? 'NW'}` : null,
 				'Who delivers': delivered || r.chance(0.5) ? r.pick(bookable).name : null,
-				Delivered: delivered,
+				'Date to deliver': !delivered && r.chance(0.5) ? TODAY + r.int(0, 7) : null,
+				'Sheets needed': needed,
+				'Sheets given': delivered ? needed : 0,
 				Notes: i % 9 === 0 ? 'Made up' : null,
 				'Who picks up': delivered && r.chance(0.6) ? r.pick(bookable).name : null,
-				'Next pickup': delivered && r.chance(0.5) ? TODAY + r.int(-5, 10) : null,
+				'Date to pick up': delivered && r.chance(0.5) ? TODAY + r.int(-5, 10) : null,
 				'Signatures on hand (their estimate)': delivered && r.chance(0.6) ? r.int(0, 180) : null,
 				'Estimate as of': delivered ? TODAY - r.int(0, 14) : null
 			};
@@ -369,9 +369,9 @@ export function withCrowd(base: Workbook): Workbook {
 		holders.flatMap((p) =>
 			r.chance(0.7)
 				? [
-						{ Date: TODAY - r.int(10, 30), 'What happened': 'Dropped off', 'Volunteer (sheet holder)': p.name, 'Handed by or to': r.pick(bookable).name, Sheets: r.pick([5, 10, 20]), Where: r.pick(NEW_PLACES).Location },
+						{ Date: TODAY - r.int(10, 30), 'What happened': 'Blank sheets delivered', 'Volunteer (sheet holder)': p.name, 'Handed by or to': r.pick(bookable).name, Sheets: r.pick([5, 10, 20]), Where: r.pick(NEW_PLACES).Location },
 						...(r.chance(0.5)
-							? [{ Date: TODAY - r.int(0, 9), 'What happened': 'Picked up', 'Volunteer (sheet holder)': p.name, 'Handed by or to': r.pick(bookable).name, Sheets: r.int(1, 8), Signatures: r.int(5, 160), Where: 'Home' }]
+							? [{ Date: TODAY - r.int(0, 9), 'What happened': 'Filled sheets picked up', 'Volunteer (sheet holder)': p.name, 'Handed by or to': r.pick(bookable).name, Sheets: r.int(1, 8), Signatures: r.int(5, 160), Where: 'Home' }]
 							: [])
 					]
 				: []
