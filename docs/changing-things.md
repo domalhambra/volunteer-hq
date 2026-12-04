@@ -68,6 +68,13 @@ Each section names the file to edit, the test that judges it, and the check that
 - Edit `src/lib/server/app/places.ts`. `extendShifts` keeps 28 days ahead; a future shift with people on it never follows a change by itself.
 - The test is `tests/app/places.test.ts`.
 
+## Change the privacy page or the terms
+
+- Edit `src/routes/privacy/+page.svelte` or `src/routes/terms/+page.svelte`, and change the date under the heading.
+- The privacy page must match what the app does. A change to sign-in scopes, cookies, the companies that handle data, or what is kept or deleted changes this page in the same pull request.
+- Google's OAuth consent screen for `volunteer-hq-516605` links to `https://volunteer.ankitdc.org/`, `/privacy` and `/terms`. Moving either page breaks that.
+- The test is `tests/routes/legal.test.ts`.
+
 ## Add an organizer or a viewer
 
 - An organizer adds or removes people under Settings, "Who can sign in". The first organizer of a group is added by the operator, below.
