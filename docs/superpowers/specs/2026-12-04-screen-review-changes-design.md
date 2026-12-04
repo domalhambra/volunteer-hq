@@ -18,7 +18,7 @@ Success: every change below is on screen, and each screen still has one primary 
 ## Non-goals
 
 - The volunteer pages other than the own link and Can't make it (ask link, runner link, sign-up, when are you free). Dom's comments on them will be added here as they come.
-- New stored values beyond `member.name` (changes 19 and 20) `org.setup_form_url` (change 31), and `org.contact_name`, `org.contact_phone`, `org.contact_email` (change 39). Google sign-in asks only for the email, so the name comes from the Settings form. Everything else is worked out from rows already stored.
+- New stored values beyond `member.name` (changes 19 and 20) `org.setup_form_url` (change 31, already built on main), and `org.contact_name`, `org.contact_phone`, `org.contact_email` (change 39). Google sign-in asks only for the email, so the name comes from the Settings form. Everything else is worked out from rows already stored.
 - Sending anything. The app still sends no email and no text.
 
 ## Modes
@@ -114,7 +114,7 @@ The schedule's amber card keeps showing the one nearest item, with "Set aside fo
 These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they show only the volunteer's own name.
 
 23. **The shift says how full it is, never who else is on it.** "You'll be with Casey." becomes "<filled> of <spots> spots filled here." When the volunteer is the only one: "You're the first one here." The reminder email's "You'll be with" line is the organizer's to send and stays as it is (open question below).
-24. **I want another spot instead.** Beside "I can't make it", a row key "I want another spot instead" links to `/v/<token>?swap=<booking>#open-spots`. A spot taken with `swap` set replaces the old one: the old booking is released (state `cancelled`, reason "swapped") in the same transaction that books the new one, and the old spot opens for someone else. Without a new pick, nothing changes. A hint under the shift list: "I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else."
+24. **I want another spot instead.** Moved groups only (see The workbook). Beside "I can't make it", a row key "I want another spot instead" links to `/v/<token>?swap=<booking>#open-spots`. A spot taken with `swap` set replaces the old one: the old booking is released (state `cancelled`, reason "swapped") in the same transaction that books the new one, and the old spot opens for someone else. Without a new pick, nothing changes. A hint under the shift list: "I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else."
 25. **Open spots: one line per spot, several at once.** The List / By day switch goes. Spots list by day: a heading per day, then one row per spot, the place in bold and a quiet line "<time> · <n> spots open · <part of town>". The right column holds a checkbox labelled "Take this spot", the same width on every row. A checked row takes the azurite wash. One form holds every row; its button, "Sign me up for the spots I checked", stays in view at the bottom of the screen while the list scrolls. The part-of-town filter becomes a line of links (`?part=`). The first 4 days show, the rest sit in a fold "Later days · <n> more spots". The `take` action accepts several `shift` values and books each one that is still open. The message after says "You took 3 spots. They are on your list below." and, when some were gone, "1 was taken by someone else first."
 26. **Can't make it offers another shift.** Under "Yes, take me off this shift" (primary), a row key "I can do another shift instead" links to `/v/<token>#open-spots`, with the hint "Shows the open spots. Pick a new one there; your current spot stays yours until you choose." "No, keep me on it" stays as a link.
 27. **You're off the shift.** "See open spots" sits beside "Put me back", with one hint under both: "Put me back gives you the spot again. See open spots shows other times you could take." The "Could another time work?" heading goes. The Why box follows.
@@ -144,6 +144,22 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 - **Hints.** A quiet line (`.hint`, text-muted, 18 px) under a button or group of buttons that change something. One hint per row of small buttons, never one per button.
 - **Status tags.** `.tag` (limonite wash and ink) for something that needs attention ("Tomorrow: not confirmed", "Tentative"); `.tag.new` (azurite wash, link ink) for New; `.tag.ok` (section wash) for Confirmed and Full.
 
+## The workbook
+
+None of the 39 changes adds a column, a tab or a new kind of write to the workbook. The app writes to the workbook only for a synced group, and only to the Shifts tab: a row's Volunteer and Status cells, and a new open row when a cancel reopens a spot. Everything new here is either screen work, a rule worked out from rows already read, or a value kept in the app's own tables (`member.name`, the `org` contact fields, snoozes, contact lines).
+
+Changes that write, and how, in a synced group:
+
+| Change | What it writes | Notes |
+|---|---|---|
+| 2, 14, 16 (answer buttons on People, the person page, Updates) | The existing answer writes: Said yes sets Status to Tentative, Can't make it sets Cancelled and reopens a row, Said no clears the row. | Coming writes nothing: Confirmed comes from the workbook's check-in (D4). In a synced group the Coming button is left off; the No reply tag clears when the next read brings the check-in. |
+| 24 (I want another spot instead) | A booking write for the new spot, then Cancelled on the old row and a reopened row. | Offered in moved groups only. In a synced group the old row's cancel would be sent even if the new booking's write is held, leaving the volunteer with neither spot in the workbook; the outbox has no way to make one write wait on another. |
+| 25, 28 (several spots at once, no overlaps) | One booking write per spot, as a single booking does now. | No new rule. |
+| 31 (the sign-up page before the move over) | The synced fallback that is already built: find by phone or email, then a Tentative booking write. | Copy only. Mirror groups have no sign-up page. |
+| 5, 22 (spot counts, more handoffs) | Nothing in a synced group: moved only, as the spec says. | Synced pages point at the workbook. |
+
+What stays in the app and never reaches the workbook, as now: contact lines and Last contact (change 19 shows the workbook's own Last contact beside them), Set aside for today (15), plus ones (14), attendance (16), member names (19, 20), and the contact details for a turned-off link (39). After the move over the workbook is no longer read or written.
+
 ## Constraints
 
 - `CLAUDE.md`'s interface rules: information first, body text 18 px or larger, controls 36 px or taller, Atkinson Hyperlegible, one primary action per screen, no gendered pronouns, no em dashes. Colors only from `src/lib/styles/tokens.css`.
@@ -154,7 +170,8 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 
 ## Open questions
 
-- Change 24: the old spot is now released when a new one is picked with `swap`. Confirm that is wanted, or whether the volunteer should keep both until they press I can't make it.
+- Change 24: offered in moved groups only, and the old spot is released when a new one is picked with `swap`. Confirm both, or whether the volunteer should keep both spots until they press I can't make it.
+- Changes 2, 14 and 16: in a synced group the Coming button is left off, since the workbook's check-in confirms. Confirm that is wanted.
 - Change 29: are morning, afternoon and evening split at noon and 5 pm for this campaign?
 - Change 23: whether the reminder email should also drop partner names.
 

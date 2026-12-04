@@ -4,7 +4,7 @@
 
 **Goal:** Apply the 39 changes from Dom's screen review: the organizer's screens (People, the person page, a new call page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets) a volunteer's own link, the sign-up and When are you free pages, and Petition progress.
 
-**Architecture:** Rules stay where their neighbors live: query modules in `src/lib/server/app/`, pure rules and words in `src/lib/schedule/`. One new shared component, `Menu.svelte` (a `<details>` menu that works without script), and one new route, `/people/[key]/call`. New stored values: `member.name` (migration `0014`), `org.setup_form_url` (migration `0015`), and `org.contact_name`, `org.contact_phone`, `org.contact_email` (migration `0016`). Every other change is worked out from rows already stored.
+**Architecture:** Rules stay where their neighbors live: query modules in `src/lib/server/app/`, pure rules and words in `src/lib/schedule/`. One new shared component, `Menu.svelte` (a `<details>` menu that works without script), and one new route, `/people/[key]/call`. New stored values: `member.name` (migration `0015`) and `org.contact_name`, `org.contact_phone`, `org.contact_email` (migration `0016`). `0014` is the Home parity work's `0014_home_data.sql`, and `org.setup_form_url` is already built (schema, Settings action and the synced sign-up fallback), so neither needs a migration here. Every other change is worked out from rows already stored.
 
 **Tech Stack:** SvelteKit 2 / Svelte 5 (runes), Drizzle on Postgres (PGlite in tests), Vitest. No new dependency.
 
@@ -17,7 +17,7 @@
 - Colors only from `src/lib/styles/tokens.css`. No hex anywhere else in `src/`.
 - Pages render on the server. Every form and every menu works without JavaScript.
 - No em dashes, no gendered pronouns, no emoji in interface text. The word "person" is not used on Settings for a team member.
-- Answer buttons (Coming, Can't make it, Said yes, Said no, Put X here) show when `canChange(mode)`. Changes to places, people and petition runs show when `appEdits(mode)`. Mirror mode offers no change to the schedule.
+- Answer buttons (Can't make it, Said yes, Said no, Put X here) show when `canChange(mode)`; Coming shows when `appEdits(mode)` only, since a synced group's check-in confirms (D4). I want another spot instead shows when `appEdits(mode)`. Changes to places, people and petition runs show when `appEdits(mode)`. Mirror mode offers no change to the schedule.
 - The app sends no email and no text. Never log a cell value.
 - Real volunteer data never enters the repo. Tests use made-up rows.
 - Every query on a group table goes through the scoped helper.
@@ -42,7 +42,7 @@
 - Create: `src/lib/components/Menu.svelte`
 - Modify: `src/lib/styles/materials.css` (`.menu`, `.hint`, `.tag`, `.tag.new`, `.tag.ok`, `.tag.alert`, `.rows`)
 - Modify: `src/lib/server/db/schema.ts` (`member.name: text('name')`, nullable)
-- Create: `drizzle/0014_member_name.sql` (by `npm run db:generate`)
+- Create: `drizzle/0015_member_name.sql` (by `npm run db:generate`)
 - Modify: `src/lib/server/app/people.ts`
 - Modify: `src/lib/schedule/personWords.ts`
 - Test: `tests/components/controls.test.ts`, `tests/app/people.test.ts`, `tests/schedule/personWords.test.ts`
@@ -83,7 +83,7 @@ Expected: FAIL (no `Menu.svelte`, no `stillNew`, `memberName` undefined).
 
 - [ ] **Step 3: Implement**
 
-A booking clears New when its state is `booked`, `confirmed` or `showed`, or its shift has ended. `peopleList` counts contact lines and those bookings per person in its existing queries. Add `name` to `member`, run `npm run db:generate`, rename the generated file to `0014_member_name.sql` and its journal entry to match. The CSS classes copy the mockups' `proposal.css` values (`pv-menu`, `pv-hint`, `pv-tag`, `pv-rows`) without the `pv-` prefix.
+A booking clears New when its state is `booked`, `confirmed` or `showed`, or its shift has ended. `peopleList` counts contact lines and those bookings per person in its existing queries. Add `name` to `member`, run `npm run db:generate`, rename the generated file to `0015_member_name.sql` and its journal entry to match. The CSS classes copy the mockups' `proposal.css` values (`pv-menu`, `pv-hint`, `pv-tag`, `pv-rows`) without the `pv-` prefix.
 
 - [ ] **Step 4: Run the tests and see them pass**
 
@@ -130,6 +130,7 @@ test('call outcomes sit in one After a call menu', …); // Left a message, No a
 test('the New group explains when New ends', …); // "New until the first logged call, text or email, or the first booked shift."
 test('the ask tool reads "Write an ask-who-is-free email" with the hint under the tools', …);
 test('mirror shows no Coming or Can\'t make it', …);
+test('synced shows Can\'t make it but no Coming', …);
 ```
 
 - [ ] **Step 2: Run and see them fail**
@@ -568,7 +569,8 @@ test('taking three spots at once books all three', …);
 test('a spot taken meanwhile is skipped and said so', …);
 test('a spot overlapping a held shift is disabled and says why', …); // disabled checkbox; "can't be checked"
 test('two checked spots at the same time: the second is skipped', …);
-test('swap releases the old spot only when a new one is booked', …); // post swap with no open shift → old booking unchanged
+test('swap releases the old spot only when a new one is booked', …);
+test('a synced link shows no I want another spot instead and ignores swap', …); // synced post with swap → old booking unchanged // post swap with no open shift → old booking unchanged
 test('filters are links and the count reads Showing n of total', …); // ?tod=am narrows; "Showing 2 of 9 open spots."
 test('the page ends with Tell us when you are free', …); // href /free/<slug>
 test('Can\'t make it offers I want another spot instead', …);
@@ -601,14 +603,13 @@ git add -A && git commit -m "Own link: no names, another spot instead, several s
 - Modify: `src/routes/(public)/join/[slug]/+page.server.ts`, `+page.svelte`
 - Modify: `src/routes/(public)/free/[slug]/+page.server.ts`, `+page.svelte`
 - Modify: `src/routes/(app)/settings/+page.server.ts`, `+page.svelte`
-- Modify: `src/lib/server/db/schema.ts` (`org.setup_form_url`, text, nullable); create `drizzle/0015_org_setup_form_url.sql` by `npm run db:generate`
-- Modify: `src/lib/server/db/schema.ts` (`org.contact_name`, `org.contact_phone`, `org.contact_email`, text, nullable); create migration `0016` by `npm run db:generate`
+- Modify: `src/lib/server/db/schema.ts` (`org.contact_name`, `org.contact_phone`, `org.contact_email`, text, nullable); create `drizzle/0016_org_contact.sql` by `npm run db:generate`
 - Modify: `src/lib/server/app/tokens.ts` (add `turnedOff`), `src/routes/(public)/v/[token]/+page.server.ts`, `+page.svelte`, and the ask and runner routes
 - Test: `tests/routes/join.test.ts`, `tests/routes/personLinks.test.ts`, `tests/routes/app.test.ts`
 
 **Interfaces:**
 - Consumes: `OpenSpots.svelte`, `spotFilter`, `overlapsHeld` from Task 11.
-- Produces: Settings form action `links` saving `setup_form_url` (must start with `https://`, else `fail(400, { error: 'The Setup form link must start with https://' })`).
+- Consumes: `org.setup_form_url` and the Settings action that saves it, already built; keep its https check.
 - Produces: Settings form action `reach` saving `contact_name`, `contact_phone`, `contact_email` (an email must hold one `@`, else `fail(400, { error: 'That email does not look right' })`; empty saves null).
 - Produces: `turnedOff(db, token): Promise<{ group: Group } | null>` in `tokens.ts`: the group of a token row whose `revoked_at` is set; null for an unknown token. The public routes render the turned-off page from it, or the not-found words when it is null.
 
