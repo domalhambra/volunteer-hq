@@ -46,7 +46,7 @@ Each section names the file to edit, the test that judges it, and the check that
 ## Change how a handoff counts
 
 - Edit the table `EFFECT` in `src/lib/server/app/petition.ts`, and `HANDOFF_KINDS` for the words a kind writes. The match trims spaces and ignores case. Words not in the table count as neither sheets out nor sheets back.
-- The words are the workbook's dropdown words; the old app words stay in the table as aliases, and "Turned in to campaign" is a record only. The test is `tests/app/petition.test.ts`. The table's reasons are in `docs/decisions.md`, under the information-first redesign and the Sheets tab.
+- The words are the workbook's dropdown words; the old app words stay in the table as aliases, and "Turned in to campaign" is a record only. The test is `tests/app/petition.test.ts`. The table's reasons are in `docs/decisions.md`, under the information-first redesign, the Sheets tab and the Sheet log. The reader writes these words for each Sheet log step, in `src/lib/workbook/read.ts`; a test checks they are all in `HANDOFF_KINDS`.
 
 ## Change a booking rule
 

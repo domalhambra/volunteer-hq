@@ -191,13 +191,13 @@ describe('applyRead', () => {
 			place_or_event_4: null
 		});
 
-		const request = (await scoped.select(schema.sheet_request)).find(
-			(r) => r.person_key === AVERY
-		)!;
-		expect(request).toMatchObject({ date_asked: '2025-12-01', sheets_needed: 10, delivered: true });
+		const request = await one(
+			scoped.select(schema.sheet_request, eq(schema.sheet_request.source_key, 'sheetlog:S0002'))
+		);
+		expect(request).toMatchObject({ person_key: AVERY, date_asked: '2025-12-01', sheets_needed: 6, delivered: true, next_pickup: '2025-12-08', signatures_on_hand: 20 });
 
 		const handoff = await one(
-			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'handoff:3'))
+			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0001:back'))
 		);
 		expect(handoff).toMatchObject({ date: '2025-12-05', signatures: 31, where_text: 'Test Plaza' });
 

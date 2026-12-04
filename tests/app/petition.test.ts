@@ -6,6 +6,9 @@ import { HANDOFF_KINDS, finishRun, inHandOn, logHandoff, petitionNeeds, petition
 import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { makeWorkbook } from '../fixtures/workbook';
+import { readWorkbook } from '../../src/lib/workbook/read';
+import type { Cell } from '../../src/lib/workbook/shape';
 import { eventFor, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -49,7 +52,7 @@ describe('petition', () => {
 		expect(casey?.sheetsOut).toBe(5);
 	});
 
-	test('a holder ZIP comes from People, since Sheets holds none', async () => {
+	test('a holder ZIP comes from People, since the Sheet log holds none', async () => {
 		const s = await petitionState(db, await group(), NOW);
 		expect(s.holders.find((h) => h.key === 'email:avery@example.org')?.zip).toBe('20001');
 	});
@@ -57,10 +60,11 @@ describe('petition', () => {
 	test('a request with no delivery planned needs you, until a delivery is planned', async () => {
 		let items = await petitionNeeds(db, await group(), NOW);
 		expect(items.some((i) => i.id.startsWith('petition-deliver:'))).toBe(true);
-		const casey = 'email:casey@example.org';
-		await planRun(db, orgId, 'o', { kind: 'delivery', personKey: casey, runner: 'Blake Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
+		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(true);
+		const blake = 'email:blake@example.org';
+		await planRun(db, orgId, 'o', { kind: 'delivery', personKey: blake, runner: 'Avery Example', runnerKey: null, date: '2025-12-09', where: null, sheets: 8, runnerKnows: true });
 		items = await petitionNeeds(db, await group(), NOW);
-		expect(items.some((i) => i.words.startsWith('Casey P. asked'))).toBe(false);
+		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(false);
 	});
 
 	test('a pickup marked done logs a handoff and adds to turned in', async () => {
@@ -209,6 +213,62 @@ describe('petition', () => {
 	});
 });
 
+describe('the sheets screens, from the Sheet log', () => {
+	// Serial dates: 45981 is Thursday 2025-11-20; 45995 Thursday 2025-12-04; 45997 Saturday 2025-12-06.
+	const log = (rows: Record<string, Cell>[]) => {
+		const wb = makeWorkbook();
+		const head = wb['Sheet log'][0];
+		return makeWorkbook({ 'Sheet log': [head, ...rows.map((r) => head.map((h) => r[String(h)] ?? null))] });
+	};
+	const wb = log([
+		{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up' },
+		{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': 45995, 'Who delivers': 'Blake Sample', 'Signatures reported': 20, 'Reported on': 45995 },
+		{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': 45981, 'Who delivers': 'Avery Example' },
+		{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Picked up on': 45997, 'Who picks up': 'Blake Sample', 'Signatures reported': 30, 'Signatures counted': 28 },
+		{ Circulator: 'Devon Testwell', Sheets: 2, 'Delivered on': 45995 }
+	]);
+
+	beforeEach(async () => {
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db, wb);
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+	});
+
+	test('a request waits to go out; an out stack is held; an overdue stack needs a pickup; a stack back counts as turned in', async () => {
+		const s = await petitionState(db, await group(), NOW);
+		// The request: Sheets and no Delivered on.
+		expect(s.waiting.map((w) => [w.key, w.personKey, w.sheets, w.whoDelivers])).toEqual([['sheetlog:S0010', 'email:blake@example.org', 8, 'Volunteer picks up']]);
+		// Out: six sheets since December 4, due back a week later, with the reported estimate.
+		const avery = s.holders.find((h) => h.key === 'email:avery@example.org')!;
+		expect(avery).toMatchObject({ sheetsOut: 6, since: '2025-12-04', daysHeld: 4, estimate: 20, estimateAsOf: '2025-12-04', nextPickup: '2025-12-11' });
+		expect(avery.delivered).toEqual({ by: 'Blake Sample', date: '2025-12-04' });
+		// Back: the stack that came back is in what came back, and its counted signatures are turned in.
+		expect(avery.back).toEqual({ sheets: 4, signatures: 28 });
+		expect(s.numbers.turnedIn).toBe(28);
+		expect(s.numbers.estimate).toBe(20);
+		// Overdue: out since November 20 with no Due back, so due November 27; held over 10 days.
+		const casey = s.holders.find((h) => h.key === 'email:casey@example.org')!;
+		expect(casey).toMatchObject({ sheetsOut: 5, daysHeld: 18, nextPickup: '2025-11-27' });
+		expect(s.heldOver10).toBe(1);
+		const needs = await petitionNeeds(db, await group(), NOW);
+		expect(needs.map((n) => n.id)).toEqual(['petition-deliver:sheetlog:S0010', 'petition-held:email:casey@example.org:2025-11-20']);
+	});
+
+	test('a row with no ID still shows on the screens, and is on the Problems list', async () => {
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.holders.find((h) => h.key === 'email:devon@example.org')?.sheetsOut).toBe(2);
+		const problems = await db.select().from(schema.problem).where(eq(schema.problem.org_id, orgId));
+		expect(problems.map((p) => [p.tab, p.row_number, p.kind, p.column_name])).toEqual([['Sheet log', 6, 'no-id', 'ID']]);
+	});
+
+	test('the reader writes only handoff words the app knows', () => {
+		const result = readWorkbook(wb);
+		if (!result.ok) throw new Error('did not read');
+		for (const h of result.handoffs) expect(Object.values(HANDOFF_KINDS) as string[]).toContain(h.whatHappened);
+	});
+});
+
 describe('the five handoff kinds', () => {
 	const AVERY = 'email:avery@example.org';
 	const only = async (what: string, sheets: number | null, signatures: number | null) => {
@@ -249,7 +309,7 @@ describe('the five handoff kinds', () => {
 		for (const what of ['Gave back', 'Collected', 'Left with neighbor', 'Delivered', 'Sheets back']) expect(await only(what, 4, 30), what).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
 	});
 
-	// The workbook's own dropdown on Sheet Handoffs, What happened.
+	// The workbook's own handoff words, which the reader writes for each Sheet log step.
 	test('Blank sheets delivered, from the workbook, puts sheets out and counts no signatures', async () => {
 		expect(await only('Blank sheets delivered', 3, 9)).toEqual({ out: 13, turnedIn: 0, inHand: 0 });
 	});
@@ -324,7 +384,8 @@ describe('the Log a handoff page', () => {
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(NOW);
-		await db.update(schema.sheet_request).set({ signatures_on_hand: 70 }).where(eq(schema.sheet_request.person_key, AVERY));
+		// Avery's stack still out (S0002) reports 70; the stack that is back carries none.
+		await db.update(schema.sheet_request).set({ signatures_on_hand: 70 }).where(eq(schema.sheet_request.source_key, 'sheetlog:S0002'));
 	});
 	afterEach(() => vi.useRealTimers());
 
@@ -452,27 +513,28 @@ describe('the Log a handoff page', () => {
 });
 
 describe('Plan a run', () => {
-	const CASEY = 'email:casey@example.org';
+	// Blake's Sheet log row is a request waiting to go out.
+	const BLAKE = 'email:blake@example.org';
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date('2025-12-04T15:00:00Z'));
-		// Casey asked on Tuesday, December 2.
-		await db.update(schema.sheet_request).set({ date_asked: '2025-12-02' }).where(eq(schema.sheet_request.person_key, CASEY));
+		// Blake asked on Tuesday, December 2.
+		await db.update(schema.sheet_request).set({ date_asked: '2025-12-02' }).where(eq(schema.sheet_request.person_key, BLAKE));
 	});
 	afterEach(() => vi.useRealTimers());
 
 	test('a delivery shows the request and prefills its sheets', async () => {
-		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(CASEY)}` }))) as { asked: string | null; sheets: number | null };
-		expect(data.asked).toBe('Asked for 5 sheets on Tuesday');
-		expect(data.sheets).toBe(5);
+		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(BLAKE)}` }))) as { asked: string | null; sheets: number | null };
+		expect(data.asked).toBe('Asked for 8 sheets on Tuesday');
+		expect(data.sheets).toBe(8);
 		const body = render(planPage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('Asked for 5 sheets on Tuesday.');
-		expect(body).toMatch(/<input id="sheets"[^>]*value="5"/);
+		expect(body).toContain('Asked for 8 sheets on Tuesday.');
+		expect(body).toMatch(/<input id="sheets"[^>]*value="8"/);
 	});
 
 	test('with no request: no line, nothing prefilled', async () => {
-		await db.delete(schema.sheet_request).where(eq(schema.sheet_request.person_key, CASEY));
-		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(CASEY)}` }))) as { asked: string | null; sheets: number | null };
+		await db.delete(schema.sheet_request).where(eq(schema.sheet_request.person_key, BLAKE));
+		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(BLAKE)}` }))) as { asked: string | null; sheets: number | null };
 		expect(data.asked).toBeNull();
 		expect(data.sheets).toBeNull();
 	});

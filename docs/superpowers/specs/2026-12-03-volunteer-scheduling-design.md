@@ -340,7 +340,7 @@ find, and tries again at the next read.
 | Events | Events. "Confidential" becomes Private. |
 | Availability | Availability by person and week. |
 | Priorities | Priorities by week. |
-| Sheets, Sheet Handoffs | The petition add-on. Sheets replaced Petition sheets on 2026-12-03: one row per circulator, headers in row 17. |
+| Sheet log | The petition add-on: one row per stack of sheets, keyed by its ID. The Sheet log replaced Sheets and Sheet handoffs on 2026-12-04; they replaced Petition sheets on 2026-12-03. |
 | Signups, Phone & text signups, Form responses (raw) | Each answer goes to its person's page as sign-up answers. A person or booking that is not already there is added. |
 | How to use, Home, Developer Decoded, Calendar, Problems, Form slots, Calendar data, Petition sheets (hidden) | Not read. The app computes these, or they are notes for people. Screen 8 must name them. The mockup names four. |
 
@@ -394,7 +394,7 @@ why. Lines are never edited or deleted.
 ## 13. Export
 
 One Excel file. Tabs use the workbook's names: People, Shifts, Locations,
-Events, Availability, Priorities, Sheets, Sheet Handoffs, and History.
+Events, Availability, Priorities, Sheet log, and History.
 A group that leaves takes everything.
 
 ## 14. Data

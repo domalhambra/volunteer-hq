@@ -1,0 +1,71 @@
+import { TABS, type Grid } from '../shape';
+import { readTab, type Columns, type RowBase } from './common';
+
+/**
+ * One Sheet log row: one stack of petition sheets, from the request to the
+ * Petition Keeper. A row with no Delivered on is a request waiting to go out.
+ * Blank Deliver to and Pick up at mean the circulator's home address.
+ */
+export type SheetLogRow = RowBase & {
+	/** The stamped ID (S0001 and on), trimmed; null when the cell is blank. */
+	id: string | null;
+	circulator: string | null;
+	sheets: number | null;
+	planToDeliver: string | null;
+	deliveredOn: string | null;
+	/** Text as typed; may be "Volunteer picks up". */
+	whoDelivers: string | null;
+	deliverTo: string | null;
+	/** As typed. Blank means Delivered on plus the overdue days; see `dueBack`. */
+	dueBack: string | null;
+	pickedUpOn: string | null;
+	/** Text as typed; may be "Volunteer drops off". */
+	whoPicksUp: string | null;
+	pickUpAt: string | null;
+	signaturesReported: number | null;
+	reportedOn: string | null;
+	signaturesCounted: number | null;
+	petitionKeeper: string | null;
+	keeperReceivedOn: string | null;
+	signaturesVerified: number | null;
+	notes: string | null;
+};
+
+/** Days a stack can be out before its pickup is overdue: the workbook's overdue setting. */
+export const OVERDUE_DAYS = 7;
+
+/** The day a stack is due back: Due back as typed, else Delivered on plus `OVERDUE_DAYS`, else null. */
+export function dueBack(row: Pick<SheetLogRow, 'dueBack' | 'deliveredOn'>): string | null {
+	if (row.dueBack) return row.dueBack;
+	if (!row.deliveredOn) return null;
+	return new Date(Date.parse(row.deliveredOn) + OVERDUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Reads the Sheet log. Every date is typed, so a date typed as words is a
+ * problem; the row is still read, with that date blank.
+ */
+export function parseSheetLog(grid: Grid, columns: Columns) {
+	const tab = TABS.sheetLog;
+	return readTab<SheetLogRow>(tab.name, grid, tab.headerRow, columns, (r) => ({
+		...r.base(),
+		id: r.text('ID'),
+		circulator: r.text('Circulator'),
+		sheets: r.number('Sheets'),
+		planToDeliver: r.softDate('Plan to deliver'),
+		deliveredOn: r.softDate('Delivered on'),
+		whoDelivers: r.text('Who delivers'),
+		deliverTo: r.text('Deliver to'),
+		dueBack: r.softDate('Due back'),
+		pickedUpOn: r.softDate('Picked up on'),
+		whoPicksUp: r.text('Who picks up'),
+		pickUpAt: r.text('Pick up at'),
+		signaturesReported: r.number('Signatures reported'),
+		reportedOn: r.softDate('Reported on'),
+		signaturesCounted: r.number('Signatures counted'),
+		petitionKeeper: r.text('Petition Keeper'),
+		keeperReceivedOn: r.softDate('Keeper received on'),
+		signaturesVerified: r.number('Signatures verified'),
+		notes: r.text('Notes')
+	}));
+}

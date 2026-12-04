@@ -121,16 +121,16 @@ describe('fetchWorkbook', () => {
 
 	test('a tab whose title differs only in capitals and spaces is read under the app name', async () => {
 		const wb = makeWorkbook();
-		const renamed = { ...withoutTab(wb, 'Sheet Handoffs'), ' sheet  handoffs ': wb['Sheet Handoffs'] };
+		const renamed = { ...withoutTab(wb, 'Sheet log'), ' sheet  LOG ': wb['Sheet log'] };
 		const calls: Call[] = [];
 		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(renamed, calls), { token });
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.workbook['Sheet Handoffs']).toEqual(wb['Sheet Handoffs']);
-		expect(result.workbook).not.toHaveProperty(' sheet  handoffs ');
+		expect(result.workbook['Sheet log']).toEqual(wb['Sheet log']);
+		expect(result.workbook).not.toHaveProperty(' sheet  LOG ');
 		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
-		expect(ranges).toContain("' sheet  handoffs '");
-		expect(ranges).not.toContain("'Sheet Handoffs'");
+		expect(ranges).toContain("' sheet  LOG '");
+		expect(ranges).not.toContain("'Sheet log'");
 	});
 
 	test('an exact title wins over another that matches only loosely', async () => {

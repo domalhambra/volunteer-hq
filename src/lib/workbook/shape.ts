@@ -119,39 +119,33 @@ export const TABS = {
 			'Notes'
 		]
 	},
-	// One row per circulator, below a dashboard in rows 1 to 16. Only the typed
-	// columns are read, plus Onboarded (from People) and Sheets given (from the log).
-	sheets: {
-		name: 'Sheets',
-		headerRow: 17,
-		headers: [
-			'Circulator',
-			'Onboarded',
-			'Delivery address',
-			'Who delivers',
-			'Date to deliver',
-			'Sheets needed',
-			'Sheets given',
-			'Signatures on hand (their estimate)',
-			'Estimate as of',
-			'Who picks up',
-			'Date to pick up',
-			'Notes'
-		]
-	},
-	handoffs: {
-		name: 'Sheet Handoffs',
+	// One row per stack of petition sheets, filled in across the stack's life.
+	// ID is stamped and Status is a formula: both are computed (see COMPUTED).
+	sheetLog: {
+		name: 'Sheet log',
 		headerRow: 1,
 		headers: [
-			'Date',
-			'What happened',
-			'Volunteer (sheet holder)',
-			'Handed by or to',
+			'ID',
+			'Circulator',
 			'Sheets',
-			'Signatures',
-			'Where',
+			'Plan to deliver',
+			'Delivered on',
+			'Who delivers',
+			'Deliver to',
+			'Due back',
+			'Picked up on',
+			'Who picks up',
+			'Pick up at',
+			'Signatures reported',
+			'Reported on',
+			'Signatures counted',
+			'Petition Keeper',
+			'Keeper received on',
+			'Signatures verified',
 			'Notes'
-		]
+		],
+		// The workbook fills it; the app works the stage out itself. Not required.
+		optional: ['Status']
 	},
 	signups: {
 		name: 'Signups',
@@ -181,7 +175,8 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
-	sheets: ['Onboarded', 'Sheets given']
+	// A row stamped with an ID and nothing typed is blank.
+	sheetLog: ['ID', 'Status']
 };
 
 /** The tabs whose every headed column is kept, as a question and its answer. */
@@ -212,7 +207,7 @@ const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerC
 /**
  * The workbook with each read tab keyed by its app name (`TABS[*].name`). An
  * exact title wins; else the one title equal under `norm` (capitals and spaces),
- * so the live "Sheet handoffs" is read as "Sheet Handoffs". Two loose matches
+ * so a "Sheet Log" is read as "Sheet log". Two loose matches
  * and no exact one leave the tab missing. Other tabs keep their own titles.
  */
 export function canonicalTabs(workbook: Workbook): Workbook {

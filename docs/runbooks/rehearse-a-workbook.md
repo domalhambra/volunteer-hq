@@ -38,15 +38,14 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
 
 ### Count by hand
 
-1. The app reads these eleven tabs (the `TABS` constant in `src/lib/workbook/shape.ts`). A title that differs only in capitals or spaces, such as `Sheet handoffs`, still matches. Hidden tabs are read like the others:
+1. The app reads these ten tabs (the `TABS` constant in `src/lib/workbook/shape.ts`). A title that differs only in capitals or spaces, such as `Sheet Log`, still matches. Hidden tabs are read like the others; the old Sheets and Sheet handoffs tabs are not read:
    - People
    - Shifts
    - Locations
    - Events
    - Availability
    - Priorities (its headers are in row 4, so its rows start at row 5)
-   - Sheets (a dashboard fills rows 1 to 16; its headers are in row 17, so its rows start at row 18)
-   - Sheet Handoffs
+   - Sheet log
    - Signups
    - Phone & text signups
    - Form responses (raw)
@@ -55,8 +54,8 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
    - A blank row.
    - A row whose only content is checkboxes, ticked or not.
    - A row whose only content is a formula's error, such as `#N/A`.
-   - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability, Onboarded and Sheets given on Sheets.
-   - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, the Stage, People and log columns on Sheets (Stage, Phone, Email, Home address, Drop-off, Sheets back, Sheets out, Signatures back, Signatures verified, They can collect, Petition Keeper, Target area), the dashboard above the Sheets table, and any column with no header.
+   - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability, ID and Status on the Sheet log. A Sheet log row with only a stamped ID is not a row.
+   - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, and any column with no header.
    - On the three signup tabs every column with a header is read, so a row with any answer in it counts.
 4. Write each tab name and its count on paper. Write no row content.
 5. A tab missing from the copy, or renamed, shows as an error on the connect page.

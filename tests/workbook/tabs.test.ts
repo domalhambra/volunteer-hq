@@ -6,8 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { parsePriorities } from '../../src/lib/workbook/tabs/priorities';
-import { parseSheets } from '../../src/lib/workbook/tabs/sheets';
-import { parseHandoffs } from '../../src/lib/workbook/tabs/handoffs';
+import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
 import { parseSignups } from '../../src/lib/workbook/tabs/signups';
 import { makeWorkbook, withLeftoverRows } from '../fixtures/workbook';
 
@@ -31,8 +30,7 @@ const runs: Record<TabKey, [number, Run]> = {
 	events: [3, (w) => parseEvents(w['Events'], columnsOf(w).events)],
 	availability: [3, (w) => parseAvailability(w['Availability'], columnsOf(w).availability)],
 	priorities: [3, (w) => parsePriorities(w['Priorities'], columnsOf(w).priorities)],
-	sheets: [3, (w) => parseSheets(w['Sheets'], columnsOf(w).sheets)],
-	handoffs: [3, (w) => parseHandoffs(w['Sheet Handoffs'], columnsOf(w).handoffs)],
+	sheetLog: [4, (w) => parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog)],
 	signups: [3, (w) => parseSignups('Signups', w['Signups'], columnsOf(w).signups)],
 	phoneSignups: [
 		3,
@@ -330,8 +328,6 @@ describe('ruling fixes', () => {
 		cases.push(['Availability', 1, 'Week of (Monday)', 2, () => parseAvailability(a['Availability'], columnsOf(a).availability)]);
 		const p = blankFirst('Priorities', 0);
 		cases.push(['Priorities', 0, 'Week of (Monday)', 5, () => parsePriorities(p['Priorities'], columnsOf(p).priorities)]);
-		const h = blankFirst('Sheet Handoffs', 0);
-		cases.push(['Sheet Handoffs', 0, 'Date', 2, () => parseHandoffs(h['Sheet Handoffs'], columnsOf(h).handoffs)]);
 		for (const [tab, , column, row, run] of cases) {
 			const result = run();
 			expect(result.problems, tab).toEqual([{ tab, row, kind: 'no-date', column }]);
@@ -504,76 +500,62 @@ describe('Availability, Priorities, Handoffs and Sheets', () => {
 		expect(result.rows).toHaveLength(2);
 	});
 
-	test('a text Date in Sheet Handoffs is a problem and the row is not placed', () => {
-		const w = withRows('Sheet Handoffs', (rows) => {
-			const copy = rows.map((r) => r.slice());
-			copy[1][0] = 'Friday';
-			return copy;
-		});
-		const result = parseHandoffs(w['Sheet Handoffs'], columnsOf(w).handoffs);
-		expect(result.problems).toEqual([
-			{ tab: 'Sheet Handoffs', row: 3, kind: 'date-as-text', column: 'Date' }
-		]);
-		expect(result.rows).toHaveLength(2);
-		expect(result.rows[0]).toMatchObject({
-			volunteer: 'Avery Example',
-			handedByOrTo: 'Blake Sample',
-			sheets: 10,
-			where: 'Example Market'
-		});
-	});
-
-	test('Sheets rows are read below the dashboard, from row 18, one per circulator', () => {
+	test('Sheet log rows are read from row 2, one per stack, with their IDs', () => {
 		const w = makeWorkbook();
-		const result = parseSheets(w['Sheets'], columnsOf(w).sheets);
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
 		expect(result.problems).toEqual([]);
-		expect(result.rowsIn).toBe(3);
-		expect(result.rows.map((r) => [r.sourceRow, r.volunteer, r.delivered])).toEqual([
-			[18, 'Avery Example', true],
-			[19, 'Casey Placeholder', false],
-			[20, 'Blake Sample', false]
+		expect(result.rowsIn).toBe(4);
+		expect(result.rows.map((r) => [r.sourceRow, r.id, r.circulator, r.deliveredOn, r.pickedUpOn])).toEqual([
+			[2, 'S0001', 'Avery Example', '2025-12-04', '2025-12-05'],
+			[3, 'S0002', 'Avery Example', '2025-12-04', null],
+			[4, 'S0003', 'Casey Placeholder', '2025-12-06', null],
+			[5, 'S0004', 'Blake Sample', null, null]
 		]);
 		expect(result.rows[0]).toMatchObject({
-			dateAsked: '2025-12-01',
-			homeAddress: '100 Example St NW',
-			homeQuadrant: null,
-			zip: null,
+			sheets: 4,
 			whoDelivers: 'Blake Sample',
-			dateToDeliver: '2025-12-04',
-			sheetsNeeded: 10,
-			sheetsGiven: 10,
-			delivered: true,
-			signaturesOnHand: 20,
-			estimateAsOf: '2025-12-04',
 			whoPicksUp: 'Blake Sample',
-			nextPickup: '2025-12-08',
-			notes: 'Made up'
+			pickUpAt: 'Test Plaza',
+			signaturesReported: 30,
+			reportedOn: '2025-12-04',
+			signaturesCounted: 31,
+			petitionKeeper: null,
+			keeperReceivedOn: null,
+			signaturesVerified: null
 		});
+		expect(result.rows[1]).toMatchObject({ dueBack: '2025-12-08', notes: 'Made up' });
+		expect(result.rows[2]).toMatchObject({ deliverTo: 'Sample Library', dueBack: null });
+		expect(result.rows[3]).toMatchObject({ sheets: 8, planToDeliver: '2025-12-08', whoDelivers: 'Volunteer picks up' });
 	});
 
-	test('Sheets given above zero is delivered; zero or blank is not', () => {
-		const given = (value: Cell) =>
-			withRows('Sheets', (rows) => {
-				const copy = rows.map((r) => r.slice());
-				copy[0][11] = value;
-				return copy;
-			});
-		for (const [value, delivered] of [[3, true], [0, false], [null, false], ['', false]] as const) {
-			const w = given(value);
-			expect(parseSheets(w['Sheets'], columnsOf(w).sheets).rows[0].delivered, String(value)).toBe(delivered);
-		}
+	test('a row stamped with an ID and nothing typed is blank; a typed row with no ID is read with a null ID', () => {
+		const w = withRows('Sheet log', (rows) => [
+			...rows,
+			['S0009', 'Needs a sheet count'],
+			[null, null, 'Casey Placeholder', 3]
+		]);
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
+		expect(result.rowsIn).toBe(5);
+		expect(result.rows.at(-1)).toMatchObject({ id: null, circulator: 'Casey Placeholder', sheets: 3 });
 	});
 
-	test('a text date on Sheets is not a problem; the row is placed with a null date', () => {
-		const w = withRows('Sheets', (rows) => {
+	test('a Sheet log date typed as words is a problem; the row is still read with that date blank', () => {
+		const w = withRows('Sheet log', (rows) => {
 			const copy = rows.map((r) => r.slice());
-			copy[0][2] = 'Monday';
-			copy[0][19] = 'Friday';
+			copy[1][5] = 'Thursday';
 			return copy;
 		});
-		const result = parseSheets(w['Sheets'], columnsOf(w).sheets);
-		expect(result.problems).toEqual([]);
-		expect(result.rows[0]).toMatchObject({ dateAsked: null, nextPickup: null, volunteer: 'Avery Example' });
+		const result = parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog);
+		expect(result.problems).toEqual([{ tab: 'Sheet log', row: 3, kind: 'date-as-text', column: 'Delivered on' }]);
+		expect(result.rows).toHaveLength(4);
+		expect(result.rows[1]).toMatchObject({ id: 'S0002', deliveredOn: null });
+	});
+
+	test('due back is Due back as typed, else Delivered on plus the overdue days, else none', () => {
+		expect(OVERDUE_DAYS).toBe(7);
+		expect(dueBack({ dueBack: '2025-12-08', deliveredOn: '2025-12-04' })).toBe('2025-12-08');
+		expect(dueBack({ dueBack: null, deliveredOn: '2025-12-04' })).toBe('2025-12-11');
+		expect(dueBack({ dueBack: null, deliveredOn: null })).toBeNull();
 	});
 });
 

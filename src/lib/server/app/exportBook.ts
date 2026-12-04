@@ -4,6 +4,9 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { handoffEffect } from './petition';
 
+type Request = typeof schema.sheet_request.$inferSelect;
+type Handoff = typeof schema.handoff.$inferSelect;
+
 type Col = [header: string, value: (row: never) => unknown];
 const col = <T>(header: string, value: (row: T) => unknown): Col => [header, value as (row: never) => unknown];
 
@@ -122,35 +125,30 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<R>('Place or event 4', (r) => r.place_or_event_4),
 		col<R>('Notes', (r) => r.notes)
 	], priorities);
-	type S = typeof schema.sheet_request.$inferSelect;
-	// Sheets given is the log's sum of sheets out, as the workbook computes it.
-	const given = new Map<string, number>();
-	for (const h of handoffs) if (handoffEffect(h.what_happened) === 'out') given.set(h.person_key, (given.get(h.person_key) ?? 0) + (h.sheets ?? 0));
-	sheet(book, 'Sheets', [
-		col<S>('Circulator', (r) => nameOf.get(r.person_key) ?? r.volunteer),
-		col<S>('Onboarded', (r) => r.date_asked),
-		col<S>('Delivery address', (r) => r.home_address),
-		col<S>('Who delivers', (r) => r.who_delivers),
-		col<S>('Date to deliver', () => null),
-		col<S>('Sheets needed', (r) => r.sheets_needed),
-		col<S>('Sheets given', (r) => given.get(r.person_key) ?? 0),
-		col<S>('Signatures on hand (their estimate)', (r) => r.signatures_on_hand),
-		col<S>('Estimate as of', (r) => r.estimate_as_of),
-		col<S>('Who picks up', (r) => r.who_picks_up),
-		col<S>('Date to pick up', (r) => r.next_pickup),
-		col<S>('Notes', (r) => r.notes)
-	], requests);
-	type H = typeof schema.handoff.$inferSelect;
-	sheet(book, 'Sheet Handoffs', [
-		col<H>('Date', (h) => h.date),
-		col<H>('What happened', (h) => h.what_happened),
-		col<H>('Volunteer', (h) => nameOf.get(h.person_key) ?? h.volunteer),
-		col<H>('Handed by or to', (h) => h.handed_by_or_to),
-		col<H>('Sheets', (h) => h.sheets),
-		col<H>('Signatures', (h) => h.signatures),
-		col<H>('Where', (h) => h.where_text),
-		col<H>('Notes', (h) => h.notes)
-	], handoffs);
+	type G = SheetLogLine;
+	sheet(book, 'Sheet log', [
+		col<G>('ID', (l) => l.id),
+		// Status is the workbook's formula; it fills itself.
+		col<G>('Status', () => null),
+		col<G>('Circulator', (l) => nameOf.get(l.personKey) ?? l.circulator),
+		col<G>('Sheets', (l) => l.sheets),
+		// Plan to deliver is not kept; a planned delivery lives in the app's plan.
+		col<G>('Plan to deliver', () => null),
+		col<G>('Delivered on', (l) => l.deliveredOn),
+		col<G>('Who delivers', (l) => l.whoDelivers),
+		col<G>('Deliver to', (l) => l.deliverTo),
+		col<G>('Due back', (l) => l.dueBack),
+		col<G>('Picked up on', (l) => l.pickedUpOn),
+		col<G>('Who picks up', (l) => l.whoPicksUp),
+		col<G>('Pick up at', (l) => l.pickUpAt),
+		col<G>('Signatures reported', (l) => l.signaturesReported),
+		col<G>('Reported on', (l) => l.reportedOn),
+		col<G>('Signatures counted', (l) => l.signaturesCounted),
+		col<G>('Petition Keeper', (l) => l.petitionKeeper),
+		col<G>('Keeper received on', (l) => l.keeperReceivedOn),
+		col<G>('Signatures verified', (l) => l.signaturesVerified),
+		col<G>('Notes', (l) => l.notes)
+	], sheetLogLines(requests, handoffs));
 	type C = typeof schema.change.$inferSelect;
 	sheet(book, 'Change history', [
 		col<C>('When', (c) => c.at.toISOString()),
@@ -159,4 +157,110 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<C>('Undone', (c) => (c.undone_at ? 'yes' : ''))
 	], [...changes].sort((a, b) => a.at.getTime() - b.at.getTime()));
 	return Buffer.from(await book.xlsx.writeBuffer());
+}
+
+/** One Sheet log row: a stack of sheets, from the request to the Petition Keeper. */
+export type SheetLogLine = {
+	id: string | null;
+	personKey: string;
+	circulator: string | null;
+	sheets: number | null;
+	deliveredOn: string | null;
+	whoDelivers: string | null;
+	deliverTo: string | null;
+	dueBack: string | null;
+	pickedUpOn: string | null;
+	whoPicksUp: string | null;
+	pickUpAt: string | null;
+	signaturesReported: number | null;
+	reportedOn: string | null;
+	signaturesCounted: number | null;
+	petitionKeeper: string | null;
+	keeperReceivedOn: string | null;
+	signaturesVerified: number | null;
+	notes: string | null;
+};
+
+/** The ID a request was read under, or null for a row read without one. */
+const idOf = (key: string) => {
+	const m = /^sheetlog:(.+?)(#\d+)?$/.exec(key);
+	return m && !m[1].startsWith('row:') ? m[1] : null;
+};
+
+/**
+ * The Sheet log rebuilt from the group's records. Each request is one row, with
+ * the steps read from its own Sheet log row. A handoff logged in the app joins
+ * that person's oldest row it fits: a delivery the oldest row not yet out, a
+ * pickup the oldest row still out, a turn-in (or any word that is neither) the
+ * oldest row back and not turned
+ * in. A handoff no row fits starts a row of its own.
+ */
+export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLogLine[] {
+	const byKey = new Map(handoffs.map((h) => [h.source_key, h]));
+	const used = new Set<string>();
+	const step = (key: string) => {
+		const h = byKey.get(key) ?? null;
+		if (h) used.add(h.source_key);
+		return h;
+	};
+	const lines: SheetLogLine[] = [...requests]
+		.sort((a, b) => a.source_row - b.source_row)
+		.map((r) => {
+			const out = step(`${r.source_key}:out`);
+			const back = step(`${r.source_key}:back`);
+			const keeper = step(`${r.source_key}:keeper`);
+			return {
+				id: idOf(r.source_key),
+				personKey: r.person_key,
+				circulator: r.volunteer,
+				sheets: r.sheets_needed,
+				deliveredOn: out?.date ?? null,
+				whoDelivers: r.who_delivers,
+				deliverTo: r.home_address,
+				dueBack: r.next_pickup,
+				pickedUpOn: back?.date ?? null,
+				whoPicksUp: r.who_picks_up,
+				pickUpAt: back?.where_text ?? null,
+				signaturesReported: r.signatures_on_hand,
+				reportedOn: r.estimate_as_of,
+				signaturesCounted: back?.signatures ?? null,
+				petitionKeeper: keeper?.handed_by_or_to ?? null,
+				keeperReceivedOn: keeper?.date ?? null,
+				signaturesVerified: keeper?.signatures ?? null,
+				notes: r.notes
+			};
+		});
+	const blank = (h: Handoff): SheetLogLine => ({
+		id: null,
+		personKey: h.person_key,
+		circulator: h.volunteer,
+		sheets: h.sheets,
+		deliveredOn: null,
+		whoDelivers: null,
+		deliverTo: null,
+		dueBack: null,
+		pickedUpOn: null,
+		whoPicksUp: null,
+		pickUpAt: null,
+		signaturesReported: null,
+		reportedOn: null,
+		signaturesCounted: null,
+		petitionKeeper: null,
+		keeperReceivedOn: null,
+		signaturesVerified: null,
+		notes: h.notes
+	});
+	const rest = handoffs.filter((h) => !used.has(h.source_key)).sort((a, b) => a.date.localeCompare(b.date));
+	for (const h of rest) {
+		const effect = handoffEffect(h.what_happened);
+		const fits = (l: SheetLogLine) =>
+			l.personKey === h.person_key &&
+			(effect === 'out' ? !l.deliveredOn && !l.pickedUpOn : effect === 'back' ? !!l.deliveredOn && !l.pickedUpOn : !!l.pickedUpOn && !l.keeperReceivedOn);
+		let line = lines.find(fits);
+		if (!line) lines.push((line = blank(h)));
+		if (effect === 'out') Object.assign(line, { deliveredOn: h.date, whoDelivers: h.handed_by_or_to, deliverTo: h.where_text ?? line.deliverTo, sheets: h.sheets ?? line.sheets });
+		else if (effect === 'back') Object.assign(line, { pickedUpOn: h.date, whoPicksUp: h.handed_by_or_to, pickUpAt: h.where_text, signaturesCounted: h.signatures, sheets: line.sheets ?? h.sheets });
+		else Object.assign(line, { keeperReceivedOn: h.date, petitionKeeper: h.handed_by_or_to, signaturesVerified: h.signatures });
+	}
+	return lines;
 }
