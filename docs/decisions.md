@@ -284,3 +284,11 @@ Google will not move the sign-in screen out of Testing without a home page, a pr
 | A layer over a bought scheduling service | Rejected | The data sits with another company, and the interface is the product. |
 | A sending service for email or text | Deferred | Not in version 1. |
 | Pricing and how the app is sold | Deferred | Not in version 1. |
+
+## 2026-12-04, every key is raised
+
+Dom, reviewing the screen-review mockups: flat buttons read as labels, not as things to press.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Every key is raised metal and sinks when pressed, row keys included (Call, Text, We talked, Change). This replaces the information-first redesign's flat row key. Status words stay flat. (Dom) | A control must look pressable; the material look only works if what you press and what you read look different. | Long lists look busier. Row keys stay smaller and lighter than action keys to keep them quiet. |

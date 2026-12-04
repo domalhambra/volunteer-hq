@@ -530,6 +530,7 @@ h4.svelte-12okgf6 { font-size: var(--fs-body); margin: 0px; }
   .p.svelte-wk1jgx { grid-template-columns: minmax(0px, 1fr); }
   .reach.svelte-wk1jgx { justify-content: flex-start; }
 }
+
 /* 38: every control looks pressable */
 .key.pv-reach{gap:var(--space-2);white-space:nowrap}
 .pv-lamp{flex:none;width:10px;height:10px;border-radius:50%;background:var(--danger-fill);box-shadow:0 0 0 3px var(--danger-wash),inset 0 1px 1px rgba(255,255,255,.5)}
@@ -549,3 +550,7 @@ nav.strip>a:hover{text-decoration:underline}
 nav.strip>a:active{box-shadow:var(--inset-key)}
 nav.strip{border-color:var(--control-edge);box-shadow:var(--drop-control)}
 h2 a:not(.key),h3 a:not(.key){text-decoration:underline;text-decoration-color:var(--link);text-underline-offset:3px}
+/* Row keys are raised too: every key you press is metal */
+.key-row,.key-quiet,details:not(.pv-legend)>summary:not(.key){background-color:var(--metal-lo);background-image:var(--metal);border-color:var(--control-edge);box-shadow:var(--bevel-hi-control),var(--bevel-lo),var(--drop-control)}
+.key-row:hover,.key-quiet:hover,details:not(.pv-legend)>summary:not(.key):hover{background-image:var(--metal-hover)}
+.key-row:active,.key-quiet:active,details[open]:not(.pv-legend)>summary:not(.key),.pv-menu[open]>summary.key{background:var(--sunk);box-shadow:var(--inset-key)}

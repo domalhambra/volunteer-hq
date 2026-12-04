@@ -673,7 +673,7 @@ git add -A && git commit -m "Petition progress bars fit the screen"
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-test('.key-quiet has the row key edge on paper', …); // border-color var(--control-edge), background var(--paper)
+test('.key-row and .key-quiet are raised metal and sink when pressed', …); // background-image var(--metal), box-shadow with --bevel-hi-control and --drop-control; :active uses --inset-key
 test('a details summary that is not a key has an edge and a chevron', …); // details > summary:not(.key) rule with a border and ::after
 test('a link chip or cell with a state class is raised and sinks when pressed', …); // box-shadow uses --bevel-hi-control and --drop-control; :active uses --inset-key
 test('a link in a heading is underlined', …);
