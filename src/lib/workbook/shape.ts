@@ -1,3 +1,5 @@
+import { norm } from './keys';
+
 export type Cell = string | number | boolean | null;
 export type Grid = Cell[][];
 export type Workbook = Record<string, Grid>;
@@ -34,7 +36,9 @@ export const TABS = {
 			'Unit',
 			'Drop-off instructions',
 			'Usual days',
-			'Usual times'
+			'Usual times',
+			'Onboarded',
+			'Collect next'
 		]
 	},
 	shifts: {
@@ -115,23 +119,24 @@ export const TABS = {
 			'Notes'
 		]
 	},
-	petitionSheets: {
-		name: 'Petition sheets',
-		headerRow: 1,
+	// One row per circulator, below a dashboard in rows 1 to 16. Only the typed
+	// columns are read, plus Onboarded (from People) and Sheets given (from the log).
+	sheets: {
+		name: 'Sheets',
+		headerRow: 17,
 		headers: [
-			'Date asked',
-			'Volunteer',
-			'Home address',
-			'Home quadrant',
-			'ZIP',
-			'Sheets needed',
+			'Circulator',
+			'Onboarded',
+			'Delivery address',
 			'Who delivers',
-			'Delivered',
-			'Notes',
-			'Who picks up',
-			'Next pickup',
+			'Date to deliver',
+			'Sheets needed',
+			'Sheets given',
 			'Signatures on hand (their estimate)',
-			'Estimate as of'
+			'Estimate as of',
+			'Who picks up',
+			'Date to pick up',
+			'Notes'
 		]
 	},
 	handoffs: {
@@ -175,7 +180,8 @@ export type TabKey = keyof typeof TABS;
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
 	events: ['Shifts placed'],
-	availability: ['Placed that week']
+	availability: ['Placed that week'],
+	sheets: ['Onboarded', 'Sheets given']
 };
 
 /** The tabs whose every headed column is kept, as a question and its answer. */
@@ -188,11 +194,13 @@ export const SIGNUP_TABS: readonly string[] = [
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [
 	'How to use',
+	'Home',
+	'Developer Decoded',
 	'Calendar',
-	'Tally',
 	'Problems',
 	'Form slots',
-	'Calendar data'
+	'Calendar data',
+	'Petition sheets'
 ] as const;
 
 export type Located =
@@ -202,11 +210,30 @@ export type Located =
 const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerCase();
 
 /**
+ * The workbook with each read tab keyed by its app name (`TABS[*].name`). An
+ * exact title wins; else the one title equal under `norm` (capitals and spaces),
+ * so the live "Sheet handoffs" is read as "Sheet Handoffs". Two loose matches
+ * and no exact one leave the tab missing. Other tabs keep their own titles.
+ */
+export function canonicalTabs(workbook: Workbook): Workbook {
+	const out: Workbook = { ...workbook };
+	for (const { name } of Object.values(TABS)) {
+		if (name in workbook) continue;
+		const loose = Object.keys(workbook).filter((title) => norm(title) === norm(name));
+		if (loose.length !== 1) continue;
+		out[name] = workbook[loose[0]];
+		delete out[loose[0]];
+	}
+	return out;
+}
+
+/**
  * Finds each header by trimmed, case-insensitive text anywhere in its header
  * row. Columns are never found by position. Indexes are 0-based. When a
  * header appears twice, the first one wins.
  */
-export function locate(workbook: Workbook): Located {
+export function locate(given: Workbook): Located {
+	const workbook = canonicalTabs(given);
 	const columns = {} as Record<TabKey, Record<string, number>>;
 	for (const key of Object.keys(TABS) as TabKey[]) {
 		const tab = TABS[key];

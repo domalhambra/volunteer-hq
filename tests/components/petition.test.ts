@@ -283,7 +283,7 @@ describe('the sheets page', () => {
 		const body = sheets({ moved: false });
 		expect(body).not.toContain('key-primary');
 		expect(body).not.toContain('key-row');
-		expect(body).toContain('Sheet Handoffs tab in the workbook');
+		expect(body).toContain('Sheet handoffs tab in the workbook');
 	});
 
 	it('never says behind, late or short', () => {

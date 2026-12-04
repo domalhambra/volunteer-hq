@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { handoffEffect } from './petition';
 
 type Col = [header: string, value: (row: never) => unknown];
 const col = <T>(header: string, value: (row: T) => unknown): Col => [header, value as (row: never) => unknown];
@@ -122,16 +123,21 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<R>('Notes', (r) => r.notes)
 	], priorities);
 	type S = typeof schema.sheet_request.$inferSelect;
-	sheet(book, 'Petition sheets', [
-		col<S>('Date asked', (r) => r.date_asked),
-		col<S>('Volunteer', (r) => nameOf.get(r.person_key) ?? r.volunteer),
-		col<S>('Home address', (r) => r.home_address),
-		col<S>('Sheets needed', (r) => r.sheets_needed),
+	// Sheets given is the log's sum of sheets out, as the workbook computes it.
+	const given = new Map<string, number>();
+	for (const h of handoffs) if (handoffEffect(h.what_happened) === 'out') given.set(h.person_key, (given.get(h.person_key) ?? 0) + (h.sheets ?? 0));
+	sheet(book, 'Sheets', [
+		col<S>('Circulator', (r) => nameOf.get(r.person_key) ?? r.volunteer),
+		col<S>('Onboarded', (r) => r.date_asked),
+		col<S>('Delivery address', (r) => r.home_address),
 		col<S>('Who delivers', (r) => r.who_delivers),
-		col<S>('Delivered', (r) => r.delivered),
+		col<S>('Date to deliver', () => null),
+		col<S>('Sheets needed', (r) => r.sheets_needed),
+		col<S>('Sheets given', (r) => given.get(r.person_key) ?? 0),
+		col<S>('Signatures on hand (their estimate)', (r) => r.signatures_on_hand),
+		col<S>('Estimate as of', (r) => r.estimate_as_of),
 		col<S>('Who picks up', (r) => r.who_picks_up),
-		col<S>('Next pickup', (r) => r.next_pickup),
-		col<S>('Signatures on hand', (r) => r.signatures_on_hand),
+		col<S>('Date to pick up', (r) => r.next_pickup),
 		col<S>('Notes', (r) => r.notes)
 	], requests);
 	type H = typeof schema.handoff.$inferSelect;

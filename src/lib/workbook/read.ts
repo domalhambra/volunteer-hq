@@ -1,15 +1,15 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
 import { parseHandoffs, type HandoffRow } from './tabs/handoffs';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
-import { parsePetitionSheets, type PetitionSheetRow } from './tabs/petitionSheets';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
+import { parseSheets, type SheetsRow } from './tabs/sheets';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
 
@@ -46,7 +46,7 @@ export type PriorityRecord = Keyed &
 		placeOrEvent3Key: string | null;
 		placeOrEvent4Key: string | null;
 	};
-export type SheetRequestRecord = Keyed & Fields<PetitionSheetRow> & { personKey: string };
+export type SheetRequestRecord = Keyed & Fields<SheetsRow> & { personKey: string };
 export type HandoffRecord = Keyed & Fields<HandoffRow> & { personKey: string };
 export type SignupAnswersRecord = Keyed & Fields<SignupRow> & { tab: string; personKey: string };
 
@@ -110,7 +110,9 @@ const plusDays = (iso: string, days: number) =>
  * with where it went, every problem, and a count per tab. Pure: no database,
  * no network. A missing tab or header stops the read before any parsing.
  */
-export function readWorkbook(wb: Workbook): ReadResult {
+export function readWorkbook(given: Workbook): ReadResult {
+	// Tabs are found by trimmed, case-insensitive title, then read by their app names.
+	const wb = canonicalTabs(given);
 	const located = locate(wb);
 	if (!located.ok) return located;
 	const columns = located.columns;
@@ -288,16 +290,21 @@ export function readWorkbook(wb: Workbook): ReadResult {
 		place(prioritiesTab, row.sourceRow, 'priorities', key);
 	}
 
-	// Petition sheets. Who delivers and Who picks up stay as text.
+	// Sheets: one row per circulator, one sheet request each. Who delivers and Who picks up stay as text.
 	const sheetRequests: SheetRequestRecord[] = [];
 	const sheetKeys = keyring();
-	const sheetsTab = TABS.petitionSheets.name;
-	for (const row of parse('petitionSheets', () =>
-		parsePetitionSheets(wb[sheetsTab], columns.petitionSheets)
-	)) {
-		const pk = matchPerson(sheetsTab, row.sourceRow, 'Volunteer', row.volunteer);
+	const sheetsTab = TABS.sheets.name;
+	const circulatorsSeen = new Set<string>();
+	for (const row of parse('sheets', () => parseSheets(wb[sheetsTab], columns.sheets))) {
+		const pk = matchPerson(sheetsTab, row.sourceRow, 'Circulator', row.volunteer);
 		if (!pk) continue;
-		const key = sheetKeys(`sheet:${pk}:${row.dateAsked ?? row.sourceRow}`);
+		// One row per circulator: a second row would count their sheets and signatures twice.
+		if (circulatorsSeen.has(pk)) {
+			list(sheetsTab, row.sourceRow, 'same-circulator-twice', 'Circulator');
+			continue;
+		}
+		circulatorsSeen.add(pk);
+		const key = sheetKeys(`sheet:${pk}`);
 		sheetRequests.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
 		place(sheetsTab, row.sourceRow, 'sheetRequests', key);
 	}

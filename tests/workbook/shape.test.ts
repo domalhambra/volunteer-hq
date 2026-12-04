@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { locate, NOT_READ, TABS } from '../../src/lib/workbook/shape';
+import { canonicalTabs, locate, NOT_READ, TABS } from '../../src/lib/workbook/shape';
 import {
 	makeWorkbook,
 	withColumnsSwapped,
@@ -20,10 +20,35 @@ describe('workbook shape', () => {
 		expect(result.columns.shifts['Volunteer']).toBe(4);
 	});
 
-	test('the six tabs that are not read are ignored', () => {
+	test('the tabs that are not read are ignored', () => {
 		const workbook = makeWorkbook();
 		for (const name of NOT_READ) expect(workbook[name]).toBeDefined();
 		expect(locate(workbook).ok).toBe(true);
+	});
+
+	test('Petition sheets is retired: not read, and Home and Developer Decoded are not read either', () => {
+		expect([...NOT_READ]).toEqual(['How to use', 'Home', 'Developer Decoded', 'Calendar', 'Problems', 'Form slots', 'Calendar data', 'Petition sheets']);
+		expect(Object.values(TABS).map((t) => t.name)).not.toContain('Petition sheets');
+		expect(locate(withoutTab(makeWorkbook(), 'Petition sheets')).ok).toBe(true);
+	});
+
+	test('Sheets headers are read from row 17, below the dashboard', () => {
+		const workbook = makeWorkbook();
+		const result = locate(workbook);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.sheets['Circulator']).toBe(1);
+		expect(result.columns.sheets['Notes']).toBe(23);
+		expect(locate(withoutTab(workbook, 'Sheets'))).toEqual({ ok: false, missingTab: 'Sheets' });
+	});
+
+	test('People needs Onboarded and Collect next', () => {
+		expect(TABS.people.headers).toContain('Onboarded');
+		expect(TABS.people.headers).toContain('Collect next');
+		expect(locate(withRenamedHeader(makeWorkbook(), 'People', 'Collect next', 'Later'))).toEqual({
+			ok: false,
+			missingHeader: { tab: 'People', header: 'Collect next' }
+		});
 	});
 
 	test('a missing tab is named', () => {
@@ -31,6 +56,26 @@ describe('workbook shape', () => {
 			ok: false,
 			missingTab: 'Shifts'
 		});
+	});
+
+	test('a tab title is matched without case or outer spaces', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		const result = locate({ ...rest, ' sheet  handoffs ': log });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.handoffs['What happened']).toBe(1);
+	});
+
+	test('canonicalTabs keys each read tab by its app name, an exact title first', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		const loose = canonicalTabs({ ...rest, 'Sheet handoffs': log });
+		expect(loose['Sheet Handoffs']).toBe(log);
+		const both = canonicalTabs({ ...wb, 'sheet handoffs': [['Other']] });
+		expect(both['Sheet Handoffs']).toBe(log);
+		const twoLoose = canonicalTabs({ ...rest, 'sheet handoffs': log, 'SHEET HANDOFFS': log });
+		expect(twoLoose['Sheet Handoffs']).toBeUndefined();
 	});
 
 	test('a renamed header is named with its tab', () => {

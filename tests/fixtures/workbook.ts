@@ -40,7 +40,9 @@ const people = [
 		Unit: '2B',
 		'Drop-off instructions': 'Leave with front desk',
 		'Usual days': 'Thu, Fri',
-		'Usual times': 'Mornings'
+		'Usual times': 'Mornings',
+		Onboarded: MON,
+		'Collect next': 'Weekend mornings'
 	},
 	{
 		Name: 'Blake Sample',
@@ -60,7 +62,8 @@ const people = [
 		'List year': 2025,
 		'VAN ID': 'X-0002',
 		'Usual days': 'Sat',
-		'Usual times': 'Afternoons'
+		'Usual times': 'Afternoons',
+		Onboarded: FRI
 	},
 	{
 		Name: 'Casey Placeholder',
@@ -76,7 +79,9 @@ const people = [
 		'List year': 2025,
 		'VAN ID': 'X-0003',
 		'Usual days': 'Fri',
-		'Usual times': 'Evenings'
+		'Usual times': 'Evenings',
+		Onboarded: THU,
+		'Collect next': 'Friday evenings'
 	},
 	{
 		Name: 'Devon Testwell',
@@ -129,18 +134,59 @@ const priorities = [
 	{ 'Week of (Monday)': NEXT_MON + 7, 'Place or event 1': 'Test Concert' }
 ];
 
-const petitionHeaders = [
-	...TABS.petitionSheets.headers.slice(0, 9),
-	'Filled sheets back (from Sheet handoffs)',
-	'Signatures back (from Sheet handoffs)',
-	'Sheets still out',
-	'Unit and drop-off (from People)',
-	...TABS.petitionSheets.headers.slice(9)
+/**
+ * The Sheets tab: a dashboard in rows 1 to 16, the table's header in row 17.
+ * Every column of the real tab is here; the app reads only the typed ones
+ * (`TABS.sheets.headers`), and of those Onboarded and Sheets given are formulas.
+ */
+const sheetsHeaders = [
+	'Stage',
+	'Circulator',
+	'Onboarded',
+	'Phone',
+	'Email',
+	'Home address',
+	'Drop-off',
+	'Delivery address',
+	'Who delivers',
+	'Date to deliver',
+	'Sheets needed',
+	'Sheets given',
+	'Sheets back',
+	'Sheets out',
+	'Signatures on hand (their estimate)',
+	'Estimate as of',
+	'Signatures back',
+	'Signatures verified',
+	'Who picks up',
+	'Date to pick up',
+	'They can collect',
+	'Petition Keeper',
+	'Target area',
+	'Notes'
 ];
-const petitionSheets = [
-	{ 'Date asked': MON, Volunteer: 'Avery Example', 'Home address': '100 Example St NW', 'Home quadrant': 'NW', ZIP: '20001', 'Sheets needed': 10, 'Who delivers': 'Blake Sample', Delivered: true, Notes: 'Made up', 'Who picks up': 'Blake Sample', 'Next pickup': NEXT_MON, 'Signatures on hand (their estimate)': 20, 'Estimate as of': THU },
-	{ 'Date asked': THU, Volunteer: 'Casey Placeholder', 'Home address': '300 Example St NE', 'Home quadrant': 'NE', ZIP: '20002', 'Sheets needed': 5, Delivered: false },
-	{ 'Date asked': FRI, Volunteer: 'Blake Sample', 'Home address': '200 Example St SE', 'Home quadrant': 'SE', ZIP: '20003', 'Sheets needed': 8, 'Who delivers': 'Avery Example', Delivered: false }
+const sheetsDashboard: Grid = [
+	['Sheets'],
+	['To do: next 7 days'],
+	['When', 'Do this', 'Circulator', 'Who goes', 'Where'],
+	['Made-up run', 'Pick up', 'Made-up name', 'Made-up runner', 'Made-up place'],
+	[],
+	[],
+	[],
+	[],
+	[],
+	[],
+	[],
+	['Pipeline'],
+	['Not started', 'Ready for sheets', 'Has sheets', 'Pickup due', 'With the Petition Keeper', 'Sheets back', 'Done'],
+	[0, 1, 1, 0, 0, 0, 0],
+	['Signatures', null, null, null, null, 'Lines per sheet', 10],
+	[]
+];
+const sheets = [
+	{ Stage: 'Has sheets since Dec 4', Circulator: 'Avery Example', Onboarded: MON, Phone: '202-555-0101', 'Delivery address': '100 Example St NW', 'Who delivers': 'Blake Sample', 'Date to deliver': THU, 'Sheets needed': 10, 'Sheets given': 10, 'Sheets back': 4, 'Sheets out': 6, 'Signatures on hand (their estimate)': 20, 'Estimate as of': THU, 'Signatures back': 31, 'Who picks up': 'Blake Sample', 'Date to pick up': NEXT_MON, 'Target area': 'Example Market', Notes: 'Made up' },
+	{ Stage: 'Ready for sheets', Circulator: 'Casey Placeholder', Onboarded: THU, 'Delivery address': '300 Example St NE', 'Sheets needed': 5, 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0 },
+	{ Stage: 'Ready for sheets', Circulator: 'Blake Sample', Onboarded: FRI, 'Delivery address': '200 Example St SE', 'Sheets needed': 8, 'Who delivers': 'Avery Example', 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0 }
 ];
 
 const handoffs = [
@@ -237,7 +283,8 @@ export function baseWorkbook(): Workbook {
 		People: [peopleHeaders, ...rows(peopleHeaders, people)],
 		Availability: [TABS.availability.headers.slice(), ...rows(TABS.availability.headers, availability)],
 		Shifts: [shiftHeaders.slice(), ...rows(shiftHeaders, shifts)],
-		'Petition sheets': [petitionHeaders, ...rows(petitionHeaders, petitionSheets)],
+		Sheets: [...sheetsDashboard, sheetsHeaders, ...rows(sheetsHeaders, sheets)],
+		'Petition sheets': [['Made-up old tab, hidden in the workbook, ignored by the reader']],
 		'Sheet Handoffs': [TABS.handoffs.headers.slice(), ...rows(TABS.handoffs.headers, handoffs)],
 		Locations: [locationHeaders, ...rows(locationHeaders, locations)],
 		Events: [eventHeaders, ...rows(eventHeaders, events)],
@@ -250,7 +297,8 @@ export function baseWorkbook(): Workbook {
 		],
 		'Form slots': [['Made-up slot list, ignored by the reader']],
 		Calendar: [['Made-up calendar view, ignored by the reader']],
-		Tally: [['Made-up counts, ignored by the reader']],
+		Home: [['Made-up home page, ignored by the reader']],
+		'Developer Decoded': [['Made-up notes for developers, ignored by the reader']],
 		Problems: [['Made-up problems list, ignored by the reader']],
 		Signups: [signupHeaders('Timestamp'), ...signupRows('Timestamp')],
 		'Phone & text signups': [signupHeaders('Date added'), ...signupRows('Date added')],
@@ -337,7 +385,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
 	Priorities: [{ 'Shifts booked that week': 0, 'Still needs a shift': 3 }],
-	'Petition sheets': [{ Delivered: false, 'Sheets still out': 0, 'Filled sheets back (from Sheet handoffs)': 0 }],
+	// The Sheets formulas fill every row: Stage, the People lookups and the log counts.
+	Sheets: [{ Stage: 'Not started', Onboarded: '#N/A', 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0, 'Signatures back': 0 }],
 	Signups: [
 		{ 'Is this a cell number?': false },
 		{ 'Full Name': '#N/A' }, // an ARRAYFORMULA with nothing to show gives an error value

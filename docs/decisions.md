@@ -164,6 +164,20 @@ The stress test put about 1,000 made-up rows next to the real ones in the rehear
 | A whole date in an hours cell is read as the month and day typed: September 5 is "9-5". | Sheets turns a typed "9-5" into a date. The first fix read the text, and the production read still listed 9 event hours as unreadable. | A date meant as a date in an hours cell reads as hours. Day-month locales would read May 9; this workbook is US. |
 | A read deletes the rows it no longer has in one statement per table. | It listed every stored row first; the store took 8.6 seconds from a Mac and 7.7 after. Neon and Netlify functions are both in us-east-2, so the live store is much faster. | None found. |
 
+## 2026-12-03, the Sheets tab
+
+The workbook gained a Sheets tab, one row per circulator, in place of Petition sheets. Design: Plateworks OS, `00-09 System/01 Docs/superpowers/specs/2026-12-03-volunteer-hq-sheets-tab-design.md`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The app writes the workbook's own handoff words: "Blank sheets delivered", "Filled sheets picked up", "Filled sheets dropped off", "Sheets left at a drop spot", "Turned in to campaign". The words the app wrote before ("Dropped off", "Picked up", "Dropped at the office", "Left at a drop spot") still count, as aliases. | The team reads the workbook's dropdown words, and the log is one list for both. Rows the app already wrote must keep counting. | None found. |
+| "Turned in to campaign" is a record only: it changes no count. It counted as sheets back before. | The design makes a turn-in a record of where the filled sheets went, not a return from a circulator. | Signatures turned in only through that word drop out of In hand. |
+| The reader reads Sheets, not Petition sheets: one sheet request per circulator, keyed `sheet:<person key>`. Circulator, Onboarded (as the date asked), Delivery address, Who delivers, Date to deliver, Sheets needed, Sheets given, Signatures on hand, Estimate as of, Who picks up, Date to pick up and Notes are read. Quadrant and ZIP are null; a holder's ZIP comes from People. Petition sheets, Home and Developer Decoded are not read; Tally is gone. | The workbook moved to one row per circulator. There is no fallback to Petition sheets: the app reads the live workbook. | A workbook without a Sheets tab stops the read, as any missing tab does. |
+| `sheet_request.delivered` is Sheets given above zero. No migration: Date to deliver is read but not stored, and Signatures verified and Petition Keeper are not read. | The waiting list and `finishRun` keep working on the field they have. The other columns need a migration, a follow-up. | The waiting list shows a circulator whose sheets went out with no log row. |
+| On Sheets, Onboarded and Sheets given are computed (`COMPUTED`), and no date there makes a problem. | Both are formulas filled down the tab, so a row holding only them is blank. No one types Onboarded on Sheets, so a problem there could not be fixed there. | A typed date written as words on Sheets reads as blank, unlisted. |
+| The export writes Sheets with the typed headers. Sheets given is the log's sum of sheets out; Date to deliver is blank, since it is not stored. | It matches what the workbook computes. | An export re-read marks a request delivered only when the log shows sheets out. |
+| The reader keys every tab by its app name before it reads (`canonicalTabs`): an exact title first, else the one title equal under `norm`. `locate` does the same. | The fetch already did this, but a workbook handed to `readWorkbook` some other way, such as a test or a script, stopped on `Sheet handoffs`. | None found. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

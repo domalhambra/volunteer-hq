@@ -10,36 +10,38 @@ import { inGroup, insertTracked, updateTracked } from './history';
 
 type Group = typeof schema.org.$inferSelect;
 
-/** The five handoff kinds and the words each writes in What happened. */
+/** The five handoff kinds and the words each writes in What happened: the workbook's own dropdown words. */
 export const HANDOFF_KINDS = {
-	'dropped-off': 'Dropped off',
-	'picked-up': 'Picked up',
-	'dropped-at-office': 'Dropped at the office',
-	'left-at-drop-spot': 'Left at a drop spot',
-	'turned-in': 'Turned in to the Board'
+	'dropped-off': 'Blank sheets delivered',
+	'picked-up': 'Filled sheets picked up',
+	'dropped-at-office': 'Filled sheets dropped off',
+	'left-at-drop-spot': 'Sheets left at a drop spot',
+	'turned-in': 'Turned in to campaign'
 } as const;
 export type HandoffKind = keyof typeof HANDOFF_KINDS;
 
 /**
- * What each kind does to the counts. Sheets out: a drop-off. Sheets back, with
- * their signatures turned in: a pickup, the office, a drop spot. A turn-in to the
- * Board is a record only. The workbook's own dropdown words are in the table too:
- * "Blank sheets delivered" is sheets out; the four others bring sheets back, and
- * "Turned in to campaign" counts as the campaign holding them (spec, Turned in).
- * Any other words count as neither. The match ignores case and spaces at the ends.
+ * What each kind does to the counts. Sheets out: "Blank sheets delivered".
+ * Sheets back, with their signatures turned in: picked up, dropped off at the
+ * office, left at a drop spot. "Turned in to campaign" is a record only, so it
+ * is not in the table. The words the app wrote before it took the workbook's
+ * ("Dropped off", "Picked up", "Dropped at the office", "Left at a drop spot")
+ * stay as aliases, so rows already logged still count. Any other words count as
+ * neither. The match ignores case and spaces at the ends.
  */
 const EFFECT = new Map<string, 'out' | 'back'>([
-	['dropped off', 'out'],
-	['picked up', 'back'],
-	['dropped at the office', 'back'],
-	['left at a drop spot', 'back'],
 	['blank sheets delivered', 'out'],
 	['filled sheets picked up', 'back'],
 	['filled sheets dropped off', 'back'],
 	['sheets left at a drop spot', 'back'],
-	['turned in to campaign', 'back']
+	['dropped off', 'out'],
+	['picked up', 'back'],
+	['dropped at the office', 'back'],
+	['left at a drop spot', 'back']
 ]);
-const effect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
+/** Out, back, or null for a record-only or unknown word. */
+export const handoffEffect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
+const effect = handoffEffect;
 const isDrop = (what: string | null) => effect(what) === 'out';
 const isPick = (what: string | null) => effect(what) === 'back';
 
@@ -177,7 +179,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			short: shortName(p?.name),
 			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
 			area: p?.home_quadrant ?? null,
-			zip: req?.zip ?? null,
+			zip: req?.zip ?? p?.zip ?? null,
 			sheetsOut: out,
 			delivered: lastDrop ? { by: lastDrop.handed_by_or_to, date: lastDrop.date } : null,
 			back: { sheets: picked.reduce((n, h) => n + (h.sheets ?? 0), 0), signatures: picked.reduce((n, h) => n + (h.signatures ?? 0), 0) },
@@ -345,7 +347,7 @@ export async function finishRun(
 			source_row: 0,
 			person_key: run.person_key,
 			date: today,
-			what_happened: run.kind === 'delivery' ? 'Dropped off' : 'Picked up',
+			what_happened: run.kind === 'delivery' ? HANDOFF_KINDS['dropped-off'] : HANDOFF_KINDS['picked-up'],
 			volunteer: p?.name ?? null,
 			handed_by_or_to: run.runner,
 			sheets: done.sheets ?? run.sheets,

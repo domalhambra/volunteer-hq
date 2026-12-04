@@ -6,7 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { parsePriorities } from '../../src/lib/workbook/tabs/priorities';
-import { parsePetitionSheets } from '../../src/lib/workbook/tabs/petitionSheets';
+import { parseSheets } from '../../src/lib/workbook/tabs/sheets';
 import { parseHandoffs } from '../../src/lib/workbook/tabs/handoffs';
 import { parseSignups } from '../../src/lib/workbook/tabs/signups';
 import { makeWorkbook, withLeftoverRows } from '../fixtures/workbook';
@@ -31,10 +31,7 @@ const runs: Record<TabKey, [number, Run]> = {
 	events: [3, (w) => parseEvents(w['Events'], columnsOf(w).events)],
 	availability: [3, (w) => parseAvailability(w['Availability'], columnsOf(w).availability)],
 	priorities: [3, (w) => parsePriorities(w['Priorities'], columnsOf(w).priorities)],
-	petitionSheets: [
-		3,
-		(w) => parsePetitionSheets(w['Petition sheets'], columnsOf(w).petitionSheets)
-	],
+	sheets: [3, (w) => parseSheets(w['Sheets'], columnsOf(w).sheets)],
 	handoffs: [3, (w) => parseHandoffs(w['Sheet Handoffs'], columnsOf(w).handoffs)],
 	signups: [3, (w) => parseSignups('Signups', w['Signups'], columnsOf(w).signups)],
 	phoneSignups: [
@@ -441,7 +438,7 @@ describe('Events', () => {
 	});
 });
 
-describe('Availability, Priorities, Handoffs and Petition sheets', () => {
+describe('Availability, Priorities, Handoffs and Sheets', () => {
 	test('a text Week of makes an availability problem and the row is not placed', () => {
 		const w = withRows('Availability', (rows) => {
 			const copy = rows.map((r) => r.slice());
@@ -526,24 +523,57 @@ describe('Availability, Priorities, Handoffs and Petition sheets', () => {
 		});
 	});
 
-	test('a text Date asked in Petition sheets is a problem but the row is placed with a null date', () => {
-		const w = withRows('Petition sheets', (rows) => {
+	test('Sheets rows are read below the dashboard, from row 18, one per circulator', () => {
+		const w = makeWorkbook();
+		const result = parseSheets(w['Sheets'], columnsOf(w).sheets);
+		expect(result.problems).toEqual([]);
+		expect(result.rowsIn).toBe(3);
+		expect(result.rows.map((r) => [r.sourceRow, r.volunteer, r.delivered])).toEqual([
+			[18, 'Avery Example', true],
+			[19, 'Casey Placeholder', false],
+			[20, 'Blake Sample', false]
+		]);
+		expect(result.rows[0]).toMatchObject({
+			dateAsked: '2025-12-01',
+			homeAddress: '100 Example St NW',
+			homeQuadrant: null,
+			zip: null,
+			whoDelivers: 'Blake Sample',
+			dateToDeliver: '2025-12-04',
+			sheetsNeeded: 10,
+			sheetsGiven: 10,
+			delivered: true,
+			signaturesOnHand: 20,
+			estimateAsOf: '2025-12-04',
+			whoPicksUp: 'Blake Sample',
+			nextPickup: '2025-12-08',
+			notes: 'Made up'
+		});
+	});
+
+	test('Sheets given above zero is delivered; zero or blank is not', () => {
+		const given = (value: Cell) =>
+			withRows('Sheets', (rows) => {
+				const copy = rows.map((r) => r.slice());
+				copy[0][11] = value;
+				return copy;
+			});
+		for (const [value, delivered] of [[3, true], [0, false], [null, false], ['', false]] as const) {
+			const w = given(value);
+			expect(parseSheets(w['Sheets'], columnsOf(w).sheets).rows[0].delivered, String(value)).toBe(delivered);
+		}
+	});
+
+	test('a text date on Sheets is not a problem; the row is placed with a null date', () => {
+		const w = withRows('Sheets', (rows) => {
 			const copy = rows.map((r) => r.slice());
-			copy[0][0] = 'Monday';
+			copy[0][2] = 'Monday';
+			copy[0][19] = 'Friday';
 			return copy;
 		});
-		const result = parsePetitionSheets(w['Petition sheets'], columnsOf(w).petitionSheets);
-		expect(result.problems).toEqual([
-			{ tab: 'Petition sheets', row: 2, kind: 'date-as-text', column: 'Date asked' }
-		]);
-		expect(result.rows).toHaveLength(3);
-		expect(result.rows[0]).toMatchObject({
-			dateAsked: null,
-			volunteer: 'Avery Example',
-			sheetsNeeded: 10,
-			delivered: true,
-			nextPickup: '2025-12-08'
-		});
+		const result = parseSheets(w['Sheets'], columnsOf(w).sheets);
+		expect(result.problems).toEqual([]);
+		expect(result.rows[0]).toMatchObject({ dateAsked: null, nextPickup: null, volunteer: 'Avery Example' });
 	});
 });
 

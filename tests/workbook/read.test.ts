@@ -186,10 +186,14 @@ describe('readWorkbook', () => {
 			placeOrEvent4Key: null
 		});
 		expect(result.sheetRequests[0]).toMatchObject({
-			key: `sheet:${AVERY}:2025-12-01`,
+			key: `sheet:${AVERY}`,
+			sourceRow: 18,
 			personKey: AVERY,
-			whoDelivers: 'Blake Sample'
+			dateAsked: '2025-12-01',
+			whoDelivers: 'Blake Sample',
+			delivered: true
 		});
+		expect(result.sheetRequests.map((s) => s.key)).toEqual([`sheet:${AVERY}`, `sheet:${CASEY}`, `sheet:${BLAKE}`]);
 		expect(result.handoffs[0]).toMatchObject({ key: 'handoff:2', personKey: AVERY, sheets: 10 });
 		expect(result.signupAnswers[0]).toMatchObject({
 			key: 'signup:Signups:2',
@@ -488,21 +492,33 @@ describe('readWorkbook', () => {
 		);
 	});
 
-	test('an unknown person on Availability, Petition sheets or Sheet Handoffs is listed and not placed', () => {
+	test('an unknown person on Availability, Sheets or Sheet Handoffs is listed and not placed', () => {
 		let workbook = withCell('Availability', 3, 'Name', 'Nobody Known');
-		workbook = withCell('Petition sheets', 2, 'Volunteer', 'Nobody Known', workbook);
+		workbook = withCell('Sheets', 18, 'Circulator', 'Nobody Known', workbook);
 		workbook = withCell('Sheet Handoffs', 4, 'Volunteer (sheet holder)', 'Nobody Known', workbook);
-		workbook = withCell('Petition sheets', 3, 'Who delivers', 'Nobody Known', workbook);
+		workbook = withCell('Sheets', 19, 'Who delivers', 'Nobody Known', workbook);
 		workbook = withCell('Sheet Handoffs', 2, 'Handed by or to', 'Nobody Known', workbook);
 		const result = read(workbook);
 		expect(result.problems).toEqual([
 			{ tab: 'Availability', row: 3, kind: 'unknown-person', column: 'Name' },
-			{ tab: 'Petition sheets', row: 2, kind: 'unknown-person', column: 'Volunteer' },
+			{ tab: 'Sheets', row: 18, kind: 'unknown-person', column: 'Circulator' },
 			{ tab: 'Sheet Handoffs', row: 4, kind: 'unknown-person', column: 'Volunteer (sheet holder)' }
 		]);
 		expect(result.availability).toHaveLength(2);
 		expect(result.sheetRequests).toHaveLength(2);
 		expect(result.handoffs.map((h) => h.handedByOrTo)).toEqual(['Nobody Known', 'Blake Sample']);
+		expectBalanced(result);
+	});
+
+	test('a circulator on two Sheets rows is listed once and placed only from the first row', () => {
+		const result = read(withCell('Sheets', 19, 'Circulator', 'Avery Example'));
+		expect(result.problems).toEqual([
+			{ tab: 'Sheets', row: 19, kind: 'same-circulator-twice', column: 'Circulator' }
+		]);
+		const avery = result.sheetRequests.filter((r) => r.personKey === AVERY);
+		expect(avery).toHaveLength(1);
+		expect(avery[0].sourceRow).toBe(18);
+		expect(result.sheetRequests).toHaveLength(2);
 		expectBalanced(result);
 	});
 
@@ -577,7 +593,7 @@ describe('readWorkbook', () => {
 		workbook = withCell('Availability', 2, 'Name', 'Nobody Known', workbook);
 		workbook = withCell('Priorities', 6, 'Place or event 2', 'Nowhere Park', workbook);
 		workbook = withCell('Events', 3, 'Date', 'next Friday', workbook);
-		workbook = withCell('Petition sheets', 4, 'Volunteer', 'Nobody Known', workbook);
+		workbook = withCell('Sheets', 20, 'Circulator', 'Nobody Known', workbook);
 		workbook = withCell('Sheet Handoffs', 3, 'Date', null, workbook);
 		workbook = withAdded('Signups', [{ 'Came in by': 'Web form' }], workbook);
 		const result = read(workbook);
@@ -588,7 +604,7 @@ describe('readWorkbook', () => {
 			Availability: { rowsIn: 3, placed: 2, problems: 1 },
 			Priorities: { rowsIn: 3, placed: 3, problems: 0 },
 			Events: { rowsIn: 3, placed: 2, problems: 1 },
-			'Petition sheets': { rowsIn: 3, placed: 2, problems: 1 },
+			Sheets: { rowsIn: 3, placed: 2, problems: 1 },
 			'Sheet Handoffs': { rowsIn: 3, placed: 2, problems: 1 },
 			Signups: { rowsIn: 4, placed: 3, problems: 1 },
 			Locations: { rowsIn: 3, placed: 3, problems: 0 }
@@ -600,7 +616,7 @@ describe('readWorkbook', () => {
 			{ tab: 'Shifts', row: 3, column: 'Volunteer' },
 			{ tab: 'Shifts', row: 6, column: 'Volunteer' },
 			{ tab: 'Availability', row: 2, column: 'Name' },
-			{ tab: 'Petition sheets', row: 4, column: 'Volunteer' }
+			{ tab: 'Sheets', row: 20, column: 'Circulator' }
 		]);
 	});
 
@@ -629,7 +645,7 @@ describe('readWorkbook', () => {
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
 			Priorities: ['Week of (Monday)'],
-			'Petition sheets': ['Date asked', 'Next pickup', 'Estimate as of'],
+			Sheets: ['Onboarded', 'Date to deliver', 'Estimate as of', 'Date to pick up'],
 			'Sheet Handoffs': ['Date'],
 			Signups: ['Timestamp'],
 			'Phone & text signups': ['Date added'],
@@ -681,6 +697,12 @@ describe('readWorkbook', () => {
 			...result.signupAnswers.map((s) => s.key)
 		];
 		expect(keysOf(read(makeWorkbook()))).toEqual(keysOf(read(makeWorkbook())));
+	});
+
+	test('a log tab titled "Sheet handoffs" reads the same as "Sheet Handoffs"', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		expect(readWorkbook({ ...rest, 'Sheet handoffs': log })).toEqual(readWorkbook(wb));
 	});
 
 	test('a missing tab returns ok: false and names it', () => {
