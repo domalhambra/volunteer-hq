@@ -83,7 +83,7 @@ go in `docs/decisions.md`.
 ## Guardrails
 
 - **Real volunteer data never enters this repo.** No rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and headers.
-- **The workbook is written only in sync.** A mirror group's workbook is only read. A synced group's workbook gets the app's changes, written by hidden row ID to the one connected file, never over a formula; a booking fills an open Shifts row and never adds one. Sync is turned on by the operator, on Dom's word, after a dated backup.
+- **The workbook is written only in sync.** A mirror group's workbook is only read. A synced group's workbook gets the app's changes, written by hidden row ID to the one connected file, never over a formula; a booking fills an open Shifts row and never adds one; a cancel adds one open row for the same shift, as the workbook's script does. Sync is turned on by the operator, on Dom's word, after a dated backup.
 - **Least exposure.** A volunteer sees their own details and the open spots. A viewer sees short names. Logs carry tab names, row numbers and counts, never a cell value.
 - **The app sends nothing in version 1.** No email, no text. It writes each message for the organizer to send from their own mail.
 - **Secrets** live in Netlify's environment settings and the macOS login Keychain, never in a file.

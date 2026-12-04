@@ -228,7 +228,7 @@ async function drainLeased(
 			// A retry: an earlier try failed, or was taken and never recorded (`w` was
 			// selected before this drain took it, so a first try has no next_try_at).
 			const retried = w.tries > 0 || w.next_try_at !== null;
-			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, w.cells) : await writer.writeRow(workbookId, w.tab, w.sheet_id, w.cells, { ...(w.expect ? { expect: w.expect } : {}), ...(retried ? { retried } : {}) });
+			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, w.cells, w.expect && Object.keys(w.expect).length ? { when: w.expect } : {}) : await writer.writeRow(workbookId, w.tab, w.sheet_id, w.cells, { ...(w.expect ? { expect: w.expect } : {}), ...(retried ? { retried } : {}) });
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.

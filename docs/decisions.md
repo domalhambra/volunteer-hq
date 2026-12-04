@@ -261,6 +261,12 @@ Google will not move the sign-in screen out of Testing without a home page, a pr
 |---|---|---|
 | An organizer makes, shows and replaces a person's own link in a synced group, as in a moved one (`linker` in `src/lib/server/app/guard.ts`), and writes the message with it. A mirror group still has none. Test: `tests/routes/personLinks.test.ts`. | The link is how a volunteer books in a synced group (D13), and it lives only in the app, so nothing reaches the workbook. Before, only a moved group could make one, so no volunteer could be given a link. | None found: the volunteer pages were already open in synced. |
 
+## 2026-12-04, a cancel in the app reopens the spot
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In a synced group, a cancel or remove in the app writes Cancelled and appends one open Shifts row (same Date, Start, End, Location; new ID), the app's copy of the workbook's onEdit reopen. The append waits (`when` in `appendRow`) until the cancelled row reads Cancelled. "Put me back" fills an open row as a new booking. Tests: `tests/app/book-synced.test.ts`. | A Cancelled row leaves Spots' N, and API writes never fire onEdit, so an app cancel removed the spot (seen in the live test). Matching the script keeps sheet and app the same. | Dennis also adding a row by hand gives one spot too many; Problems' "too many rows" check flags it. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

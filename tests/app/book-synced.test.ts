@@ -237,15 +237,60 @@ describe('changes to a booking in a synced group', () => {
 		expect(w.calls.map((c) => c.args.slice(1, 4))).toEqual([['Shifts', 'id3', { Volunteer: '', Status: '' }]]);
 	});
 
-	test("can't make it writes Cancelled; put me back writes Tentative", async () => {
-		const casey = (await bookingOf(CASEY, 'shift:place:sample library:2025-12-04:19:30-20:30')).source_key;
+	const LIBRARY = 'shift:place:sample library:2025-12-04:19:30-20:30';
+
+	test("can't make it writes Cancelled and adds one open row for the same shift, offered at once", async () => {
+		const casey = (await bookingOf(CASEY, LIBRARY)).source_key;
 		const w = scripted();
-		await answer(db, orgId, ZONE, casey, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
-		await answer(db, orgId, ZONE, casey, 'putback', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
-		expect(w.calls.map((c) => c.args.slice(1, 4))).toEqual([
-			['Shifts', 'id4', { Status: 'Cancelled' }],
-			['Shifts', 'id4', { Status: 'Tentative' }]
+		const done = await answer(db, orgId, ZONE, casey, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+		expect(done.ok).toBe(true);
+		expect(w.calls.map((c) => [c.fn, ...c.args.slice(1, 3)])).toEqual([
+			['writeRow', 'Shifts', 'id4'],
+			['appendRow', 'Shifts', expect.any(String)]
 		]);
+		expect(w.calls[0].args[3]).toEqual({ Status: 'Cancelled' });
+		const added = w.calls[1].args[2] as string;
+		expect(w.calls[1].args[3]).toEqual({ Date: '2025-12-04', Start: '7:30pm', End: '8:30pm', Location: 'Sample Library' });
+		const [s] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, LIBRARY));
+		expect(s.open_sheet_ids).toContain(added);
+		// The cancelled row is the record; the new row is the open spot.
+		expect(await bookingOf(CASEY, LIBRARY)).toMatchObject({ state: 'cancelled', sheet_id: 'id4' });
+	});
+
+	test('put me back fills the reopened row as a new booking; the cancelled row stays Cancelled', async () => {
+		const casey = (await bookingOf(CASEY, LIBRARY)).source_key;
+		const first = scripted();
+		await answer(db, orgId, ZONE, casey, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, first.writer);
+		const added = first.calls[1].args[2] as string;
+		const w = scripted();
+		const done = await answer(db, orgId, ZONE, casey, 'putback', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+		expect(done).toMatchObject({ ok: true, bookingKey: `row:${added}` });
+		expect(w.calls.map((c) => [c.fn, ...c.args.slice(1, 4)])).toEqual([
+			['writeRow', 'Shifts', added, { Volunteer: 'Casey Placeholder', Status: 'Tentative' }]
+		]);
+		const all = await forOrg(db, orgId).select(schema.booking, and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, LIBRARY)));
+		expect(all.map((b) => [b.sheet_id, b.state]).sort()).toEqual([[added, 'booked'], ['id4', 'cancelled']].sort());
+		// Cancelling again adds one more open row, and nothing else.
+		const again = scripted();
+		await answer(db, orgId, ZONE, `row:${added}`, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, again.writer);
+		expect(again.calls.map((c) => [c.fn, c.args[2] === added])).toEqual([['writeRow', true], ['appendRow', false]]);
+	});
+
+	test('put me back when someone took the reopened row: the spot is taken, nothing is written', async () => {
+		const casey = (await bookingOf(CASEY, LIBRARY)).source_key;
+		await answer(db, orgId, ZONE, casey, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		expect((await book(AVERY, LIBRARY)).ok).toBe(true);
+		const w = scripted();
+		const done = await answer(db, orgId, ZONE, casey, 'putback', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+		expect(done.ok).toBe(false);
+		expect(done.ok ? '' : done.why).toMatch(/^The spot is taken now/);
+		expect(w.calls).toEqual([]);
+	});
+
+	test('a no on an ask clears its row and adds none: the cleared row is the open spot', async () => {
+		const w = scripted();
+		await answer(db, orgId, ZONE, await blakeAsked(), 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
+		expect(w.calls.map((c) => c.fn)).toEqual(['writeRow']);
 	});
 
 	test('"I will be there" does not mark Confirmed: that waits for the check-in', async () => {
@@ -321,7 +366,7 @@ describe('a change goes only to the row the app read', () => {
 	test('each change carries the row as last read: Location, Start and Volunteer', async () => {
 		const w = scripted();
 		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, w.writer);
-		expect(w.calls.map((c) => c.args.slice(2))).toEqual([
+		expect(w.calls.filter((c) => c.fn === 'writeRow').map((c) => c.args.slice(2))).toEqual([
 			['id4', { Status: 'Cancelled' }, { expect: { Date: String(THU_SERIAL), Location: 'Sample Library', Start: '7:30pm', Volunteer: 'Casey Placeholder' } }]
 		]);
 	});
@@ -333,11 +378,31 @@ describe('a change goes only to the row the app read', () => {
 		const w = scripted();
 		await cancel('row:open1', w.writer);
 		await cancel(avery, w.writer);
-		expect(w.calls.map((c) => c.args[4])).toEqual([
+		expect(w.calls.filter((c) => c.fn === 'writeRow').map((c) => c.args[4])).toEqual([
 			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Casey Placeholder' } },
 			// Avery's row was filled by the app and not read since: the last read, with the Volunteer the app wrote.
 			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example' } }
 		]);
+	});
+
+	test('a cancel lands Cancelled and adds one open row below the last shift, which the next read offers', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const before = grid.filter((r) => r[h.indexOf('ID')]).length;
+		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, g.writer);
+		expect(cellOf(g, 'id4', 'Status')).toBe('Cancelled');
+		const ids = grid.filter((r) => r[h.indexOf('ID')]);
+		expect(ids).toHaveLength(before + 1);
+		const added = ids[ids.length - 1];
+		const at = (name: string) => added[h.indexOf(name)];
+		expect([at('Start'), at('End'), at('Location'), at('Volunteer') ?? '', at('Status') ?? '']).toEqual(['7:30pm', '8:30pm', 'Sample Library', '', '']);
+		expect((await writes()).every((w) => w.written_at && !w.held_at)).toBe(true);
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+		const [s] = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, SAMPLE_THU));
+		expect(s.open_sheet_ids).toContain(at('ID'));
+		expect(await bookingOf(CASEY, SAMPLE_THU)).toMatchObject({ state: 'cancelled', sheet_id: 'id4' });
 	});
 
 	test('a change to a row the app just filled, before any read, lands', async () => {
@@ -360,9 +425,11 @@ describe('a change goes only to the row the app read', () => {
 		const status = cellOf(g, 'id4', 'Status');
 		expect((await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, g.writer)).ok).toBe(true);
 		expect(cellOf(g, 'id4', 'Status')).toBe(status);
-		const [held] = await writes();
+		const held = (await writes()).find((w) => w.kind === 'update')!;
 		expect(held).toMatchObject({ last_error: 'changed', written_at: null });
 		expect(held.held_at).not.toBeNull();
+		// The cancel did not land, so no spot is added: the new row waits for it.
+		expect((await writes()).find((w) => w.kind === 'append')).toMatchObject({ last_error: 'waiting', written_at: null });
 	});
 
 	test('a sort moved the ID onto an open row: a clear that would "already hold" there is held, not marked written', async () => {
@@ -390,7 +457,7 @@ describe('a change goes only to the row the app read', () => {
 		grid[12] = copy;
 		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, g.writer);
 		expect(grid.filter((r) => r[id] === 'id4').map((r) => r[(grid[0] as string[]).indexOf('Status')])).not.toContain('Cancelled');
-		expect((await writes())[0]).toMatchObject({ last_error: 'duplicate', written_at: null });
+		expect((await writes()).find((w) => w.kind === 'update')).toMatchObject({ last_error: 'duplicate', written_at: null });
 	});
 
 	test('a Volunteer retyped in the workbook since the last read is not cleared', async () => {

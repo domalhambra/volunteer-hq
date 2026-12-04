@@ -189,7 +189,7 @@ hold counts. The organizer sees why and can pick another time.
 | Booked | "I'll be there" | Confirmed | none |
 | Booked or Confirmed | "I can't make it", confirmed on the page | Cancelled | none to the volunteer. The organizer gets a "needs you" item. |
 | Booked or Confirmed | Organizer moves or removes the person | Moved or Cancelled | Shift changed |
-| Cancelled | "Put me back", while the spot is still free | Booked | none |
+| Cancelled | "Put me back", while the spot is still free | Booked (synced: a new booking on an open row; the cancelled row stays) | none |
 
 The full set of states is pencilled in, booked, confirmed, cancelled, moved,
 declined and lapsed. Only the first three hold a spot. A booking row is never
