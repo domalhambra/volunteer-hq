@@ -1,5 +1,5 @@
 import type { PersonOnShift, ShiftView } from '../server/app/schedule';
-import { canChange } from '../server/app/mode';
+import { appEdits } from '../server/app/mode';
 import { addDays, timeWords, todayIn, whenWords, zonedInstant } from './dates';
 
 /** A button on the amber card: a link, or a form post with hidden fields. */
@@ -36,13 +36,13 @@ const firstName = (p: PersonOnShift) => p.short.split(' ')[0];
  * What needs the organizer, nearest shift first, then oldest. Spec section 7:
  * a pencil-in waiting 24 hours or with its shift under 24 hours away; a booked
  * person who has not answered by 9 pm the day before; a spot that a
- * cancellation opened in the next 7 days; and, after the move, a shift that
+ * cancellation opened in the next 7 days; and, when the app edits (after the move), a shift that
  * ended with no after-shift record.
  */
 export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedInput): NeedItem[] {
 	const today = todayIn(zone, now);
 	const items: NeedItem[] = [];
-	const moved = canChange(mode);
+	const moved = appEdits(mode);
 	const details = (p: PersonOnShift): NeedAction => ({
 		label: `See ${firstName(p)}'s details`,
 		href: `/people/${encodeURIComponent(p.personKey)}`

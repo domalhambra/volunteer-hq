@@ -4,7 +4,7 @@ import { organizer } from '../../../lib/server/app/guard';
 import { openUpdates, updatesFor } from '../../../lib/server/app/updates';
 import { dateWords } from '../../../lib/schedule/dates';
 import { readGroup } from '../../../lib/server/mirror/screens';
-import { canChange } from '../../../lib/server/app/mode';
+import { appEdits } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { member, org } = organizer(event);
@@ -20,7 +20,7 @@ export const load: PageServerLoad = async (event) => {
 	});
 	return {
 		needs,
-		moved: canChange(group.mode),
+		moved: appEdits(group.mode),
 		days: days.map((d) => ({
 			date: d.date,
 			heading: dateWords(d.date),

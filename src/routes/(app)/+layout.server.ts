@@ -24,7 +24,7 @@ export const load: LayoutServerLoad = async (event) => {
 					: lastMatchedWords(group.last_matched_at, group.time_zone),
 			readError: organizer && stored ? readErrorWords(stored.kind, stored.detail) : null,
 			toFix:
-				organizer && group.mode === 'mirror' && group.workbook_id && group.last_matched_at
+				organizer && keepsReading(group.mode) && group.workbook_id && group.last_matched_at
 					? await rowsToFix(getDb(), org.id)
 					: null,
 			workbook: organizer ? workbookLink(group.workbook_id) : null,

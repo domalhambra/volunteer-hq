@@ -3,7 +3,7 @@ import { getDb } from '../../../lib/server/db/client';
 import { organizer } from '../../../lib/server/app/guard';
 import { freeWords, weekPlan } from '../../../lib/server/app/week';
 import { addDays, dateWords, mondayOf, todayIn } from '../../../lib/schedule/dates';
-import { canChange } from '../../../lib/server/app/mode';
+import { appEdits } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -27,6 +27,6 @@ export const load: PageServerLoad = async (event) => {
 		free: plan.free.map((f) => ({ ...f, askedOn: f.askedOn ? dateWords(f.askedOn) : null, freeWords: freeWords(f.days) })),
 		askedNoAnswer: plan.askedNoAnswer.map((a) => ({ ...a, askedOn: dateWords(a.askedOn) })),
 		askedCount: plan.askedCount,
-		moved: canChange(org.mode)
+		moved: appEdits(org.mode)
 	};
 };

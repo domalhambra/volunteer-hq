@@ -5,7 +5,7 @@ import { changer, flash, member } from '../../../lib/server/app/guard';
 import { petitionNeedsFrom, petitionState, recordCheck } from '../../../lib/server/app/petition';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateField } from '../../../lib/server/app/forms';
-import { canChange } from '../../../lib/server/app/mode';
+import { appEdits } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { member: m, org } = member(event);
@@ -29,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 		holders: s.holders.length,
 		needCount: organizerView && group.petition_on ? petitionNeedsFrom(s, group).length : null,
 		organizer: organizerView,
-		moved: canChange(group.mode),
+		moved: appEdits(group.mode),
 		on: group.petition_on
 	};
 };

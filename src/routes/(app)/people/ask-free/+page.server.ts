@@ -7,7 +7,7 @@ import { markSent, sentMarks } from '../../../../lib/server/app/outbox';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { whoIsFree } from '../../../../lib/schedule/messages';
 import { addDays, dateWords, mondayOf, todayIn } from '../../../../lib/schedule/dates';
-import { canChange } from '../../../../lib/server/app/mode';
+import { appEdits } from '../../../../lib/server/app/mode';
 
 const whoFrom = (url: URL): FreeWho => {
 	const w = url.searchParams.get('who');
@@ -27,7 +27,7 @@ async function build(event: Parameters<PageServerLoad>[0]) {
 		sunday: addDays(monday, 6),
 		emails: list.withEmail.map((p) => p.email),
 		group: group.name,
-		link: canChange(group.mode) && group.slug ? `${event.url.origin}/free/${group.slug}` : null
+		link: appEdits(group.mode) && group.slug ? `${event.url.origin}/free/${group.slug}` : null
 	});
 	return { org: group, today, monday, who, list, message, db };
 }
@@ -47,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		noEmail: list.noEmail,
 		message,
 		sent: sent.get(`${message.about}:${who}`) ?? sent.get(message.about) ?? null,
-		moved: canChange(org.mode)
+		moved: appEdits(org.mode)
 	};
 };
 
@@ -56,7 +56,7 @@ export const actions: Actions = {
 		const { member } = organizer(event);
 		const { org, today, monday, list, message, db } = await build(event as never);
 		await markSent(db, org.id, member.email, { about: message.about, kind: 'free', personKey: null });
-		if (canChange(org.mode)) await recordAsked(db, org.id, monday, today, list.withEmail.map((p) => p.key));
+		if (appEdits(org.mode)) await recordAsked(db, org.id, monday, today, list.withEmail.map((p) => p.key));
 		flash(event.cookies, `Marked ${list.withEmail.length} people as asked today.`);
 		redirect(303, '/week');
 	}

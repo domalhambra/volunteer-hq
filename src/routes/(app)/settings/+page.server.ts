@@ -16,7 +16,7 @@ import {
 	turnOnSync,
 	updateGroup
 } from '../../../lib/server/app/settings';
-import { canChange } from '../../../lib/server/app/mode';
+import { appEdits } from '../../../lib/server/app/mode';
 import { lastMatchedWords } from '../../../lib/words';
 
 const ZONES = [
@@ -43,7 +43,7 @@ export const load: PageServerLoad = async (event) => {
 			petitionOn: group.petition_on,
 			connected: !!group.workbook_id,
 			lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
-			canChange: canChange(group.mode),
+			publicPages: appEdits(group.mode),
 			canMoveBack: group.mode === 'moved' && !group.first_change_at,
 			slug: group.slug
 		},
@@ -108,7 +108,7 @@ export const actions: Actions = {
 		if (!event.locals.operator) error(403, 'Only the operator can turn this on.');
 		const problem = await turnOnSync(getDb(), org.id, member.email);
 		if (problem) return fail(400, { error: problem });
-		flash(event.cookies, 'Two-way sync is on. Changes made here are written to the workbook, and the workbook is still read.');
+		flash(event.cookies, 'Changes made here also go into the workbook. The workbook is still read.');
 		redirect(303, back);
 	},
 	syncoff: async (event) => {
@@ -116,7 +116,7 @@ export const actions: Actions = {
 		if (!event.locals.operator) error(403, 'Only the operator can turn this off.');
 		const problem = await turnOffSync(getDb(), org.id, member.email);
 		if (problem) return fail(400, { error: problem });
-		flash(event.cookies, 'Two-way sync is off. The app only reads the workbook.');
+		flash(event.cookies, 'The app only reads the workbook now.');
 		redirect(303, back);
 	},
 	moveback: async (event) => {

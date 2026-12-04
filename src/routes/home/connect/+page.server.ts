@@ -42,6 +42,7 @@ export const load: PageServerLoad = async (event) => {
 async function guard(event: Parameters<typeof requireMember>[0]) {
 	const { org } = requireMember(event, 'organizer');
 	const group = await readGroup(getDb(), org.id);
+	if (group.mode === 'synced') error(403, 'Stop writing to the workbook first.');
 	if (!keepsReading(group.mode)) error(403, 'This group has moved over, so the workbook is no longer read.');
 	return { org, group };
 }

@@ -124,7 +124,7 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	return out;
 }
 
-/** After the move: "You're booked" for bookings the organizer made, and "Shift changed" for people moved or taken off. */
+/** After the move, or in sync: "You're booked" for bookings the organizer made, and "Shift changed" for people moved or taken off. */
 export async function bookingMessages(db: Db, group: Group, now: Date, origin: string): Promise<Message[]> {
 	if (!canChange(group.mode)) return [];
 	const today = todayIn(group.time_zone, now);

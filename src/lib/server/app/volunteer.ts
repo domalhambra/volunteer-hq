@@ -6,12 +6,12 @@ import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken } from './tokens';
-import { canChange } from './mode';
+import { appEdits, canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
 
-/** The group and person a personal link belongs to, or null. Only for a group that moved over. */
+/** The group and person a personal link belongs to, or null. Open to a moved or synced group. */
 export async function fromPersonLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'person' || !row.person_key) return null;
@@ -22,11 +22,11 @@ export async function fromPersonLink(db: Db, token: string) {
 	return { group, person, token: row };
 }
 
-/** The group behind a public page address, only once it moved over. */
+/** The group behind a public page address, only once it moved over: a synced group's sign-ups go through the workbook. */
 export async function groupBySlug(db: Db, slug: string): Promise<Group | null> {
 	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
-	return group && canChange(group.mode) ? group : null;
+	return group && appEdits(group.mode) ? group : null;
 }
 
 /** What a volunteer may see of a shift: no other person's details beyond a first name. */
@@ -175,7 +175,7 @@ export async function saveFree(
 
 export const nextMonday = (zone: string, now: Date) => addDays(mondayOf(todayIn(zone, now)), 7);
 
-/** The group and booking behind a one-use ask link, or null. Only for a group that moved over. */
+/** The group and booking behind a one-use ask link, or null. Open to a moved or synced group. */
 export async function fromAskLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'ask' || !row.booking_key) return null;
@@ -194,6 +194,6 @@ export async function fromRunnerLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'runner' || !row.run_id) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
-	if (!group || !canChange(group.mode)) return null;
+	if (!group || !appEdits(group.mode)) return null;
 	return { group, runId: row.run_id };
 }

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -78,7 +78,7 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
-		if (!group || group.mode === 'moved') return false;
+		if (!group || group.mode !== 'mirror') return false;
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
 		await t.update(schema.org).set({ mode: 'moved', moved_at: now, first_change_at: null, slug }).where(eq(schema.org.id, orgId));
 		const today = todayIn(group.time_zone, now);
@@ -100,12 +100,12 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 		if (!group) return 'That group is not here.';
-		if (group.mode === 'synced') return 'Two-way sync is already on.';
-		if (group.mode !== 'mirror') return 'Two-way sync is for a group that still uses the workbook.';
+		if (group.mode === 'synced') return 'Changes are already written to the workbook.';
+		if (group.mode !== 'mirror') return 'This is for a group that still uses the workbook.';
 		if (!group.workbook_id) return 'Connect the workbook first.';
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
 		await t.update(schema.org).set({ mode: 'synced', slug }).where(eq(schema.org.id, orgId));
-		await logChange(t, orgId, { by, words: 'Turned on two-way sync with the workbook.', table: 'person', key: 'sync', before: null, after: null });
+		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
 }
@@ -116,9 +116,11 @@ export async function turnOffSync(db: Db, orgId: string, by: string) {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
-		if (!group || group.mode !== 'synced') return 'Two-way sync is not on.';
+		if (!group || group.mode !== 'synced') return 'Changes are not being written to the workbook.';
+		const waiting = await forOrg(t, orgId).select(schema.sheet_write, and(isNull(schema.sheet_write.written_at), isNull(schema.sheet_write.given_up_at)));
+		if (waiting.length) return 'Changes are still waiting to go into the workbook.';
 		await t.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
-		await logChange(t, orgId, { by, words: 'Turned off two-way sync. The app reads the workbook again.', table: 'person', key: 'sync', before: null, after: null });
+		await logChange(t, orgId, { by, words: 'Stopped writing changes to the workbook. The app reads it again.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
 }

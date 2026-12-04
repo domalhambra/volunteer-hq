@@ -13,7 +13,7 @@ import {
 import { timeField, timesFrom } from '../../../../lib/server/app/forms';
 import { todayIn } from '../../../../lib/schedule/dates';
 import { safeBack } from '../../../../lib/server/safeBack';
-import { canChange } from '../../../../lib/server/app/mode';
+import { appEdits } from '../../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -36,8 +36,8 @@ export const load: PageServerLoad = async (event) => {
 					spots: found.rules[0]?.spots ?? found.place.people_wanted ?? 2
 				}
 			: null,
-		editing: event.url.searchParams.get('edit') === '1' && canChange(org.mode),
-		moved: canChange(org.mode)
+		editing: event.url.searchParams.get('edit') === '1' && appEdits(org.mode),
+		moved: appEdits(org.mode)
 	};
 };
 

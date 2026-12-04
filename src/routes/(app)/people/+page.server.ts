@@ -6,7 +6,7 @@ import { contactFirst, groupLabels, peopleList, personLine } from '../../../lib/
 import { answer } from '../../../lib/server/app/book';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server/app/personEdit';
 import { todayIn } from '../../../lib/schedule/dates';
-import { canChange } from '../../../lib/server/app/mode';
+import { appEdits } from '../../../lib/server/app/mode';
 
 const SHOWS = ['contact', 'new', 'free', 'all'] as const;
 type Show = (typeof SHOWS)[number];
@@ -45,7 +45,7 @@ export const load: PageServerLoad = async (event) => {
 		groups,
 		groupTotal: all.length,
 		people: shown.map((p) => ({ ...p, line: personLine(p, today) })),
-		moved: canChange(org.mode)
+		moved: appEdits(org.mode)
 	};
 };
 
