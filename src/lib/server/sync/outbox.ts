@@ -348,3 +348,9 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	}
 	return out;
 }
+
+/** Whether the group has a change still waiting to go into the workbook (retrying counts; held and given up do not). */
+export async function hasPendingWrites(db: Db, orgId: string): Promise<boolean> {
+	const rows = await forOrg(db, orgId).select(schema.sheet_write, pending());
+	return rows.length > 0;
+}

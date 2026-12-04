@@ -179,7 +179,7 @@ async function afterSyncedRead(
 
 /**
  * Runs a read for every group that has a workbook and has not moved over, one
- * after another, then sends a synced group's due writes. One group's failure
+ * after another, and sends a synced group's due writes (its read is the minute check's). One group's failure
  * never stops the next. Each group's read
  * takes its own start time from `clock` when it begins, so a later group's
  * read is never dated before an earlier group's work finished.
@@ -199,13 +199,16 @@ export async function runAll(
 	).filter((g) => keepsReading(g.mode));
 	const results: { orgId: string; result: RunResult }[] = [];
 	for (const { id, mode } of groups) {
-		try {
-			results.push({ orgId: id, result: await runRead(db, id, clock(), fetchFn, options) });
-		} catch {
-			console.error(`read crashed: group ${id}`);
-			results.push({ orgId: id, result: { ok: false, kind: 'crashed' } });
+		// A synced group is read by the minute check, only when its workbook changed.
+		if (!writesWorkbook(mode)) {
+			try {
+				results.push({ orgId: id, result: await runRead(db, id, clock(), fetchFn, options) });
+			} catch {
+				console.error(`read crashed: group ${id}`);
+				results.push({ orgId: id, result: { ok: false, kind: 'crashed' } });
+			}
+			continue;
 		}
-		if (!writesWorkbook(mode)) continue;
 		try {
 			await drainWrites(db, id, clock(), writerFor({ ...options, fetch: fetchFn }), clock);
 		} catch {

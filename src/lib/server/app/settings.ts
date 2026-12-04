@@ -7,6 +7,7 @@ import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
 import { lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
+import { rememberSyncedGroups } from '../sync/watch';
 
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
@@ -95,7 +96,7 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
  * Written to history like the move over. Returns null, or the reason it did not.
  */
 export async function turnOnSync(db: Db, orgId: string, by: string) {
-	return db.transaction(async (tx) => {
+	const reason = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
@@ -108,11 +109,14 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
+	// The minute check learns of the group now, not at the next 15-minute run.
+	if (reason === null) await rememberSyncedGroups(db);
+	return reason;
 }
 
 /** Back to reading the workbook only. Written to history. Returns null, or the reason it did not. */
 export async function turnOffSync(db: Db, orgId: string, by: string) {
-	return db.transaction(async (tx) => {
+	const reason = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
@@ -123,6 +127,8 @@ export async function turnOffSync(db: Db, orgId: string, by: string) {
 		await logChange(t, orgId, { by, words: 'Stopped writing changes to the workbook. The app reads it again.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
+	if (reason === null) await rememberSyncedGroups(db);
+	return reason;
 }
 
 /**

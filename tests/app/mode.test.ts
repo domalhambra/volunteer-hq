@@ -118,12 +118,12 @@ describe('a synced group', () => {
 		expect((await modeOf()).mode).toBe('synced');
 	});
 
-	test('keeps being read on schedule', async () => {
+	test('is read by the minute check, so the 15-minute run does not read it again', async () => {
 		await db.update(schema.org).set({ workbook_id: SHEET_ID, last_matched_at: null }).where(eq(schema.org.id, orgId));
-		const ran = await runAll(db, () => NOW, fakeGoogle(makeWorkbook()), { token });
-		expect(ran.map((r) => r.orgId)).toEqual([orgId]);
-		expect(ran[0].result.kind).not.toBe('moved');
-		expect((await modeOf()).last_matched_at).not.toBeNull();
+		const fetchFn = vi.fn() as unknown as typeof fetch;
+		expect(await runAll(db, () => NOW, fetchFn, { token })).toEqual([]);
+		expect(fetchFn).not.toHaveBeenCalled();
+		expect((await modeOf()).last_matched_at).toBeNull();
 	});
 });
 

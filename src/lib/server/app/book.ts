@@ -9,6 +9,7 @@ import { inGroup, insertTracked, updateTracked } from './history';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
+import { markPending } from '../sync/watch';
 import { newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell } from '../sync/shiftCells';
 
@@ -102,6 +103,8 @@ const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)
  * away. A write that fails stays queued for the next try; the booking stands.
  */
 async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
+	// Flag it for the minute check first, so a drain that never runs still gets sent.
+	await markPending(orgId);
 	try {
 		await drainWrites(db, orgId, now, writer);
 	} catch {
