@@ -36,7 +36,7 @@
 The workbook steps in spec section 8 belong to the "VolunteerHQ Sheet Edits" session. This plan needs only one of them before it can write: **hidden ID columns on Shifts and People in the rehearsal copy** (spec section 8 step 4). Tasks 1 to 5 can be built and tested without it; the rehearsal run in Task 6 needs it.
 
 **Sunday, Dec 6:** Tasks 1 to 6. The booking page writes Tentative rows to the rehearsal copy.
-**After Sunday:** Tasks 7 to 10, then the real workbook on Dom's word.
+**After Sunday:** Tasks 7, 8, 8b, 9 and 10, then the real workbook on Dom's word.
 
 Also from the Sheet Edits session, not this plan: the nightly backup copy of the workbook (spec 5.1), made by a time-driven Apps Script trigger inside the workbook.
 
@@ -254,6 +254,26 @@ test('someone not found by link, phone or email is sent to the Setup form', ...)
 - Produces: logging a handoff in the app queues an append to Sheet log.
 
 - [ ] **Steps 1 to 5** as above: tests for each rule, FAIL, implement, PASS, commit `"Confirmed needs sheets in hand"`.
+
+### Task 8b: Organizer edits reach People and Locations
+
+**Why:** spec D2 says both sides hold everything and either may edit, one editor at a time. Task 4's ruling refused organizer edits in synced mode because no writer existed for them (ledger, Task 4). This task adds those writers and lifts the refusal for each edit as its writer lands. Petition runs are covered by Task 8's Sheet log append.
+
+**Files:**
+- Create: `src/lib/server/sync/columns.ts` (app field to workbook header, per tab)
+- Modify: the people and places change actions (the routes Task 4 gated with `appEdits`), `src/lib/server/app/mode.ts`
+- Test: `tests/sync/organizerEdits.test.ts`
+
+**Interfaces:**
+- Consumes: `queueWrite` (Task 3), `appEdits` and `canChange` (Task 4), the ID columns (Task 1).
+- Produces: `export function peopleCells(change: PersonChange): Cells` and `export function placeCells(change: PlaceChange): Cells`, mapping only the fields that changed to the People and Locations headers in `shape.ts`. A new person or place queues an append with a fresh ID; an edit queues a write to the row by ID with `expect` set to the last-read values.
+- Each gated action switches from `appEdits` to `canChange` in the same commit that adds its queueWrite.
+
+- [ ] **Step 1:** tests: editing a synced person's phone queues one write to People with only that cell; adding a place queues an append to Locations; a person edit whose row changed in the sheet is held and flagged, not written; /join stays off in synced (D13).
+- [ ] **Step 2:** run, expect FAIL.
+- [ ] **Step 3:** implement the mappings and switch each gate.
+- [ ] **Step 4:** run, expect PASS; `npm test` and `npm run check`.
+- [ ] **Step 5:** commit `"Synced: organizer edits go into the workbook"`.
 
 ### Task 9: The home view lists
 
