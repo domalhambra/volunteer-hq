@@ -1,12 +1,15 @@
 import { PGlite } from '@electric-sql/pglite';
+import { onTestFinished } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { Db } from '../../src/lib/server/db/client';
 import * as schema from '../../src/lib/server/db/schema';
 
-/** A fresh in-memory Postgres with every migration applied. */
+/** A fresh in-memory Postgres with every migration applied, closed when the test ends. */
 export async function testDb(): Promise<Db> {
-	const db = drizzle(new PGlite(), { schema });
+	const client = new PGlite();
+	onTestFinished(() => client.close());
+	const db = drizzle(client, { schema });
 	await migrate(db, { migrationsFolder: 'drizzle' });
 	return db as unknown as Db;
 }
