@@ -36,7 +36,7 @@
 The workbook steps in spec section 8 belong to the "VolunteerHQ Sheet Edits" session. This plan needs only one of them before it can write: **hidden ID columns on Shifts and People in the rehearsal copy** (spec section 8 step 4). Tasks 1 to 5 can be built and tested without it; the rehearsal run in Task 6 needs it.
 
 **Sunday, Dec 6:** Tasks 1 to 5, 5b and 6. The booking page writes Tentative rows to the rehearsal copy.
-**After Sunday:** Tasks 7, 8, 8b, 9 and 10, then the real workbook on Dom's word.
+**After Sunday:** Tasks 7, 8, 8b, 8c, 9 and 10, then the real workbook on Dom's word.
 
 Also from the Sheet Edits session, not this plan: the nightly backup copy of the workbook (spec 5.1), made by a time-driven Apps Script trigger inside the workbook.
 
@@ -306,6 +306,16 @@ Task 8b's Locations writer writes to Places instead, and never to an automatic c
 - [ ] **Step 3:** implement the mappings and switch each gate.
 - [ ] **Step 4:** run, expect PASS; `npm test` and `npm run check`.
 - [ ] **Step 5:** commit `"Synced: organizer edits go into the workbook"`.
+
+### Task 8c: Organizers manage their own group's people
+
+**Dom, 2026-12-04:** Dom owns the service and is the app's admin (operator) and an organizer. Dennis is an organizer of the Ankit group and can add other organizers, such as Lea, without asking Dom.
+
+**Files:** a group People page under `src/routes/(app)/` (e.g. `team/`), `src/lib/server/app/team.ts`; test `tests/app/team.test.ts`.
+
+**Rules:** an organizer can list, add (Google address + role organizer or viewer) and remove people in their own group only. An organizer cannot remove themself if they are the group's last organizer. Operator-only stays operator-only: /admin, creating groups, turning sync on or off, moving over. Every add or remove writes a history line. Copy follows the words rules (plain verbs, no em dashes).
+
+- [ ] **Steps 1 to 5:** tests (organizer adds an organizer; viewer cannot add; organizer cannot touch another group; last organizer cannot be removed; operator pages still 404 for an organizer), FAIL, implement, PASS, commit `"Organizers add and remove people in their group"`.
 
 ### Task 9: The home view lists
 
