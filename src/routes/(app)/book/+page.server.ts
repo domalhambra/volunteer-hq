@@ -11,7 +11,8 @@ import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
-	const { org } = changer(event);
+	// Placing works in synced and moved groups; moving someone is moved only.
+	const { org } = event.url.searchParams.get('move') ? changer(event) : answerer(event);
 	const db = getDb();
 	const q = event.url.searchParams;
 	const today = todayIn(org.time_zone);
@@ -96,12 +97,12 @@ async function answerAction(event: Parameters<Actions[string]>[0], action: Answe
 
 export const actions: Actions = {
 	book: async (event) => {
-		const { member, org } = changer(event);
 		const form = await event.request.formData();
+		const moving = String(form.get('move') ?? '');
+		const { member, org } = moving ? changer(event) : answerer(event);
 		const personKey = String(form.get('person') ?? '');
 		const shiftKey = String(form.get('shift') ?? '');
 		if (!shiftKey) return fail(400, { error: 'Pick when.' });
-		const moving = String(form.get('move') ?? '');
 		const done = moving
 			? await movePerson(getDb(), org.id, org.time_zone, moving, shiftKey, member.email)
 			: await placePerson(getDb(), org.id, org.time_zone, {

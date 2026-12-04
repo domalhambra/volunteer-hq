@@ -140,6 +140,34 @@ describe('mirror mode (Review Focus 3)', () => {
 	});
 });
 
+describe('placing someone on /book by mode', () => {
+	const open = async () => outcome(async () => book.load(await eventFor(db, orgId, { path: `/book?person=${encodeURIComponent(DEVON)}` })));
+	const place = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
+	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+
+	test('synced opens /book and the place action is not a 403 (a note about the workbook row is fine)', async () => {
+		await setMode('synced');
+		const page = await open();
+		expect(page.thrown).toBeUndefined();
+		const r = await place();
+		expect(r.thrown?.status).not.toBe(403);
+		expect((r.returned as { status?: number } | undefined)?.status ?? 200).not.toBe(403);
+	});
+
+	test('mirror answers 403 for both', async () => {
+		expect((await open()).thrown?.status).toBe(403);
+		expect((await place()).thrown?.status).toBe(403);
+	});
+
+	test('moving someone stays moved only', async () => {
+		await setMode('synced');
+		const load = await outcome(async () => book.load(await eventFor(db, orgId, { path: `/book?person=${encodeURIComponent(DEVON)}&move=b:x` })));
+		expect(load.thrown?.status).toBe(403);
+		const act = await outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI, move: 'b:x' } })));
+		expect(act.thrown?.status).toBe(403);
+	});
+});
+
 describe('after the move, the same actions work', () => {
 	beforeEach(async () => {
 		await moveOver(db, orgId, new Date());
