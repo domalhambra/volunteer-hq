@@ -30,6 +30,10 @@ const TIMEOUT_MS = 20_000;
 
 const writeToken: TokenProvider = tokenFor(WRITE_SCOPES);
 
+/** The minute check only asks Drive when the file changed: metadata, read only. */
+export const CHANGE_CHECK_SCOPES = ['https://www.googleapis.com/auth/drive.metadata.readonly'];
+const changeCheckToken: TokenProvider = tokenFor(CHANGE_CHECK_SCOPES);
+
 /** A new row ID: 12 characters, base64url. */
 export const newSheetId = (): string => randomBytes(9).toString('base64url');
 
@@ -324,12 +328,12 @@ export async function stampIds(
 	}
 }
 
-/** Drive's `modifiedTime` for the workbook, or null when it cannot be read. */
+/** Drive's `modifiedTime` for the workbook, or null when it cannot be read. Asks for the Drive metadata scope only. */
 export async function workbookChangedAt(
 	workbookId: string,
 	opts: SheetOptions = {}
 ): Promise<string | null> {
-	const g = session(opts);
+	const g = session({ ...opts, token: opts.token ?? changeCheckToken });
 	try {
 		const body = await g.get(
 			`${DRIVE}/${encodeURIComponent(workbookId)}?fields=modifiedTime&supportsAllDrives=true`
