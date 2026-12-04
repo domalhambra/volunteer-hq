@@ -1,0 +1,156 @@
+# Two-way sync and the self-scheduler: design
+
+Status: draft for Dom's review, 2026-12-04.
+Revises: `2026-12-03-volunteer-scheduling-design.md`, sections 8, 9 and 10. Where the two disagree, this document wins.
+Sources: Dom's brainstorm in the "Volunteer HQ Web App" session, 2026-12-03 and 04; Dom's Granola notes of the Dec 3 call with Lea ("Dennis & Lea: Spreadsheet Updates"); the workbook as built by the "VolunteerHQ Sheet Edits" session.
+
+## 1. Why
+
+The campaign needs volunteers to book their own shifts now. The app was built as a mirror: it reads the workbook and changes nothing. Dennis still works in the workbook and does not yet trust the app. Dom's call is to hedge: **every record lives in both the workbook and the app, kept at parity**, until the app has earned the trust to do everything.
+
+The app's job now is to make Lea and Dennis's work easy: managing, viewing and coordinating volunteers and petition sheets. The workbook stays a complete, working tool on its own.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- Volunteers book shifts themselves in the app.
+- Every tab the app knows exists in both places. A change made on either side reaches the other.
+- Lea and Dennis see, in one place, what needs doing: check-ins due, people without sheets, open spots, sheets out.
+- Petition sheets are tracked from handoff to verification without hand-kept totals.
+
+**Non-goals**
+
+- Automatic texts or emails. Messages are written by the app and sent by a person.
+- Numbering petition sheets. Dom's decision: sheets are tracked by count, not by number.
+- Merging tabs. Shifts, Locations and Availability stay separate (Dom, 2026-12-04).
+
+**Anti-goals** (failure even if it works)
+
+- The app overwrites a change Dennis made by hand.
+- A volunteer's "maybe" is counted as a booking.
+- Paper goes out with no record of who has it.
+- Dennis has to learn the app's view of things to keep using his workbook.
+
+## 3. Decisions made in the brainstorm
+
+| # | Decision |
+|---|---|
+| D1 | The Setup Google Form stays the broad intake. The app is the home of the self-scheduler and of petition management. |
+| D2 | Both sides hold everything. Only one person edits at a time, in the sheet or the app, never both. The self-scheduler is the one exception (section 5.4). |
+| D3 | A booking appears on Shifts right away with Status **Tentative**, the word the workbook already uses. |
+| D4 | **Confirmed** needs two things: the volunteer answered the two-day check-in, and sheets are logged to them. |
+| D5 | Check-ins: the app writes the message; Lea or Dennis copies it, sends it from their own phone, and taps Mark as sent. Each message carries the volunteer's reply link. |
+| D6 | The same reply link carries the after-event report: went or not, about how many signatures, pickup or drop-off of the filled sheets. |
+| D7 | The Setup form feeds a hidden raw tab in the workbook. A script copies each response into People and Availability. |
+| D8 | A returning person is matched by phone, then email. The script fills blank cells only. A differing answer goes to Problems for Dennis to accept. A near-name match goes to Problems. |
+| D9 | Form slots is dissolved. Open times live on Shifts as rows with no volunteer. The Google shift form stays on until the app's booking page is live. |
+| D10 | Sheet tracking is option C: a **Sheet log** (one row per stack handed out) underneath, and a **Circulators** tab (one row per person, Dennis's Distribution layout) built from it by formulas. Petition sheets and Sheet handoffs fold into these two. |
+| D11 | Sheets are counted, not numbered. |
+| D12 | Nobody gets sheets before the Setup form is on file (the rule already on People column V). |
+| D13 | A volunteer proves who they are with their **personal link**, texted once after the Setup form and carried in every later message. As a fallback, a volunteer can type their phone **or** email (either one matches). A fallback booking can only add a Tentative booking: it shows nothing about the person or anyone else, cannot cancel or change bookings, and is flagged for Lea or Dennis. |
+| D14 | Outcomes are written to the workbook: Status (Tentative, Confirmed), the signatures the volunteer reported, and the pickup or drop-off answer. Message logistics (Mark as sent, when a reply came) stay in the app only. |
+
+## 4. Approaches considered
+
+**Where a booking is entered.** (a) In the workbook through the Google form, with the app copying it; (b) in the app, which writes to the workbook; (c) in the app, which submits through the Google form. Dom chose (b) with every record on both sides. (a) left the app as a viewer; (c) breaks whenever the form changes.
+
+**How both sides stay equal.** (a) Each piece of information has one home and the other side mirrors it; (b) every tab on both sides, one editor at a time. Dom chose (b): the workbook must remain whole by itself. (a) was safer but left Dennis's workbook incomplete.
+
+**Sheet tracking.** (A) one row per circulator; (B) one row per stack; (C) B underneath with A built on top. Dom chose C: Dennis keeps his layout, nobody keeps totals by hand, and the app syncs clean log rows.
+
+## 5. Two-way sync
+
+### 5.1 Rule changes this requires
+
+- The app's Google access changes from read-only to **edit, on the one workbook file**. This replaces the earlier rule that the app never writes to a sheet.
+- Every write is tested on the rehearsal copy (`1biTBN6I…`) before the app is pointed at the real workbook. The real workbook is connected only on Dom's word.
+- A dated backup copy of the workbook is made before the first write and nightly after.
+
+### 5.2 Hidden row IDs
+
+Every tab the app writes gets a hidden **ID** column. The app finds a row by ID, never by position, so Dennis can sort, insert and delete freely. A row Dennis types without an ID is new: the app gives it one on its next read. A row whose ID disappears was deleted in the sheet.
+
+The Setup intake script stamps IDs the same way.
+
+### 5.3 Reading and writing
+
+- **Sheet to app.** Once a minute the app asks Drive for the workbook's last-changed time. If it changed, the app reads every tab it knows and replaces its copy. Before anyone edits in the app, it checks again; if the sheet changed, it reads first and shows "The sheet changed, refreshed".
+- **App to sheet.** A change made in the app is written to the workbook at once, to the row with that ID, and only to the cells that changed. A write that fails is retried and, if it keeps failing, shown to the organizer as unsent. It is never dropped silently.
+- **Parity check.** After each read, the app compares what it last wrote with what it read back and lists any difference on its Problems screen.
+
+### 5.4 The self-scheduler exception
+
+Volunteers book at any time, including while Dennis has the sheet open. A booking writes only the Volunteer and Status cells of the shift row it fills, found by ID. If that row changed in the sheet since the app last read it, the app holds the booking, tells the volunteer it is pencilled in, and flags it for Lea or Dennis instead of writing over the change.
+
+A shift that takes more than one person: the first booking fills the open row; each next booking adds a row beside it with the same date, time and place, until Spots is reached.
+
+## 6. The volunteer's path
+
+| Step | What happens | Where |
+|---|---|---|
+| Intake | Setup form → hidden raw tab → script fills People and Availability | Workbook script |
+| Book | Volunteer finds themself by phone or email, picks an open shift, is **Tentative** | App, written to Shifts |
+| Sheets | Booking asks: do you have sheets, can you pick them up, or should we drop them off, and where | App, written to Sheet log when handed off |
+| Check-in | Two days before: still coming? sheets in hand? | App message, reply link |
+| Confirmed | Check-in answered and sheets logged | Both |
+| After | Went? about how many signatures? pickup or drop-off? | App message, reply link |
+
+A volunteer who is not found by link, phone or email is sent to the Setup form first. A booking is not offered to someone without the Setup form on file (D12).
+
+## 7. The app's screens for Lea and Dennis
+
+The home view lists, each with a count:
+
+- check-ins due today, sent with no reply, answered;
+- booked but no sheets arranged (with their pickup or drop-off preference);
+- reports due after an event;
+- open spots in the next 14 days, starred when on Priorities;
+- sheets past their due-back date;
+- parity problems and form differences waiting for Dennis.
+
+Messages show **Copy** and **Mark as sent**. A day without a reply moves the person back up the list.
+
+## 8. The workbook
+
+Built by the "VolunteerHQ Sheet Edits" session, in the order below, each after a backup.
+
+1. **Setup form wiring** (D7, D8): hidden raw tab, intake script, Problems rows for differences and near matches.
+2. **Dissolve Form slots** (D9): Home section 4 reads open rows on Shifts; check Problems and Developer Decoded for references. Test on the rehearsal copy that a Spots-2 row with one booking still shows one open place.
+3. **Sheet log and Circulators** (D10, D11). Sheet log columns: ID, Circulator, Sheets (count), Delivered on, Delivered by, Due back, Picked up on, Picked up by, Petition Keeper, Keeper received on, Signatures reported, Signatures counted, Signatures verified, Notes. Circulators builds Dennis's Distribution columns from it. Petition sheets and Sheet handoffs retire after their rows move over.
+4. **Hidden ID columns** on every tab the app writes (5.2).
+5. **Shifts Status** keeps Tentative, Confirmed, Cancelled, Moved.
+
+## 9. The app
+
+1. A third group mode, **synced**, beside mirror and moved over. In synced mode the volunteer pages are on, and every change is written to the workbook.
+2. The writer: edit access, write by ID, retries, the parity check (5.3).
+3. The booking page reading open rows on Shifts (5.4, section 6).
+4. Check-in and after-event messages with Copy, Mark as sent and the reply link (D5, D6).
+5. The Sheet log screen and the Confirmed rule (D4).
+6. The home view lists (section 7).
+
+The paused plan `2026-12-03-mirror-mode-lost-features.md` (PR 17) is revisited after this plan is written; its Task 1 is committed and unreviewed.
+
+## 10. Timing
+
+By Sunday, Dec 6: the booking page writing Tentative rows to the **rehearsal copy**. Full sync on the real workbook follows once the copies have matched for a while and Dom says so. The Google shift form stays on until then.
+
+## 10a. Calls made after the builder check (Claude's, for Dom to check)
+
+- **Open rows.** Dennis creates open shifts by typing a Shifts row with no volunteer, as today. One blank row per shift, whatever its Spots. Spots on the row wins; blank falls back to Locations "People wanted per shift". The app does not create open rows.
+- **Capacity.** The app's database is the authority for bookings. A booking is accepted under a database lock, then queued for the sheet. Two volunteers cannot take the last spot.
+- **States.** Tentative is the workbook word for the app's Booked. The rest of the version 1 state model (pencilled in, asked, declined, lapsed, cancelled, moved) still holds in the app.
+- **"Changed since the app last read it"** means the row's cells differ from the app's last snapshot of that row.
+- **Unsent changes during a read.** App changes waiting to be written win: after a read the app re-applies them and writes them again. This is safe because only one person edits at a time.
+- **Sequencing.** The workbook steps in section 8 are not built yet. The plan orders them first, so the app's writer has ID columns to write to. PR 17 stays paused until this plan is written.
+
+## 11. Left to the builder
+
+- Exact retry timing and the wording of sync messages.
+- How the Circulators formulas group a person's stacks.
+- Whether the minute-by-minute change check needs Drive's read access added to the app's sign-in.
+
+## 12. Open, for Dom
+
+- None beyond the review of this document. D13 and D14 were settled by Dom after the builder check.
