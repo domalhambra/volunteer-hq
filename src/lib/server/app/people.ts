@@ -5,7 +5,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, shortName, timeWords } from '../../schedule/dates';
 import { describeShifts } from './schedule';
-import { stillNew } from '../../schedule/personWords';
+import { clearsNew, stillNew } from '../../schedule/personWords';
 
 export type PersonRow = {
 	key: string;
@@ -73,13 +73,7 @@ export async function peopleList(db: Db, orgId: string, today: string, now: Date
 				.filter((c) => c.person_key === p.source_key)
 				.map((c) => c.at.toISOString().slice(0, 10));
 			const contactCount = logged.length;
-			const heldOrPast = mine.filter(
-				(b) =>
-					b.state === 'booked' ||
-					b.state === 'confirmed' ||
-					b.attendance === 'showed' ||
-					(shiftDate.get(b.shift_key) ?? '9999') < today
-			).length;
+			const heldOrPast = mine.filter((b) => clearsNew(b, shiftDate.get(b.shift_key), today)).length;
 			const lastContact = [p.last_contact, ...logged].filter((d): d is string => !!d).sort().pop() ?? null;
 			const open = followUps
 				.filter((f) => f.person_key === p.source_key && !f.done_at)

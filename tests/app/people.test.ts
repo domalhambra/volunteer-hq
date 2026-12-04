@@ -231,8 +231,14 @@ describe('New clears at the first contact or booking', () => {
 	test('at a shift that has ended', async () => {
 		await flagNew();
 		await shiftOn('s:past', '2025-11-20', '10:00', '12:00');
-		await book('b:avery', AVERY, 's:past', 'cancelled');
+		await book('b:avery', AVERY, 's:past', 'moved');
 		expect(await isNew()).toBe(false);
+	});
+	test('a cancelled booking on an ended shift leaves the person New', async () => {
+		await flagNew();
+		await shiftOn('s:past', '2025-11-20', '10:00', '12:00');
+		await book('b:avery', AVERY, 's:past', 'cancelled');
+		expect(await isNew()).toBe(true);
 	});
 	test('a pencilled or asked booking does not clear New', async () => {
 		await flagNew();

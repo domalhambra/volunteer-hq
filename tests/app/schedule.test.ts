@@ -14,6 +14,21 @@ beforeEach(async () => {
 	orgId = await seededGroup(db);
 });
 
+describe('New on the schedule', () => {
+	test('a person with a logged contact no longer reads New', async () => {
+		const AVERY = 'email:avery@example.org';
+		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, AVERY));
+		await db.delete(schema.contact).where(eq(schema.contact.person_key, AVERY));
+		await db.delete(schema.booking).where(eq(schema.booking.person_key, AVERY));
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: 's:new', source_row: 0, place_key: 'place:test plaza', date: '2099-01-05', start_time: '10:00', end_time: '12:00', spots: 3 });
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:new', source_row: 0, person_key: AVERY, shift_key: 's:new', state: 'pencilled', source: 'signup' });
+		const newOf = async () => (await shiftsBetween(db, orgId, '2099-01-05', '2099-01-05', { seesPrivate: false }))[0].people[0].isNew;
+		expect(await newOf()).toBe(true);
+		await db.insert(schema.contact).values({ org_id: orgId, person_key: AVERY, at: new Date(), kind: 'left-message', by: 'organizer@example.org' } as never);
+		expect(await newOf()).toBe(false);
+	});
+});
+
 describe('shiftsBetween', () => {
 	test('Thursday has its two shifts, with people in state order and open spots counted', async () => {
 		const day = await shiftsBetween(db, orgId, THU, THU, { seesPrivate: false });
