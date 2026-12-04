@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 const page = async () => {
 	const data = await call.load(await eventFor(db, orgId, { path: '/people/call' }));
-	return text(render(callPage, { props: { data: data as never, params: {} as never } }).body);
+	return text(render(callPage as never, { props: { data, form: null } as never }).body);
 };
 
 describe('Who to call', () => {

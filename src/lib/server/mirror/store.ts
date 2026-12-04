@@ -67,7 +67,10 @@ type MirroredTable =
 	| typeof schema.priority
 	| typeof schema.sheet_request
 	| typeof schema.handoff
-	| typeof schema.signup_answer;
+	| typeof schema.signup_answer
+	| typeof schema.count_change
+	| typeof schema.count_source
+	| typeof schema.home_setting;
 
 type Batch = { table: MirroredTable; rows: { source_key: string }[] };
 /** Pairs a table with its rows so the types check each mapping. */
@@ -282,6 +285,54 @@ async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[
 
 /** Each mirrored table with its rows from the read: one column per record field. */
 function mirrorBatches(r: ReadOk): Batch[] {
+	const home = r.homeData;
+	const homeBatches = [
+		batch(
+			schema.count_change,
+			(home?.changes ?? []).map((c) => ({
+				source_key: `home:change:${c.row}`,
+				source_row: c.row,
+				sheet_id: null,
+				on: c.on,
+				source: c.source,
+				with_circulator: c.withCirculator,
+				in_field_hands: c.inFieldHands,
+				validated: c.validated,
+				change: c.change
+			}))
+		),
+		batch(
+			schema.count_source,
+			(home?.sources ?? []).map((c) => ({
+				source_key: `home:source:${c.row}`,
+				source_row: c.row,
+				sheet_id: null,
+				source: c.source,
+				with_circulator: c.withCirculator,
+				in_field_hands: c.inFieldHands,
+				validated: c.validated,
+				as_of: c.asOf
+			}))
+		),
+		batch(
+			schema.home_setting,
+			home
+				? [
+						{
+							source_key: 'home:settings',
+							source_row: 1,
+							sheet_id: null,
+							goal: home.settings.goal,
+							deadline: home.settings.deadline,
+							weekly_goal: home.settings.weeklyGoal,
+							campaign_start: home.settings.campaignStart,
+							campaign_end: home.settings.campaignEnd,
+							overdue_days: home.settings.overdueDays
+						}
+					]
+				: []
+		)
+	];
 	return [
 		batch(
 			schema.person,
@@ -481,6 +532,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				came_in_by: s.cameInBy,
 				answers: s.answers
 			}))
-		)
+		),
+		...homeBatches
 	];
 }
