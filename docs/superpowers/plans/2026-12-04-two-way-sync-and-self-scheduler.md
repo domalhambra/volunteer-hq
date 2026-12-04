@@ -1,0 +1,270 @@
+# Two-way sync and the self-scheduler: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A third group mode, **synced**, in which volunteers book themselves in the app and every change reaches the workbook, while changes made in the workbook keep reaching the app.
+
+**Architecture:** Synced mode keeps the mirror's read running and adds a writer. Every row the app writes is found by a hidden **ID** column, never by position. App changes go through an outbox table, are written to the workbook at once, retried on failure, and re-applied after each read until the workbook shows them. A cheap check of the workbook's last-changed time decides when to read.
+
+**Tech Stack:** SvelteKit 2, Svelte 5, Drizzle on Neon (PGlite in tests), Vitest, Netlify functions, Google Sheets API v4 and Drive API v3 through the service account.
+
+**Spec:** `docs/superpowers/specs/2026-12-04-two-way-sync-and-self-scheduler-design.md` (revises sections 8 to 10 of `2026-12-03-volunteer-scheduling-design.md`).
+
+## Global Constraints
+
+- The app writes only to the one workbook file it is connected to. Every write is proved on the rehearsal copy `1biTBN6I4KfJ5rVFaYgtmSCZgGb7CDbzGPhLviM9pFoI` first. The real workbook is connected only on Dom's word.
+- Rows are found by the hidden **ID** column. Never write by row number.
+- A booking appears on Shifts with Status **Tentative** (D3). Confirmed needs the check-in answered and sheets logged (D4).
+- Outcomes go to the workbook: Status, reported signatures, pickup or drop-off. Mark as sent and reply times stay in the app (D14).
+- A volunteer's personal link is the main way in. The phone-or-email fallback can only add a Tentative booking: it shows nothing about anyone, cannot cancel or change a booking, and is flagged for an organizer (D13).
+- No booking for a person without the Setup form on file (D12).
+- Real volunteer data never goes in the repo, tests, logs or commits. Never log a cell value.
+- Secrets come from Netlify env vars and the Keychain, never from files.
+- Commits carry no model name and no Co-Authored-By line (repo rule).
+- Words: "Tentative" in the workbook, "booked" in the app's code (`STATUS` already maps `tentative` to `booked`).
+
+## Review Focus
+
+1. **Dennis sorts or inserts rows between the app's read and its write.** The write must still land on the row with that ID, or fail loudly. Test in Task 2.
+2. **A read arrives before the app's write has landed.** The app's booking must survive the read and be written again. Test in Task 3.
+3. **Two volunteers take the last spot at the same moment.** One gets it, the other is told it is full. Test in Task 5.
+4. **A fallback booking (phone or email typed) for someone else's number.** It may add one Tentative booking and nothing more, and it is flagged. Test in Task 5.
+5. **A Shifts row typed by hand with no ID.** The app gives it an ID on the next read and never duplicates the booking. Test in Task 1.
+
+## Order and the Sunday target
+
+The workbook steps in spec section 8 belong to the "VolunteerHQ Sheet Edits" session. This plan needs only one of them before it can write: **hidden ID columns on Shifts and People in the rehearsal copy** (spec section 8 step 4). Tasks 1 to 5 can be built and tested without it; the rehearsal run in Task 6 needs it.
+
+**Sunday, Dec 6:** Tasks 1 to 6. The booking page writes Tentative rows to the rehearsal copy.
+**After Sunday:** Tasks 7 to 10, then the real workbook on Dom's word.
+
+Also from the Sheet Edits session, not this plan: the nightly backup copy of the workbook (spec 5.1), made by a time-driven Apps Script trigger inside the workbook.
+
+Migration numbers: the paused plan in PR 17 also adds a `0007`. Whichever merges second renumbers its migration.
+
+---
+
+### Task 1: The reader keeps each row's ID
+
+**Files:**
+- Modify: `src/lib/workbook/tabs/common.ts` (RowBase), `src/lib/workbook/shape.ts` (optional `ID` header on Shifts, People, Availability, Locations, Events)
+- Modify: `src/lib/workbook/tabs/shifts.ts`, `people.ts`
+- Modify: `src/lib/server/db/schema.ts` (`mirrored()` gains `sheet_id`), `src/lib/server/mirror/store.ts`
+- Create: `drizzle/0007_sheet_ids.sql`
+- Test: `tests/workbook/ids.test.ts`, `tests/mirror/store.test.ts`
+
+**Interfaces:**
+- Produces: `RowBase.sheetId: string | null`; column `sheet_id text` on every mirrored table; for a Shifts row with an ID, the booking's `source_key` is `rowKey(id)`.
+- Produces: `export const rowKey = (id: string) => \`row:${id}\`` in `src/lib/workbook/keys.ts`.
+- Produces: `export function rowsMissingIds(result: ReadOk): { tab: string; sourceRow: number }[]` in `src/lib/server/mirror/store.ts` (used by Task 3 to stamp IDs).
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('a Shifts row with an ID gives its booking the key row:<ID>', ...)
+  // grid with headers incl. 'ID', one row ID 'abc123', volunteer 'Pat'
+  expect(bookings[0].source_key).toBe('row:abc123');
+  expect(bookings[0].sheet_id).toBe('abc123');
+test('a row without an ID keeps its content key and is listed as missing an ID', ...)
+  expect(rowsMissingIds(result)).toEqual([{ tab: 'Shifts', sourceRow: 3 }]);
+test('a workbook with no ID column reads exactly as before', ...)
+  // snapshot of an existing fixture read: unchanged keys, sheet_id null
+test('the same ID read twice updates one booking, never two', ...)
+```
+
+- [ ] **Step 2: Run** `npx vitest run tests/workbook/ids.test.ts tests/mirror/store.test.ts` — expect FAIL.
+- [ ] **Step 3: Implement.** `ID` is optional in `shape.ts` (absent column reads as null, as other optional headers do). Migration adds nullable `sheet_id` to each mirrored table.
+- [ ] **Step 4: Run** `npm test` — expect all pass.
+- [ ] **Step 5: Commit** `git commit -m "Reader: keep each row's hidden ID"`
+
+### Task 2: The workbook writer
+
+**Files:**
+- Create: `src/lib/server/sync/sheets.ts`
+- Modify: `src/lib/server/mirror/fetch.ts` (scope)
+- Test: `tests/sync/sheets.test.ts`
+
+**Interfaces:**
+- Consumes: `TokenProvider`, `googleToken` from `fetch.ts`.
+- Produces:
+  - `export const WRITE_SCOPES = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.metadata.readonly']`
+  - `export type Cells = Record<string, string>` (header text to value)
+  - `export type WriteResult = { ok: true } | { ok: false; why: 'no-row' | 'no-column' | 'changed' | 'google-error' | 'timeout' }`
+  - `export async function writeRow(workbookId: string, tab: string, id: string, cells: Cells, opts?: FetchOptions & { expect?: Cells }): Promise<WriteResult>`. With `expect`, the named cells are read first; if any differs, nothing is written and the answer is `{ ok: false, why: 'changed' }` (spec 5.4).
+  - `export async function appendRow(workbookId: string, tab: string, id: string, cells: Cells, opts?: FetchOptions): Promise<WriteResult>`
+  - `export async function workbookChangedAt(workbookId: string, opts?: FetchOptions): Promise<string | null>` (Drive `modifiedTime`)
+  - `export const newSheetId = () => string` (12 characters, base64url)
+
+`writeRow` reads the header row and the ID column fresh, finds the row whose ID equals `id`, and writes only the named cells with one `values:batchUpdate` (`valueInputOption: USER_ENTERED`). Reads in mirror mode keep `spreadsheets.readonly`; only synced groups use `WRITE_SCOPES`.
+
+- [ ] **Step 1: Write the failing tests** (fake `fetch`, no network)
+
+```ts
+test('writeRow writes only the named cells on the row with that ID', ...)
+  // ID column values ['ID','a','b','c']; writeRow(..., 'b', { Volunteer: 'Pat', Status: 'Tentative' })
+  // expect one batchUpdate with ranges 'Shifts'!G3 and 'Shifts'!H3
+test('writeRow finds the row after rows were inserted above it', ...)   // Review Focus 1
+  // ID column ['ID','new','a','b']: 'b' is now row 4
+test('writeRow answers no-row when the ID is gone, and writes nothing', ...)
+test('writeRow answers no-column for a header that does not exist', ...)
+test('writeRow with expect writes nothing and answers changed when the sheet moved on', ...)
+test('appendRow writes the ID and the cells under the right headers', ...)
+test('a cell value is never logged', ...)  // spy on console, assert no value text
+```
+
+- [ ] **Step 2: Run** `npx vitest run tests/sync/sheets.test.ts` — expect FAIL.
+- [ ] **Step 3: Implement** in `src/lib/server/sync/sheets.ts`.
+- [ ] **Step 4: Run** — expect PASS.
+- [ ] **Step 5: Commit** `git commit -m "Sync: write a row by its hidden ID"`
+
+### Task 3: The outbox, retries and re-applying after a read
+
+**Files:**
+- Modify: `src/lib/server/db/schema.ts` (table `sheet_write`), `drizzle/0007_sheet_ids.sql`
+- Create: `src/lib/server/sync/outbox.ts`
+- Modify: `src/lib/server/mirror/run.ts` (after a synced group's read: stamp missing IDs, re-apply pending writes, run the parity check)
+- Test: `tests/sync/outbox.test.ts`
+
+**Interfaces:**
+- Consumes: `writeRow`, `appendRow`, `newSheetId` (Task 2); `rowsMissingIds`, `rowKey` (Task 1).
+- Produces:
+  - table `sheet_write`: `id uuid`, `org_id`, `tab text`, `sheet_id text`, `kind 'update' | 'append'`, `cells jsonb`, `record_key text`, `tries int default 0`, `last_error text`, `created_at`, `written_at` (null until written), `given_up_at`.
+  - `export async function queueWrite(t: Db, orgId: string, w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string }): Promise<void>`
+  - `export async function drainWrites(db: Db, orgId: string, now: Date, writer?: { writeRow: typeof writeRow; appendRow: typeof appendRow }): Promise<{ written: number; failed: number }>`
+  - `export async function reapplyPending(t: Db, orgId: string): Promise<number>`
+  - `export async function parityProblems(db: Db, orgId: string): Promise<{ recordKey: string; column: string }[]>`
+- Values: give up after **5** tries; tries back off 1, 2, 4, 8 minutes. A given-up write is listed on the app's Problems screen as "Not written to the workbook".
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('a queued write is written and marked written', ...)
+test('a failed write is retried and given up after 5 tries, then listed as a problem', ...)
+test('a read that does not yet show a pending booking keeps it and writes it again', ...)  // Review Focus 2
+test('a row read without an ID is stamped with a new ID and the booking keeps one key', ...) // Review Focus 5
+test('parityProblems lists a written cell the next read shows differently', ...)
+test('a mirror-mode group never queues or drains a write', ...)
+test('a booking write answered changed is held, not retried, and flagged for an organizer', ...)
+```
+
+- [ ] **Step 2: Run** `npx vitest run tests/sync/outbox.test.ts` — expect FAIL.
+- [ ] **Step 3: Implement.** Drain runs right after each queue (inside the request, after the transaction commits) and again in the scheduled function.
+- [ ] **Step 4: Run** `npm test` — expect all pass.
+- [ ] **Step 5: Commit** `git commit -m "Sync: an outbox that retries and survives a read"`
+
+### Task 4: Synced mode
+
+**Files:**
+- Modify: `src/lib/server/db/schema.ts` (`org.mode` enum adds `'synced'`), `drizzle/0007_sheet_ids.sql`
+- Create: `src/lib/server/app/mode.ts`
+- Modify every `mode === 'moved'` / `mode !== 'moved'` check listed by `grep -rn "mode [!=]== 'moved'" src` to use the helpers below; `src/lib/server/mirror/run.ts` and `store.ts` keep reading synced groups.
+- Modify: `src/routes/(app)/settings/+page.server.ts` and `+page.svelte` (operator-only action "Turn on two-way sync", and back off)
+- Test: `tests/app/mode.test.ts`, existing route tests
+
+**Interfaces:**
+- Produces: `export const canChange = (mode: Mode) => mode !== 'mirror'`; `export const keepsReading = (mode: Mode) => mode !== 'moved'`; `export const writesWorkbook = (mode: Mode) => mode === 'synced'`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('a synced group serves its volunteer pages', ...)          // /v/[token], /join/[slug] answer 200
+test('a synced group keeps being read on schedule', ...)
+test('a mirror group still answers 404 on volunteer pages and changes nothing', ...)
+test('only an operator can turn sync on, and only with a workbook connected', ...)
+```
+
+- [ ] **Step 2: Run** — expect FAIL.
+- [ ] **Step 3: Implement.** Turning sync on records it in history like the move over.
+- [ ] **Step 4: Run** `npm test` and `npm run check` — expect pass, 0 errors.
+- [ ] **Step 5: Commit** `git commit -m "Synced mode: volunteer pages on, reads continue"`
+
+### Task 5: Booking writes Tentative to Shifts
+
+**Files:**
+- Modify: `src/lib/server/app/book.ts` (`placePerson`), `src/lib/server/app/volunteer.ts` (`openSpots`, new lookup)
+- Modify: `src/lib/workbook/tabs/people.ts` (read "Setup form on file")
+- Modify: `src/routes/(public)/join/[slug]/+page.server.ts` and `+page.svelte` (fallback lookup), `src/routes/(public)/v/[token]/+page.server.ts` (booking with the link)
+- Modify: `src/lib/server/app/needs.ts` (flag fallback bookings)
+- Test: `tests/app/book-synced.test.ts`, `tests/routes/join.test.ts`
+
+**Interfaces:**
+- Consumes: `queueWrite`, `drainWrites` (Task 3); `writesWorkbook` (Task 4); `newSheetId` (Task 2).
+- Produces:
+  - `placePerson` in a synced group: the booking key is `rowKey(newId)` unless it fills an open row, whose ID it takes. It queues `{ tab: 'Shifts', kind: 'update', cells: { Volunteer, Status: 'Tentative' }, expect: { Volunteer: '' } }` for an open row with no volunteer, else `{ kind: 'append', cells: { Date, Start, End, Location, Volunteer, Status: 'Tentative' } }`.
+  - `export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string; firstName: string } | null>`: digits-only phone match first, then lowercased email.
+  - `Place.source` gains `'fallback'`; a fallback booking adds a needs item "Booked without their link: check it was them".
+  - `PersonRow.setupOnFile: boolean` from People's "Setup form on file" (Yes or Staff).
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('booking an open row fills it: Volunteer and Status Tentative, same ID', ...)
+test('booking a shift whose open row is taken appends a row with a new ID', ...)
+test('two bookings for the last spot: one ok, one told it is full', ...)            // Review Focus 3
+test('a person without the Setup form on file is not offered a booking', ...)
+test('the fallback finds by phone digits or by email, either one', ...)
+test('a fallback booking shows no name beyond the first, cannot cancel, and is flagged', ...) // Review Focus 4
+test('someone not found by link, phone or email is sent to the Setup form', ...)
+```
+
+- [ ] **Step 2: Run** — expect FAIL.
+- [ ] **Step 3: Implement.** The Setup form address is a group setting (`org.setup_form_url text`, same migration).
+- [ ] **Step 4: Run** `npm test` and `npm run check` — expect pass.
+- [ ] **Step 5: Commit** `git commit -m "Self-scheduler: a booking lands on Shifts as Tentative"`
+
+### Task 6: Rehearsal on the copy (Sunday)
+
+**Precondition:** the Sheet Edits session has added hidden ID columns to Shifts and People in the rehearsal copy, and the service account has edit access to that copy only.
+
+- [ ] **Step 1:** Add the scheduled change check: `netlify/functions/check-workbooks.mts`, every minute. It keeps each synced group's last `modifiedTime` in Netlify Blobs and opens Neon only when the time changed or the outbox has pending writes, so the database can still sleep. On a change it runs the read and the drain.
+- [ ] **Step 2:** On a branch deploy pointed at a group connected to the rehearsal copy, turn sync on.
+- [ ] **Step 3:** Book an open shift as a test person through a personal link. Expected: the copy's Shifts row shows the test name and Tentative within a minute; the app shows the booking once.
+- [ ] **Step 4:** Insert a row above it in the copy, then cancel the booking in the app. Expected: the right row changes.
+- [ ] **Step 5:** Book through the phone fallback. Expected: one Tentative row, a "Booked without their link" item.
+- [ ] **Step 6:** Remove the test rows from the copy. Log every result in the PR, with no names or numbers from real rows.
+- [ ] **Step 7: Commit** `git commit -m "Sync: minute check and the rehearsal run"`
+
+### Task 7: Check-ins and the after-event report
+
+**Files:**
+- Modify: `src/lib/server/app/outbox.ts` (message list), `src/lib/schedule/needs.ts`, `src/routes/(app)/messages/*`
+- Modify: `src/routes/(public)/v/[token]/*` (check-in and report answers)
+- Test: `tests/app/checkin.test.ts`
+
+**Interfaces:**
+- Produces: a check-in message for each booking **2 days** before its shift, with the volunteer's link; **Mark as sent** records `message_sent` (app only); a booking sent and unanswered for a day returns to the top of the list.
+- Produces: the report on the same link asks went or not, about how many signatures, pickup or drop-off. It queues `{ Signatures, Notes: 'Pickup: …' }` on the booking's Shifts row. The column for pickup or drop-off is whatever the Sheet Edits session adds; until then it goes in Notes.
+
+- [ ] **Step 1: Write the failing tests:** check-in due 2 days before; Mark as sent; unanswered after a day moves up; the report queues Signatures; nothing about Mark as sent is written to the workbook.
+- [ ] **Step 2 to 4:** Run (FAIL), implement, run `npm test` (PASS).
+- [ ] **Step 5: Commit** `git commit -m "Check-ins and reports through the volunteer's link"`
+
+### Task 8: Confirmed needs sheets logged
+
+**Precondition:** the Sheet Edits session has built the Sheet log tab (spec section 8 step 3).
+
+**Files:**
+- Create: `src/lib/workbook/tabs/sheetLog.ts`; modify `shape.ts`, `read.ts`, `store.ts`
+- Modify: `src/lib/server/app/book.ts` (`answer('confirm')`), `src/lib/server/app/petition.ts`
+- Test: `tests/workbook/sheetLog.test.ts`, `tests/app/confirm.test.ts`
+
+**Interfaces:**
+- Produces: `SheetLogRow` with the spec's columns (ID, Circulator, Sheets, Delivered on, Delivered by, Due back, Picked up on, Picked up by, Petition Keeper, Keeper received on, Signatures reported, Signatures counted, Signatures verified, Notes), stored in `handoff`.
+- Produces: `export function canConfirm(b: Booking, sheetsHeld: number): boolean`. A check-in "yes" with no sheets held leaves the booking Tentative and adds "Needs sheets". With sheets held it queues `{ Status: 'Confirmed' }`.
+- Produces: logging a handoff in the app queues an append to Sheet log.
+
+- [ ] **Steps 1 to 5** as above: tests for each rule, FAIL, implement, PASS, commit `"Confirmed needs sheets in hand"`.
+
+### Task 9: The home view lists
+
+**Files:** `src/lib/schedule/needs.ts`, `src/routes/home/*` (or the app's home route), tests in `tests/app/needs.test.ts`.
+
+Lists, each with a count (spec section 7): check-ins due today, sent with no reply, answered; booked with no sheets arranged (with pickup or drop-off preference); reports due; open spots in the next 14 days starred when on Priorities; sheets past due back; parity problems, unwritten changes and fallback bookings.
+
+- [ ] **Steps 1 to 5:** one test per list, FAIL, implement, PASS, commit `"Home: what needs doing in synced mode"`.
+
+### Task 10: Docs and the whole-app check
+
+- [ ] Update `docs/architecture.md` (modes, the writer, the outbox, IDs), `docs/handbook.md` (booking links, check-ins), `docs/decisions.md` (edit access replaces read-only; IDs over positions; the Blobs change check), `docs/runbooks/rehearse-a-workbook.md` (the synced rehearsal), and `docs/README.md` (this plan's row).
+- [ ] Run `npm test`, `npm run check`, `npm run build`. Expected: all pass, 0 errors.
+- [ ] Commit `git commit -m "Docs: synced mode"`.
