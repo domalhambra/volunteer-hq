@@ -151,7 +151,8 @@ export async function moveBack(db: Db, orgId: string) {
 
 /**
  * The upkeep each group that changes in the app needs: pencil-ins that ran out
- * (a synced group also clears their Shifts rows), and, for a moved group only,
+ * (in a synced group, only the asks the app made, whose Shifts rows it also
+ * clears; the workbook's own asks are left alone), and, for a moved group only,
  * shifts 28 days ahead. A synced group's shifts come from the workbook.
  */
 export async function upkeep(db: Db, now: Date = new Date()) {

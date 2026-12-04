@@ -225,18 +225,60 @@ describe('changes to a booking in a synced group', () => {
 		expect(await writes()).toHaveLength(0);
 	});
 
-	test('a pencil-in that ran out clears its row', async () => {
+	const START_THU = new Date('2025-12-04T15:00:00Z');
+	const START_FRI_LATE = new Date('2025-12-05T21:30:00Z');
+	const askBlake = () =>
+		placePerson(db, orgId, ZONE, { personKey: BLAKE, shiftKey: PLAZA_LATE, pencil: true, source: 'organizer', by: 'organizer@example.org', now: NOW, writer: scripted().writer });
+
+	test('an Asked row the workbook made is left alone when its shift starts: no lapse, no write', async () => {
 		const w = scripted();
-		expect(await lapsePencils(db, orgId, ZONE, new Date('2025-12-04T15:00:00Z'), w.writer)).toBe(1);
-		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('lapsed');
-		expect(w.calls.map((c) => c.args.slice(1, 4))).toEqual([['Shifts', 'id3', { Volunteer: '', Status: '' }]]);
+		expect(await lapsePencils(db, orgId, ZONE, START_THU, w.writer)).toBe(0);
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+		expect(w.calls).toEqual([]);
+		expect(await writes()).toEqual([]);
 	});
 
-	test('the scheduled upkeep lapses a synced group\'s pencil-ins, and makes no shifts ahead', async () => {
+	test('a row the workbook made with a Volunteer and a blank Status is left alone too', async () => {
+		const blankStatus = synced();
+		const h = blankStatus['Shifts'][0] as string[];
+		blankStatus['Shifts'].find((r) => r[h.indexOf('ID')] === 'id3')![h.indexOf('Status')] = null;
+		const other = await seededGroup(db, shown(blankStatus, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, other));
+		const [b] = await forOrg(db, other).select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
+		expect(b).toMatchObject({ state: 'pencilled', source: 'workbook' });
+		const w = scripted();
+		expect(await lapsePencils(db, other, ZONE, START_THU, w.writer)).toBe(0);
+		expect(w.calls).toEqual([]);
+		expect(await forOrg(db, other).select(schema.sheet_write)).toEqual([]);
+	});
+
+	test('an ask the app made clears its row when the shift starts', async () => {
+		expect((await askBlake()).ok).toBe(true);
+		const w = scripted();
+		expect(await lapsePencils(db, orgId, ZONE, START_FRI_LATE, w.writer)).toBe(1);
+		expect((await bookingOf(BLAKE, PLAZA_LATE)).state).toBe('lapsed');
+		expect(w.calls.map((c) => c.args.slice(1, 4))).toEqual([['Shifts', 'open1', { Volunteer: '', Status: '' }]]);
+		// The workbook's own ask, on an earlier shift, is still untouched.
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+	});
+
+	test('an app ask whose row now names someone else is neither lapsed nor cleared', async () => {
+		expect((await askBlake()).ok).toBe(true);
+		// A read found another name typed on that row: the booking keeps its key, with Avery on it.
+		await db.update(schema.booking).set({ person_key: AVERY }).where(eq(schema.booking.source_key, 'row:open1'));
+		const w = scripted();
+		expect(await lapsePencils(db, orgId, ZONE, START_FRI_LATE, w.writer)).toBe(0);
+		expect(w.calls).toEqual([]);
+	});
+
+	test("the scheduled upkeep lapses only the app's own asks in a synced group, and makes no shifts ahead", async () => {
+		expect((await askBlake()).ok).toBe(true);
 		const shiftsBefore = (await db.select().from(schema.shift)).length;
-		await upkeep(db, new Date('2025-12-04T15:00:00Z'));
-		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('lapsed');
-		expect((await writes()).map((w) => [w.sheet_id, w.cells])).toEqual([['id3', { Volunteer: '', Status: '' }]]);
+		await upkeep(db, START_FRI_LATE);
+		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
+		expect((await bookingOf(BLAKE, PLAZA_LATE)).state).toBe('lapsed');
+		const clears = (await writes()).filter((w) => w.cells.Volunteer === '');
+		expect(clears.map((w) => w.sheet_id)).toEqual(['open1']);
 		expect((await db.select().from(schema.shift)).length).toBe(shiftsBefore);
 	});
 });

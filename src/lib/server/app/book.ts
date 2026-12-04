@@ -388,16 +388,21 @@ export async function movePerson(
 
 /**
  * Pencil-ins whose shift has started with no answer become Lapsed. Returns how
- * many. A synced group also clears Volunteer and Status on each one's Shifts row,
- * sent once the transaction commits; a row the read gave no ID is left as it is.
+ * many. In a synced group the workbook is the record of its own asks: only an
+ * ask the app itself made (it wrote Asked on the row, for this same person) is
+ * lapsed, and its Volunteer and Status are cleared, sent once the transaction
+ * commits. An Asked row or a name with a blank Status typed in the workbook is
+ * never touched, and a row the read gave no ID is left as it is.
  */
 export async function lapsePencils(db: Db, orgId: string, zone: string, now: Date = new Date(), writer?: Writer) {
 	let queued = false;
 	const n = await inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
-		const pencils = await scoped.select(schema.booking, eq(schema.booking.state, 'pencilled'));
-		if (pencils.length === 0) return 0;
+		const all = await scoped.select(schema.booking, eq(schema.booking.state, 'pencilled'));
+		if (all.length === 0) return 0;
 		const synced = await writes(t, orgId);
+		const pencils = synced ? await askedByApp(t, orgId, all) : all;
+		if (pencils.length === 0) return 0;
 		const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(pencils.map((p) => p.shift_key))]));
 		let n = 0;
 		for (const b of pencils) {
@@ -416,4 +421,18 @@ export async function lapsePencils(db: Db, orgId: string, zone: string, now: Dat
 	});
 	if (queued) await flush(db, orgId, now, writer);
 	return n;
+}
+
+/**
+ * The pencil-ins the app asked for itself: made in the app (not read from the
+ * workbook), with a write of Asked queued for the booking's key while it named
+ * the same person. Anything else the workbook made, or retyped since.
+ */
+async function askedByApp(t: Db, orgId: string, pencils: Booking[]): Promise<Booking[]> {
+	const mine = pencils.filter((b) => b.source !== 'workbook');
+	if (mine.length === 0) return [];
+	const asks = await forOrg(t, orgId).select(schema.sheet_write, inArray(schema.sheet_write.record_key, mine.map((b) => b.source_key)));
+	return mine.filter((b) =>
+		asks.some((w) => w.record_key === b.source_key && w.cells.Status === 'Asked' && w.record?.person_key === b.person_key)
+	);
 }
