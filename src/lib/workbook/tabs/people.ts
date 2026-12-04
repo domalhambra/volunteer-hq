@@ -1,4 +1,4 @@
-import { isBlank, isErrorValue, parseNumber, parsePhone } from '../cells';
+import { parseNumber, parsePhone } from '../cells';
 import { SETUP_HEADER, TABS } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
@@ -28,8 +28,8 @@ export type PersonRow = RowBase & {
 	usualDays: string | null;
 	usualTimes: string | null;
 	/**
-	 * The Setup form is on file (D12): "Setup form on file" reads Yes or Staff.
-	 * A workbook without that column: Onboarded holds a date or anything typed.
+	 * The Setup form is on file (D12): "Setup form on file" (People column V)
+	 * reads Yes or Staff. A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;
 };
@@ -72,8 +72,8 @@ export function parsePeople(grid: Grid, columns: Columns) {
 	});
 }
 
-function setupOnFile(r: { has(h: string): boolean; text(h: string): string | null; cell(h: string): unknown }): boolean {
-	if (r.has(SETUP_HEADER)) return ['yes', 'staff'].includes((r.text(SETUP_HEADER) ?? '').toLowerCase());
-	const onboarded = r.cell('Onboarded') as Parameters<typeof isBlank>[0];
-	return !isBlank(onboarded) && !isErrorValue(onboarded);
+/** Fails closed: a missing or renamed column means no one is on file. */
+function setupOnFile(r: { has(h: string): boolean; text(h: string): string | null }): boolean {
+	if (!r.has(SETUP_HEADER)) return false;
+	return ['yes', 'staff'].includes((r.text(SETUP_HEADER) ?? '').toLowerCase());
 }

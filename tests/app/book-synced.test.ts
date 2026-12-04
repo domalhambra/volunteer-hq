@@ -6,16 +6,17 @@ import { answer, CONFIRM_LATER, lapsePencils, placePerson, SETUP_FIRST } from '.
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { parityProblems } from '../../src/lib/server/sync/outbox';
+import { drainWrites, parityProblems, queueWrite } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
-import { dateCell, timeCell } from '../../src/lib/server/sync/shiftCells';
+import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
+import { parseTimeRange } from '../../src/lib/workbook/cells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { asTyped, sheetsHolding } from '../helpers/fakeSheets';
+import { asTyped, sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
 import { token } from '../mirror/google';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -30,20 +31,51 @@ const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
 const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
 /** Friday 7 to 8 am at Test Plaza: one open row, one spot. */
 const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
-const ID_AT = 16;
 
-/** The made-up workbook with an ID on every Shifts row, and two open rows on Friday. */
+/**
+ * The made-up workbook in the live Shifts layout: Date, Start, End, then Time
+ * and Spots as formulas on every row (filled down past the typed rows), an ID on
+ * every typed row, and two open rows on Friday. People has the Setup form column,
+ * on file for Avery, Blake and Casey.
+ */
 function synced(): Workbook {
-	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', ID_AT);
-	const headers = wb['Shifts'][0] as string[];
+	const base = withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']);
+	const old = base['Shifts'];
+	const oldHeaders = old[0] as string[];
+	const rest = TABS.shifts.headers.filter((h) => !['Date', 'Time', 'Location', 'Spots'].includes(h));
+	const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', ...rest, 'ID'];
 	const row = (r: Record<string, Cell>) => headers.map((h) => r[h] ?? null);
-	wb['Shifts'] = [
-		...wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { [ID_AT]: `id${i + 1}` }))),
-		row({ Date: 45996, Time: '4–6pm', Location: 'Test Plaza', Spots: '0 of 2', ID: 'open1' }),
-		row({ Date: 45996, Time: '7–8am', Location: 'Test Plaza', Spots: '0 of 1', ID: 'open2' })
-	];
-	return wb;
+	const typed = old.slice(1).map((r, i) => {
+		const was = Object.fromEntries(oldHeaders.map((h, c) => [h, r[c]]));
+		const time = parseTimeRange(was.Time);
+		if (!time.ok) throw new Error('fixture time');
+		const of = /of\s*(\d+)/.exec(String(was.Spots))![1];
+		return row({ ...was, Start: clockCell(time.start), End: clockCell(time.end), Time: '=TIME', Spots: `=SPOTS(${of})`, ID: `id${i + 2}` });
+	});
+	const blank = Array.from({ length: 20 }, () => row({ Time: '=TIME', Spots: '=SPOTS(1)' }));
+	return {
+		...base,
+		Shifts: [
+			headers,
+			...typed,
+			row({ Date: 45996, Start: '4pm', End: '6pm', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(2)', ID: 'open1' }),
+			row({ Date: 45996, Start: '7am', End: '8am', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(1)', ID: 'open2' }),
+			...blank
+		]
+	};
 }
+
+/** The live formulas, as the fake works them out: Time joins Start and End; Spots counts the shift's people. */
+const compute: Compute = (_tab, formula, row, grid) => {
+	const h = grid[0] as string[];
+	const at = (r: Cell[], name: string) => String(r[h.indexOf(name)] ?? '');
+	if (formula === '=TIME') return at(row, 'Start') && at(row, 'End') ? `${at(row, 'Start')}–${at(row, 'End')}` : '';
+	const of = /=SPOTS\((\d+)\)/.exec(formula)![1];
+	if (!at(row, 'Date')) return '';
+	const same = (r: Cell[]) => ['Date', 'Start', 'End', 'Location'].every((k) => at(r, k) === at(row, k));
+	const people = grid.slice(1).filter((r) => same(r) && at(r, 'Volunteer') && !['Cancelled', 'Moved'].includes(at(r, 'Status'))).length;
+	return `${people} of ${of}`;
+};
 
 /** A writer whose answers are scripted; every call is recorded. */
 function scripted(answer: WriteResult = { ok: true }) {
@@ -65,7 +97,7 @@ beforeEach(async () => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	db = await testDb();
 	wb = synced();
-	orgId = await seededGroup(db, wb);
+	orgId = await seededGroup(db, shown(wb, compute));
 	await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 });
 afterEach(() => vi.restoreAllMocks());
@@ -83,15 +115,15 @@ describe('booking in a synced group', () => {
 		expect(Object.fromEntries(people.map((p) => [p.source_key, p.setup_on_file]))).toMatchObject({ [AVERY]: true, [CASEY]: true, [DEVON]: false });
 	});
 
-	test('"Setup form on file" decides when the workbook has it: Yes or Staff, in any case', () => {
+	test('"Setup form on file" reads Yes or Staff, in any case; a workbook without the column has no one on file', () => {
 		const people = makeWorkbook()['People'];
-		const at = people[0].length;
 		const answers = ['Yes', 'staff', 'No', null];
 		const grid = people.map((r, i) => [...r, i === 0 ? 'Setup form on file' : answers[i - 1]]);
 		const columns = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
-		expect(columns['Setup form on file']).toBe(at);
-		// The column wins over Onboarded, which three of the four have.
 		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
+		// Without the column, Onboarded (which three of the four have) does not count: it fails closed.
+		const without = Object.fromEntries((people[0] as string[]).map((h, i) => [h, i]));
+		expect(parsePeople(people, without).rows.map((p) => p.setupOnFile)).toEqual([false, false, false, false]);
 	});
 
 	test('booking an open row fills it: Volunteer and Status Tentative, same ID', async () => {
@@ -120,7 +152,7 @@ describe('booking in a synced group', () => {
 		expect(w.calls).toEqual([
 			{
 				fn: 'appendRow',
-				args: ['made-up-sheet', 'Shifts', avery.sheet_id, { Date: '2025-12-05', Time: '4pm–6pm', Location: 'Test Plaza', Volunteer: 'Avery Example', Status: 'Tentative' }]
+				args: ['made-up-sheet', 'Shifts', avery.sheet_id, { Date: '2025-12-05', Start: '4pm', End: '6pm', Location: 'Test Plaza', Volunteer: 'Avery Example', Status: 'Tentative' }]
 			}
 		]);
 	});
@@ -209,9 +241,51 @@ describe('changes to a booking in a synced group', () => {
 	});
 });
 
+describe('a cleared row is filled again', () => {
+	const pencil = (personKey: string, shiftKey: string, w = scripted()) =>
+		placePerson(db, orgId, ZONE, { personKey, shiftKey, pencil: true, source: 'organizer', by: 'organizer@example.org', now: NOW, writer: w.writer });
+
+	test('after a no clears the row, the next booking fills that same row', async () => {
+		expect((await pencil(BLAKE, PLAZA_LATE)).ok).toBe(true);
+		const blake = await bookingOf(BLAKE, PLAZA_LATE);
+		expect(blake.source_key).toBe('row:open1');
+		await answer(db, orgId, ZONE, blake.source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		const w = scripted();
+		expect((await book(CASEY, PLAZA_LATE, w)).ok).toBe(true);
+		expect(w.calls).toEqual([
+			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open1', { Volunteer: 'Casey Placeholder', Status: 'Tentative' }, { expect: { Volunteer: '' } }] }
+		]);
+		expect((await bookingOf(CASEY, PLAZA_LATE)).source_key).toBe('row:open1');
+		// Blake's no stays, as an app record, and its queued clear moved with it.
+		const declined = await bookingOf(BLAKE, PLAZA_LATE);
+		expect(declined).toMatchObject({ state: 'declined', sheet_id: null });
+		expect(declined.source_key).toMatch(/^app:/);
+		const clears = (await writes()).filter((x) => x.cells.Volunteer === '');
+		expect(clears.map((x) => x.record_key)).toEqual([declined.source_key]);
+	});
+
+	test('after a lapse clears the row, the next booking fills that same row', async () => {
+		expect((await pencil(BLAKE, PLAZA_LATE)).ok).toBe(true);
+		// The lapse is run with a clock past the start; the booking below keeps the test's earlier clock.
+		expect(await lapsePencils(db, orgId, ZONE, new Date('2025-12-05T21:30:00Z'), scripted().writer)).toBeGreaterThan(0);
+		expect((await bookingOf(BLAKE, PLAZA_LATE)).state).toBe('lapsed');
+		const w = scripted();
+		expect((await book(CASEY, PLAZA_LATE, w)).ok).toBe(true);
+		expect(w.calls.map((c) => [c.fn, c.args[2]])).toEqual([['writeRow', 'open1']]);
+	});
+
+	test('a cancelled row still shows a name, so the next booking adds a row', async () => {
+		await book(CASEY, PLAZA_LATE);
+		await answer(db, orgId, ZONE, 'row:open1', 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		const w = scripted();
+		expect((await book(AVERY, PLAZA_LATE, w)).ok).toBe(true);
+		expect(w.calls.map((c) => c.fn)).toEqual(['appendRow']);
+	});
+});
+
 describe('written rows read back the same', () => {
-	test('dates and times the app writes read back as the same shift', () => {
-		const headers = ['Date', 'Time', 'Location', 'Volunteer', 'Status', ...TABS.shifts.headers.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
+	test('dates, starts and ends the app writes read back as the same shift', () => {
+		const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Volunteer', 'Status', ...TABS.shifts.headers.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
 		const cases: [string, string, string][] = [
 			['2025-12-05', '09:00', '12:00'],
 			['2026-01-31', '19:30', '20:30'],
@@ -219,29 +293,55 @@ describe('written rows read back the same', () => {
 			['2026-03-01', '12:00', '13:15'],
 			['2026-06-15', '07:00', '08:00']
 		];
-		const grid = [headers, ...cases.map(([d, s, e]) => [asTyped(dateCell(d)), asTyped(timeCell(s, e)), 'Test Plaza', 'Avery Example', 'Tentative'])];
+		const typed = cases.map(([d, s, e]) => [asTyped(dateCell(d)), asTyped(clockCell(s)), asTyped(clockCell(e)), '=TIME', 'Test Plaza', 'Avery Example', 'Tentative']);
+		const grid = shown({ Shifts: [headers, ...typed] } as Workbook, compute)['Shifts'];
 		const columns = Object.fromEntries(headers.map((h, i) => [h, i]));
 		const { rows, problems } = parseShifts(grid as Cell[][], columns);
 		expect(problems).toEqual([]);
 		expect(rows.map((r) => [r.date, r.start, r.end, r.status])).toEqual(cases.map(([d, s, e]) => [d, s, e, 'booked']));
 	});
 
-	test('a booked row lands in the workbook, the next read shows the same booking, and parity finds nothing', async () => {
-		const g = sheetsHolding(wb);
+	test('an added row lands in the first free typed row, writes no formula, reads back the same, and parity finds nothing', async () => {
+		const g = sheetsHolding(wb, compute);
 		const opts = (personKey: string, shiftKey: string) => ({ personKey, shiftKey, source: 'volunteer' as const, by: 'volunteer:x', now: NOW, writer: g.writer });
 		expect((await placePerson(db, orgId, ZONE, opts(CASEY, PLAZA_LATE))).ok).toBe(true);
 		expect((await placePerson(db, orgId, ZONE, opts(AVERY, PLAZA_LATE))).ok).toBe(true);
 		const sent = await writes();
 		expect(sent.every((w) => w.written_at)).toBe(true);
-		const before = (await db.select().from(schema.booking).where(eq(schema.booking.shift_key, PLAZA_LATE))).map((b) => [b.source_key, b.person_key, b.state]).sort();
+		expect(g.overwritten).toEqual([]);
 
+		// Header, 7 typed rows, 2 open rows: the first free row is the 11th, among the filled-down formulas.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const avery = await bookingOf(AVERY, PLAZA_LATE);
+		expect(grid.findIndex((r) => r[h.indexOf('ID')] === avery.sheet_id)).toBe(10);
+		// Nothing was added below the filled-down rows.
+		expect(grid.length).toBe(30);
+		const landed = grid[10];
+		expect(typeof landed[h.indexOf('Date')]).toBe('number');
+		expect([landed[h.indexOf('Start')], landed[h.indexOf('End')], landed[h.indexOf('Time')], landed[h.indexOf('Spots')]]).toEqual(['4pm', '6pm', '=TIME', '=SPOTS(1)']);
+
+		const before = (await db.select().from(schema.booking).where(eq(schema.booking.shift_key, PLAZA_LATE))).map((b) => [b.source_key, b.person_key, b.state]).sort();
 		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
 		expect(read.ok).toBe(true);
 		const after = (await db.select().from(schema.booking).where(eq(schema.booking.shift_key, PLAZA_LATE))).map((b) => [b.source_key, b.person_key, b.state]).sort();
 		expect(after).toEqual(before);
 		expect(await parityProblems(db, orgId)).toEqual([]);
-		// The appended row's date went in as a true date, not text.
-		const appended = g.wb['Shifts'].at(-1)!;
-		expect(typeof appended[0]).toBe('number');
+	});
+
+	test('two drains at once add their rows to different rows', async () => {
+		const g = sheetsHolding(wb, compute);
+		const add = (id: string) =>
+			queueWrite(db, orgId, { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: `row:${id}`, cells: { Date: '2025-12-06', Start: '9am', End: '10am', Location: 'Test Plaza', Volunteer: 'Avery Example', Status: 'Tentative' } });
+		await add('first');
+		const one = drainWrites(db, orgId, NOW, g.writer);
+		await add('second');
+		const two = drainWrites(db, orgId, NOW, g.writer);
+		await Promise.all([one, two]);
+		const ids = g.wb['Shifts'].map((r) => r[(g.wb['Shifts'][0] as string[]).indexOf('ID')]);
+		const rows = ['first', 'second'].map((id) => ids.indexOf(id));
+		expect(rows.every((r) => r > 0)).toBe(true);
+		expect(new Set(rows).size).toBe(2);
+		expect(g.overwritten).toEqual([]);
 	});
 });

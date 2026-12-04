@@ -18,7 +18,7 @@ export const WRITE_SCOPES = [
 export type Cells = Record<string, string>;
 export type WriteResult =
 	| { ok: true }
-	| { ok: false; why: 'no-row' | 'no-column' | 'changed' | 'google-error' | 'timeout' };
+	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'google-error' | 'timeout' };
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
 export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
@@ -121,6 +121,8 @@ function columnOf(headers: string[], name: string): number {
 }
 
 const text = (v: unknown) => String(v ?? '').trim();
+/** A cell read with valueRenderOption=FORMULA that holds a formula. */
+const isFormula = (v: unknown) => typeof v === 'string' && v.trim().startsWith('=');
 
 export async function writeRow(
 	workbookId: string,
@@ -149,16 +151,20 @@ export async function writeRow(
 		if (index < 0) return { ok: false, why: 'no-row' };
 		const rowNumber = index + 1;
 
-		if (expected.length > 0) {
-			const query = expected
-				.map(({ col }) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
-				.join('&');
-			const current = await g.get(`${API}/${sheet}/values:batchGet?${query}`);
-			const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
-			if (ranges.length !== expected.length) throw new Failure('google-error');
-			const moved = expected.some(({ value }, i) => text(ranges[i].values?.[0]?.[0]) !== value.trim());
-			if (moved) return { ok: false, why: 'changed' };
-		}
+		if (want.length === 0 && expected.length === 0) return { ok: true };
+		// One read of the cells to write and the cells to check, as formulas: a
+		// cell the sheet computes is never written over.
+		const look = [...want, ...expected];
+		const query = look
+			.map(({ col }) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
+			.join('&');
+		const current = await g.get(`${API}/${sheet}/values:batchGet?valueRenderOption=FORMULA&${query}`);
+		const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
+		if (ranges.length !== look.length) throw new Failure('google-error');
+		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
+		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
+		const moved = expected.some(({ value }, i) => text(cellAt(want.length + i)) !== value.trim());
+		if (moved) return { ok: false, why: 'changed' };
 
 		if (want.length === 0) return { ok: true };
 		await g.post(`${API}/${sheet}/values:batchUpdate`, {
@@ -172,6 +178,17 @@ export async function writeRow(
 	});
 }
 
+/**
+ * Adds a row by writing into the first free row, never with values.append: a tab
+ * whose formulas are filled down hundreds of rows looks full to append, which
+ * would land below them. The tab is read once as formulas. The free row is the
+ * one after the last row with anything in the columns written (the ID and each
+ * named cell); only those cells are written, so every other column keeps its
+ * formula. A column written that holds a formula in any row answers `formula`
+ * and writes nothing. An ID already on the tab answers ok: an earlier try
+ * landed, and the row is never added twice. Callers run under the group's drain
+ * lock, so two adds never pick the same row.
+ */
 export async function appendRow(
 	workbookId: string,
 	tab: string,
@@ -186,15 +203,25 @@ export async function appendRow(
 		const idCol = columnOf(headers, ID_HEADER);
 		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
 		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
-		const width = Math.max(idCol, ...placed.map((c) => c.col)) + 1;
-		const row: string[] = Array.from({ length: width }, () => '');
-		row[idCol] = id;
-		for (const { col, value } of placed) row[col] = value;
-		const range = `${quoteTab(tab)}!A${headerRowOf(tab)}`;
-		await g.post(
-			`${API}/${sheet}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-			{ values: [row] }
-		);
+		const columns = [idCol, ...placed.map((c) => c.col)];
+		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
+		const grid = (body.values ?? []) as unknown[][];
+		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
+		let last = firstData - 1;
+		for (let r = firstData; r < grid.length; r++) {
+			const row = grid[r] ?? [];
+			if (text(row[idCol]) === id) return { ok: true };
+			if (columns.some((c) => isFormula(row[c]))) return { ok: false, why: 'formula' };
+			if (columns.some((c) => text(row[c]) !== '')) last = r;
+		}
+		const rowNumber = last + 2;
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: 'USER_ENTERED',
+			data: [{ col: idCol, value: id }, ...placed].map(({ col, value }) => ({
+				range: `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`,
+				values: [[value]]
+			}))
+		});
 		return { ok: true };
 	});
 }

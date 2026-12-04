@@ -46,9 +46,9 @@ const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10}
  * The fallback for a volunteer without their link (D13): what they typed, as a
  * phone (digits only, 10 or more) first, then as an email (ignoring case). One
  * person must match; two people with that phone or email find no one. Answers
- * the key and the first name only.
+ * the key only: the page shows nothing about the person, not even a name.
  */
-export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string; firstName: string } | null> {
+export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string } | null> {
 	const text = typed.trim();
 	if (!text) return null;
 	const people = (await forOrg(db, orgId).select(schema.person)).filter((p) => !p.archived);
@@ -58,8 +58,7 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): 
 	const byEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
 	const found = byPhone.length ? byPhone : byEmail;
 	if (found.length !== 1) return null;
-	const [p] = found;
-	return { personKey: p.source_key, firstName: (p.name ?? '').trim().split(/\s+/)[0] || 'there' };
+	return { personKey: found[0].source_key };
 }
 
 /** A synced group books no one without the Setup form on file (D12). Other groups always can. */

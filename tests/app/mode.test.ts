@@ -62,6 +62,7 @@ describe('a synced group', () => {
 
 	test('a volunteer page: no "I will be there", no "when are you free", and no spots without the Setup form', async () => {
 		await db.update(schema.org).set({ setup_form_url: 'https://forms.example.org/setup' }).where(eq(schema.org.id, orgId));
+		await db.update(schema.person).set({ setup_on_file: true }).where(eq(schema.person.source_key, BLAKE));
 		const load = async (key: string) => {
 			const t = await personToken(db, orgId, key);
 			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; slug: string | null; setupNeeded: boolean; setupUrl: string | null; spots: unknown[] };

@@ -13,16 +13,15 @@
 	<p class="quiet">{data.group}</p>
 	{#if data.fallback}
 		{#if form?.booked}
-			<h1>You're booked, {form.booked.first}</h1>
-			<p class="paper card" role="status">{form.booked.where}, {form.booked.words}. The organizer will check in with you before the shift.</p>
+			<h1>Booked</h1>
+			<p class="paper card" role="status">Booked. You'll get a message to confirm.<br />{form.booked.where}, {form.booked.words}</p>
 			<p>To see your shifts or say if plans change, use the link your organizer sent you.</p>
 		{:else if form?.step === 'pick'}
-			<h1>Hi {form.first}</h1>
+			<h1>Pick one spot</h1>
 			{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
 			<form method="POST" class="stack">
 				<input type="hidden" name="who" value={form.who} />
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
-				<h2>Pick one spot</h2>
 				{#each form.spots ?? [] as s (s.key)}
 					<label class="choice spot">
 						<input type="radio" name="shift" value={s.key} required />

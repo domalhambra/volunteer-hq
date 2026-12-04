@@ -10,7 +10,7 @@ import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
 import { newSheetId, type Cells } from '../sync/sheets';
-import { dateCell, timeCell } from '../sync/shiftCells';
+import { clockCell, dateCell } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -91,6 +91,9 @@ async function locationName(t: Db, orgId: string, s: Shift): Promise<string | nu
 	return (await scoped.select(schema.event, eq(schema.event.source_key, s.event_key!)))[0]?.event ?? null;
 }
 
+/** States whose Shifts row the app cleared: its spot reads open again. */
+const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
+
 /** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
 const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;
 
@@ -151,7 +154,18 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 			if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
 			const status = p.pencil ? 'Asked' : 'Tentative';
 			const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
-			const open = s.sheet_id && !all.some((b) => rowIdOf(b) === s.sheet_id) ? s.sheet_id : null;
+			// The first row is free unless a booking's row still shows a name: one that
+			// holds the spot, or was cancelled or moved. A no or a lapse cleared its row.
+			const onRow = all.filter((b) => rowIdOf(b) === s.sheet_id);
+			const open = s.sheet_id && !onRow.some((b) => !CLEARED.includes(b.state)) ? s.sheet_id : null;
+			// A cleared booking gives up the row's key to the new one and stays as an app
+			// record. Its queued clear follows it, so re-applying that never lands on the new booking.
+			if (open)
+				for (const b of onRow) {
+					const moved = `app:${randomUUID()}`;
+					await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
+					await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
+				}
 			const id = open ?? newSheetId();
 			key = rowKey(id);
 			write = open
@@ -161,7 +175,7 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 						sheetId: id,
 						kind: 'append',
 						recordKey: key,
-						cells: { Date: dateCell(s.date), Time: timeCell(s.start_time, s.end_time), Location: location, Volunteer: volunteer, Status: status }
+						cells: { Date: dateCell(s.date), Start: clockCell(s.start_time), End: clockCell(s.end_time), Location: location, Volunteer: volunteer, Status: status }
 					};
 		}
 		const at = await shiftWords(t, orgId, s, zone, now);

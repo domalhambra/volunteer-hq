@@ -46,7 +46,7 @@ export const TABS = {
 			'Onboarded',
 			'Collect next'
 		],
-		// Read when the workbook has it. Without it, a date in Onboarded means the form is on file.
+		// Setup form on file (column V) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
 		optional: [SETUP_HEADER, ID_HEADER]
 	},
 	shifts: {

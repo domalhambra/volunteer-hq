@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, getTableName, gte, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, gte, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -83,7 +83,8 @@ const pending = () =>
  * retried, and listed for an organizer. Any other failure is tried again after
  * 1, 2, 4 and 8 minutes, and after 5 tries is given up and listed as "Not
  * written to the workbook". An append that may have landed before (it was tried
- * before) first looks its ID up, so a retry never adds the row twice. Does
+ * before) first looks its ID up, so a retry never adds the row twice. Runs
+ * under the group's drain lock, in one transaction. Does
  * nothing for a group that does not write its workbook. `now` is when the drain
  * began and times the backoff; `clock` is read after a write lands and dates
  * it. Logs ids, tabs and reasons, never a cell.
@@ -95,10 +96,27 @@ export async function drainWrites(
 	writer: Writer = { writeRow, appendRow },
 	clock: () => Date = () => new Date()
 ): Promise<{ written: number; failed: number }> {
-	const counts = { written: 0, failed: 0 };
 	const group = await groupOf(db, orgId);
-	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return counts;
+	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return { written: 0, failed: 0 };
 	const workbookId = group.workbookId;
+	// One drain at a time per group, so two adds never pick the same free row.
+	// Its own lock key: a booking never waits on a call to Google.
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await t.execute(sql`select pg_advisory_xact_lock(hashtext(${`drain:${orgId}`}))`);
+		return drainLocked(t, orgId, workbookId, now, writer, clock);
+	});
+}
+
+async function drainLocked(
+	db: Db,
+	orgId: string,
+	workbookId: string,
+	now: Date,
+	writer: Writer,
+	clock: () => Date
+): Promise<{ written: number; failed: number }> {
+	const counts = { written: 0, failed: 0 };
 	const sw = schema.sheet_write;
 	const due = and(pending(), or(isNull(sw.next_try_at), lte(sw.next_try_at, now)));
 	const list = await forOrg(db, orgId).select(sw, due);

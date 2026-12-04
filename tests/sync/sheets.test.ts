@@ -127,14 +127,43 @@ describe('writeRow', () => {
 });
 
 describe('appendRow', () => {
-	test('appendRow writes the ID and the cells under the right headers', async () => {
+	test('appendRow writes the ID and the cells into the first free row, by update, never by values.append', async () => {
 		const g = fake({ Shifts: shifts() });
 		const r = await appendRow(SHEET_ID, 'Shifts', 'newid', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch });
 		expect(r).toEqual({ ok: true });
-		const w = g.writes()[0];
-		expect(w.url).toContain(':append');
-		expect(w.url).toContain('valueInputOption=USER_ENTERED');
-		expect(w.body.values).toEqual([['', '', '', '', '', '', 'newid', 'Pat', 'Tentative']]);
+		expect(g.calls.some((c) => c.url.includes(':append'))).toBe(false);
+		const [w] = g.writes();
+		expect(w.url).toContain('values:batchUpdate');
+		expect(w.body.valueInputOption).toBe('USER_ENTERED');
+		expect(w.body.data).toEqual([
+			{ range: "'Shifts'!G5", values: [['newid']] },
+			{ range: "'Shifts'!H5", values: [['Pat']] },
+			{ range: "'Shifts'!I5", values: [['Tentative']] }
+		]);
+	});
+
+	test('appendRow skips rows of filled-down formulas, and writes nothing over one', async () => {
+		// Columns A and B hold a formula on every row, as Time and Spots do; the typed columns end at row 3.
+		const withFormulas = [header, ...['a', 'b', '', '', ''].map((id) => ['=F(1)', '=G(1)', '', '', '', '', id, id ? 'Sam' : '', ''])];
+		const g = fake({ Shifts: withFormulas });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()[0].body.data.map((d: { range: string }) => d.range)).toEqual(["'Shifts'!G4", "'Shifts'!H4"]);
+		// Asked to write a formula column, it writes nothing.
+		const g2 = fake({ Shifts: withFormulas });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', { A: 'x', Volunteer: 'Pat' }, { token, fetch: g2.fetch })).toEqual({ ok: false, why: 'formula' });
+		expect(g2.writes()).toHaveLength(0);
+	});
+
+	test('appendRow answers ok and writes nothing when the ID is already there', async () => {
+		const g = fake({ Shifts: shifts() });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('writeRow never writes over a formula', async () => {
+		const g = fake({ Shifts: [header, ['=F(1)', '', '', '', '', '', 'a', '', '']] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { A: 'x' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'formula' });
+		expect(g.writes()).toHaveLength(0);
 	});
 
 	test('appendRow answers no-column for an unknown header', async () => {

@@ -7,7 +7,7 @@ import { needsFor } from '../../src/lib/server/app/needs';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, outcome } from '../helpers/event';
-import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -32,7 +32,7 @@ beforeEach(async () => {
 	db = await testDb();
 	held.db = db;
 	// IDs on Shifts, so a booking can be written by ID.
-	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', 16);
+	const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
 	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
 	orgId = await seededGroup(db, wb);
 	await db.update(schema.org).set({ mode: 'synced', slug: SLUG, setup_form_url: SETUP }).where(eq(schema.org.id, orgId));
@@ -51,7 +51,7 @@ const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? [
 describe('the fallback in a synced group (D13)', () => {
 	test('the fallback finds by phone digits or by email, either one', async () => {
 		for (const typed of ['(202) 555-0101', '+1 202 555 0101', '2025550101', 'AVERY@example.org', ' avery@example.org ']) {
-			expect(await findByPhoneOrEmail(db, orgId, typed), typed).toEqual({ personKey: AVERY, firstName: 'Avery' });
+			expect(await findByPhoneOrEmail(db, orgId, typed), typed).toEqual({ personKey: AVERY });
 		}
 		for (const typed of ['', '555-0101', 'nobody@example.org', 'Avery Example']) {
 			expect(await findByPhoneOrEmail(db, orgId, typed), typed).toBeNull();
@@ -92,21 +92,23 @@ describe('the fallback in a synced group (D13)', () => {
 		expect(r.returned).toMatchObject({ status: 400, data: { error: expect.stringContaining('Setup form') } });
 	});
 
-	test('a fallback booking shows no name beyond the first, cannot cancel, and is flagged', async () => {
-		// Find: the first name and the open spots, nothing else about the person.
-		const found = returned<{ step: string; first: string; spots: { key: string }[] }>(await post({ who: '202-555-0101' }));
+	test('a fallback booking shows nothing about the person, cannot cancel, and is flagged (D13)', async () => {
+		// Find: the open spots only. Not even a first name.
+		const found = returned<{ step: string; spots: { key: string }[] }>(await post({ who: '202-555-0101' }));
 		expect(found.step).toBe('pick');
-		expect(found.first).toBe('Avery');
+		expect(found).not.toHaveProperty('first');
 		// What they typed comes back to them in the form; nothing stored about anyone does.
 		const text = JSON.stringify({ ...found, who: undefined });
-		for (const secret of ['Example', 'avery@', '555-0101', 'Blake', 'Casey', 'Devon']) expect(text).not.toContain(secret);
+		for (const secret of ['Avery', 'Example', 'avery@', '555-0101', 'Blake', 'Casey', 'Devon']) expect(text).not.toContain(secret);
 		expect(found.spots.map((s) => s.key)).toContain(PLAZA_FRI);
 		expect(primaries(html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, found))).toBe(1);
 
 		// Book one spot: Tentative, written to Shifts, marked as a fallback booking.
-		const booked = returned<{ booked: { first: string } }>(await post({ who: '202-555-0101', shift: PLAZA_FRI }));
-		expect(booked.booked.first).toBe('Avery');
-		expect(JSON.stringify(booked)).not.toContain('Example');
+		const booked = returned<{ booked: { where: string; words: string } }>(await post({ who: '202-555-0101', shift: PLAZA_FRI }));
+		expect(booked.booked).toEqual({ where: 'Test Plaza', words: expect.any(String) });
+		const page = html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, booked);
+		expect(page).toContain("Booked. You'll get a message to confirm.");
+		expect(page).not.toContain('Avery');
 		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, PLAZA_FRI), eq(schema.booking.source, 'fallback')));
 		expect(b).toMatchObject({ state: 'booked', source: 'fallback' });
 		expect(b.source_key).toBe(`row:${b.sheet_id}`);

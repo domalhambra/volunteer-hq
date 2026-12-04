@@ -82,7 +82,7 @@ export const actions: Actions = {
  * A synced group's sign-up page (D13): what someone typed finds a person already
  * on People, by phone or email; then they pick one open spot, booked Tentative
  * and flagged for an organizer. It never adds a person, shows nothing about the
- * person beyond a first name, and cannot cancel or change a booking. Someone not
+ * person (not even a name), and cannot cancel or change a booking. Someone not
  * found, or without the Setup form on file, is sent to the Setup form. Both look
  * the same from outside, so the page never says who is on People.
  */
@@ -95,17 +95,16 @@ async function fallback(db: Db, group: Group, form: FormData) {
 		if (group.setup_form_url) redirect(303, group.setup_form_url, { external: true });
 		return fail(400, { error: NOT_FOUND, who });
 	}
-	const first = found.firstName;
 	const spots = await spotWords(db, group);
 	const shift = String(form.get('shift') ?? '');
-	if (!shift) return { step: 'pick', first, who, spots };
+	if (!shift) return { step: 'pick', who, spots };
 	const picked = spots.find((s) => s.key === shift);
-	if (!picked) return fail(400, { error: 'That spot is not open any more. Pick another.', step: 'pick', first, who, spots });
+	if (!picked) return fail(400, { error: 'That spot is not open any more. Pick another.', step: 'pick', who, spots });
 	const done = await placePerson(db, group.id, group.time_zone, { personKey: found.personKey, shiftKey: shift, source: 'fallback', by: `volunteer:${found.personKey}` });
 	if (!done.ok) {
 		// Another refusal could name a shift the person holds: say only that it did not work.
 		const why = done.why === FULL ? `${FULL} Pick another.` : 'That spot could not be booked. Pick another, or use the link your organizer sent you.';
-		return fail(400, { error: why, step: 'pick', first, who, spots: await spotWords(db, group) });
+		return fail(400, { error: why, step: 'pick', who, spots: await spotWords(db, group) });
 	}
-	return { booked: { first, where: picked.where, words: picked.words } };
+	return { booked: { where: picked.where, words: picked.words } };
 }
