@@ -1,0 +1,169 @@
+import { describe, expect, test, vi } from 'vitest';
+import {
+	appendRow,
+	newSheetId,
+	workbookChangedAt,
+	writeRow
+} from '../../src/lib/server/sync/sheets';
+import { SHEET_ID, token } from '../mirror/google';
+
+type Call = { url: string; method: string; body: any };
+
+/** A fake Sheets API over a few tabs of plain string rows. Writes are recorded, not applied. */
+function fake(tabs: Record<string, string[][]>, status = 200) {
+	const calls: Call[] = [];
+	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+		const url = String(input);
+		const method = init?.method ?? 'GET';
+		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+		calls.push({ url, method, body });
+		if (status !== 200) return new Response('{"error":{"message":"SECRET-CELL-TEXT"}}', { status });
+		if (url.includes('drive/v3/files')) return Response.json({ modifiedTime: '2026-12-04T10:00:00.000Z' });
+		const read = (range: string) => {
+			const m = /^'((?:[^']|'')*)'!(.*)$/.exec(range)!;
+			const grid = tabs[m[1].replaceAll("''", "'")] ?? [];
+			const r = m[2];
+			let rows: string[][];
+			if (/^\d+:\d+$/.test(r)) {
+				const n = Number(r.split(':')[0]);
+				rows = [grid[n - 1] ?? []];
+			} else if (/^([A-Z]+):\1$/.test(r)) {
+				const c = colIndex(r.split(':')[0]);
+				rows = grid.map((row) => (row[c] === undefined ? [] : [row[c]]));
+			} else {
+				const [, col, row] = /^([A-Z]+)(\d+)$/.exec(r)!;
+				rows = [[(grid[Number(row) - 1] ?? [])[colIndex(col)] ?? '']];
+				if (rows[0][0] === '') rows = [[]];
+			}
+			return { range, values: rows };
+		};
+		if (url.includes('values:batchGet')) {
+			const ranges = new URL(url).searchParams.getAll('ranges');
+			return Response.json({ valueRanges: ranges.map(read) });
+		}
+		if (url.includes('values:batchUpdate') || url.includes(':append')) return Response.json({});
+		const range = decodeURIComponent(url.split('/values/')[1].split('?')[0]);
+		return Response.json(read(range));
+	}) as typeof fetch;
+	return { fetch: fetchFn, calls, writes: () => calls.filter((c) => c.method === 'POST') };
+}
+const colIndex = (l: string) => [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+
+const header = ['A', 'B', 'C', 'D', 'E', 'F', 'ID', 'Volunteer', 'Status'];
+const row = (id: string, vol = '', status = '') => ['', '', '', '', '', '', id, vol, status];
+const shifts = () => [header, row('a'), row('b'), row('c')];
+
+describe('writeRow', () => {
+	test('writeRow writes only the named cells on the row with that ID', async () => {
+		const g = fake({ Shifts: shifts() });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch });
+		expect(r).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(1);
+		const w = g.writes()[0];
+		expect(w.url).toContain('values:batchUpdate');
+		expect(w.body.valueInputOption).toBe('USER_ENTERED');
+		expect(w.body.data).toEqual([
+			{ range: "'Shifts'!H3", values: [['Pat']] },
+			{ range: "'Shifts'!I3", values: [['Tentative']] }
+		]);
+	});
+
+	test('writeRow finds the row after rows were inserted above it', async () => {
+		const g = fake({ Shifts: [header, row('new'), row('a'), row('b')] });
+		await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: g.fetch });
+		expect(g.writes()[0].body.data[0].range).toBe("'Shifts'!I4");
+	});
+
+	test('writeRow answers no-row when the ID is gone, and writes nothing', async () => {
+		const g = fake({ Shifts: shifts() });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'zzz', { Status: 'x' }, { token, fetch: g.fetch });
+		expect(r).toEqual({ ok: false, why: 'no-row' });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('writeRow answers no-column for a header that does not exist', async () => {
+		const g = fake({ Shifts: shifts() });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Nope: 'x' }, { token, fetch: g.fetch });
+		expect(r).toEqual({ ok: false, why: 'no-column' });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('writeRow with expect writes nothing and answers changed when the sheet moved on', async () => {
+		const g = fake({ Shifts: [header, row('a'), row('b', 'Sam', 'Confirmed')] });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Status: 'Tentative' } });
+		expect(r).toEqual({ ok: false, why: 'changed' });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('writeRow with expect writes when the text matches after trimming, and an empty expect means blank', async () => {
+		const g = fake({ Shifts: [header, row('a'), row('b', '', ' Tentative ')] });
+		const ok = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Confirmed' }, { token, fetch: g.fetch, expect: { Status: 'Tentative', Volunteer: '' } });
+		expect(ok).toEqual({ ok: true });
+		const g2 = fake({ Shifts: [header, row('b', 'Sam')] });
+		const bad = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: g2.fetch, expect: { Volunteer: '' } });
+		expect(bad).toEqual({ ok: false, why: 'changed' });
+	});
+
+	test('a Google error answers google-error and a hung call answers timeout', async () => {
+		const g = fake({ Shifts: shifts() }, 500);
+		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'google-error' });
+		const hang = (() => new Promise(() => {})) as typeof fetch;
+		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
+	});
+
+	test('column letters past Z use two letters', async () => {
+		const wide = Array.from({ length: 28 }, (_, i) => `H${i}`);
+		wide[26] = 'ID';
+		wide[27] = 'Far';
+		const idRow = Array.from({ length: 28 }, () => '');
+		idRow[26] = 'q';
+		const g = fake({ Shifts: [wide, idRow] });
+		await writeRow(SHEET_ID, 'Shifts', 'q', { Far: 'v' }, { token, fetch: g.fetch });
+		expect(g.writes()[0].body.data[0].range).toBe("'Shifts'!AB2");
+	});
+});
+
+describe('appendRow', () => {
+	test('appendRow writes the ID and the cells under the right headers', async () => {
+		const g = fake({ Shifts: shifts() });
+		const r = await appendRow(SHEET_ID, 'Shifts', 'newid', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch });
+		expect(r).toEqual({ ok: true });
+		const w = g.writes()[0];
+		expect(w.url).toContain(':append');
+		expect(w.url).toContain('valueInputOption=USER_ENTERED');
+		expect(w.body.values).toEqual([['', '', '', '', '', '', 'newid', 'Pat', 'Tentative']]);
+	});
+
+	test('appendRow answers no-column for an unknown header', async () => {
+		const g = fake({ Shifts: shifts() });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'x', { Nope: 'v' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'no-column' });
+		expect(g.writes()).toHaveLength(0);
+	});
+});
+
+describe('workbookChangedAt and newSheetId', () => {
+	test('workbookChangedAt returns Drive modifiedTime, or null on failure', async () => {
+		expect(await workbookChangedAt(SHEET_ID, { token, fetch: fake({}).fetch })).toBe('2026-12-04T10:00:00.000Z');
+		expect(await workbookChangedAt(SHEET_ID, { token, fetch: fake({}, 404).fetch })).toBeNull();
+	});
+
+	test('newSheetId is 12 base64url characters and differs each time', () => {
+		const a = newSheetId();
+		expect(a).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(newSheetId()).not.toBe(a);
+	});
+});
+
+describe('logging', () => {
+	test('a cell value is never logged', async () => {
+		const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+		const g = fake({ Shifts: shifts() });
+		await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Zelda-Private-Name' }, { token, fetch: g.fetch, expect: { Volunteer: 'other' } });
+		await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Zelda-Private-Name' }, { token, fetch: fake({}, 500).fetch });
+		await appendRow(SHEET_ID, 'Shifts', 'n', { Volunteer: 'Zelda-Private-Name' }, { token, fetch: g.fetch });
+		const logged = spies.flatMap((s) => s.mock.calls).flat().map(String).join(' ');
+		spies.forEach((s) => s.mockRestore());
+		expect(logged).not.toContain('Zelda-Private-Name');
+		expect(logged).not.toContain('SECRET-CELL-TEXT');
+	});
+});

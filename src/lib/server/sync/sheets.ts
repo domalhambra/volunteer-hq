@@ -1,0 +1,217 @@
+import { randomBytes } from 'node:crypto';
+import {
+	ServiceAccountConfigError,
+	tokenFor,
+	type FetchOptions,
+	type TokenProvider
+} from '../mirror/fetch';
+import { ID_HEADER, TABS } from '../../workbook/shape';
+import { norm } from '../../workbook/keys';
+
+/** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
+export const WRITE_SCOPES = [
+	'https://www.googleapis.com/auth/spreadsheets',
+	'https://www.googleapis.com/auth/drive.metadata.readonly'
+];
+
+/** Header text to cell value. */
+export type Cells = Record<string, string>;
+export type WriteResult =
+	| { ok: true }
+	| { ok: false; why: 'no-row' | 'no-column' | 'changed' | 'google-error' | 'timeout' };
+type Why = Extract<WriteResult, { ok: false }>['why'];
+
+export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
+
+const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const TIMEOUT_MS = 20_000;
+
+const writeToken: TokenProvider = tokenFor(WRITE_SCOPES);
+
+/** A new row ID: 12 characters, base64url. */
+export const newSheetId = (): string => randomBytes(9).toString('base64url');
+
+/** A column letter from a 0-based index: 0 is A, 25 is Z, 26 is AA. */
+export function columnLetter(index: number): string {
+	let n = index + 1;
+	let letters = '';
+	while (n > 0) {
+		const rem = (n - 1) % 26;
+		letters = String.fromCharCode(65 + rem) + letters;
+		n = Math.floor((n - 1) / 26);
+	}
+	return letters;
+}
+
+const quoteTab = (tab: string) => `'${tab.replaceAll("'", "''")}'`;
+const headerRowOf = (tab: string) =>
+	Object.values(TABS).find((t) => t.name === tab)?.headerRow ?? 1;
+
+class Failure extends Error {
+	constructor(readonly why: Why) {
+		super(why);
+	}
+}
+
+/**
+ * One session of calls to Google under one timeout. Every call goes through
+ * `get` or `post`, which throw a `Failure`. No cell value or response body is
+ * ever logged or put in an error.
+ */
+function session(opts: SheetOptions) {
+	const { token = writeToken, timeoutMs = TIMEOUT_MS, fetch: fetchFn = fetch } = opts;
+	const signal = AbortSignal.timeout(timeoutMs);
+	const within = <T>(promise: Promise<T>) =>
+		new Promise<T>((resolve, reject) => {
+			const stop = () => reject(signal.reason);
+			if (signal.aborted) return stop();
+			signal.addEventListener('abort', stop, { once: true });
+			promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+		});
+	let bearer: string | undefined;
+	const call = async (url: string, init: RequestInit = {}): Promise<any> => {
+		try {
+			bearer ??= await within(token());
+			const res = await within(
+				fetchFn(url, {
+					...init,
+					signal,
+					headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }
+				})
+			);
+			if (res.status < 200 || res.status >= 300) throw new Failure('google-error');
+			return await within(res.json());
+		} catch (error) {
+			if (error instanceof ServiceAccountConfigError) throw error;
+			if (error instanceof Failure) throw error;
+			throw new Failure(signal.aborted ? 'timeout' : 'google-error');
+		}
+	};
+	return {
+		get: (url: string) => call(url),
+		post: (url: string, body: unknown) => call(url, { method: 'POST', body: JSON.stringify(body) })
+	};
+}
+
+const finish = async (run: () => Promise<WriteResult>): Promise<WriteResult> => {
+	try {
+		return await run();
+	} catch (error) {
+		if (error instanceof Failure) return { ok: false, why: error.why };
+		throw error;
+	}
+};
+
+/** The header row, as text. */
+async function readHeaders(
+	g: ReturnType<typeof session>,
+	id: string,
+	tab: string
+): Promise<string[]> {
+	const range = `${quoteTab(tab)}!${headerRowOf(tab)}:${headerRowOf(tab)}`;
+	const body = await g.get(`${API}/${id}/values/${encodeURIComponent(range)}`);
+	return ((body.values?.[0] ?? []) as unknown[]).map((c) => String(c ?? ''));
+}
+
+/** The 0-based column of a header, or -1. An exact trimmed match first, then equal under `norm`. */
+function columnOf(headers: string[], name: string): number {
+	const exact = headers.findIndex((h) => h.trim() === name.trim());
+	return exact >= 0 ? exact : headers.findIndex((h) => norm(h) === norm(name));
+}
+
+const text = (v: unknown) => String(v ?? '').trim();
+
+export async function writeRow(
+	workbookId: string,
+	tab: string,
+	id: string,
+	cells: Cells,
+	opts: SheetOptions & { expect?: Cells } = {}
+): Promise<WriteResult> {
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		const want = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
+		const expected = Object.entries(opts.expect ?? {}).map(([name, value]) => ({
+			col: columnOf(headers, name),
+			value
+		}));
+		if (idCol < 0 || [...want, ...expected].some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+
+		const letter = columnLetter(idCol);
+		const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
+		const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
+		const rows = (ids.values ?? []) as unknown[][];
+		const index = rows.findIndex((r, i) => i >= headerRowOf(tab) && text(r?.[0]) === id);
+		if (index < 0) return { ok: false, why: 'no-row' };
+		const rowNumber = index + 1;
+
+		if (expected.length > 0) {
+			const query = expected
+				.map(({ col }) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
+				.join('&');
+			const current = await g.get(`${API}/${sheet}/values:batchGet?${query}`);
+			const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
+			if (ranges.length !== expected.length) throw new Failure('google-error');
+			const moved = expected.some(({ value }, i) => text(ranges[i].values?.[0]?.[0]) !== value.trim());
+			if (moved) return { ok: false, why: 'changed' };
+		}
+
+		if (want.length === 0) return { ok: true };
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: 'USER_ENTERED',
+			data: want.map(({ col, value }) => ({
+				range: `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`,
+				values: [[value]]
+			}))
+		});
+		return { ok: true };
+	});
+}
+
+export async function appendRow(
+	workbookId: string,
+	tab: string,
+	id: string,
+	cells: Cells,
+	opts: SheetOptions = {}
+): Promise<WriteResult> {
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
+		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+		const width = Math.max(idCol, ...placed.map((c) => c.col)) + 1;
+		const row: string[] = Array.from({ length: width }, () => '');
+		row[idCol] = id;
+		for (const { col, value } of placed) row[col] = value;
+		const range = `${quoteTab(tab)}!A${headerRowOf(tab)}`;
+		await g.post(
+			`${API}/${sheet}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+			{ values: [row] }
+		);
+		return { ok: true };
+	});
+}
+
+/** Drive's `modifiedTime` for the workbook, or null when it cannot be read. */
+export async function workbookChangedAt(
+	workbookId: string,
+	opts: SheetOptions = {}
+): Promise<string | null> {
+	const g = session(opts);
+	try {
+		const body = await g.get(
+			`${DRIVE}/${encodeURIComponent(workbookId)}?fields=modifiedTime&supportsAllDrives=true`
+		);
+		return typeof body.modifiedTime === 'string' ? body.modifiedTime : null;
+	} catch (error) {
+		if (error instanceof Failure) return null;
+		throw error;
+	}
+}

@@ -2,7 +2,7 @@ import { JWT } from 'google-auth-library';
 import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 
-/** The only Google scope the app asks for. No code path writes to a sheet. */
+/** The Google scope every mirror-mode read asks for. Writes use `WRITE_SCOPES` (sync/sheets.ts). */
 export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -67,14 +67,19 @@ export function serviceAccountEmailOrNull(): string | null {
 	}
 }
 
-/** The production token path: the service account, asking for `SCOPE` only. */
-export const googleToken: TokenProvider = async () => {
-	const { client_email, private_key } = serviceAccount();
-	const client = new JWT({ email: client_email, key: private_key, scopes: [SCOPE] });
-	const { token } = await client.getAccessToken();
-	if (!token) throw new Error('no token');
-	return token;
-};
+/** A token path for the service account, asking for the given scopes only. */
+export const tokenFor =
+	(scopes: string[]): TokenProvider =>
+	async () => {
+		const { client_email, private_key } = serviceAccount();
+		const client = new JWT({ email: client_email, key: private_key, scopes });
+		const { token } = await client.getAccessToken();
+		if (!token) throw new Error('no token');
+		return token;
+	};
+
+/** The production token path for reads: the service account, asking for `SCOPE` only. */
+export const googleToken: TokenProvider = tokenFor([SCOPE]);
 
 /** The sheet id from a full Google Sheets link, or from a bare id. Null for anything else. */
 export function sheetIdFromLink(text: string): string | null {
