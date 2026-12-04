@@ -140,10 +140,10 @@ describe('workbook shape', () => {
 		const result = locate(workbook);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.columns.priorities['Place or event 3']).toBe(3);
+		expect(result.columns.priorities['Why (note for Dennis)']).toBe(2);
 		expect(
-			locate(withRenamedHeader(workbook, 'Priorities', 'Notes', 'Remarks'))
-		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Notes' } });
+			locate(withRenamedHeader(workbook, 'Priorities', 'Why (note for Dennis)', 'Remarks'))
+		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Why (note for Dennis)' } });
 	});
 
 	test('the signup tabs need only name, email and phone', () => {
