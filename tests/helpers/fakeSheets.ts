@@ -1,0 +1,62 @@
+import { appendRow, writeRow } from '../../src/lib/server/sync/sheets';
+import type { Cell, Workbook } from '../../src/lib/workbook/shape';
+import { token } from '../mirror/google';
+
+const colIndex = (l: string) => [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+const SERIAL_ZERO = Date.UTC(1899, 11, 30);
+
+/**
+ * What Sheets stores for a value typed in (USER_ENTERED): a number as a number,
+ * an ISO date as its date serial, anything else as text. The app writes no other
+ * kind of value, so this is all the fake needs to know.
+ */
+export function asTyped(v: string): Cell {
+	if (/^\d+(\.\d+)?$/.test(v)) return Number(v);
+	if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return (Date.parse(`${v}T00:00:00Z`) - SERIAL_ZERO) / 86_400_000;
+	return v;
+}
+
+/** A fake Google Sheets that holds a made-up workbook, answers the reader, and applies the writer's calls to it. */
+export function sheetsHolding(wb: Workbook) {
+	const grid = (tab: string) => (wb[tab] ??= []);
+	const read = (range: string) => {
+		const m = /^'((?:[^']|'')*)'(?:!(.*))?$/.exec(range)!;
+		const g = grid(m[1].replaceAll("''", "'"));
+		const r = m[2];
+		if (r === undefined) return { range, values: g };
+		if (/^\d+:\d+$/.test(r)) return { range, values: [g[Number(r.split(':')[0]) - 1] ?? []] };
+		if (/^([A-Z]+):\1$/.test(r)) {
+			const c = colIndex(r.split(':')[0]);
+			return { range, values: g.map((row) => (row[c] === undefined || row[c] === null ? [] : [row[c]])) };
+		}
+		const [, col, row] = /^([A-Z]+)(\d+)$/.exec(r)!;
+		const v = (g[Number(row) - 1] ?? [])[colIndex(col)];
+		return { range, values: v === undefined || v === null || v === '' ? [] : [[v]] };
+	};
+	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+		const url = String(input);
+		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+		if (url.includes('values:batchGet')) return Response.json({ valueRanges: new URL(url).searchParams.getAll('ranges').map(read) });
+		if (url.includes('values:batchUpdate')) {
+			for (const d of body.data as { range: string; values: string[][] }[]) {
+				const m = /^'((?:[^']|'')*)'!([A-Z]+)(\d+)$/.exec(d.range)!;
+				const row = (grid(m[1].replaceAll("''", "'"))[Number(m[3]) - 1] ??= []);
+				row[colIndex(m[2])] = body.valueInputOption === 'RAW' ? d.values[0][0] : asTyped(d.values[0][0]);
+			}
+			return Response.json({});
+		}
+		if (url.includes(':append')) {
+			const range = decodeURIComponent(url.split('/values/')[1].split(':append')[0]);
+			const tab = /^'((?:[^']|'')*)'/.exec(range)![1].replaceAll("''", "'");
+			grid(tab).push((body.values[0] as string[]).map(asTyped));
+			return Response.json({});
+		}
+		if (url.includes('/values/')) return Response.json(read(decodeURIComponent(url.split('/values/')[1].split('?')[0])));
+		return Response.json({ sheets: Object.keys(wb).map((title) => ({ properties: { title } })) });
+	}) as typeof fetch;
+	const writer = {
+		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof writeRow,
+		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof appendRow
+	};
+	return { fetch: fetchFn, writer, wb };
+}

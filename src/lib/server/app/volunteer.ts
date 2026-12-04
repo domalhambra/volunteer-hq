@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken } from './tokens';
-import { appEdits, canChange } from './mode';
+import { appEdits, canChange, writesWorkbook } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -27,6 +27,46 @@ export async function groupBySlug(db: Db, slug: string): Promise<Group | null> {
 	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
 	return group && appEdits(group.mode) ? group : null;
+}
+
+/**
+ * The group behind the sign-up page address. A moved group's page signs people
+ * up; a synced group's page only finds someone already on People, by phone or
+ * email, and books one spot (D13). Null for a mirror group.
+ */
+export async function groupForJoin(db: Db, slug: string): Promise<Group | null> {
+	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
+	return group && canChange(group.mode) ? group : null;
+}
+
+const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1');
+
+/**
+ * The fallback for a volunteer without their link (D13): what they typed, as a
+ * phone (digits only, 10 or more) first, then as an email (ignoring case). One
+ * person must match; two people with that phone or email find no one. Answers
+ * the key and the first name only.
+ */
+export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string; firstName: string } | null> {
+	const text = typed.trim();
+	if (!text) return null;
+	const people = (await forOrg(db, orgId).select(schema.person)).filter((p) => !p.archived);
+	const digits = phoneDigits(text);
+	const byPhone = digits.length >= 10 ? people.filter((p) => p.phone && phoneDigits(p.phone) === digits) : [];
+	const email = text.includes('@') ? text.toLowerCase() : null;
+	const byEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
+	const found = byPhone.length ? byPhone : byEmail;
+	if (found.length !== 1) return null;
+	const [p] = found;
+	return { personKey: p.source_key, firstName: (p.name ?? '').trim().split(/\s+/)[0] || 'there' };
+}
+
+/** A synced group books no one without the Setup form on file (D12). Other groups always can. */
+export async function mayBook(db: Db, group: Group, personKey: string): Promise<boolean> {
+	if (!writesWorkbook(group.mode)) return true;
+	const [p] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
+	return !!p?.setup_on_file;
 }
 
 /** What a volunteer may see of a shift: no other person's details beyond a first name. */
@@ -57,8 +97,12 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 /** An open spot as a volunteer sees it: where, when and how many are open. Never who is there. */
 export type OpenSpot = Omit<PublicShift, 'partners'>;
 
-/** Open spots a volunteer can take: not private, not started, in the next `days` days. */
+/**
+ * Open spots a volunteer can take: not private, not started, in the next `days`
+ * days. In a synced group, none for a person without the Setup form on file.
+ */
 export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
+	if (self && !(await mayBook(db, group, self))) return [];
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));

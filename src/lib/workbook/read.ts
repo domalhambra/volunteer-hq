@@ -430,6 +430,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		unit: null,
 		dropOffInstructions: null,
 		usualDays: null,
-		usualTimes: null
+		usualTimes: null,
+		setupOnFile: false
 	};
 }

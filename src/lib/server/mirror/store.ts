@@ -310,6 +310,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				drop_off_instructions: p.dropOffInstructions,
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
+				setup_on_file: p.setupOnFile,
 				source_tab: p.sourceTab,
 				is_new: p.isNew
 			}))

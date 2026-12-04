@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -143,17 +143,22 @@ export async function moveBack(db: Db, orgId: string) {
 	});
 }
 
-/** The upkeep a moved group needs: shifts 28 days ahead, and pencil-ins that ran out. */
+/**
+ * The upkeep each group that changes in the app needs: pencil-ins that ran out
+ * (a synced group also clears their Shifts rows), and, for a moved group only,
+ * shifts 28 days ahead. A synced group's shifts come from the workbook.
+ */
 export async function upkeep(db: Db, now: Date = new Date()) {
-	const groups = await db.select().from(schema.org).where(eq(schema.org.mode, 'moved'));
+	const groups = await db.select().from(schema.org).where(inArray(schema.org.mode, ['moved', 'synced']));
 	for (const g of groups) {
 		try {
 			const today = todayIn(g.time_zone, now);
-			await db.transaction(async (tx) => {
-				const t = tx as unknown as Db;
-				await lockGroup(t, g.id);
-				await extendShifts(t, g.id, today);
-			});
+			if (g.mode === 'moved')
+				await db.transaction(async (tx) => {
+					const t = tx as unknown as Db;
+					await lockGroup(t, g.id);
+					await extendShifts(t, g.id, today);
+				});
 			await lapsePencils(db, g.id, g.time_zone, now);
 		} catch {
 			console.error(`upkeep failed: group ${g.id}`);

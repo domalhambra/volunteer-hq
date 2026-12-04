@@ -6,6 +6,11 @@ import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
 import { inGroup, insertTracked, updateTracked } from './history';
+import { writesWorkbook } from './mode';
+import { rowKey } from '../../workbook/keys';
+import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
+import { newSheetId, type Cells } from '../sync/sheets';
+import { dateCell, timeCell } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -69,20 +74,63 @@ async function personName(t: Db, orgId: string, key: string) {
 	return p && !p.archived ? shortName(p.name ?? p.email) : null;
 }
 
+/** The words a synced group answers someone without the Setup form on file (D12). */
+export const SETUP_FIRST = 'Fill in the Setup form first. Then you can pick a shift.';
+
+/** The group writes its workbook: each change here is queued for Shifts. Read inside the transaction. */
+async function writes(t: Db, orgId: string): Promise<boolean> {
+	// `org` has no org_id, so it is read by its id.
+	const [g] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	return !!g && writesWorkbook(g.mode);
+}
+
+/** The Location cell for a shift: the place's name, or the event's. */
+async function locationName(t: Db, orgId: string, s: Shift): Promise<string | null> {
+	const scoped = forOrg(t, orgId);
+	if (s.place_key) return (await scoped.select(schema.place, eq(schema.place.source_key, s.place_key)))[0]?.name ?? null;
+	return (await scoped.select(schema.event, eq(schema.event.source_key, s.event_key!)))[0]?.event ?? null;
+}
+
+/** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
+const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;
+
+/**
+ * Sends what was queued, after the transaction committed, so the row lands right
+ * away. A write that fails stays queued for the next try; the booking stands.
+ */
+async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
+	try {
+		await drainWrites(db, orgId, now, writer);
+	} catch {
+		console.error(`write drain failed: group ${orgId}`);
+	}
+}
+
 export type Place = {
 	personKey: string;
 	shiftKey: string;
 	pencil?: boolean;
 	plusOne?: boolean;
-	source: 'organizer' | 'volunteer' | 'signup';
+	/** `fallback`: a volunteer found by phone or email, without their link (D13). */
+	source: 'organizer' | 'volunteer' | 'signup' | 'fallback';
 	by: string;
 	now?: Date;
+	/** The workbook writer, for tests. */
+	writer?: Writer;
 };
 
-/** Books or pencils in one person on one shift, under the group's lock (Review Focus 1 and 2). */
+/**
+ * Books or pencils in one person on one shift, under the group's lock (Review
+ * Focus 1 and 2). In a synced group the booking is also written to Shifts, as
+ * Tentative (Asked for a pencil-in): it fills the shift's open row, taking its
+ * ID, when no booking holds that row; otherwise it adds a row with a new ID. The
+ * write is queued in the transaction and sent once it commits. A synced group
+ * books no one without the Setup form on file (D12).
+ */
 export async function placePerson(db: Db, orgId: string, zone: string, p: Place): Promise<BookResult> {
 	const now = p.now ?? new Date();
-	return inGroup(db, orgId, async (t) => {
+	let queued = false;
+	const result = await inGroup(db, orgId, async (t): Promise<BookResult> => {
 		const scoped = forOrg(t, orgId);
 		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, p.shiftKey));
 		if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
@@ -92,11 +140,35 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 		const problem = await check(t, orgId, zone, p.personKey, s, undefined, now);
 		if (problem) return { ok: false, why: problem };
 		const state: BookingState = p.pencil ? 'pencilled' : 'booked';
-		const key = `app:${randomUUID()}`;
+		const synced = await writes(t, orgId);
+		let key = `app:${randomUUID()}`;
+		let write: Parameters<typeof queueWrite>[2] | null = null;
+		if (synced) {
+			const [person] = await scoped.select(schema.person, eq(schema.person.source_key, p.personKey));
+			if (!person?.setup_on_file) return { ok: false, why: SETUP_FIRST };
+			const volunteer = person.name?.trim();
+			const location = await locationName(t, orgId, s);
+			if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
+			const status = p.pencil ? 'Asked' : 'Tentative';
+			const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
+			const open = s.sheet_id && !all.some((b) => rowIdOf(b) === s.sheet_id) ? s.sheet_id : null;
+			const id = open ?? newSheetId();
+			key = rowKey(id);
+			write = open
+				? { tab: 'Shifts', sheetId: id, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } }
+				: {
+						tab: 'Shifts',
+						sheetId: id,
+						kind: 'append',
+						recordKey: key,
+						cells: { Date: dateCell(s.date), Time: timeCell(s.start_time, s.end_time), Location: location, Volunteer: volunteer, Status: status }
+					};
+		}
 		const at = await shiftWords(t, orgId, s, zone, now);
 		const words = p.pencil ? `${name} is pencilled in at ${at}.` : `${name} is at ${at}.`;
 		const { change } = await insertTracked(t, orgId, { by: p.by, words }, 'booking', {
 			source_key: key,
+			sheet_id: write?.sheetId ?? null,
 			source_row: 0,
 			person_key: p.personKey,
 			shift_key: s.source_key,
@@ -106,8 +178,33 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 			source: p.source,
 			changed_by: p.source === 'organizer' ? 'organizer' : 'volunteer'
 		});
+		if (write) {
+			await queueWrite(t, orgId, write);
+			queued = true;
+		}
 		return { ok: true, words: `Saved. ${words}`, change, bookingKey: key, personKey: p.personKey, shiftKey: s.source_key };
 	});
+	if (queued) await flush(db, orgId, now, p.writer);
+	return result;
+}
+
+/**
+ * What a synced group writes to a booking's Shifts row when its state changes.
+ * Tentative and Cancelled are workbook words; a no, or a pencil-in that ran out,
+ * clears the row so its spot reads open again. Null: nothing to write.
+ */
+function cellsFor(to: BookingState): Cells | null {
+	switch (to) {
+		case 'booked':
+			return { Status: 'Tentative' };
+		case 'cancelled':
+			return { Status: 'Cancelled' };
+		case 'declined':
+		case 'lapsed':
+			return { Volunteer: '', Status: '' };
+		default:
+			return null;
+	}
 }
 
 export type Answer = 'yes' | 'no' | 'confirm' | 'cancel' | 'putback' | 'remove' | 'plusone' | 'noplusone';
@@ -136,12 +233,17 @@ export async function answer(
 	bookingKey: string,
 	action: Answer,
 	who: { by: string; as: 'organizer' | 'volunteer' },
-	now: Date = new Date()
+	now: Date = new Date(),
+	writer?: Writer
 ): Promise<BookResult> {
-	return inGroup(db, orgId, async (t) => {
+	let queued = false;
+	const result = await inGroup(db, orgId, async (t): Promise<BookResult> => {
 		const scoped = forOrg(t, orgId);
 		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 		if (!b) return { ok: false, why: 'That booking is not on the schedule.' };
+		const synced = await writes(t, orgId);
+		// Confirmed in the workbook waits for the check-in and sheets in hand (D4).
+		if (synced && action === 'confirm') return { ok: false, why: CONFIRM_LATER };
 		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 		if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
 		if (!FROM[action].includes(b.state)) return { ok: false, why: stale(b.state) };
@@ -190,10 +292,22 @@ export async function answer(
 				words = `${name} is coming alone to ${at}.`;
 				break;
 		}
+		const cells = synced && next.state ? cellsFor(next.state) : null;
+		const rowId = rowIdOf(b);
+		if (cells && !rowId) return { ok: false, why: 'That shift cannot be changed here until the workbook is read again.' };
 		const done = await updateTracked(t, orgId, { by: who.by, words }, 'booking', bookingKey, next);
+		if (cells && rowId) {
+			await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: bookingKey, cells });
+			queued = true;
+		}
 		return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
 	});
+	if (queued) await flush(db, orgId, now, writer);
+	return result;
 }
+
+/** A synced group's answer to "I'm coming": Confirmed is set after the check-in. */
+export const CONFIRM_LATER = 'You are booked. The check-in two days before confirms it.';
 
 function stale(state: BookingState) {
 	switch (state) {
@@ -255,21 +369,34 @@ export async function movePerson(
 	});
 }
 
-/** Pencil-ins whose shift has started with no answer become Lapsed. Returns how many. */
-export async function lapsePencils(db: Db, orgId: string, zone: string, now: Date = new Date()) {
-	return inGroup(db, orgId, async (t) => {
+/**
+ * Pencil-ins whose shift has started with no answer become Lapsed. Returns how
+ * many. A synced group also clears Volunteer and Status on each one's Shifts row,
+ * sent once the transaction commits; a row the read gave no ID is left as it is.
+ */
+export async function lapsePencils(db: Db, orgId: string, zone: string, now: Date = new Date(), writer?: Writer) {
+	let queued = false;
+	const n = await inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
 		const pencils = await scoped.select(schema.booking, eq(schema.booking.state, 'pencilled'));
 		if (pencils.length === 0) return 0;
+		const synced = await writes(t, orgId);
 		const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(pencils.map((p) => p.shift_key))]));
 		let n = 0;
 		for (const b of pencils) {
 			const s = shifts.find((x) => x.source_key === b.shift_key);
 			if (s && zonedInstant(s.date, s.start_time, zone) <= now) {
 				await scoped.update(schema.booking, { state: 'lapsed' }, and(eq(schema.booking.source_key, b.source_key), eq(schema.booking.state, 'pencilled')));
+				const rowId = rowIdOf(b);
+				if (synced && rowId) {
+					await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: b.source_key, cells: cellsFor('lapsed')! });
+					queued = true;
+				}
 				n++;
 			}
 		}
 		return n;
 	});
+	if (queued) await flush(db, orgId, now, writer);
+	return n;
 }

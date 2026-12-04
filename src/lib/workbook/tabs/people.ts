@@ -1,5 +1,5 @@
-import { parseNumber, parsePhone } from '../cells';
-import { TABS } from '../shape';
+import { isBlank, isErrorValue, parseNumber, parsePhone } from '../cells';
+import { SETUP_HEADER, TABS } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -27,6 +27,11 @@ export type PersonRow = RowBase & {
 	dropOffInstructions: string | null;
 	usualDays: string | null;
 	usualTimes: string | null;
+	/**
+	 * The Setup form is on file (D12): "Setup form on file" reads Yes or Staff.
+	 * A workbook without that column: Onboarded holds a date or anything typed.
+	 */
+	setupOnFile: boolean;
 };
 
 export function parsePeople(grid: Grid, columns: Columns) {
@@ -61,7 +66,14 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			unit: r.text('Unit'),
 			dropOffInstructions: r.text('Drop-off instructions'),
 			usualDays: r.text('Usual days'),
-			usualTimes: r.text('Usual times')
+			usualTimes: r.text('Usual times'),
+			setupOnFile: setupOnFile(r)
 		};
 	});
+}
+
+function setupOnFile(r: { has(h: string): boolean; text(h: string): string | null; cell(h: string): unknown }): boolean {
+	if (r.has(SETUP_HEADER)) return ['yes', 'staff'].includes((r.text(SETUP_HEADER) ?? '').toLowerCase());
+	const onboarded = r.cell('Onboarded') as Parameters<typeof isBlank>[0];
+	return !isBlank(onboarded) && !isErrorValue(onboarded);
 }

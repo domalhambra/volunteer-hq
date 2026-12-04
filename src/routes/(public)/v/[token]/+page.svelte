@@ -58,6 +58,12 @@
 
 	<section class="group">
 		<h2>Open spots</h2>
+		{#if data.setupNeeded}
+			<p class="paper card">
+				Fill in the Setup form first. Then you can pick a shift here.
+				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Setup form</a>{/if}
+			</p>
+		{:else}
 		{#each data.spots as s (s.key)}
 			<form method="POST" action="?/take" class="paper card">
 				<input type="hidden" name="shift" value={s.key} />
@@ -70,6 +76,7 @@
 		{:else}
 			<p class="quiet">No open spots in the next two weeks.</p>
 		{/each}
+		{/if}
 	</section>
 
 	{#if data.slug}

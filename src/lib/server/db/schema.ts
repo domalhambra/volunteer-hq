@@ -32,7 +32,9 @@ export const org = pgTable('org', {
 	moved_at: timestamp('moved_at', { withTimezone: true }),
 	first_change_at: timestamp('first_change_at', { withTimezone: true }),
 	// The public sign-up and "when are you free" pages use this in their address.
-	slug: text('slug').unique()
+	slug: text('slug').unique(),
+	// The Setup form's address. A synced group sends a volunteer it cannot find there.
+	setup_form_url: text('setup_form_url')
 });
 
 export const member = pgTable(
@@ -139,6 +141,8 @@ export const person = pgTable(
 		source_tab: text('source_tab').notNull().default('People'),
 		is_new: boolean('is_new').notNull().default(false),
 		can_run_sheets: boolean('can_run_sheets').notNull().default(false),
+		// People's "Setup form on file" (Yes or Staff). A synced group books no one without it.
+		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('person_org_source_key_idx').on(t.org_id, t.source_key)]

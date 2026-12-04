@@ -7,6 +7,9 @@ export type Workbook = Record<string, Grid>;
 /** The hidden column that gives a row a stable ID. Optional: a workbook without it reads as it always did. */
 export const ID_HEADER = 'ID';
 
+/** People's column for the Setup form: Yes or Staff means it is on file (D12). */
+export const SETUP_HEADER = 'Setup form on file';
+
 const PHONE_HEADER = 'Phone Number -- Only digits please';
 
 /**
@@ -43,7 +46,8 @@ export const TABS = {
 			'Onboarded',
 			'Collect next'
 		],
-		optional: [ID_HEADER]
+		// Read when the workbook has it. Without it, a date in Onboarded means the form is on file.
+		optional: [SETUP_HEADER, ID_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',

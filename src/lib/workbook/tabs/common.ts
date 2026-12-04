@@ -47,6 +47,10 @@ export class RowReader {
 		private readonly problems: Problem[]
 	) {}
 
+	/** The tab has this column. An optional header may be missing. */
+	has(header: string): boolean {
+		return header in this.columns;
+	}
 	cell(header: string): Cell {
 		return this.original[this.columns[header]] ?? null;
 	}

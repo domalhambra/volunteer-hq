@@ -60,6 +60,20 @@ describe('a synced group', () => {
 		expect(await turnOnSync(db, orgId, 'organizer@example.org')).toBeNull();
 	});
 
+	test('a volunteer page: no "I will be there", no "when are you free", and no spots without the Setup form', async () => {
+		await db.update(schema.org).set({ setup_form_url: 'https://forms.example.org/setup' }).where(eq(schema.org.id, orgId));
+		const load = async (key: string) => {
+			const t = await personToken(db, orgId, key);
+			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; slug: string | null; setupNeeded: boolean; setupUrl: string | null; spots: unknown[] };
+		};
+		const blake = await load(BLAKE);
+		expect(blake.mine.every((m) => !m.canConfirm)).toBe(true);
+		expect(blake.slug).toBeNull();
+		expect(blake.setupNeeded).toBe(false);
+		const devon = await load('email:devon@example.org');
+		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', spots: [] });
+	});
+
 	test('serves a volunteer their own page, and a booking route is open', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const page = await outcome(async () => mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` })));
@@ -69,11 +83,12 @@ describe('a synced group', () => {
 		expect(route.thrown?.body?.message).toBe('That shift is not on your list.');
 	});
 
-	test('refuses an organizer change the next read would erase, and 404s /join', async () => {
+	test('refuses an organizer change the next read would erase; /join only finds people on People', async () => {
 		const edit = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
 		expect(edit.thrown).toMatchObject({ status: 403, body: { message: 'Change this in the workbook.' } });
 		const slug = (await modeOf()).slug!;
-		expect((await outcome(async () => join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` })))).thrown?.status).toBe(404);
+		// The fallback lookup (D13): no sign-up form and no spots until someone is found.
+		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toMatchObject({ fallback: true, spots: [] });
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
 	});
 

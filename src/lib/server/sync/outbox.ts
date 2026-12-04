@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
+import { parseDate } from '../../workbook/cells';
 import { ID_HEADER } from '../../workbook/shape';
 import { appendRow, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 
@@ -225,11 +226,19 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 const KEPT = (table: TabTable) => schema.KEPT_ON_READ[getTableName(table)] ?? [];
 
 const textOf = (v: unknown) => String(v ?? '').trim();
-/** A cell matches what was written when its text matches, or both read as the same number. */
+/**
+ * A cell matches what was written when its text matches, or both read as the
+ * same number, or a date written as `2026-12-10` reads as that day's serial
+ * (Sheets stores a typed date as a serial number).
+ */
 function same(cell: unknown, written: string): boolean {
 	const a = textOf(cell);
 	const b = written.trim();
 	if (a === b) return true;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && typeof cell === 'number') {
+		const day = parseDate(cell);
+		return day.ok && day.iso === b;
+	}
 	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
 }
 

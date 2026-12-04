@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
+	const problem = $derived(form && 'error' in form ? form.error : null);
 </script>
 
 <svelte:head>
@@ -10,7 +11,40 @@
 
 <main class="wrap">
 	<p class="quiet">{data.group}</p>
-	{#if data.done !== null}
+	{#if data.fallback}
+		{#if form?.booked}
+			<h1>You're booked, {form.booked.first}</h1>
+			<p class="paper card" role="status">{form.booked.where}, {form.booked.words}. The organizer will check in with you before the shift.</p>
+			<p>To see your shifts or say if plans change, use the link your organizer sent you.</p>
+		{:else if form?.step === 'pick'}
+			<h1>Hi {form.first}</h1>
+			{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
+			<form method="POST" class="stack">
+				<input type="hidden" name="who" value={form.who} />
+				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+				<h2>Pick one spot</h2>
+				{#each form.spots ?? [] as s (s.key)}
+					<label class="choice spot">
+						<input type="radio" name="shift" value={s.key} required />
+						<span><strong>{s.where}</strong><br />{s.words}{#if s.address}<br /><span class="quiet">{s.address}</span>{/if}</span>
+					</label>
+				{:else}
+					<p class="quiet">No open spots right now. The organizer will be in touch.</p>
+				{/each}
+				{#if form.spots?.length}<p><Button variant="primary">Book this spot</Button></p>{/if}
+			</form>
+		{:else}
+			<h1>Pick a shift</h1>
+			<p>If you have the link your organizer sent you, use that. Here you can book one shift.</p>
+			{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
+			<form method="POST" class="stack">
+				<label for="who">Your phone number or email</label>
+				<input id="who" type="text" name="who" autocomplete="email" value={form?.who ?? ''} required />
+				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+				<p><Button variant="primary">Find me</Button></p>
+			</form>
+		{/if}
+	{:else if data.done !== null}
 		<h1>You're in</h1>
 		<p class="paper card">
 			{Number(data.done) > 0

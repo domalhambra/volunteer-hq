@@ -45,7 +45,8 @@ export const load: PageServerLoad = async (event) => {
 			lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
 			publicPages: appEdits(group.mode),
 			canMoveBack: group.mode === 'moved' && !group.first_change_at,
-			slug: group.slug
+			slug: group.slug,
+			setupFormUrl: group.setup_form_url
 		},
 		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
 		goal: await getGoal(db, org.id),
@@ -101,6 +102,14 @@ export const actions: Actions = {
 		if (!Number.isInteger(n) || n < 1) return fail(400, { error: 'Write how many signatures, as a number.' });
 		await setGoal(getDb(), org.id, n, /^\d{4}-\d{2}-\d{2}$/.test(by) ? by : null);
 		flash(event.cookies, 'Saved. The petition goal is set.');
+		redirect(303, back);
+	},
+	setupform: async (event) => {
+		const { org } = organizer(event);
+		const url = String((await event.request.formData()).get('url') ?? '').trim();
+		if (url && !/^https:\/\/\S+$/.test(url)) return fail(400, { error: 'Paste the whole address, starting with https://' });
+		await updateGroup(getDb(), org.id, { setup_form_url: url || null });
+		flash(event.cookies, url ? 'Saved. Someone not found goes to the Setup form.' : 'Saved. The Setup form address is removed.');
 		redirect(303, back);
 	},
 	sync: async (event) => {
