@@ -106,7 +106,13 @@ describe('the fallback in a synced group (D13)', () => {
 		const text = JSON.stringify({ ...found, who: undefined });
 		for (const secret of ['Avery', 'Example', 'avery@', '555-0101', 'Blake', 'Casey', 'Devon']) expect(text).not.toContain(secret);
 		expect(found.spots.map((s) => s.key)).toContain(PLAZA_FRI);
-		expect(primaries(html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, found))).toBe(1);
+		// The picker: a list and a day strip of the same spots, each spot its own Book button, no primary over them.
+		const pick = html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, found);
+		expect(primaries(pick)).toBeLessThanOrEqual(1);
+		expect(pick).toContain('By day');
+		expect(pick).toContain('Pick a day');
+		expect(pick.match(new RegExp(`name="shift" value="${PLAZA_FRI}"`, 'g'))).toHaveLength(2);
+		for (const secret of ['Avery', 'Blake', 'Casey', 'Devon']) expect(pick).not.toContain(secret);
 
 		// Book one spot: Tentative, written to Shifts, marked as a fallback booking.
 		const booked = returned<{ booked: { where: string; words: string } }>(await post({ who: '202-555-0101', shift: PLAZA_FRI }));

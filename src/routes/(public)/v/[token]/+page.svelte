@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
 	let { data, form }: PageProps = $props();
 	const next = $derived(data.mine.find((m) => m.state !== 'cancelled'));
 	const rest = $derived(data.mine.filter((m) => m !== next));
@@ -64,18 +65,14 @@
 				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Setup form</a>{/if}
 			</p>
 		{:else}
-		{#each data.spots as s (s.key)}
-			<form method="POST" action="?/take" class="paper card">
-				<input type="hidden" name="shift" value={s.key} />
-				<strong>{s.where}</strong>
-				<p>{s.words}</p>
-				{#if s.address}<p class="quiet">{s.address}</p>{/if}
-				<p class="quiet">{s.open} {s.open === 1 ? 'spot' : 'spots'} open</p>
-				<p><Button variant="row">Take this spot</Button></p>
-			</form>
-		{:else}
-			<p class="quiet">No open spots in the next two weeks.</p>
-		{/each}
+		<SpotPicker spots={data.spots} name="mine">
+			{#snippet take(s)}
+				<form method="POST" action="?/take">
+					<input type="hidden" name="shift" value={s.key} />
+					<Button variant="row">Take this spot</Button>
+				</form>
+			{/snippet}
+		</SpotPicker>
 		{/if}
 	</section>
 

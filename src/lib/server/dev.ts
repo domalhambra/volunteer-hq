@@ -6,6 +6,7 @@
  * workbook in an in-memory Postgres, with its dates moved 52 weeks later so the
  * made-up Thursday is 2026-12-03, and signs every request in as a made-up
  * organizer, or as a viewer with `?as=viewer`; `?dev-move` moves the group over.
+ * `/v/preview-link-for-a-made-up-volunteer-000000` is a made-up volunteer's own page, once the group has moved over.
  * No real data is involved.
  */
 import { PGlite } from '@electric-sql/pglite';
@@ -54,6 +55,8 @@ async function seed() {
 	] as const) {
 		await db.insert(schema.member).values({ org_id: group.id, email, role });
 	}
+	// A made-up volunteer's own link, to look at the open-spot picker: /v/preview-link-for-a-made-up-volunteer-000000 (needs ?dev-move once).
+	await db.insert(schema.token).values({ org_id: group.id, token: 'preview-link-for-a-made-up-volunteer-000000', kind: 'person', person_key: 'email:avery@example.org', created_at: new Date() });
 	if (crowd) await seedCrowdRecords(db, group.id);
 	setDb(db);
 	return { db, orgId: group.id };

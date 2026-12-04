@@ -77,9 +77,21 @@ export type PublicShift = {
 	end: string;
 	where: string;
 	address: string | null;
+	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
+	part: string | null;
 	partners: string[];
 	open: number;
 };
+
+const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
+
+/** A Quadrant as typed, as the part-of-town word: "NW" and "northwest" are Northwest. */
+export function partOfTown(quadrant: string | null | undefined): string | null {
+	const q = (quadrant ?? '').trim().toLowerCase();
+	if (!q) return null;
+	const short = q.length === 2 ? q : q.replace(/^(north|south)(east|west)$/, (_, a: string, b: string) => a[0] + b[0]);
+	return PARTS[short] ?? null;
+}
 
 export function publicShift(s: ShiftView, self?: string): PublicShift {
 	return {
@@ -89,6 +101,7 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 		end: s.end,
 		where: s.where.name,
 		address: s.where.address,
+		part: partOfTown(s.where.quadrant),
 		partners: s.people.filter((p) => p.personKey !== self).map((p) => p.short.split(' ')[0]),
 		open: s.open
 	};

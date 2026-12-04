@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
 	let { data, form }: PageProps = $props();
 	const problem = $derived(form && 'error' in form ? form.error : null);
 </script>
@@ -22,15 +23,15 @@
 			<form method="POST" class="stack">
 				<input type="hidden" name="who" value={form.who} />
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
-				{#each form.spots ?? [] as s (s.key)}
-					<label class="choice spot">
-						<input type="radio" name="shift" value={s.key} required />
-						<span><strong>{s.where}</strong><br />{s.words}{#if s.address}<br /><span class="quiet">{s.address}</span>{/if}</span>
-					</label>
+				{#if form.spots?.length}
+					<SpotPicker spots={form.spots} name="join">
+						{#snippet take(s)}
+							<Button variant="row" name="shift" value={s.key}>Book this spot</Button>
+						{/snippet}
+					</SpotPicker>
 				{:else}
 					<p class="quiet">No open spots right now. The organizer will be in touch.</p>
-				{/each}
-				{#if form.spots?.length}<p><Button variant="primary">Book this spot</Button></p>{/if}
+				{/if}
 			</form>
 		{:else}
 			<h1>Pick a shift</h1>

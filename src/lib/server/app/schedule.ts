@@ -37,6 +37,8 @@ export type ShiftView = {
 		name: string;
 		address: string | null;
 		private: boolean;
+		/** A place's Quadrant as typed (NW, Northwest, ...); null for an event. */
+		quadrant?: string | null;
 	};
 	/** The people who hold a spot: pencilled in, booked or confirmed. */
 	people: PersonOnShift[];
@@ -108,7 +110,7 @@ export async function describeShifts(
 		if (s.place_key) {
 			const p = placeBy.get(s.place_key);
 			if (!p || p.archived) continue;
-			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false };
+			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false, quadrant: p.quadrant };
 		} else if (s.event_key) {
 			const e = eventBy.get(s.event_key);
 			if (!e || e.archived) continue;

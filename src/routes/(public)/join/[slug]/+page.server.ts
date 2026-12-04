@@ -15,8 +15,19 @@ const NOT_FOUND = 'We could not find you. Ask your organizer for the Setup form,
 
 const AREAS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
 
+// The fallback's picker: the next 14 days, the same as the personal link. Where, when and how many are open; never who.
 const spotWords = async (db: Db, group: Group) =>
-	(await openSpots(db, group, new Date(), 21)).map((s) => ({ key: s.key, where: s.where, address: s.address, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open }));
+	(await openSpots(db, group, new Date(), 14)).map((s) => ({
+		key: s.key,
+		date: s.date,
+		start: s.start,
+		end: s.end,
+		where: s.where,
+		address: s.address,
+		part: s.part,
+		words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
+		open: s.open
+	}));
 
 export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(getDb(), event.params.slug);
