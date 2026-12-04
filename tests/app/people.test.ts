@@ -493,10 +493,10 @@ describe('spots that fit', () => {
 		const spots = await spotsFor(db, orgId, AVERY, TODAY);
 		expect(spots).toHaveLength(5);
 		expect(spots.map((s) => s.shiftKey)).not.toContain('s:sun');
-		expect(spots[0].reasons.join(' ')).toContain('Told you: free Fri, Mornings');
+		expect(spots[0].reasons.join(' ')).toContain('Free Fri mornings');
 		const market = await spotsFor(db, orgId, AVERY, TODAY, { limit: 100 });
 		const m = market.find((s) => s.shiftKey === 's:market')!;
-		expect(m.reasons).toEqual(['Usually does Thu, Fri', 'Will go to NW']);
+		expect(m.reasons).toEqual(['Usually does Thu, Fri', 'NW']);
 		expect(market.findIndex((s) => s.shiftKey === 's:market')).toBeGreaterThan(0);
 		expect(market.every((s, i) => i === 0 || market[i - 1].score >= s.score)).toBe(true);
 	});

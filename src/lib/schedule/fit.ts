@@ -145,7 +145,7 @@ export function fitScore(p: FitPerson, s: FitShift, now: Date = new Date()): Fit
 	const reasons: string[] = [];
 	let score = 0;
 	if (p.freeDays.includes(SHORT[dayIndex])) {
-		reasons.push(`Told you: free ${DAY_NAMES[dayIndex]}${p.freeTimes ? `, ${p.freeTimes}` : ''}`);
+		reasons.push(`Free ${DAY_NAMES[dayIndex]}${p.freeTimes.trim() ? ` ${p.freeTimes.trim().toLowerCase()}` : ''}`);
 		score += 5;
 	}
 	const usual = p.usualDays.join(', ');
@@ -155,7 +155,7 @@ export function fitScore(p: FitPerson, s: FitShift, now: Date = new Date()): Fit
 	}
 	const here = normArea(s.area);
 	if (here && p.areas.map(normArea).includes(here)) {
-		reasons.push(`Will go to ${s.area}`);
+		reasons.push(s.area ?? here);
 		score += 2;
 	}
 	if (p.isNew) {

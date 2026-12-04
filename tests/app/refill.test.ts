@@ -127,6 +127,12 @@ describe('three groups', () => {
 		expect((await group(SAT_8AM)).strong).toEqual(['Kai Blank', 'Lane Mockridge', 'Sage Byname']);
 	});
 
+	test('reasons read as one line: Free Sat mornings · Usually does Sat · SE', async () => {
+		await addPerson('p:all', 'All Reasons', { days: ['sat'], times: 'Mornings', usual: 'Sat', quadrant: 'SE' });
+		const f = (await group(SAT_8AM)).found.strong.find((x) => x.name === 'All Reasons')!;
+		expect(f.reasons.join(' · ')).toBe('Free Sat mornings · Usually does Sat · SE');
+	});
+
 	test('free that day at another time, or a usual day, could work', async () => {
 		await addPerson('p:aft', 'Blake Afternoon', { days: ['sat'], times: 'Afternoons' });
 		await addPerson('p:usual', 'Yael Usual', { usual: 'Sat' });
