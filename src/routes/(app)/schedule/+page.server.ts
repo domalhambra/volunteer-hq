@@ -9,6 +9,7 @@ import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../li
 import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
+import { appEdits } from '../../../lib/server/app/mode';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -63,7 +64,7 @@ export const load: PageServerLoad = async (event) => {
 		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
 		needs: organizerView ? await needsFor(db, group, now) : [],
 		organizer: organizerView,
-		moved: group.mode === 'moved'
+		moved: appEdits(group.mode)
 	};
 };
 

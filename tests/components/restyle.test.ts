@@ -43,12 +43,13 @@ describe('every page is on the tokens and the materials', () => {
 	});
 
 	// These pages hold a primary in each of several states that never show together; the
-	// rendered pages are checked state by state in tests/routes/app.test.ts and connect.test.ts.
+	// rendered pages are checked state by state in tests/routes/app.test.ts, connect.test.ts and join.test.ts.
 	const ONE_PER_STATE = [
 		'src/routes/(app)/book/+page.svelte',
 		'src/routes/(app)/import/+page.svelte',
 		'src/routes/home/connect/+page.svelte',
-		'src/routes/(app)/petition/handoff/+page.svelte'
+		'src/routes/(app)/petition/handoff/+page.svelte',
+		'src/routes/(public)/join/[slug]/+page.svelte'
 	];
 	it('a page has at most one primary button', () => {
 		for (const f of pages.filter((p) => !ONE_PER_STATE.includes(p))) expect((read(f).match(/variant="primary"/g) ?? []).length, f).toBeLessThanOrEqual(1);

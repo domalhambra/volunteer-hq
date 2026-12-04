@@ -4,6 +4,12 @@ export type Cell = string | number | boolean | null;
 export type Grid = Cell[][];
 export type Workbook = Record<string, Grid>;
 
+/** The hidden column that gives a row a stable ID. Optional: a workbook without it reads as it always did. */
+export const ID_HEADER = 'ID';
+
+/** People's column for the Setup form: Yes or Staff means it is on file (D12). */
+export const SETUP_HEADER = 'Setup form on file';
+
 const PHONE_HEADER = 'Phone Number -- Only digits please';
 
 /**
@@ -39,7 +45,9 @@ export const TABS = {
 			'Usual times',
 			'Onboarded',
 			'Collect next'
-		]
+		],
+		// Setup form on file (column V) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
+		optional: [SETUP_HEADER, ID_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',
@@ -61,7 +69,10 @@ export const TABS = {
 			'With circulator',
 			'In field hands',
 			'Validated'
-		]
+		],
+		// Start is typed text in the live layout (Time is a formula over Start and
+		// End). Located only so a write can check its row is the one the app read.
+		optional: ['Start', ID_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
@@ -94,7 +105,7 @@ export const TABS = {
 		headerRow: 1,
 		headers: ['Location', 'Area', 'Quadrant', 'Days', 'People wanted per shift'],
 		// Read when the workbook has it; a workbook without it still reads.
-		optional: ['Address']
+		optional: ['Address', ID_HEADER]
 	},
 	events: {
 		name: 'Events',
@@ -111,7 +122,8 @@ export const TABS = {
 			'Notes',
 			'Shifts placed',
 			'Confidential'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	availability: {
 		name: 'Availability',
@@ -131,7 +143,8 @@ export const TABS = {
 			'Asked on',
 			'Placed that week',
 			'Notes'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	priorities: {
 		name: 'Priorities',

@@ -77,6 +77,32 @@ const minutes = (hour: number, minute: number, pm: boolean) =>
 const clock = (total: number) =>
 	`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 
+const ONE_CLOCK = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i;
+
+/**
+ * A Time cell that holds one clock time with am or pm, as the Shifts Time formula
+ * shows when End is blank ("2pm", "9:45am"): the start, as HH:MM. Null for
+ * anything else, a range included.
+ */
+export function parseStartOnly(cell: Cell | undefined): string | null {
+	if (typeof cell !== 'string') return null;
+	const m = ONE_CLOCK.exec(cell.trim());
+	if (!m) return null;
+	const [hour, minute] = [Number(m[1]), Number(m[2] ?? '0')];
+	if (hour < 1 || hour > 12 || minute > 59) return null;
+	return clock(minutes(hour, minute, m[3].toLowerCase() === 'pm'));
+}
+
+/**
+ * A shift's end for overlaps and "has it ended": its End, or for a shift with a
+ * Start and no End, one hour after the start (never past 23:59).
+ */
+export function shiftEnd(start: string, end: string | null | undefined): string {
+	if (end) return end;
+	const [h, m] = start.split(':').map(Number);
+	return clock(Math.min(h * 60 + m + 60, 24 * 60 - 1));
+}
+
 /**
  * Reads "8–10am", "10am–12pm", "4:30-6pm", "10 am - 12 pm", and "9-5" with no am
  * or pm at all, read as daytime hours. When only the start has am or pm, the

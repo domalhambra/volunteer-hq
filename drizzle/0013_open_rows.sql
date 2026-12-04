@@ -1,0 +1,1 @@
+ALTER TABLE "shift" ADD COLUMN "open_sheet_ids" jsonb;

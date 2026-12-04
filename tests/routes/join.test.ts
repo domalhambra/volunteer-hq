@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
+import * as schema from '../../src/lib/server/db/schema';
+import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
+import { needsFor } from '../../src/lib/server/app/needs';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+import { eventFor, outcome } from '../helpers/event';
+import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
+
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+
+import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
+import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+const SLUG = 'made-up-group';
+const SETUP = 'https://forms.example.org/setup';
+const AVERY = 'email:avery@example.org';
+const DEVON = 'email:devon@example.org';
+const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
+
+let db: Db;
+let orgId: string;
+
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	db = await testDb();
+	held.db = db;
+	// IDs on Shifts, so a booking can be written by ID.
+	const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
+	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
+	// One open row (no Volunteer, no Status) beside Friday's Test Plaza row: one row per spot.
+	const h = wb['Shifts'][0] as string[];
+	const open = wb['Shifts'][4].slice();
+	[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+	wb['Shifts'].push(open);
+	orgId = await seededGroup(db, wb);
+	await db.update(schema.org).set({ mode: 'synced', slug: SLUG, setup_form_url: SETUP }).where(eq(schema.org.id, orgId));
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
+const post = async (form: Record<string, string>) =>
+	outcome(async () => join.actions.default(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })));
+const returned = <T>(r: Awaited<ReturnType<typeof post>>) => ((r.returned as { data?: T })?.data ?? r.returned) as T;
+const html = (data: unknown, form: unknown) => render(joinPage as never, { props: { data, form } as never }).body;
+const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
+
+describe('the fallback in a synced group (D13)', () => {
+	test('the fallback finds by phone digits or by email, either one', async () => {
+		for (const typed of ['(202) 555-0101', '+1 202 555 0101', '2025550101', 'AVERY@example.org', ' avery@example.org ']) {
+			expect(await findByPhoneOrEmail(db, orgId, typed), typed).toEqual({ personKey: AVERY });
+		}
+		for (const typed of ['', '555-0101', 'nobody@example.org', 'Avery Example']) {
+			expect(await findByPhoneOrEmail(db, orgId, typed), typed).toBeNull();
+		}
+	});
+
+	test('two people with one phone find no one', async () => {
+		await db.update(schema.person).set({ phone: '2025550101' }).where(eq(schema.person.source_key, DEVON));
+		expect(await findByPhoneOrEmail(db, orgId, '202-555-0101')).toBeNull();
+	});
+
+	test('the page opens with only the find step: no spots, no names', async () => {
+		const data = await join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, signedOut: true }));
+		expect(data).toMatchObject({ fallback: true, spots: [] });
+		const body = html(data, null);
+		expect(body).toContain('Your phone number or email');
+		expect(primaries(body)).toBe(1);
+	});
+
+	test('someone not found by link, phone or email is sent to the Setup form', async () => {
+		const people = (await db.select().from(schema.person)).length;
+		const r = await post({ who: 'nobody@example.org', name: 'Fresh Example', email: 'nobody@example.org', shift: PLAZA_FRI });
+		expect(r.thrown).toMatchObject({ status: 303, location: SETUP });
+		// It never adds a person, and books nothing.
+		expect((await db.select().from(schema.person)).length).toBe(people);
+		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
+	});
+
+	test('someone found but without the Setup form on file is sent there too, the same way', async () => {
+		const r = await post({ who: 'devon@example.org', shift: PLAZA_FRI });
+		expect(r.thrown).toMatchObject({ status: 303, location: SETUP });
+		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
+	});
+
+	test('with no Setup form address, someone not found is told to ask for it', async () => {
+		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
+		const r = await post({ who: 'nobody@example.org' });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: expect.stringContaining('Setup form') } });
+	});
+
+	test('a fallback booking shows nothing about the person, cannot cancel, and is flagged (D13)', async () => {
+		// Find: the open spots only. Not even a first name.
+		const found = returned<{ step: string; spots: { key: string }[] }>(await post({ who: '202-555-0101' }));
+		expect(found.step).toBe('pick');
+		expect(found).not.toHaveProperty('first');
+		// What they typed comes back to them in the form; nothing stored about anyone does.
+		const text = JSON.stringify({ ...found, who: undefined });
+		for (const secret of ['Avery', 'Example', 'avery@', '555-0101', 'Blake', 'Casey', 'Devon']) expect(text).not.toContain(secret);
+		expect(found.spots.map((s) => s.key)).toContain(PLAZA_FRI);
+		// The picker: a list and a day strip of the same spots, each spot its own Book button, no primary over them.
+		const pick = html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, found);
+		expect(primaries(pick)).toBeLessThanOrEqual(1);
+		expect(pick).toContain('By day');
+		expect(pick).toContain('Pick a day');
+		expect(pick.match(new RegExp(`name="shift" value="${PLAZA_FRI}"`, 'g'))).toHaveLength(2);
+		for (const secret of ['Avery', 'Blake', 'Casey', 'Devon']) expect(pick).not.toContain(secret);
+
+		// Book one spot: Tentative, written to Shifts, marked as a fallback booking.
+		const booked = returned<{ booked: { where: string; words: string } }>(await post({ who: '202-555-0101', shift: PLAZA_FRI }));
+		expect(booked.booked).toEqual({ where: 'Test Plaza', words: expect.any(String) });
+		const page = html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, booked);
+		expect(page).toContain("Booked. You'll get a message to confirm.");
+		expect(page).not.toContain('Avery');
+		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, PLAZA_FRI), eq(schema.booking.source, 'fallback')));
+		expect(b).toMatchObject({ state: 'booked', source: 'fallback' });
+		expect(b.source_key).toBe(`row:${b.sheet_id}`);
+		const [w] = await db.select().from(schema.sheet_write).where(eq(schema.sheet_write.record_key, b.source_key));
+		expect(w.cells).toMatchObject({ Volunteer: 'Avery Example', Status: 'Tentative' });
+
+		// It cannot cancel or change: the page has one action, and a cancel posted to it is only a find.
+		const tries = await post({ who: '202-555-0101', booking: b.source_key, cancel: '1' });
+		expect(returned<{ step: string }>(tries).step).toBe('pick');
+		expect((await db.select().from(schema.booking).where(eq(schema.booking.source_key, b.source_key)))[0].state).toBe('booked');
+		expect(Object.keys(join.actions)).toEqual(['default']);
+
+		// Flagged on needs.
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const needs = await needsFor(db, g, new Date());
+		const item = needs.find((n) => n.id === `fallback:${b.source_key}`);
+		expect(item?.words).toContain('Booked without their link: check it was them.');
+	});
+
+	test('a refusal never names another of the person\'s shifts', async () => {
+		// Avery is already at Example Market on Thursday 9 to noon; a clash there says only that it did not work.
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: 'shift:clash', source_row: 0, place_key: 'place:test plaza', date: '2025-12-04', start_time: '10:00', end_time: '11:00', spots: 3 });
+		const r = await post({ who: 'avery@example.org', shift: 'shift:clash' });
+		expect(r.returned).toMatchObject({ status: 400 });
+		expect(JSON.stringify(r.returned)).not.toContain('Example Market');
+	});
+
+	test('a moved group\'s sign-up page still signs people up', async () => {
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		const data = await join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, signedOut: true }));
+		expect(data).toMatchObject({ fallback: false });
+		await post({ name: 'Fresh Example', email: 'fresh@example.org' });
+		expect((await db.select().from(schema.person).where(eq(schema.person.email, 'fresh@example.org'))).length).toBe(1);
+	});
+
+	test('a mirror group\'s page is closed', async () => {
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		const r = await outcome(async () => join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}` })));
+		expect(r.thrown?.status).toBe(404);
+	});
+});

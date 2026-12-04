@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { shiftEnd } from '../../workbook/cells';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
@@ -96,7 +97,7 @@ export async function saveAfter(
 export async function afterQueue(db: Db, orgId: string, zone: string, now: Date) {
 	const today = todayIn(zone, now);
 	const shifts = await shiftsBetween(db, orgId, addDays(today, -7), today, { seesPrivate: true });
-	return shifts.filter((s) => zonedInstant(s.date, s.end, zone) < now && s.people.length > 0 && s.people.some((p) => !p.afterDone));
+	return shifts.filter((s) => zonedInstant(s.date, shiftEnd(s.start, s.end), zone) < now && s.people.length > 0 && s.people.some((p) => !p.afterDone));
 }
 
 /** Signatures counted on every shift of one date. */

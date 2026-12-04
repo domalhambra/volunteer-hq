@@ -433,3 +433,14 @@ export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook 
 	}
 	return copy;
 }
+
+/**
+ * A copy with People's "Setup form on file" column (column V in the real
+ * workbook), reading Yes for each made-up name listed and blank for the rest.
+ */
+export function withSetupForms(workbook: Workbook, onFile: string[]): Workbook {
+	const at = TABS.people.headers.indexOf('Onboarded');
+	const grid = withExtraColumn(workbook, 'People', 'Setup form on file', at)['People'];
+	const name = grid[0].indexOf('Name');
+	return { ...workbook, People: grid.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: onFile.includes(String(row[name])) ? 'Yes' : null }))) };
+}

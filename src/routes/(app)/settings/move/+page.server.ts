@@ -12,7 +12,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
-	if (group.mode === 'moved') redirect(303, '/settings');
+	if (group.mode !== 'mirror') redirect(303, '/settings');
 	return {
 		// A group with no workbook starts in the app: there is nothing to read.
 		noWorkbook: !group.workbook_id,

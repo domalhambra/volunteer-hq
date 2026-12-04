@@ -12,7 +12,7 @@ import {
 } from '../../src/lib/server/mirror/store';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
@@ -429,5 +429,51 @@ describe('applyRead', () => {
 		]);
 		expect(runs.map((r) => r.id)).toContain(runId);
 		expect(await forOrg(db, b).select(schema.import_run)).toHaveLength(1);
+	});
+});
+
+describe('row IDs in the mirror', () => {
+	const stamped = () => {
+		const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', 99);
+		const col = wb['Shifts'][0].indexOf('ID');
+		wb['Shifts'][1][col] = 'abc123';
+		return wb;
+	};
+
+	test('a stored booking and its shift carry the row ID', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(stamped()), NOW);
+
+		const bookings = await rowsOf(db, a, 'bookings');
+		const booking = bookings.find((b) => b.source_key === 'row:abc123')!;
+		expect(booking.sheet_id).toBe('abc123');
+		expect(bookings.filter((b) => b.sheet_id === null).length).toBe(bookings.length - 1);
+	});
+
+	test('the same ID read twice updates one booking, never two', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(stamped()), NOW);
+		const first = (await rowsOf(db, a, 'bookings')).find((b) => b.source_key === 'row:abc123')!;
+
+		const wb = stamped();
+		wb['Shifts'][1][wb['Shifts'][0].indexOf('Notes')] = 'Edited note';
+		await applyRead(db, a, read(wb), LATER);
+
+		const rows = (await rowsOf(db, a, 'bookings')).filter((b) => b.source_key === 'row:abc123');
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe(first.id);
+		const [stored] = await forOrg(db, a).select(schema.booking, eq(schema.booking.source_key, 'row:abc123'));
+		expect(stored.notes).toBe('Edited note');
+	});
+
+	test('a workbook with no ID column stores null sheet_id everywhere', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		for (const name of NAMES) {
+			for (const row of await rowsOf(db, a, name)) expect(row.sheet_id).toBeNull();
+		}
 	});
 });

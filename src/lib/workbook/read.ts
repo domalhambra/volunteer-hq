@@ -1,7 +1,7 @@
 import { isBlankRow, parseDate } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { canonicalTabs, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
@@ -16,9 +16,12 @@ import { parseSignups, type SignupRow } from './tabs/signups';
 export type { BookingRecord, ShiftRecord } from './match';
 
 /** A parsed row without its sheet position and raw cells; those live in `originals`. */
-type Fields<Row extends RowBase> = Omit<Row, 'sourceRow' | 'original'>;
-/** Every placed record carries its key and the sheet row it came from. */
-export type Keyed = { key: string; sourceRow: number };
+type Fields<Row extends RowBase> = Omit<Row, 'sourceRow' | 'original' | 'sheetId'>;
+/**
+ * Every placed record carries its key and the sheet row it came from, and its
+ * ID when the row has one. A row without one has no `sheetId` at all.
+ */
+export type Keyed = { key: string; sourceRow: number; sheetId?: string };
 
 export type PersonRecord = Keyed &
 	Omit<Fields<PersonRow>, 'name'> & {
@@ -135,11 +138,26 @@ export type ReadResult =
 			problems: Problem[];
 			/** Keyed by the real tab name, one entry for every read tab. */
 			counts: Record<string, TabCount>;
+			/** Rows on a tab that has an ID column whose ID cell is blank. A tab with no ID column lists none. */
+			missingIds: { tab: string; sourceRow: number }[];
+			/**
+			 * Open Shifts rows (no Volunteer, no Status) whose ID is on another row too:
+			 * a copied row. Each gets a new ID in a synced group. The row that keeps the
+			 * ID is the one that names someone, else the first. Rows that name someone
+			 * are never listed here; they stay as same-id-twice.
+			 */
+			restampIds: { tab: string; sourceRow: number; id: string }[];
+			/** Each tab's located headers and their 0-based columns, keyed by the real tab name. */
+			columns: Record<string, Record<string, number>>;
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
-const fields = <Row extends RowBase>({ sourceRow: _s, original: _o, ...rest }: Row): Fields<Row> =>
-	rest;
+const fields = <Row extends RowBase>({
+	sourceRow: _s,
+	original: _o,
+	sheetId,
+	...rest
+}: Row): Fields<Row> & { sheetId?: string } => ({ ...rest, ...(sheetId ? { sheetId } : {}) });
 
 const SLOTS = [1, 2, 3, 4] as const;
 const SIGNUP_TABS = ['signups', 'phoneSignups', 'formResponses'] as const;
@@ -450,7 +468,58 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
+	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
+	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
+	for (const key of ['shifts', 'people'] as TabKey[]) {
+		const column = columns[key]?.[ID_HEADER];
+		if (column === undefined) continue;
+		const rows = new Map<string, number[]>();
+		for (const o of originals) {
+			const id = o.tab === TABS[key].name ? String(o.cells[column] ?? '').trim() : '';
+			if (id) rows.set(id, [...(rows.get(id) ?? []), o.row]);
+		}
+		for (const same of rows.values()) {
+			if (same.length > 1) for (const row of same) list(TABS[key].name, row, 'same-id-twice', ID_HEADER);
+		}
+	}
+
+	const restampIds: { tab: string; sourceRow: number; id: string }[] = [];
+	{
+		const c = columns.shifts ?? {};
+		const [idCol, volCol, stCol] = [c[ID_HEADER], c['Volunteer'], c['Status']];
+		if (idCol !== undefined && volCol !== undefined && stCol !== undefined) {
+			const blank = (v: unknown) => String(v ?? '').trim() === '';
+			const byId = new Map<string, { row: number; open: boolean }[]>();
+			for (const o of originals) {
+				if (o.tab !== TABS.shifts.name) continue;
+				const id = String(o.cells[idCol] ?? '').trim();
+				if (!id) continue;
+				byId.set(id, [...(byId.get(id) ?? []), { row: o.row, open: blank(o.cells[volCol]) && blank(o.cells[stCol]) }]);
+			}
+			for (const [id, rows] of byId) {
+				if (rows.length < 2) continue;
+				const open = rows.filter((r) => r.open);
+				const keeps = open.length === rows.length ? open.slice(1) : open;
+				for (const r of keeps) restampIds.push({ tab: TABS.shifts.name, sourceRow: r.row, id });
+			}
+			restampIds.sort((a, b) => a.sourceRow - b.sourceRow);
+		}
+	}
+
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
+
+	// Only the tabs the app writes by its own IDs. The Sheet log keeps its
+	// own S#### IDs and Places has none: never stamp either.
+	const missingIds: { tab: string; sourceRow: number }[] = [];
+	for (const key of ['shifts', 'people'] as TabKey[]) {
+		const column = columns[key]?.[ID_HEADER];
+		if (column === undefined) continue;
+		for (const o of originals) {
+			if (o.tab === TABS[key].name && !String(o.cells[column] ?? '').trim()) {
+				missingIds.push({ tab: o.tab, sourceRow: o.row });
+			}
+		}
+	}
 
 	const counts: Record<string, TabCount> = {};
 	for (const tab of reading.map((key) => TABS[key].name)) {
@@ -477,7 +546,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 		signupAnswers,
 		originals,
 		problems,
-		counts
+		counts,
+		missingIds,
+		restampIds,
+		columns: Object.fromEntries(
+			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
+		)
 	};
 }
 
@@ -508,6 +582,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		unit: null,
 		dropOffInstructions: null,
 		usualDays: null,
-		usualTimes: null
+		usualTimes: null,
+		setupOnFile: false
 	};
 }

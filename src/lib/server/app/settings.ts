@@ -1,12 +1,14 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
-import { lockGroup } from './history';
+import { lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
+import { rememberSyncedGroups } from '../sync/watch';
+import { hasPendingWrites } from '../sync/outbox';
 
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
@@ -78,7 +80,7 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
-		if (!group || group.mode === 'moved') return false;
+		if (!group || group.mode !== 'mirror') return false;
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
 		await t.update(schema.org).set({ mode: 'moved', moved_at: now, first_change_at: null, slug }).where(eq(schema.org.id, orgId));
 		const today = todayIn(group.time_zone, now);
@@ -86,6 +88,53 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		await extendShifts(t, orgId, today);
 		return true;
 	});
+}
+
+/**
+ * Two-way sync: the app is the place to make changes, and each change is also
+ * written to the workbook, which is still read. Needs a connected workbook.
+ * Shifts are not made ahead here; the workbook's shifts are the ones used.
+ * Written to history like the move over. Returns null, or the reason it did not.
+ */
+export async function turnOnSync(db: Db, orgId: string, by: string) {
+	const reason = await db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group) return 'That group is not here.';
+		if (group.mode === 'synced') return 'Changes are already written to the workbook.';
+		if (group.mode !== 'mirror') return 'This is for a group that still uses the workbook.';
+		if (!group.workbook_id) return 'Connect the workbook first.';
+		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
+		await t.update(schema.org).set({ mode: 'synced', slug }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
+		return null;
+	});
+	// The minute check learns of the group now, not at the next 15-minute run.
+	if (reason === null) await rememberSyncedGroups(db);
+	return reason;
+}
+
+/**
+ * Back to reading the workbook only. Written to history. Refused while a write is
+ * still being sent; held and given-up writes do not stop it. Returns null, or the
+ * reason it did not.
+ */
+export async function turnOffSync(db: Db, orgId: string, by: string) {
+	const reason = await db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || group.mode !== 'synced') return 'Changes are not being written to the workbook.';
+		// Only a write still being sent stops it. A held or given-up one stays listed
+		// on Problems, so turning sync off is never blocked by one.
+		if (await hasPendingWrites(t, orgId)) return 'Changes are still waiting to go into the workbook.';
+		await t.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, { by, words: 'Stopped writing changes to the workbook. The app reads it again.', table: 'person', key: 'sync', before: null, after: null });
+		return null;
+	});
+	if (reason === null) await rememberSyncedGroups(db);
+	return reason;
 }
 
 /**
@@ -106,17 +155,23 @@ export async function moveBack(db: Db, orgId: string) {
 	});
 }
 
-/** The upkeep a moved group needs: shifts 28 days ahead, and pencil-ins that ran out. */
+/**
+ * The upkeep each group that changes in the app needs: pencil-ins that ran out
+ * (in a synced group, only the asks the app made, whose Shifts rows it also
+ * clears; the workbook's own asks are left alone), and, for a moved group only,
+ * shifts 28 days ahead. A synced group's shifts come from the workbook.
+ */
 export async function upkeep(db: Db, now: Date = new Date()) {
-	const groups = await db.select().from(schema.org).where(eq(schema.org.mode, 'moved'));
+	const groups = await db.select().from(schema.org).where(inArray(schema.org.mode, ['moved', 'synced']));
 	for (const g of groups) {
 		try {
 			const today = todayIn(g.time_zone, now);
-			await db.transaction(async (tx) => {
-				const t = tx as unknown as Db;
-				await lockGroup(t, g.id);
-				await extendShifts(t, g.id, today);
-			});
+			if (g.mode === 'moved')
+				await db.transaction(async (tx) => {
+					const t = tx as unknown as Db;
+					await lockGroup(t, g.id);
+					await extendShifts(t, g.id, today);
+				});
 			await lapsePencils(db, g.id, g.time_zone, now);
 		} catch {
 			console.error(`upkeep failed: group ${g.id}`);

@@ -7,6 +7,7 @@ import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, we
 import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
+import { appEdits } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -252,7 +253,7 @@ export async function petitionNeeds(db: Db, group: Group, now: Date): Promise<Ne
 export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, group: Group): NeedItem[] {
 	const at = zonedInstant(s.today, '12:00', group.time_zone);
 	const items: NeedItem[] = [];
-	const moved = group.mode === 'moved';
+	const moved = appEdits(group.mode);
 	for (const w of s.waiting.filter((w) => !w.delivery)) {
 		items.push({
 			id: `petition-deliver:${w.key}`,

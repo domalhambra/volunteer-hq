@@ -10,4 +10,4 @@ For any coding agent. Read `CLAUDE.md` first. The index of every document is `do
 Two rules agents break most easily:
 
 - Real volunteer data never enters this repo. Fixtures use made-up rows only.
-- The workbook is only read. No code path writes to a sheet.
+- The app writes to the workbook only for a synced group, only through `src/lib/server/sync/`, to rows found by their hidden ID, and never to a cell that holds a formula. A booking fills an open Shifts row; it never adds one.

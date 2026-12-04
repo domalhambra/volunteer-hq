@@ -6,6 +6,7 @@ import { whoFits } from '../../../lib/server/app/refill';
 import { answer, placePerson } from '../../../lib/server/app/book';
 import { snoozeItem } from '../../../lib/server/app/needs';
 import { clockAt, dateWords, timeWords, todayIn, whenWords, zonedInstant } from '../../../lib/schedule/dates';
+import { appEdits } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async (event) => {
 		title: lost ? `Who can take ${lost.short.split(' ')[0]}'s spot?` : 'Who can fill this spot?',
 		when: `${s.where.name}, ${whenWords(s.date, today)}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}.`,
 		state: `${s.people.map((p) => `${p.short} is ${p.state === 'pencilled' ? 'pencilled in' : p.state}`).join('. ')}${s.people.length ? '. ' : ''}${s.open} ${s.open === 1 ? 'spot' : 'spots'} open.`,
-		moved: org.mode === 'moved',
+		moved: appEdits(org.mode),
 		// "Avery E. cancelled yesterday at 5:20 pm: sick."
 		opened: found.opened
 			? `${found.opened.who} cancelled ${whenWords(todayIn(org.time_zone, found.opened.when), today)} at ${clockAt(found.opened.when, org.time_zone)}${found.opened.why ? `: ${found.opened.why}` : ''}.`

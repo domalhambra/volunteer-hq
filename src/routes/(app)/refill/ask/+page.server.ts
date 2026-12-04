@@ -10,6 +10,7 @@ import { facts, sentMarks } from '../../../../lib/server/app/outbox';
 import { ask } from '../../../../lib/schedule/messages';
 import { smsLink } from '../../../../lib/schedule/messages';
 import { dateWords, phoneWords, timeWords } from '../../../../lib/schedule/dates';
+import { appEdits } from '../../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -18,7 +19,7 @@ export const load: PageServerLoad = async (event) => {
 	const personKey = event.url.searchParams.get('person') ?? '';
 	const [shift, found] = await Promise.all([describeShiftByKey(db, org.id, shiftKey), personDetail(db, org.id, personKey)]);
 	if (!shift || !found) error(404, 'That shift or person is not on your list.');
-	const moved = org.mode === 'moved';
+	const moved = appEdits(org.mode);
 	const held = shift.people.find((p) => p.personKey === personKey && p.state === 'pencilled') ?? null;
 	const token = moved && held ? await askTokenFor(db, org.id, held.bookingKey) : null;
 	const name = found.person.name ?? 'there';

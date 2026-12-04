@@ -1,4 +1,6 @@
 import type { PersonOnShift, ShiftView } from '../server/app/schedule';
+import { shiftEnd } from '../workbook/cells';
+import { appEdits } from '../server/app/mode';
 import { addDays, timeWords, todayIn, whenWords, zonedInstant } from './dates';
 
 /** A button on the amber card: a link, or a form post with hidden fields. */
@@ -20,7 +22,7 @@ export type NeedInput = {
 	shifts: ShiftView[];
 	now: Date;
 	zone: string;
-	mode: 'mirror' | 'moved';
+	mode: 'mirror' | 'moved' | 'synced';
 	/** Item ids hidden by "Not now" until a later time. */
 	snoozed: Set<string>;
 	/** Items from elsewhere, such as the petition add-on. */
@@ -35,13 +37,13 @@ const firstName = (p: PersonOnShift) => p.short.split(' ')[0];
  * What needs the organizer, nearest shift first, then oldest. Spec section 7:
  * a pencil-in waiting 24 hours or with its shift under 24 hours away; a booked
  * person who has not answered by 9 pm the day before; a spot that a
- * cancellation opened in the next 7 days; and, after the move, a shift that
+ * cancellation opened in the next 7 days; and, when the app edits (after the move), a shift that
  * ended with no after-shift record.
  */
 export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedInput): NeedItem[] {
 	const today = todayIn(zone, now);
 	const items: NeedItem[] = [];
-	const moved = mode === 'moved';
+	const moved = appEdits(mode);
 	const details = (p: PersonOnShift): NeedAction => ({
 		label: `See ${firstName(p)}'s details`,
 		href: `/people/${encodeURIComponent(p.personKey)}`
@@ -49,7 +51,7 @@ export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedI
 
 	for (const s of shifts) {
 		const start = zonedInstant(s.date, s.start, zone);
-		const end = zonedInstant(s.date, s.end, zone);
+		const end = zonedInstant(s.date, shiftEnd(s.start, s.end), zone);
 		const when = `${s.where.name} ${whenWords(s.date, today)}, ${timeWords(s.start, s.end)}`;
 		const upcoming = start > now;
 

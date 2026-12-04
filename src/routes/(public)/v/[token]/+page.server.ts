@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromPersonLink, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
+import { fromPersonLink, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
+import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, placePerson } from '../../../../lib/server/app/book';
 import { dateWords, timeWords } from '../../../../lib/schedule/dates';
 
@@ -18,14 +19,20 @@ export const load: PageServerLoad = async (event) => {
 	const now = new Date();
 	const mine = await myShifts(getDb(), group, person.source_key, now);
 	const spots = await openSpots(getDb(), group, now, 14, person.source_key);
+	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Setup form (D12).
+	const synced = writesWorkbook(group.mode);
+	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));
 	return {
 		group: group.name,
-		slug: group.slug,
+		// "When are you free" is open only in a moved group.
+		slug: appEdits(group.mode) ? group.slug : null,
+		setupNeeded,
+		setupUrl: setupNeeded ? group.setup_form_url : null,
 		token: event.params.token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
 		mine: mine.map((m) => ({
 			...m,
-			canConfirm: m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
+			canConfirm: !synced && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
 			words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`
 		})),
 		spots: spots.map((s) => ({ ...s, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}` })),

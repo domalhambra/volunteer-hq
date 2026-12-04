@@ -8,9 +8,14 @@ import {
 	applyRead,
 	GroupMovedError,
 	NewerReadError,
+	rowsMissingIds,
 	StoreError,
-	WorkbookChangedError
+	WorkbookChangedError,
+	type ReadOk
 } from './store';
+import { keepsReading, writesWorkbook } from '../app/mode';
+import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
+import { newSheetId, stampIds } from '../sync/sheets';
 
 /** Failed runs are kept this long. A good run prunes every older run; a failed one prunes only failed ones. */
 const KEEP_FAILED_RUNS_MS = 7 * 86_400_000;
@@ -43,7 +48,7 @@ export async function runRead(
 		.from(schema.org)
 		.where(eq(schema.org.id, orgId));
 	if (!group || !group.workbookId) return { ok: false, kind: 'no-workbook' };
-	if (group.mode === 'moved') return { ok: false, kind: 'moved' };
+	if (!keepsReading(group.mode)) return { ok: false, kind: 'moved' };
 
 	const fetchedId = group.workbookId;
 	/**
@@ -65,7 +70,7 @@ export async function runRead(
 				})
 				.from(schema.org)
 				.where(eq(schema.org.id, orgId));
-			if (!current || current.mode !== 'mirror' || current.workbookId !== fetchedId) return false;
+			if (!current || !keepsReading(current.mode) || current.workbookId !== fetchedId) return false;
 			if (current.lastMatchedAt && current.lastMatchedAt > now) return false;
 			await t
 				.update(schema.org)
@@ -129,12 +134,60 @@ export async function runRead(
 	}
 	const rows = Object.values(result.counts).reduce((sum, c) => sum + c.rowsIn, 0);
 	console.log(`read ok: group ${orgId}, ${Object.keys(result.counts).length} tabs, ${rows} rows`);
+	if (writesWorkbook(group.mode)) await afterSyncedRead(db, orgId, fetchedId, result, { ...options, fetch: fetchFn });
 	return { ok: true };
 }
 
 /**
+ * After a synced group's read: gives each row read without an ID a new one,
+ * gives each open copy of a row its own, and counts the cells the read shows differently from what the app wrote. Pending
+ * writes were already put back inside the read's transaction. A failure here
+ * never fails the read; the next read tries again. Logs counts only.
+ */
+async function afterSyncedRead(
+	db: Db,
+	orgId: string,
+	workbookId: string,
+	result: ReadOk,
+	options: FetchOptions & { fetch: typeof fetch }
+) {
+	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells']; replace?: string }[]>();
+	for (const { tab, sourceRow } of rowsMissingIds(result)) {
+		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
+		if (!original) continue;
+		if (!byTab.has(tab)) byTab.set(tab, []);
+		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells });
+	}
+	// Open copies of a row carry its ID: each gets its own, so a booking can fill it.
+	for (const { tab, sourceRow, id } of result.restampIds) {
+		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
+		if (!original) continue;
+		if (!byTab.has(tab)) byTab.set(tab, []);
+		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells, replace: id });
+	}
+	for (const [tab, stamps] of byTab) {
+		try {
+			const results = await stampIds(workbookId, tab, stamps, options);
+			const stamped = results.filter((r) => r.ok).length;
+			console.log(`ids stamped: group ${orgId}, ${tab}, ${stamped} of ${stamps.length}`);
+		} catch (error) {
+			// Never fails the read: the rows are listed again next time.
+			console.error(`ids not stamped: group ${orgId}, ${error instanceof ServiceAccountConfigError ? 'not-configured' : 'failed'}`);
+			break;
+		}
+	}
+	try {
+		const differs = await parityProblems(db, orgId);
+		if (differs.length > 0) console.error(`parity: group ${orgId}, ${differs.length} cells differ`);
+	} catch {
+		console.error(`parity check failed: group ${orgId}`);
+	}
+}
+
+/**
  * Runs a read for every group that has a workbook and has not moved over, one
- * after another. One group's failure never stops the next. Each group's read
+ * after another, and sends a synced group's due writes (its read is the minute check's). One group's failure
+ * never stops the next. Each group's read
  * takes its own start time from `clock` when it begins, so a later group's
  * read is never dated before an earlier group's work finished.
  */
@@ -145,17 +198,28 @@ export async function runAll(
 	options: FetchOptions = {}
 ): Promise<{ orgId: string; result: RunResult }[]> {
 	// A system-level query over every group: the scheduled read has no signed-in group.
-	const groups = await db
-		.select({ id: schema.org.id })
-		.from(schema.org)
-		.where(and(isNotNull(schema.org.workbook_id), eq(schema.org.mode, 'mirror')));
+	const groups = (
+		await db
+			.select({ id: schema.org.id, mode: schema.org.mode })
+			.from(schema.org)
+			.where(isNotNull(schema.org.workbook_id))
+	).filter((g) => keepsReading(g.mode));
 	const results: { orgId: string; result: RunResult }[] = [];
-	for (const { id } of groups) {
+	for (const { id, mode } of groups) {
+		// A synced group is read by the minute check, only when its workbook changed.
+		if (!writesWorkbook(mode)) {
+			try {
+				results.push({ orgId: id, result: await runRead(db, id, clock(), fetchFn, options) });
+			} catch {
+				console.error(`read crashed: group ${id}`);
+				results.push({ orgId: id, result: { ok: false, kind: 'crashed' } });
+			}
+			continue;
+		}
 		try {
-			results.push({ orgId: id, result: await runRead(db, id, clock(), fetchFn, options) });
+			await drainWrites(db, id, clock(), writerFor({ ...options, fetch: fetchFn }), clock);
 		} catch {
-			console.error(`read crashed: group ${id}`);
-			results.push({ orgId: id, result: { ok: false, kind: 'crashed' } });
+			console.error(`writes crashed: group ${id}`);
 		}
 	}
 	return results;

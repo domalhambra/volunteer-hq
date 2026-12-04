@@ -1,0 +1,550 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Db } from '../../src/lib/server/db/client';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { dismissMessage } from '../../src/lib/server/app/outbox';
+import { snoozeItem } from '../../src/lib/server/app/needs';
+import { answerToken } from '../../src/lib/server/app/tokens';
+import { runRead } from '../../src/lib/server/mirror/run';
+import {
+	dismissWrite,
+	drainWrites,
+	hasPendingWrites,
+	parityProblems,
+	queueWrite,
+	reapplyPending,
+	writeProblems
+} from '../../src/lib/server/sync/outbox';
+import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
+import type { Cell, Workbook } from '../../src/lib/workbook/shape';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { SHEET_ID, token } from '../mirror/google';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
+
+afterEach(() => vi.restoreAllMocks());
+const quiet = () => {
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+};
+
+async function group(mode: 'mirror' | 'synced' = 'synced') {
+	const db = await testDb();
+	const orgId = await makeOrg(db, 'Made-up Group');
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+
+const writes = (db: Db, orgId: string) => forOrg(db, orgId).select(schema.sheet_write);
+
+/** A writer whose answers are scripted; every call is recorded. */
+function scripted(answers: { write?: WriteResult[]; append?: WriteResult[] } = {}) {
+	const calls: { fn: 'writeRow' | 'appendRow'; args: unknown[] }[] = [];
+	const next = (list: WriteResult[] | undefined) => (list && list.length > 1 ? list.shift()! : (list?.[0] ?? { ok: true as const }));
+	return {
+		calls,
+		writer: {
+			writeRow: (async (...args: unknown[]) => {
+				calls.push({ fn: 'writeRow', args });
+				return next(answers.write);
+			}) as typeof writeRow,
+			appendRow: (async (...args: unknown[]) => {
+				calls.push({ fn: 'appendRow', args });
+				return next(answers.append);
+			}) as typeof appendRow
+		}
+	};
+}
+
+const statusUpdate = { tab: 'Shifts', sheetId: 'abc', kind: 'update' as const, cells: { Status: 'Tentative' }, recordKey: 'row:abc' };
+
+// ---- A fake Google Sheets that holds a workbook and applies writes to it ----
+
+const colIndex = (l: string) => [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+
+function sheetsHolding(wb: Workbook) {
+	const grid = (tab: string) => (wb[tab] ??= []);
+	const read = (range: string) => {
+		const m = /^'((?:[^']|'')*)'(?:!(.*))?$/.exec(range)!;
+		const tab = m[1].replaceAll("''", "'");
+		const g = grid(tab);
+		const r = m[2];
+		if (r === undefined) return { range, values: g };
+		if (/^\d+:\d+$/.test(r)) return { range, values: [g[Number(r.split(':')[0]) - 1] ?? []] };
+		if (/^([A-Z]+):\1$/.test(r)) {
+			const c = colIndex(r.split(':')[0]);
+			return { range, values: g.map((row) => (row[c] === undefined || row[c] === null ? [] : [row[c]])) };
+		}
+		const [, col, row] = /^([A-Z]+)(\d+)$/.exec(r)!;
+		const v = (g[Number(row) - 1] ?? [])[colIndex(col)];
+		return { range, values: v === undefined || v === null || v === '' ? [] : [[v]] };
+	};
+	const typed = (v: string): Cell => (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+		const url = String(input);
+		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+		if (url.includes('values:batchGet')) {
+			return Response.json({ valueRanges: new URL(url).searchParams.getAll('ranges').map(read) });
+		}
+		if (url.includes('values:batchUpdate')) {
+			for (const d of body.data as { range: string; values: string[][] }[]) {
+				const m = /^'((?:[^']|'')*)'!([A-Z]+)(\d+)$/.exec(d.range)!;
+				const g = grid(m[1].replaceAll("''", "'"));
+				const row = (g[Number(m[3]) - 1] ??= []);
+				row[colIndex(m[2])] = body.valueInputOption === 'RAW' ? d.values[0][0] : typed(d.values[0][0]);
+			}
+			return Response.json({});
+		}
+		if (url.includes(':append')) {
+			const range = decodeURIComponent(url.split('/values/')[1].split(':append')[0]);
+			const tab = /^'((?:[^']|'')*)'/.exec(range)![1].replaceAll("''", "'");
+			grid(tab).push((body.values[0] as string[]).map(typed));
+			return Response.json({});
+		}
+		if (url.includes('/values/')) {
+			return Response.json(read(decodeURIComponent(url.split('/values/')[1].split('?')[0])));
+		}
+		return Response.json({ sheets: Object.keys(wb).map((title) => ({ properties: { title } })) });
+	}) as typeof fetch;
+	const writer = {
+		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof writeRow,
+		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof appendRow
+	};
+	return { fetch: fetchFn, writer, wb };
+}
+
+/** The made-up workbook with an ID column at the end of Shifts. Sheet rows listed in `blank` get no ID. */
+function withShiftIds(blank: number[] = []): Workbook {
+	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', 16);
+	wb['Shifts'] = wb['Shifts'].map((row, i) => {
+		const copy = row.slice();
+		if (i > 0 && !blank.includes(i + 1)) copy[16] = `id${i + 1}`;
+		return copy;
+	});
+	return wb;
+}
+
+const read = (db: Db, orgId: string, at: Date, g: ReturnType<typeof sheetsHolding>) =>
+	runRead(db, orgId, at, g.fetch, { token });
+
+describe('the outbox', () => {
+	test('a queued write is written and marked written', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer, () => NOW)).toEqual({ written: 1, failed: 0 });
+		expect(s.calls).toHaveLength(1);
+		expect(s.calls[0].fn).toBe('writeRow');
+		expect(s.calls[0].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'abc', { Status: 'Tentative' }]);
+		const [w] = await writes(db, orgId);
+		expect(w.written_at).toEqual(NOW);
+		expect(w.tries).toBe(0);
+		// Written once: a second drain calls nothing.
+		expect(await drainWrites(db, orgId, min(10), s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toHaveLength(1);
+	});
+
+	test('a failed write is retried and given up after 5 tries, then listed as a problem', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted({ write: [{ ok: false, why: 'google-error' }] });
+		// Tries back off 1, 2, 4, 8 minutes.
+		await drainWrites(db, orgId, NOW, s.writer);
+		expect(s.calls).toHaveLength(1);
+		await drainWrites(db, orgId, min(0.5), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const at = [1, 3, 7, 15];
+		for (const [i, m] of at.entries()) {
+			await drainWrites(db, orgId, min(m - 0.1), s.writer);
+			expect(s.calls).toHaveLength(i + 1);
+			expect(await drainWrites(db, orgId, min(m), s.writer)).toEqual({ written: 0, failed: 1 });
+			expect(s.calls).toHaveLength(i + 2);
+		}
+		const [w] = await writes(db, orgId);
+		expect(w.tries).toBe(5);
+		expect(w.last_error).toBe('google-error');
+		expect(w.given_up_at).toEqual(min(15));
+		expect(w.written_at).toBeNull();
+		await drainWrites(db, orgId, min(600), s.writer);
+		expect(s.calls).toHaveLength(5);
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', about: null, words: 'Not written to the workbook' }
+		]);
+	});
+
+	test('an append retried after a timeout is not written twice when its row is already there', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		const g = sheetsHolding(withShiftIds());
+		let first = true;
+		// The first try lands, but its answer is lost to a timeout.
+		const writer = {
+			...g.writer,
+			appendRow: (async (...args: Parameters<typeof appendRow>) => {
+				const landed = await g.writer.appendRow(...args);
+				if (first) return ((first = false), { ok: false, why: 'timeout' });
+				return landed;
+			}) as typeof appendRow
+		};
+		await drainWrites(db, orgId, NOW, writer);
+		expect(await drainWrites(db, orgId, min(1), writer, () => min(1))).toEqual({ written: 1, failed: 0 });
+		// The retry found its ID on the tab and added nothing.
+		const ids = g.wb['Shifts'].map((r) => r[16]);
+		expect(ids.filter((id) => id === 'new1')).toHaveLength(1);
+		expect((await writes(db, orgId))[0].written_at).toEqual(min(1));
+	});
+
+	test('an append retried when its row is not there appends again', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		const s = scripted({ append: [{ ok: false, why: 'timeout' }, { ok: true }] });
+		await drainWrites(db, orgId, NOW, s.writer);
+		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 1, failed: 0 });
+		// appendRow looks the ID up itself, on the same read that finds the free row.
+		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'appendRow']);
+	});
+
+	test('a booking write answered changed is held, not retried, and flagged for an organizer', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { ...statusUpdate, cells: { Volunteer: 'Made Up', Status: 'Tentative' }, expect: { Volunteer: '' } });
+		const s = scripted({ write: [{ ok: false, why: 'changed' }] });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 1 });
+		expect((s.calls[0].args[4] as { expect?: unknown }).expect).toEqual({ Volunteer: '' });
+		await drainWrites(db, orgId, min(60), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const [w] = await writes(db, orgId);
+		expect(w.held_at).toEqual(NOW);
+		expect(w.given_up_at).toBeNull();
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', about: null, words: 'Held: the row changed in the workbook first' }
+		]);
+	});
+
+	test('a write answered duplicate (two rows share the ID) is held, not retried, and listed', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted({ write: [{ ok: false, why: 'duplicate' }] });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 1 });
+		await drainWrites(db, orgId, min(60), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const [w] = await writes(db, orgId);
+		expect(w).toMatchObject({ held_at: NOW, last_error: 'duplicate', given_up_at: null });
+		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.words])).toEqual([
+			['held', 'Held: two rows in the workbook have the same ID']
+		]);
+	});
+
+	test('a drain cut off after its write landed: the next try finds it there and marks it written, not held', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		const vol = (g.wb['Shifts'][0] as string[]).indexOf('Volunteer');
+		// A fill of row 5's Volunteer, expecting it blank, as a booking sends it.
+		g.wb['Shifts'][4][vol] = '';
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', recordKey: 'row:id5', cells: { Volunteer: 'Made Up' }, expect: { Volunteer: '' } });
+		// The function is stopped right after Google took the write, before it was recorded.
+		const killed = {
+			...g.writer,
+			writeRow: (async (...args: Parameters<typeof writeRow>) => {
+				await g.writer.writeRow(...args);
+				throw new Error('function stopped');
+			}) as typeof writeRow
+		};
+		await expect(drainWrites(db, orgId, NOW, killed)).rejects.toThrow('function stopped');
+		expect(g.wb['Shifts'][4][vol]).toBe('Made Up');
+		// The drain lease was let go, and the write's own lease runs out: the next drain tries again.
+		expect(await drainWrites(db, orgId, min(3), g.writer, () => min(3))).toEqual({ written: 1, failed: 0 });
+		const [w] = await writes(db, orgId);
+		expect(w).toMatchObject({ written_at: min(3), held_at: null, given_up_at: null });
+		expect(await hasPendingWrites(db, orgId)).toBe(false);
+	});
+
+	test('a second drain for the group returns at once while one runs, and a lease left by a stopped run runs out', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		// A run that was stopped left its lease, which ends two minutes on.
+		await db.update(schema.org).set({ drain_until: min(2) }).where(eq(schema.org.id, orgId));
+		const s = scripted();
+		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toEqual([]);
+		expect(await drainWrites(db, orgId, min(2), s.writer)).toEqual({ written: 1, failed: 0 });
+		// A drain that finished lets go of its lease.
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(org.drain_until).toBeNull();
+	});
+
+	test('a drain sends at most 5 writes; the rest go on the next', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		for (let i = 0; i < 7; i++) await queueWrite(db, orgId, { ...statusUpdate, sheetId: `r${i}`, recordKey: `row:r${i}` });
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 5, failed: 0 });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 2, failed: 0 });
+		expect(s.calls.map((c) => c.args[2])).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
+	});
+
+	test('an organizer dismisses a held or given-up write; a write still waiting cannot be dismissed', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const [waiting] = await writes(db, orgId);
+		expect(await dismissWrite(db, orgId, waiting.id)).toBe(false);
+		await drainWrites(db, orgId, NOW, scripted({ write: [{ ok: false, why: 'changed' }] }).writer);
+		expect(await writeProblems(db, orgId)).toHaveLength(1);
+		expect(await dismissWrite(db, orgId, waiting.id)).toBe(true);
+		expect(await writeProblems(db, orgId)).toEqual([]);
+		const [w] = await writes(db, orgId);
+		expect(w.dismissed_at).not.toBeNull();
+		// Another group's write is not reached.
+		const other = await makeOrg(db, 'Other Made-up Group');
+		expect(await dismissWrite(db, other, waiting.id)).toBe(false);
+	});
+
+	test('a mirror-mode group never queues or drains a write', async () => {
+		const { db, orgId } = await group('mirror');
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		expect(await writes(db, orgId)).toEqual([]);
+		// Even a write left from an earlier time is not drained.
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'Shifts',
+			sheet_id: 'abc',
+			kind: 'update',
+			cells: { Status: 'Tentative' },
+			record_key: 'row:abc',
+			created_at: NOW,
+			next_try_at: NOW
+		});
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toEqual([]);
+	});
+});
+
+describe('reads in a synced group', () => {
+	test('a read that does not yet show a pending booking keeps it and writes it again', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const scoped = forOrg(db, orgId);
+		const [devon] = await scoped.select(schema.person, eq(schema.person.name, 'Devon Testwell'));
+		const [avery] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id2'));
+
+		// The app books Devon onto Thursday's market shift: a new row, queued but not yet written.
+		await scoped.insert(schema.booking, {
+			source_key: 'row:new1',
+			source_row: 0,
+			sheet_id: 'new1',
+			person_key: devon.source_key,
+			shift_key: avery.shift_key,
+			state: 'booked',
+			source: 'volunteer'
+		});
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'new1',
+			kind: 'append',
+			cells: { Date: '45995', Time: '9am–12pm', Location: 'Example Market', Volunteer: 'Devon Testwell', Status: 'Tentative' },
+			recordKey: 'row:new1'
+		});
+
+		// A read lands before the write: the booking stays.
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		const kept = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:new1'));
+		expect(kept).toHaveLength(1);
+		expect(kept[0].source).toBe('volunteer');
+
+		// The write goes out, and the next read finds the row in the sheet: still one booking.
+		expect(await drainWrites(db, orgId, min(2), g.writer, () => min(2))).toEqual({ written: 1, failed: 0 });
+		expect(g.wb['Shifts'].filter((r) => r[16] === 'new1')).toHaveLength(1);
+		expect(await read(db, orgId, min(3), g)).toEqual({ ok: true });
+		const after = await scoped.select(schema.booking, eq(schema.booking.person_key, devon.source_key));
+		expect(after.filter((b) => b.shift_key === avery.shift_key).map((b) => b.source_key)).toEqual(['row:new1']);
+	});
+
+	test('reapplyPending puts back a pending record a read removed and counts it', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		await scoped.update(schema.booking, { state: 'booked' }, eq(schema.booking.source_key, 'row:id3'));
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id3' });
+		await scoped.update(schema.booking, { state: 'pencilled' }, eq(schema.booking.source_key, 'row:id3'));
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
+		expect(b.state).toBe('booked');
+	});
+
+	test('a read that begins after a drain began but before its write landed keeps the booking', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		const [avery] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id2'));
+		const [made] = await scoped.insert(schema.booking, {
+			source_key: 'row:new1',
+			source_row: 0,
+			sheet_id: 'new1',
+			person_key: avery.person_key,
+			shift_key: 'shift:made-up',
+			state: 'booked',
+			source: 'volunteer',
+			plus_one: true
+		});
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		// The drain begins at 1 min and its append lands at 2 min; the writer does not touch the fake sheet.
+		await drainWrites(db, orgId, min(1), scripted().writer, () => min(2));
+		expect((await writes(db, orgId))[0].written_at).toEqual(min(2));
+		// A read that began at 1.5 min fetched before the append landed.
+		await read(db, orgId, min(1.5), g);
+		const kept = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:new1'));
+		expect(kept).toHaveLength(1);
+		expect(kept[0]).toMatchObject({ id: made.id, source: 'volunteer', plus_one: true });
+	});
+
+	test('reapplyPending uses the write\'s current key, and updates a record still there under its id', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id3' });
+		// The write's key moved on (as a re-key moves it); the copy it holds still says row:id3.
+		await scoped.update(schema.sheet_write, { record_key: 'row:fresh' });
+		// The record is still there under its old key and id: it is updated, not inserted twice.
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		let rows = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+		expect(rows.map((r) => r.source_key)).toEqual(['row:fresh']);
+		expect(await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'))).toEqual([]);
+		// Gone altogether: it comes back under the write's key, with its id.
+		await scoped.delete(schema.booking, eq(schema.booking.id, b.id));
+		await scoped.update(schema.sheet_write, { record_key: 'row:later' });
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		rows = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+		expect(rows.map((r) => r.source_key)).toEqual(['row:later']);
+	});
+
+	test('a row read without an ID is stamped with a new ID and the booking keeps one key', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds([3]));
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const scoped = forOrg(db, orgId);
+		const [before] = await scoped.select(schema.booking, eq(schema.booking.source_row, 3));
+		expect(before.source_key.startsWith('booking:')).toBe(true);
+
+		// The read stamped row 3 with a new ID, and only that cell.
+		const stamped = g.wb['Shifts'][2][16];
+		expect(typeof stamped).toBe('string');
+		expect(String(stamped)).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(g.wb['Shifts'][3][16]).toBe('id4');
+
+		// App state tied to the old key, made before the next read.
+		const old = before.source_key;
+		await dismissMessage(db, orgId, 'organizer@example.com', `booked:${old}`, 'booked');
+		await snoozeItem(db, orgId, `pencil:${old}`, min(600));
+		await answerToken(db, orgId, 'ask', { bookingKey: old });
+		await scoped.update(schema.booking, { after_done: true, answered_at: NOW }, eq(schema.booking.source_key, old));
+
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		const rows = await scoped.select(schema.booking, eq(schema.booking.source_row, 3));
+		expect(rows.map((b) => b.source_key)).toEqual([`row:${stamped}`]);
+		expect(rows[0].id).toBe(before.id);
+		expect(rows[0].after_done).toBe(true);
+		expect(rows[0].answered_at).toEqual(NOW);
+		const dismissed = await scoped.select(schema.message_sent, eq(schema.message_sent.kind, 'dismissed'));
+		expect(dismissed.map((m) => m.about)).toEqual([`booked:row:${stamped}`]);
+		expect((await scoped.select(schema.snooze)).map((s) => s.item)).toEqual([`pencil:row:${stamped}`]);
+		expect((await scoped.select(schema.token, eq(schema.token.kind, 'ask'))).map((t) => t.booking_key)).toEqual([`row:${stamped}`]);
+		// No second stamp: the row has its ID now.
+		expect(g.wb['Shifts'][2][16]).toBe(stamped);
+	});
+
+	test('a copied open row gets its own ID on a synced read, and the next read offers both rows', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const wb = withShiftIds();
+		const h = wb['Shifts'][0] as string[];
+		// Two open copies of row 5 (Test Plaza, Friday), both carrying o9, as copying a row does.
+		const open = wb['Shifts'][4].slice();
+		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'o9'];
+		wb['Shifts'].push(open, open.slice());
+		const g = sheetsHolding(wb);
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const [first, copy] = [g.wb['Shifts'][8][16], g.wb['Shifts'][9][16]];
+		expect(first).toBe('o9');
+		expect(String(copy)).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		// Until the next read, neither is offered: the ID was on two rows.
+		const plaza = async () => (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.sheet_id, 'id5')))[0];
+		expect((await plaza()).open_sheet_ids).toEqual([]);
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
+	});
+
+	test('a row that changed after the read is not stamped until the next read', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds([3]));
+		// Dennis edits row 3 between the read's fetch and its stamp.
+		const original = g.fetch;
+		let edited = false;
+		const editing = (async (input: string | URL | Request, init?: RequestInit) => {
+			const res = await original(input, init);
+			if (!edited && String(input).includes('values:batchGet') && !String(input).includes('!')) {
+				edited = true;
+				g.wb['Shifts'][2][9] = 'Changed by hand';
+			}
+			return res;
+		}) as typeof fetch;
+		expect(await runRead(db, orgId, NOW, editing, { token })).toEqual({ ok: true });
+		expect(g.wb['Shifts'][2][16] ?? null).toBeNull();
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		expect(String(g.wb['Shifts'][2][16])).toMatch(/^[A-Za-z0-9_-]{12}$/);
+	});
+
+	test('parityProblems lists a written cell the next read shows differently', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		// Row 3 (id3) reads Status "Asked" and Notes blank.
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Asked' }, recordKey: 'row:id3' });
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id5' });
+		// The writer says both landed, but neither changed the sheet.
+		await drainWrites(db, orgId, min(1), scripted().writer, () => min(1));
+		expect(await parityProblems(db, orgId)).toEqual([]);
+		await read(db, orgId, min(2), g);
+		expect(await parityProblems(db, orgId)).toEqual([{ recordKey: 'row:id5', column: 'Status' }]);
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ tab: 'Shifts', recordKey: 'row:id5', kind: 'differs', column: 'Status', words: 'The workbook shows something else here' }
+		]);
+	});
+
+	test('no cell value is logged by a synced read, a stamp or a drain', async () => {
+		const { db, orgId } = await group();
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const g = sheetsHolding(withShiftIds([3]));
+		await read(db, orgId, NOW, g);
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id4', kind: 'update', cells: { Notes: 'Secret note text' }, recordKey: 'row:id4' });
+		await drainWrites(db, orgId, min(1), scripted({ write: [{ ok: false, why: 'google-error' }] }).writer);
+		const said = [...log.mock.calls, ...err.mock.calls].flat().join('\n');
+		for (const value of ['Secret note text', 'Casey Placeholder', 'Blake Sample', 'Example Market']) {
+			expect(said).not.toContain(value);
+		}
+	});
+});

@@ -16,6 +16,7 @@ import {
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
 import { addDays, daysBetween, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
+import { appEdits } from '../../../../lib/server/app/mode';
 
 
 export const load: PageServerLoad = async (event) => {
@@ -28,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 		.filter((d): d is string => !!d)
 		.sort()
 		.pop();
-	const moved = org.mode === 'moved';
+	const moved = appEdits(org.mode);
 	return {
 		...found,
 		key,

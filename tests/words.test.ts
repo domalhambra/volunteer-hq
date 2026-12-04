@@ -17,6 +17,7 @@ const KINDS: Record<ProblemKind, string> = {
 	'unknown-person': 'This name is not on the People tab.',
 	'unknown-place': 'This place is not on the Places tab.',
 	'same-name-twice': 'Two people on the People tab have this name.',
+	'same-id-twice': 'Another row has the same hidden ID, often from copying a whole row. Clear the ID on the copy; the app gives it a new one.',
 	'no-id': 'This row has no ID. The app used the row number for now, so add the ID back.',
 	'double-booked': 'This person is in two places at the same time.',
 	'over-spots': 'More people are booked than this shift has spots.',

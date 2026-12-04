@@ -1,5 +1,6 @@
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { requireMember } from '../auth/google';
+import { appEdits } from './mode';
 
 type Ev = Pick<RequestEvent, 'locals'>;
 
@@ -10,12 +11,12 @@ export const member = (event: Ev) => requireMember(event);
 export const organizer = (event: Ev) => requireMember(event, 'organizer');
 
 /**
- * An organizer of a group that has moved over. In mirror mode the workbook is
- * the only place to change the schedule, so every change answers 403.
+ * An organizer of a group that has moved over. In mirror and synced modes the
+ * workbook is where people, places and runs are changed, so every change answers 403.
  */
 export function changer(event: Ev) {
 	const found = requireMember(event, 'organizer');
-	if (found.org.mode !== 'moved') error(403, 'Change this in the workbook.');
+	if (!appEdits(found.org.mode)) error(403, 'Change this in the workbook.');
 	return found;
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE "sheet_write" ADD COLUMN "dismissed_at" timestamp with time zone;

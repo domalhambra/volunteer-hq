@@ -60,18 +60,36 @@
 				<p><Button variant="action" href="/export">Take a copy of everything</Button></p>
 			{:else}
 				<p>{data.group.lastMatched}</p>
+				{#if data.group.mode === 'synced'}
+					<p>Changes made here also go into the workbook. The workbook is still read.</p>
+					{#if data.isOperator}
+						<form method="POST" action="?/syncoff"><Button variant="action">Stop writing to the workbook</Button></form>
+					{/if}
+					<h3>Volunteers without their link</h3>
+					<p>Anyone can find themself by phone or email and book one shift, which shows up on your list to check. Someone not on People goes to the Setup form.</p>
+					<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
+					<form method="POST" action="?/setupform" class="stack">
+						<label for="setup">The Setup form's address</label>
+						<input id="setup" type="url" name="url" value={data.group.setupFormUrl ?? ''} placeholder="https://" />
+						<p><Button variant="action">Save</Button></p>
+					</form>
+				{:else if data.isOperator && data.group.connected}
+					<h3>Write changes to the workbook</h3>
+					<p>Volunteers get their own links to book shifts, and those bookings also go into the workbook. The workbook is still read.</p>
+					<form method="POST" action="?/sync"><Button variant="action">Write changes to the workbook too</Button></form>
+				{/if}
 				<p><Button variant="action" href="/home/connect">{data.group.connected ? 'Workbook settings and counts' : 'Connect your workbook'}</Button></p>
 				{#if !data.group.connected}
 					<p>No workbook? Start in the app instead, and bring in a list of people.</p>
 					<p><Button variant="action" href="/settings/move">Start working in the app</Button></p>
 				{/if}
-				{#if data.group.connected}
+				{#if data.group.connected && data.group.mode !== 'synced'}
 					<h3>Move over</h3>
 					<p>When you are ready, the app becomes the place where you make changes. Volunteers get their own links. You can go back until you make the first change.</p>
 					<p><Button variant="primary" href="/settings/move">Get ready to move over</Button></p>
 				{/if}
 			{/if}
-			{#if data.group.mode === 'moved' && data.group.slug}
+			{#if data.group.publicPages && data.group.slug}
 				<h3>Your public pages</h3>
 				<p>Sign-up page for new volunteers:</p>
 				<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>

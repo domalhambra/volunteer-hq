@@ -1,4 +1,4 @@
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -6,26 +6,67 @@ import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken } from './tokens';
+import { appEdits, canChange, writesWorkbook } from './mode';
+import { freeRows } from './book';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
 
-/** The group and person a personal link belongs to, or null. Only for a group that moved over. */
+/** The group and person a personal link belongs to, or null. Open to a moved or synced group. */
 export async function fromPersonLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'person' || !row.person_key) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
-	if (!group || group.mode !== 'moved') return null;
+	if (!group || !canChange(group.mode)) return null;
 	const [person] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, row.person_key));
 	if (!person || person.archived) return null;
 	return { group, person, token: row };
 }
 
-/** The group behind a public page address, only once it moved over. */
+/** The group behind a public page address, only once it moved over: a synced group's sign-ups go through the workbook. */
 export async function groupBySlug(db: Db, slug: string): Promise<Group | null> {
 	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
-	return group && group.mode === 'moved' ? group : null;
+	return group && appEdits(group.mode) ? group : null;
+}
+
+/**
+ * The group behind the sign-up page address. A moved group's page signs people
+ * up; a synced group's page only finds someone already on People, by phone or
+ * email, and books one spot (D13). Null for a mirror group.
+ */
+export async function groupForJoin(db: Db, slug: string): Promise<Group | null> {
+	if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.slug, slug));
+	return group && canChange(group.mode) ? group : null;
+}
+
+const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1');
+
+/**
+ * The fallback for a volunteer without their link (D13): what they typed, as a
+ * phone (digits only, 10 or more) first, then as an email (ignoring case). One
+ * person must match; two people with that phone or email find no one. Answers
+ * the key only: the page shows nothing about the person, not even a name.
+ */
+export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string } | null> {
+	const text = typed.trim();
+	if (!text) return null;
+	const people = (await forOrg(db, orgId).select(schema.person)).filter((p) => !p.archived);
+	const digits = phoneDigits(text);
+	const byPhone = digits.length >= 10 ? people.filter((p) => p.phone && phoneDigits(p.phone) === digits) : [];
+	const email = text.includes('@') ? text.toLowerCase() : null;
+	const byEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
+	const found = byPhone.length ? byPhone : byEmail;
+	if (found.length !== 1) return null;
+	return { personKey: found[0].source_key };
+}
+
+/** A synced group books no one without the Setup form on file (D12). Other groups always can. */
+export async function mayBook(db: Db, group: Group, personKey: string): Promise<boolean> {
+	if (!writesWorkbook(group.mode)) return true;
+	const [p] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
+	return !!p?.setup_on_file;
 }
 
 /** What a volunteer may see of a shift: no other person's details beyond a first name. */
@@ -36,9 +77,21 @@ export type PublicShift = {
 	end: string;
 	where: string;
 	address: string | null;
+	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
+	part: string | null;
 	partners: string[];
 	open: number;
 };
+
+const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
+
+/** A Quadrant as typed, as the part-of-town word: "NW" and "northwest" are Northwest. */
+export function partOfTown(quadrant: string | null | undefined): string | null {
+	const q = (quadrant ?? '').trim().toLowerCase();
+	if (!q) return null;
+	const short = q.length === 2 ? q : q.replace(/^(north|south)(east|west)$/, (_, a: string, b: string) => a[0] + b[0]);
+	return PARTS[short] ?? null;
+}
 
 export function publicShift(s: ShiftView, self?: string): PublicShift {
 	return {
@@ -48,6 +101,7 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 		end: s.end,
 		where: s.where.name,
 		address: s.where.address,
+		part: partOfTown(s.where.quadrant),
 		partners: s.people.filter((p) => p.personKey !== self).map((p) => p.short.split(' ')[0]),
 		open: s.open
 	};
@@ -56,15 +110,27 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 /** An open spot as a volunteer sees it: where, when and how many are open. Never who is there. */
 export type OpenSpot = Omit<PublicShift, 'partners'>;
 
-/** Open spots a volunteer can take: not private, not started, in the next `days` days. */
+/**
+ * Open spots a volunteer can take: not private, not started, in the next `days`
+ * days. In a synced group, none for a person without the Setup form on file.
+ */
 export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
+	if (self && !(await mayBook(db, group, self))) return [];
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
 	const events = await scoped.select(schema.event, gte(schema.event.date, today));
 	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
+	// Synced: a spot is offered only while its shift has a free row on Shifts to
+	// fill (one row per spot), and never more spots than free rows.
+	const rowsFree = new Map<string, number>();
+	if (writesWorkbook(group.mode) && shifts.length > 0) {
+		const onShifts = await scoped.select(schema.booking, inArray(schema.booking.shift_key, shifts.map((s) => s.source_key)));
+		for (const s of shifts) rowsFree.set(s.source_key, freeRows(s, onShifts.filter((b) => b.shift_key === s.source_key)).length);
+	}
 	return views
+		.map((s) => (rowsFree.has(s.key) ? { ...s, open: Math.min(s.open, rowsFree.get(s.key)!) } : s))
 		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
@@ -174,12 +240,12 @@ export async function saveFree(
 
 export const nextMonday = (zone: string, now: Date) => addDays(mondayOf(todayIn(zone, now)), 7);
 
-/** The group and booking behind a one-use ask link, or null. Only for a group that moved over. */
+/** The group and booking behind a one-use ask link, or null. Open to a moved or synced group. */
 export async function fromAskLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'ask' || !row.booking_key) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
-	if (!group || group.mode !== 'moved') return null;
+	if (!group || !canChange(group.mode)) return null;
 	const [booking] = await forOrg(db, group.id).select(schema.booking, eq(schema.booking.source_key, row.booking_key));
 	if (!booking) return null;
 	return { tokenId: row.id, group, booking };
@@ -193,6 +259,6 @@ export async function fromRunnerLink(db: Db, token: string) {
 	const row = await findToken(db, token);
 	if (!row || row.kind !== 'runner' || !row.run_id) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
-	if (!group || group.mode !== 'moved') return null;
+	if (!group || !appEdits(group.mode)) return null;
 	return { group, runId: row.run_id };
 }

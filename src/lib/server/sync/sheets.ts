@@ -1,0 +1,358 @@
+import { randomBytes } from 'node:crypto';
+import {
+	ServiceAccountConfigError,
+	tokenFor,
+	type FetchOptions,
+	type TokenProvider
+} from '../mirror/fetch';
+import { ID_HEADER, TABS, type Cell } from '../../workbook/shape';
+import { norm } from '../../workbook/keys';
+import { parseDate } from '../../workbook/cells';
+
+/** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
+export const WRITE_SCOPES = [
+	'https://www.googleapis.com/auth/spreadsheets',
+	'https://www.googleapis.com/auth/drive.metadata.readonly'
+];
+
+/** Header text to cell value. */
+export type Cells = Record<string, string>;
+export type WriteResult =
+	| { ok: true }
+	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' };
+type Why = Extract<WriteResult, { ok: false }>['why'];
+
+export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
+
+const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const TIMEOUT_MS = 20_000;
+
+const writeToken: TokenProvider = tokenFor(WRITE_SCOPES);
+
+/** The minute check only asks Drive when the file changed: metadata, read only. */
+export const CHANGE_CHECK_SCOPES = ['https://www.googleapis.com/auth/drive.metadata.readonly'];
+const changeCheckToken: TokenProvider = tokenFor(CHANGE_CHECK_SCOPES);
+
+/** A new row ID: 12 characters, base64url. */
+export const newSheetId = (): string => randomBytes(9).toString('base64url');
+
+/** A column letter from a 0-based index: 0 is A, 25 is Z, 26 is AA. */
+export function columnLetter(index: number): string {
+	let n = index + 1;
+	let letters = '';
+	while (n > 0) {
+		const rem = (n - 1) % 26;
+		letters = String.fromCharCode(65 + rem) + letters;
+		n = Math.floor((n - 1) / 26);
+	}
+	return letters;
+}
+
+const quoteTab = (tab: string) => `'${tab.replaceAll("'", "''")}'`;
+const headerRowOf = (tab: string) =>
+	Object.values(TABS).find((t) => t.name === tab)?.headerRow ?? 1;
+
+class Failure extends Error {
+	constructor(readonly why: Why) {
+		super(why);
+	}
+}
+
+/**
+ * One session of calls to Google under one timeout. Every call goes through
+ * `get` or `post`, which throw a `Failure`. No cell value or response body is
+ * ever logged or put in an error.
+ */
+function session(opts: SheetOptions) {
+	const { token = writeToken, timeoutMs = TIMEOUT_MS, fetch: fetchFn = fetch } = opts;
+	const signal = AbortSignal.timeout(timeoutMs);
+	const within = <T>(promise: Promise<T>) =>
+		new Promise<T>((resolve, reject) => {
+			const stop = () => reject(signal.reason);
+			if (signal.aborted) return stop();
+			signal.addEventListener('abort', stop, { once: true });
+			promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+		});
+	let bearer: string | undefined;
+	const call = async (url: string, init: RequestInit = {}): Promise<any> => {
+		try {
+			bearer ??= await within(token());
+			const res = await within(
+				fetchFn(url, {
+					...init,
+					signal,
+					headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }
+				})
+			);
+			if (res.status < 200 || res.status >= 300) throw new Failure('google-error');
+			return await within(res.json());
+		} catch (error) {
+			if (error instanceof ServiceAccountConfigError) throw error;
+			if (error instanceof Failure) throw error;
+			throw new Failure(signal.aborted ? 'timeout' : 'google-error');
+		}
+	};
+	return {
+		get: (url: string) => call(url),
+		post: (url: string, body: unknown) => call(url, { method: 'POST', body: JSON.stringify(body) })
+	};
+}
+
+const finish = async (run: () => Promise<WriteResult>): Promise<WriteResult> => {
+	try {
+		return await run();
+	} catch (error) {
+		if (error instanceof Failure) return { ok: false, why: error.why };
+		throw error;
+	}
+};
+
+/** The header row, as text. */
+async function readHeaders(
+	g: ReturnType<typeof session>,
+	id: string,
+	tab: string
+): Promise<string[]> {
+	const range = `${quoteTab(tab)}!${headerRowOf(tab)}:${headerRowOf(tab)}`;
+	const body = await g.get(`${API}/${id}/values/${encodeURIComponent(range)}`);
+	return ((body.values?.[0] ?? []) as unknown[]).map((c) => String(c ?? ''));
+}
+
+/** The 0-based column of a header, or -1. An exact trimmed match first, then equal under `norm`. */
+function columnOf(headers: string[], name: string): number {
+	const exact = headers.findIndex((h) => h.trim() === name.trim());
+	return exact >= 0 ? exact : headers.findIndex((h) => norm(h) === norm(name));
+}
+
+const text = (v: unknown) => String(v ?? '').trim();
+
+/**
+ * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
+ * stores a true date, and a plain number. Every other value is written RAW, as
+ * text: typed, `7:30pm` would become a time (the Start and End columns are text,
+ * and Time is a formula over them), and a name starting with `=` a formula.
+ */
+/**
+ * A cell read as formulas holds what `value` says: the same text, the same
+ * number, or (for a date the app wrote as `2026-12-10`) that day's serial.
+ */
+function holds(cell: unknown, value: string): boolean {
+	const a = text(cell);
+	const b = value.trim();
+	if (a === b) return true;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && typeof cell === 'number') {
+		const day = parseDate(cell);
+		return day.ok && day.iso === b;
+	}
+	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
+}
+
+const asTyped = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value);
+
+/**
+ * Writes cells of one row: the text cells RAW first, then the typed ones. `raw`
+ * cells (the ID) are always RAW. The RAW batch, which holds the ID, goes first, so
+ * a half-landed add is found by its ID and finished on the next try.
+ */
+async function put(
+	g: ReturnType<typeof session>,
+	sheet: string,
+	tab: string,
+	rowNumber: number,
+	cells: { col: number; value: string; raw?: boolean }[]
+) {
+	const range = (col: number) => `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`;
+	const raw = cells.filter((c) => c.raw || !asTyped(c.value));
+	const typed = cells.filter((c) => !raw.includes(c));
+	for (const [option, batch] of [['RAW', raw], ['USER_ENTERED', typed]] as const) {
+		if (batch.length === 0) continue;
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: option,
+			data: batch.map(({ col, value }) => ({ range: range(col), values: [[value]] }))
+		});
+	}
+}
+/** A cell read with valueRenderOption=FORMULA that holds a formula. */
+const isFormula = (v: unknown) => typeof v === 'string' && v.trim().startsWith('=');
+
+export async function writeRow(
+	workbookId: string,
+	tab: string,
+	id: string,
+	cells: Cells,
+	opts: SheetOptions & { expect?: Cells; retried?: boolean } = {}
+): Promise<WriteResult> {
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		const want = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
+		const expected = Object.entries(opts.expect ?? {}).map(([name, value]) => ({
+			col: columnOf(headers, name),
+			value
+		}));
+		if (idCol < 0 || [...want, ...expected].some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+
+		const letter = columnLetter(idCol);
+		const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
+		const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
+		const rows = (ids.values ?? []) as unknown[][];
+		const matches = rows.flatMap((r, i) => (i >= headerRowOf(tab) && text(r?.[0]) === id ? [i] : []));
+		if (matches.length === 0) return { ok: false, why: 'no-row' };
+		// A copied row carries the hidden ID too: which row is meant is not known, so nothing is written.
+		if (matches.length > 1) return { ok: false, why: 'duplicate' };
+		const [index] = matches;
+		const rowNumber = index + 1;
+
+		if (want.length === 0 && expected.length === 0) return { ok: true };
+		// One read of the cells to write and the cells to check, as formulas: a
+		// cell the sheet computes is never written over.
+		const look = [...want, ...expected];
+		const query = look
+			.map(({ col }) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
+			.join('&');
+		const current = await g.get(`${API}/${sheet}/values:batchGet?valueRenderOption=FORMULA&${query}`);
+		const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
+		if (ranges.length !== look.length) throw new Failure('google-error');
+		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
+		// On a retry, every cell already holds what this write says: an earlier try
+		// landed, and its run stopped before it was recorded. Nothing to write, and
+		// not held. Only on a retry, and only when the expected cells this write
+		// does not touch (Date, Location, Start) still hold: on a first try, or when
+		// a sort left the ID on another row, "already holds" proves nothing.
+		if (opts.retried && want.length > 0 && want.every(({ value }, i) => holds(cellAt(i), value))) {
+			const written = new Set(want.map(({ col }) => col));
+			const rowHolds = expected.every(({ col, value }, i) => written.has(col) || holds(cellAt(want.length + i), value));
+			if (rowHolds) return { ok: true };
+		}
+		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
+		const moved = expected.some(({ value }, i) => !holds(cellAt(want.length + i), value));
+		if (moved) return { ok: false, why: 'changed' };
+
+		if (want.length === 0) return { ok: true };
+		await put(g, sheet, tab, rowNumber, want);
+		return { ok: true };
+	});
+}
+
+/**
+ * Adds a row by writing into the first free row, never with values.append: a tab
+ * whose formulas are filled down hundreds of rows looks full to append, which
+ * would land below them. The tab is read once as formulas. The free row is the
+ * one after the last row with anything in the columns written (the ID and each
+ * named cell); only those cells are written, so every other column keeps its
+ * formula. A column written that holds a formula in any row answers `formula`
+ * and writes nothing. An ID already on the tab answers ok: an earlier try
+ * landed, and the row is never added twice; a typed cell that try left blank (its
+ * second half failed) is filled. Callers run under the group's drain
+ * lease (`drainWrites`), so two adds never pick the same row.
+ */
+export async function appendRow(
+	workbookId: string,
+	tab: string,
+	id: string,
+	cells: Cells,
+	opts: SheetOptions = {}
+): Promise<WriteResult> {
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
+		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+		const columns = [idCol, ...placed.map((c) => c.col)];
+		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
+		const grid = (body.values ?? []) as unknown[][];
+		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
+		if (grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length > 1) return { ok: false, why: 'duplicate' };
+		let last = firstData - 1;
+		for (let r = firstData; r < grid.length; r++) {
+			const row = grid[r] ?? [];
+			if (text(row[idCol]) === id) {
+				// An earlier try landed. The RAW half holds the ID, so only a typed cell
+				// (the date) can be missing: fill one that is still blank, nothing else.
+				const rest = placed.filter(({ col, value }) => asTyped(value) && text(row[col]) === '' && !isFormula(row[col]));
+				if (rest.length > 0) await put(g, sheet, tab, r + 1, rest);
+				return { ok: true };
+			}
+			if (columns.some((c) => isFormula(row[c]))) return { ok: false, why: 'formula' };
+			if (columns.some((c) => text(row[c]) !== '')) last = r;
+		}
+		const rowNumber = last + 2;
+		await put(g, sheet, tab, rowNumber, [{ col: idCol, value: id, raw: true }, ...placed]);
+		return { ok: true };
+	});
+}
+
+/**
+ * One row a read saw with a blank ID: its 1-based row number, the new ID, and its
+ * cells as read. `replace`: the row is an open copy whose ID cell holds this ID
+ * (a copied row), and the new ID goes in its place.
+ */
+export type Stamp = { row: number; id: string; read: Cell[]; replace?: string };
+
+/**
+ * Fills the blank ID cells of rows a read just saw, found by row number. The one
+ * write by row number, and limited to a blank ID cell (or, for an open copy, the
+ * copied ID named in `replace`): it reads the tab once and
+ * stamps a row only when every cell still holds what the read saw (unformatted,
+ * as the reader got it) and its ID cell is still blank; any other row answers
+ * `changed` and is left for the next read. All stamps on the tab go in one
+ * write, so a first sync of many rows costs three calls. The ID is written as
+ * typed (RAW), so Sheets never turns it into a number. Answers one result per stamp.
+ */
+export async function stampIds(
+	workbookId: string,
+	tab: string,
+	stamps: Stamp[],
+	opts: SheetOptions = {}
+): Promise<WriteResult[]> {
+	if (stamps.length === 0) return [];
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	try {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		if (idCol < 0) return stamps.map(() => ({ ok: false, why: 'no-column' }));
+		const body = await g.get(
+			`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`
+		);
+		const grid = (body.values ?? []) as unknown[][];
+		const results: WriteResult[] = stamps.map(({ row, read, replace }) => {
+			const now = grid[row - 1] ?? [];
+			const width = Math.max(now.length, read.length);
+			for (let c = 0; c < width; c++) {
+				if (text(now[c]) !== text(read[c])) return { ok: false, why: 'changed' };
+			}
+			return text(now[idCol]) === '' || (replace !== undefined && text(now[idCol]) === replace) ? { ok: true } : { ok: false, why: 'changed' };
+		});
+		const data = stamps
+			.filter((_, i) => results[i].ok)
+			.map(({ row, id }) => ({ range: `${quoteTab(tab)}!${columnLetter(idCol)}${row}`, values: [[id]] }));
+		if (data.length > 0) await g.post(`${API}/${sheet}/values:batchUpdate`, { valueInputOption: 'RAW', data });
+		return results;
+	} catch (error) {
+		if (error instanceof Failure) return stamps.map(() => ({ ok: false, why: error.why }));
+		throw error;
+	}
+}
+
+/** Drive's `modifiedTime` for the workbook, or null when it cannot be read. Asks for the Drive metadata scope only. */
+export async function workbookChangedAt(
+	workbookId: string,
+	opts: SheetOptions = {}
+): Promise<string | null> {
+	const g = session({ ...opts, token: opts.token ?? changeCheckToken });
+	try {
+		const body = await g.get(
+			`${DRIVE}/${encodeURIComponent(workbookId)}?fields=modifiedTime&supportsAllDrives=true`
+		);
+		return typeof body.modifiedTime === 'string' ? body.modifiedTime : null;
+	} catch (error) {
+		if (error instanceof Failure) return null;
+		throw error;
+	}
+}

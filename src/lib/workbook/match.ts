@@ -1,5 +1,5 @@
-import type { Status } from './cells';
-import { bookingKey, keyring, shiftKey } from './keys';
+import { shiftEnd, type Status } from './cells';
+import { bookingKey, keyring, rowKey, shiftKey } from './keys';
 import type { ProblemKind } from './tabs/common';
 import type { ShiftRow } from './tabs/shifts';
 
@@ -15,6 +15,14 @@ export type ShiftRecord = {
 	start: string;
 	end: string;
 	spots: number;
+	/** The first row's ID, when it has one. */
+	sheetId?: string;
+	/**
+	 * The IDs of the shift's open rows (no Volunteer, no Status), in sheet order:
+	 * one row per spot, so a booking fills one of these. An ID on two rows is
+	 * left out until the copy gets its own.
+	 */
+	openSheetIds: string[];
 };
 
 /** One Shifts row that names a volunteer. */
@@ -33,6 +41,8 @@ export type BookingRecord = {
 	campaignContact: string | null;
 	notes: string | null;
 	wantsToPetitionNear: string | null;
+	/** The row's ID, when it has one. */
+	sheetId?: string;
 };
 
 /** What the Shifts rules need from the rest of the workbook. */
@@ -73,6 +83,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 	const bookings: BookingRecord[] = [];
 	const active: { row: ShiftRow; personKey: string }[] = [];
 	const bookingKeys = keyring();
+	const idCount = new Map<string, number>();
+	for (const row of rows) if (row.sheetId) idCount.set(row.sheetId, (idCount.get(row.sheetId) ?? 0) + 1);
 
 	for (const row of rows) {
 		const target = row.location ? ctx.placeFor(row.location, row.date) : null;
@@ -92,7 +104,9 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 					date: row.date,
 					start: row.start,
 					end: row.end,
-					spots: DEFAULT_SPOTS
+					spots: DEFAULT_SPOTS,
+					...(row.sheetId ? { sheetId: row.sheetId } : {}),
+					openSheetIds: []
 				},
 				rows: [],
 				peopleWanted: target.isPlace ? target.peopleWanted : null,
@@ -103,11 +117,12 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 		group.rows.push(row);
 
 		if (!pk || !row.status) {
+			if (!row.volunteer && !row.status && row.sheetId && idCount.get(row.sheetId) === 1) group.shift.openSheetIds.push(row.sheetId);
 			ctx.place(row.sourceRow, 'shifts', key);
 			continue;
 		}
 		const booking: BookingRecord = {
-			key: bookingKeys(bookingKey(pk, key)),
+			key: bookingKeys(row.sheetId ? rowKey(row.sheetId) : bookingKey(pk, key)),
 			sourceRow: row.sourceRow,
 			personKey: pk,
 			shiftKey: key,
@@ -120,7 +135,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			deliverer: row.deliverer,
 			campaignContact: row.campaignContact,
 			notes: row.notes,
-			wantsToPetitionNear: row.wantsToPetitionNear
+			wantsToPetitionNear: row.wantsToPetitionNear,
+			...(row.sheetId ? { sheetId: row.sheetId } : {})
 		};
 		bookings.push(booking);
 		ctx.place(row.sourceRow, 'bookings', booking.key);
@@ -140,7 +156,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 	for (const [i, a] of active.entries()) {
 		for (const b of active.slice(i + 1)) {
 			if (a.personKey !== b.personKey || a.row.date !== b.row.date) continue;
-			if (a.row.start < b.row.end && b.row.start < a.row.end) {
+			if (a.row.start < shiftEnd(b.row.start, b.row.end) && b.row.start < shiftEnd(a.row.start, a.row.end)) {
 				doubled.add(a.row.sourceRow);
 				doubled.add(b.row.sourceRow);
 			}

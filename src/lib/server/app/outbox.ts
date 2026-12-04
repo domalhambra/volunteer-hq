@@ -8,6 +8,7 @@ import { booked, changed, placeReminder, reminder, type Message, type ShiftFacts
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked } from './history';
 import { personToken } from './tokens';
+import { canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -88,7 +89,7 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	const keys = [...new Set(views.flatMap((v) => v.people.map((p) => p.personKey)))];
 	const people = keys.length ? await scoped.select(schema.person, inArray(schema.person.source_key, keys)) : [];
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
-	const moved = group.mode === 'moved';
+	const moved = canChange(group.mode);
 	const dismissed = await dismissedAbouts(db, group.id);
 	const out = [];
 	for (const date of dates) {
@@ -123,9 +124,9 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	return out;
 }
 
-/** After the move: "You're booked" for bookings the organizer made, and "Shift changed" for people moved or taken off. */
+/** After the move, or in sync: "You're booked" for bookings the organizer made, and "Shift changed" for people moved or taken off. */
 export async function bookingMessages(db: Db, group: Group, now: Date, origin: string): Promise<Message[]> {
-	if (group.mode !== 'moved') return [];
+	if (!canChange(group.mode)) return [];
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const bookings = (await scoped.select(schema.booking)).filter((b) => b.source !== 'workbook' || b.changed_by === 'organizer');
