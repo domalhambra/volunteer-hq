@@ -1,6 +1,6 @@
 # Home tab parity: what the app lacks that the workbook's Home tab now has
 
-Status: draft for Dom, 2026-12-04. Nothing here is built.
+Status: approved by Dom, 2026-12-04 (section 5 decided). Being built on `claude/home-parity-build`.
 Sources: the workbook's Home tab as consolidated on 2026-12-04 (plateworks-os PRs #93, #95, #96); this repo at `6ecfb45`; Lea's "Post-Meeting" email of 2026-12-03 (her landing-page needs and the 7-step volunteer pipeline).
 
 ## 1. Why
@@ -66,12 +66,13 @@ The app already has all the data for these. They're screens and queries only: no
 - **Map** of the week's shifts by place, colored by fill, from place addresses or quadrants. Something the sheet can't do at all. It costs geocoding and a map library.
 - **Time-of-day matching**, once "times they can do" is a choice, not free text. Home and the app both match by day today.
 
-## 5. Decisions for Dom
+## 5. Decisions (Dom, 2026-12-04)
 
-1. **Which signature total is the truth?** Home: the three Shifts stages plus typed outside sources. App: handoffs and checks. **Recommendation:** Home's model, because it's what Dennis and Stuart read now. The app shows the handoff view as "sheets in hand" detail.
-2. **Outside-source counts: read from the workbook, or typed in the app?** **Recommendation:** read the Home data tab (When, Source, the three counts) while mirrored, and type in the app after the move. Reading it adds a tab to the read contract, so its headers must stay fixed.
-3. **Where does the Today board live?** **Recommendation:** the top of the page the app opens on, above the needs-you card. One place to start, as Home is.
-4. **Phase 1 before Sunday?** It's screens only, about a day of work for the web app session. Phases 2 and 3 after the test.
+1. **Home's signature total is the truth.** The three Shifts stages plus the typed outside counts. The handoff view stays as detail ("sheets in hand").
+2. **Outside counts come from the workbook while it is read:** the hidden Home data tab, which also carries Home's Settings (goal, deadline, weekly goal, campaign dates, overdue days) as formula columns. After the move they are typed in the app.
+3. **The Today board sits at the top of the page the app opens on** (Schedule), above the needs-you card.
+4. **All three phases now.** None of it changes booking or the scheduler. The stage board is read-only: a card opens the existing Plan a pickup or Log a handoff forms, so no new write path reaches the workbook.
+5. **Glanceable, and built for follow-up.** Every list that names a person shows how to reach them (Call, Text, Email) and their last contact and next step, so Stuart can act from the screen. Missing or doubtful contact details are written in red, never left blank.
 
 ## 6. Out of scope
 
