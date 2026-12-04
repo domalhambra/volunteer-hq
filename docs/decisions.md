@@ -261,6 +261,15 @@ Google will not move the sign-in screen out of Testing without a home page, a pr
 |---|---|---|
 | An organizer makes, shows and replaces a person's own link in a synced group, as in a moved one (`linker` in `src/lib/server/app/guard.ts`), and writes the message with it. A mirror group still has none. Test: `tests/routes/personLinks.test.ts`. | The link is how a volunteer books in a synced group (D13), and it lives only in the app, so nothing reaches the workbook. Before, only a moved group could make one, so no volunteer could be given a link. | None found: the volunteer pages were already open in synced. |
 
+## 2026-12-04, Home tab parity
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Home's signature total is the app's total: the three Shifts stages (With circulator, In field hands, Validated) plus the outside counts typed on Home. Handoffs and checks stay as the "sheets in hand" detail. | Dom, 2026-12-04. It is the number Dennis and Stuart read every day; two totals for one thing breed doubt. | The handoff view drifts from the headline. It is shown beside it, labelled. |
+| The outside counts and Home's Settings are read from the hidden Home data tab, which is optional: a workbook without it reads as before. | Dom: read from the workbook while it is read, typed in the app after the move. Optional, so no other group's read can fail on it. | A renamed Home data header stops the counts arriving; the read still passes and the petition page says the outside counts are missing. |
+| Green and red join the palette: canon malachite (`--success`) and cinnabar (`--danger`), ink, fill and wash. | The Home tab's color code (green ready, red act now) is what makes it glanceable, and Stuart reads it. Canon §3 values, so no new color. Every state is also written in words. | None found: both clear AA in canon's verifier. |
+| The stage board for petition sheets is read-only. A card opens the existing Plan a pickup or Log a handoff forms. | Dom: nothing here may touch booking or the sync. No new write path reaches the workbook. | One more tap than dragging a card. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
