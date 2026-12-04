@@ -205,7 +205,7 @@ export async function runAll(
 		}
 		if (!writesWorkbook(mode)) continue;
 		try {
-			await drainWrites(db, id, clock(), writerFor({ ...options, fetch: fetchFn }));
+			await drainWrites(db, id, clock(), writerFor({ ...options, fetch: fetchFn }), clock);
 		} catch {
 			console.error(`writes crashed: group ${id}`);
 		}

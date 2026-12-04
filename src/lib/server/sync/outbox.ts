@@ -83,14 +83,16 @@ const pending = () =>
  * 1, 2, 4 and 8 minutes, and after 5 tries is given up and listed as "Not
  * written to the workbook". An append that may have landed before (it was tried
  * before) first looks its ID up, so a retry never adds the row twice. Does
- * nothing for a group that does not write its workbook. Logs ids, tabs and
- * reasons, never a cell.
+ * nothing for a group that does not write its workbook. `now` is when the drain
+ * began and times the backoff; `clock` is read after a write lands and dates
+ * it. Logs ids, tabs and reasons, never a cell.
  */
 export async function drainWrites(
 	db: Db,
 	orgId: string,
 	now: Date,
-	writer: Writer = { writeRow, appendRow }
+	writer: Writer = { writeRow, appendRow },
+	clock: () => Date = () => new Date()
 ): Promise<{ written: number; failed: number }> {
 	const counts = { written: 0, failed: 0 };
 	const group = await groupOf(db, orgId);
@@ -122,7 +124,8 @@ export async function drainWrites(
 		}
 
 		if (result.ok) {
-			await forOrg(db, orgId).update(sw, { written_at: now, last_error: null }, eq(sw.id, w.id));
+			// The time the write landed, read after the call: a read that began before it may not show it.
+			await forOrg(db, orgId).update(sw, { written_at: clock(), last_error: null }, eq(sw.id, w.id));
 			counts.written++;
 			continue;
 		}
@@ -203,9 +206,16 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 			const set = Object.fromEntries(Object.entries(values).filter(([k]) => !['id', 'source_key', ...kept].includes(k)));
 			await scoped.update(table, set as never, eq(table.source_key, w.record_key));
 		} else {
-			const [sameId] = values.id ? await scoped.select(table, eq(table.id, String(values.id))) : [];
-			const { id, ...rest } = values;
-			await scoped.insert(table, (sameId ? rest : { id, ...rest }) as never);
+			// The write's key is current (a re-key moves it); the copy's own key may be older.
+			const { id, source_key: _old, ...rest } = values;
+			const [sameId] = id ? await scoped.select(table, eq(table.id, String(id))) : [];
+			if (sameId) {
+				const kept = KEPT(table);
+				const set = Object.fromEntries(Object.entries(rest).filter(([k]) => !kept.includes(k)));
+				await scoped.update(table, { ...set, source_key: w.record_key } as never, eq(table.id, String(id)));
+			} else {
+				await scoped.insert(table, { ...rest, ...(id ? { id } : {}), source_key: w.record_key } as never);
+			}
 		}
 		count++;
 	}

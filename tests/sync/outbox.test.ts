@@ -134,7 +134,7 @@ describe('the outbox', () => {
 		quiet();
 		await queueWrite(db, orgId, statusUpdate);
 		const s = scripted();
-		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 1, failed: 0 });
+		expect(await drainWrites(db, orgId, NOW, s.writer, () => NOW)).toEqual({ written: 1, failed: 0 });
 		expect(s.calls).toHaveLength(1);
 		expect(s.calls[0].fn).toBe('writeRow');
 		expect(s.calls[0].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'abc', { Status: 'Tentative' }]);
@@ -181,7 +181,7 @@ describe('the outbox', () => {
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
 		const s = scripted({ append: [{ ok: false, why: 'timeout' }], write: [{ ok: true }] });
 		await drainWrites(db, orgId, NOW, s.writer);
-		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 1, failed: 0 });
+		expect(await drainWrites(db, orgId, min(1), s.writer, () => min(1))).toEqual({ written: 1, failed: 0 });
 		// The retry looked the ID up (a write of no cells) and found the row the timed-out append made.
 		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'writeRow']);
 		expect(s.calls[1].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'new1', {}]);
@@ -271,7 +271,7 @@ describe('reads in a synced group', () => {
 		expect(kept[0].source).toBe('volunteer');
 
 		// The write goes out, and the next read finds the row in the sheet: still one booking.
-		expect(await drainWrites(db, orgId, min(2), g.writer)).toEqual({ written: 1, failed: 0 });
+		expect(await drainWrites(db, orgId, min(2), g.writer, () => min(2))).toEqual({ written: 1, failed: 0 });
 		expect(g.wb['Shifts'].filter((r) => r[16] === 'new1')).toHaveLength(1);
 		expect(await read(db, orgId, min(3), g)).toEqual({ ok: true });
 		const after = await scoped.select(schema.booking, eq(schema.booking.person_key, devon.source_key));
@@ -290,6 +290,57 @@ describe('reads in a synced group', () => {
 		expect(await reapplyPending(db, orgId)).toBe(1);
 		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
 		expect(b.state).toBe('booked');
+	});
+
+	test('a read that begins after a drain began but before its write landed keeps the booking', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		const [avery] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id2'));
+		const [made] = await scoped.insert(schema.booking, {
+			source_key: 'row:new1',
+			source_row: 0,
+			sheet_id: 'new1',
+			person_key: avery.person_key,
+			shift_key: 'shift:made-up',
+			state: 'booked',
+			source: 'volunteer',
+			plus_one: true
+		});
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		// The drain begins at 1 min and its append lands at 2 min; the writer does not touch the fake sheet.
+		await drainWrites(db, orgId, min(1), scripted().writer, () => min(2));
+		expect((await writes(db, orgId))[0].written_at).toEqual(min(2));
+		// A read that began at 1.5 min fetched before the append landed.
+		await read(db, orgId, min(1.5), g);
+		const kept = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:new1'));
+		expect(kept).toHaveLength(1);
+		expect(kept[0]).toMatchObject({ id: made.id, source: 'volunteer', plus_one: true });
+	});
+
+	test('reapplyPending uses the write\'s current key, and updates a record still there under its id', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id3' });
+		// The write's key moved on (as a re-key moves it); the copy it holds still says row:id3.
+		await scoped.update(schema.sheet_write, { record_key: 'row:fresh' });
+		// The record is still there under its old key and id: it is updated, not inserted twice.
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		let rows = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+		expect(rows.map((r) => r.source_key)).toEqual(['row:fresh']);
+		expect(await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'))).toEqual([]);
+		// Gone altogether: it comes back under the write's key, with its id.
+		await scoped.delete(schema.booking, eq(schema.booking.id, b.id));
+		await scoped.update(schema.sheet_write, { record_key: 'row:later' });
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		rows = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+		expect(rows.map((r) => r.source_key)).toEqual(['row:later']);
 	});
 
 	test('a row read without an ID is stamped with a new ID and the booking keeps one key', async () => {
@@ -358,7 +409,7 @@ describe('reads in a synced group', () => {
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Asked' }, recordKey: 'row:id3' });
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id5' });
 		// The writer says both landed, but neither changed the sheet.
-		await drainWrites(db, orgId, min(1), scripted().writer);
+		await drainWrites(db, orgId, min(1), scripted().writer, () => min(1));
 		expect(await parityProblems(db, orgId)).toEqual([]);
 		await read(db, orgId, min(2), g);
 		expect(await parityProblems(db, orgId)).toEqual([{ recordKey: 'row:id5', column: 'Status' }]);
