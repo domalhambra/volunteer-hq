@@ -9,9 +9,11 @@ import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../sc
 import { inGroup, insertTracked, updateTracked } from './history';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
+import { ID_HEADER } from '../../workbook/shape';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
 import { markPending } from '../sync/watch';
-import type { Cells } from '../sync/sheets';
+import { newSheetId, type Cells } from '../sync/sheets';
+import { clockCell, dateCell } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -114,6 +116,64 @@ export function freeRows(s: Pick<Shift, 'open_sheet_ids' | 'sheet_id'>, onShift:
 	return [...new Set([...known, ...cleared].filter((id): id is string => !!id))].filter((id) => !held.has(id));
 }
 
+type Write = Parameters<typeof queueWrite>[2];
+
+/**
+ * Picks the open Shifts row a synced booking fills, inside the caller's locked
+ * transaction, and the write that fills it. One Shifts row per spot: a booking
+ * fills an open row of its shift and never adds one (adding a row would add a
+ * spot). Open rows are the ones the last read saw with no Volunteer and no
+ * Status, in sheet order, plus rows the app cleared or added since. A row a
+ * booking still holds is not open, so two bookings before the next read never
+ * pick the same row. Needs the Setup form on file (D12).
+ */
+async function fillOpenRow(
+	t: Db,
+	orgId: string,
+	s: Shift,
+	personKey: string,
+	status: 'Asked' | 'Tentative'
+): Promise<{ ok: true; key: string; write: Write } | { ok: false; why: string }> {
+	const scoped = forOrg(t, orgId);
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	if (!person?.setup_on_file) return { ok: false, why: SETUP_FIRST };
+	const volunteer = person.name?.trim();
+	const location = await locationName(t, orgId, s);
+	if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
+	const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
+	const [open] = freeRows(s, all);
+	if (!open) return { ok: false, why: NO_OPEN_ROW };
+	// A cleared booking gives up the row's key to the new one and stays as an app
+	// record. Its queued clear follows it, so re-applying that never lands on the new booking.
+	for (const b of all.filter((b) => rowIdOf(b) === open)) {
+		const moved = `app:${randomUUID()}`;
+		await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
+		await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
+	}
+	const key = rowKey(open);
+	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } } };
+}
+
+/**
+ * A cancelled booking's spot, reopened the way the workbook's own script does it
+ * when a person types Cancelled (it never runs for the app's writes): one new open
+ * row with the same Date, Start, End and Location, and a new ID, sent once the
+ * cancelled row reads Cancelled. The ID joins the
+ * shift's open rows at once, so the spot is offered before the next read. The
+ * cancelled row stays as the record.
+ */
+async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): Promise<Write | null> {
+	const location = await locationName(t, orgId, s);
+	if (!location) return null;
+	const id = newSheetId();
+	const cells: Cells = { Date: dateCell(s.date), Start: clockCell(s.start_time) };
+	if (s.end_time) cells.End = clockCell(s.end_time);
+	cells.Location = location;
+	await forOrg(t, orgId).update(schema.shift, { open_sheet_ids: [...(s.open_sheet_ids ?? []), id] }, eq(schema.shift.source_key, s.source_key));
+	// Sent only once the cancelled row reads Cancelled: a held cancel adds no spot.
+	return { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: rowKey(id), cells, expect: { [ID_HEADER]: cancelledId, Status: 'Cancelled' } };
+}
+
 /**
  * Sends what was queued, after the transaction committed, so the row lands right
  * away. A write that fails stays queued for the next try; the booking stands.
@@ -164,31 +224,11 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 		const state: BookingState = p.pencil ? 'pencilled' : 'booked';
 		const synced = await writes(t, orgId);
 		let key = `app:${randomUUID()}`;
-		let write: Parameters<typeof queueWrite>[2] | null = null;
+		let write: Write | null = null;
 		if (synced) {
-			const [person] = await scoped.select(schema.person, eq(schema.person.source_key, p.personKey));
-			if (!person?.setup_on_file) return { ok: false, why: SETUP_FIRST };
-			const volunteer = person.name?.trim();
-			const location = await locationName(t, orgId, s);
-			if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
-			const status = p.pencil ? 'Asked' : 'Tentative';
-			const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
-			// One Shifts row per spot: a booking fills an open row of its shift and never
-			// adds one (adding a row would add a spot). Open rows are the ones the last
-			// read saw with no Volunteer and no Status, in sheet order, plus rows the app
-			// cleared since (a no or a lapse). A row a booking still holds is not open,
-			// so two bookings before the next read never pick the same row.
-			const [open] = freeRows(s, all);
-			if (!open) return { ok: false, why: NO_OPEN_ROW };
-			// A cleared booking gives up the row's key to the new one and stays as an app
-			// record. Its queued clear follows it, so re-applying that never lands on the new booking.
-			for (const b of all.filter((b) => rowIdOf(b) === open)) {
-				const moved = `app:${randomUUID()}`;
-				await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
-				await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
-			}
-			key = rowKey(open);
-			write = { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } };
+			const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative');
+			if (!filled.ok) return { ok: false, why: filled.why };
+			({ key, write } = filled);
 		}
 		const at = await shiftWords(t, orgId, s, zone, now);
 		const words = p.pencil ? `${name} is pencilled in at ${at}.` : `${name} is at ${at}.`;
@@ -318,12 +358,36 @@ export async function answer(
 				words = `${name} is coming alone to ${at}.`;
 				break;
 		}
+		if (synced && action === 'putback') {
+			// The cancelled row stays Cancelled, as the record. Put me back fills an open
+			// row of the shift (normally the one the cancel reopened) as a new booking,
+			// the way a booking does; with none free, the spot is taken.
+			const filled = await fillOpenRow(t, orgId, s, b.person_key, 'Tentative');
+			if (!filled.ok) return { ok: false, why: filled.why === NO_OPEN_ROW ? 'The spot is taken now.' : filled.why };
+			const { change } = await insertTracked(t, orgId, { by: who.by, words }, 'booking', {
+				source_key: filled.key,
+				sheet_id: filled.write.sheetId,
+				source_row: 0,
+				person_key: b.person_key,
+				shift_key: s.source_key,
+				state: 'booked',
+				plus_one: b.plus_one,
+				source: b.source,
+				changed_by: who.as
+			});
+			await queueWrite(t, orgId, filled.write);
+			queued = true;
+			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
+		}
 		const cells = synced && next.state ? cellsFor(next.state) : null;
 		const rowId = rowIdOf(b);
 		if (cells && !rowId) return { ok: false, why: 'That shift cannot be changed here until the workbook is read again.' };
 		const done = await updateTracked(t, orgId, { by: who.by, words }, 'booking', bookingKey, next);
 		if (cells && rowId) {
 			await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: bookingKey, cells });
+			// A Cancelled row leaves Spots, so the spot comes back as a new open row.
+			const reopen = next.state === 'cancelled' ? await reopenRow(t, orgId, s, rowId) : null;
+			if (reopen) await queueWrite(t, orgId, reopen);
 			queued = true;
 		}
 		return { ok: true, words: `Saved. ${words}`, change: done!.change, bookingKey, personKey: b.person_key, shiftKey: s.source_key };
