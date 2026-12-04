@@ -96,6 +96,8 @@ export type ReadResult =
 			counts: Record<string, TabCount>;
 			/** Rows on a tab that has an ID column whose ID cell is blank. A tab with no ID column lists none. */
 			missingIds: { tab: string; sourceRow: number }[];
+			/** Each tab's located headers and their 0-based columns, keyed by the real tab name. */
+			columns: Record<string, Record<string, number>>;
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
@@ -387,7 +389,10 @@ export function readWorkbook(wb: Workbook): ReadResult {
 		originals,
 		problems,
 		counts,
-		missingIds
+		missingIds,
+		columns: Object.fromEntries(
+			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
+		)
 	};
 }
 

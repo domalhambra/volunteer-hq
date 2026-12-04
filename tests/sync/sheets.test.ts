@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
 	appendRow,
 	newSheetId,
+	stampIds,
 	workbookChangedAt,
 	writeRow
 } from '../../src/lib/server/sync/sheets';
@@ -20,11 +21,13 @@ function fake(tabs: Record<string, string[][]>, status = 200) {
 		if (status !== 200) return new Response('{"error":{"message":"SECRET-CELL-TEXT"}}', { status });
 		if (url.includes('drive/v3/files')) return Response.json({ modifiedTime: '2026-12-04T10:00:00.000Z' });
 		const read = (range: string) => {
-			const m = /^'((?:[^']|'')*)'!(.*)$/.exec(range)!;
+			const m = /^'((?:[^']|'')*)'(?:!(.*))?$/.exec(range)!;
 			const grid = tabs[m[1].replaceAll("''", "'")] ?? [];
 			const r = m[2];
 			let rows: string[][];
-			if (/^\d+:\d+$/.test(r)) {
+			if (r === undefined) {
+				rows = grid;
+			} else if (/^\d+:\d+$/.test(r)) {
 				const n = Number(r.split(':')[0]);
 				rows = [grid[n - 1] ?? []];
 			} else if (/^([A-Z]+):\1$/.test(r)) {
@@ -137,6 +140,46 @@ describe('appendRow', () => {
 	test('appendRow answers no-column for an unknown header', async () => {
 		const g = fake({ Shifts: shifts() });
 		expect(await appendRow(SHEET_ID, 'Shifts', 'x', { Nope: 'v' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'no-column' });
+		expect(g.writes()).toHaveLength(0);
+	});
+});
+
+describe('stampIds', () => {
+	// The one write by row number: it fills a blank ID cell, and only on a row that still holds what was read.
+	const asRead = (vol: string, id = ''): string[] => ['', '', '', '', '', '', id, vol, 'Asked'];
+
+	test('stampIds fills the blank ID cells of rows that still hold what was read, in one write', async () => {
+		const g = fake({ Shifts: [header, row('a'), asRead('Pat'), asRead('Sam')] });
+		const r = await stampIds(SHEET_ID, 'Shifts', [
+			{ row: 3, id: 'new3', read: ['', '', '', '', '', '', null, 'Pat', 'Asked'] },
+			{ row: 4, id: 'new4', read: asRead('Sam') }
+		], { token, fetch: g.fetch });
+		expect(r).toEqual([{ ok: true }, { ok: true }]);
+		expect(g.writes()).toHaveLength(1);
+		expect(g.writes()[0].body).toEqual({
+			valueInputOption: 'RAW',
+			data: [
+				{ range: "'Shifts'!G3", values: [['new3']] },
+				{ range: "'Shifts'!G4", values: [['new4']] }
+			]
+		});
+	});
+
+	test('a row that moved on or already has an ID answers changed and is not stamped', async () => {
+		const g = fake({ Shifts: [header, row('a'), asRead('Someone else'), asRead('Sam', 'zz'), asRead('Kim')] });
+		const r = await stampIds(SHEET_ID, 'Shifts', [
+			{ row: 3, id: 'n3', read: asRead('Pat') },
+			{ row: 4, id: 'n4', read: asRead('Sam') },
+			{ row: 5, id: 'n5', read: asRead('Kim') }
+		], { token, fetch: g.fetch });
+		expect(r).toEqual([{ ok: false, why: 'changed' }, { ok: false, why: 'changed' }, { ok: true }]);
+		expect(g.writes()[0].body.data).toEqual([{ range: "'Shifts'!G5", values: [['n5']] }]);
+	});
+
+	test('nothing to stamp, or a tab with no ID column, writes nothing', async () => {
+		const g = fake({ Shifts: [['A', 'Volunteer'], ['', 'Pat']] });
+		expect(await stampIds(SHEET_ID, 'Shifts', [], { token, fetch: g.fetch })).toEqual([]);
+		expect(await stampIds(SHEET_ID, 'Shifts', [{ row: 2, id: 'n', read: ['', 'Pat'] }], { token, fetch: g.fetch })).toEqual([{ ok: false, why: 'no-column' }]);
 		expect(g.writes()).toHaveLength(0);
 	});
 });

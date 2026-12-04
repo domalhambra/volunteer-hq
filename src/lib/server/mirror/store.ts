@@ -1,9 +1,11 @@
-import { eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, lt, notInArray, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
+import { writesWorkbook } from '../app/mode';
+import { reapplyPending } from '../sync/outbox';
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -149,6 +151,7 @@ async function store(
 
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {
+			if (table === schema.booking) await carryOverKeys(t, orgId, rows as BookingRow[]);
 			await upsert(t, orgId, table, rows);
 			// One statement removes the rows this read no longer has, with no round trip to list them.
 			const keep = rows.map((r) => r.source_key);
@@ -165,7 +168,8 @@ async function store(
 			started_at: now,
 			ok: true,
 			error_kind: null,
-			counts: result.counts
+			counts: result.counts,
+			columns: result.columns
 		});
 
 		// Bulk inserts: forOrg inserts one row at a time, so these set org_id themselves.
@@ -203,12 +207,57 @@ async function store(
 			.update(schema.org)
 			.set({ last_matched_at: now, last_read_error: null })
 			.where(eq(schema.org.id, orgId));
+		// A synced group's writes the sheet does not show yet stay in the app.
+		if (writesWorkbook(group.mode)) await reapplyPending(t, orgId);
 		return { runId: run.id };
 	});
 }
 
-/** Columns on a mirrored table that only the app writes. A read leaves them as they are. */
-const KEPT_ON_READ = new Map<MirroredTable, string[]>([[schema.shift, ['after_note']]]);
+type BookingRow = { source_key: string; source_row: number; person_key: string; shift_key: string };
+
+/**
+ * When a Shifts row gains an ID (the app stamped it, or someone typed one), its
+ * booking's key changes from `booking:<person>|<shift>` to `row:<ID>`. Before the
+ * read stores, each new `row:` booking takes over the booking this read drops
+ * for the same person on the same shift (the same sheet row first), so it keeps
+ * its id, the columns only the app writes, and everything the app tied to the
+ * old key: messages marked sent or dismissed, "Not now", ask links, history
+ * lines and queued writes. Runs in the read's transaction.
+ */
+async function carryOverKeys(t: Db, orgId: string, incoming: BookingRow[]) {
+	const scoped = forOrg(t, orgId);
+	const existing = await scoped.select(schema.booking);
+	const had = new Set(existing.map((b) => b.source_key));
+	const keeps = new Set(incoming.map((b) => b.source_key));
+	const dropped = existing.filter((b) => b.source_key.startsWith('booking:') && !keeps.has(b.source_key));
+	for (const b of incoming) {
+		if (!b.source_key.startsWith('row:') || had.has(b.source_key)) continue;
+		const same = dropped.filter((d) => d.person_key === b.person_key && d.shift_key === b.shift_key);
+		const old = same.find((d) => d.source_row === b.source_row) ?? same[0];
+		if (!old) continue;
+		dropped.splice(dropped.indexOf(old), 1);
+		await rekey(t, orgId, old.source_key, b.source_key);
+	}
+}
+
+/** Moves one booking and every app record tied to its key from `from` to `to`. */
+async function rekey(t: Db, orgId: string, from: string, to: string) {
+	const scoped = forOrg(t, orgId);
+	await scoped.update(schema.booking, { source_key: to }, eq(schema.booking.source_key, from));
+	await scoped.update(schema.token, { booking_key: to }, eq(schema.token.booking_key, from));
+	await scoped.update(
+		schema.change,
+		{ record_key: to },
+		and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, from))
+	);
+	await scoped.update(schema.sheet_write, { record_key: to }, eq(schema.sheet_write.record_key, from));
+	// Messages and "Not now" items name a booking as `<kind>:<key>`.
+	const suffix = `:${from}`;
+	await t.execute(sql`update message_sent set about = left(about, length(about) - ${from.length}) || ${to}
+		where org_id = ${orgId} and right(about, ${suffix.length}) = ${suffix}`);
+	await t.execute(sql`update snooze set item = left(item, length(item) - ${from.length}) || ${to}
+		where org_id = ${orgId} and right(item, ${suffix.length}) = ${suffix}`);
+}
 
 /**
  * Inserts the group's rows, or updates the group's row with the same key. Every
@@ -217,7 +266,7 @@ const KEPT_ON_READ = new Map<MirroredTable, string[]>([[schema.shift, ['after_no
  */
 async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[]) {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
-	const kept = KEPT_ON_READ.get(table) ?? [];
+	const kept = schema.KEPT_ON_READ[getTableName(table)] ?? [];
 	const set = Object.fromEntries(
 		Object.entries(columns)
 			.filter(([key]) => !['id', 'org_id', 'source_key', ...kept].includes(key))

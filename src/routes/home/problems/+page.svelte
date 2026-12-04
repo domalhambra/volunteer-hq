@@ -17,9 +17,23 @@
 	{#if !data.connected}
 		<p>No workbook is connected yet.</p>
 		<p><Button variant="primary" href="/home/connect">Connect your workbook</Button></p>
-	{:else if data.tabs.length === 0}
+	{:else if data.tabs.length === 0 && data.writes.length === 0}
 		<p>Nothing to fix. Every row was read.</p>
 	{:else}
+		{#if data.writes.length > 0}
+			<section class="paper card">
+				<h2>Changes for the workbook</h2>
+				<ul class="stack">
+					{#each data.writes as w, i (i)}
+						<li>
+							<strong>{w.tab}</strong>{#if w.column}, {w.column}{/if}
+							<br />
+							{w.words}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		{#each data.tabs as t (t.tab)}
 			<section class="paper card">
 				<h2>{t.tab}</h2>

@@ -5,7 +5,7 @@ import {
 	type FetchOptions,
 	type TokenProvider
 } from '../mirror/fetch';
-import { ID_HEADER, TABS } from '../../workbook/shape';
+import { ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
@@ -197,6 +197,54 @@ export async function appendRow(
 		);
 		return { ok: true };
 	});
+}
+
+/** One row a read saw with a blank ID: its 1-based row number, the new ID, and its cells as read. */
+export type Stamp = { row: number; id: string; read: Cell[] };
+
+/**
+ * Fills the blank ID cells of rows a read just saw, found by row number. The one
+ * write by row number, and limited to a blank ID cell: it reads the tab once and
+ * stamps a row only when every cell still holds what the read saw (unformatted,
+ * as the reader got it) and its ID cell is still blank; any other row answers
+ * `changed` and is left for the next read. All stamps on the tab go in one
+ * write, so a first sync of many rows costs three calls. The ID is written as
+ * typed (RAW), so Sheets never turns it into a number. Answers one result per stamp.
+ */
+export async function stampIds(
+	workbookId: string,
+	tab: string,
+	stamps: Stamp[],
+	opts: SheetOptions = {}
+): Promise<WriteResult[]> {
+	if (stamps.length === 0) return [];
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	try {
+		const headers = await readHeaders(g, sheet, tab);
+		const idCol = columnOf(headers, ID_HEADER);
+		if (idCol < 0) return stamps.map(() => ({ ok: false, why: 'no-column' }));
+		const body = await g.get(
+			`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`
+		);
+		const grid = (body.values ?? []) as unknown[][];
+		const results: WriteResult[] = stamps.map(({ row, read }) => {
+			const now = grid[row - 1] ?? [];
+			const width = Math.max(now.length, read.length);
+			for (let c = 0; c < width; c++) {
+				if (text(now[c]) !== text(read[c])) return { ok: false, why: 'changed' };
+			}
+			return text(now[idCol]) === '' ? { ok: true } : { ok: false, why: 'changed' };
+		});
+		const data = stamps
+			.filter((_, i) => results[i].ok)
+			.map(({ row, id }) => ({ range: `${quoteTab(tab)}!${columnLetter(idCol)}${row}`, values: [[id]] }));
+		if (data.length > 0) await g.post(`${API}/${sheet}/values:batchUpdate`, { valueInputOption: 'RAW', data });
+		return results;
+	} catch (error) {
+		if (error instanceof Failure) return stamps.map(() => ({ ok: false, why: error.why }));
+		throw error;
+	}
 }
 
 /** Drive's `modifiedTime` for the workbook, or null when it cannot be read. */

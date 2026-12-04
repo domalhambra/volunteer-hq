@@ -1,0 +1,383 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Db } from '../../src/lib/server/db/client';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { dismissMessage } from '../../src/lib/server/app/outbox';
+import { snoozeItem } from '../../src/lib/server/app/needs';
+import { answerToken } from '../../src/lib/server/app/tokens';
+import { runRead } from '../../src/lib/server/mirror/run';
+import {
+	drainWrites,
+	parityProblems,
+	queueWrite,
+	reapplyPending,
+	writeProblems
+} from '../../src/lib/server/sync/outbox';
+import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
+import type { Cell, Workbook } from '../../src/lib/workbook/shape';
+import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { SHEET_ID, token } from '../mirror/google';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
+
+afterEach(() => vi.restoreAllMocks());
+const quiet = () => {
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+};
+
+async function group(mode: 'mirror' | 'synced' = 'synced') {
+	const db = await testDb();
+	const orgId = await makeOrg(db, 'Made-up Group');
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+
+const writes = (db: Db, orgId: string) => forOrg(db, orgId).select(schema.sheet_write);
+
+/** A writer whose answers are scripted; every call is recorded. */
+function scripted(answers: { write?: WriteResult[]; append?: WriteResult[] } = {}) {
+	const calls: { fn: 'writeRow' | 'appendRow'; args: unknown[] }[] = [];
+	const next = (list: WriteResult[] | undefined) => (list && list.length > 1 ? list.shift()! : (list?.[0] ?? { ok: true as const }));
+	return {
+		calls,
+		writer: {
+			writeRow: (async (...args: unknown[]) => {
+				calls.push({ fn: 'writeRow', args });
+				return next(answers.write);
+			}) as typeof writeRow,
+			appendRow: (async (...args: unknown[]) => {
+				calls.push({ fn: 'appendRow', args });
+				return next(answers.append);
+			}) as typeof appendRow
+		}
+	};
+}
+
+const statusUpdate = { tab: 'Shifts', sheetId: 'abc', kind: 'update' as const, cells: { Status: 'Tentative' }, recordKey: 'row:abc' };
+
+// ---- A fake Google Sheets that holds a workbook and applies writes to it ----
+
+const colIndex = (l: string) => [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+
+function sheetsHolding(wb: Workbook) {
+	const grid = (tab: string) => (wb[tab] ??= []);
+	const read = (range: string) => {
+		const m = /^'((?:[^']|'')*)'(?:!(.*))?$/.exec(range)!;
+		const tab = m[1].replaceAll("''", "'");
+		const g = grid(tab);
+		const r = m[2];
+		if (r === undefined) return { range, values: g };
+		if (/^\d+:\d+$/.test(r)) return { range, values: [g[Number(r.split(':')[0]) - 1] ?? []] };
+		if (/^([A-Z]+):\1$/.test(r)) {
+			const c = colIndex(r.split(':')[0]);
+			return { range, values: g.map((row) => (row[c] === undefined || row[c] === null ? [] : [row[c]])) };
+		}
+		const [, col, row] = /^([A-Z]+)(\d+)$/.exec(r)!;
+		const v = (g[Number(row) - 1] ?? [])[colIndex(col)];
+		return { range, values: v === undefined || v === null || v === '' ? [] : [[v]] };
+	};
+	const typed = (v: string): Cell => (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+	const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+		const url = String(input);
+		const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+		if (url.includes('values:batchGet')) {
+			return Response.json({ valueRanges: new URL(url).searchParams.getAll('ranges').map(read) });
+		}
+		if (url.includes('values:batchUpdate')) {
+			for (const d of body.data as { range: string; values: string[][] }[]) {
+				const m = /^'((?:[^']|'')*)'!([A-Z]+)(\d+)$/.exec(d.range)!;
+				const g = grid(m[1].replaceAll("''", "'"));
+				const row = (g[Number(m[3]) - 1] ??= []);
+				row[colIndex(m[2])] = body.valueInputOption === 'RAW' ? d.values[0][0] : typed(d.values[0][0]);
+			}
+			return Response.json({});
+		}
+		if (url.includes(':append')) {
+			const range = decodeURIComponent(url.split('/values/')[1].split(':append')[0]);
+			const tab = /^'((?:[^']|'')*)'/.exec(range)![1].replaceAll("''", "'");
+			grid(tab).push((body.values[0] as string[]).map(typed));
+			return Response.json({});
+		}
+		if (url.includes('/values/')) {
+			return Response.json(read(decodeURIComponent(url.split('/values/')[1].split('?')[0])));
+		}
+		return Response.json({ sheets: Object.keys(wb).map((title) => ({ properties: { title } })) });
+	}) as typeof fetch;
+	const writer = {
+		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof writeRow,
+		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof appendRow
+	};
+	return { fetch: fetchFn, writer, wb };
+}
+
+/** The made-up workbook with an ID column at the end of Shifts. Sheet rows listed in `blank` get no ID. */
+function withShiftIds(blank: number[] = []): Workbook {
+	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', 16);
+	wb['Shifts'] = wb['Shifts'].map((row, i) => {
+		const copy = row.slice();
+		if (i > 0 && !blank.includes(i + 1)) copy[16] = `id${i + 1}`;
+		return copy;
+	});
+	return wb;
+}
+
+const read = (db: Db, orgId: string, at: Date, g: ReturnType<typeof sheetsHolding>) =>
+	runRead(db, orgId, at, g.fetch, { token });
+
+describe('the outbox', () => {
+	test('a queued write is written and marked written', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 1, failed: 0 });
+		expect(s.calls).toHaveLength(1);
+		expect(s.calls[0].fn).toBe('writeRow');
+		expect(s.calls[0].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'abc', { Status: 'Tentative' }]);
+		const [w] = await writes(db, orgId);
+		expect(w.written_at).toEqual(NOW);
+		expect(w.tries).toBe(0);
+		// Written once: a second drain calls nothing.
+		expect(await drainWrites(db, orgId, min(10), s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toHaveLength(1);
+	});
+
+	test('a failed write is retried and given up after 5 tries, then listed as a problem', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted({ write: [{ ok: false, why: 'google-error' }] });
+		// Tries back off 1, 2, 4, 8 minutes.
+		await drainWrites(db, orgId, NOW, s.writer);
+		expect(s.calls).toHaveLength(1);
+		await drainWrites(db, orgId, min(0.5), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const at = [1, 3, 7, 15];
+		for (const [i, m] of at.entries()) {
+			await drainWrites(db, orgId, min(m - 0.1), s.writer);
+			expect(s.calls).toHaveLength(i + 1);
+			expect(await drainWrites(db, orgId, min(m), s.writer)).toEqual({ written: 0, failed: 1 });
+			expect(s.calls).toHaveLength(i + 2);
+		}
+		const [w] = await writes(db, orgId);
+		expect(w.tries).toBe(5);
+		expect(w.last_error).toBe('google-error');
+		expect(w.given_up_at).toEqual(min(15));
+		expect(w.written_at).toBeNull();
+		await drainWrites(db, orgId, min(600), s.writer);
+		expect(s.calls).toHaveLength(5);
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', words: 'Not written to the workbook' }
+		]);
+	});
+
+	test('an append retried after a timeout is not written twice when its row is already there', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		const s = scripted({ append: [{ ok: false, why: 'timeout' }], write: [{ ok: true }] });
+		await drainWrites(db, orgId, NOW, s.writer);
+		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 1, failed: 0 });
+		// The retry looked the ID up (a write of no cells) and found the row the timed-out append made.
+		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'writeRow']);
+		expect(s.calls[1].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'new1', {}]);
+		expect((await writes(db, orgId))[0].written_at).toEqual(min(1));
+	});
+
+	test('an append retried when its row is not there appends again', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
+		const s = scripted({ append: [{ ok: false, why: 'timeout' }, { ok: true }], write: [{ ok: false, why: 'no-row' }] });
+		await drainWrites(db, orgId, NOW, s.writer);
+		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 1, failed: 0 });
+		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'writeRow', 'appendRow']);
+	});
+
+	test('a booking write answered changed is held, not retried, and flagged for an organizer', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, { ...statusUpdate, cells: { Volunteer: 'Made Up', Status: 'Tentative' }, expect: { Volunteer: '' } });
+		const s = scripted({ write: [{ ok: false, why: 'changed' }] });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 1 });
+		expect((s.calls[0].args[4] as { expect?: unknown }).expect).toEqual({ Volunteer: '' });
+		await drainWrites(db, orgId, min(60), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const [w] = await writes(db, orgId);
+		expect(w.held_at).toEqual(NOW);
+		expect(w.given_up_at).toBeNull();
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ tab: 'Shifts', recordKey: 'row:abc', kind: 'held', words: 'Held: the row changed in the workbook first' }
+		]);
+	});
+
+	test('a mirror-mode group never queues or drains a write', async () => {
+		const { db, orgId } = await group('mirror');
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		expect(await writes(db, orgId)).toEqual([]);
+		// Even a write left from an earlier time is not drained.
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'Shifts',
+			sheet_id: 'abc',
+			kind: 'update',
+			cells: { Status: 'Tentative' },
+			record_key: 'row:abc',
+			created_at: NOW,
+			next_try_at: NOW
+		});
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toEqual([]);
+	});
+});
+
+describe('reads in a synced group', () => {
+	test('a read that does not yet show a pending booking keeps it and writes it again', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const scoped = forOrg(db, orgId);
+		const [devon] = await scoped.select(schema.person, eq(schema.person.name, 'Devon Testwell'));
+		const [avery] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id2'));
+
+		// The app books Devon onto Thursday's market shift: a new row, queued but not yet written.
+		await scoped.insert(schema.booking, {
+			source_key: 'row:new1',
+			source_row: 0,
+			sheet_id: 'new1',
+			person_key: devon.source_key,
+			shift_key: avery.shift_key,
+			state: 'booked',
+			source: 'volunteer'
+		});
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: 'new1',
+			kind: 'append',
+			cells: { Date: '45995', Time: '9am–12pm', Location: 'Example Market', Volunteer: 'Devon Testwell', Status: 'Tentative' },
+			recordKey: 'row:new1'
+		});
+
+		// A read lands before the write: the booking stays.
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		const kept = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:new1'));
+		expect(kept).toHaveLength(1);
+		expect(kept[0].source).toBe('volunteer');
+
+		// The write goes out, and the next read finds the row in the sheet: still one booking.
+		expect(await drainWrites(db, orgId, min(2), g.writer)).toEqual({ written: 1, failed: 0 });
+		expect(g.wb['Shifts'].filter((r) => r[16] === 'new1')).toHaveLength(1);
+		expect(await read(db, orgId, min(3), g)).toEqual({ ok: true });
+		const after = await scoped.select(schema.booking, eq(schema.booking.person_key, devon.source_key));
+		expect(after.filter((b) => b.shift_key === avery.shift_key).map((b) => b.source_key)).toEqual(['row:new1']);
+	});
+
+	test('reapplyPending puts back a pending record a read removed and counts it', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		const scoped = forOrg(db, orgId);
+		await scoped.update(schema.booking, { state: 'booked' }, eq(schema.booking.source_key, 'row:id3'));
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id3' });
+		await scoped.update(schema.booking, { state: 'pencilled' }, eq(schema.booking.source_key, 'row:id3'));
+		expect(await reapplyPending(db, orgId)).toBe(1);
+		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, 'row:id3'));
+		expect(b.state).toBe('booked');
+	});
+
+	test('a row read without an ID is stamped with a new ID and the booking keeps one key', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds([3]));
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const scoped = forOrg(db, orgId);
+		const [before] = await scoped.select(schema.booking, eq(schema.booking.source_row, 3));
+		expect(before.source_key.startsWith('booking:')).toBe(true);
+
+		// The read stamped row 3 with a new ID, and only that cell.
+		const stamped = g.wb['Shifts'][2][16];
+		expect(typeof stamped).toBe('string');
+		expect(String(stamped)).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(g.wb['Shifts'][3][16]).toBe('id4');
+
+		// App state tied to the old key, made before the next read.
+		const old = before.source_key;
+		await dismissMessage(db, orgId, 'organizer@example.com', `booked:${old}`, 'booked');
+		await snoozeItem(db, orgId, `pencil:${old}`, min(600));
+		await answerToken(db, orgId, 'ask', { bookingKey: old });
+		await scoped.update(schema.booking, { after_done: true, answered_at: NOW }, eq(schema.booking.source_key, old));
+
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		const rows = await scoped.select(schema.booking, eq(schema.booking.source_row, 3));
+		expect(rows.map((b) => b.source_key)).toEqual([`row:${stamped}`]);
+		expect(rows[0].id).toBe(before.id);
+		expect(rows[0].after_done).toBe(true);
+		expect(rows[0].answered_at).toEqual(NOW);
+		const dismissed = await scoped.select(schema.message_sent, eq(schema.message_sent.kind, 'dismissed'));
+		expect(dismissed.map((m) => m.about)).toEqual([`booked:row:${stamped}`]);
+		expect((await scoped.select(schema.snooze)).map((s) => s.item)).toEqual([`pencil:row:${stamped}`]);
+		expect((await scoped.select(schema.token, eq(schema.token.kind, 'ask'))).map((t) => t.booking_key)).toEqual([`row:${stamped}`]);
+		// No second stamp: the row has its ID now.
+		expect(g.wb['Shifts'][2][16]).toBe(stamped);
+	});
+
+	test('a row that changed after the read is not stamped until the next read', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds([3]));
+		// Dennis edits row 3 between the read's fetch and its stamp.
+		const original = g.fetch;
+		let edited = false;
+		const editing = (async (input: string | URL | Request, init?: RequestInit) => {
+			const res = await original(input, init);
+			if (!edited && String(input).includes('values:batchGet') && !String(input).includes('!')) {
+				edited = true;
+				g.wb['Shifts'][2][9] = 'Changed by hand';
+			}
+			return res;
+		}) as typeof fetch;
+		expect(await runRead(db, orgId, NOW, editing, { token })).toEqual({ ok: true });
+		expect(g.wb['Shifts'][2][16] ?? null).toBeNull();
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		expect(String(g.wb['Shifts'][2][16])).toMatch(/^[A-Za-z0-9_-]{12}$/);
+	});
+
+	test('parityProblems lists a written cell the next read shows differently', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		await read(db, orgId, NOW, g);
+		// Row 3 (id3) reads Status "Asked" and Notes blank.
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id3', kind: 'update', cells: { Status: 'Asked' }, recordKey: 'row:id3' });
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', cells: { Status: 'Tentative' }, recordKey: 'row:id5' });
+		// The writer says both landed, but neither changed the sheet.
+		await drainWrites(db, orgId, min(1), scripted().writer);
+		expect(await parityProblems(db, orgId)).toEqual([]);
+		await read(db, orgId, min(2), g);
+		expect(await parityProblems(db, orgId)).toEqual([{ recordKey: 'row:id5', column: 'Status' }]);
+		expect(await writeProblems(db, orgId)).toEqual([
+			{ tab: 'Shifts', recordKey: 'row:id5', kind: 'differs', column: 'Status', words: 'The workbook shows something else here' }
+		]);
+	});
+
+	test('no cell value is logged by a synced read, a stamp or a drain', async () => {
+		const { db, orgId } = await group();
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const g = sheetsHolding(withShiftIds([3]));
+		await read(db, orgId, NOW, g);
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id4', kind: 'update', cells: { Notes: 'Secret note text' }, recordKey: 'row:id4' });
+		await drainWrites(db, orgId, min(1), scripted({ write: [{ ok: false, why: 'google-error' }] }).writer);
+		const said = [...log.mock.calls, ...err.mock.calls].flat().join('\n');
+		for (const value of ['Secret note text', 'Casey Placeholder', 'Blake Sample', 'Example Market']) {
+			expect(said).not.toContain(value);
+		}
+	});
+});

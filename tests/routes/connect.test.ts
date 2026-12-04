@@ -226,6 +226,19 @@ describe('problems and home', () => {
 		expect(JSON.stringify(data)).not.toContain('cells');
 	});
 
+	test('a write given up or held is listed for an organizer, with no value', async () => {
+		await db.update(schema.org).set({ workbook_id: SHEET_ID, mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const base = { tab: 'Shifts', kind: 'update' as const, cells: { Volunteer: 'Zelda-Private-Name' }, created_at: new Date() };
+		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'a', record_key: 'row:a', tries: 5, given_up_at: new Date() });
+		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date() });
+		const data = (await problemsLoad(event('organizer'))) as never as { writes: Record<string, unknown>[] };
+		expect(data.writes).toEqual([
+			{ tab: 'Shifts', column: null, words: 'Not written to the workbook' },
+			{ tab: 'Shifts', column: null, words: 'Held: the row changed in the workbook first' }
+		]);
+		expect(JSON.stringify(data)).not.toContain('Zelda-Private-Name');
+	});
+
 	test('problems with no workbook return no tabs, no link, and not connected', async () => {
 		const data = await problemsLoad(event('organizer'));
 		expect(data).toMatchObject({ connected: false, tabs: [], workbookUrl: null });

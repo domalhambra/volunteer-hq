@@ -19,7 +19,8 @@ export const org = pgTable('org', {
 	id: uuid('id').primaryKey().defaultRandom(),
 	name: text('name').notNull(),
 	time_zone: text('time_zone').notNull().default('America/New_York'),
-	mode: text('mode', { enum: ['mirror', 'moved'] })
+	// mirror: the app reads the workbook. synced: it reads and writes it. moved: the app is the record.
+	mode: text('mode', { enum: ['mirror', 'moved', 'synced'] })
 		.notNull()
 		.default('mirror'),
 	workbook_id: text('workbook_id'),
@@ -334,6 +335,15 @@ export const signup_answer = pgTable(
 	(t) => [uniqueIndex('signup_answer_org_source_key_idx').on(t.org_id, t.source_key)]
 );
 
+/**
+ * Columns on a mirrored table that only the app writes, by table name. A read
+ * leaves them as they are: the workbook has no place for them.
+ */
+export const KEPT_ON_READ: Record<string, readonly string[]> = {
+	shift: ['after_note'],
+	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by']
+};
+
 // ---- Reads: each run, its original rows, and the rows that need fixing ----
 
 export const import_run = pgTable(
@@ -348,7 +358,9 @@ export const import_run = pgTable(
 		ok: boolean('ok').notNull(),
 		error_kind: text('error_kind'),
 		// Rows in, placed and listed, per tab. Null for a run that read nothing.
-		counts: jsonb('counts').$type<Record<string, TabCount>>()
+		counts: jsonb('counts').$type<Record<string, TabCount>>(),
+		// Each read tab's located headers and their 0-based columns. Header text only, never a value.
+		columns: jsonb('columns').$type<Record<string, Record<string, number>>>()
 	},
 	(t) => [index('import_run_org_started_idx').on(t.org_id, t.started_at)]
 );
@@ -555,3 +567,38 @@ export const sheet_run = pgTable('sheet_run', {
 	done_at: timestamp('done_at', { withTimezone: true }),
 	runner_knows: boolean('runner_knows').notNull().default(false)
 });
+
+// ---- Writes to the workbook (synced groups) ----
+
+/**
+ * The outbox: one change the app owes the workbook, found by the row's hidden ID.
+ * `cells` are header text to value; `expect` are cells that must still read so
+ * before the write (a booking's open row). `record` is the app's own copy of the
+ * record as it was when the write was queued, so a read that lands before the
+ * write keeps it. A write is pending until `written_at`; `held_at` means the row
+ * changed in the sheet first, `given_up_at` that it failed 5 times. Both are
+ * listed for an organizer, never dropped.
+ */
+export const sheet_write = pgTable(
+	'sheet_write',
+	{
+		...own(),
+		tab: text('tab').notNull(),
+		sheet_id: text('sheet_id').notNull(),
+		kind: text('kind', { enum: ['update', 'append'] }).notNull(),
+		cells: jsonb('cells').$type<Record<string, string>>().notNull(),
+		expect: jsonb('expect').$type<Record<string, string>>(),
+		record_key: text('record_key').notNull(),
+		record: jsonb('record').$type<Record<string, unknown>>(),
+		tries: integer('tries').notNull().default(0),
+		last_error: text('last_error'),
+		created_at: timestamp('created_at', { withTimezone: true }).notNull(),
+		// When the next try may start; null until the first try, which may start at once. A drain
+		// that takes the write moves it on first, so two drains never both send it.
+		next_try_at: timestamp('next_try_at', { withTimezone: true }),
+		written_at: timestamp('written_at', { withTimezone: true }),
+		given_up_at: timestamp('given_up_at', { withTimezone: true }),
+		held_at: timestamp('held_at', { withTimezone: true })
+	},
+	(t) => [index('sheet_write_org_idx').on(t.org_id, t.written_at)]
+);

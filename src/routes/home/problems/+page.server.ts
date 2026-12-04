@@ -3,6 +3,7 @@ import { requireMember } from '../../../lib/server/auth/google';
 import { getDb } from '../../../lib/server/db/client';
 import { problemList, readGroup } from '../../../lib/server/mirror/screens';
 import { problemWords } from '../../../lib/words';
+import { writeProblems } from '../../../lib/server/sync/outbox';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = requireMember(event, 'organizer');
@@ -19,9 +20,12 @@ export const load: PageServerLoad = async (event) => {
 			words: problemWords(p)
 		});
 	}
+	// Writes the app owes the workbook and could not make: tab, column and words, never a value.
+	const writes = (await writeProblems(db, org.id)).map(({ tab, column, words }) => ({ tab, column: column ?? null, words }));
 	return {
 		connected: Boolean(group.workbook_id),
 		tabs,
+		writes,
 		workbookUrl: group.workbook_id
 			? `https://docs.google.com/spreadsheets/d/${group.workbook_id}/edit`
 			: null

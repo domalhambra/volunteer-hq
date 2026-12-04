@@ -20,7 +20,7 @@ export type NeedInput = {
 	shifts: ShiftView[];
 	now: Date;
 	zone: string;
-	mode: 'mirror' | 'moved';
+	mode: 'mirror' | 'moved' | 'synced';
 	/** Item ids hidden by "Not now" until a later time. */
 	snoozed: Set<string>;
 	/** Items from elsewhere, such as the petition add-on. */
