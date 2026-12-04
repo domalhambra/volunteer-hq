@@ -6,6 +6,7 @@ import { personDetail } from '../../../../../lib/server/app/people';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../../../lib/server/app/personEdit';
 import { canChange } from '../../../../../lib/server/app/mode';
 import { shortDateWords, shortName } from '../../../../../lib/schedule/dates';
+import { timeOfDay, timesFit } from '../../../../../lib/schedule/fit';
 
 const SHORT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -41,9 +42,11 @@ export const load: PageServerLoad = async (event) => {
 		...found.labels.filter((l) => l.on && l.kind === 'area').map((l) => l.name)
 	].filter((a, i, all) => all.indexOf(a) === i);
 	const times = week?.times_they_can_do ?? p.usual_times ?? '';
-	const timeOfDay = /morning/i.test(times) ? 'morning' : /afternoon/i.test(times) ? 'afternoon' : /evening/i.test(times) ? 'evening' : '';
+	// The part of the day their times fit, by the one rule Refill uses; none named, or all, says nothing.
+	const fitting = ['08:00', '12:00', '17:00'].filter((start) => timesFit(times, start)).map(timeOfDay);
+	const dayPart = fitting.length < 3 ? fitting[0].toLowerCase().slice(0, -1) : '';
 	const day = freeDays[0] ?? (p.usual_days ? LONG.find((d) => p.usual_days!.toLowerCase().includes(d.slice(0, 3).toLowerCase())) : undefined);
-	const when = [day, timeOfDay].filter(Boolean).join(' ') || 'day';
+	const when = [day, dayPart].filter(Boolean).join(' ') || 'day';
 	return {
 		key,
 		name: p.name ?? p.email ?? 'This person',

@@ -5,6 +5,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, shortName } from '../../schedule/dates';
+import { clearsNew, stillNew } from '../../schedule/personWords';
 import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
 import { fitScore, type FitPerson } from '../../schedule/fit';
 
@@ -18,29 +19,42 @@ export type Fit = {
 	reasons: string[];
 	labels: string[];
 	score: number;
+	/** Still New, by the one rule People, the person page and the schedule use. */
+	isNew: boolean;
 	/** On this shift already, pencilled in. */
 	pencilled: string | null;
 	lastHelped: string | null;
 };
 
-/** One shift and the people who could fill it, best fit first. */
-export async function whoFits(db: Db, orgId: string, shiftKey: string) {
+export type Fits = { strong: Fit[]; could: Fit[]; other: Fit[] };
+
+/**
+ * One shift and the people who could fill it, in three groups (strong, could
+ * work, everyone else), each by score then name. A pencilled person comes first
+ * in their group. In everyone else, a recent "Can't help now" comes last.
+ */
+export async function whoFits(db: Db, orgId: string, shiftKey: string, opts: { today?: string; now?: Date } = {}) {
+	const now = opts.now ?? new Date();
+	const today = opts.today ?? now.toISOString().slice(0, 10);
 	const scoped = forOrg(db, orgId);
 	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey));
 	if (!s) return null;
 	const [view] = await describeShifts(db, orgId, [s], { seesPrivate: true });
 	if (!view) return null;
-	const [people, availability, bookings, shifts, labels, links, place] = await Promise.all([
+	const [people, availability, bookings, shifts, labels, links, place, contacts] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
 		scoped.select(schema.availability, eq(schema.availability.week_of, mondayOf(s.date))),
 		scoped.select(schema.booking),
 		scoped.select(schema.shift),
 		scoped.select(schema.label),
 		scoped.select(schema.person_label),
-		s.place_key ? scoped.select(schema.place, eq(schema.place.source_key, s.place_key)) : Promise.resolve([])
+		s.place_key ? scoped.select(schema.place, eq(schema.place.source_key, s.place_key)) : Promise.resolve([]),
+		scoped.select(schema.contact)
 	]);
 	const shiftOf = new Map(shifts.map((x) => [x.source_key, x]));
-	const fits: Fit[] = [];
+	const area = place[0]?.quadrant ?? place[0]?.area ?? null;
+	const tiers: Fits = { strong: [], could: [], other: [] };
+	const noRecently = new Set<string>();
 	for (const p of people) {
 		const mine = bookings.filter((b) => b.person_key === p.source_key);
 		const holding = mine.filter((b) => HOLDS_SPOT.includes(b.state));
@@ -52,10 +66,17 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 		});
 		if (busy) continue;
 		const av = availability.find((a) => a.person_key === p.source_key);
-		const { score, reasons } = fitScore(
+		const logged = contacts.filter((c) => c.person_key === p.source_key);
+		const cantHelp = logged.filter((c) => c.kind === 'cant-help').sort((x, y) => y.at.getTime() - x.at.getTime())[0]?.at ?? null;
+		const isNew = stillNew({
+			isNew: p.is_new,
+			contacts: logged.length,
+			heldOrPast: mine.filter((b) => clearsNew(b, shiftOf.get(b.shift_key)?.date, today)).length
+		});
+		const { score, reasons, tier, recentNo } = fitScore(
 			{
 				key: p.source_key,
-				isNew: p.is_new,
+				isNew,
 				freeDays: DAYS.filter((d) => av?.[d]),
 				freeTimes: av?.times_they_can_do ?? '',
 				areas: [
@@ -67,9 +88,10 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 						.map((l) => l!.name)
 				],
 				usualDays: p.usual_days ? [p.usual_days] : [],
-				cantHelpSince: null
+				cantHelpSince: cantHelp
 			},
-			{ key: s.source_key, date: s.date, start: s.start_time, end: s.end_time, area: place[0]?.quadrant ?? place[0]?.area ?? null }
+			{ key: s.source_key, date: s.date, start: s.start_time, end: s.end_time, area },
+			now
 		);
 		const worked = mine
 			.map((b) => shiftOf.get(b.shift_key)?.date)
@@ -82,20 +104,29 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 			.map((l) => labels.find((x) => x.id === l.label_id))
 			.filter((l) => l?.kind === 'good-to-know')
 			.map((l) => l!.name);
-		fits.push({
+		if (recentNo) noRecently.add(p.source_key);
+		tiers[tier].push({
 			key: p.source_key,
 			name: p.name ?? p.email ?? 'No name',
 			phone: p.phone,
 			email: p.email,
 			reasons,
 			labels: mineLabels,
-			score: here ? 100 : score,
+			score,
+			isNew,
 			pencilled: here?.source_key ?? null,
 			lastHelped: worked ?? null
 		});
 	}
-	fits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-	return { shift: view as ShiftView, fits, opened: await opened(db, orgId, s.source_key, bookings, people) };
+	for (const list of Object.values(tiers))
+		list.sort(
+			(a, b) =>
+				Number(!!b.pencilled) - Number(!!a.pencilled) ||
+				Number(noRecently.has(a.key)) - Number(noRecently.has(b.key)) ||
+				b.score - a.score ||
+				a.name.localeCompare(b.name)
+		);
+	return { shift: view as ShiftView, area, ...tiers, opened: await opened(db, orgId, s.source_key, bookings, people) };
 }
 
 export type Opened = { who: string; when: Date; why: string | null };

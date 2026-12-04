@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { bestSpot, callTier, contactFlags, usualOn, type SpotChoice } from '../../src/lib/schedule/fit';
+import { bestSpot, callTier, contactFlags, fitScore, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
 
 describe('usual days', () => {
 	test('a weekday named in Usual days matches, in any case', () => {
@@ -60,5 +60,62 @@ describe('call tier', () => {
 	test('booked and said no come last', () => {
 		expect(callTier({ ...base, booked: true, best: spot({ ticked: true }) })).toBe('booked');
 		expect(callTier({ ...base, saidNo: true, best: spot({}) })).toBe('said-no');
+	});
+});
+
+describe('time of day', () => {
+	test('before noon, noon to before 5 pm, 5 pm on', () => {
+		expect(timeOfDay('08:00')).toBe('Mornings');
+		expect(timeOfDay('11:59')).toBe('Mornings');
+		expect(timeOfDay('12:00')).toBe('Afternoons');
+		expect(timeOfDay('16:59')).toBe('Afternoons');
+		expect(timeOfDay('17:00')).toBe('Evenings');
+	});
+
+	test.each([
+		['Mornings', '08:00', true],
+		['Mornings', '12:00', false],
+		['Afternoons', '12:00', true],
+		['Afternoons', '17:00', false],
+		['Evenings', '17:00', true],
+		['Mornings, evenings', '18:00', true],
+		['Any time', '06:00', true],
+		['Weekends', '19:00', true],
+		['', '10:00', true],
+		['after work', '10:00', true]
+	])('timesFit(%s, %s) is %s', (times, start, want) => expect(timesFit(times, start)).toBe(want));
+});
+
+describe('fit tiers', () => {
+	const SAT = '2025-12-06';
+	const person = (over: Partial<FitPerson> = {}): FitPerson => ({
+		key: 'p',
+		isNew: false,
+		freeDays: ['sat'],
+		freeTimes: 'Afternoons',
+		areas: [],
+		usualDays: [],
+		cantHelpSince: null,
+		...over
+	});
+	const shift = (start: string) => ({ key: 's', date: SAT, start, end: '10:00', area: null });
+	const NOW = new Date('2025-12-04T15:00:00Z');
+
+	test('free Saturday afternoons is not a strong fit for a Saturday 8 am spot, but could work', () => {
+		expect(fitScore(person(), shift('08:00'), NOW).tier).toBe('could');
+		expect(fitScore(person(), shift('13:00'), NOW).tier).toBe('strong');
+	});
+
+	test('a usual day alone could work; a part of town or New alone is everyone else', () => {
+		expect(fitScore(person({ freeDays: [], usualDays: ['Sat'] }), shift('08:00'), NOW).tier).toBe('could');
+		expect(fitScore(person({ freeDays: [], areas: ['SE'] }), { ...shift('08:00'), area: 'SE' }, NOW).tier).toBe('other');
+		expect(fitScore(person({ freeDays: [], isNew: true }), shift('08:00'), NOW).tier).toBe('other');
+	});
+
+	test("Can't help now in the last 14 days moves a person to everyone else, last", () => {
+		const recent = fitScore(person({ freeTimes: '', cantHelpSince: new Date('2025-11-21T15:00:00Z') }), shift('08:00'), NOW);
+		expect(recent).toMatchObject({ tier: 'other', recentNo: true });
+		const old = fitScore(person({ freeTimes: '', cantHelpSince: new Date('2025-11-19T15:00:00Z') }), shift('08:00'), NOW);
+		expect(old).toMatchObject({ tier: 'strong', recentNo: false });
 	});
 });

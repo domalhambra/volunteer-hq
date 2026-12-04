@@ -42,6 +42,17 @@ describe('the call list', () => {
 		expect(avery?.more[0]).toMatchObject({ date: '2025-12-05', where: 'Test Plaza' });
 	});
 
+	test('free that day at another time of day is not ticked, but still fits', async () => {
+		await freePerson(AVERY);
+		await db.update(schema.availability).set({ times_they_can_do: 'Evenings' }).where(eq(schema.availability.person_key, AVERY));
+		const avery = await rowOf(AVERY);
+		// Today's market spot starts at 9 am: an evening person is not a sure fit there.
+		expect(avery?.best).toMatchObject({ date: THU, where: 'Example Market', ticked: false });
+		expect(avery?.tier).not.toBe('ticked');
+		await db.update(schema.availability).set({ times_they_can_do: 'Mornings' }).where(eq(schema.availability.person_key, AVERY));
+		expect((await rowOf(AVERY))?.best).toMatchObject({ where: 'Example Market', ticked: true });
+	});
+
 	test('usual days only: the usual group, and never a spot at a time already held', async () => {
 		await db.update(schema.availability).set({ fri: false }).where(eq(schema.availability.person_key, CASEY));
 		const casey = await rowOf(CASEY);
