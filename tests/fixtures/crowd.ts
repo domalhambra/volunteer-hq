@@ -330,10 +330,14 @@ export function withCrowd(base: Workbook): Workbook {
 	}
 	append(wb, 'Availability', avail);
 
-	// Priorities: two more weeks, one with all four slots and one naming a place that does not exist.
+	// Priorities: two more weeks, one with all four places and one naming a place that does not exist.
 	append(wb, 'Priorities', [
-		{ 'Week of (Monday)': MON + 14, 'Place or event 1': NEW_PLACES[0].Location, 'Place or event 2': 'Fixture Park', 'Place or event 3': 'Sample Farmers Market', 'Place or event 4': 'Mock Community Center', Notes: 'Made up' },
-		{ 'Week of (Monday)': MON + 21, 'Place or event 1': 'Rehearsal Hall', 'Place or event 2': 'A Place Nobody Added' }
+		{ 'Week of (Monday)': MON + 14, Place: NEW_PLACES[0].Location, 'Why (note for Dennis)': 'Made up' },
+		{ 'Week of (Monday)': MON + 14, Place: 'Fixture Park' },
+		{ 'Week of (Monday)': MON + 14, Place: 'Sample Farmers Market' },
+		{ 'Week of (Monday)': MON + 14, Place: 'Mock Community Center' },
+		{ 'Week of (Monday)': MON + 21, Place: 'Rehearsal Hall' },
+		{ 'Week of (Monday)': MON + 21, Place: 'A Place Nobody Added' }
 	]);
 
 	// Sheet log: about 45 circulators, a stack or two each. Some hold sheets for

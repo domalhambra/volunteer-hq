@@ -3,14 +3,11 @@ import { readTab, type Columns, type RowBase } from './common';
 
 export type PriorityRow = RowBase & {
 	weekOf: string;
-	placeOrEvent1: string | null;
-	placeOrEvent2: string | null;
-	placeOrEvent3: string | null;
-	placeOrEvent4: string | null;
-	notes: string | null;
+	place: string | null;
+	why: string | null;
 };
 
-/** Rows are read below header row 4. */
+/** One row per place per week, read below header row 4. */
 export function parsePriorities(grid: Grid, columns: Columns) {
 	const tab = TABS.priorities;
 	return readTab<PriorityRow>(tab.name, grid, tab.headerRow, columns, (r) => {
@@ -19,11 +16,8 @@ export function parsePriorities(grid: Grid, columns: Columns) {
 		return {
 			...r.base(),
 			weekOf,
-			placeOrEvent1: r.text('Place or event 1'),
-			placeOrEvent2: r.text('Place or event 2'),
-			placeOrEvent3: r.text('Place or event 3'),
-			placeOrEvent4: r.text('Place or event 4'),
-			notes: r.text('Notes')
+			place: r.text('Place'),
+			why: r.text('Why (note for Dennis)')
 		};
 	});
 }

@@ -117,12 +117,12 @@ describe('readWorkbook', () => {
 		expect(result.shifts).toHaveLength(5);
 		expect(result.bookings).toHaveLength(7);
 		expect(result.availability).toHaveLength(3);
-		expect(result.priorities).toHaveLength(3);
+		expect(result.priorities).toHaveLength(3); // six rows fold into three weeks
 		expect(result.sheetRequests).toHaveLength(4);
 		expect(result.handoffs).toHaveLength(4); // three deliveries, one pickup
 		expect(result.signupAnswers).toHaveLength(9);
 		expect(result.counts['Shifts']).toEqual({ rowsIn: 7, placed: 7, problems: 0 });
-		expect(result.counts['Priorities']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
+		expect(result.counts['Priorities']).toEqual({ rowsIn: 6, placed: 6, problems: 0 });
 	});
 
 	test('the result carries keyed, typed rows ready to store', () => {
@@ -184,7 +184,8 @@ describe('readWorkbook', () => {
 			placeOrEvent1Key: MARKET,
 			placeOrEvent2Key: FAIR,
 			placeOrEvent3Key: 'place:test plaza',
-			placeOrEvent4Key: null
+			placeOrEvent4Key: null,
+			notes: 'Example Market: Made up; Test Plaza: Busy at lunch'
 		});
 		expect(result.sheetRequests[0]).toMatchObject({
 			key: 'sheetlog:S0001',
@@ -510,22 +511,22 @@ describe('readWorkbook', () => {
 		expectBalanced(result);
 	});
 
-	test('a Priorities slot naming an unknown place is listed; the row is placed with the slots that matched', () => {
-		const result = read(withCell('Priorities', 5, 'Place or event 2', 'Nowhere Park'));
+	test('a Priorities place that is unknown is listed on its own row; the week is placed with the places that matched', () => {
+		const result = read(withCell('Priorities', 6, 'Place', 'Nowhere Park'));
 		expect(result.problems).toEqual([
-			{ tab: 'Priorities', row: 5, kind: 'unknown-place', column: 'Place or event 2' }
+			{ tab: 'Priorities', row: 6, kind: 'unknown-place', column: 'Place' }
 		]);
 		expect(result.priorities[0]).toMatchObject({
 			placeOrEvent1Key: MARKET,
 			placeOrEvent2Key: null,
 			placeOrEvent3Key: 'place:test plaza'
 		});
-		expect(result.counts['Priorities']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
+		expect(result.priorities[0].placeOrEvent2).toBe('Nowhere Park');
+		expect(result.counts['Priorities']).toEqual({ rowsIn: 6, placed: 6, problems: 0 });
 	});
 
 	test('two source rows with the same key: the second gets #2', () => {
 		let workbook = withAdded('Locations', [{ Location: 'example market', Area: 'Second' }]);
-		workbook = withAdded('Priorities', [{ 'Week of (Monday)': 45992 }], workbook);
 		const result = read(workbook);
 		expect(result.places.map((p) => p.key)).toEqual([
 			MARKET,
@@ -533,7 +534,6 @@ describe('readWorkbook', () => {
 			'place:test plaza',
 			`${MARKET}#2`
 		]);
-		expect(result.priorities.map((p) => p.key)).toContain('priority:2025-12-01#2');
 		// A Shifts row still matches the first place of that name.
 		expect(result.shifts[0].placeKey).toBe(MARKET);
 	});
@@ -579,7 +579,7 @@ describe('readWorkbook', () => {
 		);
 		workbook = withCell('People', 5, 'Name', null, workbook);
 		workbook = withCell('Availability', 2, 'Name', 'Nobody Known', workbook);
-		workbook = withCell('Priorities', 6, 'Place or event 2', 'Nowhere Park', workbook);
+		workbook = withCell('Priorities', 6, 'Place', 'Nowhere Park', workbook);
 		workbook = withCell('Events', 3, 'Date', 'next Friday', workbook);
 		workbook = withCell('Sheet log', 5, 'Circulator', 'Nobody Known', workbook);
 		workbook = withCell('Sheet log', 3, 'ID', null, workbook);
@@ -590,7 +590,7 @@ describe('readWorkbook', () => {
 			Shifts: { rowsIn: 8, placed: 5, problems: 3 },
 			People: { rowsIn: 4, placed: 3, problems: 1 },
 			Availability: { rowsIn: 3, placed: 2, problems: 1 },
-			Priorities: { rowsIn: 3, placed: 3, problems: 0 },
+			Priorities: { rowsIn: 6, placed: 6, problems: 0 },
 			Events: { rowsIn: 3, placed: 2, problems: 1 },
 			// The row with no ID is listed and still placed; the unknown circulator is not placed.
 			'Sheet log': { rowsIn: 4, placed: 3, problems: 1 },
@@ -724,21 +724,77 @@ describe('stress test fixes', () => {
 	});
 
 	test('a Priorities week that is not a Monday moves to its Monday and is listed', () => {
-		const r = read(withOnly('Priorities', [{ 'Week of (Monday)': WED, 'Place or event 1': 'Example Market' }]));
+		const r = read(withOnly('Priorities', [{ 'Week of (Monday)': WED, Place: 'Example Market' }]));
 		expect(r.priorities.map((p) => p.weekOf)).toEqual(['2025-12-01']);
 		expect(problemsOf(r, 'week-not-monday')).toEqual([{ tab: 'Priorities', row: 5, column: 'Week of (Monday)' }]);
 	});
 
-	test('a second Priorities row for a week is listed when it has places, and a blank one is not', () => {
+	test('three rows of one week fold into slots 1-3 with the Why texts joined', () => {
 		const r = read(
 			withOnly('Priorities', [
-				{ 'Week of (Monday)': MON },
-				{ 'Week of (Monday)': MON, 'Place or event 1': 'Example Market' },
-				{ 'Week of (Monday)': MON, 'Place or event 1': 'Test Plaza' }
+				{ 'Week of (Monday)': MON, Place: 'Example Market', 'Why (note for Dennis)': 'Busy at noon' },
+				{ 'Week of (Monday)': MON, Place: 'Test Plaza' },
+				{ 'Week of (Monday)': MON, Place: 'Sample Library', 'Why (note for Dennis)': 'Quiet' }
 			])
 		);
-		// Row 5 is blank, row 6 is the one used, row 7 is the duplicate with places.
-		expect(problemsOf(r, 'same-week-twice')).toEqual([{ tab: 'Priorities', row: 7, column: 'Week of (Monday)' }]);
+		expect(r.priorities).toHaveLength(1);
+		expect(r.priorities[0]).toMatchObject({
+			key: 'priority:2025-12-01',
+			sourceRow: 5,
+			placeOrEvent1: 'Example Market',
+			placeOrEvent2: 'Test Plaza',
+			placeOrEvent3: 'Sample Library',
+			placeOrEvent4: null,
+			placeOrEvent1Key: MARKET,
+			placeOrEvent2Key: 'place:test plaza',
+			placeOrEvent3Key: 'place:sample library',
+			placeOrEvent4Key: null,
+			notes: 'Example Market: Busy at noon; Sample Library: Quiet'
+		});
+		expect(r.problems).toEqual([]);
+		expect(r.counts['Priorities']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
+		expectBalanced(r);
+	});
+
+	test('a week with no Why text has null notes', () => {
+		const r = read(withOnly('Priorities', [{ 'Week of (Monday)': MON, Place: 'Example Market' }]));
+		expect(r.priorities[0].notes).toBeNull();
+	});
+
+	test('a fifth place in a week is listed as too-many-places and the row is still placed', () => {
+		const r = read(
+			withOnly('Priorities', [
+				{ 'Week of (Monday)': MON, Place: 'Example Market' },
+				{ 'Week of (Monday)': MON, Place: 'Test Plaza' },
+				{ 'Week of (Monday)': MON, Place: 'Sample Library' },
+				{ 'Week of (Monday)': MON, Place: 'Example Street Fair' },
+				{ 'Week of (Monday)': MON, Place: 'Sample Festival' }
+			])
+		);
+		expect(problemsOf(r, 'too-many-places')).toEqual([{ tab: 'Priorities', row: 9, column: 'Place' }]);
+		expect(r.priorities).toHaveLength(1);
+		expect(r.priorities[0].placeOrEvent4).toBe('Example Street Fair');
+		expect(r.counts['Priorities']).toEqual({ rowsIn: 5, placed: 5, problems: 0 });
+		expectBalanced(r);
+	});
+
+	test('a Priorities row with a blank Place is placed and does not make a slot', () => {
+		const r = read(
+			withOnly('Priorities', [
+				{ 'Week of (Monday)': MON, Place: 'Example Market' },
+				{ 'Week of (Monday)': MON, 'Why (note for Dennis)': 'Orphan note' },
+				{ 'Week of (Monday)': MON, Place: 'Test Plaza' }
+			])
+		);
+		expect(r.priorities[0]).toMatchObject({
+			placeOrEvent1: 'Example Market',
+			placeOrEvent2: 'Test Plaza',
+			placeOrEvent3: null,
+			notes: null
+		});
+		expect(r.problems).toEqual([]);
+		expect(r.counts['Priorities']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
+		expectBalanced(r);
 	});
 
 	test('a shift at an event on another day is listed as event-other-day, not unknown-place', () => {
