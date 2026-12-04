@@ -4,6 +4,7 @@
 	import DayRow from '../../../lib/components/DayRow.svelte';
 	import MonthGrid from '../../../lib/components/MonthGrid.svelte';
 	import NeedsCard from '../../../lib/components/NeedsCard.svelte';
+	import TodayBoard from '../../../lib/components/TodayBoard.svelte';
 	import Stepper from '../../../lib/components/Stepper.svelte';
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import { addDays, dayWords, timeWords } from '../../../lib/schedule/dates';
@@ -40,7 +41,12 @@
 		{#if data.organizer && data.moved}
 			<Button variant="primary" href={data.zoom === 1 ? `/book?day=${data.from}` : '/book'}>Put someone somewhere</Button>
 		{/if}
+		{#if data.organizer}
+			<Button variant="action" href="/schedule/open">Open spots, 14 days</Button>
+		{/if}
 	</div>
+
+	{#if data.tiles.length}<TodayBoard tiles={data.tiles} />{/if}
 
 	<NeedsCard items={data.needs} />
 
