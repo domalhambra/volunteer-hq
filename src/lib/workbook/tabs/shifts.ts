@@ -1,4 +1,4 @@
-import { parseSpots, parseStatus, type Status } from '../cells';
+import { parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
@@ -35,7 +35,9 @@ export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
 	return readTab<ShiftRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const date = r.requiredDate('Date');
-		const time = r.requiredTime('Time');
+		// The Time formula shows only the Start when End is blank: a start-only shift, its end ''.
+		const startOnly = parseStartOnly(r.cell('Time'));
+		const time = startOnly ? { start: startOnly, end: '' } : r.requiredTime('Time');
 		const volunteer = r.text('Volunteer');
 		const statusCell = r.text('Status');
 		let status: Status | null = parseStatus(statusCell);

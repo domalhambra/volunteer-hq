@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -20,7 +21,7 @@ export type BookResult =
 	| { ok: false; why: string };
 
 const overlaps = (a: Shift, b: Shift) =>
-	a.date === b.date && a.start_time < b.end_time && b.start_time < a.end_time;
+	a.date === b.date && a.start_time < shiftEnd(b.start_time, b.end_time) && b.start_time < shiftEnd(a.start_time, a.end_time);
 
 async function where(t: Db, orgId: string, s: Shift) {
 	const scoped = forOrg(t, orgId);

@@ -1,4 +1,4 @@
-import type { Status } from './cells';
+import { shiftEnd, type Status } from './cells';
 import { bookingKey, keyring, rowKey, shiftKey } from './keys';
 import type { ProblemKind } from './tabs/common';
 import type { ShiftRow } from './tabs/shifts';
@@ -156,7 +156,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 	for (const [i, a] of active.entries()) {
 		for (const b of active.slice(i + 1)) {
 			if (a.personKey !== b.personKey || a.row.date !== b.row.date) continue;
-			if (a.row.start < b.row.end && b.row.start < a.row.end) {
+			if (a.row.start < shiftEnd(b.row.start, b.row.end) && b.row.start < shiftEnd(a.row.start, a.row.end)) {
 				doubled.add(a.row.sourceRow);
 				doubled.add(b.row.sourceRow);
 			}

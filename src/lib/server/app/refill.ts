@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { shiftEnd } from '../../workbook/cells';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
@@ -54,7 +55,7 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 		if (here && here.state !== 'pencilled') continue;
 		const busy = holding.some((b) => {
 			const o = shiftOf.get(b.shift_key);
-			return o && o.source_key !== s.source_key && o.date === s.date && o.start_time < s.end_time && s.start_time < o.end_time;
+			return o && o.source_key !== s.source_key && o.date === s.date && o.start_time < shiftEnd(s.start_time, s.end_time) && s.start_time < shiftEnd(o.start_time, o.end_time);
 		});
 		if (busy) continue;
 		const reasons: string[] = [];

@@ -1,4 +1,5 @@
 import type { PersonOnShift, ShiftView } from '../server/app/schedule';
+import { shiftEnd } from '../workbook/cells';
 import { appEdits } from '../server/app/mode';
 import { addDays, timeWords, todayIn, whenWords, zonedInstant } from './dates';
 
@@ -50,7 +51,7 @@ export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedI
 
 	for (const s of shifts) {
 		const start = zonedInstant(s.date, s.start, zone);
-		const end = zonedInstant(s.date, s.end, zone);
+		const end = zonedInstant(s.date, shiftEnd(s.start, s.end), zone);
 		const when = `${s.where.name} ${whenWords(s.date, today)}, ${timeWords(s.start, s.end)}`;
 		const upcoming = start > now;
 

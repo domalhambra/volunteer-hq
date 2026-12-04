@@ -99,6 +99,11 @@ function clock(time: string): { words: string; half: 'am' | 'pm' | null } {
 
 /** "10 am to noon", "4 to 6 pm", "9 am to 1 pm". */
 export function timeWords(start: string, end: string): string {
+	// A shift with a Start and no End shows the start alone: "9:45 am".
+	if (!end) {
+		const only = clock(start);
+		return only.half ? `${only.words} ${only.half}` : only.words;
+	}
 	const a = clock(start);
 	const b = clock(end);
 	const tail = b.half ? `${b.words} ${b.half}` : b.words;
