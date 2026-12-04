@@ -27,6 +27,10 @@
 					{#each data.writes as w, i (i)}
 						<li>
 							<strong>{w.tab}</strong>{#if w.column}, {w.column}{/if}
+							{#if w.about}
+								<br />
+								{w.about}
+							{/if}
 							<br />
 							{w.words}
 							{#if w.id}

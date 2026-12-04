@@ -8,6 +8,7 @@ import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { parseDate } from '../../workbook/cells';
 import { ID_HEADER } from '../../workbook/shape';
+import { dateWords, timeWords } from '../../schedule/dates';
 import { appendRow, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 
 /** Give up after this many failed tries. */
@@ -98,6 +99,23 @@ async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): P
 }
 
 /**
+ * A booking in words, for the Problems line of a write that did not land: the
+ * person's name, the place or event, the date and the times. Null when the
+ * person or the shift is not known.
+ */
+async function bookingAbout(t: Db, orgId: string, record: Record<string, unknown>): Promise<string | null> {
+	const scoped = forOrg(t, orgId);
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, String(record.person_key ?? '')));
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, String(record.shift_key ?? '')));
+	if (!person || !shift) return null;
+	const [where] = shift.place_key
+		? (await scoped.select(schema.place, eq(schema.place.source_key, shift.place_key))).map((p) => p.name)
+		: (await scoped.select(schema.event, eq(schema.event.source_key, shift.event_key ?? ''))).map((e) => e.event);
+	const who = person.name?.trim() || person.email || 'Someone';
+	return `${who} at ${where ?? 'a place not on the schedule'}, ${dateWords(shift.date)}, ${timeWords(shift.start_time, shift.end_time)}`;
+}
+
+/**
  * Queues one change for the workbook, in the caller's transaction. Does nothing
  * for a group that does not write its workbook. Keeps the app's copy of the
  * record as it is now, so a read that lands before the write keeps it. An update
@@ -115,6 +133,7 @@ export async function queueWrite(
 	const table = tableFor(w.tab);
 	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, w.recordKey)) : [];
 	const record = row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
+	const about = record && table === schema.booking ? await bookingAbout(t, orgId, record) : null;
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
 		tab: w.tab,
@@ -122,6 +141,7 @@ export async function queueWrite(
 		kind: w.kind,
 		cells: w.cells,
 		expect: Object.keys(expect).length > 0 ? expect : null,
+		about,
 		record_key: w.recordKey,
 		record,
 		created_at: new Date(),
@@ -384,6 +404,8 @@ export async function parityProblems(db: Db, orgId: string): Promise<{ recordKey
 export type WriteProblem = {
 	/** The write's id, for a held or given-up write an organizer can dismiss. */
 	id?: string;
+	/** For a held or given-up booking: the person and the shift, in words. Shown to an organizer, never logged. */
+	about?: string | null;
 	tab: string;
 	recordKey: string;
 	kind: 'not-written' | 'held' | 'differs';
@@ -408,7 +430,7 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	const out: WriteProblem[] = stuck.map((w) => {
 		const kind = w.held_at ? 'held' : 'not-written';
 		const words = kind === 'held' && w.last_error === 'duplicate' ? HELD_DUPLICATE_WORDS : WRITE_PROBLEM_WORDS[kind];
-		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, words };
+		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, about: w.about, words };
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });

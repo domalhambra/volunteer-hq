@@ -22,9 +22,10 @@ export const load: PageServerLoad = async (event) => {
 			words: problemWords(p)
 		});
 	}
-	// Writes the app owes the workbook and could not make: tab, column and words, never a value.
-	// A held or given-up write carries its id, so an organizer can dismiss it once dealt with.
-	const writes = (await writeProblems(db, org.id)).map(({ id, tab, column, words }) => ({ id: id ?? null, tab, column: column ?? null, words }));
+	// Writes the app owes the workbook and could not make: tab, column, who and which
+	// shift (`about`, so a booking the workbook did not take can be followed up), and
+	// words; never a cell value. Each carries its id, so it can be dismissed once dealt with.
+	const writes = (await writeProblems(db, org.id)).map(({ id, tab, column, about, words }) => ({ id: id ?? null, tab, column: column ?? null, about: about ?? null, words }));
 	return {
 		connected: Boolean(group.workbook_id),
 		tabs,

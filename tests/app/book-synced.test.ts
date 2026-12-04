@@ -6,7 +6,7 @@ import { answer, CONFIRM_LATER, lapsePencils, placePerson, SETUP_FIRST } from '.
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, parityProblems, queueWrite } from '../../src/lib/server/sync/outbox';
+import { drainWrites, parityProblems, queueWrite, writeProblems } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseTimeRange } from '../../src/lib/workbook/cells';
@@ -361,6 +361,35 @@ describe('a change goes only to the row the app read', () => {
 		await answer(db, orgId, ZONE, (await bookingOf(BLAKE, MARKET_THU)).source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, g.writer);
 		expect(cellOf(g, 'id3', 'Volunteer')).toBe('Avery Example');
 		expect((await writes())[0]).toMatchObject({ last_error: 'changed', written_at: null });
+	});
+});
+
+describe('a booking the workbook did not take', () => {
+	const CASEY_LATE = 'Casey Placeholder at Test Plaza, Friday, December 5, 4 to 6 pm';
+
+	test('a held booking keeps a trace after the next read: the Problems line names the person and the shift', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		// Someone typed a name on the open row after the last read.
+		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Avery Example';
+		const errors = vi.mocked(console.error);
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		expect((await writes())[0]).toMatchObject({ last_error: 'changed' });
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+		// The read shows Avery on that row; Casey's booking is not in the workbook.
+		expect((await bookingOf(CASEY, PLAZA_LATE))?.state ?? 'gone').not.toBe('booked');
+		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.about])).toEqual([['held', CASEY_LATE]]);
+		// Names stay on the organizer's screen: none is logged.
+		expect(errors.mock.calls.flat().map(String).join(' ')).not.toMatch(/Casey|Avery|Test Plaza/);
+	});
+
+	test('a booking given up after 5 tries names the person and the shift too', async () => {
+		const failing = scripted({ ok: false, why: 'google-error' });
+		await book(CASEY, PLAZA_LATE, failing);
+		for (const m of [1, 3, 7, 15]) await drainWrites(db, orgId, new Date(NOW.getTime() + m * 60_000), failing.writer);
+		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.about])).toEqual([['not-written', CASEY_LATE]]);
 	});
 });
 

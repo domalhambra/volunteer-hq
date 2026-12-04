@@ -230,11 +230,11 @@ describe('problems and home', () => {
 		await db.update(schema.org).set({ workbook_id: SHEET_ID, mode: 'synced' }).where(eq(schema.org.id, orgId));
 		const base = { tab: 'Shifts', kind: 'update' as const, cells: { Volunteer: 'Zelda-Private-Name' }, created_at: new Date() };
 		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'a', record_key: 'row:a', tries: 5, given_up_at: new Date() });
-		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date() });
+		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date(), about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm' });
 		const data = (await problemsLoad(event('organizer'))) as never as { writes: Record<string, unknown>[] };
 		expect(data.writes).toEqual([
-			{ id: expect.any(String), tab: 'Shifts', column: null, words: 'Not written to the workbook' },
-			{ id: expect.any(String), tab: 'Shifts', column: null, words: 'Held: the row changed in the workbook first' }
+			{ id: expect.any(String), tab: 'Shifts', column: null, about: null, words: 'Not written to the workbook' },
+			{ id: expect.any(String), tab: 'Shifts', column: null, about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm', words: 'Held: the row changed in the workbook first' }
 		]);
 		expect(JSON.stringify(data)).not.toContain('Zelda-Private-Name');
 	});

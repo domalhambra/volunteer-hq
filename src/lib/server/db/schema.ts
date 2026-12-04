@@ -608,7 +608,11 @@ export const sheet_write = pgTable(
 		held_at: timestamp('held_at', { withTimezone: true }),
 		// An organizer saw a held or given-up write and set it aside (fixed it by hand,
 		// or let it go). It leaves the Problems list; it never blocks turning sync off.
-		dismissed_at: timestamp('dismissed_at', { withTimezone: true })
+		dismissed_at: timestamp('dismissed_at', { withTimezone: true }),
+		// Who and which shift, in words, made when the write was queued: "Casey Placeholder
+		// at Test Plaza, Friday, December 5, 4 to 6 pm". Shown on Problems if the write is held
+		// or given up, after a read has dropped the booking. Never logged.
+		about: text('about')
 	},
 	(t) => [index('sheet_write_org_idx').on(t.org_id, t.written_at)]
 );

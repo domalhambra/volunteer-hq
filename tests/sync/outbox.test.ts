@@ -173,7 +173,7 @@ describe('the outbox', () => {
 		await drainWrites(db, orgId, min(600), s.writer);
 		expect(s.calls).toHaveLength(5);
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', words: 'Not written to the workbook' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', about: null, words: 'Not written to the workbook' }
 		]);
 	});
 
@@ -224,7 +224,7 @@ describe('the outbox', () => {
 		expect(w.held_at).toEqual(NOW);
 		expect(w.given_up_at).toBeNull();
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', words: 'Held: the row changed in the workbook first' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', about: null, words: 'Held: the row changed in the workbook first' }
 		]);
 	});
 
