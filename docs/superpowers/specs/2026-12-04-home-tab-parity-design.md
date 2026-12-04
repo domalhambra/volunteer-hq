@@ -1,6 +1,6 @@
 # Home tab parity: what the app lacks that the workbook's Home tab now has
 
-Status: approved by Dom, 2026-12-04 (section 5 decided). Being built on `claude/home-parity-build`.
+Status: approved by Dom, 2026-12-04 (section 5 decided). Built on `claude/home-parity-build`, all three phases; checked against the live workbook (every Home number matched).
 Sources: the workbook's Home tab as consolidated on 2026-12-04 (plateworks-os PRs #93, #95, #96); this repo at `6ecfb45`; Lea's "Post-Meeting" email of 2026-12-03 (her landing-page needs and the 7-step volunteer pipeline).
 
 ## 1. Why
