@@ -207,6 +207,20 @@ The workbook merged Locations and Events into one Places tab, a row per place wi
 | People wanted per shift on an event row is not read; an event's shift has 2 spots unless its Shifts rows say otherwise, as before. Confidential is read as on Events; blank on a location means nothing. | The workbook leaves it blank on event rows (meaning 2), and the event record has no such field. | A number typed there is ignored until events carry it. |
 | The fetch skips Locations and Events when Places is there. The export writes one Places sheet in place of Locations and Events. The problem words name the Places tab. | Nothing reads the frozen tabs, and a group that leaves takes the tab it keeps typing in. | None. |
 
+## 2026-12-04, sync fixes before the live switch
+
+The whole-branch review of two-way sync found ways a write could land on the wrong row, erase a name, or get stuck. These rules close them. Tests: `tests/sync/sheets.test.ts`, `tests/sync/outbox.test.ts`, `tests/app/book-synced.test.ts`, `tests/app/mode.test.ts`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In a synced group, upkeep lapses only a pencil-in the app asked for: it wrote Asked for that booking while it named the same person. An Asked row or a name with a blank Status typed in the workbook is never lapsed or cleared. | The workbook is the record of its own asks. Clearing them would erase names the organizer typed, in bulk, on the first upkeep after the switch. | A workbook ask whose shift has passed stays Asked until someone changes it in the workbook. |
+| A write to a row whose ID is on two rows is held (`duplicate`), and the reader lists both rows as `same-id-twice`. | Copying a whole row copies the hidden ID. Which row is meant cannot be known. | The organizer clears the ID on the copy before the write can go. |
+| Every update expects the row's Date, Location, Start and Volunteer as the app last saw them: the last read, then the app's own writes since. Otherwise the write is held. Start is located as an optional Shifts header for this. | A sort of part of the columns leaves the IDs on other rows, and a hand edit since the last read must not be written over. | A row edited by hand in the minute before a change holds that change for the organizer. |
+| Only an ISO date or a plain number is written as typed (USER_ENTERED). Every other cell, the ID always, is written RAW, as text. An add sends its RAW half first; a retry fills a date the first try left blank. | Typed, `7:30pm` becomes a time and breaks the Time formula; a name starting with `=` becomes a formula. | Two calls for an add instead of one. |
+| No database transaction is held across a call to Google. A drain takes a lease on the group (`org.drain_until`, two minutes), sends at most 5 writes, and saves each outcome when Google answers. A second drain returns at once. A write whose cells already hold its values counts as written. | A function stopped mid-drain rolled back writes that had landed, and the retry then held them as changed. A volunteer's request must never wait on another drain. | What a drain leaves goes on the next minute's check. |
+| Turning sync off is refused only while a write is still being sent. A held or given-up write stays on Problems, names the person and the shift, and can be dismissed by an organizer. | One held write made "turn it off" impossible without the database. A dropped booking must stay traceable after the read that drops it. | A dismissed write is gone from the list; the history keeps the booking's own lines. |
+| The minute check asks Drive with a token for `drive.metadata.readonly` only. | Least access: it reads a modified time and nothing else. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
