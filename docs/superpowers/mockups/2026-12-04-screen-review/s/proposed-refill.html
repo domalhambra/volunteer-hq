@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Fill spots</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><link rel="stylesheet" href="proposal.css"><style>
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:#1f2a24;color:#fff;font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+body{padding-bottom:64px}
+.rv-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;background:#1f2a24;color:#fff;padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none}
+a.rv-missing{cursor:not-allowed}
+</style></head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[--><!--[0--><!--[--><header class="bar svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><a class="brand svelte-1v2axqk" href="proposed-schedule.html"><span class="brand-org svelte-1v2axqk" title="Made-up Group">Made-up Group</span> <span class="brand-app svelte-1v2axqk">Volunteer HQ</span></a> <nav class="nav svelte-1v2axqk" aria-label="Main"><!--[--><a href="proposed-schedule.html" aria-current="page" class="svelte-1v2axqk">Schedule</a><a href="proposed-people.html" class="svelte-1v2axqk">People</a><a href="proposed-places.html" class="svelte-1v2axqk">Places</a><a href="proposed-messages.html" class="svelte-1v2axqk">Messages</a><a href="proposed-petition.html" class="svelte-1v2axqk">Petition</a><a href="proposed-updates.html" class="svelte-1v2axqk">Updates</a><a href="proposed-settings.html" class="svelte-1v2axqk">Settings</a><!--]--></nav></div></header> <div class="status svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="svelte-1v2axqk">You work in the app now. The workbook is no longer read.</p> <!--[-1--><!--]--> <!--[-1--><!--]--></div></div> <!--[-1--><!--]--> <!--[--><!--[-1--><!--[--><main class="wrap"><details class="pv-legend" id="pv-legend" open><summary>Changes from the review on this screen</summary><ol><li value="10">Refill heading names the place and the open spots. The cancelled person moves to a second line.</li><li value="11">Refill ranking matches the time of day and pushes down recent no&#x27;s, in three groups: Strong fit, Could work, Everyone else (folded).</li><li value="12">Density: one line per person, with reasons on one line and details on a quiet line.</li></ol><p class="pv-compare">The numbers in circles mark each change on the screen.</p></details>
+<p><a href="proposed-schedule.html">Back to the day</a></p>
+<h1>Fill 2 spots at Specimen Square <a class="pv-mark" href="#pv-legend" title="Change 10">10</a></h1>
+<p class="lead">Tomorrow, Saturday, December 5, 8 to 10 am. SE.</p>
+<p class="quiet">Wren cancelled yesterday at 5:20 pm: sick. Nobody else is on this shift.</p>
+<p class="pv-hint"><a class="pv-mark" href="#pv-legend" title="Change 12">12</a>Ask writes a message to send. Book puts them on the shift because they already said yes.</p>
+
+<div class="pv-sub"><h2>Strong fit</h2><span class="quiet">· 6</span><a class="pv-mark" href="#pv-legend" title="Change 11">11</a><span class="quiet grow">Free Saturday mornings, not booked then, will go to SE.</span></div>
+<ul class="pv-rows">
+<li><div class="pv-main"><p><strong>Lane Mockridge</strong> <span>Free Sat mornings · SE</span></p><p class="quiet">202 555 0186</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Lane</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Lane</button></form></div></li>
+<li><div class="pv-main"><p><strong>Emerson Mockett</strong> <span>Free Sat any time · Usually does Sat</span></p><p class="quiet">Last helped Nov 22 · 202 555 0154</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Emerson</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Emerson</button></form></div></li>
+<li><div class="pv-main"><p><strong>Sage Byname</strong> <span>Free Sat any time · Usually does Sat</span></p><p class="quiet">Last helped Nov 28 · 301 555 0155</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Sage</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Sage</button></form></div></li>
+<li><div class="pv-main"><p><strong>Parker Proxy</strong> <span>Free weekends · Usually does Sat</span></p><p class="quiet">Last helped Nov 29 · 202 555 0156</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Parker</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Parker</button></form></div></li>
+<li><div class="pv-main"><p><strong>Oakley Dummond</strong> <span>Free weekends · Usually does Sat</span></p><p class="quiet">Last helped Nov 21 · 202 555 0126</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Oakley</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Oakley</button></form></div></li>
+<li><div class="pv-main"><p><strong>Tatum Placewell</strong> <span>Free Sat · Usually does Sat</span> <span class="quiet">· Weekends only, New: pair with someone</span></p><p class="quiet">Last helped Nov 22 · 301 555 0123</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Tatum</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Tatum</button></form></div></li>
+</ul>
+
+<div class="pv-sub"><h2>Could work</h2><span class="quiet">· 9</span><span class="quiet grow">Free that day at another time, or usually goes on Saturdays.</span></div>
+<ul class="pv-rows">
+<li><div class="pv-main"><p><strong>Blake Sample</strong> <span>Free Sat afternoons · Usually does Sat · SE</span></p><p class="quiet">Last helped Dec 3 · 202 555 0102</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Blake</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Blake</button></form></div></li>
+<li><div class="pv-main"><p><strong>Kai Ametson</strong> <span>Free Sat afternoons · SE</span> <span class="quiet">· Weekends only, New: pair with someone</span></p><p class="quiet">301 555 0166</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Kai</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Kai</button></form></div></li>
+<li><div class="pv-main"><p><strong>Yael Byname</strong> <span>Free Sat afternoons · Usually does Sat · SE</span></p><p class="quiet">Last helped Nov 26 · 202 555 0168</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Yael</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Yael</button></form></div></li>
+<li><div class="pv-main"><p><strong>Jamie Sampleton</strong> <span>Free Sat afternoons · Usually does Sat</span></p><p class="quiet">Last helped Nov 22 · 202 555 0195</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Jamie</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Jamie</button></form></div></li>
+</ul>
+<p><a href="#">Show 5 more who could work</a></p>
+
+<details class="pv-fold"><summary>Everyone else · 110</summary>
+<p class="quiet">Free only in the evening, or in another part of town. People who said Can't help now in the last two weeks come last.</p>
+<ul class="pv-rows">
+<li><div class="pv-main"><p><strong>Reese Dummond</strong> <span>Free Sat evenings</span> <span class="quiet">· Wants a partner</span></p><p class="quiet">Last helped Dec 2 · 202 555 0167</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Reese</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Reese</button></form></div></li>
+<li><div class="pv-main"><p><strong>Sage Stubbs</strong> <span>Free Sat evenings</span></p><p class="quiet">202 555 0179</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Ask Sage</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Book Sage</button></form></div></li>
+</ul></details>
+
+<details class="pv-fold"><summary>Leave this spot open</summary><p>It stays on the schedule as an open spot.</p><form method="POST" class="inline"><button type="submit" class="key key-row">Leave it open</button></form></details>
+</main><!--]--><!--]--><!--]--><!----> <footer class="foot svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="quiet svelte-1v2axqk"><span title="Made-up Group" class="svelte-1v2axqk">Made-up Group</span>, Volunteer HQ</p> <form method="POST" class="svelte-1v2axqk"><!--[-1--><button type="submit" class="key key-row"><!---->Sign out<!----></button><!--]--><!----></form></div></footer><!--]--><!--]--><!--]--><!----><!--]--><!--]--><!--]--><!----> <!--[-1--><div id="svelte-announcer" aria-live="assertive" aria-atomic="true" style="position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px"><!----></div><!--]--><!--]-->
+			
+			
+		</div>
+	
+
+<div class="rv-bar"><a href="#">All screens</a><span class="rv-name">Proposed: Fill spots <span class="rv-tag">Proposed, applies changes 10, 11, 12</span></span><a href="proposed-petition-sheets.html">Previous proposal</a><a href="proposed-updates.html">Next proposal</a></div><div class="rv-toast" role="status"></div></body></html>

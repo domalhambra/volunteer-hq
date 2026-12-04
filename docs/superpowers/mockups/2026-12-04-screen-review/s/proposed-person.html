@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Blake Sample</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><link rel="stylesheet" href="proposal.css"><style>
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:#1f2a24;color:#fff;font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+body{padding-bottom:64px}
+.rv-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;background:#1f2a24;color:#fff;padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none}
+a.rv-missing{cursor:not-allowed}
+</style></head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[--><!--[0--><!--[--><header class="bar svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><a class="brand svelte-1v2axqk" href="proposed-schedule.html"><span class="brand-org svelte-1v2axqk" title="Made-up Group">Made-up Group</span> <span class="brand-app svelte-1v2axqk">Volunteer HQ</span></a> <nav class="nav svelte-1v2axqk" aria-label="Main"><!--[--><a href="proposed-schedule.html" class="svelte-1v2axqk">Schedule</a><a href="proposed-people.html" aria-current="page" class="svelte-1v2axqk">People</a><a href="proposed-places.html" class="svelte-1v2axqk">Places</a><a href="proposed-messages.html" class="svelte-1v2axqk">Messages</a><a href="proposed-petition.html" class="svelte-1v2axqk">Petition</a><a href="proposed-updates.html" class="svelte-1v2axqk">Updates</a><a href="proposed-settings.html" class="svelte-1v2axqk">Settings</a><!--]--></nav></div></header> <div class="status svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="svelte-1v2axqk">You work in the app now. The workbook is no longer read.</p> <!--[-1--><!--]--> <!--[-1--><!--]--></div></div> <!--[-1--><!--]--> <!--[--><!--[-1--><!--[--><main class="wrap narrow"><details class="pv-legend" id="pv-legend" open><summary>Changes from the review on this screen</summary><ol><li value="1">People list: the row button reads Place Blake. Said yes stays with the call outcomes on the person page.</li><li value="14">Answer buttons sit on the Updates row and on each shift of the person page. After a cancel, Find someone for this spot.</li><li value="18">Person page: Spots that fit Blake, with Put Blake here.</li><li value="19">Contact history shows who logged each entry and marks dates that came from the workbook.</li><li value="13">Buttons name their result, with a quiet one-line hint under buttons that change something.</li></ol><p class="pv-compare">The numbers in circles mark each change on the screen.</p></details>
+<p><a href="proposed-people.html">Back to people</a></p>
+<div class="head"><div class="head-title"><h1>Blake Sample</h1><p class="quiet">202 555 0102 · blake@example.org</p></div>
+<div class="tools"><a class="key key-action" href="proposed-call.html">Call</a><a class="key key-action" href="proposed-call.html">Text</a><a class="key key-primary" href="#">Put Blake somewhere</a></div></div>
+
+<section class="paper"><div class="plate"><h2>Talking with Blake</h2></div><div class="card">
+<p>You last talked on Nov 30, 4 days ago. Next step: Confirm Saturday.</p>
+<p><strong>What happened just now?</strong> <a class="pv-mark" href="#pv-legend" title="Change 1">1</a></p>
+<div class="pv-buttons"><form method="POST" class="inline"><button type="submit" class="key key-row">Said yes</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">We talked</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Left a message</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">No answer</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Can&#39;t help now</button></form></div>
+<p class="pv-hint">One tap writes down today's date. Said yes then opens the booking screen with Blake chosen.</p>
+<h3>History <a class="pv-mark" href="#pv-legend" title="Change 19">19</a></h3>
+<ul class="pv-history">
+<li>Nov 30 · We talked <span class="quiet">· logged by you</span></li>
+<li>Nov 21 · Left a message <span class="quiet">· logged by Sam (organizer)</span></li>
+<li>Oct 2 · Said yes <span class="quiet">· from the workbook</span></li>
+</ul></div></section>
+
+<section class="paper"><div class="plate"><h2>Shifts <a class="pv-mark" href="#pv-legend" title="Change 14">14</a></h2></div><div class="card">
+<ul class="pv-rows">
+<li><div class="pv-main"><p><strong>Example Street Fair</strong> <span class="pv-ok">Confirmed</span></p><p class="quiet">Saturday, December 5, 10 am to 1 pm</p></div>
+<div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Blake can&#39;t make it</button></form><details class="pv-menu"><summary class="key key-row">More</summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Move to another shift</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Bringing +1</button></form></div></details></div></li>
+<li><div class="pv-main"><p><strong>Specimen Square</strong> <span class="pv-tag">Tentative</span></p><p class="quiet">Wednesday, December 9, 2 to 4 pm (made-up, to show a pencilled shift)</p></div>
+<div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Blake said yes</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Blake said no</button></form><details class="pv-menu"><summary class="key key-row">More</summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Move to another shift</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Bringing +1</button></form></div></details></div></li>
+</ul>
+<p class="pv-hint">Can't make it opens the spot again and offers Find someone for this spot.</p>
+<details class="pv-fold"><summary>Past shifts · 1</summary><p>Dec 3 · Example Market · Tentative</p></details>
+</div></section>
+
+<section class="paper"><div class="plate"><h2>When Blake is free</h2></div><div class="card">
+<p>Week of Nov 30: Sat, Sun · Afternoons · SE, NE</p>
+<h3>Spots that fit Blake <a class="pv-mark" href="#pv-legend" title="Change 18">18</a></h3>
+<p class="quiet">Open spots on Blake's free days and times, in Blake's parts of town. Best fit first.</p>
+<ul class="pv-rows">
+<li><div class="pv-main"><p><strong>Specimen Square</strong>, Sat Dec 5, 2 to 4 pm · 2 open</p><p class="quiet">Free Sat afternoons · Usually does Sat · SE</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Put Blake here</button></form></div></li>
+<li><div class="pv-main"><p><strong>Mock Community Center</strong>, Sat Dec 5, 2 to 4 pm · 1 open</p><p class="quiet">Free Sat afternoons · Usually does Sat · NE</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Put Blake here</button></form></div></li>
+<li><div class="pv-main"><p><strong>Sample Farmers Market</strong>, Sun Dec 6, noon to 2 pm · 1 open</p><p class="quiet">Free Sun afternoons · SE</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Put Blake here</button></form></div></li>
+</ul>
+<p><a href="#">See every open spot, sorted by fit for Blake</a></p>
+</div></section>
+<p class="quiet">Notes, labels, parts of town, groups, everything on file and Blake's own link stay as they are now.</p>
+</main><!--]--><!--]--><!--]--><!----> <footer class="foot svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="quiet svelte-1v2axqk"><span title="Made-up Group" class="svelte-1v2axqk">Made-up Group</span>, Volunteer HQ</p> <form method="POST" class="svelte-1v2axqk"><!--[-1--><button type="submit" class="key key-row"><!---->Sign out<!----></button><!--]--><!----></form></div></footer><!--]--><!--]--><!--]--><!----><!--]--><!--]--><!--]--><!----> <!--[-1--><div id="svelte-announcer" aria-live="assertive" aria-atomic="true" style="position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px"><!----></div><!--]--><!--]-->
+			
+			
+		</div>
+	
+
+<div class="rv-bar"><a href="#">All screens</a><span class="rv-name">Proposed: Blake Sample <span class="rv-tag">Proposed, applies changes 1, 13, 14, 18, 19</span></span><a href="proposed-people.html">Previous proposal</a><a href="proposed-call.html">Next proposal</a></div><div class="rv-toast" role="status"></div></body></html>
