@@ -7,6 +7,7 @@ import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits } from '../../../../lib/server/app/mode';
+import { stillOut } from '../../../../lib/server/app/homeNumbers';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	};
 	const named = (name: string) => !find || name.toLowerCase().includes(find.toLowerCase());
 	const holders = s.holders.filter(
-		(h) => named(h.name) && (show === 'all' || (show === 'held' && (h.daysHeld ?? 0) > 10) || (show === 'week' && pickupThisWeek(h)))
+		(h) => named(h.name) && (show === 'all' || (show === 'held' && (h.daysHeld ?? 0) > s.overdueDays) || (show === 'week' && pickupThisWeek(h)))
 	);
 	return {
 		today: s.today,
@@ -47,7 +48,10 @@ export const load: PageServerLoad = async (event) => {
 		waiting: show === 'asked' ? s.waiting.filter((w) => named(w.name)) : [],
 		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, due: r.date < s.today })),
 		names: Object.fromEntries([...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
-		moved: appEdits(group.mode)
+		moved: appEdits(group.mode),
+		overdueDays: s.overdueDays,
+		// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b).
+		stillOut: await stillOut(getDb(), group.id, s.today, s.overdueDays)
 	};
 };
 

@@ -43,7 +43,8 @@
 		...(data.organizer
 			? [{ href: '/petition/sheets', label: 'Who has sheets', count: data.needCount ? `${data.needCount} ${data.needCount === 1 ? 'needs' : 'need'} you` : undefined }]
 			: []),
-		{ href: '/schedule?zoom=28', label: 'See where spots are open' }
+		...(data.organizer ? [{ href: '/petition/stages', label: 'Every stack, by stage' }] : []),
+		{ href: '/schedule/open', label: 'See where spots are open' }
 	]);
 
 	const facts = $derived([
