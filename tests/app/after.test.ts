@@ -58,7 +58,7 @@ describe('saveAfter: where the sheets are now, and the shift note', () => {
 		], null);
 		const [h] = await appHandoffs();
 		// Avery held 6 sheets: 10 dropped off, 4 picked up.
-		expect(h).toMatchObject({ person_key: AVERY, what_happened: 'Picked up', handed_by_or_to: 'organizer@example.org', sheets: 6, signatures: 12, date: '2025-12-04', where_text: null });
+		expect(h).toMatchObject({ person_key: AVERY, what_happened: 'Filled sheets picked up', handed_by_or_to: 'organizer@example.org', sheets: 6, signatures: 12, date: '2025-12-04', where_text: null });
 	});
 
 	test('left at a drop spot writes that handoff with where', async () => {
@@ -67,7 +67,7 @@ describe('saveAfter: where the sheets are now, and the shift note', () => {
 			{ bookingKey: b.source_key, attendance: 'showed', plusOne: false, signatures: 12, sheets: 'dropped', dropWhere: 'Example Library front desk' }
 		], null);
 		const [h] = await appHandoffs();
-		expect(h).toMatchObject({ what_happened: 'Left at a drop spot', where_text: 'Example Library front desk', handed_by_or_to: null, sheets: 6, signatures: 12 });
+		expect(h).toMatchObject({ what_happened: 'Sheets left at a drop spot', where_text: 'Example Library front desk', handed_by_or_to: null, sheets: 6, signatures: 12 });
 	});
 
 	test('still with them, or no answer, writes no handoff', async () => {
@@ -87,7 +87,7 @@ describe('saveAfter: where the sheets are now, and the shift note', () => {
 		await saveAfter(db, orgId, 'o', MARKET_THU, [{ ...entry, sheets: 'dropped', dropWhere: 'Front desk', signatures: 15 }], null);
 		const rows = await appHandoffs();
 		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ what_happened: 'Left at a drop spot', where_text: 'Front desk', sheets: 6, signatures: 15 });
+		expect(rows[0]).toMatchObject({ what_happened: 'Sheets left at a drop spot', where_text: 'Front desk', sheets: 6, signatures: 15 });
 	});
 
 	test('saving again with the sheets still with them, or no answer, takes the earlier handoff off, in the history', async () => {
@@ -243,7 +243,7 @@ describe('the After a shift page', () => {
 		expect((await shiftRow(MARKET_THU)).after_note).toBe('Rain at ten.');
 		const rows = await appHandoffs();
 		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ person_key: AVERY, what_happened: 'Left at a drop spot', where_text: 'Front desk', signatures: 14 });
+		expect(rows[0]).toMatchObject({ person_key: AVERY, what_happened: 'Sheets left at a drop spot', where_text: 'Front desk', signatures: 14 });
 	});
 
 	test('with no shift left, Save goes back to the schedule', async () => {

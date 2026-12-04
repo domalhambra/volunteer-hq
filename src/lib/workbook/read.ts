@@ -1,7 +1,7 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
@@ -110,7 +110,9 @@ const plusDays = (iso: string, days: number) =>
  * with where it went, every problem, and a count per tab. Pure: no database,
  * no network. A missing tab or header stops the read before any parsing.
  */
-export function readWorkbook(wb: Workbook): ReadResult {
+export function readWorkbook(given: Workbook): ReadResult {
+	// Tabs are found by trimmed, case-insensitive title, then read by their app names.
+	const wb = canonicalTabs(given);
 	const located = locate(wb);
 	if (!located.ok) return located;
 	const columns = located.columns;

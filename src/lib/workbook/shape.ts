@@ -1,3 +1,5 @@
+import { norm } from './keys';
+
 export type Cell = string | number | boolean | null;
 export type Grid = Cell[][];
 export type Workbook = Record<string, Grid>;
@@ -202,11 +204,30 @@ export type Located =
 const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerCase();
 
 /**
+ * The workbook with each read tab keyed by its app name (`TABS[*].name`). An
+ * exact title wins; else the one title equal under `norm` (capitals and spaces),
+ * so the live "Sheet handoffs" is read as "Sheet Handoffs". Two loose matches
+ * and no exact one leave the tab missing. Other tabs keep their own titles.
+ */
+export function canonicalTabs(workbook: Workbook): Workbook {
+	const out: Workbook = { ...workbook };
+	for (const { name } of Object.values(TABS)) {
+		if (name in workbook) continue;
+		const loose = Object.keys(workbook).filter((title) => norm(title) === norm(name));
+		if (loose.length !== 1) continue;
+		out[name] = workbook[loose[0]];
+		delete out[loose[0]];
+	}
+	return out;
+}
+
+/**
  * Finds each header by trimmed, case-insensitive text anywhere in its header
  * row. Columns are never found by position. Indexes are 0-based. When a
  * header appears twice, the first one wins.
  */
-export function locate(workbook: Workbook): Located {
+export function locate(given: Workbook): Located {
+	const workbook = canonicalTabs(given);
 	const columns = {} as Record<TabKey, Record<string, number>>;
 	for (const key of Object.keys(TABS) as TabKey[]) {
 		const tab = TABS[key];

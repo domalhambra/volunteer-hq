@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { locate, NOT_READ, TABS } from '../../src/lib/workbook/shape';
+import { canonicalTabs, locate, NOT_READ, TABS } from '../../src/lib/workbook/shape';
 import {
 	makeWorkbook,
 	withColumnsSwapped,
@@ -31,6 +31,26 @@ describe('workbook shape', () => {
 			ok: false,
 			missingTab: 'Shifts'
 		});
+	});
+
+	test('a tab title is matched without case or outer spaces', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		const result = locate({ ...rest, ' sheet  handoffs ': log });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.handoffs['What happened']).toBe(1);
+	});
+
+	test('canonicalTabs keys each read tab by its app name, an exact title first', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		const loose = canonicalTabs({ ...rest, 'Sheet handoffs': log });
+		expect(loose['Sheet Handoffs']).toBe(log);
+		const both = canonicalTabs({ ...wb, 'sheet handoffs': [['Other']] });
+		expect(both['Sheet Handoffs']).toBe(log);
+		const twoLoose = canonicalTabs({ ...rest, 'sheet handoffs': log, 'SHEET HANDOFFS': log });
+		expect(twoLoose['Sheet Handoffs']).toBeUndefined();
 	});
 
 	test('a renamed header is named with its tab', () => {

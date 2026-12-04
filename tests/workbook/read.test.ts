@@ -683,6 +683,12 @@ describe('readWorkbook', () => {
 		expect(keysOf(read(makeWorkbook()))).toEqual(keysOf(read(makeWorkbook())));
 	});
 
+	test('a log tab titled "Sheet handoffs" reads the same as "Sheet Handoffs"', () => {
+		const wb = makeWorkbook();
+		const { 'Sheet Handoffs': log, ...rest } = wb;
+		expect(readWorkbook({ ...rest, 'Sheet handoffs': log })).toEqual(readWorkbook(wb));
+	});
+
 	test('a missing tab returns ok: false and names it', () => {
 		expect(readWorkbook(withoutTab(makeWorkbook(), 'Locations'))).toEqual({
 			ok: false,
