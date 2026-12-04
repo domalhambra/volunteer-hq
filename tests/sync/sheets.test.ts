@@ -121,6 +121,14 @@ describe('writeRow', () => {
 		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
 	});
 
+	test('writeRow answers ok and writes nothing when every cell already holds its value (an earlier try landed)', async () => {
+		// The fill landed, but its run was cut off before it was recorded: the expect no longer matches.
+		const g = fake({ Shifts: [header, row('a'), row('b', 'Pat', 'Tentative')] });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Volunteer: '' } });
+		expect(r).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
+	});
+
 	test('writeRow answers duplicate and writes nothing when two rows hold the ID (a copied row)', async () => {
 		const g = fake({ Shifts: [header, row('a'), row('b', 'Pat', 'Tentative'), row('b', 'Pat', 'Tentative')] });
 		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Cancelled' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'duplicate' });

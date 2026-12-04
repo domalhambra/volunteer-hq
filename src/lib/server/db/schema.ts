@@ -34,7 +34,10 @@ export const org = pgTable('org', {
 	// The public sign-up and "when are you free" pages use this in their address.
 	slug: text('slug').unique(),
 	// The Setup form's address. A synced group sends a volunteer it cannot find there.
-	setup_form_url: text('setup_form_url')
+	setup_form_url: text('setup_form_url'),
+	// A drain of this group's writes runs until then. A drain takes it only when it
+	// is null or past, so two never run at once, and one stopped mid-run lets go when it ends.
+	drain_until: timestamp('drain_until', { withTimezone: true })
 });
 
 export const member = pgTable(

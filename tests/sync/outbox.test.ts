@@ -9,6 +9,7 @@ import { answerToken } from '../../src/lib/server/app/tokens';
 import { runRead } from '../../src/lib/server/mirror/run';
 import {
 	drainWrites,
+	hasPendingWrites,
 	parityProblems,
 	queueWrite,
 	reapplyPending,
@@ -179,12 +180,22 @@ describe('the outbox', () => {
 		const { db, orgId } = await group();
 		quiet();
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
-		const s = scripted({ append: [{ ok: false, why: 'timeout' }], write: [{ ok: true }] });
-		await drainWrites(db, orgId, NOW, s.writer);
-		expect(await drainWrites(db, orgId, min(1), s.writer, () => min(1))).toEqual({ written: 1, failed: 0 });
-		// The retry looked the ID up (a write of no cells) and found the row the timed-out append made.
-		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'writeRow']);
-		expect(s.calls[1].args.slice(0, 4)).toEqual([SHEET_ID, 'Shifts', 'new1', {}]);
+		const g = sheetsHolding(withShiftIds());
+		let first = true;
+		// The first try lands, but its answer is lost to a timeout.
+		const writer = {
+			...g.writer,
+			appendRow: (async (...args: Parameters<typeof appendRow>) => {
+				const landed = await g.writer.appendRow(...args);
+				if (first) return ((first = false), { ok: false, why: 'timeout' });
+				return landed;
+			}) as typeof appendRow
+		};
+		await drainWrites(db, orgId, NOW, writer);
+		expect(await drainWrites(db, orgId, min(1), writer, () => min(1))).toEqual({ written: 1, failed: 0 });
+		// The retry found its ID on the tab and added nothing.
+		const ids = g.wb['Shifts'].map((r) => r[16]);
+		expect(ids.filter((id) => id === 'new1')).toHaveLength(1);
 		expect((await writes(db, orgId))[0].written_at).toEqual(min(1));
 	});
 
@@ -192,10 +203,11 @@ describe('the outbox', () => {
 		const { db, orgId } = await group();
 		quiet();
 		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'new1', kind: 'append', cells: { Status: 'Tentative' }, recordKey: 'row:new1' });
-		const s = scripted({ append: [{ ok: false, why: 'timeout' }, { ok: true }], write: [{ ok: false, why: 'no-row' }] });
+		const s = scripted({ append: [{ ok: false, why: 'timeout' }, { ok: true }] });
 		await drainWrites(db, orgId, NOW, s.writer);
 		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 1, failed: 0 });
-		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'writeRow', 'appendRow']);
+		// appendRow looks the ID up itself, on the same read that finds the free row.
+		expect(s.calls.map((c) => c.fn)).toEqual(['appendRow', 'appendRow']);
 	});
 
 	test('a booking write answered changed is held, not retried, and flagged for an organizer', async () => {
@@ -228,6 +240,56 @@ describe('the outbox', () => {
 		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.words])).toEqual([
 			['held', 'Held: two rows in the workbook have the same ID']
 		]);
+	});
+
+	test('a drain cut off after its write landed: the next try finds it there and marks it written, not held', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const g = sheetsHolding(withShiftIds());
+		const vol = (g.wb['Shifts'][0] as string[]).indexOf('Volunteer');
+		// A fill of row 5's Volunteer, expecting it blank, as a booking sends it.
+		g.wb['Shifts'][4][vol] = '';
+		await queueWrite(db, orgId, { tab: 'Shifts', sheetId: 'id5', kind: 'update', recordKey: 'row:id5', cells: { Volunteer: 'Made Up' }, expect: { Volunteer: '' } });
+		// The function is stopped right after Google took the write, before it was recorded.
+		const killed = {
+			...g.writer,
+			writeRow: (async (...args: Parameters<typeof writeRow>) => {
+				await g.writer.writeRow(...args);
+				throw new Error('function stopped');
+			}) as typeof writeRow
+		};
+		await expect(drainWrites(db, orgId, NOW, killed)).rejects.toThrow('function stopped');
+		expect(g.wb['Shifts'][4][vol]).toBe('Made Up');
+		// The drain lease was let go, and the write's own lease runs out: the next drain tries again.
+		expect(await drainWrites(db, orgId, min(3), g.writer, () => min(3))).toEqual({ written: 1, failed: 0 });
+		const [w] = await writes(db, orgId);
+		expect(w).toMatchObject({ written_at: min(3), held_at: null, given_up_at: null });
+		expect(await hasPendingWrites(db, orgId)).toBe(false);
+	});
+
+	test('a second drain for the group returns at once while one runs, and a lease left by a stopped run runs out', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		// A run that was stopped left its lease, which ends two minutes on.
+		await db.update(schema.org).set({ drain_until: min(2) }).where(eq(schema.org.id, orgId));
+		const s = scripted();
+		expect(await drainWrites(db, orgId, min(1), s.writer)).toEqual({ written: 0, failed: 0 });
+		expect(s.calls).toEqual([]);
+		expect(await drainWrites(db, orgId, min(2), s.writer)).toEqual({ written: 1, failed: 0 });
+		// A drain that finished lets go of its lease.
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(org.drain_until).toBeNull();
+	});
+
+	test('a drain sends at most 5 writes; the rest go on the next', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		for (let i = 0; i < 7; i++) await queueWrite(db, orgId, { ...statusUpdate, sheetId: `r${i}`, recordKey: `row:r${i}` });
+		const s = scripted();
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 5, failed: 0 });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 2, failed: 0 });
+		expect(s.calls.map((c) => c.args[2])).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
 	});
 
 	test('a mirror-mode group never queues or drains a write', async () => {

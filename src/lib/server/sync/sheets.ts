@@ -213,6 +213,9 @@ export async function writeRow(
 		const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
 		if (ranges.length !== look.length) throw new Failure('google-error');
 		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
+		// Every cell already holds what this write says: an earlier try landed, and
+		// its run stopped before it was recorded. Nothing to write, and not held.
+		if (want.length > 0 && want.every(({ value }, i) => holds(cellAt(i), value))) return { ok: true };
 		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
 		const moved = expected.some(({ value }, i) => !holds(cellAt(want.length + i), value));
 		if (moved) return { ok: false, why: 'changed' };
@@ -233,7 +236,7 @@ export async function writeRow(
  * and writes nothing. An ID already on the tab answers ok: an earlier try
  * landed, and the row is never added twice; a typed cell that try left blank (its
  * second half failed) is filled. Callers run under the group's drain
- * lock, so two adds never pick the same row.
+ * lease (`drainWrites`), so two adds never pick the same row.
  */
 export async function appendRow(
 	workbookId: string,

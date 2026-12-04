@@ -1,0 +1,1 @@
+ALTER TABLE "org" ADD COLUMN "drain_until" timestamp with time zone;

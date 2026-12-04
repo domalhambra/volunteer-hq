@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, getTableName, gte, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, gte, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -132,17 +132,30 @@ export async function queueWrite(
 const pending = () =>
 	and(isNull(schema.sheet_write.written_at), isNull(schema.sheet_write.given_up_at), isNull(schema.sheet_write.held_at));
 
+/** A drain holds the group this long at most. Longer than any function may run, so a stopped one lets go. */
+const DRAIN_LEASE_MS = 2 * 60_000;
+/** Writes one drain sends at most, so a run ends well inside a function's time limit. The rest go on the next. */
+export const MAX_PER_DRAIN = 5;
+
 /**
- * Sends every write that is due, oldest first. A write that lands is marked
- * written. One answered `changed` (the row moved on in the sheet) or `duplicate`
- * (two rows carry its ID) is held, not retried, and listed for an organizer. Any other failure is tried again after
- * 1, 2, 4 and 8 minutes, and after 5 tries is given up and listed as "Not
- * written to the workbook". An append that may have landed before (it was tried
- * before) first looks its ID up, so a retry never adds the row twice. Runs
- * under the group's drain lock, in one transaction. Does
- * nothing for a group that does not write its workbook. `now` is when the drain
- * began and times the backoff; `clock` is read after a write lands and dates
- * it. Logs ids, tabs and reasons, never a cell.
+ * Sends the writes that are due, oldest first, at most `MAX_PER_DRAIN`. A write
+ * that lands is marked written. One answered `changed` (the row moved on in the
+ * sheet) or `duplicate` (two rows carry its ID) is held, not retried, and listed
+ * for an organizer. Any other failure is tried again after 1, 2, 4 and 8
+ * minutes, and after 5 tries is given up and listed as "Not written to the
+ * workbook". An append that may have landed before is found by its ID
+ * (`appendRow`), so a retry never adds the row twice.
+ *
+ * No database transaction is held across a call to Google: each outcome is
+ * saved as soon as it is known. A run stopped after Google took a write but
+ * before it was saved leaves the write leased, not lost; its next try finds the
+ * cells already there (`writeRow`) and marks it written. One drain runs at a
+ * time per group, so two adds never pick the same free row: a drain takes the
+ * group's lease (`org.drain_until`) or, while another holds it, returns at once,
+ * so a volunteer's request never waits on another drain. The minute check sends
+ * what is left. Does nothing for a group that does not write its workbook. `now`
+ * is when the drain began and times the backoff; `clock` is read after a write
+ * lands and dates it. Logs ids, tabs and reasons, never a cell.
  */
 export async function drainWrites(
 	db: Db,
@@ -153,17 +166,20 @@ export async function drainWrites(
 ): Promise<{ written: number; failed: number }> {
 	const group = await groupOf(db, orgId);
 	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return { written: 0, failed: 0 };
-	const workbookId = group.workbookId;
-	// One drain at a time per group, so two adds never pick the same free row.
-	// Its own lock key: a booking never waits on a call to Google.
-	return db.transaction(async (tx) => {
-		const t = tx as unknown as Db;
-		await t.execute(sql`select pg_advisory_xact_lock(hashtext(${`drain:${orgId}`}))`);
-		return drainLocked(t, orgId, workbookId, now, writer, clock);
-	});
+	const lease = await db
+		.update(schema.org)
+		.set({ drain_until: new Date(now.getTime() + DRAIN_LEASE_MS) })
+		.where(and(eq(schema.org.id, orgId), or(isNull(schema.org.drain_until), lte(schema.org.drain_until, now))))
+		.returning({ id: schema.org.id });
+	if (lease.length === 0) return { written: 0, failed: 0 };
+	try {
+		return await drainLeased(db, orgId, group.workbookId, now, writer, clock);
+	} finally {
+		await db.update(schema.org).set({ drain_until: null }).where(eq(schema.org.id, orgId));
+	}
 }
 
-async function drainLocked(
+async function drainLeased(
 	db: Db,
 	orgId: string,
 	workbookId: string,
@@ -177,8 +193,9 @@ async function drainLocked(
 	const list = await forOrg(db, orgId).select(sw, due);
 	list.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 
-	for (const w of list) {
-		// Take the write: only one drain moves its next try on.
+	for (const w of list.slice(0, MAX_PER_DRAIN)) {
+		// Take the write: only one drain moves its next try on. Saved before the
+		// call, so a run stopped mid-call leaves it leased until the lease ends.
 		const taken = await db
 			.update(sw)
 			.set({ next_try_at: new Date(now.getTime() + LEASE_MS) })
@@ -188,7 +205,7 @@ async function drainLocked(
 
 		let result: WriteResult;
 		try {
-			result = w.kind === 'append' ? await append(writer, workbookId, w) : await writer.writeRow(workbookId, w.tab, w.sheet_id, w.cells, w.expect ? { expect: w.expect } : {});
+			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, w.cells) : await writer.writeRow(workbookId, w.tab, w.sheet_id, w.cells, w.expect ? { expect: w.expect } : {});
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.
@@ -221,17 +238,6 @@ async function drainLocked(
 		console.error(`write failed: group ${orgId}, write ${w.id}, ${w.tab}, ${result.why}, try ${tries}${givenUp ? ', given up' : ''}`);
 	}
 	return counts;
-}
-
-/** Appends a row, unless an earlier try may have landed and the ID is already there. */
-async function append(writer: Writer, workbookId: string, w: typeof schema.sheet_write.$inferSelect): Promise<WriteResult> {
-	if (w.next_try_at !== null) {
-		// A write of no cells finds the row by ID and changes nothing.
-		const found = await writer.writeRow(workbookId, w.tab, w.sheet_id, {});
-		if (found.ok) return found;
-		if (found.why !== 'no-row') return found;
-	}
-	return writer.appendRow(workbookId, w.tab, w.sheet_id, w.cells);
 }
 
 /** Timestamp columns come back from jsonb as text. */

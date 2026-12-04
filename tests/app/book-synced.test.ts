@@ -453,7 +453,7 @@ describe('written rows read back the same', () => {
 		expect(await parityProblems(db, orgId)).toEqual([]);
 	});
 
-	test('two drains at once add their rows to different rows', async () => {
+	test('two drains at once never run together: the rows land on different rows', async () => {
 		const g = sheetsHolding(wb, compute);
 		const add = (id: string) =>
 			queueWrite(db, orgId, { tab: 'Shifts', sheetId: id, kind: 'append', recordKey: `row:${id}`, cells: { Date: '2025-12-06', Start: '9am', End: '10am', Location: 'Test Plaza', Volunteer: 'Avery Example', Status: 'Tentative' } });
@@ -462,6 +462,8 @@ describe('written rows read back the same', () => {
 		await add('second');
 		const two = drainWrites(db, orgId, NOW, g.writer);
 		await Promise.all([one, two]);
+		// A drain that found the group taken returned at once; what it left goes on the next.
+		await drainWrites(db, orgId, NOW, g.writer);
 		const ids = g.wb['Shifts'].map((r) => r[(g.wb['Shifts'][0] as string[]).indexOf('ID')]);
 		const rows = ['first', 'second'].map((id) => ids.indexOf(id));
 		expect(rows.every((r) => r > 0)).toBe(true);
