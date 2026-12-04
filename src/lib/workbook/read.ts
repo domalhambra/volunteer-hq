@@ -1,15 +1,15 @@
-import { isBlankRow } from './cells';
+import { isBlankRow, parseDate } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { canonicalTabs, ID_HEADER, locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
-import { parseHandoffs, type HandoffRow } from './tabs/handoffs';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
+import { parsePlaces } from './tabs/places';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
-import { parseSheets, type SheetsRow } from './tabs/sheets';
+import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
 
@@ -49,8 +49,48 @@ export type PriorityRecord = Keyed &
 		placeOrEvent3Key: string | null;
 		placeOrEvent4Key: string | null;
 	};
-export type SheetRequestRecord = Keyed & Fields<SheetsRow> & { personKey: string };
-export type HandoffRecord = Keyed & Fields<HandoffRow> & { personKey: string };
+/**
+ * One Sheet log row, as the sheet request the petition screens read: what the
+ * stack is, where it goes, and, while it is still out, when it is due back and
+ * what the circulator reports. Keyed `sheetlog:<ID>`.
+ */
+export type SheetRequestRecord = Keyed & {
+	personKey: string;
+	/** From People's Onboarded: the day the circulator was set up. */
+	dateAsked: string | null;
+	volunteer: string | null;
+	/** Deliver to; blank means the home address on People. */
+	homeAddress: string | null;
+	homeQuadrant: null;
+	zip: null;
+	whoDelivers: string | null;
+	sheetsNeeded: number | null;
+	/** Delivered on is filled in. */
+	delivered: boolean;
+	notes: string | null;
+	whoPicksUp: string | null;
+	/** Due back, until the stack is picked up; then null. */
+	nextPickup: string | null;
+	/** Signatures reported, until the stack is picked up; then null. */
+	signaturesOnHand: number | null;
+	estimateAsOf: string | null;
+};
+/**
+ * A dated step in a stack's life, from its Sheet log row: the delivery, the
+ * pickup, and the Petition Keeper's receipt. Keyed by the row's key plus
+ * `:out`, `:back` or `:keeper`.
+ */
+export type HandoffRecord = Keyed & {
+	personKey: string;
+	date: string;
+	whatHappened: string;
+	volunteer: string | null;
+	handedByOrTo: string | null;
+	sheets: number | null;
+	signatures: number | null;
+	where: string | null;
+	notes: string | null;
+};
 export type SignupAnswersRecord = Keyed & Fields<SignupRow> & { tab: string; personKey: string };
 
 export type TargetTable =
@@ -62,7 +102,6 @@ export type TargetTable =
 	| 'availability'
 	| 'priorities'
 	| 'sheetRequests'
-	| 'handoffs'
 	| 'signupAnswers';
 
 /** One non-blank source row of a read tab, and where it went. Target is null when the row was not placed. */
@@ -127,6 +166,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const located = locate(wb);
 	if (!located.ok) return located;
 	const columns = located.columns;
+	const reading = tabsToRead(wb);
 
 	const problems: Problem[] = [];
 	const list = (tab: string, row: number, kind: ProblemKind, column: string) =>
@@ -134,9 +174,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	const originals: OriginalRow[] = [];
 	const originalAt = new Map<string, OriginalRow>();
-	for (const key of Object.keys(TABS) as TabKey[]) {
+	for (const key of reading) {
 		const tab = TABS[key];
-		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]);
+		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]!);
 		wb[tab.name].slice(tab.headerRow).forEach((cells, i) => {
 			if (isBlankRow(cells, counted)) return;
 			const original: OriginalRow = {
@@ -177,6 +217,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 		if (person.email && !byEmail.has(person.email)) byEmail.set(person.email, person);
 		if (person.phone && !byPhone.has(person.phone)) byPhone.set(person.phone, person);
 	};
+	// Onboarded is the day a circulator was set up: a Sheet log request's date asked.
+	const onboardedOf = new Map<string, string | null>();
 	for (const row of parse('people', () => parsePeople(wb[TABS.people.name], columns.people))) {
 		const person: PersonRecord = {
 			key: personKeys(personKey(row)),
@@ -186,6 +228,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 			isNew: false
 		};
 		people.push(person);
+		const onboarded = parseDate(row.original[columns.people['Onboarded']] ?? null);
+		onboardedOf.set(person.key, onboarded.ok ? onboarded.iso : null);
 		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
 		index(person);
 		place(TABS.people.name, row.sourceRow, 'people', person.key);
@@ -199,13 +243,31 @@ export function readWorkbook(given: Workbook): ReadResult {
 		return null;
 	};
 
-	// Places.
+	// Places and events: from Places when the workbook has it, else from Locations and Events.
+	// Either way a row gets the same record and the same key, so bookings and history carry over.
+	let locationRows: { tab: string; row: LocationRow }[];
+	let eventRows: { tab: string; row: EventRow }[];
+	if (columns.places) {
+		const tab = TABS.places.name;
+		const rows = parse('places', () => parsePlaces(wb[tab], columns.places!));
+		locationRows = rows.flatMap((r) => (r.type === 'location' ? [{ tab, row: r.row }] : []));
+		eventRows = rows.flatMap((r) => (r.type === 'event' ? [{ tab, row: r.row }] : []));
+	} else {
+		const locationsTab = TABS.locations.name;
+		const eventsTab = TABS.events.name;
+		locationRows = parse('locations', () => parseLocations(wb[locationsTab], columns.locations!)).map(
+			(row) => ({ tab: locationsTab, row })
+		);
+		eventRows = parse('events', () => parseEvents(wb[eventsTab], columns.events!)).map((row) => ({
+			tab: eventsTab,
+			row
+		}));
+	}
+
 	const places: PlaceRecord[] = [];
 	const placeKeys = keyring();
 	const placeByName = new Map<string, PlaceRecord>();
-	for (const row of parse('locations', () =>
-		parseLocations(wb[TABS.locations.name], columns.locations)
-	)) {
+	for (const { tab, row } of locationRows) {
 		const record: PlaceRecord = {
 			key: placeKeys(placeKey(row.name)),
 			sourceRow: row.sourceRow,
@@ -214,13 +276,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 		places.push(record);
 		const name = norm(row.name);
 		if (!placeByName.has(name)) placeByName.set(name, record);
-		place(TABS.locations.name, row.sourceRow, 'places', record.key);
+		place(tab, row.sourceRow, 'places', record.key);
 	}
 
-	// Events.
 	const events: EventRecord[] = [];
 	const eventKeys = keyring();
-	for (const row of parse('events', () => parseEvents(wb[TABS.events.name], columns.events))) {
+	for (const { tab, row } of eventRows) {
 		const record: EventRecord = {
 			key: eventKeys(eventKey(row.date, row.event ?? '')),
 			sourceRow: row.sourceRow,
@@ -229,7 +290,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 			private: row.confidential === true
 		};
 		events.push(record);
-		place(TABS.events.name, row.sourceRow, 'events', record.key);
+		place(tab, row.sourceRow, 'events', record.key);
 	}
 
 	// Shifts and bookings.
@@ -301,35 +362,60 @@ export function readWorkbook(given: Workbook): ReadResult {
 		place(prioritiesTab, row.sourceRow, 'priorities', key);
 	}
 
-	// Sheets: one row per circulator, one sheet request each. Who delivers and Who picks up stay as text.
+	// Sheet log: one row per stack, keyed by its ID. Each row is one sheet request,
+	// plus a handoff for each step it has reached. Who delivers and Who picks up stay as text.
 	const sheetRequests: SheetRequestRecord[] = [];
-	const sheetKeys = keyring();
-	const sheetsTab = TABS.sheets.name;
-	const circulatorsSeen = new Set<string>();
-	for (const row of parse('sheets', () => parseSheets(wb[sheetsTab], columns.sheets))) {
-		const pk = matchPerson(sheetsTab, row.sourceRow, 'Circulator', row.volunteer);
-		if (!pk) continue;
-		// One row per circulator: a second row would count their sheets and signatures twice.
-		if (circulatorsSeen.has(pk)) {
-			list(sheetsTab, row.sourceRow, 'same-circulator-twice', 'Circulator');
-			continue;
-		}
-		circulatorsSeen.add(pk);
-		const key = sheetKeys(`sheet:${pk}`);
-		sheetRequests.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
-		place(sheetsTab, row.sourceRow, 'sheetRequests', key);
-	}
-
-	// Sheet Handoffs. Handed by or to stays as text.
 	const handoffs: HandoffRecord[] = [];
-	const handoffKeys = keyring();
-	const handoffsTab = TABS.handoffs.name;
-	for (const row of parse('handoffs', () => parseHandoffs(wb[handoffsTab], columns.handoffs))) {
-		const pk = matchPerson(handoffsTab, row.sourceRow, 'Volunteer (sheet holder)', row.volunteer);
+	const stackKeys = keyring();
+	const sheetLogTab = TABS.sheetLog.name;
+	for (const row of parse('sheetLog', () => parseSheetLog(wb[sheetLogTab], columns.sheetLog))) {
+		// A blank ID is listed: the row is keyed by its position, which moves when rows do.
+		if (!row.id) list(sheetLogTab, row.sourceRow, 'no-id', 'ID');
+		const pk = matchPerson(sheetLogTab, row.sourceRow, 'Circulator', row.circulator);
 		if (!pk) continue;
-		const key = handoffKeys(`handoff:${row.sourceRow}`);
-		handoffs.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
-		place(handoffsTab, row.sourceRow, 'handoffs', key);
+		const key = stackKeys(row.id ? `sheetlog:${row.id}` : `sheetlog:row:${row.sourceRow}`);
+		const back = !!row.pickedUpOn;
+		sheetRequests.push({
+			key,
+			sourceRow: row.sourceRow,
+			personKey: pk,
+			dateAsked: onboardedOf.get(pk) ?? null,
+			volunteer: row.circulator,
+			homeAddress: row.deliverTo,
+			homeQuadrant: null,
+			zip: null,
+			whoDelivers: row.whoDelivers,
+			sheetsNeeded: row.sheets,
+			delivered: !!row.deliveredOn,
+			notes: row.notes,
+			whoPicksUp: row.whoPicksUp,
+			nextPickup: back ? null : dueBack(row),
+			signaturesOnHand: back ? null : row.signaturesReported,
+			estimateAsOf: back ? null : row.reportedOn
+		});
+		const step = (suffix: string, date: string, whatHappened: string, handedByOrTo: string | null, signatures: number | null, where: string | null) =>
+			handoffs.push({
+				key: `${key}:${suffix}`,
+				sourceRow: row.sourceRow,
+				personKey: pk,
+				date,
+				whatHappened,
+				volunteer: row.circulator,
+				handedByOrTo,
+				sheets: row.sheets,
+				signatures,
+				where,
+				notes: null
+			});
+		// The workbook's own handoff words, as HANDOFF_KINDS in the app holds them.
+		if (row.deliveredOn) step('out', row.deliveredOn, 'Blank sheets delivered', row.whoDelivers, null, row.deliverTo);
+		if (row.pickedUpOn) {
+			const droppedOff = norm(row.whoPicksUp ?? '') === 'volunteer drops off';
+			step('back', row.pickedUpOn, droppedOff ? 'Filled sheets dropped off' : 'Filled sheets picked up', row.whoPicksUp, row.signaturesCounted ?? row.signaturesReported, row.pickUpAt);
+		}
+		// A record only: the counts never change on it.
+		if (row.keeperReceivedOn) step('keeper', row.keeperReceivedOn, 'Turned in to campaign', row.petitionKeeper, row.signaturesVerified, null);
+		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);
 	}
 
 	// Signups: matched by email, then phone. No match adds one new person, whom later rows also match.
@@ -359,9 +445,11 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
 
+	// Only the tabs the app writes by its own IDs. The Sheet log keeps its
+	// own S#### IDs and Places has none: never stamp either.
 	const missingIds: { tab: string; sourceRow: number }[] = [];
-	for (const key of Object.keys(TABS) as TabKey[]) {
-		const column = columns[key][ID_HEADER];
+	for (const key of ['shifts', 'people'] as TabKey[]) {
+		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		for (const o of originals) {
 			if (o.tab === TABS[key].name && !String(o.cells[column] ?? '').trim()) {
@@ -371,7 +459,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	}
 
 	const counts: Record<string, TabCount> = {};
-	for (const tab of TAB_ORDER) {
+	for (const tab of reading.map((key) => TABS[key].name)) {
 		const placedRows = new Set(
 			originals.filter((o) => o.tab === tab && o.targetTable).map((o) => o.row)
 		);

@@ -135,64 +135,16 @@ const priorities = [
 ];
 
 /**
- * The Sheets tab: a dashboard in rows 1 to 16, the table's header in row 17.
- * Every column of the real tab is here; the app reads only the typed ones
- * (`TABS.sheets.headers`), and of those Onboarded and Sheets given are formulas.
+ * The Sheet log: one row per stack of sheets. Status is the workbook's formula
+ * and ID is stamped; the rest is typed. Avery has one stack back and one out,
+ * Casey one out (due back a week after delivery), Blake a request waiting to go out.
  */
-const sheetsHeaders = [
-	'Stage',
-	'Circulator',
-	'Onboarded',
-	'Phone',
-	'Email',
-	'Home address',
-	'Drop-off',
-	'Delivery address',
-	'Who delivers',
-	'Date to deliver',
-	'Sheets needed',
-	'Sheets given',
-	'Sheets back',
-	'Sheets out',
-	'Signatures on hand (their estimate)',
-	'Estimate as of',
-	'Signatures back',
-	'Signatures verified',
-	'Who picks up',
-	'Date to pick up',
-	'They can collect',
-	'Petition Keeper',
-	'Target area',
-	'Notes'
-];
-const sheetsDashboard: Grid = [
-	['Sheets'],
-	['To do: next 7 days'],
-	['When', 'Do this', 'Circulator', 'Who goes', 'Where'],
-	['Made-up run', 'Pick up', 'Made-up name', 'Made-up runner', 'Made-up place'],
-	[],
-	[],
-	[],
-	[],
-	[],
-	[],
-	[],
-	['Pipeline'],
-	['Not started', 'Ready for sheets', 'Has sheets', 'Pickup due', 'With the Petition Keeper', 'Sheets back', 'Done'],
-	[0, 1, 1, 0, 0, 0, 0],
-	['Signatures', null, null, null, null, 'Lines per sheet', 10],
-	[]
-];
-const sheets = [
-	{ Stage: 'Has sheets since Dec 4', Circulator: 'Avery Example', Onboarded: MON, Phone: '202-555-0101', 'Delivery address': '100 Example St NW', 'Who delivers': 'Blake Sample', 'Date to deliver': THU, 'Sheets needed': 10, 'Sheets given': 10, 'Sheets back': 4, 'Sheets out': 6, 'Signatures on hand (their estimate)': 20, 'Estimate as of': THU, 'Signatures back': 31, 'Who picks up': 'Blake Sample', 'Date to pick up': NEXT_MON, 'Target area': 'Example Market', Notes: 'Made up' },
-	{ Stage: 'Ready for sheets', Circulator: 'Casey Placeholder', Onboarded: THU, 'Delivery address': '300 Example St NE', 'Sheets needed': 5, 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0 },
-	{ Stage: 'Ready for sheets', Circulator: 'Blake Sample', Onboarded: FRI, 'Delivery address': '200 Example St SE', 'Sheets needed': 8, 'Who delivers': 'Avery Example', 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0 }
-];
-
-const handoffs = [
-	{ Date: THU, 'What happened': 'Dropped off', 'Volunteer (sheet holder)': 'Avery Example', 'Handed by or to': 'Blake Sample', Sheets: 10, Where: 'Example Market', Notes: 'Made up' },
-	{ Date: FRI, 'What happened': 'Picked up', 'Volunteer (sheet holder)': 'Avery Example', 'Handed by or to': 'Blake Sample', Sheets: 4, Signatures: 31, Where: 'Test Plaza' },
-	{ Date: SAT, 'What happened': 'Dropped off', 'Volunteer (sheet holder)': 'Casey Placeholder', 'Handed by or to': 'Avery Example', Sheets: 5, Where: 'Sample Library' }
+const sheetLogHeaders = ['ID', 'Status', ...TABS.sheetLog.headers.slice(1)];
+const sheetLog = [
+	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Pick up at': 'Test Plaza', 'Signatures reported': 30, 'Reported on': THU, 'Signatures counted': 31 },
+	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Due back': NEXT_MON, 'Who picks up': 'Blake Sample', 'Signatures reported': 20, 'Reported on': THU, Notes: 'Made up' },
+	{ ID: 'S0003', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': SAT, 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' },
+	{ ID: 'S0004', Status: 'Waiting to go out', Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': NEXT_MON, 'Who delivers': 'Volunteer picks up' }
 ];
 
 const signupQuestions = [
@@ -283,9 +235,8 @@ export function baseWorkbook(): Workbook {
 		People: [peopleHeaders, ...rows(peopleHeaders, people)],
 		Availability: [TABS.availability.headers.slice(), ...rows(TABS.availability.headers, availability)],
 		Shifts: [shiftHeaders.slice(), ...rows(shiftHeaders, shifts)],
-		Sheets: [...sheetsDashboard, sheetsHeaders, ...rows(sheetsHeaders, sheets)],
+		'Sheet log': [sheetLogHeaders, ...rows(sheetLogHeaders, sheetLog)],
 		'Petition sheets': [['Made-up old tab, hidden in the workbook, ignored by the reader']],
-		'Sheet Handoffs': [TABS.handoffs.headers.slice(), ...rows(TABS.handoffs.headers, handoffs)],
 		Locations: [locationHeaders, ...rows(locationHeaders, locations)],
 		Events: [eventHeaders, ...rows(eventHeaders, events)],
 		Priorities: [
@@ -353,6 +304,72 @@ export function withExtraColumn(workbook: Workbook, tab: string, header: string,
 	return { ...workbook, [tab]: grid };
 }
 
+/** The Places tab's headers, as built, including the columns the app does not read. */
+export const PLACES_HEADERS = [
+	'Name',
+	'Type',
+	'Area',
+	'Quadrant',
+	'People wanted per shift',
+	'Notes',
+	'Days (locations)',
+	'Date (events)',
+	'Address',
+	'Hours',
+	'Est. crowd',
+	'Est. DC residents',
+	"Who's going (lead)",
+	'Status (type to override)',
+	'Confidential',
+	'Status now (automatic)',
+	'Shifts placed',
+	'Signatures collected',
+	'Last went',
+	'Next 7 days',
+	'Place list for Shifts (automatic)'
+];
+
+/**
+ * A copy with the workbook's Locations and Events rows moved onto one Places
+ * tab, the way the workbook merged them: each Locations row as a Location,
+ * then each Events row as an Event, and no Locations or Events tab. An Events
+ * Status becomes "Status now (automatic)"; the typed override stays blank.
+ */
+export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+	const recordsOf = (tab: string) => {
+		const [header, ...data] = workbook[tab];
+		return data.map((row) => Object.fromEntries(header.map((h, i) => [String(h ?? ''), row[i] ?? null])));
+	};
+	const placeRows = [
+		...recordsOf('Locations').map((r) => ({
+			Name: r['Location'],
+			Type: 'Location',
+			Area: r['Area'],
+			Quadrant: r['Quadrant'],
+			'People wanted per shift': r['People wanted per shift'],
+			'Days (locations)': r['Days'],
+			Address: r['Address']
+		})),
+		...recordsOf('Events').map((r) => ({
+			Name: r['Event'],
+			Type: 'Event',
+			Notes: r['Notes'],
+			'Date (events)': r['Date'],
+			Address: r['Address'],
+			Hours: r['Hours'],
+			'Est. crowd': r['Est. crowd'],
+			'Est. DC residents': r['Est. DC residents'],
+			"Who's going (lead)": r["Who's going (lead)"],
+			Confidential: r['Confidential'],
+			'Status now (automatic)': r['Status'],
+			'Shifts placed': r['Shifts placed']
+		}))
+	];
+	const copy = withoutTab(withoutTab(workbook, 'Locations'), 'Events');
+	copy['Places'] = [PLACES_HEADERS.slice(), ...rows(PLACES_HEADERS, placeRows)];
+	return copy;
+}
+
 /** A copy without one tab. */
 export function withoutTab(workbook: Workbook, tab: string) {
 	const copy = { ...workbook };
@@ -381,12 +398,17 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 		{ 'Shifts placed': 0, Confidential: false },
 		{ 'Place list for Shifts (automatic)': 'Example Market' }
 	],
+	// Read only when the workbook has Places (see `withPlaces`).
+	Places: [
+		{ 'Status now (automatic)': 'Past', 'Shifts placed': 0, Confidential: false },
+		{ 'Place list for Shifts (automatic)': 'Example Market', 'Next 7 days': 0, 'Last went': '#N/A' }
+	],
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
 	Priorities: [{ 'Shifts booked that week': 0, 'Still needs a shift': 3 }],
-	// The Sheets formulas fill every row: Stage, the People lookups and the log counts.
-	Sheets: [{ Stage: 'Not started', Onboarded: '#N/A', 'Sheets given': 0, 'Sheets back': 0, 'Sheets out': 0, 'Signatures back': 0 }],
+	// Rows stamped with an ID ahead of use, and a Status formula with nothing to show.
+	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }],
 	Signups: [
 		{ 'Is this a cell number?': false },
 		{ 'Full Name': '#N/A' }, // an ARRAYFORMULA with nothing to show gives an error value
@@ -398,6 +420,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook {
 	const copy = { ...workbook };
 	for (const [tab, records] of Object.entries(LEFTOVER_ROWS)) {
+		// Places, or Locations and Events: only the tabs this workbook has.
+		if (!workbook[tab]) continue;
 		const headers = workbook[tab][headerRowOf(tab) - 1];
 		const added = records.map((record) =>
 			headers.map((h) => record[String(h ?? '')] ?? null)

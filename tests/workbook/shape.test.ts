@@ -14,7 +14,14 @@ describe('workbook shape', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		for (const [key, tab] of Object.entries(TABS)) {
-			expect(Object.keys(result.columns[key as keyof typeof TABS])).toEqual([...tab.headers]);
+			// The made-up workbook has Locations and Events and no Places, so Places is not located.
+			if (key === 'places') {
+				expect(result.columns.places).toBeUndefined();
+				continue;
+			}
+			// The Sheet log's optional Status is in the made-up workbook; Locations' Address is not.
+			const optional = key === 'sheetLog' ? ['Status'] : [];
+			expect(Object.keys(result.columns[key as keyof typeof TABS]!)).toEqual([...tab.headers, ...optional]);
 		}
 		expect(result.columns.people['Name']).toBe(0);
 		expect(result.columns.shifts['Volunteer']).toBe(4);
@@ -32,14 +39,29 @@ describe('workbook shape', () => {
 		expect(locate(withoutTab(makeWorkbook(), 'Petition sheets')).ok).toBe(true);
 	});
 
-	test('Sheets headers are read from row 17, below the dashboard', () => {
+	test('the Sheet log is read from row 1; Sheets and Sheet Handoffs are no longer read', () => {
 		const workbook = makeWorkbook();
+		expect(workbook['Sheets']).toBeUndefined();
+		expect(workbook['Sheet Handoffs']).toBeUndefined();
 		const result = locate(workbook);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.columns.sheets['Circulator']).toBe(1);
-		expect(result.columns.sheets['Notes']).toBe(23);
-		expect(locate(withoutTab(workbook, 'Sheets'))).toEqual({ ok: false, missingTab: 'Sheets' });
+		expect(result.columns.sheetLog['ID']).toBe(0);
+		expect(result.columns.sheetLog['Status']).toBe(1);
+		expect(result.columns.sheetLog['Circulator']).toBe(2);
+		expect(result.columns.sheetLog['Notes']).toBe(18);
+		expect(Object.values(TABS).map((t) => t.name)).not.toContain('Sheets');
+		expect(locate(withoutTab(workbook, 'Sheet log'))).toEqual({ ok: false, missingTab: 'Sheet log' });
+	});
+
+	test('the Sheet log needs its ID column; Status is not required', () => {
+		expect(locate(withRenamedHeader(makeWorkbook(), 'Sheet log', 'ID', 'Number'))).toEqual({
+			ok: false,
+			missingHeader: { tab: 'Sheet log', header: 'ID' }
+		});
+		const result = locate(withRenamedHeader(makeWorkbook(), 'Sheet log', 'Status', 'Stage'));
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.columns.sheetLog['Status']).toBeUndefined();
 	});
 
 	test('People needs Onboarded and Collect next', () => {
@@ -60,22 +82,22 @@ describe('workbook shape', () => {
 
 	test('a tab title is matched without case or outer spaces', () => {
 		const wb = makeWorkbook();
-		const { 'Sheet Handoffs': log, ...rest } = wb;
-		const result = locate({ ...rest, ' sheet  handoffs ': log });
+		const { 'Sheet log': log, ...rest } = wb;
+		const result = locate({ ...rest, ' sheet  LOG ': log });
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.columns.handoffs['What happened']).toBe(1);
+		expect(result.columns.sheetLog['Circulator']).toBe(2);
 	});
 
 	test('canonicalTabs keys each read tab by its app name, an exact title first', () => {
 		const wb = makeWorkbook();
-		const { 'Sheet Handoffs': log, ...rest } = wb;
-		const loose = canonicalTabs({ ...rest, 'Sheet handoffs': log });
-		expect(loose['Sheet Handoffs']).toBe(log);
-		const both = canonicalTabs({ ...wb, 'sheet handoffs': [['Other']] });
-		expect(both['Sheet Handoffs']).toBe(log);
-		const twoLoose = canonicalTabs({ ...rest, 'sheet handoffs': log, 'SHEET HANDOFFS': log });
-		expect(twoLoose['Sheet Handoffs']).toBeUndefined();
+		const { 'Sheet log': log, ...rest } = wb;
+		const loose = canonicalTabs({ ...rest, 'Sheet Log': log });
+		expect(loose['Sheet log']).toBe(log);
+		const both = canonicalTabs({ ...wb, 'sheet log': [['Other']] });
+		expect(both['Sheet log']).toBe(log);
+		const twoLoose = canonicalTabs({ ...rest, 'sheet log': log, 'SHEET LOG': log });
+		expect(twoLoose['Sheet log']).toBeUndefined();
 	});
 
 	test('a renamed header is named with its tab', () => {

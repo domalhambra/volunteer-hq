@@ -42,6 +42,20 @@ describe('row IDs', () => {
 		expect(rowsMissingIds(result)).toEqual([{ tab: 'Shifts', sourceRow: 3 }]);
 	});
 
+	test('a Sheet log row with a blank ID is never listed for stamping', () => {
+		const wb = withShiftIds(ALL_ROWS);
+		const log = wb['Sheet log'];
+		if (!log) return;
+		const col = log[0].indexOf('ID');
+		const grid = log.map((row, i) => {
+			const copy = row.slice();
+			if (i > 0 && col >= 0) copy[col] = '';
+			return copy;
+		});
+		const result = ok(readWorkbook({ ...wb, 'Sheet log': grid }));
+		expect(rowsMissingIds(result).filter((r) => r.tab !== 'Shifts' && r.tab !== 'People')).toEqual([]);
+	});
+
 	test('a workbook with no ID column reads exactly as before', () => {
 		const before = ok(readWorkbook(makeWorkbook()));
 		expect(rowsMissingIds(before)).toEqual([]);

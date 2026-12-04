@@ -26,7 +26,7 @@ describe('the crowd for the local preview', () => {
 
 	it('lists the problem rows it carries on purpose', () => {
 		const kinds = new Set(read.problems.map((p) => p.kind));
-		for (const k of ['date-as-text', 'time-unreadable', 'unknown-place', 'unknown-person', 'unknown-status', 'double-booked', 'over-spots', 'short-phone', 'same-name-twice', 'no-name'])
+		for (const k of ['date-as-text', 'time-unreadable', 'unknown-place', 'unknown-person', 'unknown-status', 'double-booked', 'over-spots', 'short-phone', 'same-name-twice', 'no-name', 'no-id'])
 			expect(kinds).toContain(k);
 	});
 

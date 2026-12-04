@@ -179,6 +179,34 @@ The workbook gained a Sheets tab, one row per circulator, in place of Petition s
 | The export writes Sheets with the typed headers. Sheets given is the log's sum of sheets out; Date to deliver is blank, since it is not stored. | It matches what the workbook computes. | An export re-read marks a request delivered only when the log shows sheets out. |
 | The reader keys every tab by its app name before it reads (`canonicalTabs`): an exact title first, else the one title equal under `norm`. `locate` does the same. | The fetch already did this, but a workbook handed to `readWorkbook` some other way, such as a test or a script, stopped on `Sheet handoffs`. | None found. |
 
+## 2026-12-04, the Sheet log
+
+The workbook moved all sheet tracking to one Sheet log tab, one row per stack of sheets; Sheets and Sheet handoffs are hidden and frozen, to be renamed and deleted. Design: Plateworks OS, `00-09 System/01 Docs/superpowers/specs/2026-12-04-volunteer-hq-sheet-log-design.md`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The reader reads the Sheet log and not Sheets or Sheet handoffs. A workbook with neither old tab reads; one that still has them reads the same, ignoring them. | Dom, 2026-12-04: drop the dependency on those tabs, so they can be renamed and deleted. | A workbook without a Sheet log stops the read, as any missing tab does. |
+| No migration. Each Sheet log row fills the existing `sheet_request` table (one row per stack, not per circulator) and adds one `handoff` row per step it reached: `:out`, `:back`, `:keeper`. | It is what the workbook's own bridge formula did while Sheet handoffs was rebuilt from the Sheet log, so the screens, `finishRun` and the after-shift record keep working on the tables they have. | Columns with no table column are lost: Plan to deliver, and Pick up at on a stack still out. |
+| Rows are keyed `sheetlog:<ID>`. A row with a blank ID is listed as `no-id` and still placed, keyed by its row number. `same-circulator-twice` is gone: a circulator may have many stacks. | The ID is stamped for sync, so a key from it survives rows moving. A blank ID must not drop a stack from the counts. | A row with no ID gets a new key when rows move, so its mirror row is replaced. |
+| ID and Status are computed (`COMPUTED`); Status is optional and not used. Typed Sheet log dates use `softDate`: words in a date cell are listed, and the row is still read with that date blank. | IDs are stamped and Status is a formula, so a row holding only them is blank. Every date on the Sheet log is typed, so a problem there can be fixed there. | A Delivered on typed as words reads as a request waiting to go out until it is fixed. |
+| A stack's next pickup is Due back, else Delivered on plus 7 days (`OVERDUE_DAYS`, the workbook's overdue setting, not read from Home). The next pickup and the estimate are null once the stack is back. A holder's estimate sums the reports on stacks still out; the next pickup is the earliest due date. | The workbook defines due back this way. A stack that is back holds no signatures in the field. | A changed overdue setting on Home is not seen until `OVERDUE_DAYS` changes. "Held over 10 days" stays the app's own rule. |
+| A pickup turns in Signatures counted, else Signatures reported. Keeper received on is a "Turned in to campaign" record with Signatures verified; it changes no count. Who picks up "Volunteer drops off" writes "Filled sheets dropped off". | Counted is the number at pickup; verified is the Petition Keeper's and already sits outside In hand. | Verified signatures do not reach the checks numbers, which come only from "Record a check". |
+| The date asked for a request is the circulator's Onboarded on People, read with the People row. | The Sheet log has no date asked, and Onboarded is what the Sheets tab showed. | Every stack for one circulator shows the same date asked. |
+| The export writes one Sheet log sheet in place of Sheets and Sheet Handoffs, a row per stack (`sheetLogLines`). A handoff logged in the app joins that person's oldest stack it fits, or starts a row of its own. Status and Plan to deliver are blank. | A group that leaves takes a log it can keep typing in. | An app handoff with unusual words lands on the Petition Keeper columns. |
+
+## 2026-12-04, the Places tab
+
+The workbook merged Locations and Events into one Places tab, a row per place with a Type of Location or Event (Dom, 2026-12-04). Locations and Events are hidden frozen copies from that day and will drift. The requirements are Task 5b of the two-way sync and self-scheduler plan, written on the design branch.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When the workbook has a Places tab, the reader reads it and ignores Locations and Events, even if they are still there. When it has none, it reads Locations and Events as before (`tabsToRead`). | The live app must keep reading until the switch deploys, and the frozen tabs must not shadow Places once it does. | A Places tab added by mistake to an old workbook hides its Locations and Events. |
+| A Places row becomes the same Locations or Events row the old tabs gave, so records and keys (`placeKey`, `eventKey`) are the same either way. Rows are recorded under Places. No migration. | Bookings, shifts and history refer to place and event keys, so they survive the switch. | None found: a test compares every place, event, shift, booking and priority read both ways. |
+| An event's status is Status now (automatic), never Status (type to override) alone. A formula's error value there is no status. | The automatic column already applies the typed override. | None while the formula applies the override. |
+| A Type other than Location or Event is a new problem kind, `unknown-type`, listed and not placed. | A row the app cannot sort must be fixed in the workbook, not guessed at. | A blank Type with a name is listed rather than placed. |
+| People wanted per shift on an event row is not read; an event's shift has 2 spots unless its Shifts rows say otherwise, as before. Confidential is read as on Events; blank on a location means nothing. | The workbook leaves it blank on event rows (meaning 2), and the event record has no such field. | A number typed there is ignored until events carry it. |
+| The fetch skips Locations and Events when Places is there. The export writes one Places sheet in place of Locations and Events. The problem words name the Places tab. | Nothing reads the frozen tabs, and a group that leaves takes the tab it keeps typing in. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

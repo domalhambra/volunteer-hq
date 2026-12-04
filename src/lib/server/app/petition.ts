@@ -172,7 +172,12 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const since = lastDrop?.date ?? null;
 		const picked = mine.filter((h) => isPick(h.what_happened));
 		const p = personOf.get(key);
-		const req = requests.filter((r) => r.person_key === key).sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0];
+		// One request per stack (Sheet log row): the stacks still out carry the estimate and the due date.
+		const mineReq = requests.filter((r) => r.person_key === key);
+		const reported = mineReq.filter((r) => r.signatures_on_hand !== null);
+		const estimate = reported.length ? reported.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0) : null;
+		const estimateAsOf = reported.map((r) => r.estimate_as_of).filter((d): d is string => !!d).sort().at(-1) ?? null;
+		const nextPickup = mineReq.map((r) => r.next_pickup).filter((d): d is string => !!d).sort()[0] ?? null;
 		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && !r.done_at);
 		holders.push({
 			key,
@@ -180,16 +185,16 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			short: shortName(p?.name),
 			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
 			area: p?.home_quadrant ?? null,
-			zip: req?.zip ?? p?.zip ?? null,
+			zip: p?.zip ?? null,
 			sheetsOut: out,
 			delivered: lastDrop ? { by: lastDrop.handed_by_or_to, date: lastDrop.date } : null,
 			back: { sheets: picked.reduce((n, h) => n + (h.sheets ?? 0), 0), signatures: picked.reduce((n, h) => n + (h.signatures ?? 0), 0) },
 			since,
 			daysHeld: since ? daysBetween(since, today) : null,
-			estimate: req?.signatures_on_hand ?? null,
-			estimateAsOf: req?.estimate_as_of ?? null,
+			estimate,
+			estimateAsOf,
 			pickup: run ? { id: run.id, date: run.date, runner: run.runner } : null,
-			nextPickup: req?.next_pickup ?? null
+			nextPickup
 		});
 	}
 	holders.sort((a, b) => (b.daysHeld ?? 0) - (a.daysHeld ?? 0));

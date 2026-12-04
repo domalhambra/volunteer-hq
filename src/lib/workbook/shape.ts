@@ -72,6 +72,32 @@ export const TABS = {
 		],
 		optional: [ID_HEADER]
 	},
+	// One row per place: a Location or an Event, by Type. When the workbook has
+	// Places, Locations and Events are not read (see `tabsToRead`).
+	places: {
+		name: 'Places',
+		headerRow: 1,
+		headers: [
+			'Name',
+			'Type',
+			'Area',
+			'Quadrant',
+			'People wanted per shift',
+			'Notes',
+			'Days (locations)',
+			'Date (events)',
+			'Address',
+			'Hours',
+			'Est. crowd',
+			'Est. DC residents',
+			"Who's going (lead)",
+			'Confidential',
+			// The workbook's own status: the typed override if any, else worked out.
+			'Status now (automatic)',
+			'Shifts placed'
+		]
+	},
+	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
 		name: 'Locations',
 		headerRow: 1,
@@ -130,39 +156,33 @@ export const TABS = {
 			'Notes'
 		]
 	},
-	// One row per circulator, below a dashboard in rows 1 to 16. Only the typed
-	// columns are read, plus Onboarded (from People) and Sheets given (from the log).
-	sheets: {
-		name: 'Sheets',
-		headerRow: 17,
-		headers: [
-			'Circulator',
-			'Onboarded',
-			'Delivery address',
-			'Who delivers',
-			'Date to deliver',
-			'Sheets needed',
-			'Sheets given',
-			'Signatures on hand (their estimate)',
-			'Estimate as of',
-			'Who picks up',
-			'Date to pick up',
-			'Notes'
-		]
-	},
-	handoffs: {
-		name: 'Sheet Handoffs',
+	// One row per stack of petition sheets, filled in across the stack's life.
+	// ID is stamped and Status is a formula: both are computed (see COMPUTED).
+	sheetLog: {
+		name: 'Sheet log',
 		headerRow: 1,
 		headers: [
-			'Date',
-			'What happened',
-			'Volunteer (sheet holder)',
-			'Handed by or to',
+			'ID',
+			'Circulator',
 			'Sheets',
-			'Signatures',
-			'Where',
+			'Plan to deliver',
+			'Delivered on',
+			'Who delivers',
+			'Deliver to',
+			'Due back',
+			'Picked up on',
+			'Who picks up',
+			'Pick up at',
+			'Signatures reported',
+			'Reported on',
+			'Signatures counted',
+			'Petition Keeper',
+			'Keeper received on',
+			'Signatures verified',
 			'Notes'
-		]
+		],
+		// The workbook fills it; the app works the stage out itself. Not required.
+		optional: ['Status']
 	},
 	signups: {
 		name: 'Signups',
@@ -190,9 +210,11 @@ export type TabKey = keyof typeof TABS;
  */
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
+	places: ['Status now (automatic)', 'Shifts placed'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
-	sheets: ['Onboarded', 'Sheets given']
+	// A row stamped with an ID and nothing typed is blank.
+	sheetLog: ['ID', 'Status']
 };
 
 /** The tabs whose every headed column is kept, as a question and its answer. */
@@ -214,8 +236,27 @@ export const NOT_READ = [
 	'Petition sheets'
 ] as const;
 
+/** Places replaces these two. A workbook is read one way or the other, never both. */
+const OLD_PLACE_TABS = ['locations', 'events'] as const;
+type Switched = 'places' | (typeof OLD_PLACE_TABS)[number];
+
+/**
+ * The tabs a read uses: every tab, with Places when the workbook has a Places
+ * tab and Locations and Events when it does not. Found by title as
+ * `canonicalTabs` finds them.
+ */
+export function tabsToRead(given: Workbook): TabKey[] {
+	const hasPlaces = TABS.places.name in canonicalTabs(given);
+	const skip: readonly TabKey[] = hasPlaces ? OLD_PLACE_TABS : ['places'];
+	return (Object.keys(TABS) as TabKey[]).filter((key) => !skip.includes(key));
+}
+
+/** Header indexes per read tab. Only one of Places, or Locations and Events, is there. */
+export type LocatedColumns = Record<Exclude<TabKey, Switched>, Record<string, number>> &
+	Partial<Record<Switched, Record<string, number>>>;
+
 export type Located =
-	| { ok: true; columns: Record<TabKey, Record<string, number>> }
+	| { ok: true; columns: LocatedColumns }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
 const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerCase();
@@ -223,7 +264,7 @@ const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerC
 /**
  * The workbook with each read tab keyed by its app name (`TABS[*].name`). An
  * exact title wins; else the one title equal under `norm` (capitals and spaces),
- * so the live "Sheet handoffs" is read as "Sheet Handoffs". Two loose matches
+ * so a "Sheet Log" is read as "Sheet log". Two loose matches
  * and no exact one leave the tab missing. Other tabs keep their own titles.
  */
 export function canonicalTabs(workbook: Workbook): Workbook {
@@ -239,14 +280,14 @@ export function canonicalTabs(workbook: Workbook): Workbook {
 }
 
 /**
- * Finds each header by trimmed, case-insensitive text anywhere in its header
- * row. Columns are never found by position. Indexes are 0-based. When a
+ * Finds each header of each tab `tabsToRead` names by trimmed,
+ * case-insensitive text anywhere in its header row. Columns are never found by position. Indexes are 0-based. When a
  * header appears twice, the first one wins.
  */
 export function locate(given: Workbook): Located {
 	const workbook = canonicalTabs(given);
-	const columns = {} as Record<TabKey, Record<string, number>>;
-	for (const key of Object.keys(TABS) as TabKey[]) {
+	const columns = {} as LocatedColumns;
+	for (const key of tabsToRead(workbook)) {
 		const tab = TABS[key];
 		const grid = workbook[tab.name];
 		if (!grid) return { ok: false, missingTab: tab.name };
