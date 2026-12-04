@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { changer, flash, organizer } from '../../../../lib/server/app/guard';
+import { changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
 import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/people';
 import {
 	addNote,
@@ -16,7 +16,7 @@ import {
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
 import { addDays, daysBetween, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
-import { appEdits } from '../../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../../lib/server/app/mode';
 
 
 export const load: PageServerLoad = async (event) => {
@@ -30,6 +30,8 @@ export const load: PageServerLoad = async (event) => {
 		.sort()
 		.pop();
 	const moved = appEdits(org.mode);
+	// A person's own link: synced or moved, never mirror (no volunteer pages there).
+	const links = canChange(org.mode);
 	return {
 		...found,
 		key,
@@ -38,6 +40,7 @@ export const load: PageServerLoad = async (event) => {
 			? `You last talked on ${shortDateWords(last)}, ${daysBetween(last, today)} ${daysBetween(last, today) === 1 ? 'day' : 'days'} ago.`
 			: 'No contact written down yet.',
 		moved,
+		links,
 		petitionOn: org.petition_on,
 		fields: Object.entries(PERSON_FIELDS).map(([k, label]) => ({
 			key: k,
@@ -47,7 +50,7 @@ export const load: PageServerLoad = async (event) => {
 		editing: event.url.searchParams.get('edit') === '1' && moved,
 		goodToKnow: GOOD_TO_KNOW,
 		areas: AREAS,
-		link: moved && found.link ? `${event.url.origin}/v/${found.link}` : null,
+		link: links && found.link ? `${event.url.origin}/v/${found.link}` : null,
 		contactKinds: Object.entries(CONTACT_KINDS).slice(0, 4)
 	};
 };
@@ -129,12 +132,12 @@ export const actions: Actions = {
 		redirect(303, '/people');
 	},
 	link: async (event) => {
-		const { org } = changer(event);
+		const { org } = linker(event);
 		await personToken(getDb(), org.id, event.params.key!);
 		redirect(303, `${back(event.params.key!)}#link`);
 	},
 	newlink: async (event) => {
-		const { org } = changer(event);
+		const { org } = linker(event);
 		await replacePersonToken(getDb(), org.id, event.params.key!);
 		flash(event.cookies, 'The old link is turned off. Send the new one.');
 		redirect(303, `${back(event.params.key!)}#link`);
