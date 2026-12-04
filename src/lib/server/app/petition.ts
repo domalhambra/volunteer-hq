@@ -8,6 +8,7 @@ import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 import { appEdits } from './mode';
+import { groupSettings } from './homeNumbers';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -101,6 +102,8 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	]);
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const goal = goalRows[0] ?? null;
+	// Days a stack can be out before it needs you: Home's setting while the workbook is read, else the app's (10 by default).
+	const { overdueDays } = await groupSettings(db, group);
 	const checked = batches.reduce((n, b) => n + b.checked, 0);
 	const validated = batches.reduce((n, b) => n + b.good, 0);
 	const turnedIn = handoffs.filter((h) => isPick(h.what_happened)).reduce((n, h) => n + (h.signatures ?? 0), 0);
@@ -232,7 +235,8 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		next7,
 		validRate,
 		estimateValid,
-		heldOver10: holders.filter((h) => (h.daysHeld ?? 0) > 10).length,
+		heldOver10: holders.filter((h) => (h.daysHeld ?? 0) > overdueDays).length,
+		overdueDays,
 		perShift: Math.round(perShift * 10) / 10,
 		byPlace: [...byPlace.entries()]
 			.map(([k, v]) => ({ name: nameOfPlace.get(k) ?? 'Somewhere', average: Math.round((v.total / v.n) * 10) / 10, shifts: v.n }))
@@ -270,7 +274,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 			at
 		});
 	}
-	for (const h of s.holders.filter((h) => (h.daysHeld ?? 0) > 10 && !h.pickup)) {
+	for (const h of s.holders.filter((h) => (h.daysHeld ?? 0) > s.overdueDays && !h.pickup)) {
 		items.push({
 			id: `petition-held:${h.key}:${h.since}`,
 			words: `${h.short} has held ${h.sheetsOut} sheets for ${h.daysHeld} days. No pickup is planned.`,
