@@ -220,7 +220,11 @@ test('someone not found by link, phone or email is sent to the Setup form', ...)
 
 **Files:** `src/lib/workbook/shape.ts`, `read.ts`, `tabs/locations.ts`, `tabs/events.ts` (or a new `tabs/places.ts`), `exportBook.ts`; test `tests/workbook/places.test.ts`.
 
-**Mapping:** a Type Location row becomes a location (Name → Location, Days (locations) → Days, Area, Quadrant, People wanted per shift, Address). A Type Event row becomes an event (Name → Event, Date (events) → Date, Address, Hours, Est. crowd, Est. DC residents, Who's going (lead), Status: the override when typed, else Status now, Notes, Shifts placed, Confidential). The app's place and event records and keys stay as they are.
+**Mapping:** a Type Location row becomes a location (Name → Location, Days (locations) → Days, Area, Quadrant, People wanted per shift, Address). A Type Event row becomes an event (Name → Event, Date (events) → Date, Address, Hours, Est. crowd, Est. DC residents, Who's going (lead), Status: "Status now (automatic)" (it already applies any typed override; never the typed column alone), Notes, Shifts placed, Confidential). The app's place and event records and keys stay as they are.
+
+**From the consolidation session (Dec 4):** Locations and Events are hidden frozen copies from Dec 4 and will drift; new places go on Places only. Event rows leave People wanted per shift blank (means 2). Confidential is TRUE/FALSE on event rows, blank on location rows. Shifts Location matches Places Name exactly (the dropdown reads Places U, built from A). Places headers are final; that session tells us before any change.
+
+**Ships on its own from main**, with the Sheet log reader (branch claude/reader-sheet-log), because the live app reads the frozen tabs until it does.
 
 **Transition:** when the workbook has Places, read it and ignore Locations and Events. When it does not, read the old tabs as today. Done means: (1) a workbook with only Places reads; (2) a workbook with only the old tabs reads; (3) the keys a place or event gets are the same both ways, so bookings and history survive the switch; (4) after deploy, a live read passes. Only then do the old tabs get renamed "OLD …" and, on Dom's yes, deleted.
 
