@@ -19,6 +19,7 @@ export type ProblemKind =
 	| 'unknown-person'
 	| 'unknown-place'
 	| 'same-name-twice'
+	| 'same-id-twice'
 	| 'no-id'
 	| 'double-booked'
 	| 'over-spots'

@@ -443,6 +443,21 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
+	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
+	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
+	for (const key of ['shifts', 'people'] as TabKey[]) {
+		const column = columns[key]?.[ID_HEADER];
+		if (column === undefined) continue;
+		const rows = new Map<string, number[]>();
+		for (const o of originals) {
+			const id = o.tab === TABS[key].name ? String(o.cells[column] ?? '').trim() : '';
+			if (id) rows.set(id, [...(rows.get(id) ?? []), o.row]);
+		}
+		for (const same of rows.values()) {
+			if (same.length > 1) for (const row of same) list(TABS[key].name, row, 'same-id-twice', ID_HEADER);
+		}
+	}
+
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
 
 	// Only the tabs the app writes by its own IDs. The Sheet log keeps its

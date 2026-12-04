@@ -107,11 +107,24 @@ describe('writeRow', () => {
 		expect(bad).toEqual({ ok: false, why: 'changed' });
 	});
 
+	test('an expected date written as 2025-12-05 matches the serial Sheets stores for it', async () => {
+		const dated = ['Date', 'ID', 'Status'];
+		const g = fake({ Shifts: [dated, [45996 as unknown as string, 'a', '']] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-05' } })).toEqual({ ok: true });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-06' } })).toEqual({ ok: false, why: 'changed' });
+	});
+
 	test('a Google error answers google-error and a hung call answers timeout', async () => {
 		const g = fake({ Shifts: shifts() }, 500);
 		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'google-error' });
 		const hang = (() => new Promise(() => {})) as typeof fetch;
 		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
+	});
+
+	test('writeRow answers duplicate and writes nothing when two rows hold the ID (a copied row)', async () => {
+		const g = fake({ Shifts: [header, row('a'), row('b', 'Pat', 'Tentative'), row('b', 'Pat', 'Tentative')] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Cancelled' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'duplicate' });
+		expect(g.writes()).toHaveLength(0);
 	});
 
 	test('column letters past Z use two letters', async () => {
@@ -157,6 +170,12 @@ describe('appendRow', () => {
 	test('appendRow answers ok and writes nothing when the ID is already there', async () => {
 		const g = fake({ Shifts: shifts() });
 		expect(await appendRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('appendRow answers duplicate when its ID is on two rows', async () => {
+		const g = fake({ Shifts: [header, row('a'), row('dup'), row('dup')] });
+		expect(await appendRow(SHEET_ID, 'Shifts', 'dup', { Volunteer: 'Pat' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'duplicate' });
 		expect(g.writes()).toHaveLength(0);
 	});
 

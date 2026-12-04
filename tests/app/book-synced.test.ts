@@ -133,7 +133,7 @@ describe('booking in a synced group', () => {
 		expect(await bookingOf(CASEY, PLAZA_LATE)).toMatchObject({ source_key: 'row:open1', sheet_id: 'open1', state: 'booked', source: 'volunteer' });
 		// Written in the same request, after the booking committed.
 		expect(w.calls).toEqual([
-			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open1', { Volunteer: 'Casey Placeholder', Status: 'Tentative' }, { expect: { Volunteer: '' } }] }
+			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open1', { Volunteer: 'Casey Placeholder', Status: 'Tentative' }, { expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: '' } }] }
 		]);
 		const [sent] = await writes();
 		expect(sent).toMatchObject({ kind: 'update', sheet_id: 'open1', record_key: 'row:open1' });
@@ -241,6 +241,87 @@ describe('changes to a booking in a synced group', () => {
 	});
 });
 
+describe('a change goes only to the row the app read', () => {
+	const SAMPLE_THU = 'shift:place:sample library:2025-12-04:19:30-20:30';
+	/** Thursday 2025-12-04 as a Sheets date serial. */
+	const THU_SERIAL = 45995;
+	const cancel = (key: string, writer: Parameters<typeof answer>[7]) =>
+		answer(db, orgId, ZONE, key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, writer);
+	const cellOf = (g: ReturnType<typeof sheetsHolding>, id: string, header: string) => {
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
+	};
+
+	test('each change carries the row as last read: Location, Start and Volunteer', async () => {
+		const w = scripted();
+		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, w.writer);
+		expect(w.calls.map((c) => c.args.slice(2))).toEqual([
+			['id4', { Status: 'Cancelled' }, { expect: { Date: String(THU_SERIAL), Location: 'Sample Library', Start: '7:30pm', Volunteer: 'Casey Placeholder' } }]
+		]);
+	});
+
+	test('a change before the next read checks the cells the app wrote', async () => {
+		await book(CASEY, PLAZA_LATE);
+		await book(AVERY, PLAZA_LATE);
+		const avery = (await bookingOf(AVERY, PLAZA_LATE)).source_key;
+		const w = scripted();
+		await cancel('row:open1', w.writer);
+		await cancel(avery, w.writer);
+		expect(w.calls.map((c) => c.args[4])).toEqual([
+			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Casey Placeholder' } },
+			// Avery's row was added by the app and not read since: the cells the app wrote.
+			{ expect: { Date: '2025-12-05', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example' } }
+		]);
+	});
+
+	test('a change to a row the app just added, before any read, lands', async () => {
+		const g = sheetsHolding(wb, compute);
+		const opts = (personKey: string) => ({ personKey, shiftKey: PLAZA_LATE, source: 'volunteer' as const, by: 'volunteer:x', now: NOW, writer: g.writer });
+		await placePerson(db, orgId, ZONE, opts(CASEY));
+		await placePerson(db, orgId, ZONE, opts(AVERY));
+		const avery = await bookingOf(AVERY, PLAZA_LATE);
+		await cancel(avery.source_key, g.writer);
+		expect(cellOf(g, avery.sheet_id!, 'Status')).toBe('Cancelled');
+		expect((await writes()).every((w) => w.written_at && !w.held_at)).toBe(true);
+	});
+
+	test('a sort of part of the columns moved the IDs: the change is held and nothing is written', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const id = (grid[0] as string[]).indexOf('ID');
+		const [a, b] = [grid.findIndex((r) => r[id] === 'id4'), grid.findIndex((r) => r[id] === 'id2')];
+		[grid[a][id], grid[b][id]] = [grid[b][id], grid[a][id]];
+		const status = cellOf(g, 'id4', 'Status');
+		expect((await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, g.writer)).ok).toBe(true);
+		expect(cellOf(g, 'id4', 'Status')).toBe(status);
+		const [held] = await writes();
+		expect(held).toMatchObject({ last_error: 'changed', written_at: null });
+		expect(held.held_at).not.toBeNull();
+	});
+
+	test('a copied row carries the ID twice: the change is held and neither row is written', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const id = (grid[0] as string[]).indexOf('ID');
+		const copy = grid.find((r) => r[id] === 'id4')!.slice();
+		grid[12] = copy;
+		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, g.writer);
+		expect(grid.filter((r) => r[id] === 'id4').map((r) => r[(grid[0] as string[]).indexOf('Status')])).not.toContain('Cancelled');
+		expect((await writes())[0]).toMatchObject({ last_error: 'duplicate', written_at: null });
+	});
+
+	test('a Volunteer retyped in the workbook since the last read is not cleared', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		grid.find((r) => r[h.indexOf('ID')] === 'id3')![h.indexOf('Volunteer')] = 'Avery Example';
+		await answer(db, orgId, ZONE, (await bookingOf(BLAKE, MARKET_THU)).source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, g.writer);
+		expect(cellOf(g, 'id3', 'Volunteer')).toBe('Avery Example');
+		expect((await writes())[0]).toMatchObject({ last_error: 'changed', written_at: null });
+	});
+});
+
 describe('a cleared row is filled again', () => {
 	const pencil = (personKey: string, shiftKey: string, w = scripted()) =>
 		placePerson(db, orgId, ZONE, { personKey, shiftKey, pencil: true, source: 'organizer', by: 'organizer@example.org', now: NOW, writer: w.writer });
@@ -253,7 +334,7 @@ describe('a cleared row is filled again', () => {
 		const w = scripted();
 		expect((await book(CASEY, PLAZA_LATE, w)).ok).toBe(true);
 		expect(w.calls).toEqual([
-			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open1', { Volunteer: 'Casey Placeholder', Status: 'Tentative' }, { expect: { Volunteer: '' } }] }
+			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open1', { Volunteer: 'Casey Placeholder', Status: 'Tentative' }, { expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: '' } }] }
 		]);
 		expect((await bookingOf(CASEY, PLAZA_LATE)).source_key).toBe('row:open1');
 		// Blake's no stays, as an app record, and its queued clear moved with it.

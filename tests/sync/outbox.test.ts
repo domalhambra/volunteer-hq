@@ -215,6 +215,21 @@ describe('the outbox', () => {
 		]);
 	});
 
+	test('a write answered duplicate (two rows share the ID) is held, not retried, and listed', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const s = scripted({ write: [{ ok: false, why: 'duplicate' }] });
+		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 1 });
+		await drainWrites(db, orgId, min(60), s.writer);
+		expect(s.calls).toHaveLength(1);
+		const [w] = await writes(db, orgId);
+		expect(w).toMatchObject({ held_at: NOW, last_error: 'duplicate', given_up_at: null });
+		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.words])).toEqual([
+			['held', 'Held: two rows in the workbook have the same ID']
+		]);
+	});
+
 	test('a mirror-mode group never queues or drains a write', async () => {
 		const { db, orgId } = await group('mirror');
 		quiet();

@@ -7,6 +7,7 @@ import {
 } from '../mirror/fetch';
 import { ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
+import { parseDate } from '../../workbook/cells';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
 export const WRITE_SCOPES = [
@@ -18,7 +19,7 @@ export const WRITE_SCOPES = [
 export type Cells = Record<string, string>;
 export type WriteResult =
 	| { ok: true }
-	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'google-error' | 'timeout' };
+	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' };
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
 export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
@@ -128,6 +129,21 @@ const text = (v: unknown) => String(v ?? '').trim();
  * text: typed, `7:30pm` would become a time (the Start and End columns are text,
  * and Time is a formula over them), and a name starting with `=` a formula.
  */
+/**
+ * A cell read as formulas holds what `value` says: the same text, the same
+ * number, or (for a date the app wrote as `2026-12-10`) that day's serial.
+ */
+function holds(cell: unknown, value: string): boolean {
+	const a = text(cell);
+	const b = value.trim();
+	if (a === b) return true;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && typeof cell === 'number') {
+		const day = parseDate(cell);
+		return day.ok && day.iso === b;
+	}
+	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
+}
+
 const asTyped = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value);
 
 /**
@@ -179,8 +195,11 @@ export async function writeRow(
 		const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
 		const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
 		const rows = (ids.values ?? []) as unknown[][];
-		const index = rows.findIndex((r, i) => i >= headerRowOf(tab) && text(r?.[0]) === id);
-		if (index < 0) return { ok: false, why: 'no-row' };
+		const matches = rows.flatMap((r, i) => (i >= headerRowOf(tab) && text(r?.[0]) === id ? [i] : []));
+		if (matches.length === 0) return { ok: false, why: 'no-row' };
+		// A copied row carries the hidden ID too: which row is meant is not known, so nothing is written.
+		if (matches.length > 1) return { ok: false, why: 'duplicate' };
+		const [index] = matches;
 		const rowNumber = index + 1;
 
 		if (want.length === 0 && expected.length === 0) return { ok: true };
@@ -195,7 +214,7 @@ export async function writeRow(
 		if (ranges.length !== look.length) throw new Failure('google-error');
 		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
 		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
-		const moved = expected.some(({ value }, i) => text(cellAt(want.length + i)) !== value.trim());
+		const moved = expected.some(({ value }, i) => !holds(cellAt(want.length + i), value));
 		if (moved) return { ok: false, why: 'changed' };
 
 		if (want.length === 0) return { ok: true };
@@ -234,6 +253,7 @@ export async function appendRow(
 		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
 		const grid = (body.values ?? []) as unknown[][];
 		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
+		if (grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length > 1) return { ok: false, why: 'duplicate' };
 		let last = firstData - 1;
 		for (let r = firstData; r < grid.length; r++) {
 			const row = grid[r] ?? [];

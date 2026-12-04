@@ -56,6 +56,23 @@ describe('row IDs', () => {
 		expect(rowsMissingIds(result).filter((r) => r.tab !== 'Shifts' && r.tab !== 'People')).toEqual([]);
 	});
 
+	test('two Shifts or People rows with the same ID are each listed as same-id-twice, under ID', () => {
+		const shifts = withShiftIds({ ...ALL_ROWS, 5: 'id3' });
+		const wb = withExtraColumn(shifts, 'People', 'ID', 99);
+		const col = wb['People'][0].indexOf('ID');
+		wb['People'] = wb['People'].map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [col]: i <= 2 ? 'p1' : `p${i}` })));
+		const result = ok(readWorkbook(wb));
+		const listed = result.problems.filter((p) => p.kind === 'same-id-twice').map((p) => [p.tab, p.row, p.column]);
+		expect(listed).toEqual([
+			['People', 2, 'ID'],
+			['People', 3, 'ID'],
+			['Shifts', 3, 'ID'],
+			['Shifts', 5, 'ID']
+		]);
+		// The Sheet log keeps its own S#### IDs; it is never checked here.
+		expect(result.problems.filter((p) => p.kind === 'same-id-twice' && p.tab === 'Sheet log')).toEqual([]);
+	});
+
 	test('a workbook with no ID column reads exactly as before', () => {
 		const before = ok(readWorkbook(makeWorkbook()));
 		expect(rowsMissingIds(before)).toEqual([]);

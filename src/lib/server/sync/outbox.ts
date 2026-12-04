@@ -46,10 +46,64 @@ async function groupOf(db: Db, orgId: string) {
 }
 
 /**
+ * The cells that say which row a write is for, per tab. An update checks they
+ * still read as the app last saw them, so an ID that moved to another row (a
+ * sort of part of the columns) or a row retyped by hand is held, not written.
+ */
+const IDENTITY: Record<string, readonly string[]> = { Shifts: ['Date', 'Location', 'Start', 'Volunteer'] };
+
+const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+
+/**
+ * The identity cells of one row as the app last saw them: the last good read's
+ * copy of the row, then each cell the app wrote or queued for it since that
+ * read began, oldest first. Held and given-up writes never landed, so they are
+ * left out. A cell known from neither is not checked.
+ */
+async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): Promise<Cells> {
+	const headers = IDENTITY[tab];
+	if (!headers) return {};
+	const scoped = forOrg(t, orgId);
+	const out: Cells = {};
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const latest = runs[0];
+	const columns = latest?.columns?.[tab];
+	const idCol = columns ? columnOf(columns, ID_HEADER) : undefined;
+	if (latest && columns && idCol !== undefined) {
+		const rows = await scoped.select(schema.import_row, and(eq(schema.import_row.run_id, latest.id), eq(schema.import_row.tab, tab)));
+		const row = rows.find((r) => textOf(r.cells[idCol]) === sheetId);
+		if (row)
+			for (const h of headers) {
+				const col = columnOf(columns, h);
+				if (col !== undefined) out[h] = cellText(row.cells[col]);
+			}
+	}
+	const sw = schema.sheet_write;
+	const since = latest?.started_at;
+	const later = await scoped.select(
+		sw,
+		and(
+			eq(sw.tab, tab),
+			eq(sw.sheet_id, sheetId),
+			isNull(sw.held_at),
+			isNull(sw.given_up_at),
+			since ? or(isNull(sw.written_at), gte(sw.written_at, since)) : undefined
+		)
+	);
+	later.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	for (const w of later) for (const h of headers) if (h in w.cells) out[h] = w.cells[h];
+	return out;
+}
+
+/**
  * Queues one change for the workbook, in the caller's transaction. Does nothing
  * for a group that does not write its workbook. Keeps the app's copy of the
- * record as it is now, so a read that lands before the write keeps it. The
- * caller drains after its transaction commits.
+ * record as it is now, so a read that lands before the write keeps it. An update
+ * also expects the row's identity cells as the app last saw them (`identityOf`);
+ * the caller's own `expect` wins where both name a cell. The caller drains after
+ * its transaction commits.
  */
 export async function queueWrite(
 	t: Db,
@@ -61,12 +115,13 @@ export async function queueWrite(
 	const table = tableFor(w.tab);
 	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, w.recordKey)) : [];
 	const record = row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
+	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
 		tab: w.tab,
 		sheet_id: w.sheetId,
 		kind: w.kind,
 		cells: w.cells,
-		expect: w.expect ?? null,
+		expect: Object.keys(expect).length > 0 ? expect : null,
 		record_key: w.recordKey,
 		record,
 		created_at: new Date(),
@@ -79,8 +134,8 @@ const pending = () =>
 
 /**
  * Sends every write that is due, oldest first. A write that lands is marked
- * written. One answered `changed` (the row moved on in the sheet) is held, not
- * retried, and listed for an organizer. Any other failure is tried again after
+ * written. One answered `changed` (the row moved on in the sheet) or `duplicate`
+ * (two rows carry its ID) is held, not retried, and listed for an organizer. Any other failure is tried again after
  * 1, 2, 4 and 8 minutes, and after 5 tries is given up and listed as "Not
  * written to the workbook". An append that may have landed before (it was tried
  * before) first looks its ID up, so a retry never adds the row twice. Runs
@@ -149,9 +204,9 @@ async function drainLocked(
 			continue;
 		}
 		counts.failed++;
-		if (result.why === 'changed') {
-			await forOrg(db, orgId).update(sw, { held_at: now, last_error: 'changed' }, eq(sw.id, w.id));
-			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, the row changed`);
+		if (result.why === 'changed' || result.why === 'duplicate') {
+			await forOrg(db, orgId).update(sw, { held_at: now, last_error: result.why }, eq(sw.id, w.id));
+			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, ${result.why === 'changed' ? 'the row changed' : 'two rows share the ID'}`);
 			continue;
 		}
 		const tries = w.tries + 1;
@@ -334,6 +389,9 @@ export const WRITE_PROBLEM_WORDS: Record<WriteProblem['kind'], string> = {
 	differs: 'The workbook shows something else here'
 };
 
+/** A held write's words when two rows carry its ID (a copied row): which one is meant is not known. */
+export const HELD_DUPLICATE_WORDS = 'Held: two rows in the workbook have the same ID';
+
 /** What the Problems screen lists about writes: given up, held, then cells the last read shows differently. */
 export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem[]> {
 	const sw = schema.sheet_write;
@@ -341,7 +399,8 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	stuck.sort((a, b) => Number(Boolean(a.held_at)) - Number(Boolean(b.held_at)) || a.created_at.getTime() - b.created_at.getTime());
 	const out: WriteProblem[] = stuck.map((w) => {
 		const kind = w.held_at ? 'held' : 'not-written';
-		return { tab: w.tab, recordKey: w.record_key, kind, words: WRITE_PROBLEM_WORDS[kind] };
+		const words = kind === 'held' && w.last_error === 'duplicate' ? HELD_DUPLICATE_WORDS : WRITE_PROBLEM_WORDS[kind];
+		return { tab: w.tab, recordKey: w.record_key, kind, words };
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });

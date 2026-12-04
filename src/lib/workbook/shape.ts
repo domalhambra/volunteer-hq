@@ -70,7 +70,9 @@ export const TABS = {
 			'In field hands',
 			'Validated'
 		],
-		optional: [ID_HEADER]
+		// Start is typed text in the live layout (Time is a formula over Start and
+		// End). Located only so a write can check its row is the one the app read.
+		optional: ['Start', ID_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
