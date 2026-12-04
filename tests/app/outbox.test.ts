@@ -65,7 +65,7 @@ describe('dismissMessage', () => {
 describe('bookingMessages', () => {
 	test('a dismissed "You\'re booked" is not offered again', async () => {
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
-		const [anyShift] = await db.select().from(schema.shift).where(eq(schema.shift.org_id, orgId));
+		const [anyShift] = (await db.select().from(schema.shift).where(eq(schema.shift.org_id, orgId))).filter((x) => x.place_key);
 		const [shift] = await db
 			.insert(schema.shift)
 			.values({ org_id: orgId, source_key: 'shift:dismiss-test', source_row: 0, place_key: anyShift.place_key, date: '2025-12-10', start_time: '10:00', end_time: '12:00', spots: 3 })
