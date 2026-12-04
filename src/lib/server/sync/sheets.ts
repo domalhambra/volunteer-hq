@@ -287,12 +287,17 @@ export async function appendRow(
 	});
 }
 
-/** One row a read saw with a blank ID: its 1-based row number, the new ID, and its cells as read. */
-export type Stamp = { row: number; id: string; read: Cell[] };
+/**
+ * One row a read saw with a blank ID: its 1-based row number, the new ID, and its
+ * cells as read. `replace`: the row is an open copy whose ID cell holds this ID
+ * (a copied row), and the new ID goes in its place.
+ */
+export type Stamp = { row: number; id: string; read: Cell[]; replace?: string };
 
 /**
  * Fills the blank ID cells of rows a read just saw, found by row number. The one
- * write by row number, and limited to a blank ID cell: it reads the tab once and
+ * write by row number, and limited to a blank ID cell (or, for an open copy, the
+ * copied ID named in `replace`): it reads the tab once and
  * stamps a row only when every cell still holds what the read saw (unformatted,
  * as the reader got it) and its ID cell is still blank; any other row answers
  * `changed` and is left for the next read. All stamps on the tab go in one
@@ -316,13 +321,13 @@ export async function stampIds(
 			`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`
 		);
 		const grid = (body.values ?? []) as unknown[][];
-		const results: WriteResult[] = stamps.map(({ row, read }) => {
+		const results: WriteResult[] = stamps.map(({ row, read, replace }) => {
 			const now = grid[row - 1] ?? [];
 			const width = Math.max(now.length, read.length);
 			for (let c = 0; c < width; c++) {
 				if (text(now[c]) !== text(read[c])) return { ok: false, why: 'changed' };
 			}
-			return text(now[idCol]) === '' ? { ok: true } : { ok: false, why: 'changed' };
+			return text(now[idCol]) === '' || (replace !== undefined && text(now[idCol]) === replace) ? { ok: true } : { ok: false, why: 'changed' };
 		});
 		const data = stamps
 			.filter((_, i) => results[i].ok)

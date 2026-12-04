@@ -10,8 +10,7 @@ import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
 import { markPending } from '../sync/watch';
-import { newSheetId, type Cells } from '../sync/sheets';
-import { clockCell, dateCell } from '../sync/shiftCells';
+import type { Cells } from '../sync/sheets';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -92,11 +91,27 @@ async function locationName(t: Db, orgId: string, s: Shift): Promise<string | nu
 	return (await scoped.select(schema.event, eq(schema.event.source_key, s.event_key!)))[0]?.event ?? null;
 }
 
+/** A synced shift with no open row on Shifts: the organizer adds a row for each spot. */
+export const NO_OPEN_ROW = 'This shift is full. Every spot is taken.';
+
 /** States whose Shifts row the app cleared: its spot reads open again. */
 const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
 
 /** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
 const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;
+
+/**
+ * A synced shift's free rows on Shifts, in the order a booking takes them: the
+ * open rows the last read saw (no Volunteer, no Status), in sheet order, then
+ * rows the app cleared since (a no or a lapse), less any row a booking still
+ * holds. A shift read before open rows were kept falls back to its first row.
+ */
+export function freeRows(s: Pick<Shift, 'open_sheet_ids' | 'sheet_id'>, onShift: Booking[]): string[] {
+	const held = new Set(onShift.filter((b) => !CLEARED.includes(b.state)).map(rowIdOf));
+	const cleared = onShift.filter((b) => CLEARED.includes(b.state)).map(rowIdOf);
+	const known = s.open_sheet_ids ?? (s.sheet_id ? [s.sheet_id] : []);
+	return [...new Set([...known, ...cleared].filter((id): id is string => !!id))].filter((id) => !held.has(id));
+}
 
 /**
  * Sends what was queued, after the transaction committed, so the row lands right
@@ -128,8 +143,8 @@ export type Place = {
 /**
  * Books or pencils in one person on one shift, under the group's lock (Review
  * Focus 1 and 2). In a synced group the booking is also written to Shifts, as
- * Tentative (Asked for a pencil-in): it fills the shift's open row, taking its
- * ID, when no booking holds that row; otherwise it adds a row with a new ID. The
+ * Tentative (Asked for a pencil-in): it fills one of the shift's open rows (one
+ * row per spot), taking its ID; with no open row the shift is full. The
  * write is queued in the transaction and sent once it commits. A synced group
  * books no one without the Setup form on file (D12).
  */
@@ -157,29 +172,22 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 			if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
 			const status = p.pencil ? 'Asked' : 'Tentative';
 			const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
-			// The first row is free unless a booking's row still shows a name: one that
-			// holds the spot, or was cancelled or moved. A no or a lapse cleared its row.
-			const onRow = all.filter((b) => rowIdOf(b) === s.sheet_id);
-			const open = s.sheet_id && !onRow.some((b) => !CLEARED.includes(b.state)) ? s.sheet_id : null;
+			// One Shifts row per spot: a booking fills an open row of its shift and never
+			// adds one (adding a row would add a spot). Open rows are the ones the last
+			// read saw with no Volunteer and no Status, in sheet order, plus rows the app
+			// cleared since (a no or a lapse). A row a booking still holds is not open,
+			// so two bookings before the next read never pick the same row.
+			const [open] = freeRows(s, all);
+			if (!open) return { ok: false, why: NO_OPEN_ROW };
 			// A cleared booking gives up the row's key to the new one and stays as an app
 			// record. Its queued clear follows it, so re-applying that never lands on the new booking.
-			if (open)
-				for (const b of onRow) {
-					const moved = `app:${randomUUID()}`;
-					await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
-					await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
-				}
-			const id = open ?? newSheetId();
-			key = rowKey(id);
-			write = open
-				? { tab: 'Shifts', sheetId: id, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } }
-				: {
-						tab: 'Shifts',
-						sheetId: id,
-						kind: 'append',
-						recordKey: key,
-						cells: { Date: dateCell(s.date), Start: clockCell(s.start_time), End: clockCell(s.end_time), Location: location, Volunteer: volunteer, Status: status }
-					};
+			for (const b of all.filter((b) => rowIdOf(b) === open)) {
+				const moved = `app:${randomUUID()}`;
+				await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
+				await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
+			}
+			key = rowKey(open);
+			write = { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } };
 		}
 		const at = await shiftWords(t, orgId, s, zone, now);
 		const words = p.pencil ? `${name} is pencilled in at ${at}.` : `${name} is at ${at}.`;

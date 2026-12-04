@@ -296,6 +296,18 @@ describe('stampIds', () => {
 		expect(g.writes()[0].body.data).toEqual([{ range: "'Shifts'!G5", values: [['n5']] }]);
 	});
 
+	test('an open copy gets a new ID in place of the copied one, only while the cell still holds that ID', async () => {
+		const open = (id: string): string[] => ['', '', '', '', '', '', id, '', ''];
+		const g = fake({ Shifts: [header, open('o1'), open('o1'), open('o2')] });
+		const r = await stampIds(SHEET_ID, 'Shifts', [
+			{ row: 3, id: 'fresh', read: open('o1'), replace: 'o1' },
+			// Read as a copy of o9, but the cell holds o2 now: left for the next read.
+			{ row: 4, id: 'other', read: open('o9'), replace: 'o9' }
+		], { token, fetch: g.fetch });
+		expect(r).toEqual([{ ok: true }, { ok: false, why: 'changed' }]);
+		expect(g.writes()[0].body.data).toEqual([{ range: "'Shifts'!G3", values: [['fresh']] }]);
+	});
+
 	test('nothing to stamp, or a tab with no ID column, writes nothing', async () => {
 		const g = fake({ Shifts: [['A', 'Volunteer'], ['', 'Pat']] });
 		expect(await stampIds(SHEET_ID, 'Shifts', [], { token, fetch: g.fetch })).toEqual([]);

@@ -1,4 +1,4 @@
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -7,6 +7,7 @@ import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
+import { freeRows } from './book';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -108,7 +109,15 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
 	const events = await scoped.select(schema.event, gte(schema.event.date, today));
 	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
+	// Synced: a spot is offered only while its shift has a free row on Shifts to
+	// fill (one row per spot), and never more spots than free rows.
+	const rowsFree = new Map<string, number>();
+	if (writesWorkbook(group.mode) && shifts.length > 0) {
+		const onShifts = await scoped.select(schema.booking, inArray(schema.booking.shift_key, shifts.map((s) => s.source_key)));
+		for (const s of shifts) rowsFree.set(s.source_key, freeRows(s, onShifts.filter((b) => b.shift_key === s.source_key)).length);
+	}
 	return views
+		.map((s) => (rowsFree.has(s.key) ? { ...s, open: Math.min(s.open, rowsFree.get(s.key)!) } : s))
 		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))

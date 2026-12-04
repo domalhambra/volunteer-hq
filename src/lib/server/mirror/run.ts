@@ -139,8 +139,8 @@ export async function runRead(
 }
 
 /**
- * After a synced group's read: gives each row read without an ID a new one, and
- * counts the cells the read shows differently from what the app wrote. Pending
+ * After a synced group's read: gives each row read without an ID a new one,
+ * gives each open copy of a row its own, and counts the cells the read shows differently from what the app wrote. Pending
  * writes were already put back inside the read's transaction. A failure here
  * never fails the read; the next read tries again. Logs counts only.
  */
@@ -151,12 +151,19 @@ async function afterSyncedRead(
 	result: ReadOk,
 	options: FetchOptions & { fetch: typeof fetch }
 ) {
-	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells'] }[]>();
+	const byTab = new Map<string, { row: number; id: string; read: ReadOk['originals'][number]['cells']; replace?: string }[]>();
 	for (const { tab, sourceRow } of rowsMissingIds(result)) {
 		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
 		if (!original) continue;
 		if (!byTab.has(tab)) byTab.set(tab, []);
 		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells });
+	}
+	// Open copies of a row carry its ID: each gets its own, so a booking can fill it.
+	for (const { tab, sourceRow, id } of result.restampIds) {
+		const original = result.originals.find((o) => o.tab === tab && o.row === sourceRow);
+		if (!original) continue;
+		if (!byTab.has(tab)) byTab.set(tab, []);
+		byTab.get(tab)!.push({ row: sourceRow, id: newSheetId(), read: original.cells, replace: id });
 	}
 	for (const [tab, stamps] of byTab) {
 		try {

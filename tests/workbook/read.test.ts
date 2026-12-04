@@ -153,7 +153,8 @@ describe('readWorkbook', () => {
 			date: '2025-12-04',
 			start: '09:00',
 			end: '12:00',
-			spots: 2
+			spots: 2,
+			openSheetIds: []
 		});
 		expect(result.bookings[0]).toEqual({
 			key: bookingKey(AVERY, MARKET_THU),

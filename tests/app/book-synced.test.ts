@@ -27,7 +27,7 @@ const BLAKE = 'email:blake@example.org';
 const CASEY = 'email:casey@example.org';
 const DEVON = 'email:devon@example.org';
 const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
-/** Friday 4 to 6 pm at Test Plaza: one open row, two spots. */
+/** Friday 4 to 6 pm at Test Plaza: two open rows, two spots (one row per spot). */
 const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
 /** Friday 7 to 8 am at Test Plaza: one open row, one spot. */
 const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
@@ -35,7 +35,7 @@ const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
 /**
  * The made-up workbook in the live Shifts layout: Date, Start, End, then Time
  * and Spots as formulas on every row (filled down past the typed rows), an ID on
- * every typed row, and two open rows on Friday. People has the Setup form column,
+ * every typed row, and three open rows on Friday. People has the Setup form column,
  * on file for Avery, Blake and Casey.
  */
 function synced(): Workbook {
@@ -59,6 +59,7 @@ function synced(): Workbook {
 			headers,
 			...typed,
 			row({ Date: 45996, Start: '4pm', End: '6pm', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(2)', ID: 'open1' }),
+			row({ Date: 45996, Start: '4pm', End: '6pm', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(2)', ID: 'open3' }),
 			row({ Date: 45996, Start: '7am', End: '8am', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(1)', ID: 'open2' }),
 			...blank
 		]
@@ -108,6 +109,11 @@ const writes = () => forOrg(db, orgId).select(schema.sheet_write);
 const bookingOf = async (personKey: string, shiftKey: string) =>
 	(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
 const group = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+const cellOf = (g: ReturnType<typeof sheetsHolding>, id: string, header: string) => {
+	const grid = g.wb['Shifts'];
+	const h = grid[0] as string[];
+	return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
+};
 
 describe('booking in a synced group', () => {
 	test('the reader reads the Setup form: Casey has it on file, Devon does not', async () => {
@@ -140,21 +146,28 @@ describe('booking in a synced group', () => {
 		expect(sent.written_at).not.toBeNull();
 	});
 
-	test('booking a shift whose open row is taken appends a row with a new ID', async () => {
+	test("booking a shift whose first open row is taken fills its next open row, in sheet order", async () => {
 		await book(CASEY, PLAZA_LATE);
 		const w = scripted();
 		const done = await book(AVERY, PLAZA_LATE, w);
 		expect(done.ok).toBe(true);
 		const avery = await bookingOf(AVERY, PLAZA_LATE);
-		expect(avery.sheet_id).toMatch(/^[A-Za-z0-9_-]{12}$/);
-		expect(avery.sheet_id).not.toBe('open1');
-		expect(avery.source_key).toBe(`row:${avery.sheet_id}`);
+		expect(avery).toMatchObject({ sheet_id: 'open3', source_key: 'row:open3' });
 		expect(w.calls).toEqual([
-			{
-				fn: 'appendRow',
-				args: ['made-up-sheet', 'Shifts', avery.sheet_id, { Date: '2025-12-05', Start: '4pm', End: '6pm', Location: 'Test Plaza', Volunteer: 'Avery Example', Status: 'Tentative' }]
-			}
+			{ fn: 'writeRow', args: ['made-up-sheet', 'Shifts', 'open3', { Volunteer: 'Avery Example', Status: 'Tentative' }, { expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: '' } }] }
 		]);
+	});
+
+	test('a shift with no open row left is full: nothing is added to Shifts and nothing is booked', async () => {
+		await book(CASEY, PLAZA_LATE);
+		await book(AVERY, PLAZA_LATE);
+		// Spots reads 2, but say a third spot were allowed: there is still no row to fill.
+		await forOrg(db, orgId).update(schema.shift, { spots: 3 }, eq(schema.shift.source_key, PLAZA_LATE));
+		const w = scripted();
+		const done = await book(BLAKE, PLAZA_LATE, w);
+		expect(done).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
+		expect(w.calls).toEqual([]);
+		expect(await bookingOf(BLAKE, PLAZA_LATE)).toBeUndefined();
 	});
 
 	test('two bookings for the last spot: one ok, one told it is full', async () => {
@@ -163,6 +176,22 @@ describe('booking in a synced group', () => {
 		expect(results.find((r) => !r.ok)).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
 		// One write, for the one booking.
 		expect(await writes()).toHaveLength(1);
+	});
+
+	test('open spots offer only shifts with a free row on Shifts, and never more spots than free rows', async () => {
+		const offered = async () => Object.fromEntries((await openSpots(db, await group(), NOW, 14, BLAKE)).map((s) => [s.key, s.open]));
+		// Spots says 3, but only two rows exist: two spots are offered.
+		await forOrg(db, orgId).update(schema.shift, { spots: 3 }, eq(schema.shift.source_key, PLAZA_LATE));
+		expect((await offered())[PLAZA_LATE]).toBe(2);
+		// Casey is pencilled in (Asked), so a no can clear the row later.
+		await placePerson(db, orgId, ZONE, { personKey: CASEY, shiftKey: PLAZA_LATE, pencil: true, source: 'organizer', by: 'organizer:x', now: NOW, writer: scripted().writer });
+		expect((await offered())[PLAZA_LATE]).toBe(1);
+		// Both rows filled: no longer offered, though Spots still says one is left.
+		await book(AVERY, PLAZA_LATE);
+		expect(await offered()).not.toHaveProperty(PLAZA_LATE);
+		// A no clears its row: the spot is offered again before any read.
+		await answer(db, orgId, ZONE, 'row:open1', 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		expect((await offered())[PLAZA_LATE]).toBe(1);
 	});
 
 	test('a person without the Setup form on file is not offered a booking', async () => {
@@ -289,12 +318,6 @@ describe('a change goes only to the row the app read', () => {
 	const THU_SERIAL = 45995;
 	const cancel = (key: string, writer: Parameters<typeof answer>[7]) =>
 		answer(db, orgId, ZONE, key, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, writer);
-	const cellOf = (g: ReturnType<typeof sheetsHolding>, id: string, header: string) => {
-		const grid = g.wb['Shifts'];
-		const h = grid[0] as string[];
-		return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
-	};
-
 	test('each change carries the row as last read: Location, Start and Volunteer', async () => {
 		const w = scripted();
 		await cancel((await bookingOf(CASEY, SAMPLE_THU)).source_key, w.writer);
@@ -312,12 +335,12 @@ describe('a change goes only to the row the app read', () => {
 		await cancel(avery, w.writer);
 		expect(w.calls.map((c) => c.args[4])).toEqual([
 			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Casey Placeholder' } },
-			// Avery's row was added by the app and not read since: the cells the app wrote.
-			{ expect: { Date: '2025-12-05', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example' } }
+			// Avery's row was filled by the app and not read since: the last read, with the Volunteer the app wrote.
+			{ expect: { Date: '45996', Location: 'Test Plaza', Start: '4pm', Volunteer: 'Avery Example' } }
 		]);
 	});
 
-	test('a change to a row the app just added, before any read, lands', async () => {
+	test('a change to a row the app just filled, before any read, lands', async () => {
 		const g = sheetsHolding(wb, compute);
 		const opts = (personKey: string) => ({ personKey, shiftKey: PLAZA_LATE, source: 'volunteer' as const, by: 'volunteer:x', now: NOW, writer: g.writer });
 		await placePerson(db, orgId, ZONE, opts(CASEY));
@@ -443,12 +466,12 @@ describe('a cleared row is filled again', () => {
 		expect(w.calls.map((c) => [c.fn, c.args[2]])).toEqual([['writeRow', 'open1']]);
 	});
 
-	test('a cancelled row still shows a name, so the next booking adds a row', async () => {
+	test('a cancelled row keeps its name, so the next booking fills the next open row', async () => {
 		await book(CASEY, PLAZA_LATE);
 		await answer(db, orgId, ZONE, 'row:open1', 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
 		const w = scripted();
 		expect((await book(AVERY, PLAZA_LATE, w)).ok).toBe(true);
-		expect(w.calls.map((c) => c.fn)).toEqual(['appendRow']);
+		expect(w.calls.map((c) => [c.fn, c.args[2]])).toEqual([['writeRow', 'open3']]);
 	});
 });
 
@@ -471,25 +494,17 @@ describe('written rows read back the same', () => {
 		expect(rows.map((r) => [r.date, r.start, r.end, r.status])).toEqual(cases.map(([d, s, e]) => [d, s, e, 'booked']));
 	});
 
-	test('an added row lands in the first free typed row, writes no formula, reads back the same, and parity finds nothing', async () => {
+	test('filled rows read back the same: no row is added, no formula is written, and parity finds nothing', async () => {
 		const g = sheetsHolding(wb, compute);
 		const opts = (personKey: string, shiftKey: string) => ({ personKey, shiftKey, source: 'volunteer' as const, by: 'volunteer:x', now: NOW, writer: g.writer });
+		const rows = g.wb['Shifts'].length;
 		expect((await placePerson(db, orgId, ZONE, opts(CASEY, PLAZA_LATE))).ok).toBe(true);
 		expect((await placePerson(db, orgId, ZONE, opts(AVERY, PLAZA_LATE))).ok).toBe(true);
 		const sent = await writes();
-		expect(sent.every((w) => w.written_at)).toBe(true);
+		expect(sent.every((w) => w.written_at && w.kind === 'update')).toBe(true);
 		expect(g.overwritten).toEqual([]);
-
-		// Header, 7 typed rows, 2 open rows: the first free row is the 11th, among the filled-down formulas.
-		const grid = g.wb['Shifts'];
-		const h = grid[0] as string[];
-		const avery = await bookingOf(AVERY, PLAZA_LATE);
-		expect(grid.findIndex((r) => r[h.indexOf('ID')] === avery.sheet_id)).toBe(10);
-		// Nothing was added below the filled-down rows.
-		expect(grid.length).toBe(30);
-		const landed = grid[10];
-		expect(typeof landed[h.indexOf('Date')]).toBe('number');
-		expect([landed[h.indexOf('Start')], landed[h.indexOf('End')], landed[h.indexOf('Time')], landed[h.indexOf('Spots')]]).toEqual(['4pm', '6pm', '=TIME', '=SPOTS(1)']);
+		expect(g.wb['Shifts'].length).toBe(rows);
+		expect([cellOf(g, 'open1', 'Volunteer'), cellOf(g, 'open3', 'Volunteer')]).toEqual(['Casey Placeholder', 'Avery Example']);
 
 		const before = (await db.select().from(schema.booking).where(eq(schema.booking.shift_key, PLAZA_LATE))).map((b) => [b.source_key, b.person_key, b.state]).sort();
 		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });

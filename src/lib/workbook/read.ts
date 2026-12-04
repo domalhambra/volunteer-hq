@@ -140,6 +140,13 @@ export type ReadResult =
 			counts: Record<string, TabCount>;
 			/** Rows on a tab that has an ID column whose ID cell is blank. A tab with no ID column lists none. */
 			missingIds: { tab: string; sourceRow: number }[];
+			/**
+			 * Open Shifts rows (no Volunteer, no Status) whose ID is on another row too:
+			 * a copied row. Each gets a new ID in a synced group. The row that keeps the
+			 * ID is the one that names someone, else the first. Rows that name someone
+			 * are never listed here; they stay as same-id-twice.
+			 */
+			restampIds: { tab: string; sourceRow: number; id: string }[];
 			/** Each tab's located headers and their 0-based columns, keyed by the real tab name. */
 			columns: Record<string, Record<string, number>>;
 	  }
@@ -476,6 +483,29 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
+	const restampIds: { tab: string; sourceRow: number; id: string }[] = [];
+	{
+		const c = columns.shifts ?? {};
+		const [idCol, volCol, stCol] = [c[ID_HEADER], c['Volunteer'], c['Status']];
+		if (idCol !== undefined && volCol !== undefined && stCol !== undefined) {
+			const blank = (v: unknown) => String(v ?? '').trim() === '';
+			const byId = new Map<string, { row: number; open: boolean }[]>();
+			for (const o of originals) {
+				if (o.tab !== TABS.shifts.name) continue;
+				const id = String(o.cells[idCol] ?? '').trim();
+				if (!id) continue;
+				byId.set(id, [...(byId.get(id) ?? []), { row: o.row, open: blank(o.cells[volCol]) && blank(o.cells[stCol]) }]);
+			}
+			for (const [id, rows] of byId) {
+				if (rows.length < 2) continue;
+				const open = rows.filter((r) => r.open);
+				const keeps = open.length === rows.length ? open.slice(1) : open;
+				for (const r of keeps) restampIds.push({ tab: TABS.shifts.name, sourceRow: r.row, id });
+			}
+			restampIds.sort((a, b) => a.sourceRow - b.sourceRow);
+		}
+	}
+
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
 
 	// Only the tabs the app writes by its own IDs. The Sheet log keeps its
@@ -518,6 +548,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 		problems,
 		counts,
 		missingIds,
+		restampIds,
 		columns: Object.fromEntries(
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
 		)

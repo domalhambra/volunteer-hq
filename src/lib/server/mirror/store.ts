@@ -362,7 +362,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				date: s.date,
 				start_time: s.start,
 				end_time: s.end,
-				spots: s.spots
+				spots: s.spots,
+				open_sheet_ids: s.openSheetIds
 			}))
 		),
 		batch(

@@ -34,6 +34,11 @@ beforeEach(async () => {
 	// IDs on Shifts, so a booking can be written by ID.
 	const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
 	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
+	// One open row (no Volunteer, no Status) beside Friday's Test Plaza row: one row per spot.
+	const h = wb['Shifts'][0] as string[];
+	const open = wb['Shifts'][4].slice();
+	[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+	wb['Shifts'].push(open);
 	orgId = await seededGroup(db, wb);
 	await db.update(schema.org).set({ mode: 'synced', slug: SLUG, setup_form_url: SETUP }).where(eq(schema.org.id, orgId));
 });

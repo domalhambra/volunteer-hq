@@ -17,6 +17,12 @@ export type ShiftRecord = {
 	spots: number;
 	/** The first row's ID, when it has one. */
 	sheetId?: string;
+	/**
+	 * The IDs of the shift's open rows (no Volunteer, no Status), in sheet order:
+	 * one row per spot, so a booking fills one of these. An ID on two rows is
+	 * left out until the copy gets its own.
+	 */
+	openSheetIds: string[];
 };
 
 /** One Shifts row that names a volunteer. */
@@ -77,6 +83,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 	const bookings: BookingRecord[] = [];
 	const active: { row: ShiftRow; personKey: string }[] = [];
 	const bookingKeys = keyring();
+	const idCount = new Map<string, number>();
+	for (const row of rows) if (row.sheetId) idCount.set(row.sheetId, (idCount.get(row.sheetId) ?? 0) + 1);
 
 	for (const row of rows) {
 		const target = row.location ? ctx.placeFor(row.location, row.date) : null;
@@ -97,7 +105,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 					start: row.start,
 					end: row.end,
 					spots: DEFAULT_SPOTS,
-					...(row.sheetId ? { sheetId: row.sheetId } : {})
+					...(row.sheetId ? { sheetId: row.sheetId } : {}),
+					openSheetIds: []
 				},
 				rows: [],
 				peopleWanted: target.isPlace ? target.peopleWanted : null,
@@ -108,6 +117,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 		group.rows.push(row);
 
 		if (!pk || !row.status) {
+			if (!row.volunteer && !row.status && row.sheetId && idCount.get(row.sheetId) === 1) group.shift.openSheetIds.push(row.sheetId);
 			ctx.place(row.sourceRow, 'shifts', key);
 			continue;
 		}

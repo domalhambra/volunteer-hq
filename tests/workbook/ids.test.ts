@@ -118,3 +118,56 @@ describe('row IDs', () => {
 		expect(result.places[0].key).toBe(plain.places[0].key);
 	});
 });
+
+describe('open rows: one Shifts row per spot', () => {
+	/** Adds rows copied from sheet row `from`, with Volunteer and Status blank unless `keep`, and the given IDs. */
+	function withCopies(wb: Workbook, from: number, ids: string[], keep = false): Workbook {
+		const grid = wb['Shifts'];
+		const h = grid[0];
+		const [id, vol, st] = ['ID', 'Volunteer', 'Status'].map((c) => h.indexOf(c));
+		const copies = ids.map((value) => {
+			const copy = grid[from - 1].slice();
+			if (!keep) [copy[vol], copy[st]] = ['', ''];
+			copy[id] = value;
+			return copy;
+		});
+		return { ...wb, Shifts: [...grid, ...copies] };
+	}
+
+	test("a shift lists its open rows' IDs in sheet order; a booked row is not open", () => {
+		// Rows 9 and 10: two open rows beside row 5's shift (Test Plaza, Friday).
+		const result = ok(readWorkbook(withCopies(withShiftIds(ALL_ROWS), 5, ['o9', 'o10'])));
+		const plaza = result.shifts.find((s) => s.sheetId === 'id5')!;
+		expect(plaza.openSheetIds).toEqual(['o9', 'o10']);
+		const market = result.shifts.find((s) => s.sheetId === 'id2')!;
+		expect(market.openSheetIds).toEqual([]);
+	});
+
+	test('an open row with no ID yet is not offered; it is listed for stamping', () => {
+		const result = ok(readWorkbook(withCopies(withShiftIds(ALL_ROWS), 5, ['o9', ''])));
+		expect(result.shifts.find((s) => s.sheetId === 'id5')!.openSheetIds).toEqual(['o9']);
+		expect(rowsMissingIds(result)).toEqual([{ tab: 'Shifts', sourceRow: 10 }]);
+	});
+
+	test('a copied open row: its ID is not offered, and the copies after the first are listed for a new ID', () => {
+		// Rows 9 to 11 are open; 10 and 11 share o10, as copying a row does.
+		const result = ok(readWorkbook(withCopies(withShiftIds(ALL_ROWS), 5, ['o9', 'o10', 'o10'])));
+		expect(result.shifts.find((s) => s.sheetId === 'id5')!.openSheetIds).toEqual(['o9']);
+		expect(result.restampIds).toEqual([{ tab: 'Shifts', sourceRow: 11, id: 'o10' }]);
+	});
+
+	test('a booked row copied as an open row: the open copy is listed for a new ID, the booked row keeps it', () => {
+		// Row 12 copies row 4 (Casey, Tentative) with Volunteer and Status cleared.
+		const wb = withCopies(withShiftIds(ALL_ROWS), 4, ['id4']);
+		const result = ok(readWorkbook(wb));
+		expect(result.restampIds).toEqual([{ tab: 'Shifts', sourceRow: 9, id: 'id4' }]);
+		expect(result.bookings.find((b) => b.sheetId === 'id4')!.sourceRow).toBe(4);
+		expect(result.shifts.find((s) => s.sheetId === 'id4')!.openSheetIds).toEqual([]);
+	});
+
+	test('two booked rows with one ID are never re-stamped: both stay listed as same-id-twice', () => {
+		const result = ok(readWorkbook(withCopies(withShiftIds(ALL_ROWS), 4, ['id4'], true)));
+		expect(result.restampIds).toEqual([]);
+		expect(result.problems.filter((p) => p.kind === 'same-id-twice').map((p) => p.row)).toEqual([4, 9]);
+	});
+});

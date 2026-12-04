@@ -204,6 +204,10 @@ export const shift = pgTable(
 		start_time: text('start_time').notNull(),
 		end_time: text('end_time').notNull(),
 		spots: doublePrecision('spots').notNull(),
+		// The IDs of the shift's open rows on Shifts (no Volunteer, no Status), in
+		// sheet order, as the last read saw them. A synced booking fills one; null
+		// for a shift read before this was kept.
+		open_sheet_ids: jsonb('open_sheet_ids').$type<string[]>(),
 		// The organizer's note from After a shift. The app's own: a read never writes it.
 		after_note: text('after_note')
 	},

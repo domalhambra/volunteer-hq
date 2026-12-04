@@ -474,6 +474,27 @@ describe('reads in a synced group', () => {
 		expect(g.wb['Shifts'][2][16]).toBe(stamped);
 	});
 
+	test('a copied open row gets its own ID on a synced read, and the next read offers both rows', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		const wb = withShiftIds();
+		const h = wb['Shifts'][0] as string[];
+		// Two open copies of row 5 (Test Plaza, Friday), both carrying o9, as copying a row does.
+		const open = wb['Shifts'][4].slice();
+		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'o9'];
+		wb['Shifts'].push(open, open.slice());
+		const g = sheetsHolding(wb);
+		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
+		const [first, copy] = [g.wb['Shifts'][8][16], g.wb['Shifts'][9][16]];
+		expect(first).toBe('o9');
+		expect(String(copy)).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		// Until the next read, neither is offered: the ID was on two rows.
+		const plaza = async () => (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.sheet_id, 'id5')))[0];
+		expect((await plaza()).open_sheet_ids).toEqual([]);
+		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
+		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
+	});
+
 	test('a row that changed after the read is not stamped until the next read', async () => {
 		const { db, orgId } = await group();
 		quiet();

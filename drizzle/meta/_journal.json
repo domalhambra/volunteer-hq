@@ -92,6 +92,13 @@
       "when": 1796366310370,
       "tag": "0012_write_about",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796400156148,
+      "tag": "0013_open_rows",
+      "breakpoints": true
     }
   ]
 }
