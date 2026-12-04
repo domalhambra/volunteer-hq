@@ -2,6 +2,14 @@ import type { PersonOnShift } from '../server/app/schedule';
 import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from './dates';
 
 /**
+ * A person stays New until the first logged contact or the first booking that
+ * holds a spot as booked, confirmed or showed, or whose shift has ended.
+ */
+export function stillNew(p: { isNew: boolean; contacts: number; heldOrPast: number }): boolean {
+	return p.isNew && p.contacts === 0 && p.heldOrPast === 0;
+}
+
+/**
  * The words next to a name on the schedule (audit row 4). "Answered" means
  * confirmed, the same rule People uses for tomorrow's reminder.
  */

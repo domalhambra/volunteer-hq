@@ -50,6 +50,8 @@ export const member = pgTable(
 		// Stored lowercased. The code that writes a member lowercases it first.
 		email: text('email').notNull(),
 		role: text('role', { enum: ['organizer', 'viewer'] }).notNull(),
+		// What the team calls this member. Optional; the part of the email before the @ stands in.
+		name: text('name'),
 		sees_private: boolean('sees_private').notNull().default(false),
 		// When this member last opened Updates, and the start of the list they were shown.
 		updates_seen_at: timestamp('updates_seen_at', { withTimezone: true }),

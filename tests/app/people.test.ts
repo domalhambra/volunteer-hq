@@ -8,7 +8,8 @@ import * as schema from '../../src/lib/server/db/schema';
 import { contactFirst, peopleList, personLine } from '../../src/lib/server/app/people';
 import * as people from '../../src/routes/(app)/people/+page.server';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
-import { moveOver } from '../../src/lib/server/app/settings';
+import { logContact } from '../../src/lib/server/app/personEdit';
+import { memberName, moveOver } from '../../src/lib/server/app/settings';
 import { eventFor, outcome } from '../helpers/event';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -206,4 +207,42 @@ describe('Coming and Can\'t make it', () => {
 			expect(JSON.parse((event as never as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toMatch(/cannot make it/);
 		});
 	});
+});
+
+describe('New clears at the first contact or booking', () => {
+	const flagNew = () =>
+		db.update(schema.person).set({ is_new: true }).where(and(eq(schema.person.org_id, orgId), eq(schema.person.source_key, AVERY)));
+	const isNew = async () => (await peopleList(db, orgId, TODAY, NOW)).find((p) => p.key === AVERY)!.isNew;
+
+	test('at the first logged contact', async () => {
+		await flagNew();
+		expect(await isNew()).toBe(true);
+		await logContact(db, orgId, 'organizer@example.org', AVERY, 'left-message');
+		const row = (await peopleList(db, orgId, TODAY, NOW)).find((p) => p.key === AVERY)!;
+		expect(row.isNew).toBe(false);
+		expect(row.contacts).toBe(1);
+	});
+	test('at the first booked shift', async () => {
+		await flagNew();
+		await shiftOn('s:fut', '2025-12-10', '10:00', '12:00');
+		await book('b:avery', AVERY, 's:fut', 'booked');
+		expect(await isNew()).toBe(false);
+	});
+	test('at a shift that has ended', async () => {
+		await flagNew();
+		await shiftOn('s:past', '2025-11-20', '10:00', '12:00');
+		await book('b:avery', AVERY, 's:past', 'cancelled');
+		expect(await isNew()).toBe(false);
+	});
+	test('a pencilled or asked booking does not clear New', async () => {
+		await flagNew();
+		await shiftOn('s:fut', '2025-12-10', '10:00', '12:00');
+		await book('b:avery', AVERY, 's:fut', 'pencilled');
+		expect(await isNew()).toBe(true);
+	});
+});
+
+test('memberName falls back to the email before the @', () => {
+	expect(memberName({ name: null, email: 'sam@example.org' })).toBe('sam');
+	expect(memberName({ name: 'Sam R', email: 'sam@example.org' })).toBe('Sam R');
 });

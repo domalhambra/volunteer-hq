@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift } from '../../src/lib/server/app/schedule';
-import { personWords } from '../../src/lib/schedule/personWords';
+import { personWords, stillNew } from '../../src/lib/schedule/personWords';
 
 // A made-up Thursday; the shift is tomorrow unless a case says otherwise.
 const TODAY = '2026-12-03';
@@ -75,5 +75,18 @@ describe('personWords', () => {
 
 	test('the zone defaults to UTC', () => {
 		expect(personWords(person({ state: 'pencilled', askedAt: new Date('2026-12-02T12:00:00Z') }), TODAY)).toBe('Asked Wednesday');
+	});
+
+	test('a signup who is no longer new does not say New', () => {
+		expect(personWords(person({ source: 'signup', isNew: false }), TODAY, ZONE)).not.toMatch(/^New/);
+	});
+});
+
+describe('stillNew', () => {
+	test('is new only while flagged, never contacted and never booked', () => {
+		expect(stillNew({ isNew: true, contacts: 0, heldOrPast: 0 })).toBe(true);
+		expect(stillNew({ isNew: true, contacts: 1, heldOrPast: 0 })).toBe(false);
+		expect(stillNew({ isNew: true, contacts: 0, heldOrPast: 1 })).toBe(false);
+		expect(stillNew({ isNew: false, contacts: 0, heldOrPast: 0 })).toBe(false);
 	});
 });

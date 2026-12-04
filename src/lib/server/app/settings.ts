@@ -10,6 +10,9 @@ import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
 import { hasPendingWrites } from '../sync/outbox';
 
+/** What the team calls a member: the name, else the part of the email before the @. */
+export const memberName = (m: { name: string | null; email: string }): string => m.name?.trim() || m.email.split('@')[0];
+
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
 
