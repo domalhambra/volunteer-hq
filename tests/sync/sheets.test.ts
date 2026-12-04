@@ -124,9 +124,31 @@ describe('writeRow', () => {
 	test('writeRow answers ok and writes nothing when every cell already holds its value (an earlier try landed)', async () => {
 		// The fill landed, but its run was cut off before it was recorded: the expect no longer matches.
 		const g = fake({ Shifts: [header, row('a'), row('b', 'Pat', 'Tentative')] });
-		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Volunteer: '' } });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: 'Pat', Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Volunteer: '' }, retried: true });
 		expect(r).toEqual({ ok: true });
 		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('on a first try, cells that already hold the new values still go through the expect check (an ID sorted onto an open row)', async () => {
+		// A sort of part of the columns left Pat's ID on an open row: a clear would "already hold" there.
+		const g = fake({ Shifts: [header, row('a'), row('b')] });
+		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g.fetch, expect: { Volunteer: 'Pat' } });
+		expect(r).toEqual({ ok: false, why: 'changed' });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('on a retry, cells that hold the new values count as landed only when the other expected cells hold too', async () => {
+		const dated = ['Date', 'Location', 'Volunteer', 'Status', 'ID'];
+		// The ID now sits on an open row at another place: the clear is not this row's.
+		const g = fake({ Shifts: [dated, [45996 as unknown as string, 'Other Place', '', '', 'b']] });
+		const expectRow = { Date: '2025-12-05', Location: 'Test Plaza', Volunteer: 'Pat' };
+		const moved = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g.fetch, expect: expectRow, retried: true });
+		expect(moved).toEqual({ ok: false, why: 'changed' });
+		// Same place and date: the earlier try landed, so nothing is written and it is not held.
+		const g2 = fake({ Shifts: [dated, [45996 as unknown as string, 'Test Plaza', '', '', 'b']] });
+		const landed = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g2.fetch, expect: expectRow, retried: true });
+		expect(landed).toEqual({ ok: true });
+		expect(g2.writes()).toHaveLength(0);
 	});
 
 	test('writeRow answers duplicate and writes nothing when two rows hold the ID (a copied row)', async () => {

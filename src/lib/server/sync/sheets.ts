@@ -181,7 +181,7 @@ export async function writeRow(
 	tab: string,
 	id: string,
 	cells: Cells,
-	opts: SheetOptions & { expect?: Cells } = {}
+	opts: SheetOptions & { expect?: Cells; retried?: boolean } = {}
 ): Promise<WriteResult> {
 	const g = session(opts);
 	const sheet = encodeURIComponent(workbookId);
@@ -217,9 +217,16 @@ export async function writeRow(
 		const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
 		if (ranges.length !== look.length) throw new Failure('google-error');
 		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
-		// Every cell already holds what this write says: an earlier try landed, and
-		// its run stopped before it was recorded. Nothing to write, and not held.
-		if (want.length > 0 && want.every(({ value }, i) => holds(cellAt(i), value))) return { ok: true };
+		// On a retry, every cell already holds what this write says: an earlier try
+		// landed, and its run stopped before it was recorded. Nothing to write, and
+		// not held. Only on a retry, and only when the expected cells this write
+		// does not touch (Date, Location, Start) still hold: on a first try, or when
+		// a sort left the ID on another row, "already holds" proves nothing.
+		if (opts.retried && want.length > 0 && want.every(({ value }, i) => holds(cellAt(i), value))) {
+			const written = new Set(want.map(({ col }) => col));
+			const rowHolds = expected.every(({ col, value }, i) => written.has(col) || holds(cellAt(want.length + i), value));
+			if (rowHolds) return { ok: true };
+		}
 		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
 		const moved = expected.some(({ value }, i) => !holds(cellAt(want.length + i), value));
 		if (moved) return { ok: false, why: 'changed' };

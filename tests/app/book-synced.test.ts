@@ -342,6 +342,23 @@ describe('a change goes only to the row the app read', () => {
 		expect(held.held_at).not.toBeNull();
 	});
 
+	test('a sort moved the ID onto an open row: a clear that would "already hold" there is held, not marked written', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const [id, vol, st] = ['ID', 'Volunteer', 'Status'].map((c) => h.indexOf(c));
+		// Blake's row id3 swaps IDs with an open row, as a sort of part of the columns would.
+		const open = grid.findIndex((r, i) => i > 0 && r[id] && r[id] !== 'id3' && !r[vol] && !r[st]);
+		expect(open).toBeGreaterThan(0);
+		const mine = grid.findIndex((r) => r[id] === 'id3');
+		[grid[mine][id], grid[open][id]] = [grid[open][id], grid[mine][id]];
+		const before = [grid[mine][vol], grid[mine][st]];
+		await answer(db, orgId, ZONE, (await bookingOf(BLAKE, MARKET_THU)).source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, g.writer);
+		expect([grid[mine][vol], grid[mine][st]]).toEqual(before);
+		const [held] = await writes();
+		expect(held).toMatchObject({ last_error: 'changed', written_at: null });
+	});
+
 	test('a copied row carries the ID twice: the change is held and neither row is written', async () => {
 		const g = sheetsHolding(wb, compute);
 		const grid = g.wb['Shifts'];
