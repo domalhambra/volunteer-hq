@@ -8,6 +8,7 @@ import { seededGroup, THU } from '../helpers/seed';
 import { makeWorkbook } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { applyRead } from '../../src/lib/server/mirror/store';
+import { moveOver } from '../../src/lib/server/app/settings';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -56,6 +57,12 @@ describe("Home's settings", () => {
 		await withHome();
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 		expect(await groupSettings(db, await group())).toMatchObject({ goal: 9999, weeklyGoal: 300, from: 'app' });
+	});
+
+	test("at the move, Home's Settings become the app's own", async () => {
+		await withHome();
+		await moveOver(db, orgId, NOW);
+		expect(await groupSettings(db, await group())).toEqual({ goal: 5000, deadline: '2026-01-08', weeklyGoal: 500, overdueDays: 7, from: 'app' });
 	});
 
 	test('a read without the tab clears what an earlier read stored', async () => {
