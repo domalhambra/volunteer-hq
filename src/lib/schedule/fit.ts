@@ -72,3 +72,64 @@ export function callTier(p: {
 	if (p.best.star) return 'priority';
 	return 'usual';
 }
+
+const QUAD: Record<string, string> = { nw: 'northwest', ne: 'northeast', se: 'southeast', sw: 'southwest' };
+
+/** A part of town as typed (NW, Northwest, ...), lowercased and spelled out. */
+export const normArea = (s: string | null | undefined): string => {
+	const t = (s ?? '').trim().toLowerCase();
+	return QUAD[t] ?? t;
+};
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** What a person has told the group, for scoring one shift. */
+export type FitPerson = {
+	key: string;
+	isNew: boolean;
+	/** Days ticked on Availability for the shift's week: 'mon' to 'sun'. */
+	freeDays: string[];
+	/** "Times they can do" for that week, as typed. */
+	freeTimes: string;
+	/** Parts of town they will go to, as typed. */
+	areas: string[];
+	/** Usual days as typed ("Sat, Sun"): the text, or an empty list. */
+	usualDays: string[];
+	/** When the latest "Can't help now" was logged. */
+	cantHelpSince: Date | null;
+};
+
+/** One shift to score: its place's part of town as typed, or null. */
+export type FitShift = { key: string; date: string; start: string; end: string; area: string | null };
+
+export type FitResult = { score: number; reasons: string[]; tier: 'strong' | 'could' | 'other' };
+
+/**
+ * How well a shift suits a person: free that day +5, usual day +3, will go to
+ * its part of town +2, new +1. The call list, the open spots board, Refill
+ * and the person page all score this way.
+ */
+export function fitScore(p: FitPerson, s: FitShift): FitResult {
+	const dayIndex = (new Date(`${s.date}T00:00:00Z`).getUTCDay() + 6) % 7;
+	const reasons: string[] = [];
+	let score = 0;
+	if (p.freeDays.includes(SHORT[dayIndex])) {
+		reasons.push(`Told you: free ${DAY_NAMES[dayIndex]}${p.freeTimes ? `, ${p.freeTimes}` : ''}`);
+		score += 5;
+	}
+	const usual = p.usualDays.join(', ');
+	if (usualOn(usual, dayIndex)) {
+		reasons.push(`Usually does ${usual}`);
+		score += 3;
+	}
+	const here = normArea(s.area);
+	if (here && p.areas.map(normArea).includes(here)) {
+		reasons.push(`Will go to ${s.area}`);
+		score += 2;
+	}
+	if (p.isNew) {
+		reasons.push('New. No shift yet');
+		score += 1;
+	}
+	return { score, reasons, tier: score >= 5 ? 'strong' : score > 1 ? 'could' : 'other' };
+}

@@ -5,6 +5,7 @@ import { changer, flash } from '../../../lib/server/app/guard';
 import { peopleList, personDetail } from '../../../lib/server/app/people';
 import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
+import { spotsFor } from '../../../lib/server/app/refill';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
@@ -41,11 +42,19 @@ export const load: PageServerLoad = async (event) => {
 				line: `${p.pattern}${p.next ? ` · next: ${p.next.open ? `${p.next.open} open` : 'full'}` : ''}`
 			}));
 	}
+	// Open spots in the next 4 weeks that suit the person, best fit first.
+	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, { days: 28, limit: 1000 }) : [];
+	const fitOf = new Map(fits.map((f) => [f.shiftKey, f]));
 	let shifts: Awaited<ReturnType<typeof shiftsBetween>> = [];
 	if (person && placeKey && !fixedShift) {
 		const now = new Date();
 		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true })).filter(
 			(s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now
+		);
+		// By fit: a spot that suits the person first, then the soonest.
+		shifts.sort(
+			(a, b) =>
+				(fitOf.get(b.key)?.score ?? 0) - (fitOf.get(a.key)?.score ?? 0) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)
 		);
 	}
 	const labels = person ? person.labels.filter((l) => l.on && l.kind === 'good-to-know').map((l) => l.name) : [];
@@ -57,7 +66,8 @@ export const load: PageServerLoad = async (event) => {
 		places,
 		placeKey,
 		placeName: shifts[0]?.where.name ?? (placeKey ? (await placesList(db, org.id, today)).find((p) => p.key === placeKey)?.name ?? '' : ''),
-		shifts,
+		shifts: shifts.map((s) => ({ ...s, reasons: fitOf.get(s.key)?.reasons ?? [] })),
+		fits: person && !placeKey ? fits.slice(0, 12) : [],
 		fixedShift,
 		moving,
 		today,

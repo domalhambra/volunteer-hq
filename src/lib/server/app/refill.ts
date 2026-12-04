@@ -4,17 +4,11 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { mondayOf, shortName, weekday } from '../../schedule/dates';
-import { describeShifts, type ShiftView } from './schedule';
-import { usualOn } from '../../schedule/fit';
+import { addDays, mondayOf, shortName } from '../../schedule/dates';
+import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
+import { fitScore, type FitPerson } from '../../schedule/fit';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-const NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const QUAD: Record<string, string> = { nw: 'northwest', ne: 'northeast', se: 'southeast', sw: 'southwest' };
-const area = (s: string | null | undefined) => {
-	const t = (s ?? '').trim().toLowerCase();
-	return QUAD[t] ?? t;
-};
 
 export type Fit = {
 	key: string;
@@ -46,8 +40,6 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 		s.place_key ? scoped.select(schema.place, eq(schema.place.source_key, s.place_key)) : Promise.resolve([])
 	]);
 	const shiftOf = new Map(shifts.map((x) => [x.source_key, x]));
-	const dayIndex = weekday(s.date) - 1;
-	const placeArea = area(place[0]?.quadrant ?? place[0]?.area);
 	const fits: Fit[] = [];
 	for (const p of people) {
 		const mine = bookings.filter((b) => b.person_key === p.source_key);
@@ -59,33 +51,26 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 			return o && o.source_key !== s.source_key && o.date === s.date && o.start_time < shiftEnd(s.start_time, s.end_time) && s.start_time < shiftEnd(o.start_time, o.end_time);
 		});
 		if (busy) continue;
-		const reasons: string[] = [];
-		let score = 0;
 		const av = availability.find((a) => a.person_key === p.source_key);
-		if (av?.[DAYS[dayIndex]]) {
-			reasons.push(`Told you: free ${NAMES[dayIndex].replace(/^./, (c) => c.toUpperCase())}${av.times_they_can_do ? `, ${av.times_they_can_do}` : ''}`);
-			score += 5;
-		}
-		if (usualOn(p.usual_days, dayIndex)) {
-			reasons.push(`Usually does ${p.usual_days}`);
-			score += 3;
-		}
-		const theirAreas = [
-			area(p.home_quadrant),
-			...links
-				.filter((l) => l.person_key === p.source_key)
-				.map((l) => labels.find((x) => x.id === l.label_id))
-				.filter((l) => l?.kind === 'area')
-				.map((l) => area(l!.name))
-		];
-		if (placeArea && theirAreas.includes(placeArea)) {
-			reasons.push(`Will go to ${place[0]?.quadrant ?? place[0]?.area}`);
-			score += 2;
-		}
-		if (p.is_new) {
-			reasons.push('New. No shift yet');
-			score += 1;
-		}
+		const { score, reasons } = fitScore(
+			{
+				key: p.source_key,
+				isNew: p.is_new,
+				freeDays: DAYS.filter((d) => av?.[d]),
+				freeTimes: av?.times_they_can_do ?? '',
+				areas: [
+					p.home_quadrant ?? '',
+					...links
+						.filter((l) => l.person_key === p.source_key)
+						.map((l) => labels.find((x) => x.id === l.label_id))
+						.filter((l) => l?.kind === 'area')
+						.map((l) => l!.name)
+				],
+				usualDays: p.usual_days ? [p.usual_days] : [],
+				cantHelpSince: null
+			},
+			{ key: s.source_key, date: s.date, start: s.start_time, end: s.end_time, area: place[0]?.quadrant ?? place[0]?.area ?? null }
+		);
 		const worked = mine
 			.map((b) => shiftOf.get(b.shift_key)?.date)
 			.filter((d): d is string => !!d && d < s.date)
@@ -149,3 +134,73 @@ async function opened(
 	return { who: shortName(name), when: last.when, why: why || null };
 }
 
+
+export type Spot = { shiftKey: string; where: string; date: string; start: string; end: string; open: number; reasons: string[]; score: number };
+
+/**
+ * Open spots that suit one person, best fit first, then soonest. A spot fits
+ * when the person told the group the day, usually does that day, or will go to
+ * that part of town; being New alone is not a fit. Spots the person already
+ * holds, or that overlap a shift they hold, are left out.
+ */
+export async function spotsFor(
+	db: Db,
+	orgId: string,
+	personKey: string,
+	today: string,
+	opts: { days?: number; limit?: number } = {}
+): Promise<Spot[]> {
+	const scoped = forOrg(db, orgId);
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	if (!p) return [];
+	const [shifts, availability, bookings, allShifts, labels, links, places, contacts] = await Promise.all([
+		shiftsBetween(db, orgId, today, addDays(today, opts.days ?? 14), { seesPrivate: true }),
+		scoped.select(schema.availability, eq(schema.availability.person_key, personKey)),
+		scoped.select(schema.booking, eq(schema.booking.person_key, personKey)),
+		scoped.select(schema.shift),
+		scoped.select(schema.label),
+		scoped.select(schema.person_label, eq(schema.person_label.person_key, personKey)),
+		scoped.select(schema.place),
+		scoped.select(schema.contact, eq(schema.contact.person_key, personKey))
+	]);
+	const shiftOf = new Map(allShifts.map((x) => [x.source_key, x]));
+	const holding = bookings.filter((b) => HOLDS_SPOT.includes(b.state));
+	const heldKeys = new Set(holding.map((b) => b.shift_key));
+	const placeArea = new Map(places.map((x) => [x.source_key, x.quadrant ?? x.area ?? null]));
+	const areas = [
+		p.home_quadrant ?? '',
+		...links.map((l) => labels.find((x) => x.id === l.label_id)).filter((l) => l?.kind === 'area').map((l) => l!.name)
+	];
+	const cantHelp = contacts.filter((c) => c.kind === 'cant-help').sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.at ?? null;
+	const out: Spot[] = [];
+	for (const s of shifts) {
+		if (s.open <= 0 || heldKeys.has(s.key)) continue;
+		const end = shiftEnd(s.start, s.end);
+		const busy = holding.some((b) => {
+			const o = shiftOf.get(b.shift_key);
+			return o && o.date === s.date && o.start_time < end && s.start < shiftEnd(o.start_time, o.end_time);
+		});
+		if (busy) continue;
+		const week = availability.find((a) => a.week_of === mondayOf(s.date));
+		const person: FitPerson = {
+			key: personKey,
+			isNew: false,
+			freeDays: DAYS.filter((d) => week?.[d]),
+			freeTimes: week?.times_they_can_do ?? '',
+			areas,
+			usualDays: p.usual_days ? [p.usual_days] : [],
+			cantHelpSince: cantHelp
+		};
+		const { score, reasons } = fitScore(person, {
+			key: s.key,
+			date: s.date,
+			start: s.start,
+			end: s.end,
+			area: s.where.kind === 'place' ? (placeArea.get(s.where.key) ?? null) : null
+		});
+		if (!reasons.length) continue;
+		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score });
+	}
+	out.sort((a, b) => b.score - a.score || a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+	return out.slice(0, opts.limit ?? 5);
+}

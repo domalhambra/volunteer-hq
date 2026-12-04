@@ -103,8 +103,8 @@
 			</div>
 			<div class="act">
 				{#if p.phone}
-					<Button variant="row" href={`tel:${digits(p.phone)}`}>Call</Button>
-					<Button variant="row" href={`sms:${digits(p.phone)}`}>Text</Button>
+					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call` : `tel:${digits(p.phone)}`}>Call</Button>
+					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call#text` : `sms:${digits(p.phone)}`}>Text</Button>
 				{:else if p.email}
 					<Button variant="row" href={`mailto:${p.email}`}>Email</Button>
 				{/if}

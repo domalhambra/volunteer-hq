@@ -16,15 +16,17 @@ import {
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
 import { addDays, daysBetween, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
+import { spotsFor } from '../../../../lib/server/app/refill';
 import { appEdits, canChange } from '../../../../lib/server/app/mode';
 
 
 export const load: PageServerLoad = async (event) => {
-	const { org } = organizer(event);
+	const { org, member } = organizer(event);
 	const key = event.params.key;
-	const found = await personDetail(getDb(), org.id, key);
+	const found = await personDetail(getDb(), org.id, key, member.email, org.time_zone);
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
+	const spots = await spotsFor(getDb(), org.id, key, today);
 	const last = [found.person.last_contact, ...found.contacts.map((c) => c.at.toISOString().slice(0, 10))]
 		.filter((d): d is string => !!d)
 		.sort()
@@ -40,6 +42,8 @@ export const load: PageServerLoad = async (event) => {
 			? `You last talked on ${shortDateWords(last)}, ${daysBetween(last, today)} ${daysBetween(last, today) === 1 ? 'day' : 'days'} ago.`
 			: 'No contact written down yet.',
 		moved,
+		canAnswer: canChange(org.mode),
+		spots,
 		links,
 		petitionOn: org.petition_on,
 		fields: Object.entries(PERSON_FIELDS).map(([k, label]) => ({

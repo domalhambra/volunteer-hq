@@ -3,9 +3,11 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, mondayOf, shortName, timeWords } from '../../schedule/dates';
+import { addDays, mondayOf, shortName, timeWords, todayIn } from '../../schedule/dates';
 import { describeShifts } from './schedule';
 import { clearsNew, stillNew } from '../../schedule/personWords';
+import { memberName } from './settings';
+import { CONTACT_KINDS } from './personEdit';
 
 export type Tomorrow = { shiftKey: string; bookingKey: string; where: string; start: string; end: string; answered: boolean };
 
@@ -202,11 +204,11 @@ export function personLine(p: PersonRow, today: string): string {
 }
 
 /** One person's page: the record, their shifts, availability, answers, history, labels. */
-export async function personDetail(db: Db, orgId: string, key: string) {
+export async function personDetail(db: Db, orgId: string, key: string, viewerEmail = '', zone = 'UTC', now: Date = new Date()) {
 	const scoped = forOrg(db, orgId);
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, key));
 	if (!p) return null;
-	const [bookings, availability, answers, originals, notes, contacts, followUps, links, labels, tokens] =
+	const [bookings, availability, answers, originals, notes, contacts, followUps, links, labels, tokens, members] =
 		await Promise.all([
 			scoped.select(schema.booking, eq(schema.booking.person_key, key)),
 			scoped.select(schema.availability, eq(schema.availability.person_key, key)),
@@ -220,7 +222,8 @@ export async function personDetail(db: Db, orgId: string, key: string) {
 			scoped.select(schema.follow_up, eq(schema.follow_up.person_key, key)),
 			scoped.select(schema.person_label, eq(schema.person_label.person_key, key)),
 			scoped.select(schema.label),
-			scoped.select(schema.token, eq(schema.token.person_key, key))
+			scoped.select(schema.token, eq(schema.token.person_key, key)),
+			scoped.select(schema.member)
 		]);
 	const shiftKeys = [...new Set(bookings.map((b) => b.shift_key))];
 	const shifts = shiftKeys.length
@@ -235,8 +238,24 @@ export async function personDetail(db: Db, orgId: string, key: string) {
 		)
 		.sort((a, b) => a.shift.date.localeCompare(b.shift.date) || a.shift.start.localeCompare(b.shift.start));
 	const mine = new Set(links.map((l) => l.label_id));
+	const today = todayIn(zone, now);
+	const shiftDate = new Map(shifts.map((x) => [x.source_key, x.date]));
+	const heldOrPast = bookings.filter((b) => clearsNew(b, shiftDate.get(b.shift_key), today)).length;
+	const who = (email: string) => {
+		if (email === viewerEmail) return 'you';
+		const m = members.find((x) => x.email === email);
+		return m ? memberName(m) : memberName({ name: null, email });
+	};
+	const logged = contacts
+		.map((c, i) => ({ c, i }))
+		.sort((a, b) => b.c.at.getTime() - a.c.at.getTime() || b.i - a.i)
+		.map(({ c }) => ({ date: c.at.toISOString().slice(0, 10), words: CONTACT_KINDS[c.kind as keyof typeof CONTACT_KINDS] ?? c.kind, by: who(c.by) }));
+	const history: { date: string; words: string; by: 'you' | string | 'workbook' }[] = [...logged];
+	if (p.last_contact && !logged.some((l) => l.date === p.last_contact)) history.push({ date: p.last_contact, words: 'Last contact', by: 'workbook' });
 	return {
 		person: p,
+		isNew: stillNew({ isNew: p.is_new, contacts: contacts.length, heldOrPast }),
+		history,
 		onShifts,
 		availability: availability.sort((a, b) => b.week_of.localeCompare(a.week_of)),
 		answers,
