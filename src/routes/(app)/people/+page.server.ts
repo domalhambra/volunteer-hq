@@ -2,11 +2,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../lib/server/app/guard';
-import { contactFirst, groupLabels, peopleList, personLine } from '../../../lib/server/app/people';
-import { answer } from '../../../lib/server/app/book';
+import { contactFirst, groupLabels, peopleList, personLine, tomorrowGroups } from '../../../lib/server/app/people';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server/app/personEdit';
 import { todayIn } from '../../../lib/schedule/dates';
-import { appEdits } from '../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { callList } from '../../../lib/server/app/callList';
 
 const SHOWS = ['contact', 'new', 'free', 'all'] as const;
@@ -37,6 +36,10 @@ export const load: PageServerLoad = async (event) => {
 			(p.email ?? '').includes(q) ||
 			(p.phone ?? '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000')
 	);
+	const rows = shown.map((p) => ({ ...p, line: personLine(p, today) }));
+	// The not-confirmed people are split by shift; everyone else follows in one list.
+	const byShift = show === 'contact' ? tomorrowGroups(rows) : [];
+	const waiting = new Set(byShift.flatMap((g) => g.people.map((p) => p.key)));
 	return {
 		total: everyone.length,
 		counts: Object.fromEntries(SHOWS.map((s) => [s, lists[s].length])) as Record<Show, number>,
@@ -45,8 +48,11 @@ export const load: PageServerLoad = async (event) => {
 		group,
 		groups,
 		groupTotal: all.length,
-		people: shown.map((p) => ({ ...p, line: personLine(p, today) })),
+		byShift,
+		people: show === 'contact' ? rows.filter((p) => !waiting.has(p.key)) : rows,
 		moved: appEdits(org.mode),
+		canAnswer: canChange(org.mode),
+		view: viewUrl(new URLSearchParams({ group, show, q })),
 		// Who to call: people who fit an open spot, not booked, not said no.
 		fitting: (await callList(getDb(), org.id, today, now)).filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no').length
 	};
@@ -63,26 +69,11 @@ export const actions: Actions = {
 		if (!done) return fail(404, { error: 'That person is not on your list.' });
 		flash(event.cookies, done.words, done.change);
 		redirect(303, viewUrl(form));
-	},
-	coming: (event) => answerAction(event, 'confirm'),
-	cant: (event) => answerAction(event, 'cancel')
+	}
 };
 
-/** Coming is a confirm and Can't make it is a cancel, the same as on the schedule. */
-async function answerAction(event: Parameters<Actions[string]>[0], action: 'confirm' | 'cancel') {
-	const { member, org } = changer(event);
-	const form = await event.request.formData();
-	const done = await answer(getDb(), org.id, org.time_zone, String(form.get('booking') ?? ''), action, {
-		by: member.email,
-		as: 'organizer'
-	});
-	if (done.ok) flash(event.cookies, done.words, done.change);
-	else flash(event.cookies, done.why);
-	redirect(303, viewUrl(form));
-}
-
 /** The People view a form was posted from: show, group and search carried back, never the action's own query. */
-function viewUrl(form: FormData) {
+function viewUrl(form: { get(k: string): unknown }) {
 	const back = new URLSearchParams();
 	for (const k of ['group', 'show', 'q']) {
 		const v = String(form.get(k) ?? '');

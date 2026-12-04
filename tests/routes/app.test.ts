@@ -99,8 +99,6 @@ const bookingOf = async (personKey: string, shiftKey: string) =>
 const CHANGES: [string, () => Promise<unknown>][] = [
 	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
 	['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
-	['people coming', async () => people.actions.coming(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['people cant', async () => people.actions.cant(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],
 	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } }))],
 	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } }))],
@@ -116,6 +114,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
+	['confirm', async () => book.actions.confirm(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['refill ask pencil', async () => refillAsk.actions.pencil(await eventFor(db, orgId, { path: `/refill/ask?shift=${encodeURIComponent(PLAZA_FRI)}&person=${encodeURIComponent(DEVON)}` }))],
 	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
@@ -440,7 +439,7 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(body).toMatch(/<nav class="bank" aria-label="Which people to show"/);
 		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
-		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Ask who is free', 'Bring in a list']));
+		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Write an ask-who-is-free email', 'Bring in a list']));
 		expect(keys(body, 'key-primary')).toEqual(['Add a person']);
 	});
 
@@ -448,7 +447,7 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(keys(body, 'key-primary')).toEqual([]);
 		expect(body).not.toContain('Bring in a list');
-		expect(body).toContain('Ask who is free');
+		expect(body).toContain('Write an ask-who-is-free email');
 	});
 
 	test('the schedule zoom is a switch bank and Earlier/Later a stepper', async () => {

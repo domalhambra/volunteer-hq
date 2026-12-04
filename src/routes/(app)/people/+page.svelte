@@ -2,7 +2,8 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
-	import { phoneWords, shortDateWords } from '../../../lib/schedule/dates';
+	import Menu from '../../../lib/components/Menu.svelte';
+	import { phoneWords, shortDateWords, timeWords } from '../../../lib/schedule/dates';
 	let { data }: PageProps = $props();
 	const tabs = [
 		['contact', 'To contact today'],
@@ -53,13 +54,15 @@
 			</p>
 		</div>
 		<div class="tools">
-			<Button variant="action" href="/people/ask-free">Ask who is free</Button>
+			<Button variant="action" href="/people/ask-free">Write an ask-who-is-free email</Button>
 			{#if data.moved}
 				<Button variant="action" href="/import">Bring in a list</Button>
 				<Button variant="primary" href="/people/new">Add a person</Button>
 			{/if}
 		</div>
 	</div>
+
+	<p class="hint">Each button names what it does. Writing an email only drafts it; you send it yourself.</p>
 
 	<div class="filters">
 		<SwitchBank label="Which people to show" items={filters} />
@@ -82,46 +85,35 @@
 		<p class="quiet">To change a person's details, change the People tab in the workbook.</p>
 	{/if}
 
-	<ul class="paper list" aria-label="People">
-		{#each data.people as p (p.key)}
-			<li class="p">
-				<div class="nm">
+	{#snippet person(p: (typeof data.people)[number], entries: (typeof data.people)[number]['tomorrows'])}
+		<li>
+			<div class="main">
+				<p>
 					<a href={`/people/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
-					{#if p.isNew}<span class="pill gap">New</span>{/if}
-					{#if p.tomorrow && !p.tomorrow.answered}<span class="pill gap">No answer</span>{/if}
-					{#if p.justCancelled}<span class="pill gap">Cancelled</span>{/if}
-				</div>
-				<div class="what">
-					<p>{p.line}</p>
-					{#if p.lastContact}<p class="quiet">Last contact {shortDateWords(p.lastContact)}</p>{/if}
-				</div>
-				<div class="reach">
-					{#if p.phone}
-						<span class="phone">{phoneWords(p.phone)}</span>
-						<Button variant="row" href={`tel:${digits(p.phone)}`}>Call</Button>
-						<Button variant="row" href={`sms:${digits(p.phone)}`}>Text</Button>
-					{:else if p.email}
-						<Button variant="row" href={`mailto:${p.email}`}>Email</Button>
-					{/if}
-				</div>
+					{#if p.isNew}<span class="tag new">New</span>{/if}
+					{#if p.tomorrows.some((t) => !t.answered)}<span class="tag">Tomorrow: not confirmed</span>{/if}
+					{#if p.justCancelled}<span class="tag">Cancelled</span>{/if}
+				</p>
+				{#if p.line}<p>{p.line}</p>{/if}
+				<p class="quiet">
+					{#if p.phone}{phoneWords(p.phone)}{:else if p.email}{p.email}{/if}
+					{#if p.phone || p.email} &middot; {/if}
+					{p.lastContact ? `Last contact ${shortDateWords(p.lastContact)}` : 'No contact yet'}
+				</p>
+			</div>
+			<div class="act">
+				{#if p.phone}
+					<Button variant="row" href={`tel:${digits(p.phone)}`}>Call</Button>
+					<Button variant="row" href={`sms:${digits(p.phone)}`}>Text</Button>
+				{:else if p.email}
+					<Button variant="row" href={`mailto:${p.email}`}>Email</Button>
+				{/if}
+				{#if data.canAnswer}
+					<Button variant="row" href={`/book?person=${encodeURIComponent(p.key)}`}>Place {first(p.name)}</Button>
+				{/if}
 				{#if data.moved}
-					<div class="log">
-						{#if p.tomorrow}
-							{#if !p.tomorrow.answered}
-								<form method="POST" action="?/coming">
-									<input type="hidden" name="booking" value={p.tomorrow.bookingKey} />
-									{@render keep()}
-									<Button variant="row">Coming</Button>
-								</form>
-							{/if}
-							<form method="POST" action="?/cant">
-								<input type="hidden" name="booking" value={p.tomorrow.bookingKey} />
-								{@render keep()}
-								<Button variant="row">Can't make it</Button>
-							</form>
-						{/if}
-						<Button variant="row" href={`/book?person=${encodeURIComponent(p.key)}`}>Said yes: place {first(p.name)}</Button>
-						{#each [['left-message', 'Left a message'], ['cant-help', "Can't help now"]] as [kind, label] (kind)}
+					<Menu label="After a call">
+						{#each [['left-message', 'Left a message'], ['no-answer', 'No answer'], ['cant-help', "Can't help now"]] as [kind, label] (kind)}
 							<form method="POST" action="?/contact">
 								<input type="hidden" name="person" value={p.key} />
 								<input type="hidden" name="kind" value={kind} />
@@ -129,38 +121,72 @@
 								<Button variant="row">{label}</Button>
 							</form>
 						{/each}
-					</div>
+					</Menu>
 				{/if}
-			</li>
-		{:else}
-			<li>Nobody here.</li>
+			</div>
+		</li>
+		{#if data.canAnswer}
+			{#each entries as t (t.bookingKey)}
+				<li class="shiftline">
+					<div class="main">
+						<p class="quiet">{first(p.name)}, {t.where}, {timeWords(t.start, t.end)}</p>
+					</div>
+					<div class="act">
+						{#if data.moved && !t.answered}
+							<form method="POST" action="/book?/confirm">
+								<input type="hidden" name="booking" value={t.bookingKey} />
+								<input type="hidden" name="back" value={data.view} />
+								<Button variant="row">Coming</Button>
+							</form>
+						{/if}
+						<form method="POST" action="/book?/cancel">
+							<input type="hidden" name="booking" value={t.bookingKey} />
+							<input type="hidden" name="back" value={data.view} />
+							<Button variant="row">Can't make it</Button>
+						</form>
+					</div>
+				</li>
+			{/each}
+		{/if}
+	{/snippet}
+
+	{#if data.byShift.length}
+		<h2>Tomorrow: not confirmed</h2>
+		<p class="quiet">Booked for tomorrow and has not said they are coming.</p>
+		{#each data.byShift as g (g.shiftKey)}
+			<h3>{g.where}, {timeWords(g.start, g.end)}</h3>
+			<ul class="rows" aria-label={`${g.where}, ${timeWords(g.start, g.end)}`}>
+				{#each g.people as p (p.key)}
+					{@render person(p, p.tomorrows.filter((t) => t.shiftKey === g.shiftKey))}
+				{/each}
+			</ul>
 		{/each}
-	</ul>
+	{/if}
+
+	{#if data.show === 'new'}
+		<h2>New people</h2>
+		<p class="quiet">New until the first logged call, text or email, or the first booked shift.</p>
+	{:else if data.byShift.length && data.people.length}
+		<h2>Everyone else to contact</h2>
+	{/if}
+	{#if data.people.length || !data.byShift.length}
+		<ul class="rows" aria-label="People">
+			{#each data.people as p (p.key)}
+				{@render person(p, p.tomorrows)}
+			{:else}
+				<li>Nobody here.</li>
+			{/each}
+		</ul>
+	{/if}
 </main>
 
 <style>
-	.p {
-		display: grid;
-		grid-template-columns: 13rem minmax(0, 1fr) 17rem;
-		gap: var(--space-1) var(--gap-row);
-		align-items: center;
+	h2,
+	h3 {
+		margin: var(--space-4) 0 var(--space-1);
 	}
-	.reach,
-	.log {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	.reach {
-		justify-content: flex-end;
-	}
-	.log {
-		grid-column: 1 / -1;
-	}
-	.phone {
-		white-space: nowrap;
-		margin-right: var(--space-1);
+	.shiftline {
+		background: var(--surface);
 	}
 	.find {
 		display: flex;
@@ -177,13 +203,5 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--gap-item) var(--gap-row);
-	}
-	@media (max-width: 999px) {
-		.p {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.reach {
-			justify-content: flex-start;
-		}
 	}
 </style>

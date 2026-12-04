@@ -7,6 +7,8 @@ import { addDays, mondayOf, shortName, timeWords } from '../../schedule/dates';
 import { describeShifts } from './schedule';
 import { clearsNew, stillNew } from '../../schedule/personWords';
 
+export type Tomorrow = { shiftKey: string; bookingKey: string; where: string; start: string; end: string; answered: boolean };
+
 export type PersonRow = {
 	key: string;
 	name: string;
@@ -26,8 +28,8 @@ export type PersonRow = {
 	canRunSheets: boolean;
 	area: string | null;
 	usualDaysLine: string | null;
-	/** The booking tomorrow, when there is one. `answered` is true once the person is Coming. */
-	tomorrow: { shiftKey: string; bookingKey: string; where: string; start: string; end: string; answered: boolean } | null;
+	/** Every booking tomorrow, in start order. `answered` is true once the person is Coming. */
+	tomorrows: Tomorrow[];
 	/** Cancelled in the last 48 hours on a shift in the next 7 days. */
 	justCancelled: boolean;
 	/** Ids of the Group labels this person wears. */
@@ -81,8 +83,6 @@ export async function peopleList(db: Db, orgId: string, today: string, now: Date
 			const tomorrowBookings = mine
 				.filter((b) => (b.state === 'booked' || b.state === 'confirmed') && shiftDate.get(b.shift_key) === tomorrowDate)
 				.sort((a, b) => (shiftByKey.get(a.shift_key)?.start_time ?? '').localeCompare(shiftByKey.get(b.shift_key)?.start_time ?? ''));
-			const next = tomorrowBookings.find((b) => b.state === 'booked') ?? tomorrowBookings[0];
-			const nextShift = next ? shiftByKey.get(next.shift_key) : undefined;
 			const justCancelled = mine.some((b) => {
 				const d = shiftDate.get(b.shift_key);
 				return (
@@ -112,19 +112,21 @@ export async function peopleList(db: Db, orgId: string, today: string, now: Date
 				canRunSheets: p.can_run_sheets,
 				area: p.home_quadrant,
 				usualDaysLine: [p.usual_days, p.usual_times].filter(Boolean).join(', ') || null,
-				tomorrow:
-					next && nextShift
-						? {
-								shiftKey: nextShift.source_key,
-								bookingKey: next.source_key,
-								where:
-									(nextShift.place_key ? placeName.get(nextShift.place_key) : eventName.get(nextShift.event_key ?? '')) ??
-									'the shift',
-								start: nextShift.start_time,
-								end: nextShift.end_time,
-								answered: next.state === 'confirmed'
-							}
-						: null,
+				tomorrows: tomorrowBookings.flatMap((b): Tomorrow[] => {
+					const sh = shiftByKey.get(b.shift_key);
+					return sh
+						? [
+								{
+									shiftKey: sh.source_key,
+									bookingKey: b.source_key,
+									where: (sh.place_key ? placeName.get(sh.place_key) : eventName.get(sh.event_key ?? '')) ?? 'the shift',
+									start: sh.start_time,
+									end: sh.end_time,
+									answered: b.state === 'confirmed'
+								}
+							]
+						: [];
+				}),
 				justCancelled,
 				groups: links.filter((l) => l.person_key === p.source_key && groupIds.has(l.label_id)).map((l) => l.label_id)
 			};
@@ -148,12 +150,31 @@ export async function groupLabels(db: Db, orgId: string, people: PersonRow[]) {
  */
 export function contactFirst(people: PersonRow[], today: string): PersonRow[] {
 	const unanswered = people
-		.filter((p) => p.tomorrow && !p.tomorrow.answered)
-		.sort((a, b) => a.tomorrow!.start.localeCompare(b.tomorrow!.start) || a.name.localeCompare(b.name));
+		.filter(firstUnanswered)
+		.sort((a, b) => firstUnanswered(a)!.start.localeCompare(firstUnanswered(b)!.start) || a.name.localeCompare(b.name));
 	const cancelled = people.filter((p) => p.justCancelled && !unanswered.includes(p));
 	const urgent = new Set([...unanswered, ...cancelled]);
 	const rest = people.filter((p) => !urgent.has(p));
 	return [...unanswered, ...cancelled, ...restOf(rest, today)];
+}
+
+/** The earliest booking tomorrow the person has not answered, when there is one. */
+const firstUnanswered = (p: PersonRow) => p.tomorrows.find((t) => !t.answered);
+
+/**
+ * People booked tomorrow who have not answered, one group per shift in start
+ * order. A person with two shifts is in two groups, once for each.
+ */
+export function tomorrowGroups<T extends PersonRow>(people: T[]) {
+	const groups = new Map<string, { shiftKey: string; where: string; start: string; end: string; people: T[] }>();
+	for (const p of people)
+		for (const t of p.tomorrows) {
+			if (t.answered) continue;
+			const g = groups.get(t.shiftKey) ?? { shiftKey: t.shiftKey, where: t.where, start: t.start, end: t.end, people: [] };
+			g.people.push(p);
+			groups.set(t.shiftKey, g);
+		}
+	return [...groups.values()].sort((a, b) => a.start.localeCompare(b.start) || a.where.localeCompare(b.where));
 }
 
 function restOf(people: PersonRow[], today: string): PersonRow[] {
@@ -169,13 +190,13 @@ function restOf(people: PersonRow[], today: string): PersonRow[] {
 
 /** A short line under a name on the People list. */
 export function personLine(p: PersonRow, today: string): string {
-	if (p.tomorrow && !p.tomorrow.answered)
-		return `Booked tomorrow: ${p.tomorrow.where}, ${timeWords(p.tomorrow.start, p.tomorrow.end)}. Has not answered.`;
+	const open = firstUnanswered(p);
+	if (open) return `Booked tomorrow: ${open.where}, ${timeWords(open.start, open.end)}. Has not answered.`;
 	if (p.justCancelled) return `Cancelled in the last 2 days. ${shortName(p.name)}'s spot is open.`;
 	if (p.followUp && p.followUp.due <= today) return `Your reminder: ${p.followUp.text}`;
 	if (p.nextStep) return `Next step: ${p.nextStep}`;
 	if (p.isNew && !p.lastContact) return 'New. Signed up, never contacted';
-	if (p.tomorrow) return `Coming tomorrow: ${p.tomorrow.where}, ${timeWords(p.tomorrow.start, p.tomorrow.end)}.`;
+	if (p.tomorrows.length) return `Coming tomorrow: ${p.tomorrows[0].where}, ${timeWords(p.tomorrows[0].start, p.tomorrows[0].end)}.`;
 	if (p.upcoming > 0) return `${p.upcoming} ${p.upcoming === 1 ? 'shift' : 'shifts'} coming up`;
 	return p.status ?? '';
 }
