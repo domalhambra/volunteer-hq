@@ -2,6 +2,9 @@ export type Cell = string | number | boolean | null;
 export type Grid = Cell[][];
 export type Workbook = Record<string, Grid>;
 
+/** The hidden column that gives a row a stable ID. Optional: a workbook without it reads as it always did. */
+export const ID_HEADER = 'ID';
+
 const PHONE_HEADER = 'Phone Number -- Only digits please';
 
 /**
@@ -35,7 +38,8 @@ export const TABS = {
 			'Drop-off instructions',
 			'Usual days',
 			'Usual times'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',
@@ -57,14 +61,15 @@ export const TABS = {
 			'With circulator',
 			'In field hands',
 			'Validated'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	locations: {
 		name: 'Locations',
 		headerRow: 1,
 		headers: ['Location', 'Area', 'Quadrant', 'Days', 'People wanted per shift'],
 		// Read when the workbook has it; a workbook without it still reads.
-		optional: ['Address']
+		optional: ['Address', ID_HEADER]
 	},
 	events: {
 		name: 'Events',
@@ -81,7 +86,8 @@ export const TABS = {
 			'Notes',
 			'Shifts placed',
 			'Confidential'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	availability: {
 		name: 'Availability',
@@ -101,7 +107,8 @@ export const TABS = {
 			'Asked on',
 			'Placed that week',
 			'Notes'
-		]
+		],
+		optional: [ID_HEADER]
 	},
 	priorities: {
 		name: 'Priorities',

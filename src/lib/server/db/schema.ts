@@ -103,7 +103,9 @@ const mirrored = () => ({
 		.notNull()
 		.references(() => org.id),
 	source_key: text('source_key').notNull(),
-	source_row: integer('source_row').notNull()
+	source_row: integer('source_row').notNull(),
+	// The row's hidden ID cell, when the tab has one; null otherwise.
+	sheet_id: text('sheet_id')
 });
 
 export const person = pgTable(

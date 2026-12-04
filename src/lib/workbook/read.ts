@@ -1,7 +1,7 @@
 import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { ID_HEADER, locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
@@ -16,9 +16,12 @@ import { parseSignups, type SignupRow } from './tabs/signups';
 export type { BookingRecord, ShiftRecord } from './match';
 
 /** A parsed row without its sheet position and raw cells; those live in `originals`. */
-type Fields<Row extends RowBase> = Omit<Row, 'sourceRow' | 'original'>;
-/** Every placed record carries its key and the sheet row it came from. */
-export type Keyed = { key: string; sourceRow: number };
+type Fields<Row extends RowBase> = Omit<Row, 'sourceRow' | 'original' | 'sheetId'>;
+/**
+ * Every placed record carries its key and the sheet row it came from, and its
+ * ID when the row has one. A row without one has no `sheetId` at all.
+ */
+export type Keyed = { key: string; sourceRow: number; sheetId?: string };
 
 export type PersonRecord = Keyed &
 	Omit<Fields<PersonRow>, 'name'> & {
@@ -91,11 +94,17 @@ export type ReadResult =
 			problems: Problem[];
 			/** Keyed by the real tab name, one entry for every read tab. */
 			counts: Record<string, TabCount>;
+			/** Rows on a tab that has an ID column whose ID cell is blank. A tab with no ID column lists none. */
+			missingIds: { tab: string; sourceRow: number }[];
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
-const fields = <Row extends RowBase>({ sourceRow: _s, original: _o, ...rest }: Row): Fields<Row> =>
-	rest;
+const fields = <Row extends RowBase>({
+	sourceRow: _s,
+	original: _o,
+	sheetId,
+	...rest
+}: Row): Fields<Row> & { sheetId?: string } => ({ ...rest, ...(sheetId ? { sheetId } : {}) });
 
 const SLOTS = [1, 2, 3, 4] as const;
 const SIGNUP_TABS = ['signups', 'phoneSignups', 'formResponses'] as const;
@@ -341,6 +350,17 @@ export function readWorkbook(wb: Workbook): ReadResult {
 
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
 
+	const missingIds: { tab: string; sourceRow: number }[] = [];
+	for (const key of Object.keys(TABS) as TabKey[]) {
+		const column = columns[key][ID_HEADER];
+		if (column === undefined) continue;
+		for (const o of originals) {
+			if (o.tab === TABS[key].name && !String(o.cells[column] ?? '').trim()) {
+				missingIds.push({ tab: o.tab, sourceRow: o.row });
+			}
+		}
+	}
+
 	const counts: Record<string, TabCount> = {};
 	for (const tab of TAB_ORDER) {
 		const placedRows = new Set(
@@ -366,7 +386,8 @@ export function readWorkbook(wb: Workbook): ReadResult {
 		signupAnswers,
 		originals,
 		problems,
-		counts
+		counts,
+		missingIds
 	};
 }
 

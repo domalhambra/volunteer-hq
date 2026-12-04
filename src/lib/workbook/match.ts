@@ -1,5 +1,5 @@
 import type { Status } from './cells';
-import { bookingKey, keyring, shiftKey } from './keys';
+import { bookingKey, keyring, rowKey, shiftKey } from './keys';
 import type { ProblemKind } from './tabs/common';
 import type { ShiftRow } from './tabs/shifts';
 
@@ -15,6 +15,8 @@ export type ShiftRecord = {
 	start: string;
 	end: string;
 	spots: number;
+	/** The first row's ID, when it has one. */
+	sheetId?: string;
 };
 
 /** One Shifts row that names a volunteer. */
@@ -33,6 +35,8 @@ export type BookingRecord = {
 	campaignContact: string | null;
 	notes: string | null;
 	wantsToPetitionNear: string | null;
+	/** The row's ID, when it has one. */
+	sheetId?: string;
 };
 
 /** What the Shifts rules need from the rest of the workbook. */
@@ -92,7 +96,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 					date: row.date,
 					start: row.start,
 					end: row.end,
-					spots: DEFAULT_SPOTS
+					spots: DEFAULT_SPOTS,
+					...(row.sheetId ? { sheetId: row.sheetId } : {})
 				},
 				rows: [],
 				peopleWanted: target.isPlace ? target.peopleWanted : null,
@@ -107,7 +112,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			continue;
 		}
 		const booking: BookingRecord = {
-			key: bookingKeys(bookingKey(pk, key)),
+			key: bookingKeys(row.sheetId ? rowKey(row.sheetId) : bookingKey(pk, key)),
 			sourceRow: row.sourceRow,
 			personKey: pk,
 			shiftKey: key,
@@ -120,7 +125,8 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			deliverer: row.deliverer,
 			campaignContact: row.campaignContact,
 			notes: row.notes,
-			wantsToPetitionNear: row.wantsToPetitionNear
+			wantsToPetitionNear: row.wantsToPetitionNear,
+			...(row.sheetId ? { sheetId: row.sheetId } : {})
 		};
 		bookings.push(booking);
 		ctx.place(row.sourceRow, 'bookings', booking.key);

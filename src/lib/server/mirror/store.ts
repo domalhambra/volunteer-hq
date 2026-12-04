@@ -8,6 +8,11 @@ import type { ReadResult } from '../../workbook/read';
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
 
+/** The rows on a tab with an ID column whose ID cell is blank, so a later step can stamp them. */
+export function rowsMissingIds(result: ReadOk): { tab: string; sourceRow: number }[] {
+	return result.missingIds;
+}
+
 /** The group has moved over: the app is the place to edit, and the workbook is no longer read. */
 export class GroupMovedError extends Error {
 	constructor() {
@@ -234,6 +239,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.people.map((p) => ({
 				source_key: p.key,
 				source_row: p.sourceRow,
+				sheet_id: p.sheetId ?? null,
 				name: p.name,
 				phone: p.phone,
 				email: p.email,
@@ -264,6 +270,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.places.map((p) => ({
 				source_key: p.key,
 				source_row: p.sourceRow,
+				sheet_id: p.sheetId ?? null,
 				name: p.name,
 				area: p.area,
 				quadrant: p.quadrant,
@@ -277,6 +284,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.events.map((e) => ({
 				source_key: e.key,
 				source_row: e.sourceRow,
+				sheet_id: e.sheetId ?? null,
 				date: e.date,
 				event: e.event,
 				address: e.address,
@@ -298,6 +306,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.shifts.map((s) => ({
 				source_key: s.key,
 				source_row: s.sourceRow,
+				sheet_id: s.sheetId ?? null,
 				place_key: s.placeKey,
 				event_key: s.eventKey,
 				date: s.date,
@@ -311,6 +320,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.bookings.map((b) => ({
 				source_key: b.key,
 				source_row: b.sourceRow,
+				sheet_id: b.sheetId ?? null,
 				person_key: b.personKey,
 				shift_key: b.shiftKey,
 				state: b.state,
@@ -330,6 +340,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.availability.map((a) => ({
 				source_key: a.key,
 				source_row: a.sourceRow,
+				sheet_id: a.sheetId ?? null,
 				person_key: a.personKey,
 				name: a.name,
 				week_of: a.weekOf,
@@ -352,6 +363,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.priorities.map((p) => ({
 				source_key: p.key,
 				source_row: p.sourceRow,
+				sheet_id: p.sheetId ?? null,
 				week_of: p.weekOf,
 				place_or_event_1: p.placeOrEvent1,
 				place_or_event_2: p.placeOrEvent2,
@@ -369,6 +381,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.sheetRequests.map((s) => ({
 				source_key: s.key,
 				source_row: s.sourceRow,
+				sheet_id: s.sheetId ?? null,
 				person_key: s.personKey,
 				date_asked: s.dateAsked,
 				volunteer: s.volunteer,
@@ -390,6 +403,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.handoffs.map((h) => ({
 				source_key: h.key,
 				source_row: h.sourceRow,
+				sheet_id: h.sheetId ?? null,
 				person_key: h.personKey,
 				date: h.date,
 				what_happened: h.whatHappened,
@@ -406,6 +420,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 			r.signupAnswers.map((s) => ({
 				source_key: s.key,
 				source_row: s.sourceRow,
+				sheet_id: s.sheetId ?? null,
 				tab: s.tab,
 				person_key: s.personKey,
 				name: s.name,

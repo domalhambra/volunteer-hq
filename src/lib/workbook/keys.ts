@@ -42,3 +42,6 @@ export function keyring() {
 		return unique;
 	};
 }
+
+/** A booking's key when its Shifts row has an ID: the row, not what it says, so editing the row keeps the booking. */
+export const rowKey = (id: string) => `row:${id}`;

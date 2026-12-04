@@ -7,7 +7,7 @@ import {
 	parseTimeRange,
 	parseYes
 } from '../cells';
-import { COMPUTED, SIGNUP_TABS, TABS, type Cell, type Grid, type TabKey } from '../shape';
+import { COMPUTED, ID_HEADER, SIGNUP_TABS, TABS, type Cell, type Grid, type TabKey } from '../shape';
 
 export type ProblemKind =
 	| 'date-as-text'
@@ -29,7 +29,8 @@ export type ProblemKind =
 /** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
 export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };
 
-export type RowBase = { sourceRow: number; original: Cell[] };
+/** `sheetId` is the row's hidden ID cell, trimmed; null when the tab has no ID column or the cell is blank. */
+export type RowBase = { sourceRow: number; original: Cell[]; sheetId: string | null };
 
 export type TabResult<Row> = { rows: Row[]; problems: Problem[]; rowsIn: number };
 
@@ -58,7 +59,7 @@ export class RowReader {
 		return parseYes(this.cell(header));
 	}
 	base(): RowBase {
-		return { sourceRow: this.sourceRow, original: this.original };
+		return { sourceRow: this.sourceRow, original: this.original, sheetId: this.text(ID_HEADER) };
 	}
 	problem(kind: ProblemKind, column: string) {
 		this.problems.push({ tab: this.tab, row: this.sourceRow, kind, column });
