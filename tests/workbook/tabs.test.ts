@@ -15,7 +15,8 @@ const PHONE = 'Phone Number -- Only digits please';
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
 	if (!located.ok) throw new Error('fixture must locate');
-	return located.columns;
+	// The made-up workbook has Locations and Events, so every tab but Places is located.
+	return located.columns as Record<TabKey, Record<string, number>>;
 }
 
 type Run = (workbook: ReturnType<typeof makeWorkbook>) => {
@@ -23,7 +24,8 @@ type Run = (workbook: ReturnType<typeof makeWorkbook>) => {
 	problems: unknown[];
 	rowsIn: number;
 };
-const runs: Record<TabKey, [number, Run]> = {
+// Places is read from a different workbook: tests/workbook/places.test.ts.
+const runs: Record<Exclude<TabKey, 'places'>, [number, Run]> = {
 	people: [4, (w) => parsePeople(w['People'], columnsOf(w).people)],
 	shifts: [7, (w) => parseShifts(w['Shifts'], columnsOf(w).shifts)],
 	locations: [3, (w) => parseLocations(w['Locations'], columnsOf(w).locations)],

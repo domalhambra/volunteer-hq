@@ -8,7 +8,7 @@ import {
 	placeKey,
 	shiftKey
 } from '../../src/lib/workbook/keys';
-import { NOT_READ, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
+import { NOT_READ, TABS, tabsToRead, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import {
 	makeWorkbook,
 	withExtraColumn,
@@ -70,7 +70,8 @@ const problemsOf = (result: Ok, kind: string) =>
 		.filter((p) => p.kind === kind)
 		.map(({ tab, row, column }) => ({ tab, row, column }));
 
-const READ_TABS = Object.values(TABS).map((t) => t.name);
+// The made-up workbook has Locations and Events, so Places is not read.
+const READ_TABS = tabsToRead(makeWorkbook()).map((key) => TABS[key].name);
 
 function expectBalanced(result: Ok) {
 	for (const tab of READ_TABS) {

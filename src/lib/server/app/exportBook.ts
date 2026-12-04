@@ -83,29 +83,29 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<B>('Signatures', (b) => b.signatures),
 		col<B>('Notes', (b) => b.notes)
 	], bookings);
+	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type.
 	type L = typeof schema.place.$inferSelect;
-	sheet(book, 'Locations', [
-		col<L>('Location', (p) => p.name),
-		col<L>('Address', (p) => p.address),
-		col<L>('Area', (p) => p.area),
-		col<L>('Quadrant', (p) => p.quadrant),
-		col<L>('Days', (p) => p.days),
-		col<L>('People wanted per shift', (p) => p.people_wanted),
-		col<L>('Removed', (p) => p.archived)
-	], places);
 	type E = typeof schema.event.$inferSelect;
-	sheet(book, 'Events', [
-		col<E>('Date', (e) => e.date),
-		col<E>('Event', (e) => e.event),
-		col<E>('Address', (e) => e.address),
-		col<E>('Start', (e) => e.start_time),
-		col<E>('End', (e) => e.end_time),
-		col<E>('Est. crowd', (e) => e.est_crowd),
-		col<E>("Who's going (lead)", (e) => e.whos_going),
-		col<E>('Status', (e) => e.status),
-		col<E>('Notes', (e) => e.notes),
-		col<E>('Confidential', (e) => e.private)
-	], events);
+	type Pl = { location: L; event?: never } | { event: E; location?: never };
+	sheet(book, 'Places', [
+		col<Pl>('Name', (r) => r.location?.name ?? r.event?.event),
+		col<Pl>('Type', (r) => (r.location ? 'Location' : 'Event')),
+		col<Pl>('Area', (r) => r.location?.area),
+		col<Pl>('Quadrant', (r) => r.location?.quadrant),
+		col<Pl>('People wanted per shift', (r) => r.location?.people_wanted),
+		col<Pl>('Notes', (r) => r.event?.notes),
+		col<Pl>('Days (locations)', (r) => r.location?.days),
+		col<Pl>('Date (events)', (r) => r.event?.date),
+		col<Pl>('Address', (r) => r.location?.address ?? r.event?.address),
+		col<Pl>('Start', (r) => r.event?.start_time),
+		col<Pl>('End', (r) => r.event?.end_time),
+		col<Pl>('Est. crowd', (r) => r.event?.est_crowd),
+		col<Pl>('Est. DC residents', (r) => r.event?.est_dc_residents),
+		col<Pl>("Who's going (lead)", (r) => r.event?.whos_going),
+		col<Pl>('Status', (r) => r.event?.status),
+		col<Pl>('Confidential', (r) => r.event?.private),
+		col<Pl>('Removed', (r) => (r.location ?? r.event).archived)
+	], [...places.map((location) => ({ location })), ...events.map((event) => ({ event }))]);
 	type A = typeof schema.availability.$inferSelect;
 	sheet(book, 'Availability', [
 		col<A>('Name', (a) => nameOf.get(a.person_key) ?? a.name),

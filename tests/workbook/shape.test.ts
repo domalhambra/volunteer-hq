@@ -14,9 +14,14 @@ describe('workbook shape', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		for (const [key, tab] of Object.entries(TABS)) {
+			// The made-up workbook has Locations and Events and no Places, so Places is not located.
+			if (key === 'places') {
+				expect(result.columns.places).toBeUndefined();
+				continue;
+			}
 			// The Sheet log's optional Status is in the made-up workbook; Locations' Address is not.
 			const optional = key === 'sheetLog' ? ['Status'] : [];
-			expect(Object.keys(result.columns[key as keyof typeof TABS])).toEqual([...tab.headers, ...optional]);
+			expect(Object.keys(result.columns[key as keyof typeof TABS]!)).toEqual([...tab.headers, ...optional]);
 		}
 		expect(result.columns.people['Name']).toBe(0);
 		expect(result.columns.shifts['Volunteer']).toBe(4);

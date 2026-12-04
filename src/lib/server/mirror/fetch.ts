@@ -149,6 +149,11 @@ export async function fetchWorkbook(
 			const loose = sheetTitles.filter((t) => norm(t) === norm(name));
 			if (loose.length === 1) wanted.push({ name, title: loose[0] });
 		}
+		// With a Places tab, Locations and Events are not read, so they are not fetched.
+		if (wanted.some((w) => w.name === TABS.places.name)) {
+			const old: string[] = [TABS.locations.name, TABS.events.name];
+			wanted.splice(0, wanted.length, ...wanted.filter((w) => !old.includes(w.name)));
+		}
 		if (wanted.length === 0) return { ok: true, workbook: {} };
 
 		const query = [

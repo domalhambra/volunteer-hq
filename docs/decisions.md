@@ -193,6 +193,19 @@ The workbook moved all sheet tracking to one Sheet log tab, one row per stack of
 | The date asked for a request is the circulator's Onboarded on People, read with the People row. | The Sheet log has no date asked, and Onboarded is what the Sheets tab showed. | Every stack for one circulator shows the same date asked. |
 | The export writes one Sheet log sheet in place of Sheets and Sheet Handoffs, a row per stack (`sheetLogLines`). A handoff logged in the app joins that person's oldest stack it fits, or starts a row of its own. Status and Plan to deliver are blank. | A group that leaves takes a log it can keep typing in. | An app handoff with unusual words lands on the Petition Keeper columns. |
 
+## 2026-12-04, the Places tab
+
+The workbook merged Locations and Events into one Places tab, a row per place with a Type of Location or Event (Dom, 2026-12-04). Locations and Events are hidden frozen copies from that day and will drift. The requirements are Task 5b of the two-way sync and self-scheduler plan, written on the design branch.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| When the workbook has a Places tab, the reader reads it and ignores Locations and Events, even if they are still there. When it has none, it reads Locations and Events as before (`tabsToRead`). | The live app must keep reading until the switch deploys, and the frozen tabs must not shadow Places once it does. | A Places tab added by mistake to an old workbook hides its Locations and Events. |
+| A Places row becomes the same Locations or Events row the old tabs gave, so records and keys (`placeKey`, `eventKey`) are the same either way. Rows are recorded under Places. No migration. | Bookings, shifts and history refer to place and event keys, so they survive the switch. | None found: a test compares every place, event, shift, booking and priority read both ways. |
+| An event's status is Status now (automatic), never Status (type to override) alone. A formula's error value there is no status. | The automatic column already applies the typed override. | None while the formula applies the override. |
+| A Type other than Location or Event is a new problem kind, `unknown-type`, listed and not placed. | A row the app cannot sort must be fixed in the workbook, not guessed at. | A blank Type with a name is listed rather than placed. |
+| People wanted per shift on an event row is not read; an event's shift has 2 spots unless its Shifts rows say otherwise, as before. Confidential is read as on Events; blank on a location means nothing. | The workbook leaves it blank on event rows (meaning 2), and the event record has no such field. | A number typed there is ignored until events carry it. |
+| The fetch skips Locations and Events when Places is there. The export writes one Places sheet in place of Locations and Events. The problem words name the Places tab. | Nothing reads the frozen tabs, and a group that leaves takes the tab it keeps typing in. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

@@ -304,6 +304,72 @@ export function withExtraColumn(workbook: Workbook, tab: string, header: string,
 	return { ...workbook, [tab]: grid };
 }
 
+/** The Places tab's headers, as built, including the columns the app does not read. */
+export const PLACES_HEADERS = [
+	'Name',
+	'Type',
+	'Area',
+	'Quadrant',
+	'People wanted per shift',
+	'Notes',
+	'Days (locations)',
+	'Date (events)',
+	'Address',
+	'Hours',
+	'Est. crowd',
+	'Est. DC residents',
+	"Who's going (lead)",
+	'Status (type to override)',
+	'Confidential',
+	'Status now (automatic)',
+	'Shifts placed',
+	'Signatures collected',
+	'Last went',
+	'Next 7 days',
+	'Place list for Shifts (automatic)'
+];
+
+/**
+ * A copy with the workbook's Locations and Events rows moved onto one Places
+ * tab, the way the workbook merged them: each Locations row as a Location,
+ * then each Events row as an Event, and no Locations or Events tab. An Events
+ * Status becomes "Status now (automatic)"; the typed override stays blank.
+ */
+export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+	const recordsOf = (tab: string) => {
+		const [header, ...data] = workbook[tab];
+		return data.map((row) => Object.fromEntries(header.map((h, i) => [String(h ?? ''), row[i] ?? null])));
+	};
+	const placeRows = [
+		...recordsOf('Locations').map((r) => ({
+			Name: r['Location'],
+			Type: 'Location',
+			Area: r['Area'],
+			Quadrant: r['Quadrant'],
+			'People wanted per shift': r['People wanted per shift'],
+			'Days (locations)': r['Days'],
+			Address: r['Address']
+		})),
+		...recordsOf('Events').map((r) => ({
+			Name: r['Event'],
+			Type: 'Event',
+			Notes: r['Notes'],
+			'Date (events)': r['Date'],
+			Address: r['Address'],
+			Hours: r['Hours'],
+			'Est. crowd': r['Est. crowd'],
+			'Est. DC residents': r['Est. DC residents'],
+			"Who's going (lead)": r["Who's going (lead)"],
+			Confidential: r['Confidential'],
+			'Status now (automatic)': r['Status'],
+			'Shifts placed': r['Shifts placed']
+		}))
+	];
+	const copy = withoutTab(withoutTab(workbook, 'Locations'), 'Events');
+	copy['Places'] = [PLACES_HEADERS.slice(), ...rows(PLACES_HEADERS, placeRows)];
+	return copy;
+}
+
 /** A copy without one tab. */
 export function withoutTab(workbook: Workbook, tab: string) {
 	const copy = { ...workbook };
@@ -332,6 +398,11 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 		{ 'Shifts placed': 0, Confidential: false },
 		{ 'Place list for Shifts (automatic)': 'Example Market' }
 	],
+	// Read only when the workbook has Places (see `withPlaces`).
+	Places: [
+		{ 'Status now (automatic)': 'Past', 'Shifts placed': 0, Confidential: false },
+		{ 'Place list for Shifts (automatic)': 'Example Market', 'Next 7 days': 0, 'Last went': '#N/A' }
+	],
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
@@ -349,6 +420,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook {
 	const copy = { ...workbook };
 	for (const [tab, records] of Object.entries(LEFTOVER_ROWS)) {
+		// Places, or Locations and Events: only the tabs this workbook has.
+		if (!workbook[tab]) continue;
 		const headers = workbook[tab][headerRowOf(tab) - 1];
 		const added = records.map((record) =>
 			headers.map((h) => record[String(h ?? '')] ?? null)

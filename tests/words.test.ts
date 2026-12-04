@@ -15,7 +15,7 @@ const KINDS: Record<ProblemKind, string> = {
 	'no-name': 'This row has no name.',
 	'no-date': 'This row has no date.',
 	'unknown-person': 'This name is not on the People tab.',
-	'unknown-place': 'This place is not on the Locations tab or the Events tab.',
+	'unknown-place': 'This place is not on the Places tab.',
 	'same-name-twice': 'Two people on the People tab have this name.',
 	'no-id': 'This row has no ID. The app used the row number for now, so add the ID back.',
 	'double-booked': 'This person is in two places at the same time.',
@@ -23,7 +23,8 @@ const KINDS: Record<ProblemKind, string> = {
 	'unknown-status': 'The app does not know this status.',
 	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
 	'same-week-twice': 'Another row already sets the places for this week. The app used that row.',
-	'event-other-day': 'This event is on a different day. Change the date, or the event on the Events tab.'
+	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
+	'unknown-type': 'The Type is not Location or Event. Pick one in that cell.'
 };
 
 describe('problemWords', () => {

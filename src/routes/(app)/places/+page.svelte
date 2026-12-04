@@ -31,7 +31,7 @@
 	</form>
 	<p class="quiet">A dot is a person booked. A dashed dot is pencilled in. A ring is an open spot.</p>
 	{#if !data.moved}
-		<p class="quiet">To add or change a place, change the Locations or Events tab in the workbook.</p>
+		<p class="quiet">To add or change a place, change the Places tab in the workbook.</p>
 	{/if}
 	<ul class="paper list" aria-label="Places">
 		{#each data.places as p (p.key)}

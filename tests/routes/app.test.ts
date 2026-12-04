@@ -334,7 +334,7 @@ describe('export', () => {
 		const ExcelJS = (await import('exceljs')).default;
 		const book = new ExcelJS.Workbook();
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
-		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Locations', 'Events', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
+		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Places', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
 		const log = book.getWorksheet('Sheet log')!;
 		// The Sheet log's columns in its own order: ID, then Status, then the rest.
 		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...TABS.sheetLog.headers.slice(1)]);

@@ -1,12 +1,13 @@
 import { isBlankRow, parseDate } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { canonicalTabs, locate, TABS, type Cell, type TabKey, type Workbook } from './shape';
+import { canonicalTabs, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
+import { parsePlaces } from './tabs/places';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { parseShifts } from './tabs/shifts';
@@ -154,6 +155,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const located = locate(wb);
 	if (!located.ok) return located;
 	const columns = located.columns;
+	const reading = tabsToRead(wb);
 
 	const problems: Problem[] = [];
 	const list = (tab: string, row: number, kind: ProblemKind, column: string) =>
@@ -161,9 +163,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	const originals: OriginalRow[] = [];
 	const originalAt = new Map<string, OriginalRow>();
-	for (const key of Object.keys(TABS) as TabKey[]) {
+	for (const key of reading) {
 		const tab = TABS[key];
-		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]);
+		const counted = countedColumns(tab.name, wb[tab.name], tab.headerRow, columns[key]!);
 		wb[tab.name].slice(tab.headerRow).forEach((cells, i) => {
 			if (isBlankRow(cells, counted)) return;
 			const original: OriginalRow = {
@@ -230,13 +232,31 @@ export function readWorkbook(given: Workbook): ReadResult {
 		return null;
 	};
 
-	// Places.
+	// Places and events: from Places when the workbook has it, else from Locations and Events.
+	// Either way a row gets the same record and the same key, so bookings and history carry over.
+	let locationRows: { tab: string; row: LocationRow }[];
+	let eventRows: { tab: string; row: EventRow }[];
+	if (columns.places) {
+		const tab = TABS.places.name;
+		const rows = parse('places', () => parsePlaces(wb[tab], columns.places!));
+		locationRows = rows.flatMap((r) => (r.type === 'location' ? [{ tab, row: r.row }] : []));
+		eventRows = rows.flatMap((r) => (r.type === 'event' ? [{ tab, row: r.row }] : []));
+	} else {
+		const locationsTab = TABS.locations.name;
+		const eventsTab = TABS.events.name;
+		locationRows = parse('locations', () => parseLocations(wb[locationsTab], columns.locations!)).map(
+			(row) => ({ tab: locationsTab, row })
+		);
+		eventRows = parse('events', () => parseEvents(wb[eventsTab], columns.events!)).map((row) => ({
+			tab: eventsTab,
+			row
+		}));
+	}
+
 	const places: PlaceRecord[] = [];
 	const placeKeys = keyring();
 	const placeByName = new Map<string, PlaceRecord>();
-	for (const row of parse('locations', () =>
-		parseLocations(wb[TABS.locations.name], columns.locations)
-	)) {
+	for (const { tab, row } of locationRows) {
 		const record: PlaceRecord = {
 			key: placeKeys(placeKey(row.name)),
 			sourceRow: row.sourceRow,
@@ -245,13 +265,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 		places.push(record);
 		const name = norm(row.name);
 		if (!placeByName.has(name)) placeByName.set(name, record);
-		place(TABS.locations.name, row.sourceRow, 'places', record.key);
+		place(tab, row.sourceRow, 'places', record.key);
 	}
 
-	// Events.
 	const events: EventRecord[] = [];
 	const eventKeys = keyring();
-	for (const row of parse('events', () => parseEvents(wb[TABS.events.name], columns.events))) {
+	for (const { tab, row } of eventRows) {
 		const record: EventRecord = {
 			key: eventKeys(eventKey(row.date, row.event ?? '')),
 			sourceRow: row.sourceRow,
@@ -260,7 +279,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 			private: row.confidential === true
 		};
 		events.push(record);
-		place(TABS.events.name, row.sourceRow, 'events', record.key);
+		place(tab, row.sourceRow, 'events', record.key);
 	}
 
 	// Shifts and bookings.
@@ -416,7 +435,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
 
 	const counts: Record<string, TabCount> = {};
-	for (const tab of TAB_ORDER) {
+	for (const tab of reading.map((key) => TABS[key].name)) {
 		const placedRows = new Set(
 			originals.filter((o) => o.tab === tab && o.targetTable).map((o) => o.row)
 		);
