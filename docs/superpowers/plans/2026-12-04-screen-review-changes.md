@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Apply the 38 changes from Dom's screen review: the organizer's screens (People, the person page, a new call page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets) a volunteer's own link, the sign-up and When are you free pages, and Petition progress.
+**Goal:** Apply the 39 changes from Dom's screen review: the organizer's screens (People, the person page, a new call page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets) a volunteer's own link, the sign-up and When are you free pages, and Petition progress.
 
-**Architecture:** Rules stay where their neighbors live: query modules in `src/lib/server/app/`, pure rules and words in `src/lib/schedule/`. One new shared component, `Menu.svelte` (a `<details>` menu that works without script), and one new route, `/people/[key]/call`. Two new stored values: `member.name` (migration `0014`) and `org.setup_form_url` (migration `0015`). Every other change is worked out from rows already stored.
+**Architecture:** Rules stay where their neighbors live: query modules in `src/lib/server/app/`, pure rules and words in `src/lib/schedule/`. One new shared component, `Menu.svelte` (a `<details>` menu that works without script), and one new route, `/people/[key]/call`. New stored values: `member.name` (migration `0014`), `org.setup_form_url` (migration `0015`), and `org.contact_name`, `org.contact_phone`, `org.contact_email` (migration `0016`). Every other change is worked out from rows already stored.
 
 **Tech Stack:** SvelteKit 2 / Svelte 5 (runes), Drizzle on Postgres (PGlite in tests), Vitest. No new dependency.
 
@@ -595,18 +595,22 @@ git add -A && git commit -m "Own link: no names, another spot instead, several s
 
 ---
 
-### Task 12: Sign-up and When are you free pages (changes 31 to 34, 36)
+### Task 12: Sign-up, When are you free and turned-off link pages (changes 31 to 34, 36, 39)
 
 **Files:**
 - Modify: `src/routes/(public)/join/[slug]/+page.server.ts`, `+page.svelte`
 - Modify: `src/routes/(public)/free/[slug]/+page.server.ts`, `+page.svelte`
 - Modify: `src/routes/(app)/settings/+page.server.ts`, `+page.svelte`
 - Modify: `src/lib/server/db/schema.ts` (`org.setup_form_url`, text, nullable); create `drizzle/0015_org_setup_form_url.sql` by `npm run db:generate`
+- Modify: `src/lib/server/db/schema.ts` (`org.contact_name`, `org.contact_phone`, `org.contact_email`, text, nullable); create migration `0016` by `npm run db:generate`
+- Modify: `src/lib/server/app/tokens.ts` (add `turnedOff`), `src/routes/(public)/v/[token]/+page.server.ts`, `+page.svelte`, and the ask and runner routes
 - Test: `tests/routes/join.test.ts`, `tests/routes/personLinks.test.ts`, `tests/routes/app.test.ts`
 
 **Interfaces:**
 - Consumes: `OpenSpots.svelte`, `spotFilter`, `overlapsHeld` from Task 11.
 - Produces: Settings form action `links` saving `setup_form_url` (must start with `https://`, else `fail(400, { error: 'The Setup form link must start with https://' })`).
+- Produces: Settings form action `reach` saving `contact_name`, `contact_phone`, `contact_email` (an email must hold one `@`, else `fail(400, { error: 'That email does not look right' })`; empty saves null).
+- Produces: `turnedOff(db, token): Promise<{ group: Group } | null>` in `tokens.ts`: the group of a token row whose `revoked_at` is set; null for an unknown token. The public routes render the turned-off page from it, or the not-found words when it is null.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -619,6 +623,10 @@ test('after sending free times, the page repeats them and gives the date of the 
 test('after sending free times from an own link, spots that fit show; from the public link they do not', …);
 test('Settings lists the sign-up and When are you free links to copy', …);
 test('Settings refuses a Setup form link that is not https', …);
+test('a turned-off own link shows the group, Call, Text and Email keys with the saved contact', …); // tel:, sms: and mailto: hrefs; status 200
+test('a turned-off link with no contact saved says Ask your organizer for a new link', …);
+test('an unknown link says We could not find this link and shows no contact', …); // status 404
+test('Settings saves How volunteers reach you and refuses an email with no @', …);
 ```
 
 - [ ] **Step 2: Run and see them fail**
@@ -626,7 +634,7 @@ test('Settings refuses a Setup form link that is not https', …);
 Run: `npx vitest run tests/routes/join.test.ts tests/routes/personLinks.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** following `proposed-volunteer-sign-up.html`, `proposed-volunteer-signed-up.html`, `proposed-volunteer-free-sent.html` and the Links to share section of `proposed-settings.html`. The date in "By <date>" is the Saturday before the week they gave.
+- [ ] **Step 3: Implement** following `proposed-volunteer-sign-up.html`, `proposed-volunteer-signed-up.html`, `proposed-volunteer-free-sent.html` the Links to share and How volunteers reach you sections of `proposed-settings.html`, and `proposed-volunteer-link-off.html`. The date in "By <date>" is the Saturday before the week they gave.
 
 - [ ] **Step 4: Run and see them pass**
 
