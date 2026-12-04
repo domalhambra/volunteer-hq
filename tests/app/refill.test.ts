@@ -70,3 +70,11 @@ describe('who cancelled, when, and why', () => {
 		expect(data.opened).toBe('Avery E. cancelled yesterday at 5:20 pm.');
 	});
 });
+
+describe('usual days', () => {
+	test('"Every day" on People fits a Friday spot, as on the Home tab', async () => {
+		await db.update(schema.person).set({ usual_days: 'Every day' }).where(eq(schema.person.source_key, AVERY));
+		const found = await whoFits(db, orgId, PLAZA_FRI);
+		expect(found?.fits.find((f) => f.key === AVERY)?.reasons).toContain('Usually does Every day');
+	});
+});

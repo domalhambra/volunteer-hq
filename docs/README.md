@@ -15,6 +15,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `decisions.md` | You want to know why something is the way it is, or you are recording a decision. |
 | `superpowers/specs/2026-12-03-volunteer-scheduling-design.md` | You are building or changing behavior. It is the design for version 1. |
 | `superpowers/specs/2026-12-04-two-way-sync-and-self-scheduler-design.md` | You are working on two-way sync with the workbook, the self-scheduler, check-ins or sheet tracking. It revises sections 8 to 10 of the version 1 design. |
+| `superpowers/specs/2026-12-04-home-tab-parity-design.md` | You are planning dashboards or tracking views: what the workbook's Home tab has that the app lacks, and a phased plan to bring it over. Built. |
 | `superpowers/specs/2026-12-03-information-first-redesign-design.md` | You are changing how a screen looks or is laid out. It is the design for the information-first redesign; its mockups are in `superpowers/mockups/2026-12-03-information-first/`. |
 | `superpowers/mockups/2026-12-03-information-first/` | You want to see a screen as designed: static pages with made-up data. Open `index.html`. |
 | `superpowers/specs/2026-12-04-screen-review-changes-design.md` | You are changing People, the person page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets or a volunteer's own link after Dom's screen review. Its mockups are in `superpowers/mockups/2026-12-04-screen-review/`. |

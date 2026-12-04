@@ -7,6 +7,7 @@
 	import PlaceBars from '../../../lib/components/petition/PlaceBars.svelte';
 	import WeekBars from '../../../lib/components/petition/WeekBars.svelte';
 	import FactBar from '../../../lib/components/petition/FactBar.svelte';
+	import WeekGoalBars from '../../../lib/components/petition/WeekGoalBars.svelte';
 	import { next7Sentence, paceOutcome, paceSentence } from '../../../lib/schedule/petitionWords';
 	import { dateWords, monthDayWords, shortDateWords, weekdayWords } from '../../../lib/schedule/dates';
 	let { data, form }: PageProps = $props();
@@ -20,7 +21,6 @@
 
 	const goal = $derived(data.goal);
 	const byDate = $derived(goal?.byDate ?? null);
-	const notChecked = $derived(Math.max(0, data.numbers.turnedIn - data.numbers.checked));
 	const needed = $derived(goal ? data.pace.needed : null);
 	const paceLines = $derived(
 		goal
@@ -28,7 +28,7 @@
 			: []
 	);
 	const outcome = $derived(
-		goal ? paceOutcome({ inHand: data.numbers.inHand, held: data.pace.held, daysLeft: data.pace.daysLeft, goal: goal.signatures, byDate }) : null
+		goal ? paceOutcome({ inHand: data.headline, held: data.pace.held, daysLeft: data.pace.daysLeft, goal: goal.signatures, byDate }) : null
 	);
 	// The table and the sentence read the same days as the bars, so their numbers agree.
 	const days = $derived(data.next7);
@@ -43,12 +43,13 @@
 		...(data.organizer
 			? [{ href: '/petition/sheets', label: 'Who has sheets', count: data.needCount ? `${data.needCount} ${data.needCount === 1 ? 'needs' : 'need'} you` : undefined }]
 			: []),
-		{ href: '/schedule?zoom=28', label: 'See where spots are open' }
+		...(data.organizer ? [{ href: '/petition/stages', label: 'Every stack, by stage' }] : []),
+		{ href: '/schedule/open', label: 'See where spots are open' }
 	]);
 
 	const facts = $derived([
 		{ label: 'Sheets out', value: `${n(data.sheetsOut)} with ${people(data.holders)}` },
-		{ label: 'Held over 10 days', value: people(data.heldOver10) },
+		{ label: `Held over ${data.overdueDays} days`, value: people(data.heldOver10) },
 		...(byDate && data.pace.daysLeft !== null && data.pace.daysLeft >= 0 ? [{ label: 'Days left', value: `${n(data.pace.daysLeft)}, to ${monthDayWords(byDate)}` }] : []),
 		{ label: 'Checked so far', value: `${n(data.numbers.checked)} signatures` }
 	]);
@@ -73,8 +74,9 @@
 
 	<section class="paper card stand" aria-label="Where you stand">
 		<div>
-			<p class="quiet">Signatures in hand</p>
-			<p class="figure">{n(data.numbers.inHand)}{#if goal}{' '}<span>of {n(goal.signatures)}</span>{/if}</p>
+			<p class="quiet">{data.source === 'home' ? 'Signatures so far' : 'Signatures in hand'}</p>
+			<p class="figure">{n(data.headline)}{#if goal}{' '}<span>of {n(goal.signatures)}</span>{/if}</p>
+			{#if data.home}<p class="quiet label">The Home tab's count: every shift's counts plus the counts typed on Home.</p>{/if}
 		</div>
 		<div class="pace">
 			{#if goal}
@@ -87,11 +89,28 @@
 		</div>
 	</section>
 
+	{#if data.home}
+		<section class="paper" aria-labelledby="week">
+			<div class="plate"><h2 id="week">This week</h2></div>
+			<div class="card week">
+				<div class="week-figures">
+					<p><span class="stat">{n(data.home.thisWeek)}</span>{#if data.home.weeklyGoal}{' '}<span class="quiet">of {n(data.home.weeklyGoal)} this week</span>{:else}{' '}<span class="quiet">this week</span>{/if}</p>
+					{#if data.home.neededThisWeek !== null}<p>Each week from here needs about <strong>{n(data.home.neededThisWeek)}</strong> to reach the goal on time.</p>{/if}
+					<p class="sources" aria-label="By source">
+						{#each data.home.bySource as b (b.name)}<span class="pill">{b.name} {n(b.n)}</span>{/each}
+					</p>
+					{#if data.home.from === 'workbook'}<p class="quiet label">Weekly goal and counts typed on Home, read from the workbook.</p>{/if}
+				</div>
+				<WeekGoalBars weeks={data.home.weeks} goal={data.home.weeklyGoal} />
+			</div>
+		</section>
+	{/if}
+
 	{#if goal}
 		<section class="paper" aria-labelledby="toward">
 			<div class="plate"><h2 id="toward">Toward {n(goal.signatures)}</h2></div>
 			<div class="card">
-				<Gauge goal={goal.signatures} validated={data.numbers.validated} turnedIn={notChecked} withVolunteers={data.numbers.estimate} onPaceToday={data.pace.onPaceToday}>
+				<Gauge goal={goal.signatures} validated={data.gauge.validated} turnedIn={data.gauge.turnedIn} withVolunteers={data.gauge.withVolunteers} onPaceToday={data.pace.onPaceToday}>
 					{#if needed}
 						<li class="pace-key">
 							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><line class="notch-key" x1="9" y1="1" x2="9" y2="17" /></svg>
@@ -189,7 +208,10 @@
 	.pace-key { display: inline-flex; align-items: center; gap: var(--space-2); }
 	.yield { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
 	.stat { font-size: calc(var(--fs-title) * 1.2); font-weight: 700; line-height: 1; color: var(--text-strong); }
+	.week { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
+	.week-figures { display: flex; flex-direction: column; gap: var(--space-2); }
+	.sources { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 	@media (max-width: 899px) {
-		.stand, .yield { grid-template-columns: minmax(0, 1fr); }
+		.stand, .yield, .week { grid-template-columns: minmax(0, 1fr); }
 	}
 </style>

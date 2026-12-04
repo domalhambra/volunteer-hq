@@ -37,6 +37,15 @@
   --limonite-ink: #835800;
   --limonite-fill: #9B6900;
   --limonite-wash: #EAE0D3;
+  /* Malachite, --success (§3): ready, free, can go. Ink for words, fill for marks, wash for a cell. */
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  /* Cinnabar, --danger (§3): act now. Not assigned, nobody free, a phone missing. */
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
 }
 
 /* 2. The spacing system -------------------------------------------------------

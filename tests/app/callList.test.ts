@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, test } from 'vitest';
+import { eq } from 'drizzle-orm';
+import * as schema from '../../src/lib/server/db/schema';
+import { callList, callRows, fitContext, openBoard } from '../../src/lib/server/app/callList';
+import { testDb } from '../helpers/db';
+import { seededGroup, THU } from '../helpers/seed';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+let db: Db;
+let orgId: string;
+const AVERY = 'email:avery@example.org';
+const BLAKE = 'email:blake@example.org';
+const CASEY = 'email:casey@example.org';
+const DEVON = 'email:devon@example.org';
+const NOW = new Date('2025-12-04T14:00:00Z');
+
+const freePerson = (key: string) => db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.person_key, key));
+const rowOf = async (key: string) => (await callList(db, orgId, THU, NOW)).find((r) => r.key === key);
+
+beforeEach(async () => {
+	db = await testDb();
+	orgId = await seededGroup(db);
+});
+
+describe('the call list', () => {
+	test('staff (Volunteer prospect N) are not on it', async () => {
+		expect(await rowOf(BLAKE)).toBeUndefined();
+	});
+
+	test('someone with a shift coming up is grouped as booked, with the shift', async () => {
+		const avery = await rowOf(AVERY);
+		expect(avery?.tier).toBe('booked');
+		expect(avery?.nextShift?.date).toBe(THU);
+	});
+
+	test('ticked free on Availability for a priority spot: first group, that spot first', async () => {
+		await freePerson(AVERY);
+		const avery = await rowOf(AVERY);
+		expect(avery?.tier).toBe('ticked');
+		// Freeing her reopens today's market spot, which comes first; Friday's plaza follows.
+		expect(avery?.best).toMatchObject({ date: THU, where: 'Example Market', ticked: true, star: true });
+		expect(avery?.more[0]).toMatchObject({ date: '2025-12-05', where: 'Test Plaza' });
+	});
+
+	test('usual days only: the usual group, and never a spot at a time already held', async () => {
+		await db.update(schema.availability).set({ fri: false }).where(eq(schema.availability.person_key, CASEY));
+		const casey = await rowOf(CASEY);
+		// Casey holds Thursday and Saturday spots, so is booked; free those and Friday fits by usual days.
+		expect(casey?.tier).toBe('booked');
+		await freePerson(CASEY);
+		const freed = await rowOf(CASEY);
+		expect(freed?.best).toMatchObject({ date: '2025-12-05', usual: true, ticked: false });
+	});
+
+	test('no days known: ask which days; no phone and no email are flagged', async () => {
+		await db.update(schema.person).set({ phone: null, email: null }).where(eq(schema.person.source_key, DEVON));
+		const devon = await rowOf(DEVON);
+		expect(devon?.tier).toBe('ask');
+		expect(devon?.flags).toEqual({ phoneMissing: true, phoneCheck: false, emailMissing: true });
+	});
+
+	test('a short phone is flagged to check', async () => {
+		await db.update(schema.person).set({ phone: '20255501' }).where(eq(schema.person.source_key, DEVON));
+		expect((await rowOf(DEVON))?.flags.phoneCheck).toBe(true);
+	});
+
+	test('the groups come in order, and within a group a reachable person comes first', async () => {
+		await freePerson(AVERY);
+		await freePerson(CASEY);
+		await db.update(schema.person).set({ phone: null, email: null }).where(eq(schema.person.source_key, CASEY));
+		const rows = await callList(db, orgId, THU, NOW);
+		const order = ['ticked', 'priority', 'usual', 'unreachable', 'ask', 'other-days', 'booked', 'said-no'];
+		const tiers = rows.map((r) => order.indexOf(r.tier));
+		expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
+		expect(rows[0].key).toBe(AVERY);
+	});
+
+	test('said no comes last and is left off the board', async () => {
+		await freePerson(AVERY);
+		await db.update(schema.person).set({ status: 'No' }).where(eq(schema.person.source_key, AVERY));
+		const ctx = await fitContext(db, orgId, THU, NOW);
+		expect(callRows(ctx).at(-1)?.key).toBe(AVERY);
+		const plaza = openBoard(ctx).rows.find((r) => r.name === 'Test Plaza');
+		expect(plaza?.cells[0].names).not.toContain('Avery Example');
+	});
+});
+
+describe('the open spots board', () => {
+	test('priority places first, each open shift counted by who is free', async () => {
+		await freePerson(AVERY);
+		const board = openBoard(await fitContext(db, orgId, THU, NOW));
+		expect(board.days).toHaveLength(14);
+		expect(board.rows[0].star).toBe(true);
+		const plaza = board.rows.find((r) => r.name === 'Test Plaza');
+		expect(plaza?.cells[0]).toMatchObject({ date: '2025-12-05', ticked: 1 });
+		expect(board.openSpots).toBeGreaterThan(0);
+	});
+
+	test('a shift nobody can take counts toward "nobody free"', async () => {
+		const board = openBoard(await fitContext(db, orgId, THU, NOW));
+		const none = board.rows.flatMap((r) => r.cells).filter((c) => c.ticked + c.usual === 0);
+		expect(board.nobodyFree).toBe(none.reduce((n, c) => n + c.open, 0));
+	});
+});

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ShiftView } from '../server/app/schedule';
-	import { timeWords } from '../schedule/dates';
+	import { daysBetween, timeWords } from '../schedule/dates';
 	import { personWords } from '../schedule/personWords';
 	import Button from './Button.svelte';
 	import Marks from './Marks.svelte';
@@ -15,6 +15,8 @@
 		zone = 'UTC'
 	}: { shift: ShiftView; organizer: boolean; moved: boolean; today: string; zone?: string } = $props();
 
+	/** Booked, not yet confirmed, and the shift is within 2 days: the Home tab's Check in. */
+	const checkIn = (p: { state: string; shiftDate: string }) => p.state === 'booked' && daysBetween(today, p.shiftDate) >= 0 && daysBetween(today, p.shiftDate) <= 2;
 	const booked = $derived(shift.people.filter((p) => p.state !== 'pencilled').length);
 	const pencilled = $derived(shift.people.filter((p) => p.state === 'pencilled').length);
 	const filled = $derived(shift.spots - shift.open);
@@ -49,6 +51,7 @@
 					{/if}
 					{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
 					<span class="state">{personWords(p, today, zone)}</span>
+					{#if organizer && checkIn(p)}<span class="pill act">Check in</span>{/if}
 				</span>
 				{#if organizer && moved}
 					<details class="change">

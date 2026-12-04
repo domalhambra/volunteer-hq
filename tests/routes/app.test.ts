@@ -13,6 +13,7 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as schedule from '../../src/routes/(app)/schedule/+page.server';
 import * as people from '../../src/routes/(app)/people/+page.server';
+import * as callPage from '../../src/routes/(app)/people/call/+page.server';
 import * as person from '../../src/routes/(app)/people/[key]/+page.server';
 import * as newPerson from '../../src/routes/(app)/people/new/+page.server';
 import * as places from '../../src/routes/(app)/places/+page.server';
@@ -97,6 +98,7 @@ const bookingOf = async (personKey: string, shiftKey: string) =>
 /** Every action that changes the schedule or the records, with a form that would work after the move. */
 const CHANGES: [string, () => Promise<unknown>][] = [
 	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
+	['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
 	['people coming', async () => people.actions.coming(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['people cant', async () => people.actions.cant(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],

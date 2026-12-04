@@ -13,6 +13,14 @@ You keep working in your Google workbook. The app reads it through the day and s
 5. To change who goes where, change the workbook. The app shows it within 15 minutes, or at once if you open Settings, then "Workbook settings and counts", and pick "Check the workbook now".
 6. If a row in the workbook cannot be read, the top of the page says how many. The list tells you the tab and the row to fix.
 
+## Every day: the Today board, Who to call, Open spots
+
+- **The Today board** is the row of counts at the top of the schedule: who to call, new people, open spots in the next 14 days, check-ins due, and with the petition on, deliveries and pickups, overdue pickups and signatures still out. Red needs action today. Tap a count for its list.
+- **Who to call** (People, the first key) puts the best calls first: people who said they are free that day, then people whose usual days fit a priority spot, then their usual days. Each row shows the best open spot for them, how to reach them, and their last contact and next step. Phone missing, Check number and Email missing are in red: get the detail and type it on People.
+- **Open spots** (from the schedule) shows the next 14 days as a grid of places by day. Dark green: someone ticked that day free. Light green: it is someone's usual day. Red: nobody. Tap a spot to see who fits.
+- **Every stack, by stage** (Petition) shows each stack of sheets from Waiting to go out to Verified, with the next 7 days' deliveries and pickups. Not assigned is in red.
+- While the workbook is read, the petition total, the weekly goal and the overdue days come from the workbook's Home tab, so the app and Home show the same numbers.
+
 ## Sending messages
 
 The app writes every message. You send it from your own email.

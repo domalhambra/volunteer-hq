@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
+import { groupSettings } from '../../../lib/server/app/homeNumbers';
 import { flash, organizer } from '../../../lib/server/app/guard';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import {
@@ -50,6 +51,8 @@ export const load: PageServerLoad = async (event) => {
 		},
 		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
 		goal: await getGoal(db, org.id),
+		// While the workbook is read, Home's Settings set these; shown so nobody types them twice.
+		settings: await groupSettings(db, group),
 		isOperator: !!event.locals.operator,
 		origin: event.url.origin
 	};
@@ -100,7 +103,8 @@ export const actions: Actions = {
 		const n = Number(form.get('signatures'));
 		const by = String(form.get('by') ?? '');
 		if (!Number.isInteger(n) || n < 1) return fail(400, { error: 'Write how many signatures, as a number.' });
-		await setGoal(getDb(), org.id, n, /^\d{4}-\d{2}-\d{2}$/.test(by) ? by : null);
+		const whole = (v: FormDataEntryValue | null) => (String(v ?? '').trim() && Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+		await setGoal(getDb(), org.id, n, /^\d{4}-\d{2}-\d{2}$/.test(by) ? by : null, { weekly: whole(form.get('weekly')), overdueDays: whole(form.get('overdue')) });
 		flash(event.cookies, 'Saved. The petition goal is set.');
 		redirect(303, back);
 	},

@@ -10,6 +10,7 @@ import { parsePeople, type PersonRow } from './tabs/people';
 import { parsePlaces } from './tabs/places';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
+import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
 
@@ -149,6 +150,8 @@ export type ReadResult =
 			restampIds: { tab: string; sourceRow: number; id: string }[];
 			/** Each tab's located headers and their 0-based columns, keyed by the real tab name. */
 			columns: Record<string, Record<string, number>>;
+			/** The optional Home data tab: typed signature counts, their history, and Home's Settings. Absent when the workbook has none. */
+			homeData?: HomeData;
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
@@ -551,8 +554,16 @@ export function readWorkbook(given: Workbook): ReadResult {
 		restampIds,
 		columns: Object.fromEntries(
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
-		)
+		),
+		...homeDataOf(wb)
 	};
+}
+
+/** The Home data tab when the workbook has it, found by title as the other tabs are. */
+function homeDataOf(wb: Workbook): { homeData?: HomeData } {
+	const title = Object.keys(wb).find((t) => norm(t) === norm(HOME_DATA.name));
+	const homeData = title ? readHomeData(wb[title]) : null;
+	return homeData ? { homeData } : {};
 }
 
 /** A person known only from a signup row. Every People column but name, email and phone is empty. */
