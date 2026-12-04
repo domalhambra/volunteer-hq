@@ -24,6 +24,8 @@
 - Work on `claude/funny-allen-7yeyf9`. Commit per task. No model identifier in any commit or file.
 - `npm test && npm run check && npm run build` pass at the end of every task.
 
+- The Home parity work (`docs/superpowers/specs/2026-12-04-home-tab-parity-design.md`) is built: the Today board on Schedule, Who to call (`/people/call`), the open spots board (`/schedule/open`), the petition stages, and red (`--danger`) for act-now. Keep them; these changes sit around them.
+
 ## Review Focus
 
 1. **A person with two shifts tomorrow.** People shows two shift lines under one row, each with its own Coming and Can't make it posting that booking's key; the person appears under both shift sub-headings. Test in Task 2.
@@ -156,8 +158,8 @@ git add -A && git commit -m "People: answers under each shift, Place X, After a 
 
 **Files:**
 - Modify: `src/lib/server/app/people.ts` (`personDetail`)
-- Create: `src/lib/server/app/fit.ts` (moves the scoring out of `refill.ts` so both sides share it)
-- Modify: `src/lib/server/app/refill.ts` (uses `fit.ts`)
+- Modify: `src/lib/schedule/fit.ts` (the fit rules the call list, the open spots board and Refill already share; add the person-side scoring here)
+- Modify: `src/lib/server/app/refill.ts`
 - Modify: `src/routes/(app)/people/[key]/+page.server.ts`, `+page.svelte`
 - Create: `src/routes/(app)/people/[key]/call/+page.server.ts`, `+page.svelte`
 - Modify: `src/routes/(app)/book/+page.server.ts` (`?person=` orders shifts by fit)
@@ -165,7 +167,7 @@ git add -A && git commit -m "People: answers under each shift, Place X, After a 
 
 **Interfaces:**
 - Consumes: `memberName` (Task 1).
-- Produces in `fit.ts`: `type FitPerson = { key; isNew; freeDays: string[]; freeTimes: string; areas: string[]; usualDays: string[]; cantHelpSince: Date | null }`, `type FitShift = { key; date; start; end; area: string | null }`, `fitScore(p: FitPerson, s: FitShift): { score: number; reasons: string[]; tier: 'strong' | 'could' | 'other' }`. Task 4 defines the tier rule inside it; this task uses only `score` and `reasons`.
+- Produces in `src/lib/schedule/fit.ts`, beside `usualOn`, `contactFlags`, `bestSpot` and `callTier`, which stay as they are: `type FitPerson = { key; isNew; freeDays: string[]; freeTimes: string; areas: string[]; usualDays: string[]; cantHelpSince: Date | null }`, `type FitShift = { key; date; start; end; area: string | null }`, `fitScore(p: FitPerson, s: FitShift): { score: number; reasons: string[]; tier: 'strong' | 'could' | 'other' }`. Task 4 defines the tier rule inside it; this task uses only `score` and `reasons`.
 - Produces: `spotsFor(db, orgId, personKey, today): Promise<{ shiftKey; where; date; start; end; open: number; reasons: string[] }[]>` (up to 5, next 14 days, open spots only, best score first, then date).
 - Produces: `personDetail(...).history: { date: string; words: string; by: 'you' | string | 'workbook' }[]` given the viewer's email.
 - Produces: `personDetail(...).shifts[]` gains `bookingKey` and `state` so the page can post answers.
@@ -218,13 +220,13 @@ git add -A && git commit -m "Person page answers, spots that fit, who logged his
 ### Task 4: Refill (changes 10, 11, 12)
 
 **Files:**
-- Modify: `src/lib/server/app/fit.ts`, `src/lib/server/app/refill.ts`
+- Modify: `src/lib/schedule/fit.ts`, `src/lib/server/app/refill.ts`
 - Modify: `src/routes/(app)/refill/+page.server.ts`, `+page.svelte`
 - Test: `tests/app/refill.test.ts`
 
 **Interfaces:**
 - Consumes: `fitScore` (Task 3).
-- Produces: `timeOfDay(start: string): 'Mornings' | 'Afternoons' | 'Evenings'` (before 12:00, 12:00 to before 17:00, from 17:00) and `timesFit(freeTimes: string, start: string): boolean` in `fit.ts`.
+- Produces: `timeOfDay(start: string): 'Mornings' | 'Afternoons' | 'Evenings'` (before 12:00, 12:00 to before 17:00, from 17:00) and `timesFit(freeTimes: string, start: string): boolean` in `src/lib/schedule/fit.ts`. The call list (`/people/call`) and the open spots board (`/schedule/open`) use `timesFit` too, so Refill, the call list and the board never disagree about who fits.
 - Produces: `whoFits(...)` returns `{ strong: Fit[]; could: Fit[]; other: Fit[] }`, each sorted by score then name; a pencilled person first in its tier.
 
 - [ ] **Step 1: Write the failing tests**
@@ -250,7 +252,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-`tier` in `fitScore`: strong when free that weekday, `timesFit`, and no `cant-help` contact in the last 14 days; could when free that weekday or a usual day; other otherwise. A `cant-help` within 14 days moves the person to the end of `other`. The page follows `proposed-refill.html`.
+`tier` in `fitScore`: strong when free that weekday, `timesFit`, and no `cant-help` contact in the last 14 days; could when free that weekday or a usual day; other otherwise. A `cant-help` within 14 days moves the person to the end of `other`. Add one test to `tests/schedule/fit.test.ts` that a person free Saturday afternoons does not rank as a strong fit for a Saturday 8 am spot on the call list either. The page follows `proposed-refill.html`.
 
 - [ ] **Step 4: Run and see them pass**
 

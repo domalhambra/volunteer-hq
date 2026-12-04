@@ -94,7 +94,7 @@ The schedule's amber card keeps showing the one nearest item, with "Set aside fo
 
 ### Schedule day
 
-17. **Places grouped, short status words, two columns.** The day view groups shifts by place (places in order of their first start). Each place is one card: the name, then "SW · 7 of 12 filled". Each time slot is a line: the time, "3 of 6", and on the right "3 open" with "Put someone here", or "Full". People list under their slot, in two columns at 900 px and wider. Each person: name (link), a status word, and a "Change" menu holding the actions they have now. The status words: Confirmed; No reply (booked, has not answered the reminder for tomorrow or today), in the strong mark `.tag.alert` (limonite fill, white text, a leading "!") because it is the one to chase; Tentative (pencilled in, has not said yes); Booked (a later booking); New (picked online, change 9's rule). "Tentative" replaces "Pencilled" as a status word everywhere it shows, on the person page too; the actions keep their verbs (Pencil Kai in). The day's step buttons read "Previous day" and "Next day". The 7-day and 28-day views do not change.
+17. **Places grouped, short status words, two columns.** The day view groups shifts by place (places in order of their first start). Each place is one card: the name, then "SW · 7 of 12 filled". Each time slot is a line: the time, "3 of 6", and on the right "3 open" with "Put someone here", or "Full". People list under their slot, in two columns at 900 px and wider. Each person: name (link), a status word, and a "Change" menu holding the actions they have now. The status words: Confirmed; No reply (booked in the next 2 days and not confirmed, the window of Home's Check in), in red: `.tag.alert` (`--danger-fill`, `--on-fill` text, a leading "!"). It takes the place of the built Booked plus Check in pair, so one red word marks the person to chase; Tentative (pencilled in, has not said yes); Booked (a later booking); New (picked online, change 9's rule). "Tentative" replaces "Pencilled" as a status word everywhere it shows, on the person page too; the actions keep their verbs (Pencil Kai in). The day's step buttons read "Previous day" and "Next day". The 7-day and 28-day views do not change.
 
 ### Settings
 
@@ -127,7 +127,7 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 32. **The sign-up spot list matches the own link.** Same rows, filters and count as changes 25, 28 and 29, under "Pick spots · You can skip this". The About you fields sit in a two-column grid on 768 px and wider.
 33. **After signing up.** "You're in, <first>". A panel "Your spots · <n>" lists each spot as on the own link (place, status Tentative, day and time, address, Open in maps, fill count). A panel "What happens next" with four steps: "Today or tomorrow: your organizer sends you a link to your own page. Keep it: it shows your spots and lets you change them." "Two days before each spot: a message asks if you are still coming. Answer from the link in it, and the spot is Confirmed." "Before your first spot: your organizer gets petition sheets to you and tells you where to meet." "Plans change? Use your link to say you can't make it, so someone else can take the spot."
 34. **When are you free, after sending.** "Thank you, <first>". A panel "What you told us" (week, days, time of day, parts of town) with "Change my answers". A panel "What happens next": "By <the Saturday before that week>: your organizer matches you to spots on those days and messages you where to go." "You answer that message to say yes. Then the spot is yours." "Two days before: a message asks if you are still coming." When the page came from the volunteer's own link (it knows who they are), a third panel "Want to pick now?" lists up to 3 open spots that fit what they said, with "Take this spot".
-36. **The way to When are you free.** The own link page always ends with a panel "None of these work?" and the link "Tell us when you are free". Settings gets a "Links to share" section: the sign-up page and the When are you free page, each with Copy link. The ask-free email (moved only) keeps its link.
+36. **The way to When are you free.** The own link page always ends with a panel "None of these work?" and the link "Tell us when you are free". In Settings, each link under Your public pages (the sign-up page and the When are you free page) gets a Copy link button, with a hint saying who each is for. The ask-free email (moved only) keeps its link.
 
 ### Petition progress
 
@@ -137,7 +137,7 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 
 - **A menu without script.** "After a call", "More", "Change" and "…" are `<details class="menu">` with a `<summary>` styled as a row key and a panel of row keys. They work without JavaScript. They are 36 px or taller and keep their label on one line.
 - **Hints.** A quiet line (`.hint`, text-muted, 18 px) under a button or group of buttons that change something. One hint per row of small buttons, never one per button.
-- **Status tags.** `.tag` (limonite wash and ink) for something that needs attention ("Tomorrow: not confirmed", "Tentative"); `.tag.alert` (limonite fill, white text, leading "!") for No reply; `.tag.new` (azurite wash, link ink) for New; `.tag.ok` (section wash) for Confirmed and Full.
+- **Status tags.** `.tag` (limonite wash and ink) for something that needs attention ("Tomorrow: not confirmed", "Tentative"); `.tag.alert` (`--danger-fill`, white text, leading "!") for No reply; `.tag.new` (azurite wash, link ink) for New; `.tag.ok` (section wash) for Confirmed and Full.
 
 ## Constraints
 
@@ -145,6 +145,7 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 - Pages render on the server, and every form and menu works without JavaScript.
 - Mirror mode offers no change to the schedule (existing test in `tests/routes/app.test.ts`).
 - Real volunteer data never enters the repo.
+- The Home parity screens stay: the Today board above the schedule day, Who to call first on People, the petition tabs (Signatures so far, Who has sheets, Every stack by stage) and Home's Settings fields. Fit rules live in `src/lib/schedule/fit.ts`, shared by Refill, the call list and the open spots board.
 
 ## Open questions
 
@@ -152,7 +153,6 @@ These are the pages at `/v/<token>` and `/v/<token>/cant`. No sign-in, and they 
 - Change 29: are morning, afternoon and evening split at noon and 5 pm for this campaign?
 - Change 23: whether the reminder email should also drop partner names.
 
-- Change 17: Dom asked for No reply in red. The canon palette has no red, so it uses the strong limonite mark until Dom names a canon red.
 
 - Change 5: Dom chose both the link on the list and the stepper on the place page from the review. If one turns out to be enough, drop the other.
 - Change 22: whether "Passed sheets to someone" belongs in the Sheet log's dropdown. Until it does, synced groups cannot record it.

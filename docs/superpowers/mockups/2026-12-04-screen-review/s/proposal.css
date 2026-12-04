@@ -63,7 +63,7 @@
 .pv-field{display:flex;flex-direction:column;gap:var(--space-1)}
 .pv-field input{max-width:28rem}
 .pv-note{background:var(--limonite-wash);color:var(--limonite-ink);border-radius:var(--radius);padding:var(--space-2) var(--space-3);margin:var(--space-2) 0}
-.pv-tag.pv-alert{background:var(--limonite-fill);color:var(--accent-on-fill)}
+.pv-tag.pv-alert{background:var(--danger-fill);color:var(--on-fill)}
 .pv-tag.pv-alert::before{content:"! ";}
 .pv-day{margin:var(--space-4) 0 var(--space-2);font-size:var(--fs-body)}
 .pv-spots{list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
