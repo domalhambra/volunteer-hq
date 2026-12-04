@@ -24,7 +24,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-03-mirror-screens-to-move-over.md` | You are working on stages 3 to 9: the screens, messages, the move over, volunteer pages, the petition add-on. |
 | `superpowers/plans/2026-12-04-two-way-sync-and-self-scheduler.md` | You are building synced mode: row IDs, the workbook writer, the outbox, booking to Shifts, check-ins, Confirmed. |
 | `superpowers/plans/2026-12-03-information-first-redesign.md` | You are working on the information-first redesign: tokens, materials, controls, the frame, then each page. |
-| `superpowers/plans/2026-12-04-screen-review-changes.md` | You are building the screen review's 36 changes, task by task. |
+| `superpowers/plans/2026-12-04-screen-review-changes.md` | You are building the screen review's 38 changes, task by task. |
 
 ## Outside the docs folder
 

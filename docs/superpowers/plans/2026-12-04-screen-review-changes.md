@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Apply the 36 changes from Dom's screen review: the organizer's screens (People, the person page, a new call page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets) a volunteer's own link, the sign-up and When are you free pages, and Petition progress.
+**Goal:** Apply the 38 changes from Dom's screen review: the organizer's screens (People, the person page, a new call page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets) a volunteer's own link, the sign-up and When are you free pages, and Petition progress.
 
 **Architecture:** Rules stay where their neighbors live: query modules in `src/lib/server/app/`, pure rules and words in `src/lib/schedule/`. One new shared component, `Menu.svelte` (a `<details>` menu that works without script), and one new route, `/people/[key]/call`. Two new stored values: `member.name` (migration `0014`) and `org.setup_form_url` (migration `0015`). Every other change is worked out from rows already stored.
 
@@ -320,11 +320,12 @@ git add -A && git commit -m "Updates: answers on the row, grouped kinds, set asi
 
 ---
 
-### Task 6: Schedule day by place (change 17)
+### Task 6: Schedule day by place and the Today panel (changes 17, 37)
 
 **Files:**
 - Modify: `src/routes/(app)/schedule/+page.svelte` and its day view component (`src/lib/components/DayRow.svelte`)
 - Modify: `src/lib/schedule/personWords.ts`
+- Modify: `src/lib/components/TodayBoard.svelte` (change 37: bands by state, a well of metal keys, zero tiles in one Nothing waiting line)
 - Test: `tests/app/schedule.test.ts`, `tests/schedule/personWords.test.ts`
 
 **Interfaces:**
@@ -340,6 +341,8 @@ test('each slot shows its open count and Put someone here, or Full', …);
 test('a person\'s actions sit in one Change menu', …);
 test('the day steps read Previous day and Next day', …);
 test('mirror shows no Change menu and no Put someone here', …);
+test('No reply is a key reading No reply · Call that links to /people/<key>/call', …);
+test('Today groups tiles into Needs you today, Ready to fill, Worth a call, in that order, and lists zero tiles on one Nothing waiting line', …);
 ```
 
 - [ ] **Step 2: Run and see them fail**
@@ -660,6 +663,31 @@ git add -A && git commit -m "Petition progress bars fit the screen"
 ```
 
 ---
+
+### Task 13a: Every control looks pressable (change 38)
+
+**Files:**
+- Modify: `src/lib/styles/materials.css`
+- Test: `tests/styles/materials.test.ts` (new; reads the CSS file as text)
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('.key-quiet has the row key edge on paper', …); // border-color var(--control-edge), background var(--paper)
+test('a details summary that is not a key has an edge and a chevron', …); // details > summary:not(.key) rule with a border and ::after
+test('a link chip or cell with a state class is raised and sinks when pressed', …); // box-shadow uses --bevel-hi-control and --drop-control; :active uses --inset-key
+test('a link in a heading is underlined', …);
+```
+
+- [ ] **Step 2:** Run `npx vitest run tests/styles/materials.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Add the rules to `materials.css` with tokens only (the mockup's `app.css` tail, marked `/* 38 */`, has the values). The Today keys come with Task 6.
+- [ ] **Step 4:** Run the test again. Expected: PASS. In the preview, tab through Schedule, Who to call and Open spots: every control shows an edge or relief, and a focus ring.
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/lib/styles/materials.css tests/styles/materials.test.ts
+git commit -m "Every control looks pressable"
+```
 
 ### Task 14: Docs and a look in the preview
 
