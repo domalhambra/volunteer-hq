@@ -57,10 +57,34 @@ export async function getGoal(db: Db, orgId: string) {
 	return g ?? null;
 }
 
-export async function setGoal(db: Db, orgId: string, signatures: number, byDate: string | null) {
+export async function setGoal(
+	db: Db,
+	orgId: string,
+	signatures: number,
+	byDate: string | null,
+	more: { weekly?: number | null; overdueDays?: number | null } = {}
+) {
 	const scoped = forOrg(db, orgId);
 	await scoped.delete(schema.goal);
-	await scoped.insert(schema.goal, { signatures, by_date: byDate });
+	await scoped.insert(schema.goal, { signatures, by_date: byDate, weekly_signatures: more.weekly ?? null, overdue_days: more.overdueDays ?? null });
+}
+
+/**
+ * At the move, Home's Settings become the app's own: the workbook stops being
+ * read, and Home was the truth (Dom, 2026-12-04). Nothing happens without them.
+ */
+async function goalFromHome(t: Db, orgId: string) {
+	const scoped = forOrg(t, orgId);
+	const [home] = await scoped.select(schema.home_setting);
+	if (!home?.goal) return;
+	const [goal] = await scoped.select(schema.goal);
+	await scoped.delete(schema.goal);
+	await scoped.insert(schema.goal, {
+		signatures: Math.round(home.goal),
+		by_date: home.deadline ?? goal?.by_date ?? null,
+		weekly_signatures: home.weekly_goal !== null ? Math.round(home.weekly_goal) : (goal?.weekly_signatures ?? null),
+		overdue_days: home.overdue_days !== null ? Math.round(home.overdue_days) : (goal?.overdue_days ?? null)
+	});
 }
 
 const slugify = (name: string) =>
@@ -86,6 +110,7 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		const today = todayIn(group.time_zone, now);
 		await rulesFromWorkbook(t, orgId, today);
 		await extendShifts(t, orgId, today);
+		await goalFromHome(t, orgId);
 		return true;
 	});
 }

@@ -58,6 +58,20 @@ Each section names the file to edit, the test that judges it, and the check that
 - Edit `src/lib/schedule/messages.ts`. A message to more than one volunteer puts the addresses in Bcc. In mirror mode a message carries no answer link.
 - The test is `tests/schedule/messages.test.ts`.
 
+## Change who fits a spot, Who to call, or the open spots board
+
+- The rule is `src/lib/schedule/fit.ts`; the lists are `src/lib/server/app/callList.ts`. Refill uses `usualOn` too, so the three never disagree.
+- The pages are `src/routes/(app)/people/call/` and `src/routes/(app)/schedule/open/`. The Today board is `src/lib/server/app/today.ts`.
+- The tests are `tests/schedule/fit.test.ts`, `tests/app/callList.test.ts`, `tests/routes/callPage.test.ts`, `tests/routes/openBoard.test.ts` and `tests/app/today.test.ts`.
+- Keep it the same rule as the workbook's Home tab (sections 4 and 5): matched by day, booked at that time left out, staff left out.
+
+## Change Home's signature numbers, the stages or the Home data tab
+
+- The numbers are `src/lib/server/app/homeNumbers.ts`; the stages `src/lib/server/app/stages.ts`; the tab's parser `src/lib/workbook/tabs/homeData.ts`.
+- The total must equal the Home tab's: the three stages on every Shifts row plus the counts typed on Home. A starting point counts in no week.
+- The Home data tab is optional. A workbook without it reads as before; a block whose headers are missing reads empty.
+- The tests are `tests/app/homeNumbers.test.ts` and `tests/workbook/homeData.test.ts`.
+
 ## Change what needs the organizer
 
 - Edit `src/lib/schedule/needs.ts`, and `src/lib/server/app/petition.ts` for the petition's items.

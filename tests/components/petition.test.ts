@@ -54,6 +54,11 @@ const pageData = (over: Record<string, unknown> = {}) => ({
 	today: '2026-12-03',
 	goal: { signatures: 5000, byDate: '2027-02-01' },
 	numbers: { inHand: 1071, validated: 1071, turnedIn: 1392, checked: 1392, estimate: 2086, collected: 1500 },
+	source: 'handoffs',
+	home: null,
+	headline: 1071,
+	gauge: { validated: 1071, turnedIn: 0, withVolunteers: 2086 },
+	overdueDays: 10,
 	pace: { held: 82, needed: 66, daysLeft: 60, reachDate: '2027-01-20', perWeek: 460, onPaceToday: 1591 },
 	history: [
 		{ date: '2026-11-08', inHand: 140 },
@@ -244,12 +249,13 @@ describe('the progress page', () => {
 		}
 	});
 
-	it('the tab rail: three keys, this one current, with the count that needs you', () => {
+	it('the tab rail: this one current, with the count that needs you, the stages and the open spots board', () => {
 		const body = page();
 		expect(body).toMatch(/<nav class="bank" aria-label="Petition pages"/);
 		expect(body).toMatch(/aria-current="page"[^>]*>Signatures so far/);
 		expect(body).toMatch(/Who has sheets\s*(<!--[^>]*-->)?<span class="count">2 need you<\/span>/);
-		expect(body).toContain('href="/schedule?zoom=28"');
+		expect(body).toContain('href="/petition/stages"');
+		expect(body).toContain('href="/schedule/open"');
 	});
 });
 
@@ -263,7 +269,7 @@ describe('the sheets page', () => {
 		today: '2026-12-03', byDate: '2027-02-01', daysLeft: 60, show: 'all', find: '', more: false,
 		counts: { all: 2, held: 1, asked: 0, week: 1 }, sheetsOut: 11, needs: [],
 		holders: [holder({}), holder({ key: 'email:other@example.org', name: 'Grace Kim', sheetsOut: 3, daysHeld: 3, pickup: { id: 'run1', date: '2026-12-05', runner: 'Sam O.' } })],
-		waiting: [], runs: [], names: {}, moved: true, ...over
+		waiting: [], runs: [], names: {}, moved: true, overdueDays: 10, stillOut: { shifts: [], signatures: 0, late: 0 }, ...over
 	});
 	const sheets = (over: Record<string, unknown> = {}) => render(SheetsPage as never, { props: { data: sheetsData(over), form: null } as never }).body;
 
@@ -340,5 +346,35 @@ describe('keyboard scrolling', () => {
 		const names = wrappers(bodies.week).map((w) => w['aria-label']);
 		expect(names).toHaveLength(2);
 		expect(new Set(names).size).toBe(2);
+	});
+});
+
+describe("the progress page with the Home tab's count", () => {
+	const home = {
+		total: 1233,
+		stages: { withCirculator: 239, inFieldHands: 865, validated: 129 },
+		bySource: [{ name: 'Shifts', n: 802 }, { name: 'Online', n: 129 }, { name: 'Estimates', n: 282 }, { name: 'Others', n: 20 }],
+		weeks: [
+			{ monday: '2026-11-16', fromShifts: 414, fromTyped: 0, total: 414 },
+			{ monday: '2026-11-23', fromShifts: 271, fromTyped: 0, total: 271 },
+			{ monday: '2026-11-30', fromShifts: 117, fromTyped: 0, total: 117 }
+		],
+		thisWeek: 117,
+		weeklyGoal: 500,
+		neededThisWeek: 800,
+		stillNeeded: 3767,
+		perDay: 115,
+		from: 'workbook',
+		typed: 8
+	};
+	it('leads with the total so far, then this week against the weekly goal, by source, with a weekly chart', () => {
+		const raw = page({ source: 'home', home, headline: 1233, gauge: { validated: 129, turnedIn: 865, withVolunteers: 239 } });
+		const body = text(raw);
+		expect(body).toContain('Signatures so far 1,233 of 5,000');
+		expect(body).toMatch(/This week\s*117\s*of 500 this week/);
+		expect(body).toContain('Each week from here needs about 800');
+		expect(body).toMatch(/Shifts 802\s*Online 129\s*Estimates 282\s*Others 20/);
+		expect(raw).toContain('Signatures by week, against the weekly goal of 500');
+		expect(body).not.toMatch(/\bbehind\b|\blate\b|\bshort\b|NaN/);
 	});
 });

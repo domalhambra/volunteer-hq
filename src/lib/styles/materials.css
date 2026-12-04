@@ -329,3 +329,38 @@ th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom
 .meter .fill { display: block; height: 100%; background: var(--accent-fill); }
 /* A honeypot field: off screen, for robots only. */
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* The Home tab's states, carried over: ready (malachite), act now (cinnabar),
+   ask (limonite), done (muted). Color never stands alone: the words say it too. */
+.pill.ready { color: var(--success); background: var(--success-wash); border-color: var(--success-fill); }
+.pill.act { color: var(--danger); background: var(--danger-wash); border-color: var(--danger-fill); }
+.pill.done { color: var(--text-muted); background: var(--section-050); border-color: var(--section-300); font-weight: 400; }
+.state-ready { background: var(--success-wash); color: var(--success); }
+.state-sure { background: var(--success-fill); color: var(--on-fill); }
+.state-act { background: var(--danger-wash); color: var(--danger); }
+.state-ask { background: var(--limonite-wash); color: var(--limonite-ink); }
+.state-done { background: var(--section-050); color: var(--text-muted); }
+
+/* A count tile: one big number, its words under it, the whole tile a link. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: var(--gap-item); }
+.tile {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--pad-card); min-height: 5.5rem;
+  border: 1px solid var(--paper-edge); border-radius: var(--radius); background: var(--paper);
+  text-decoration: none; color: var(--text);
+}
+.tile:hover { border-color: var(--link); color: var(--text-strong); }
+.tile:hover .tile-words { text-decoration: underline; text-decoration-color: var(--link); }
+.tile .n { font-size: var(--fs-title); font-weight: 700; line-height: var(--lh-tight); }
+.tile .tile-words { font-size: var(--fs-body); line-height: var(--lh-tight); }
+.tile .tile-sub { font-size: var(--fs-label); color: var(--text-muted); }
+.tile.state-act { border-color: var(--danger-fill); }
+.tile.state-act .n { color: var(--danger); }
+.tile.state-ask { border-color: var(--limonite-fill); }
+.tile.state-ask .n { color: var(--limonite-ink); }
+.tile.state-ready { border-color: var(--success-fill); }
+.tile.state-ready .n { color: var(--success); }
+.tile.state-done .n { color: var(--text-muted); }
+
+/* A strip of counts in one bar: each part as wide as its share, with its words. */
+.strip { display: flex; width: 100%; min-height: var(--control-min); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--paper-edge); }
+.strip > a, .strip > span { display: flex; align-items: center; justify-content: center; padding: 0 var(--space-2); font-size: var(--fs-label); font-weight: 700; text-decoration: none; white-space: nowrap; min-width: 2.5rem; }

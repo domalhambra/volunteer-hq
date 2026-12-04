@@ -120,11 +120,23 @@
 				<Button variant="action">{data.group.petitionOn ? 'Turn the petition add-on off' : 'Turn the petition add-on on'}</Button>
 			</form>
 			{#if data.group.petitionOn}
+				{#if data.settings.from === 'workbook'}
+					<p>
+						While the workbook is read, the Settings at the bottom of its Home tab set these:
+						a goal of <strong>{data.settings.goal?.toLocaleString('en-US') ?? 'none'}</strong>{#if data.settings.deadline} by <strong>{data.settings.deadline}</strong>{/if},
+						a weekly goal of <strong>{data.settings.weeklyGoal?.toLocaleString('en-US') ?? 'none'}</strong>,
+						and a pickup overdue after <strong>{data.settings.overdueDays} days</strong>. Change them there. What you save here is used after the move.
+					</p>
+				{/if}
 				<form method="POST" action="?/goal" class="stack">
 					<label for="sig">Signatures needed</label>
 					<input id="sig" type="number" name="signatures" min="1" value={data.goal?.signatures ?? ''} />
 					<label for="by">By this date (you can leave this empty)</label>
 					<input id="by" type="date" name="by" value={data.goal?.by_date ?? ''} />
+					<label for="weekly">Signatures a week (you can leave this empty)</label>
+					<input id="weekly" type="number" name="weekly" min="1" value={data.goal?.weekly_signatures ?? ''} />
+					<label for="overdue">Days sheets can be out before a pickup is overdue (empty means 10)</label>
+					<input id="overdue" type="number" name="overdue" min="1" value={data.goal?.overdue_days ?? ''} />
 					<p><Button variant="action">Save the goal</Button></p>
 				</form>
 			{/if}

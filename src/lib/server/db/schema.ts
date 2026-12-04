@@ -330,6 +330,50 @@ export const handoff = pgTable(
 	(t) => [uniqueIndex('handoff_org_source_key_idx').on(t.org_id, t.source_key)]
 );
 
+/** Home data, history: one logged change to a signature count typed on Home. `change` is null on a starting point. */
+export const count_change = pgTable(
+	'count_change',
+	{
+		...mirrored(),
+		on: date('on', { mode: 'string' }).notNull(),
+		source: text('source').notNull(),
+		with_circulator: doublePrecision('with_circulator').notNull().default(0),
+		in_field_hands: doublePrecision('in_field_hands').notNull().default(0),
+		validated: doublePrecision('validated').notNull().default(0),
+		change: doublePrecision('change')
+	},
+	(t) => [uniqueIndex('count_change_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
+/** Home data, now: one signature count typed on Home (online, paid, an estimate), as it stands. */
+export const count_source = pgTable(
+	'count_source',
+	{
+		...mirrored(),
+		source: text('source').notNull(),
+		with_circulator: doublePrecision('with_circulator').notNull().default(0),
+		in_field_hands: doublePrecision('in_field_hands').notNull().default(0),
+		validated: doublePrecision('validated').notNull().default(0),
+		as_of: date('as_of', { mode: 'string' })
+	},
+	(t) => [uniqueIndex('count_source_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
+/** Home data, Settings: one row, the workbook's goal, dates, weekly goal and overdue days. */
+export const home_setting = pgTable(
+	'home_setting',
+	{
+		...mirrored(),
+		goal: doublePrecision('goal'),
+		deadline: date('deadline', { mode: 'string' }),
+		weekly_goal: doublePrecision('weekly_goal'),
+		campaign_start: date('campaign_start', { mode: 'string' }),
+		campaign_end: date('campaign_end', { mode: 'string' }),
+		overdue_days: doublePrecision('overdue_days')
+	},
+	(t) => [uniqueIndex('home_setting_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
 export const signup_answer = pgTable(
 	'signup_answer',
 	{
@@ -552,7 +596,10 @@ export const change = pgTable(
 export const goal = pgTable('goal', {
 	...own(),
 	signatures: integer('signatures').notNull(),
-	by_date: date('by_date', { mode: 'string' })
+	by_date: date('by_date', { mode: 'string' }),
+	// After the move; while the workbook is read, Home's Settings win.
+	weekly_signatures: integer('weekly_signatures'),
+	overdue_days: integer('overdue_days')
 });
 
 /** "Record a check": how many signatures were checked, how many were good. */

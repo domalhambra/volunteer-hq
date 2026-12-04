@@ -17,14 +17,15 @@
 		if (data.q) q.set('q', data.q);
 		return `/people?${q}`;
 	};
-	const filters = $derived(
-		tabs.map(([key, label]) => ({
+	const filters = $derived([
+		{ href: '/people/call', label: 'Who to call', count: data.fitting, current: false },
+		...tabs.map(([key, label]) => ({
 			href: href(key, data.group),
 			label,
 			count: data.counts[key],
 			current: data.show === key
 		}))
-	);
+	]);
 	const groupKeys = $derived([
 		{ href: href(data.show, ''), label: 'All', count: data.groupTotal, current: data.group === '' },
 		...data.groups.map((g) => ({ href: href(data.show, g.id), label: g.name, count: g.count, current: data.group === g.id }))

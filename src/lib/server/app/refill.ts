@@ -6,6 +6,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { mondayOf, shortName, weekday } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
+import { usualOn } from '../../schedule/fit';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -65,7 +66,7 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string) {
 			reasons.push(`Told you: free ${NAMES[dayIndex].replace(/^./, (c) => c.toUpperCase())}${av.times_they_can_do ? `, ${av.times_they_can_do}` : ''}`);
 			score += 5;
 		}
-		if ((p.usual_days ?? '').toLowerCase().includes(NAMES[dayIndex])) {
+		if (usualOn(p.usual_days, dayIndex)) {
 			reasons.push(`Usually does ${p.usual_days}`);
 			score += 3;
 		}

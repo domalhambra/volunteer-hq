@@ -3,6 +3,7 @@
 	import { dateWords, monthDayWords, shortDateWords } from '../../../../lib/schedule/dates';
 	import Button from '../../../../lib/components/Button.svelte';
 	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
+	import Reach from '../../../../lib/components/Reach.svelte';
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	let { data, form }: PageProps = $props();
 
@@ -18,11 +19,12 @@
 	const tabs = $derived([
 		{ href: '/petition', label: 'Signatures so far' },
 		{ href: '/petition/sheets', label: 'Who has sheets', current: true, count: needCount ? `${needCount} ${needCount === 1 ? 'needs' : 'need'} you` : undefined },
+		{ href: '/petition/stages', label: 'Every stack, by stage' },
 		{ href: '/schedule?zoom=28', label: 'See where spots are open' }
 	]);
 	const filters = $derived([
 		{ href: '/petition/sheets', label: 'Everyone with sheets', count: data.counts.all, current: data.show === 'all' },
-		{ href: '/petition/sheets?show=held', label: 'Held over 10 days', count: data.counts.held, current: data.show === 'held' },
+		{ href: '/petition/sheets?show=held', label: `Held over ${data.overdueDays} days`, count: data.counts.held, current: data.show === 'held' },
 		{ href: '/petition/sheets?show=asked', label: 'Asked for sheets', count: data.counts.asked, current: data.show === 'asked' },
 		{ href: '/petition/sheets?show=week', label: 'Pickup this week', count: data.counts.week, current: data.show === 'week' }
 	]);
@@ -60,7 +62,7 @@
 		<p class="lead grow">
 			{#if data.counts.all}
 				{plural(data.counts.all, 'person holds', 'people hold')} {plural(data.sheetsOut, 'sheet', 'sheets')}.
-				{#if data.counts.held}<strong>{data.counts.held} {data.counts.held === 1 ? 'has' : 'have'} had them more than 10 days.</strong>{/if}
+				{#if data.counts.held}<strong>{data.counts.held} {data.counts.held === 1 ? 'has' : 'have'} had them more than {data.overdueDays} days.</strong>{/if}
 			{:else}
 				Nobody holds sheets right now.
 			{/if}
@@ -188,6 +190,32 @@
 			</ul>
 		</section>
 	{/if}
+	<section class="group" id="still-out" aria-labelledby="still-h">
+		<h2 id="still-h">Signatures still with shift volunteers</h2>
+		{#if data.stillOut.shifts.length}
+			<p>
+				{plural(data.stillOut.signatures, 'signature', 'signatures')} from {plural(data.stillOut.shifts.length, 'shift', 'shifts')} have nobody set to collect them.
+				{#if data.stillOut.late}<strong class="danger">{data.stillOut.late} out more than {data.overdueDays} days.</strong>{/if}
+				{#if !data.moved}Type who will collect them in Retriever on the Shifts tab.{/if}
+			</p>
+			<ul class="paper list">
+				{#each data.stillOut.shifts as o (o.bookingKey)}
+					<li class="out">
+						<div>
+							<a href={`/people/${encodeURIComponent(o.personKey)}`}><strong>{o.name}</strong></a>
+							<p class="quiet">{o.where}, {shortDateWords(o.date)}</p>
+						</div>
+						<p><strong>{o.signatures}</strong> signatures</p>
+						<p class:danger={o.late}>{o.days === 0 ? 'Today' : `${o.days} ${o.days === 1 ? 'day' : 'days'} out`}{o.late ? ': past the limit' : ''}</p>
+						<Reach phone={o.phone} email={o.email} name={o.name} />
+						{#if data.moved}<Button variant="row" href={`/petition/plan?kind=pickup&person=${encodeURIComponent(o.personKey)}`}>Plan a pickup</Button>{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="quiet">Every shift's signatures have someone set to collect them.</p>
+		{/if}
+	</section>
 </main>
 
 <style>
@@ -205,5 +233,19 @@
 	}
 	@media (max-width: 499px) {
 		.h { grid-template-columns: minmax(0, 1fr); }
+	}
+	.out {
+		display: grid;
+		grid-template-columns: minmax(0, 14rem) 9rem 10rem minmax(0, 1fr) auto;
+		gap: var(--space-2) var(--gap-row);
+		align-items: center;
+	}
+	.danger {
+		color: var(--danger);
+	}
+	@media (max-width: 999px) {
+		.out {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>
