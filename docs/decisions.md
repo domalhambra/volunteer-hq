@@ -206,6 +206,15 @@ The workbook merged Locations and Events into one Places tab, a row per place wi
 | People wanted per shift on an event row is not read; an event's shift has 2 spots unless its Shifts rows say otherwise, as before. Confidential is read as on Events; blank on a location means nothing. | The workbook leaves it blank on event rows (meaning 2), and the event record has no such field. | A number typed there is ignored until events carry it. |
 | The fetch skips Locations and Events when Places is there. The export writes one Places sheet in place of Locations and Events. The problem words name the Places tab. | Nothing reads the frozen tabs, and a group that leaves takes the tab it keeps typing in. | None. |
 
+## 2026-12-04, Priorities is one row per place
+
+The workbook session restructured Priorities to one row per place per week, and every live read stopped at the missing "Place or event 1" header.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The reader folds a week's rows into the one priority record the app already keeps: the first four Places are its slots, each Why becomes "Place: why" in its notes. No schema change and no migration. Supersedes `same-week-twice` (2026-12-03): several rows for a week are now normal. | The live read was down; the fix had to deploy alone, without clashing with the sync branch's migrations. | A fifth place in a week is listed as `too-many-places` and not shown. |
+| The export still writes the old Priorities columns. | Out of scope for the read fix. | A group that leaves gets a Priorities sheet in the old layout until the export follows. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
