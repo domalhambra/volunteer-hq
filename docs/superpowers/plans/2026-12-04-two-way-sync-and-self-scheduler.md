@@ -218,11 +218,13 @@ test('someone not found by link, phone or email is sent to the Setup form', ...)
 
 - [ ] **Step 1:** Add the scheduled change check: `netlify/functions/check-workbooks.mts`, every minute. It keeps each synced group's last `modifiedTime` in Netlify Blobs and opens Neon only when the time changed or the outbox has pending writes, so the database can still sleep. On a change it runs the read and the drain.
 - [ ] **Step 2:** On a branch deploy pointed at a group connected to the rehearsal copy, turn sync on.
-- [ ] **Step 3:** Book an open shift as a test person through a personal link. Expected: the copy's Shifts row shows the test name and Tentative within a minute; the app shows the booking once.
+- [ ] **Step 2b:** Dom is the test volunteer (Dom, via Sheet Edits, Dec 4). Add one People row for Dom in the copy, Notes "TEST ROW, remove after", Setup form on file = Yes, and one open Shifts row for a test date with Location "TEST". Read the copy, then get Dom's personal link from the app.
+- [ ] **Step 3:** Dom books the TEST shift through his personal link. Expected: the copy's Shifts row shows the test name and Tentative within a minute; the app shows the booking once.
 - [ ] **Step 4:** Insert a row above it in the copy, then cancel the booking in the app. Expected: the right row changes.
 - [ ] **Step 5:** Book through the phone fallback. Expected: one Tentative row, a "Booked without their link" item.
-- [ ] **Step 6:** Remove the test rows from the copy. Log every result in the PR, with no names or numbers from real rows.
+- [ ] **Step 6:** Remove the test rows from the copy (Dom's People row, the TEST shift rows). Log every result in the PR, with no names or numbers from real rows.
 - [ ] **Step 7: Commit** `git commit -m "Sync: minute check and the rehearsal run"`
+- [ ] **Step 8 (only on Dom's word):** repeat Steps 2b to 6 on the live workbook's group, with the same marked test rows, then remove them.
 
 ### Task 7: Check-ins and the after-event report
 
