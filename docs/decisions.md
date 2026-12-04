@@ -245,6 +245,16 @@ The workbook moved to one Shifts row per spot, Lea asked for a quicker way to pi
 | The part of town is the place's Quadrant as a word (NW is Northwest). Events have no Quadrant and show under All only. | The workbook's Places Quadrant is the part of town the team uses. | An event is hidden when a part of town is chosen. |
 | A Shifts row whose Time is one clock time ("9:45am", what the formula shows with End blank) is a start-only shift: end stored as empty text, shown as the start alone, an hour long for overlaps and "has it ended" (`shiftEnd`). No migration: `end_time` stays NOT NULL. Supersedes the plan to make it nullable. | Start-only rows are valid in the workbook; four live rows were left out. Empty text keeps every existing query and type as it is. | Code that compares `end_time` directly, without `shiftEnd`, treats a start-only shift as ending before it starts. |
 
+## 2026-12-04, privacy page and terms
+
+Google will not move the sign-in screen out of Testing without a home page, a privacy policy and terms on the app's own domain. In Testing, only listed test users can sign in.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Dom Alhambra runs the app and is named on both pages, with badwaterguidance@gmail.com for questions and deletion requests. The terms are governed by District of Columbia law (Dom, 2026-12-04). | Google and the people signing in need one responsible name and one address. | A change of operator means changing both pages and the consent screen. |
+| The pages are plain words written from what the code does, not a lawyer's template. | They must be true for this app: openid and email only, sign-in cookies only, Netlify, Neon and Google, no analytics, no sending. | Not legal advice. A campaign with its own policy may need the two kept in step. |
+| Both are public pages at `/privacy` and `/terms`, linked from the home page. | Google's review checks that the home page links the privacy policy. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
