@@ -545,3 +545,47 @@ describe('the remaining pages use the controls too', () => {
 	});
 });
 
+
+describe('places: part of town and search', () => {
+	const load = async (path: string) =>
+		(await places.load(await eventFor(db, orgId, { path }))) as unknown as {
+			places: { key: string; name: string; kind: string; area: string | null }[];
+			parts: { part: string; count: number }[];
+			part: string;
+			q: string;
+		};
+	beforeEach(async () => {
+		await db.insert(schema.place).values({ org_id: orgId, source_key: 'place:unset', source_row: 0, name: 'Unset Corner' });
+		await db.insert(schema.place).values({ org_id: orgId, source_key: 'place:seventh', source_row: 0, name: 'Seventh Stop', quadrant: 'Southeast', address: '225 7th St SE' });
+		await db.insert(schema.event).values({ org_id: orgId, source_key: 'event:far-future', source_row: 0, date: '2099-01-01', event: 'Far Fair', address: '1 Example Way', bookable: true, private: false, confidential: false });
+	});
+
+	test('?part=Southeast keeps only Southeast cards', async () => {
+		const r = await load('/places?part=Southeast');
+		expect(r.places.length).toBeGreaterThan(0);
+		expect(r.places.every((p) => p.area === 'Southeast')).toBe(true);
+	});
+
+	test('?part=none keeps events and places with no area', async () => {
+		const r = await load('/places?part=none');
+		const names = r.places.map((p) => p.name);
+		expect(names).toContain('Far Fair');
+		expect(names).toContain('Unset Corner');
+		expect(r.places.every((p) => !p.area)).toBe(true);
+	});
+
+	test('the part bank counts each part present and "none" when any card has no area', async () => {
+		const r = await load('/places');
+		expect(r.parts.map((x) => x.part)).toEqual(expect.arrayContaining(['Southeast', 'none']));
+		expect(r.parts.find((x) => x.part === 'none')?.count).toBeGreaterThanOrEqual(2);
+	});
+
+	test('?q=7th st finds a place by its address, case-insensitively', async () => {
+		const r = await load('/places?q=7TH%20st');
+		expect(r.places.map((p) => p.name)).toEqual(['Seventh Stop']);
+	});
+
+	test('the search and the part work together', async () => {
+		expect((await load('/places?q=7th%20st&part=none')).places).toEqual([]);
+	});
+});

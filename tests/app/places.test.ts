@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, ruleWords } from '../../src/lib/server/app/places';
+import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, placesList, ruleWords } from '../../src/lib/server/app/places';
 import { placePerson } from '../../src/lib/server/app/book';
+import { daysWords } from '../../src/lib/schedule/shiftWords';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 
@@ -81,5 +82,54 @@ describe('places', () => {
 
 	test('rule words', () => {
 		expect(ruleWords([{ weekday: 5, start_time: '10:00', end_time: '12:00', spots: 2 }, { weekday: 6, start_time: '10:00', end_time: '12:00', spots: 2 }])).toBe('Fri and Sat, 10 am to noon');
+	});
+});
+
+describe('places list in a mirror group', () => {
+	let mirrorDb: Db;
+	let mirrorOrg: string;
+	const NOW = '2025-12-03';
+	const place = (source_key: string, name: string, extra: Partial<typeof schema.place.$inferInsert> = {}) =>
+		mirrorDb.insert(schema.place).values({ org_id: mirrorOrg, source_key, source_row: 0, name, ...extra });
+	const shift = (place_key: string, date: string, start: string, end: string) =>
+		mirrorDb.insert(schema.shift).values({
+			org_id: mirrorOrg, source_key: `shift:${place_key}:${date}:${start}-${end}`, source_row: 0, place_key, date, start_time: start, end_time: end, spots: 2
+		});
+
+	beforeEach(async () => {
+		mirrorDb = await testDb();
+		mirrorOrg = await seededGroup(mirrorDb);
+	});
+
+	test('a place with no rules shows the pattern of its coming shifts, not the raw Days text', async () => {
+		await place('place:weekend', 'Weekend Spot', { days: 'Whenever', quadrant: 'SE', address: '225 7th St SE' });
+		await shift('place:weekend', '2025-12-05', '10:00', '12:00');
+		await shift('place:weekend', '2025-12-06', '10:00', '12:00');
+		const card = (await placesList(mirrorDb, mirrorOrg, NOW)).find((c) => c.key === 'place:weekend');
+		expect(card?.pattern).toBe(daysWords([
+			{ date: '2025-12-05', start: '10:00', end: '12:00' },
+			{ date: '2025-12-06', start: '10:00', end: '12:00' }
+		]));
+		expect(card?.pattern).toBe('Fri, Sat, 10 am to noon');
+	});
+
+	test('with no coming shifts a place shows its Days text, else "No regular days yet"', async () => {
+		await place('place:quiet', 'Quiet Corner', { days: 'Mon, Wed' });
+		await place('place:blank', 'Blank Corner');
+		const cards = await placesList(mirrorDb, mirrorOrg, NOW);
+		expect(cards.find((c) => c.key === 'place:quiet')?.pattern).toBe('Mon, Wed');
+		expect(cards.find((c) => c.key === 'place:blank')?.pattern).toBe('No regular days yet');
+	});
+
+	test('places sort by next shift, and a place with no coming shift is last', async () => {
+		await place('place:aaa-sat', 'Aaa Saturday');
+		await shift('place:aaa-sat', '2025-12-06', '09:00', '11:00');
+		await place('place:zzz-tomorrow', 'Zzz Tomorrow');
+		await shift('place:zzz-tomorrow', '2025-12-04', '08:00', '09:00');
+		await place('place:000-none', '000 None');
+		const names = (await placesList(mirrorDb, mirrorOrg, NOW)).filter((c) => c.kind === 'place').map((c) => c.name);
+		expect(names.indexOf('Zzz Tomorrow')).toBeLessThan(names.indexOf('Aaa Saturday'));
+		expect(names.at(-1)).toBe('000 None');
+		expect(names[0]).toBe('Zzz Tomorrow');
 	});
 });

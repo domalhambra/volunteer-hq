@@ -6,6 +6,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { eventKey, placeKey, shiftKey } from '../../workbook/keys';
 import { addDays, shortDateWords, timeWords, weekday } from '../../schedule/dates';
+import { daysWords } from '../../schedule/shiftWords';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
@@ -45,6 +46,15 @@ export type PlaceCard = {
 	next: ShiftView | null;
 };
 
+/** The place with the earliest coming shift first; places with no coming shift last, by name. */
+function nextShiftFirst(a: PlaceCard, b: PlaceCard): number {
+	if (!a.next !== !b.next) return a.next ? -1 : 1;
+	if (a.next && b.next) {
+		return a.next.date.localeCompare(b.next.date) || a.next.start.localeCompare(b.next.start) || a.name.localeCompare(b.name);
+	}
+	return a.name.localeCompare(b.name);
+}
+
 /** Places, then one-time events from today on, each with its next shift. */
 export async function placesList(db: Db, orgId: string, today: string): Promise<PlaceCard[]> {
 	const scoped = forOrg(db, orgId);
@@ -58,6 +68,8 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 	const nextOf = (key: string) => views.find((v) => v.where.key === key) ?? null;
 	const cards: PlaceCard[] = places.map((p) => {
 		const mine = rules.filter((r) => r.place_key === p.source_key);
+		// Without rules (a mirror group), the pattern is read from the shifts that are coming.
+		const coming = views.filter((v) => v.where.key === p.source_key);
 		return {
 			key: p.source_key,
 			kind: 'place',
@@ -65,7 +77,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 			address: p.address,
 			area: p.quadrant ?? p.area,
 			private: false,
-			pattern: ruleWords(mine) || (p.days ? `${p.days}` : 'No regular days yet'),
+			pattern: ruleWords(mine) || daysWords(coming) || (p.days ? `${p.days}` : 'No regular days yet'),
 			spots: mine[0]?.spots ?? p.people_wanted,
 			next: nextOf(p.source_key)
 		};
@@ -85,7 +97,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 		};
 	});
 	return [
-		...cards.sort((a, b) => a.name.localeCompare(b.name)),
+		...cards.sort(nextShiftFirst),
 		...eventCards.sort((a, b) => (a.next?.date ?? '').localeCompare(b.next?.date ?? ''))
 	];
 }

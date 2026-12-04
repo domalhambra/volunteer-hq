@@ -1,10 +1,28 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { whenWords } from '../../../lib/schedule/dates';
 	let { data }: PageProps = $props();
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+	/** The address for a part of town, keeping the search. */
+	const href = (part: string) => {
+		const q = new URLSearchParams();
+		if (part) q.set('part', part);
+		if (data.q) q.set('q', data.q);
+		const s = q.toString();
+		return s ? `/places?${s}` : '/places';
+	};
+	const parts = $derived([
+		{ href: href(''), label: 'All', count: data.total, current: data.part === '' },
+		...data.parts.map((x) => ({
+			href: href(x.part),
+			label: x.part === 'none' ? 'Not set' : x.part,
+			count: x.count,
+			current: data.part === x.part
+		}))
+	]);
 </script>
 
 <svelte:head>
@@ -24,11 +42,15 @@
 			<div class="tools"><Button variant="primary" href="/places/new">Add a place</Button></div>
 		{/if}
 	</div>
-	<form method="GET" class="find" role="search">
-		<label for="q" class="sr">Find a place</label>
-		<input id="q" type="search" name="q" value={data.q} placeholder="Find a place" />
-		<Button variant="action">Find</Button>
-	</form>
+	<div class="filters">
+		<SwitchBank label="Which part of town" items={parts} />
+		<form method="GET" class="find grow" role="search">
+			{#if data.part}<input type="hidden" name="part" value={data.part} />{/if}
+			<label for="q" class="sr">Find a place</label>
+			<input id="q" type="search" name="q" value={data.q} placeholder="Type a name or a street" />
+			<Button variant="action">Find</Button>
+		</form>
+	</div>
 	<p class="quiet">A dot is a person booked. A dashed dot is pencilled in. A ring is an open spot.</p>
 	{#if !data.moved}
 		<p class="quiet">To add or change a place, change the Locations or Events tab in the workbook.</p>
@@ -71,6 +93,13 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 		gap: var(--space-2) var(--gap-row);
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--gap-item) var(--gap-row);
 	}
 	.find {
 		display: flex;
