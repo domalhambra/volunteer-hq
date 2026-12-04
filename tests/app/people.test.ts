@@ -408,6 +408,40 @@ describe('the person page', () => {
 		expect(flat(body)).not.toContain('can\'t make it');
 	});
 
+	describe('answers in a synced group', () => {
+		const stateOf = async (key: string) => (await db.select().from(schema.booking).where(eq(schema.booking.source_key, key)))[0].state;
+		const post = (action: 'yes' | 'no' | 'cancel' | 'confirm' | 'plusone', booking: string) =>
+			outcome(async () => bookRoute.actions[action](await eventFor(db, orgId, { form: { booking, back: `/people/${AVERY}` } })));
+		const BACK = { status: 303, location: `/people/${AVERY}` };
+
+		test('Can\'t make it, Said yes and Said no work from the person page and the People row', async () => {
+			await setMode('synced');
+			// The made-up rows have no workbook row id, so the write is refused with a note, not a 403.
+			expect((await post('cancel', 'b:conf')).thrown).toMatchObject(BACK);
+			expect((await post('yes', 'b:pen')).thrown?.status).toBe(303);
+			expect((await post('no', 'b:pen')).thrown?.status).toBe(303);
+			const row = await outcome(async () => bookRoute.actions.cancel(await eventFor(db, orgId, { form: { booking: 'b:book', back: '/people?show=all' } })));
+			expect(row.thrown).toMatchObject({ status: 303, location: '/people?show=all' });
+		});
+
+		test('a synced Coming is not written as confirmed', async () => {
+			await setMode('synced');
+			const e = await eventFor(db, orgId, { form: { booking: 'b:book', back: `/people/${AVERY}` } });
+			expect((await outcome(async () => bookRoute.actions.confirm(e))).thrown?.status).toBe(303);
+			expect(JSON.parse((e as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toBe('You are booked. The check-in two days before confirms it.');
+			expect(await stateOf('b:book')).toBe('booked');
+		});
+
+		test('mirror refuses every answer with 403', async () => {
+			for (const a of ['yes', 'no', 'cancel', 'confirm'] as const) expect((await post(a, 'b:pen')).thrown?.status).toBe(403);
+		});
+
+		test('+1 stays moved only', async () => {
+			await setMode('synced');
+			expect((await post('plusone', 'b:book')).thrown?.status).toBe(403);
+		});
+	});
+
 	test('a pencilled shift reads Tentative', async () => {
 		expect(flat(await html())).toContain('Tentative');
 	});

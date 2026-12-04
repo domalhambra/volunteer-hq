@@ -96,6 +96,21 @@ describe('the call page', () => {
 	});
 });
 
+describe('the call outcome by mode', () => {
+	const post = async () => outcome(async () => call.actions.outcome((await event(AVERY, { kind: 'no-answer' })) as never));
+	test('synced logs the call', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect(text(await page())).toContain('Left a message');
+		expect((await post()).thrown).toMatchObject({ status: 303 });
+		expect(await db.select().from(schema.contact)).toHaveLength(1);
+	});
+	test('mirror answers 403 and writes nothing', async () => {
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await post()).thrown).toMatchObject({ status: 403 });
+		expect(await db.select().from(schema.contact)).toHaveLength(0);
+	});
+});
+
 describe('Call and Text on People', () => {
 	const people = async () => {
 		const e = await eventFor(db, orgId, { path: '/people?show=all' });

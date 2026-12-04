@@ -1,10 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
-import { changer, flash, organizer } from '../../../../../lib/server/app/guard';
+import { answerer, flash, organizer } from '../../../../../lib/server/app/guard';
 import { personDetail } from '../../../../../lib/server/app/people';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../../../lib/server/app/personEdit';
-import { appEdits } from '../../../../../lib/server/app/mode';
+import { canChange } from '../../../../../lib/server/app/mode';
 import { shortDateWords, shortName } from '../../../../../lib/schedule/dates';
 
 const SHORT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -49,7 +49,7 @@ export const load: PageServerLoad = async (event) => {
 		name: p.name ?? p.email ?? 'This person',
 		first,
 		phone: p.phone,
-		moved: appEdits(org.mode),
+		moved: canChange(org.mode),
 		script: `Hi ${first}, this is ${organizerName} with ${org.name}. ${signedUp ? `You signed up to help on ${shortDateWords(signedUp)}. Thanks for that. ` : 'Thanks for signing up to help. '}Do you have a minute to find a time that suits you?`,
 		told: [
 			freeDays.length ? `Free ${freeDays.map((d) => d.slice(0, 3)).join(', ')}${week?.times_they_can_do ? `, ${week.times_they_can_do}` : ''}` : null,
@@ -63,7 +63,7 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
 	outcome: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const key = event.params.key!;
 		const kind = String((await event.request.formData()).get('kind') ?? '');
 		const logged = kind === 'said-yes' ? 'talked' : kind;

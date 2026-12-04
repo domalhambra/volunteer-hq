@@ -20,6 +20,17 @@ export function changer(event: Ev) {
 	return found;
 }
 
+/**
+ * An organizer of a synced or moved group, for answering a booking (Coming,
+ * Can't make it, Said yes, Said no) and logging a call. A synced group's answers
+ * go into its workbook; mirror has no changes: 403. Moves and +1 stay on `changer`.
+ */
+export function answerer(event: Ev) {
+	const found = requireMember(event, 'organizer');
+	if (!canChange(found.org.mode)) error(403, 'Change this in the workbook.');
+	return found;
+}
+
 /** The note shown once on the next page: what was saved, and the history line to undo. */
 export type Flash = { words: string; undo?: string };
 

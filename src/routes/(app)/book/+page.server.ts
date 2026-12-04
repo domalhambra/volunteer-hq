@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
-import { changer, flash } from '../../../lib/server/app/guard';
+import { answerer, changer, flash } from '../../../lib/server/app/guard';
 import { peopleList, personDetail } from '../../../lib/server/app/people';
 import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
@@ -76,8 +76,11 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+/** Answers a synced group may give; the rest (remove, put back, +1) are moved only. */
+const ANSWERS: Answer[] = ['yes', 'no', 'confirm', 'cancel'];
+
 async function answerAction(event: Parameters<Actions[string]>[0], action: Answer) {
-	const { member, org } = changer(event);
+	const { member, org } = ANSWERS.includes(action) ? answerer(event) : changer(event);
 	const form = await event.request.formData();
 	const done = await answer(getDb(), org.id, org.time_zone, String(form.get('booking') ?? ''), action, {
 		by: member.email,
