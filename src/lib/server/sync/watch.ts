@@ -27,16 +27,20 @@ export type Keep = {
 
 export type SyncedGroup = { orgId: string; workbookId: string };
 
-/** The Blobs store the check uses. Strong reads, so a flag set by a page request is seen at once. */
+/**
+ * The Blobs store the check uses. Strong reads, so a flag set by a page request is seen at once.
+ * Lazy: `getStore` throws when there is no Blobs environment, so each call opens the store
+ * itself, and that throw is an ordinary rejection the caller already handles.
+ */
 export function blobKeep(): Keep {
-	const store = getStore({ name: 'sync-watch', consistency: 'strong' });
+	const store = () => getStore({ name: 'sync-watch', consistency: 'strong' });
 	return {
-		get: async (key) => (await store.get(key, { type: 'text' })) ?? null,
+		get: async (key) => (await store().get(key, { type: 'text' })) ?? null,
 		set: async (key, value) => {
-			await store.set(key, value);
+			await store().set(key, value);
 		},
 		delete: async (key) => {
-			await store.delete(key);
+			await store().delete(key);
 		}
 	};
 }

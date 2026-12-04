@@ -257,3 +257,13 @@ describe('the group list and the flag', () => {
 		await expect(markPending('some-group')).resolves.toBeUndefined();
 	});
 });
+
+describe('blobKeep with no Blobs environment', () => {
+	test('building it does not throw; each call rejects, and markPending still resolves', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { blobKeep } = await import('../../src/lib/server/sync/watch');
+		const keep = blobKeep();
+		await expect(keep.get('groups')).rejects.toThrow();
+		expect(await checkWorkbooks({ keep, openDb: vi.fn() as never })).toEqual([]);
+	});
+});

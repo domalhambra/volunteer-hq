@@ -10,7 +10,11 @@ import { upkeep } from '../../src/lib/server/app/settings';
  */
 export default async function handler(): Promise<void> {
 	// Synced groups: read when Drive says the workbook changed, or when Blobs or Drive cannot say.
-	await backstopRead(getDb(), { keep: blobKeep() });
+	try {
+		await backstopRead(getDb(), { keep: blobKeep() });
+	} catch {
+		console.error('backstop read failed');
+	}
 	await runAll(getDb());
 	// Groups that moved over: keep shifts 28 days ahead, and lapse pencil-ins whose shift started.
 	await upkeep(getDb());
@@ -18,7 +22,8 @@ export default async function handler(): Promise<void> {
 	await rememberSyncedGroups(getDb());
 }
 
-// Every 15 minutes from 6 am to midnight Eastern (11:00 to 04:59 UTC in winter).
+// Every 15 minutes, 11:00 to 04:59 UTC. That is 6 am to midnight Eastern in winter and
+// 7 am to 1 am in summer.
 // Neon suspends the database after 5 minutes idle; a read every 5 minutes kept it
 // awake all day and night. Check the workbook now still reads at once.
 export const config = { schedule: '*/15 0-4,11-23 * * *' };
