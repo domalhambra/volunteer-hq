@@ -1,7 +1,8 @@
 /**
  * How the app writes a Shifts row's Date, Start and End, so the reader reads back
- * the same shift. Writes go in as USER_ENTERED, as if typed. Time and Spots are
- * formulas the workbook fills down each row, and are never written.
+ * the same shift. The date goes in as typed (USER_ENTERED); Start and End go in
+ * RAW, as text (`sheets.ts`). Time and Spots are formulas the workbook fills down
+ * each row, and are never written.
  */
 
 /**
@@ -14,7 +15,8 @@ export const dateCell = (iso: string): string => iso;
 
 /**
  * A Start or End cell in the style typed on Shifts: `7:30pm`, `8pm`, `12pm`.
- * Sheets keeps it as text; the Time formula joins Start and End.
+ * Written RAW, so Sheets keeps it as text and never reads it as a time; the Time
+ * formula joins Start and End.
  */
 export function clockCell(hhmm: string): string {
 	const [h, m] = hhmm.split(':').map(Number);

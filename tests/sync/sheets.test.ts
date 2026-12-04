@@ -64,7 +64,7 @@ describe('writeRow', () => {
 		expect(g.writes()).toHaveLength(1);
 		const w = g.writes()[0];
 		expect(w.url).toContain('values:batchUpdate');
-		expect(w.body.valueInputOption).toBe('USER_ENTERED');
+		expect(w.body.valueInputOption).toBe('RAW');
 		expect(w.body.data).toEqual([
 			{ range: "'Shifts'!H3", values: [['Pat']] },
 			{ range: "'Shifts'!I3", values: [['Tentative']] }
@@ -134,7 +134,7 @@ describe('appendRow', () => {
 		expect(g.calls.some((c) => c.url.includes(':append'))).toBe(false);
 		const [w] = g.writes();
 		expect(w.url).toContain('values:batchUpdate');
-		expect(w.body.valueInputOption).toBe('USER_ENTERED');
+		expect(w.body.valueInputOption).toBe('RAW');
 		expect(w.body.data).toEqual([
 			{ range: "'Shifts'!G5", values: [['newid']] },
 			{ range: "'Shifts'!H5", values: [['Pat']] },
@@ -170,6 +170,48 @@ describe('appendRow', () => {
 		const g = fake({ Shifts: shifts() });
 		expect(await appendRow(SHEET_ID, 'Shifts', 'x', { Nope: 'v' }, { token, fetch: g.fetch })).toEqual({ ok: false, why: 'no-column' });
 		expect(g.writes()).toHaveLength(0);
+	});
+});
+
+describe('text stays text', () => {
+	// Sheets parses a value written USER_ENTERED as if typed: `7:30pm` becomes a
+	// time and `=x` a formula. Only an ISO date or a plain number is sent that way.
+	const wide = ['Date', 'Start', 'End', 'Location', 'ID', 'Volunteer', 'Status', 'Signatures'];
+	const tab = () => [wide, ['', '', '', '', 'a', '', '', '']];
+
+	test('writeRow writes a clock, a name and a status RAW, and a number as typed', async () => {
+		const g = fake({ Shifts: tab() });
+		await writeRow(SHEET_ID, 'Shifts', 'a', { Start: '7:30pm', Volunteer: '=Pat', Signatures: '12' }, { token, fetch: g.fetch });
+		const sent = g.writes().map((w) => [w.body.valueInputOption, w.body.data.map((d: { values: string[][] }) => d.values[0][0])]);
+		expect(sent).toEqual([
+			['RAW', ['7:30pm', '=Pat']],
+			['USER_ENTERED', ['12']]
+		]);
+	});
+
+	test('appendRow writes the ID, Start, End and the text cells RAW first, then the date as typed', async () => {
+		const g = fake({ Shifts: tab() });
+		const cells = { Date: '2025-12-05', Start: '7:30pm', End: '8:30pm', Location: 'Test Plaza', Volunteer: 'Pat', Status: 'Tentative' };
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
+		const [raw, typed] = g.writes();
+		expect(raw.body.valueInputOption).toBe('RAW');
+		expect(raw.body.data).toEqual([
+			{ range: "'Shifts'!E3", values: [['newid']] },
+			{ range: "'Shifts'!B3", values: [['7:30pm']] },
+			{ range: "'Shifts'!C3", values: [['8:30pm']] },
+			{ range: "'Shifts'!D3", values: [['Test Plaza']] },
+			{ range: "'Shifts'!F3", values: [['Pat']] },
+			{ range: "'Shifts'!G3", values: [['Tentative']] }
+		]);
+		expect(typed.body).toEqual({ valueInputOption: 'USER_ENTERED', data: [{ range: "'Shifts'!A3", values: [['2025-12-05']] }] });
+	});
+
+	test('appendRow finishes a row an earlier try left half written, and writes nothing over what is there', async () => {
+		// The RAW half landed (ID, Start, Volunteer); the date did not.
+		const g = fake({ Shifts: [wide, ['', '7:30pm', '', '', 'newid', 'Pat', '', '']] });
+		const cells = { Date: '2025-12-05', Start: '7:30pm', Volunteer: 'Pat' };
+		expect(await appendRow(SHEET_ID, 'Shifts', 'newid', cells, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes().map((w) => w.body)).toEqual([{ valueInputOption: 'USER_ENTERED', data: [{ range: "'Shifts'!A2", values: [['2025-12-05']] }] }]);
 	});
 });
 

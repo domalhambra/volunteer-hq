@@ -7,12 +7,14 @@ const SERIAL_ZERO = Date.UTC(1899, 11, 30);
 
 /**
  * What Sheets stores for a value typed in (USER_ENTERED): a number as a number,
- * an ISO date as its date serial, anything else as text. The app writes no other
- * kind of value, so this is all the fake needs to know.
+ * an ISO date as its date serial, a clock time such as `7:30pm` as a time (the
+ * fraction of a day), anything else as text. A RAW write stores the text as is.
  */
 export function asTyped(v: string): Cell {
 	if (/^\d+(\.\d+)?$/.test(v)) return Number(v);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return (Date.parse(`${v}T00:00:00Z`) - SERIAL_ZERO) / 86_400_000;
+	const clock = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(v.trim());
+	if (clock) return (((Number(clock[1]) % 12) + (clock[3].toLowerCase() === 'pm' ? 12 : 0)) * 60 + Number(clock[2] ?? 0)) / 1440;
 	return v;
 }
 

@@ -121,6 +121,38 @@ function columnOf(headers: string[], name: string): number {
 }
 
 const text = (v: unknown) => String(v ?? '').trim();
+
+/**
+ * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
+ * stores a true date, and a plain number. Every other value is written RAW, as
+ * text: typed, `7:30pm` would become a time (the Start and End columns are text,
+ * and Time is a formula over them), and a name starting with `=` a formula.
+ */
+const asTyped = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value);
+
+/**
+ * Writes cells of one row: the text cells RAW first, then the typed ones. `raw`
+ * cells (the ID) are always RAW. The RAW batch, which holds the ID, goes first, so
+ * a half-landed add is found by its ID and finished on the next try.
+ */
+async function put(
+	g: ReturnType<typeof session>,
+	sheet: string,
+	tab: string,
+	rowNumber: number,
+	cells: { col: number; value: string; raw?: boolean }[]
+) {
+	const range = (col: number) => `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`;
+	const raw = cells.filter((c) => c.raw || !asTyped(c.value));
+	const typed = cells.filter((c) => !raw.includes(c));
+	for (const [option, batch] of [['RAW', raw], ['USER_ENTERED', typed]] as const) {
+		if (batch.length === 0) continue;
+		await g.post(`${API}/${sheet}/values:batchUpdate`, {
+			valueInputOption: option,
+			data: batch.map(({ col, value }) => ({ range: range(col), values: [[value]] }))
+		});
+	}
+}
 /** A cell read with valueRenderOption=FORMULA that holds a formula. */
 const isFormula = (v: unknown) => typeof v === 'string' && v.trim().startsWith('=');
 
@@ -167,13 +199,7 @@ export async function writeRow(
 		if (moved) return { ok: false, why: 'changed' };
 
 		if (want.length === 0) return { ok: true };
-		await g.post(`${API}/${sheet}/values:batchUpdate`, {
-			valueInputOption: 'USER_ENTERED',
-			data: want.map(({ col, value }) => ({
-				range: `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`,
-				values: [[value]]
-			}))
-		});
+		await put(g, sheet, tab, rowNumber, want);
 		return { ok: true };
 	});
 }
@@ -186,7 +212,8 @@ export async function writeRow(
  * named cell); only those cells are written, so every other column keeps its
  * formula. A column written that holds a formula in any row answers `formula`
  * and writes nothing. An ID already on the tab answers ok: an earlier try
- * landed, and the row is never added twice. Callers run under the group's drain
+ * landed, and the row is never added twice; a typed cell that try left blank (its
+ * second half failed) is filled. Callers run under the group's drain
  * lock, so two adds never pick the same row.
  */
 export async function appendRow(
@@ -210,18 +237,18 @@ export async function appendRow(
 		let last = firstData - 1;
 		for (let r = firstData; r < grid.length; r++) {
 			const row = grid[r] ?? [];
-			if (text(row[idCol]) === id) return { ok: true };
+			if (text(row[idCol]) === id) {
+				// An earlier try landed. The RAW half holds the ID, so only a typed cell
+				// (the date) can be missing: fill one that is still blank, nothing else.
+				const rest = placed.filter(({ col, value }) => asTyped(value) && text(row[col]) === '' && !isFormula(row[col]));
+				if (rest.length > 0) await put(g, sheet, tab, r + 1, rest);
+				return { ok: true };
+			}
 			if (columns.some((c) => isFormula(row[c]))) return { ok: false, why: 'formula' };
 			if (columns.some((c) => text(row[c]) !== '')) last = r;
 		}
 		const rowNumber = last + 2;
-		await g.post(`${API}/${sheet}/values:batchUpdate`, {
-			valueInputOption: 'USER_ENTERED',
-			data: [{ col: idCol, value: id }, ...placed].map(({ col, value }) => ({
-				range: `${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`,
-				values: [[value]]
-			}))
-		});
+		await put(g, sheet, tab, rowNumber, [{ col: idCol, value: id, raw: true }, ...placed]);
 		return { ok: true };
 	});
 }

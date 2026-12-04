@@ -293,7 +293,8 @@ describe('written rows read back the same', () => {
 			['2026-03-01', '12:00', '13:15'],
 			['2026-06-15', '07:00', '08:00']
 		];
-		const typed = cases.map(([d, s, e]) => [asTyped(dateCell(d)), asTyped(clockCell(s)), asTyped(clockCell(e)), '=TIME', 'Test Plaza', 'Avery Example', 'Tentative']);
+		// The date goes in as typed; Start and End go in RAW, as text.
+		const typed = cases.map(([d, s, e]) => [asTyped(dateCell(d)), clockCell(s), clockCell(e), '=TIME', 'Test Plaza', 'Avery Example', 'Tentative']);
 		const grid = shown({ Shifts: [headers, ...typed] } as Workbook, compute)['Shifts'];
 		const columns = Object.fromEntries(headers.map((h, i) => [h, i]));
 		const { rows, problems } = parseShifts(grid as Cell[][], columns);
