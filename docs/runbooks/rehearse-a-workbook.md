@@ -45,7 +45,7 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
    - Events
    - Availability
    - Priorities (its headers are in row 4, so its rows start at row 5)
-   - Petition sheets
+   - Sheets (a dashboard fills rows 1 to 16; its headers are in row 17, so its rows start at row 18)
    - Sheet Handoffs
    - Signups
    - Phone & text signups
@@ -55,8 +55,8 @@ The workbook has a script inside it ("Extensions", then "Apps Script"). "Make a 
    - A blank row.
    - A row whose only content is checkboxes, ticked or not.
    - A row whose only content is a formula's error, such as `#N/A`.
-   - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability.
-   - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, the columns marked "(from ...)" and Sheets still out on Petition sheets, and any column with no header.
+   - A row whose only content is a value the workbook computes: Spots on Shifts, Shifts placed on Events, Placed that week on Availability, Onboarded and Sheets given on Sheets.
+   - A row whose only content is in a column the app does not read: the form settings to the right of People wanted per shift on Locations, Shifts booked that week and Still needs a shift on Priorities, the Stage, People and log columns on Sheets (Stage, Phone, Email, Home address, Drop-off, Sheets back, Sheets out, Signatures back, Signatures verified, They can collect, Petition Keeper, Target area), the dashboard above the Sheets table, and any column with no header.
    - On the three signup tabs every column with a header is read, so a row with any answer in it counts.
 4. Write each tab name and its count on paper. Write no row content.
 5. A tab missing from the copy, or renamed, shows as an error on the connect page.

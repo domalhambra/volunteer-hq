@@ -8,8 +8,8 @@ import { parseEvents, type EventRow } from './tabs/events';
 import { parseHandoffs, type HandoffRow } from './tabs/handoffs';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
-import { parsePetitionSheets, type PetitionSheetRow } from './tabs/petitionSheets';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
+import { parseSheets, type SheetsRow } from './tabs/sheets';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
 
@@ -46,7 +46,7 @@ export type PriorityRecord = Keyed &
 		placeOrEvent3Key: string | null;
 		placeOrEvent4Key: string | null;
 	};
-export type SheetRequestRecord = Keyed & Fields<PetitionSheetRow> & { personKey: string };
+export type SheetRequestRecord = Keyed & Fields<SheetsRow> & { personKey: string };
 export type HandoffRecord = Keyed & Fields<HandoffRow> & { personKey: string };
 export type SignupAnswersRecord = Keyed & Fields<SignupRow> & { tab: string; personKey: string };
 
@@ -290,16 +290,14 @@ export function readWorkbook(given: Workbook): ReadResult {
 		place(prioritiesTab, row.sourceRow, 'priorities', key);
 	}
 
-	// Petition sheets. Who delivers and Who picks up stay as text.
+	// Sheets: one row per circulator, one sheet request each. Who delivers and Who picks up stay as text.
 	const sheetRequests: SheetRequestRecord[] = [];
 	const sheetKeys = keyring();
-	const sheetsTab = TABS.petitionSheets.name;
-	for (const row of parse('petitionSheets', () =>
-		parsePetitionSheets(wb[sheetsTab], columns.petitionSheets)
-	)) {
-		const pk = matchPerson(sheetsTab, row.sourceRow, 'Volunteer', row.volunteer);
+	const sheetsTab = TABS.sheets.name;
+	for (const row of parse('sheets', () => parseSheets(wb[sheetsTab], columns.sheets))) {
+		const pk = matchPerson(sheetsTab, row.sourceRow, 'Circulator', row.volunteer);
 		if (!pk) continue;
-		const key = sheetKeys(`sheet:${pk}:${row.dateAsked ?? row.sourceRow}`);
+		const key = sheetKeys(`sheet:${pk}`);
 		sheetRequests.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
 		place(sheetsTab, row.sourceRow, 'sheetRequests', key);
 	}

@@ -71,7 +71,7 @@
 			>
 		{/if}
 	</div>
-	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet Handoffs tab in the workbook.</p>{/if}
+	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet handoffs tab in the workbook.</p>{/if}
 
 	<NeedsCard items={data.needs} />
 

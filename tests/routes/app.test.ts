@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
+import { TABS } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
@@ -332,7 +333,11 @@ describe('export', () => {
 		const ExcelJS = (await import('exceljs')).default;
 		const book = new ExcelJS.Workbook();
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
-		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Locations', 'Events', 'Availability', 'Priorities', 'Petition sheets', 'Sheet Handoffs', 'Change history']);
+		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Locations', 'Events', 'Availability', 'Priorities', 'Sheets', 'Sheet Handoffs', 'Change history']);
+		const sheetsTab = book.getWorksheet('Sheets')!;
+		expect((sheetsTab.getRow(1).values as unknown[]).slice(1)).toEqual([...TABS.sheets.headers]);
+		const requests = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.org_id, orgId));
+		expect(sheetsTab.rowCount).toBe(1 + requests.length);
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
 	});
 

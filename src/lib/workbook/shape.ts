@@ -36,7 +36,9 @@ export const TABS = {
 			'Unit',
 			'Drop-off instructions',
 			'Usual days',
-			'Usual times'
+			'Usual times',
+			'Onboarded',
+			'Collect next'
 		]
 	},
 	shifts: {
@@ -117,23 +119,24 @@ export const TABS = {
 			'Notes'
 		]
 	},
-	petitionSheets: {
-		name: 'Petition sheets',
-		headerRow: 1,
+	// One row per circulator, below a dashboard in rows 1 to 16. Only the typed
+	// columns are read, plus Onboarded (from People) and Sheets given (from the log).
+	sheets: {
+		name: 'Sheets',
+		headerRow: 17,
 		headers: [
-			'Date asked',
-			'Volunteer',
-			'Home address',
-			'Home quadrant',
-			'ZIP',
-			'Sheets needed',
+			'Circulator',
+			'Onboarded',
+			'Delivery address',
 			'Who delivers',
-			'Delivered',
-			'Notes',
-			'Who picks up',
-			'Next pickup',
+			'Date to deliver',
+			'Sheets needed',
+			'Sheets given',
 			'Signatures on hand (their estimate)',
-			'Estimate as of'
+			'Estimate as of',
+			'Who picks up',
+			'Date to pick up',
+			'Notes'
 		]
 	},
 	handoffs: {
@@ -177,7 +180,8 @@ export type TabKey = keyof typeof TABS;
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
 	events: ['Shifts placed'],
-	availability: ['Placed that week']
+	availability: ['Placed that week'],
+	sheets: ['Onboarded', 'Sheets given']
 };
 
 /** The tabs whose every headed column is kept, as a question and its answer. */
@@ -190,11 +194,13 @@ export const SIGNUP_TABS: readonly string[] = [
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [
 	'How to use',
+	'Home',
+	'Developer Decoded',
 	'Calendar',
-	'Tally',
 	'Problems',
 	'Form slots',
-	'Calendar data'
+	'Calendar data',
+	'Petition sheets'
 ] as const;
 
 export type Located =

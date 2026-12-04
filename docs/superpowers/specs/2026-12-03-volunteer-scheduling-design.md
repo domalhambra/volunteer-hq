@@ -334,15 +334,15 @@ find, and tries again at the next read.
 
 | Workbook tab | Goes to |
 |---|---|
-| People | People. All 21 columns are placed (screen 20). |
+| People | People. The 21 original columns are placed (screen 20); Onboarded and Collect next must be present but are not stored yet. |
 | Shifts | Bookings on shifts, with status and after-shift counts. |
 | Locations | Places. |
 | Events | Events. "Confidential" becomes Private. |
 | Availability | Availability by person and week. |
 | Priorities | Priorities by week. |
-| Petition sheets, Sheet Handoffs | The petition add-on. |
+| Sheets, Sheet Handoffs | The petition add-on. Sheets replaced Petition sheets on 2026-12-03: one row per circulator, headers in row 17. |
 | Signups, Phone & text signups, Form responses (raw) | Each answer goes to its person's page as sign-up answers. A person or booking that is not already there is added. |
-| How to use, Calendar, Tally, Problems, Form slots, Calendar data | Not read. The app computes these. Screen 8 must name all six. The mockup names four. |
+| How to use, Home, Developer Decoded, Calendar, Problems, Form slots, Calendar data, Petition sheets (hidden) | Not read. The app computes these, or they are notes for people. Screen 8 must name them. The mockup names four. |
 
 Status mapping: Asked becomes Pencilled in. Tentative becomes Booked. Confirmed
 stays Confirmed. Moved and Cancelled stay on the person's history.
@@ -394,7 +394,7 @@ why. Lines are never edited or deleted.
 ## 13. Export
 
 One Excel file. Tabs use the workbook's names: People, Shifts, Locations,
-Events, Availability, Priorities, Petition sheets, Sheet Handoffs, and History.
+Events, Availability, Priorities, Sheets, Sheet Handoffs, and History.
 A group that leaves takes everything.
 
 ## 14. Data

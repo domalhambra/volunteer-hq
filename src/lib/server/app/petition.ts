@@ -39,7 +39,9 @@ const EFFECT = new Map<string, 'out' | 'back'>([
 	['dropped at the office', 'back'],
 	['left at a drop spot', 'back']
 ]);
-const effect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
+/** Out, back, or null for a record-only or unknown word. */
+export const handoffEffect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
+const effect = handoffEffect;
 const isDrop = (what: string | null) => effect(what) === 'out';
 const isPick = (what: string | null) => effect(what) === 'back';
 
@@ -177,7 +179,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			short: shortName(p?.name),
 			address: [p?.home_address, p?.unit].filter(Boolean).join(', ') || null,
 			area: p?.home_quadrant ?? null,
-			zip: req?.zip ?? null,
+			zip: req?.zip ?? p?.zip ?? null,
 			sheetsOut: out,
 			delivered: lastDrop ? { by: lastDrop.handed_by_or_to, date: lastDrop.date } : null,
 			back: { sheets: picked.reduce((n, h) => n + (h.sheets ?? 0), 0), signatures: picked.reduce((n, h) => n + (h.signatures ?? 0), 0) },

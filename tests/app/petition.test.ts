@@ -49,6 +49,11 @@ describe('petition', () => {
 		expect(casey?.sheetsOut).toBe(5);
 	});
 
+	test('a holder ZIP comes from People, since Sheets holds none', async () => {
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.holders.find((h) => h.key === 'email:avery@example.org')?.zip).toBe('20001');
+	});
+
 	test('a request with no delivery planned needs you, until a delivery is planned', async () => {
 		let items = await petitionNeeds(db, await group(), NOW);
 		expect(items.some((i) => i.id.startsWith('petition-deliver:'))).toBe(true);
