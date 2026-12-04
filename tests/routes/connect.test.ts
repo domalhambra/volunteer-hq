@@ -27,7 +27,7 @@ vi.mock('../../src/lib/server/mirror/run', async (original) => {
 });
 
 import { actions as connectActions, load as connectLoad } from '../../src/routes/home/connect/+page.server';
-import { load as problemsLoad } from '../../src/routes/home/problems/+page.server';
+import { actions as problemsActions, load as problemsLoad } from '../../src/routes/home/problems/+page.server';
 import { load as homeLoad } from '../../src/routes/home/+page.server';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -233,10 +233,20 @@ describe('problems and home', () => {
 		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date() });
 		const data = (await problemsLoad(event('organizer'))) as never as { writes: Record<string, unknown>[] };
 		expect(data.writes).toEqual([
-			{ tab: 'Shifts', column: null, words: 'Not written to the workbook' },
-			{ tab: 'Shifts', column: null, words: 'Held: the row changed in the workbook first' }
+			{ id: expect.any(String), tab: 'Shifts', column: null, words: 'Not written to the workbook' },
+			{ id: expect.any(String), tab: 'Shifts', column: null, words: 'Held: the row changed in the workbook first' }
 		]);
 		expect(JSON.stringify(data)).not.toContain('Zelda-Private-Name');
+	});
+
+	test('an organizer dismisses a held write from the list; a viewer cannot', async () => {
+		await db.update(schema.org).set({ workbook_id: SHEET_ID, mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const [w] = await forOrg(db, orgId).insert(schema.sheet_write, { tab: 'Shifts', kind: 'update', cells: { Status: 'Cancelled' }, created_at: new Date(), sheet_id: 'b', record_key: 'row:b', held_at: new Date() });
+		await expect(Promise.resolve().then(() => problemsActions.dismiss(event('viewer', { id: w.id })))).rejects.toMatchObject({ status: 403 });
+		const withCookies = Object.assign(event('organizer', { id: w.id }), { cookies: { get: () => undefined, set: () => {}, delete: () => {} } });
+		await expect(Promise.resolve().then(() => problemsActions.dismiss(withCookies as never))).rejects.toMatchObject({ status: 303 });
+		const data = (await problemsLoad(event('organizer'))) as never as { writes: unknown[] };
+		expect(data.writes).toEqual([]);
 	});
 
 	test('problems with no workbook return no tabs, no link, and not connected', async () => {

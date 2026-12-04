@@ -382,6 +382,8 @@ export async function parityProblems(db: Db, orgId: string): Promise<{ recordKey
 }
 
 export type WriteProblem = {
+	/** The write's id, for a held or given-up write an organizer can dismiss. */
+	id?: string;
 	tab: string;
 	recordKey: string;
 	kind: 'not-written' | 'held' | 'differs';
@@ -401,17 +403,33 @@ export const HELD_DUPLICATE_WORDS = 'Held: two rows in the workbook have the sam
 /** What the Problems screen lists about writes: given up, held, then cells the last read shows differently. */
 export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem[]> {
 	const sw = schema.sheet_write;
-	const stuck = await forOrg(db, orgId).select(sw, or(isNotNull(sw.given_up_at), isNotNull(sw.held_at)));
+	const stuck = await forOrg(db, orgId).select(sw, and(or(isNotNull(sw.given_up_at), isNotNull(sw.held_at)), isNull(sw.dismissed_at)));
 	stuck.sort((a, b) => Number(Boolean(a.held_at)) - Number(Boolean(b.held_at)) || a.created_at.getTime() - b.created_at.getTime());
 	const out: WriteProblem[] = stuck.map((w) => {
 		const kind = w.held_at ? 'held' : 'not-written';
 		const words = kind === 'held' && w.last_error === 'duplicate' ? HELD_DUPLICATE_WORDS : WRITE_PROBLEM_WORDS[kind];
-		return { tab: w.tab, recordKey: w.record_key, kind, words };
+		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, words };
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });
 	}
 	return out;
+}
+
+/**
+ * Sets aside a held or given-up write an organizer has dealt with: it leaves the
+ * Problems list. A write still waiting to be sent is not touched. Answers
+ * whether one was dismissed.
+ */
+export async function dismissWrite(db: Db, orgId: string, writeId: string, at: Date = new Date()): Promise<boolean> {
+	if (!/^[0-9a-f-]{36}$/i.test(writeId)) return false;
+	const sw = schema.sheet_write;
+	const done = await db
+		.update(sw)
+		.set({ dismissed_at: at })
+		.where(and(eq(sw.org_id, orgId), eq(sw.id, writeId), isNull(sw.dismissed_at), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at))))
+		.returning({ id: sw.id });
+	return done.length > 0;
 }
 
 /** Whether the group has a change still waiting to go into the workbook (retrying counts; held and given up do not). */

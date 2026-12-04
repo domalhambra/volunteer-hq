@@ -584,7 +584,7 @@ export const sheet_run = pgTable('sheet_run', {
  * record as it was when the write was queued, so a read that lands before the
  * write keeps it. A write is pending until `written_at`; `held_at` means the row
  * changed in the sheet first, `given_up_at` that it failed 5 times. Both are
- * listed for an organizer, never dropped.
+ * listed for an organizer, never dropped, until the organizer dismisses one.
  */
 export const sheet_write = pgTable(
 	'sheet_write',
@@ -605,7 +605,10 @@ export const sheet_write = pgTable(
 		next_try_at: timestamp('next_try_at', { withTimezone: true }),
 		written_at: timestamp('written_at', { withTimezone: true }),
 		given_up_at: timestamp('given_up_at', { withTimezone: true }),
-		held_at: timestamp('held_at', { withTimezone: true })
+		held_at: timestamp('held_at', { withTimezone: true }),
+		// An organizer saw a held or given-up write and set it aside (fixed it by hand,
+		// or let it go). It leaves the Problems list; it never blocks turning sync off.
+		dismissed_at: timestamp('dismissed_at', { withTimezone: true })
 	},
 	(t) => [index('sheet_write_org_idx').on(t.org_id, t.written_at)]
 );

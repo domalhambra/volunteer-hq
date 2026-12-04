@@ -29,6 +29,12 @@
 							<strong>{w.tab}</strong>{#if w.column}, {w.column}{/if}
 							<br />
 							{w.words}
+							{#if w.id}
+								<form method="POST" action="?/dismiss">
+									<input type="hidden" name="id" value={w.id} />
+									<Button variant="quiet" type="submit">Dismiss, it is dealt with</Button>
+								</form>
+							{/if}
 						</li>
 					{/each}
 				</ul>

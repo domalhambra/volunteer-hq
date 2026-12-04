@@ -1,9 +1,11 @@
-import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
 import { requireMember } from '../../../lib/server/auth/google';
 import { getDb } from '../../../lib/server/db/client';
 import { problemList, readGroup } from '../../../lib/server/mirror/screens';
 import { problemWords } from '../../../lib/words';
-import { writeProblems } from '../../../lib/server/sync/outbox';
+import { dismissWrite, writeProblems } from '../../../lib/server/sync/outbox';
+import { flash } from '../../../lib/server/app/guard';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = requireMember(event, 'organizer');
@@ -21,7 +23,8 @@ export const load: PageServerLoad = async (event) => {
 		});
 	}
 	// Writes the app owes the workbook and could not make: tab, column and words, never a value.
-	const writes = (await writeProblems(db, org.id)).map(({ tab, column, words }) => ({ tab, column: column ?? null, words }));
+	// A held or given-up write carries its id, so an organizer can dismiss it once dealt with.
+	const writes = (await writeProblems(db, org.id)).map(({ id, tab, column, words }) => ({ id: id ?? null, tab, column: column ?? null, words }));
 	return {
 		connected: Boolean(group.workbook_id),
 		tabs,
@@ -30,4 +33,15 @@ export const load: PageServerLoad = async (event) => {
 			? `https://docs.google.com/spreadsheets/d/${group.workbook_id}/edit`
 			: null
 	};
+};
+
+export const actions: Actions = {
+	/** Sets aside a held or given-up write the organizer has dealt with. */
+	dismiss: async (event) => {
+		const { org } = requireMember(event, 'organizer');
+		const id = String((await event.request.formData()).get('id') ?? '');
+		const done = await dismissWrite(getDb(), org.id, id);
+		flash(event.cookies, done ? 'Dismissed. It is off this list.' : 'That change is not on this list now.');
+		redirect(303, '/home/problems');
+	}
 };

@@ -8,6 +8,7 @@ import { snoozeItem } from '../../src/lib/server/app/needs';
 import { answerToken } from '../../src/lib/server/app/tokens';
 import { runRead } from '../../src/lib/server/mirror/run';
 import {
+	dismissWrite,
 	drainWrites,
 	hasPendingWrites,
 	parityProblems,
@@ -172,7 +173,7 @@ describe('the outbox', () => {
 		await drainWrites(db, orgId, min(600), s.writer);
 		expect(s.calls).toHaveLength(5);
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', words: 'Not written to the workbook' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'not-written', words: 'Not written to the workbook' }
 		]);
 	});
 
@@ -223,7 +224,7 @@ describe('the outbox', () => {
 		expect(w.held_at).toEqual(NOW);
 		expect(w.given_up_at).toBeNull();
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ tab: 'Shifts', recordKey: 'row:abc', kind: 'held', words: 'Held: the row changed in the workbook first' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', words: 'Held: the row changed in the workbook first' }
 		]);
 	});
 
@@ -290,6 +291,23 @@ describe('the outbox', () => {
 		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 5, failed: 0 });
 		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 2, failed: 0 });
 		expect(s.calls.map((c) => c.args[2])).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
+	});
+
+	test('an organizer dismisses a held or given-up write; a write still waiting cannot be dismissed', async () => {
+		const { db, orgId } = await group();
+		quiet();
+		await queueWrite(db, orgId, statusUpdate);
+		const [waiting] = await writes(db, orgId);
+		expect(await dismissWrite(db, orgId, waiting.id)).toBe(false);
+		await drainWrites(db, orgId, NOW, scripted({ write: [{ ok: false, why: 'changed' }] }).writer);
+		expect(await writeProblems(db, orgId)).toHaveLength(1);
+		expect(await dismissWrite(db, orgId, waiting.id)).toBe(true);
+		expect(await writeProblems(db, orgId)).toEqual([]);
+		const [w] = await writes(db, orgId);
+		expect(w.dismissed_at).not.toBeNull();
+		// Another group's write is not reached.
+		const other = await makeOrg(db, 'Other Made-up Group');
+		expect(await dismissWrite(db, other, waiting.id)).toBe(false);
 	});
 
 	test('a mirror-mode group never queues or drains a write', async () => {

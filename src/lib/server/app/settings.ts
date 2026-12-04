@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -8,6 +8,7 @@ import { extendShifts, rulesFromWorkbook } from './places';
 import { lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
+import { hasPendingWrites } from '../sync/outbox';
 
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
@@ -114,15 +115,20 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 	return reason;
 }
 
-/** Back to reading the workbook only. Written to history. Returns null, or the reason it did not. */
+/**
+ * Back to reading the workbook only. Written to history. Refused while a write is
+ * still being sent; held and given-up writes do not stop it. Returns null, or the
+ * reason it did not.
+ */
 export async function turnOffSync(db: Db, orgId: string, by: string) {
 	const reason = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 		if (!group || group.mode !== 'synced') return 'Changes are not being written to the workbook.';
-		const waiting = await forOrg(t, orgId).select(schema.sheet_write, and(isNull(schema.sheet_write.written_at), isNull(schema.sheet_write.given_up_at)));
-		if (waiting.length) return 'Changes are still waiting to go into the workbook.';
+		// Only a write still being sent stops it. A held or given-up one stays listed
+		// on Problems, so turning sync off is never blocked by one.
+		if (await hasPendingWrites(t, orgId)) return 'Changes are still waiting to go into the workbook.';
 		await t.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
 		await logChange(t, orgId, { by, words: 'Stopped writing changes to the workbook. The app reads it again.', table: 'person', key: 'sync', before: null, after: null });
 		return null;

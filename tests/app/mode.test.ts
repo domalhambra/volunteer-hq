@@ -113,6 +113,12 @@ describe('a synced group', () => {
 		expect(await turnOffSync(db, orgId, 'x')).toBeNull();
 	});
 
+	test('a held write never blocks turning it off: it stays listed for an organizer', async () => {
+		await forOrg(db, orgId).insert(schema.sheet_write, { tab: 'Shifts', sheet_id: 'a', kind: 'update', cells: {}, record_key: 'row:a', created_at: new Date(), held_at: new Date() });
+		expect(await turnOffSync(db, orgId, 'x')).toBeNull();
+		expect((await modeOf()).mode).toBe('mirror');
+	});
+
 	test('cannot be moved over', async () => {
 		expect(await moveOver(db, orgId, new Date())).toBe(false);
 		expect((await modeOf()).mode).toBe('synced');
