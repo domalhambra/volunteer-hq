@@ -127,11 +127,14 @@ const availability = [
 	{ Name: 'Casey Placeholder', 'Week of (Monday)': NEXT_MON, Fri: true, 'Times they can do': 'Evenings', "Areas they'd go to": 'NE' }
 ];
 
-const priorityHeaders = [...TABS.priorities.headers, 'Shifts booked that week', 'Still needs a shift'];
+const priorityHeaders = [...TABS.priorities.headers, 'Open spots that week', 'Booked that week'];
 const priorities = [
-	{ 'Week of (Monday)': MON, 'Place or event 1': 'Example Market', 'Place or event 2': 'Example Street Fair', 'Place or event 3': 'Test Plaza', Notes: 'Made up', 'Shifts booked that week': 5, 'Still needs a shift': 1 },
-	{ 'Week of (Monday)': NEXT_MON, 'Place or event 1': 'Sample Library', 'Place or event 2': 'Sample Festival', 'Shifts booked that week': 0, 'Still needs a shift': 3 },
-	{ 'Week of (Monday)': NEXT_MON + 7, 'Place or event 1': 'Test Concert' }
+	{ 'Week of (Monday)': MON, Place: 'Example Market', 'Why (note for Dennis)': 'Made up', 'Open spots that week': 1, 'Booked that week': 5 },
+	{ 'Week of (Monday)': MON, Place: 'Example Street Fair' },
+	{ 'Week of (Monday)': MON, Place: 'Test Plaza', 'Why (note for Dennis)': 'Busy at lunch' },
+	{ 'Week of (Monday)': NEXT_MON, Place: 'Sample Library', 'Open spots that week': 3, 'Booked that week': 0 },
+	{ 'Week of (Monday)': NEXT_MON, Place: 'Sample Festival' },
+	{ 'Week of (Monday)': NEXT_MON + 7, Place: 'Test Concert' }
 ];
 
 /**
@@ -406,7 +409,7 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
-	Priorities: [{ 'Shifts booked that week': 0, 'Still needs a shift': 3 }],
+	Priorities: [{ 'Open spots that week': 3, 'Booked that week': 0 }],
 	// Rows stamped with an ID ahead of use, and a Status formula with nothing to show.
 	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }],
 	Signups: [

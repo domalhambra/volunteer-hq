@@ -138,11 +138,8 @@ export const TABS = {
 		headerRow: 4,
 		headers: [
 			'Week of (Monday)',
-			'Place or event 1',
-			'Place or event 2',
-			'Place or event 3',
-			'Place or event 4',
-			'Notes'
+			'Place',
+			'Why (note for Dennis)'
 		]
 	},
 	// One row per stack of petition sheets, filled in across the stack's life.

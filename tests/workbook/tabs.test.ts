@@ -31,7 +31,7 @@ const runs: Record<Exclude<TabKey, 'places'>, [number, Run]> = {
 	locations: [3, (w) => parseLocations(w['Locations'], columnsOf(w).locations)],
 	events: [3, (w) => parseEvents(w['Events'], columnsOf(w).events)],
 	availability: [3, (w) => parseAvailability(w['Availability'], columnsOf(w).availability)],
-	priorities: [3, (w) => parsePriorities(w['Priorities'], columnsOf(w).priorities)],
+	priorities: [6, (w) => parsePriorities(w['Priorities'], columnsOf(w).priorities)],
 	sheetLog: [4, (w) => parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog)],
 	signups: [3, (w) => parseSignups('Signups', w['Signups'], columnsOf(w).signups)],
 	phoneSignups: [
@@ -483,10 +483,11 @@ describe('Availability, Priorities, Handoffs and Sheets', () => {
 		const result = parsePriorities(w['Priorities'], columnsOf(w).priorities);
 		expect(result.rows[0]).toMatchObject({
 			weekOf: '2025-12-01',
-			placeOrEvent1: 'Example Market',
-			placeOrEvent4: null,
+			place: 'Example Market',
+			why: 'Made up',
 			sourceRow: 5
 		});
+		expect(result.rows[1]).toMatchObject({ place: 'Example Street Fair', why: null, sourceRow: 6 });
 	});
 
 	test('a text Week of in Priorities is a problem and the row is not placed', () => {
@@ -499,7 +500,7 @@ describe('Availability, Priorities, Handoffs and Sheets', () => {
 		expect(result.problems).toEqual([
 			{ tab: 'Priorities', row: 5, kind: 'date-as-text', column: 'Week of (Monday)' }
 		]);
-		expect(result.rows).toHaveLength(2);
+		expect(result.rows).toHaveLength(5);
 	});
 
 	test('Sheet log rows are read from row 2, one per stack, with their IDs', () => {

@@ -24,7 +24,7 @@ export type ProblemKind =
 	| 'over-spots'
 	| 'unknown-status'
 	| 'week-not-monday'
-	| 'same-week-twice'
+	| 'too-many-places'
 	| 'event-other-day'
 	| 'unknown-type';
 

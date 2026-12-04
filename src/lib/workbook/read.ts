@@ -38,14 +38,19 @@ export type EventRecord = Keyed &
 		private: boolean;
 	};
 export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: string };
-export type PriorityRecord = Keyed &
-	Fields<PriorityRow> & {
-		/** The place or event key each slot matched; null when the slot is blank or unknown. */
-		placeOrEvent1Key: string | null;
-		placeOrEvent2Key: string | null;
-		placeOrEvent3Key: string | null;
-		placeOrEvent4Key: string | null;
-	};
+export type PriorityRecord = Keyed & {
+	weekOf: string;
+	placeOrEvent1: string | null;
+	placeOrEvent2: string | null;
+	placeOrEvent3: string | null;
+	placeOrEvent4: string | null;
+	notes: string | null;
+	/** The place or event key each slot matched; null when the slot is blank or unknown. */
+	placeOrEvent1Key: string | null;
+	placeOrEvent2Key: string | null;
+	placeOrEvent3Key: string | null;
+	placeOrEvent4Key: string | null;
+};
 /**
  * One Sheet log row, as the sheet request the petition screens read: what the
  * stack is, where it goes, and, while it is still out, when it is due back and
@@ -311,44 +316,57 @@ export function readWorkbook(given: Workbook): ReadResult {
 		place(availabilityTab, row.sourceRow, 'availability', key);
 	}
 
-	// Priorities: a slot names a place, or an event (the one in that week when there are several).
+	// Priorities: one row per place per week. A week's rows fold, in sheet order, into one record
+	// whose slots 1-4 are the first four places typed. A place names a place, or an event (the one
+	// in that week when there are several).
 	const priorities: PriorityRecord[] = [];
 	const priorityKeys = keyring();
 	const prioritiesTab = TABS.priorities.name;
 	const priorityRows = parse('priorities', () => parsePriorities(wb[prioritiesTab], columns.priorities));
-	// One row sets a week's places: the first with a place typed, else the first.
-	// A later row for the same week with places typed is listed, and still placed.
-	const hasPlaces = (r: (typeof priorityRows)[number]) => SLOTS.some((n) => !!r[`placeOrEvent${n}`]);
 	const byWeek = new Map<string, typeof priorityRows>();
 	for (const r of priorityRows) byWeek.set(r.weekOf, [...(byWeek.get(r.weekOf) ?? []), r]);
-	for (const rows of byWeek.values()) {
-		const used = rows.find(hasPlaces) ?? rows[0];
-		for (const r of rows) if (r !== used && hasPlaces(r)) list(prioritiesTab, r.sourceRow, 'same-week-twice', 'Week of (Monday)');
-	}
-	for (const row of priorityRows) {
-		const weekEnd = plusDays(row.weekOf, 6);
-		const slotKey = (n: (typeof SLOTS)[number]) => {
-			const text = row[`placeOrEvent${n}`];
-			if (!text) return null;
+	for (const [weekOf, rows] of byWeek) {
+		const weekEnd = plusDays(weekOf, 6);
+		const matchPlace = (row: (typeof rows)[number], text: string) => {
 			const found = placeByName.get(norm(text));
 			if (found) return found.key;
 			const named = events.filter((e) => norm(e.event ?? '') === norm(text));
-			const event = named.find((e) => e.date >= row.weekOf && e.date <= weekEnd) ?? named[0];
+			const event = named.find((e) => e.date >= weekOf && e.date <= weekEnd) ?? named[0];
 			if (event) return event.key;
-			list(prioritiesTab, row.sourceRow, 'unknown-place', `Place or event ${n}`);
+			list(prioritiesTab, row.sourceRow, 'unknown-place', 'Place');
 			return null;
 		};
-		const key = priorityKeys(`priority:${row.weekOf}`);
+		const names: (string | null)[] = [null, null, null, null];
+		const slotKeys: (string | null)[] = [null, null, null, null];
+		const notes: string[] = [];
+		let typed = 0;
+		for (const row of rows) {
+			if (!row.place) continue;
+			if (typed < SLOTS.length) {
+				names[typed] = row.place;
+				slotKeys[typed] = matchPlace(row, row.place);
+			} else {
+				list(prioritiesTab, row.sourceRow, 'too-many-places', 'Place');
+			}
+			typed++;
+			if (row.why) notes.push(`${row.place}: ${row.why}`);
+		}
+		const key = priorityKeys(`priority:${weekOf}`);
 		priorities.push({
 			key,
-			sourceRow: row.sourceRow,
-			...fields(row),
-			placeOrEvent1Key: slotKey(1),
-			placeOrEvent2Key: slotKey(2),
-			placeOrEvent3Key: slotKey(3),
-			placeOrEvent4Key: slotKey(4)
+			sourceRow: rows[0].sourceRow,
+			weekOf,
+			placeOrEvent1: names[0],
+			placeOrEvent2: names[1],
+			placeOrEvent3: names[2],
+			placeOrEvent4: names[3],
+			notes: notes.length ? notes.join('; ') : null,
+			placeOrEvent1Key: slotKeys[0],
+			placeOrEvent2Key: slotKeys[1],
+			placeOrEvent3Key: slotKeys[2],
+			placeOrEvent4Key: slotKeys[3]
 		});
-		place(prioritiesTab, row.sourceRow, 'priorities', key);
+		for (const row of rows) place(prioritiesTab, row.sourceRow, 'priorities', key);
 	}
 
 	// Sheet log: one row per stack, keyed by its ID. Each row is one sheet request,
