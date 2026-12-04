@@ -259,6 +259,14 @@ test('someone not found by link, phone or email is sent to the Setup form', ...)
 
 - [ ] **Steps 1 to 5** as above: tests for each rule, FAIL, implement, PASS, commit `"Confirmed needs sheets in hand"`.
 
+**Sheet log columns (as built, Dec 4):** A ID (S0001…), B Status (formula, never written), C Circulator, D Sheets, E Plan to deliver, F Delivered on, G Who delivers, H Deliver to, I Due back, J Picked up on, K Who picks up, L Pick up at, M Signatures reported, N Reported on, O Signatures counted, P Petition Keeper, Q Keeper received on, R Signatures verified, S Notes. These replace the column list above. App-appended rows take the next S#### under the group lock.
+
+**Retiring Sheets and Sheet handoffs (agreed with the Sheet Edits session):** never write to Sheet handoffs (one formula). Done means:
+1. No reference to `Sheets` or `Sheet Handoffs` as a tab remains in `src` (shape.ts TABS.sheets and TABS.handoffs, read.ts, exportBook.ts); a grep shows none.
+2. The reader reads the Sheet log by its ID column.
+3. A test where the workbook has neither tab passes.
+4. After deploy, a live read passes. Then the Sheet Edits session renames both tabs to "OLD …", one more read passes, and Dom approves the delete.
+
 ### Task 8b: Organizer edits reach People and Locations
 
 **Why:** spec D2 says both sides hold everything and either may edit, one editor at a time. Task 4's ruling refused organizer edits in synced mode because no writer existed for them (ledger, Task 4). This task adds those writers and lifts the refusal for each edit as its writer lands. Petition runs are covered by Task 8's Sheet log append.
