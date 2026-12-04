@@ -7,6 +7,7 @@ import { answer } from '../../../lib/server/app/book';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server/app/personEdit';
 import { todayIn } from '../../../lib/schedule/dates';
 import { appEdits } from '../../../lib/server/app/mode';
+import { callList } from '../../../lib/server/app/callList';
 
 const SHOWS = ['contact', 'new', 'free', 'all'] as const;
 type Show = (typeof SHOWS)[number];
@@ -45,7 +46,9 @@ export const load: PageServerLoad = async (event) => {
 		groups,
 		groupTotal: all.length,
 		people: shown.map((p) => ({ ...p, line: personLine(p, today) })),
-		moved: appEdits(org.mode)
+		moved: appEdits(org.mode),
+		// Who to call: people who fit an open spot, not booked, not said no.
+		fitting: (await callList(getDb(), org.id, today, now)).filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no').length
 	};
 };
 
