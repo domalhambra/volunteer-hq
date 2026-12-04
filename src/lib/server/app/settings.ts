@@ -5,7 +5,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
-import { lockGroup } from './history';
+import { lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
 
 export const members = async (db: Db, orgId: string) =>
@@ -85,6 +85,41 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		await rulesFromWorkbook(t, orgId, today);
 		await extendShifts(t, orgId, today);
 		return true;
+	});
+}
+
+/**
+ * Two-way sync: the app is the place to make changes, and each change is also
+ * written to the workbook, which is still read. Needs a connected workbook.
+ * Shifts are not made ahead here; the workbook's shifts are the ones used.
+ * Written to history like the move over. Returns null, or the reason it did not.
+ */
+export async function turnOnSync(db: Db, orgId: string, by: string) {
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group) return 'That group is not here.';
+		if (group.mode === 'synced') return 'Two-way sync is already on.';
+		if (group.mode !== 'mirror') return 'Two-way sync is for a group that still uses the workbook.';
+		if (!group.workbook_id) return 'Connect the workbook first.';
+		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
+		await t.update(schema.org).set({ mode: 'synced', slug }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, { by, words: 'Turned on two-way sync with the workbook.', table: 'person', key: 'sync', before: null, after: null });
+		return null;
+	});
+}
+
+/** Back to reading the workbook only. Written to history. Returns null, or the reason it did not. */
+export async function turnOffSync(db: Db, orgId: string, by: string) {
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || group.mode !== 'synced') return 'Two-way sync is not on.';
+		await t.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, { by, words: 'Turned off two-way sync. The app reads the workbook again.', table: 'person', key: 'sync', before: null, after: null });
+		return null;
 	});
 }
 

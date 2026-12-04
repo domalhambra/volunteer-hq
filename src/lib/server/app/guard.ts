@@ -1,5 +1,6 @@
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { requireMember } from '../auth/google';
+import { canChange } from './mode';
 
 type Ev = Pick<RequestEvent, 'locals'>;
 
@@ -15,7 +16,7 @@ export const organizer = (event: Ev) => requireMember(event, 'organizer');
  */
 export function changer(event: Ev) {
 	const found = requireMember(event, 'organizer');
-	if (found.org.mode !== 'moved') error(403, 'Change this in the workbook.');
+	if (!canChange(found.org.mode)) error(403, 'Change this in the workbook.');
 	return found;
 }
 

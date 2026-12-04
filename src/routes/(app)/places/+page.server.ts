@@ -3,6 +3,7 @@ import { getDb } from '../../../lib/server/db/client';
 import { organizer } from '../../../lib/server/app/guard';
 import { placesList } from '../../../lib/server/app/places';
 import { todayIn } from '../../../lib/schedule/dates';
+import { canChange } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -15,6 +16,6 @@ export const load: PageServerLoad = async (event) => {
 		places: all.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.area ?? '').toLowerCase().includes(q)),
 		regular: all.filter((p) => p.kind === 'place').length,
 		events: all.filter((p) => p.kind === 'event').length,
-		moved: org.mode === 'moved'
+		moved: canChange(org.mode)
 	};
 };

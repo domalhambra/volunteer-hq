@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -13,7 +13,7 @@ import {
 	WorkbookChangedError,
 	type ReadOk
 } from './store';
-import { writesWorkbook } from '../app/mode';
+import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
 import { newSheetId, stampIds } from '../sync/sheets';
 
@@ -48,7 +48,7 @@ export async function runRead(
 		.from(schema.org)
 		.where(eq(schema.org.id, orgId));
 	if (!group || !group.workbookId) return { ok: false, kind: 'no-workbook' };
-	if (group.mode === 'moved') return { ok: false, kind: 'moved' };
+	if (!keepsReading(group.mode)) return { ok: false, kind: 'moved' };
 
 	const fetchedId = group.workbookId;
 	/**
@@ -70,7 +70,7 @@ export async function runRead(
 				})
 				.from(schema.org)
 				.where(eq(schema.org.id, orgId));
-			if (!current || current.mode === 'moved' || current.workbookId !== fetchedId) return false;
+			if (!current || !keepsReading(current.mode) || current.workbookId !== fetchedId) return false;
 			if (current.lastMatchedAt && current.lastMatchedAt > now) return false;
 			await t
 				.update(schema.org)
@@ -191,10 +191,12 @@ export async function runAll(
 	options: FetchOptions = {}
 ): Promise<{ orgId: string; result: RunResult }[]> {
 	// A system-level query over every group: the scheduled read has no signed-in group.
-	const groups = await db
-		.select({ id: schema.org.id, mode: schema.org.mode })
-		.from(schema.org)
-		.where(and(isNotNull(schema.org.workbook_id), ne(schema.org.mode, 'moved')));
+	const groups = (
+		await db
+			.select({ id: schema.org.id, mode: schema.org.mode })
+			.from(schema.org)
+			.where(isNotNull(schema.org.workbook_id))
+	).filter((g) => keepsReading(g.mode));
 	const results: { orgId: string; result: RunResult }[] = [];
 	for (const { id, mode } of groups) {
 		try {

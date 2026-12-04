@@ -6,6 +6,7 @@ import { shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
 import { recentChanges } from './history';
 import { needsFor } from './needs';
+import { canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -70,7 +71,7 @@ function cameInBy(tab: string): string {
 export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
 	const needs: NeedItem[] = await needsFor(db, group, now);
 	const zone = group.time_zone;
-	const moved = group.mode === 'moved';
+	const moved = canChange(group.mode);
 
 	const lines: UpdateLine[] = [];
 	for (const c of await recentChanges(db, group.id, since, 1000)) {

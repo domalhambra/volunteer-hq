@@ -2,5 +2,11 @@ import type * as schema from '../db/schema';
 
 export type Mode = (typeof schema.org.$inferSelect)['mode'];
 
-/** A synced group's changes are written to its workbook. Task 4 adds the other mode helpers here. */
+/** The schedule can be changed in the app, and the volunteer pages are on: moved and synced. */
+export const canChange = (mode: Mode) => mode !== 'mirror';
+
+/** The workbook is still read on schedule: mirror and synced. Only a moved group stops. */
+export const keepsReading = (mode: Mode) => mode !== 'moved';
+
+/** A synced group's changes are written to its workbook. */
 export const writesWorkbook = (mode: Mode) => mode === 'synced';

@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
@@ -12,8 +12,11 @@ import {
 	removeMember,
 	setGoal,
 	setSeesPrivate,
+	turnOffSync,
+	turnOnSync,
 	updateGroup
 } from '../../../lib/server/app/settings';
+import { canChange } from '../../../lib/server/app/mode';
 import { lastMatchedWords } from '../../../lib/words';
 
 const ZONES = [
@@ -40,11 +43,13 @@ export const load: PageServerLoad = async (event) => {
 			petitionOn: group.petition_on,
 			connected: !!group.workbook_id,
 			lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
+			canChange: canChange(group.mode),
 			canMoveBack: group.mode === 'moved' && !group.first_change_at,
 			slug: group.slug
 		},
 		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
 		goal: await getGoal(db, org.id),
+		isOperator: !!event.locals.operator,
 		origin: event.url.origin
 	};
 };
@@ -96,6 +101,22 @@ export const actions: Actions = {
 		if (!Number.isInteger(n) || n < 1) return fail(400, { error: 'Write how many signatures, as a number.' });
 		await setGoal(getDb(), org.id, n, /^\d{4}-\d{2}-\d{2}$/.test(by) ? by : null);
 		flash(event.cookies, 'Saved. The petition goal is set.');
+		redirect(303, back);
+	},
+	sync: async (event) => {
+		const { org, member } = organizer(event);
+		if (!event.locals.operator) error(403, 'Only the operator can turn this on.');
+		const problem = await turnOnSync(getDb(), org.id, member.email);
+		if (problem) return fail(400, { error: problem });
+		flash(event.cookies, 'Two-way sync is on. Changes made here are written to the workbook, and the workbook is still read.');
+		redirect(303, back);
+	},
+	syncoff: async (event) => {
+		const { org, member } = organizer(event);
+		if (!event.locals.operator) error(403, 'Only the operator can turn this off.');
+		const problem = await turnOffSync(getDb(), org.id, member.email);
+		if (problem) return fail(400, { error: problem });
+		flash(event.cookies, 'Two-way sync is off. The app only reads the workbook.');
 		redirect(303, back);
 	},
 	moveback: async (event) => {

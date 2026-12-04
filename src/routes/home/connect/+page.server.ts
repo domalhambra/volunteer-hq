@@ -12,6 +12,7 @@ import {
 import { runRead } from '../../../lib/server/mirror/run';
 import { newestCounts, readGroup } from '../../../lib/server/mirror/screens';
 import { GroupMovedError } from '../../../lib/server/mirror/store';
+import { keepsReading } from '../../../lib/server/app/mode';
 import { stopReading } from '../../../lib/server/mirror/stop';
 import {
 	lastMatchedWords,
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	const connected = Boolean(group.workbook_id);
 	const stored = group.last_read_error ? parseReadError(group.last_read_error) : null;
 	return {
-		moved: group.mode === 'moved',
+		moved: !keepsReading(group.mode),
 		connected,
 		stopping: connected && event.url.searchParams.get('stop') === '1',
 		// Null when the app has no service account key: the page then hides the Connect form.
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 async function guard(event: Parameters<typeof requireMember>[0]) {
 	const { org } = requireMember(event, 'organizer');
 	const group = await readGroup(getDb(), org.id);
-	if (group.mode === 'moved') error(403, 'This group has moved over, so the workbook is no longer read.');
+	if (!keepsReading(group.mode)) error(403, 'This group has moved over, so the workbook is no longer read.');
 	return { org, group };
 }
 

@@ -1,4 +1,5 @@
 import type { PersonOnShift, ShiftView } from '../server/app/schedule';
+import { canChange } from '../server/app/mode';
 import { addDays, timeWords, todayIn, whenWords, zonedInstant } from './dates';
 
 /** A button on the amber card: a link, or a form post with hidden fields. */
@@ -41,7 +42,7 @@ const firstName = (p: PersonOnShift) => p.short.split(' ')[0];
 export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedInput): NeedItem[] {
 	const today = todayIn(zone, now);
 	const items: NeedItem[] = [];
-	const moved = mode === 'moved';
+	const moved = canChange(mode);
 	const details = (p: PersonOnShift): NeedAction => ({
 		label: `See ${firstName(p)}'s details`,
 		href: `/people/${encodeURIComponent(p.personKey)}`

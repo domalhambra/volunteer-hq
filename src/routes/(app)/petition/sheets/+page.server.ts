@@ -6,6 +6,7 @@ import { cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../..
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
+import { canChange } from '../../../../lib/server/app/mode';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		waiting: show === 'asked' ? s.waiting.filter((w) => named(w.name)) : [],
 		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, due: r.date < s.today })),
 		names: Object.fromEntries([...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
-		moved: group.mode === 'moved'
+		moved: canChange(group.mode)
 	};
 };
 

@@ -1,5 +1,6 @@
 import type { LayoutServerLoad } from './$types';
 import { member, takeFlash, workbookLink } from '../../lib/server/app/guard';
+import { keepsReading } from '../../lib/server/app/mode';
 import { getDb } from '../../lib/server/db/client';
 import { readGroup, rowsToFix } from '../../lib/server/mirror/screens';
 import { lastMatchedWords, parseReadError, readErrorWords } from '../../lib/words';
@@ -18,7 +19,7 @@ export const load: LayoutServerLoad = async (event) => {
 			petitionOn: group.petition_on,
 			// After the move the workbook is not read, so the line says so.
 			lastMatched:
-				group.mode === 'moved'
+				!keepsReading(group.mode)
 					? 'You work in the app now. The workbook is no longer read.'
 					: lastMatchedWords(group.last_matched_at, group.time_zone),
 			readError: organizer && stored ? readErrorWords(stored.kind, stored.detail) : null,

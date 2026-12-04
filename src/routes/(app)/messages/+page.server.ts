@@ -6,6 +6,7 @@ import { bookingMessages, dismissMessage, markSent, reminders, sentMarks } from 
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
+import { canChange } from '../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -36,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
 		sent: Object.fromEntries(sent),
 		waiting,
 		text,
-		moved: group.mode === 'moved'
+		moved: canChange(group.mode)
 	};
 };
 

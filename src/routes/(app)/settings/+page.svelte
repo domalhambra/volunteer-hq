@@ -60,6 +60,16 @@
 				<p><Button variant="action" href="/export">Take a copy of everything</Button></p>
 			{:else}
 				<p>{data.group.lastMatched}</p>
+				{#if data.group.mode === 'synced'}
+					<p>Two-way sync is on. Changes made here are written to the workbook, and the workbook is still read.</p>
+					{#if data.isOperator}
+						<form method="POST" action="?/syncoff"><Button variant="action">Turn off two-way sync</Button></form>
+					{/if}
+				{:else if data.isOperator && data.group.connected}
+					<h3>Two-way sync</h3>
+					<p>Volunteers get their own links, and changes made here are also written to the workbook. The workbook is still read.</p>
+					<form method="POST" action="?/sync"><Button variant="action">Turn on two-way sync</Button></form>
+				{/if}
 				<p><Button variant="action" href="/home/connect">{data.group.connected ? 'Workbook settings and counts' : 'Connect your workbook'}</Button></p>
 				{#if !data.group.connected}
 					<p>No workbook? Start in the app instead, and bring in a list of people.</p>
@@ -71,7 +81,7 @@
 					<p><Button variant="primary" href="/settings/move">Get ready to move over</Button></p>
 				{/if}
 			{/if}
-			{#if data.group.mode === 'moved' && data.group.slug}
+			{#if data.group.canChange && data.group.slug}
 				<h3>Your public pages</h3>
 				<p>Sign-up page for new volunteers:</p>
 				<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
