@@ -19,7 +19,7 @@ export const WRITE_SCOPES = [
 export type Cells = Record<string, string>;
 export type WriteResult =
 	| { ok: true }
-	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' };
+	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting' };
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
 export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
@@ -254,7 +254,7 @@ export async function appendRow(
 	tab: string,
 	id: string,
 	cells: Cells,
-	opts: SheetOptions = {}
+	opts: SheetOptions & { when?: Cells } = {}
 ): Promise<WriteResult> {
 	const g = session(opts);
 	const sheet = encodeURIComponent(workbookId);
@@ -267,7 +267,16 @@ export async function appendRow(
 		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
 		const grid = (body.values ?? []) as unknown[][];
 		const firstData = headerRowOf(tab); // 0-based index of the first row under the headers
-		if (grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length > 1) return { ok: false, why: 'duplicate' };
+		const mine = grid.slice(firstData).filter((row) => text(row?.[idCol]) === id).length;
+		if (mine > 1) return { ok: false, why: 'duplicate' };
+		// `when`: add the row only once another row (named by its ID) holds these cells,
+		// such as the cancelled row reading Cancelled. Until then: 'waiting', tried again.
+		if (mine === 0 && opts.when) {
+			const { [ID_HEADER]: whenId, ...want } = opts.when;
+			const rows = grid.slice(firstData).filter((row) => text(row?.[idCol]) === whenId);
+			const ready = rows.length === 1 && Object.entries(want).every(([name, value]) => columnOf(headers, name) >= 0 && text(rows[0][columnOf(headers, name)]) === value);
+			if (!ready) return { ok: false, why: 'waiting' };
+		}
 		let last = firstData - 1;
 		for (let r = firstData; r < grid.length; r++) {
 			const row = grid[r] ?? [];
