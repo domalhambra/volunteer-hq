@@ -1,6 +1,6 @@
 import { getDb } from '../../src/lib/server/db/client';
 import { runAll } from '../../src/lib/server/mirror/run';
-import { rememberSyncedGroups } from '../../src/lib/server/sync/watch';
+import { backstopRead, blobKeep, rememberSyncedGroups } from '../../src/lib/server/sync/watch';
 import { upkeep } from '../../src/lib/server/app/settings';
 
 /**
@@ -9,6 +9,8 @@ import { upkeep } from '../../src/lib/server/app/settings';
  * timeout: a scheduled function may run longer than a page request.
  */
 export default async function handler(): Promise<void> {
+	// Synced groups: read when Drive says the workbook changed, or when Blobs or Drive cannot say.
+	await backstopRead(getDb(), { keep: blobKeep() });
 	await runAll(getDb());
 	// Groups that moved over: keep shifts 28 days ahead, and lapse pencil-ins whose shift started.
 	await upkeep(getDb());

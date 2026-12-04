@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { queueWrite, type Writer } from '../../src/lib/server/sync/outbox';
-import { checkWorkbooks, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
+import { backstopRead, checkWorkbooks, markPending, rememberSyncedGroups, type Keep } from '../../src/lib/server/sync/watch';
 import { makeOrg, testDb } from '../helpers/db';
 import { SHEET_ID } from '../mirror/google';
 
@@ -89,7 +89,7 @@ describe('the minute check', () => {
 		await checkWorkbooks({ keep, openDb: () => db, read, writer: recording(written), changedAt: async () => T1 });
 		expect(read).not.toHaveBeenCalled();
 		expect(written).toEqual(['Shifts']);
-		expect(keep.data.has(`pending:${orgId}`)).toBe(false);
+		expect(keep.data.get(`cleared:${orgId}`)).toBe(keep.data.get(`pending:${orgId}`));
 	});
 
 	test('a write that fails keeps the flag, so the next minute tries again', async () => {
@@ -100,7 +100,7 @@ describe('the minute check', () => {
 		await queueOne(db, orgId);
 		const writer: Writer = { ...noWriter, writeRow: async () => ({ ok: false, why: 'http-500' }) as never };
 		await checkWorkbooks({ keep, openDb: () => db, read: okRead(), writer, changedAt: async () => T1 });
-		expect(keep.data.has(`pending:${orgId}`)).toBe(true);
+		expect(keep.data.get(`cleared:${orgId}`)).toBeUndefined();
 	});
 
 	test('a Drive error: no read, no crash, nothing logged but the group, and a retry next minute', async () => {
@@ -125,14 +125,19 @@ describe('the minute check', () => {
 		expect(read).toHaveBeenCalledTimes(1);
 	});
 
-	test('a failed read of a transient kind is not marked seen; a lasting one is', async () => {
+	test('a failed read, a timeout included, is not marked seen unless it is a lasting kind', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { db, orgId, keep } = await synced();
 		const run = (kind: string) =>
 			checkWorkbooks({ keep, openDb: () => db, read: async () => ({ ok: false, kind }), writer: noWriter, changedAt: async () => T2 });
-		await run('google-error');
-		expect(keep.data.has(`seen:${orgId}`)).toBe(false);
+		for (const kind of ['google-error', 'timeout', 'store-failed', 'not-configured', 'changed', 'crashed', 'something-new']) {
+			await run(kind);
+			expect(keep.data.has(`seen:${orgId}`)).toBe(false);
+		}
 		await run('missing-header');
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T2);
+		keep.data.delete(`seen:${orgId}`);
+		await run('not-shared');
 		expect(keep.data.get(`seen:${orgId}`)).toBe(T2);
 	});
 
@@ -155,6 +160,86 @@ describe('the minute check', () => {
 		});
 		expect(seen).toEqual(['wa', 'wb']);
 		expect(results).toHaveLength(2);
+	});
+});
+
+describe('a flag raised while the check clears it', () => {
+	test('is not lost: the next check still does the work', async () => {
+		const { db, orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		await markPending(orgId, keep);
+		await queueOne(db, orgId);
+		// A booking lands mid-drain and raises the flag again.
+		const writer: Writer = { ...noWriter, writeRow: async () => (await markPending(orgId, keep), { ok: true }) as never };
+		await checkWorkbooks({ keep, openDb: () => db, read: okRead(), writer, changedAt: async () => T1 });
+		const opened = vi.fn(() => db);
+		await checkWorkbooks({ keep, openDb: opened, read: okRead(), writer: noWriter, changedAt: async () => T1 });
+		expect(opened).toHaveBeenCalled();
+		// With the outbox empty, that second check clears it, and a third does nothing.
+		const third = vi.fn(() => db);
+		await checkWorkbooks({ keep, openDb: third, read: okRead(), changedAt: async () => T1 });
+		expect(third).not.toHaveBeenCalled();
+	});
+});
+
+describe('the 15-minute backstop read', () => {
+	const run = async (opts: { seen?: string | null; changedAt: () => Promise<string | null>; getFails?: boolean; inList?: boolean }) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { db, orgId, keep } = await synced();
+		if (!opts.inList && opts.inList !== undefined) keep.data.delete('groups');
+		if (opts.seen) keep.data.set(`seen:${orgId}`, opts.seen);
+		if (opts.getFails) keep.get = async () => Promise.reject(new Error('blobs down'));
+		const read = okRead();
+		const out = await backstopRead(db, { keep, read, changedAt: opts.changedAt });
+		return { out, read, keep, orgId };
+	};
+
+	test('an unchanged time: no read', async () => {
+		const { out, read } = await run({ seen: T1, changedAt: async () => T1 });
+		expect(out[0].read).toBe(false);
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	test('a changed time: read, and the new time is saved', async () => {
+		const { read, keep, orgId } = await run({ seen: T1, changedAt: async () => T2 });
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T2);
+	});
+
+	test('a group missing from the Blobs list is still found, from the database', async () => {
+		const { read, keep, orgId } = await run({ inList: false, changedAt: async () => T1 });
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T1);
+	});
+
+	test('Blobs cannot answer: read anyway', async () => {
+		const { read } = await run({ seen: T1, getFails: true, changedAt: async () => T1 });
+		expect(read).toHaveBeenCalledTimes(1);
+	});
+
+	test('Drive cannot answer (null or an error): read anyway, and nothing is marked seen', async () => {
+		for (const changedAt of [async () => null, async () => Promise.reject(new Error('x'))]) {
+			const { read, keep, orgId } = await run({ seen: T1, changedAt });
+			expect(read).toHaveBeenCalledTimes(1);
+			expect(keep.data.get(`seen:${orgId}`)).toBe(T1);
+		}
+	});
+
+	test('a read that timed out does not mark the time as seen', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { db, orgId, keep } = await synced();
+		keep.data.set(`seen:${orgId}`, T1);
+		await backstopRead(db, { keep, read: async () => ({ ok: false, kind: 'timeout' }), changedAt: async () => T2 });
+		expect(keep.data.get(`seen:${orgId}`)).toBe(T1);
+	});
+
+	test('a mirror group is left to runAll', async () => {
+		const db = await testDb();
+		const id = await makeOrg(db, 'Mirror');
+		await db.update(schema.org).set({ workbook_id: SHEET_ID }).where(eq(schema.org.id, id));
+		const read = okRead();
+		expect(await backstopRead(db, { keep: memoryKeep(), read, changedAt: async () => T1 })).toEqual([]);
+		expect(read).not.toHaveBeenCalled();
 	});
 });
 
