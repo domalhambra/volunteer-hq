@@ -1,6 +1,6 @@
 # Two-way sync and the self-scheduler: design
 
-Status: draft for Dom's review, 2026-12-04.
+Status: approved by Dom, 2026-12-04; brought up to date with the day's rulings the same day (sections 5.4, 6a, 8, 10 and 10a).
 Revises: `2026-12-03-volunteer-scheduling-design.md`, sections 8, 9 and 10. Where the two disagree, this document wins.
 Sources: Dom's brainstorm in the "Volunteer HQ Web App" session, 2026-12-03 and 04; Dom's Granola notes of the Dec 3 call with Lea ("Dennis & Lea: Spreadsheet Updates"); the workbook as built by the "VolunteerHQ Sheet Edits" session.
 
@@ -83,7 +83,7 @@ The Setup intake script stamps IDs the same way.
 
 Volunteers book at any time, including while Dennis has the sheet open. A booking writes only the Volunteer and Status cells of the shift row it fills, found by ID. If that row changed in the sheet since the app last read it, the app holds the booking, tells the volunteer it is pencilled in, and flags it for Lea or Dennis instead of writing over the change.
 
-A shift that takes more than one person: the first booking fills the open row; each next booking adds a row beside it with the same date, time and place, until Spots is reached.
+**One row per spot** (the workbook, 2026-12-04). Each spot on a shift is its own Shifts row, and Spots reads "X of N": N is the shift's rows (not Cancelled or Moved), X those with a Volunteer. A booking fills one open row of its shift (no Volunteer, no Status), the first in sheet order that no booking holds, and never adds a row: an added row would add a spot and overbook. No open row means the shift is full; Dennis adds a row for each spot. A row copied whole carries the hidden ID: on a synced read an open copy gets its own ID, and the volunteer picker offers only shifts with a free row. A Cancelled row keeps its name and leaves N, as the workbook does.
 
 ## 6. The volunteer's path
 
@@ -94,6 +94,15 @@ A shift that takes more than one person: the first booking fills the open row; e
 | Sheets | Booking asks: do you have sheets, can you pick them up, or should we drop them off, and where | App, written to Sheet log when handed off |
 | Check-in | Two days before: still coming? sheets in hand? | App message, reply link |
 | Confirmed | Check-in answered and sheets logged | Both |
+
+### 6a. The picker
+
+The volunteer picks from two views of the same open spots, on the personal link page and the fallback page (Dom, 2026-12-04):
+
+- **List:** spots under day headings, each row the place, the time, how many are open and the part of town, with a part-of-town filter (from the place's Quadrant; events have none and show under All).
+- **By day:** a horizontal strip of the days in the next 14 that have open spots (no empty days), like a booking app. Choosing a day shows its spots below, by place, as times.
+
+Neither shows who else is on a shift. Both work without JavaScript. Each spot has its own button; there is no second step.
 | After | Went? about how many signatures? pickup or drop-off? | App message, reply link |
 
 A volunteer who is not found by link, phone or email is sent to the Setup form first. A booking is not offered to someone without the Setup form on file (D12).
@@ -117,7 +126,7 @@ Built by the "VolunteerHQ Sheet Edits" session, in the order below, each after a
 
 1. **Setup form wiring** (D7, D8): hidden raw tab, intake script, Problems rows for differences and near matches.
 2. **Dissolve Form slots** (D9): Home section 4 reads open rows on Shifts; check Problems and Developer Decoded for references. Test on the rehearsal copy that a Spots-2 row with one booking still shows one open place.
-3. **Sheet log and Circulators** (D10, D11). Sheet log columns: ID, Circulator, Sheets (count), Delivered on, Delivered by, Due back, Picked up on, Picked up by, Petition Keeper, Keeper received on, Signatures reported, Signatures counted, Signatures verified, Notes. Circulators builds Dennis's Distribution columns from it. Petition sheets and Sheet handoffs retire after their rows move over.
+3. **Sheet log** (D10, D11; the Circulators tab was not built, and Sheet log is the one place for sheet tracking). Planned columns, superseded by the columns as built in the plan's Task 8: ID, Circulator, Sheets (count), Delivered on, Delivered by, Due back, Picked up on, Picked up by, Petition Keeper, Keeper received on, Signatures reported, Signatures counted, Signatures verified, Notes. Circulators builds Dennis's Distribution columns from it. Petition sheets and Sheet handoffs retire after their rows move over.
 4. **Hidden ID columns** on every tab the app writes (5.2).
 5. **Shifts Status** keeps Tentative, Confirmed, Cancelled, Moved.
 
@@ -134,11 +143,12 @@ The paused plan `2026-12-03-mirror-mode-lost-features.md` (PR 17) is revisited a
 
 ## 10. Timing
 
-By Sunday, Dec 6: the booking page writing Tentative rows to the **rehearsal copy**. Full sync on the real workbook follows once the copies have matched for a while and Dom says so. The Google shift form stays on until then.
+Dom, 2026-12-04: the first test booking runs straight on the **live workbook**, today, with marked TEST rows and a dated backup first (plan Task 6). The live group stays synced or goes back to mirror on Dom's word after the test. The Google shift form stays on until the app's booking page is live.
 
 ## 10a. Calls made after the builder check (Claude's, for Dom to check)
 
-- **Open rows.** Dennis creates open shifts by typing a Shifts row with no volunteer, as today. One blank row per shift, whatever its Spots. Spots on the row wins; blank falls back to Locations "People wanted per shift". The app does not create open rows.
+- **Open rows.** Superseded by one row per spot (5.4): Dennis, or the Places "Send volunteers" script, makes one open row per spot. The app does not create open rows.
+- **Start-only shifts.** A Shifts row with a Start and no End is a real shift: the Time formula shows the start alone ("9:45am"), the app shows it the same way, and counts it an hour long for overlaps and for "has it ended".
 - **Capacity.** The app's database is the authority for bookings. A booking is accepted under a database lock, then queued for the sheet. Two volunteers cannot take the last spot.
 - **States.** Tentative is the workbook word for the app's Booked. The rest of the version 1 state model (pencilled in, asked, declined, lapsed, cancelled, moved) still holds in the app.
 - **"Changed since the app last read it"** means the row's cells differ from the app's last snapshot of that row.

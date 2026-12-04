@@ -22,12 +22,17 @@ Version 1 is done when the first organizer has moved off the workbook and runs
 the campaign from the app alone. Success is that organizer being glad to bring
 a volunteer list in and starting to use it without help.
 
-The way there has two modes. First the app mirrors the organizer's workbook,
+The way there has three modes. First the app mirrors the organizer's workbook,
 read every 5 minutes, and shows it in a clearer form while the workbook stays
-the place to edit. When the organizer is ready, they move over, and the app
-becomes the place to edit.
+the place to edit. Then the two are synced: volunteers book themselves in the
+app, and every change reaches both sides. When the organizer is ready, they
+move over, and the app becomes the place to edit.
 
-## Current status (2026-12-03)
+## Current status (2026-12-04)
+
+- Two-way sync and the self-scheduler built and reviewed: spec `docs/superpowers/specs/2026-12-04-two-way-sync-and-self-scheduler-design.md`, plan `docs/superpowers/plans/2026-12-04-two-way-sync-and-self-scheduler.md`. One Shifts row per spot, the volunteer's picker (a list by day and a strip of days), and start-only shifts added 2026-12-04. The first live test on the real workbook is the next step, on Dom's word.
+
+## Status on 2026-12-03
 
 - Design approved by Dom. Spec: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
 - Stages 1 and 2 built: the foundation and the workbook reader. Plan: `docs/superpowers/plans/2026-12-03-foundation-and-workbook-reader.md`.
@@ -78,7 +83,7 @@ go in `docs/decisions.md`.
 ## Guardrails
 
 - **Real volunteer data never enters this repo.** No rows in code, specs, tests, fixtures, logs or commit messages. Fixtures use made-up rows under the real tab names and headers.
-- **The workbook is only read.** The Google scope is read-only, and no code path writes to a sheet.
+- **The workbook is written only in sync.** A mirror group's workbook is only read. A synced group's workbook gets the app's changes, written by hidden row ID to the one connected file, never over a formula; a booking fills an open Shifts row and never adds one. Sync is turned on by the operator, on Dom's word, after a dated backup.
 - **Least exposure.** A volunteer sees their own details and the open spots. A viewer sees short names. Logs carry tab names, row numbers and counts, never a cell value.
 - **The app sends nothing in version 1.** No email, no text. It writes each message for the organizer to send from their own mail.
 - **Secrets** live in Netlify's environment settings and the macOS login Keychain, never in a file.

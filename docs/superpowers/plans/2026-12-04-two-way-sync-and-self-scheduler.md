@@ -35,7 +35,7 @@
 
 The workbook steps in spec section 8 belong to the "VolunteerHQ Sheet Edits" session. This plan needs only one of them before it can write: **hidden ID columns on Shifts and People in the rehearsal copy** (spec section 8 step 4). Tasks 1 to 5 can be built and tested without it; the rehearsal run in Task 6 needs it.
 
-**Sunday, Dec 6:** Tasks 1 to 5, 5b and 6. The booking page writes Tentative rows to the rehearsal copy.
+**Dom, 2026-12-04: today.** Tasks 1 to 5, 5b, 5c and 6. The first booking writes Tentative to a TEST row on the live workbook.
 **After Sunday:** Tasks 7, 8, 8b, 8c, 9 and 10, then the real workbook on Dom's word.
 
 Also from the Sheet Edits session, not this plan: the nightly backup copy of the workbook (spec 5.1), made by a time-driven Apps Script trigger inside the workbook.
@@ -232,7 +232,16 @@ Task 8b's Locations writer writes to Places instead, and never to an automatic c
 
 - [ ] **Steps 1 to 5:** tests for (1) to (3), FAIL, implement, PASS, commit `"Reader: the Places tab"`.
 
-### Task 6: First test on the live workbook (Sunday)
+### Task 5c: One row per spot, the picker, start-only shifts (done 2026-12-04)
+
+Built on `claude/sync-and-picker` after the fix wave, with review finding N1. Rules: `docs/decisions.md`, "2026-12-04, one row per spot, the picker, start-only shifts". Spec 5.4, 6a and 10a.
+
+- [x] N1: "already landed" only on a retry, with Date, Location and Start still matching.
+- [x] A booking fills an open row and never adds one; open copies get their own ID; the picker offers only shifts with a free row. Migration `drizzle/0013_open_rows.sql`.
+- [x] The picker: a list by day with a part-of-town filter, and a strip of the days with open spots.
+- [x] Start-only shifts: read, shown and timed without a migration.
+
+### Task 6: First test on the live workbook (Dom: today, 2026-12-04)
 
 **Dom, 2026-12-04:** the first test booking runs straight on the live workbook, not a copy. This replaces the rehearsal-copy rule for this test. Test rows are marked so they are easy to remove.
 

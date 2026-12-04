@@ -230,6 +230,21 @@ The whole-branch review of two-way sync found ways a write could land on the wro
 | Turning sync off is refused only while a write is still being sent. A held or given-up write stays on Problems, names the person and the shift, and can be dismissed by an organizer. | One held write made "turn it off" impossible without the database. A dropped booking must stay traceable after the read that drops it. | A dismissed write is gone from the list; the history keeps the booking's own lines. |
 | The minute check asks Drive with a token for `drive.metadata.readonly` only. | Least access: it reads a modified time and nothing else. | None. |
 
+## 2026-12-04, one row per spot, the picker, start-only shifts
+
+The workbook moved to one Shifts row per spot, Lea asked for a quicker way to pick a shift, and four live rows had a Start and no End. Tests: `tests/workbook/ids.test.ts`, `tests/app/book-synced.test.ts`, `tests/sync/outbox.test.ts`, `tests/sync/sheets.test.ts`, `tests/components/spotPicker.test.ts`, `tests/workbook/startOnly.test.ts`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A synced booking fills the first open row of its shift (no Volunteer, no Status) that no booking holds, in sheet order, or a row the app cleared since the read. No open row: the shift is full. The app never adds a Shifts row. Supersedes the spec's "each next booking adds a row beside it". | Spots is "X of N" with N the shift's rows: an added row adds a spot and overbooks. | A shift whose rows Dennis has not added cannot be booked from the app. |
+| The reader keeps each shift's open row IDs (`shift.open_sheet_ids`, migration 0013). An ID on two rows is left out. | The booking must know every open row, not only the shift's first. | None found. |
+| On a synced read, an open row whose ID is on another row gets a new ID (`restampIds`, `stampIds` with `replace`). The row that keeps the ID is the one that names someone, else the first. Two rows that both name someone are never re-stamped and stay `same-id-twice`. | Copying a row to add a spot copies its hidden ID; the copy must be bookable without Dennis clearing a cell. | A booked row copied and then cleared by hand keeps its booking's ID on the original only. |
+| The volunteer picker offers a synced shift only while it has a free row, and never more spots than free rows. | Spots and rows can disagree for a moment; offering a spot the booking would then refuse is worse than offering one fewer. | A spot shows one read late. |
+| A write whose cells already hold its values counts as landed only on a retry (`retried`: tries above 0, or taken before), and only when the expected cells it does not write (Date, Location, Start) still match. Review finding N1. | On a first try, or after a sort moved the ID onto an open row, "already holds" proves nothing: a clear would be marked written on the wrong row. | A retry whose row was also edited by hand is held for the organizer. |
+| The picker is one component (`SpotPicker`) on the personal link and the fallback page: a list by day with a part-of-town filter, and a strip of only the days with open spots, both by radio buttons and CSS, no script. Each spot has its own button. | Dom and Lea, 2026-12-04. The fallback page keeps its typed phone or email only in a form, so switching views must not reload. | Very old browsers without `:has()` show both views at once. |
+| The part of town is the place's Quadrant as a word (NW is Northwest). Events have no Quadrant and show under All only. | The workbook's Places Quadrant is the part of town the team uses. | An event is hidden when a part of town is chosen. |
+| A Shifts row whose Time is one clock time ("9:45am", what the formula shows with End blank) is a start-only shift: end stored as empty text, shown as the start alone, an hour long for overlaps and "has it ended" (`shiftEnd`). No migration: `end_time` stays NOT NULL. Supersedes the plan to make it nullable. | Start-only rows are valid in the workbook; four live rows were left out. Empty text keeps every existing query and type as it is. | Code that compares `end_time` directly, without `shiftEnd`, treats a start-only shift as ending before it starts. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |
