@@ -510,6 +510,18 @@ describe('readWorkbook', () => {
 		expectBalanced(result);
 	});
 
+	test('a circulator on two Sheets rows is listed once and placed only from the first row', () => {
+		const result = read(withCell('Sheets', 19, 'Circulator', 'Avery Example'));
+		expect(result.problems).toEqual([
+			{ tab: 'Sheets', row: 19, kind: 'same-circulator-twice', column: 'Circulator' }
+		]);
+		const avery = result.sheetRequests.filter((r) => r.personKey === AVERY);
+		expect(avery).toHaveLength(1);
+		expect(avery[0].sourceRow).toBe(18);
+		expect(result.sheetRequests).toHaveLength(2);
+		expectBalanced(result);
+	});
+
 	test('a Priorities slot naming an unknown place is listed; the row is placed with the slots that matched', () => {
 		const result = read(withCell('Priorities', 5, 'Place or event 2', 'Nowhere Park'));
 		expect(result.problems).toEqual([

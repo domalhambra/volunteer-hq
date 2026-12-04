@@ -294,9 +294,16 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const sheetRequests: SheetRequestRecord[] = [];
 	const sheetKeys = keyring();
 	const sheetsTab = TABS.sheets.name;
+	const circulatorsSeen = new Set<string>();
 	for (const row of parse('sheets', () => parseSheets(wb[sheetsTab], columns.sheets))) {
 		const pk = matchPerson(sheetsTab, row.sourceRow, 'Circulator', row.volunteer);
 		if (!pk) continue;
+		// One row per circulator: a second row would count their sheets and signatures twice.
+		if (circulatorsSeen.has(pk)) {
+			list(sheetsTab, row.sourceRow, 'same-circulator-twice', 'Circulator');
+			continue;
+		}
+		circulatorsSeen.add(pk);
 		const key = sheetKeys(`sheet:${pk}`);
 		sheetRequests.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
 		place(sheetsTab, row.sourceRow, 'sheetRequests', key);
