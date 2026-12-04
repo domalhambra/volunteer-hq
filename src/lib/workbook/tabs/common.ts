@@ -19,13 +19,14 @@ export type ProblemKind =
 	| 'unknown-person'
 	| 'unknown-place'
 	| 'same-name-twice'
-	| 'same-circulator-twice'
+	| 'no-id'
 	| 'double-booked'
 	| 'over-spots'
 	| 'unknown-status'
 	| 'week-not-monday'
 	| 'same-week-twice'
-	| 'event-other-day';
+	| 'event-other-day'
+	| 'unknown-type';
 
 /** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
 export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };

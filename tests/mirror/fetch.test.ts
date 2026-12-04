@@ -19,8 +19,8 @@ import {
 	ServiceAccountConfigError,
 	sheetIdFromLink
 } from '../../src/lib/server/mirror/fetch';
-import { TABS } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withoutTab } from '../fixtures/workbook';
+import { TABS, tabsToRead } from '../../src/lib/workbook/shape';
+import { makeWorkbook, withoutTab, withPlaces } from '../fixtures/workbook';
 import { fakeGoogle, failingGoogle, SHEET_ID, token, type Call } from './google';
 
 const KEY = JSON.stringify({ client_email: 'reader@made-up.iam.example.com', private_key: 'not-a-key' });
@@ -83,9 +83,9 @@ describe('fetchWorkbook', () => {
 		const calls: Call[] = [];
 		const wb = makeWorkbook();
 		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(wb, calls), { token });
-		const read = Object.fromEntries(
-			Object.values(TABS).map((t) => [t.name, wb[t.name]])
-		);
+		// The made-up workbook has Locations and Events, and no Places.
+		const names = tabsToRead(wb).map((key) => TABS[key].name);
+		const read = Object.fromEntries(names.map((name) => [name, wb[name]]));
 		expect(result).toEqual({ ok: true, workbook: read });
 
 		expect(calls).toHaveLength(2);
@@ -95,13 +95,25 @@ describe('fetchWorkbook', () => {
 		expect(batch.pathname).toBe(`/v4/spreadsheets/${SHEET_ID}/values:batchGet`);
 		expect(batch.searchParams.get('valueRenderOption')).toBe('UNFORMATTED_VALUE');
 		expect(batch.searchParams.get('dateTimeRenderOption')).toBe('SERIAL_NUMBER');
-		expect(batch.searchParams.getAll('ranges')).toEqual(
-			Object.values(TABS).map((t) => `'${t.name}'`)
-		);
+		expect(batch.searchParams.getAll('ranges')).toEqual(names.map((name) => `'${name}'`));
 		for (const call of calls) {
 			expect((call.init?.headers as Record<string, string>).authorization).toBe('Bearer test-token');
 			expect(call.init?.method ?? 'GET').toBe('GET');
 		}
+	});
+
+	test('with a Places tab, Locations and Events are not fetched, even when they are still there', async () => {
+		const calls: Call[] = [];
+		const wb = { ...makeWorkbook(), Places: withPlaces()['Places'] };
+		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(wb, calls), { token });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(Object.keys(result.workbook)).toContain('Places');
+		expect(Object.keys(result.workbook)).not.toContain('Locations');
+		expect(Object.keys(result.workbook)).not.toContain('Events');
+		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
+		expect(ranges).toContain("'Places'");
+		expect(ranges).not.toContain("'Locations'");
 	});
 
 	test('an absent tab is left out, and is the only tab left out', async () => {
@@ -121,16 +133,16 @@ describe('fetchWorkbook', () => {
 
 	test('a tab whose title differs only in capitals and spaces is read under the app name', async () => {
 		const wb = makeWorkbook();
-		const renamed = { ...withoutTab(wb, 'Sheet Handoffs'), ' sheet  handoffs ': wb['Sheet Handoffs'] };
+		const renamed = { ...withoutTab(wb, 'Sheet log'), ' sheet  LOG ': wb['Sheet log'] };
 		const calls: Call[] = [];
 		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(renamed, calls), { token });
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.workbook['Sheet Handoffs']).toEqual(wb['Sheet Handoffs']);
-		expect(result.workbook).not.toHaveProperty(' sheet  handoffs ');
+		expect(result.workbook['Sheet log']).toEqual(wb['Sheet log']);
+		expect(result.workbook).not.toHaveProperty(' sheet  LOG ');
 		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
-		expect(ranges).toContain("' sheet  handoffs '");
-		expect(ranges).not.toContain("'Sheet Handoffs'");
+		expect(ranges).toContain("' sheet  LOG '");
+		expect(ranges).not.toContain("'Sheet log'");
 	});
 
 	test('an exact title wins over another that matches only loosely', async () => {

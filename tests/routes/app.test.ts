@@ -5,6 +5,7 @@ import { TABS } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
+import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 import { eventFor, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -333,12 +334,38 @@ describe('export', () => {
 		const ExcelJS = (await import('exceljs')).default;
 		const book = new ExcelJS.Workbook();
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
-		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Locations', 'Events', 'Availability', 'Priorities', 'Sheets', 'Sheet Handoffs', 'Change history']);
-		const sheetsTab = book.getWorksheet('Sheets')!;
-		expect((sheetsTab.getRow(1).values as unknown[]).slice(1)).toEqual([...TABS.sheets.headers]);
+		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Places', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
+		const log = book.getWorksheet('Sheet log')!;
+		// The Sheet log's columns in its own order: ID, then Status, then the rest.
+		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...TABS.sheetLog.headers.slice(1)]);
 		const requests = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.org_id, orgId));
-		expect(sheetsTab.rowCount).toBe(1 + requests.length);
+		expect(log.rowCount).toBe(1 + requests.length);
+		const first = (log.getRow(2).values as unknown[]).slice(1);
+		expect(first.slice(0, 4)).toEqual(['S0001', '', 'Avery Example', 4]);
+		expect(first[9]).toBe('2025-12-05'); // Picked up on
+		expect(first[14]).toBe(31); // Signatures counted
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
+	});
+
+	test('the Sheet log puts a handoff logged in the app on the stack it belongs to', () => {
+		const base = { id: 'x', org_id: 'o', source_row: 0, archived: false, volunteer: null, home_quadrant: null, zip: null, notes: null } as const;
+		const req = (source_key: string, source_row: number, delivered: boolean) => ({
+			...base, source_key, source_row, person_key: 'p', date_asked: null, home_address: null, sheets_needed: 5, who_delivers: null, delivered, who_picks_up: null, next_pickup: null, signatures_on_hand: null, estimate_as_of: null
+		});
+		const hand = (source_key: string, date: string, what_happened: string, signatures: number | null = null) => ({
+			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null
+		});
+		const lines = sheetLogLines(
+			[req('sheetlog:S0001', 2, true), req('sheetlog:S0002', 3, false)],
+			[hand('sheetlog:S0001:out', '2025-12-01', 'Blank sheets delivered'), hand('app:1', '2025-12-03', 'Filled sheets picked up', 40), hand('app:2', '2025-12-04', 'Blank sheets delivered'), hand('app:3', '2025-12-05', 'Filled sheets picked up', 9)]
+		);
+		expect(lines.map((l) => [l.id, l.deliveredOn, l.pickedUpOn, l.signaturesCounted])).toEqual([
+			['S0001', '2025-12-01', '2025-12-03', 40],
+			['S0002', '2025-12-04', '2025-12-05', 9]
+		]);
+		// A pickup no stack fits starts a row of its own.
+		const alone = sheetLogLines([], [hand('app:9', '2025-12-06', 'Filled sheets picked up', 3)]);
+		expect(alone).toMatchObject([{ id: null, deliveredOn: null, pickedUpOn: '2025-12-06', signaturesCounted: 3 }]);
 	});
 
 	test('a viewer cannot take the export', async () => {
