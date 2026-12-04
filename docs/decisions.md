@@ -215,6 +215,16 @@ The workbook session restructured Priorities to one row per place per week, and 
 | The reader folds a week's rows into the one priority record the app already keeps: the first four Places are its slots, each Why becomes "Place: why" in its notes. No schema change and no migration. Supersedes `same-week-twice` (2026-12-03): several rows for a week are now normal. | The live read was down; the fix had to deploy alone, without clashing with the sync branch's migrations. | A fifth place in a week is listed as `too-many-places` and not shown. |
 | The export still writes the old Priorities columns. | Out of scope for the read fix. | A group that leaves gets a Priorities sheet in the old layout until the export follows. |
 
+## 2026-12-04, privacy page and terms
+
+Google will not move the sign-in screen out of Testing without a home page, a privacy policy and terms on the app's own domain. In Testing, only listed test users can sign in.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Dom Alhambra runs the app and is named on both pages, with badwaterguidance@gmail.com for questions and deletion requests. The terms are governed by District of Columbia law (Dom, 2026-12-04). | Google and the people signing in need one responsible name and one address. | A change of operator means changing both pages and the consent screen. |
+| The pages are plain words written from what the code does, not a lawyer's template. | They must be true for this app: openid and email only, sign-in cookies only, Netlify, Neon and Google, no analytics, no sending. | Not legal advice. A campaign with its own policy may need the two kept in step. |
+| Both are public pages at `/privacy` and `/terms`, linked from the home page. | Google's review checks that the home page links the privacy policy. | None. |
+
 ## Rejected and deferred
 
 | Option | Status | Why |

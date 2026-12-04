@@ -21,7 +21,8 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 
 | File | Owns | Test |
 |---|---|---|
-| `src/routes/+page.svelte` | The home page: the name and the sign-in link. | `tests/smoke.test.ts` |
+| `src/routes/+page.svelte` | The home page: the name, the sign-in link, and links to Privacy and Terms. | `tests/smoke.test.ts`, `tests/routes/legal.test.ts` |
+| `src/routes/privacy/`, `src/routes/terms/` | The privacy page and the terms, open to anyone. Google checks them before the sign-in screen can leave Testing. | `tests/routes/legal.test.ts` |
 | `src/lib/server/db/schema.ts` | The tables: `org`, `member`, `session`, `operator_session`; the mirrored tables `person`, `place`, `event`, `shift`, `booking`, `availability`, `priority`, `sheet_request`, `handoff`, `signup_answer`; and `import_run`, `import_row`, `problem`. | `tests/db/scoping.test.ts`, `tests/mirror/store.test.ts` |
 | `src/lib/server/db/client.ts` | `getDb()`: the Neon connection, made on first use from `DATABASE_URL`. `makePool` adds a listener for errors on idle connections (it logs the error's code or name only) and closes idle connections after 5 seconds. The `Db` type is shared with tests. | `tests/db/client.test.ts` |
 | `src/lib/server/db/scope.ts` | `forOrg(db, orgId)`: the scoped query helper. | `tests/db/scoping.test.ts` |
