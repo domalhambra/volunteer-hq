@@ -1,0 +1,211 @@
+/**
+ * The words for petition sheets and the after-event report. Pure: no database,
+ * no clock. No record holds a time of day, so no line here names one.
+ */
+import type { ReportReturn, ReturnHow, SheetHas } from '../server/db/schema';
+import { daysBetween, weekdayWords } from './dates';
+
+export type PlanLike = {
+	has: SheetHas | null;
+	sheets: number | null;
+	deliver_to: string | null;
+	want_by: string | null;
+	pickup_at: string | null;
+	giver_day: string | null;
+	return_how: ReturnHow | null;
+	return_where: string | null;
+};
+
+const NO_ANSWER = 'No answer yet';
+
+/** "Has sheets, about 20", "Will pick up 30 sheets, office front desk, Friday". */
+export function sheetLine(plan: PlanLike | null, _today: string): string {
+	if (!plan || !plan.has || plan.has === 'unsure') return NO_ANSWER;
+	const about = plan.sheets === null ? '' : `, about ${plan.sheets}`;
+	if (plan.has === 'have') return `Has sheets${about}`;
+	if (plan.has === 'print') return `Prints their own${about}`;
+	if (plan.has === 'pickup') {
+		const parts = [plan.sheets === null ? 'Will pick up sheets' : `Will pick up ${plan.sheets} sheets`];
+		if (plan.pickup_at) parts.push(plan.pickup_at);
+		// The day the spot sets them aside, once a giver is named.
+		if (plan.giver_day) parts.push(weekdayWords(plan.giver_day));
+		return parts.join(', ');
+	}
+	const parts = ['Needs a drop-off'];
+	if (plan.sheets !== null) parts.push(`${plan.sheets} sheets`);
+	if (plan.deliver_to) parts.push(plan.deliver_to);
+	if (plan.want_by) parts.push(`by ${weekdayWords(plan.want_by)}`);
+	return parts.join(', ');
+}
+
+/** "After: pick up from 12 Sample St NE". Null when there is nothing to say. */
+export function returnLine(
+	how: ReturnHow | ReportReturn | null,
+	where: string | null,
+	keptForDay: string | null = null
+): string | null {
+	switch (how) {
+		case 'pickup':
+			return where ? `After: pick up from ${where}` : 'After: pick up, no address yet';
+		case 'dropoff':
+			return where ? `After: drops them at the ${where}` : 'After: drops them off';
+		case 'handover':
+			return 'After: hands them to the organizer at the shift';
+		case 'later':
+			return 'After: decides after the shift';
+		case 'keep':
+			return keptForDay
+				? `After: keeps them for ${keptForDay}'s shift`
+				: 'After: keeps them for a later shift';
+		case 'unsure':
+			return 'After: not sure yet';
+		default:
+			return null;
+	}
+}
+
+/** P3: the way back filled in from how the sheets reached the volunteer. */
+export function returnDefault(
+	plan: Pick<PlanLike, 'has' | 'deliver_to' | 'pickup_at'>,
+	homeAddress: string | null
+): { how: ReturnHow; where: string | null } {
+	if (plan.has === 'dropoff') return { how: 'pickup', where: plan.deliver_to };
+	if (plan.has === 'pickup') return { how: 'dropoff', where: plan.pickup_at };
+	if ((plan.has === 'have' || plan.has === 'print') && homeAddress) {
+		return { how: 'pickup', where: homeAddress };
+	}
+	return { how: 'later', where: null };
+}
+
+/** success, azurite, limonite, danger. */
+export type Tone = 'ready' | 'set' | 'ask' | 'act';
+
+/** The flat status word that follows a booking (8.1). */
+export function sheetTag(i: {
+	plan: PlanLike | null;
+	assigned: boolean;
+	delivered: boolean;
+	setupOnFile: boolean | null;
+	hasAddress: boolean;
+	shiftDate: string;
+	today: string;
+}): { words: string; tone: Tone } {
+	const { plan } = i;
+	if (!plan || !plan.has || plan.has === 'unsure') {
+		return daysBetween(i.today, i.shiftDate) <= 3
+			? { words: 'Shift soon, no sheets', tone: 'act' }
+			: { words: 'No sheets assigned', tone: 'ask' };
+	}
+	if (plan.has === 'print') return { words: 'Prints their own', tone: 'ready' };
+	if (plan.has === 'have') {
+		return i.assigned || i.delivered
+			? { words: 'Sheets delivered', tone: 'ready' }
+			: { words: 'Says they have sheets', tone: 'ask' };
+	}
+	if (i.delivered) {
+		return plan.return_how
+			? { words: 'Sheets delivered', tone: 'ready' }
+			: { words: 'No return plan', tone: 'ask' };
+	}
+	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
+	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
+	return plan.has === 'pickup'
+		? { words: 'Will pick up', tone: 'set' }
+		: { words: 'Needs a drop-off', tone: 'set' };
+}
+
+/** S2: what the record needs before a delivery is planned, in order. */
+export function sheetsGaps(i: {
+	sheets: number | null;
+	deliverTo: string | null;
+	phone: string | null;
+	email: string | null;
+	setupOnFile: boolean | null;
+	synced: boolean;
+}): string[] {
+	const gaps: string[] = [];
+	if (i.sheets === null) gaps.push('No sheet count.');
+	if (!i.deliverTo) gaps.push('No address to deliver to.');
+	if (!i.phone && !i.email) gaps.push('No phone or email.');
+	if (i.synced && i.setupOnFile !== true) gaps.push('Setup form not on file.');
+	return gaps;
+}
+
+export type ReportStep = 'went' | 'count' | 'place' | 'back' | 'blank' | 'thanks';
+
+/**
+ * The step after the one just posted (6.2 order: went, count, place, back or
+ * blank, thanks). The place step has no column: `after === 'place'` counts it
+ * done, answered or skipped. Without `after` (a resumed report) it is done once
+ * a way back is set, the report is finished, or the count is in with the
+ * petition off.
+ */
+export function reportNext(
+	r: {
+		went: 'yes' | 'no' | null;
+		signatures: number | null;
+		return_how: ReportReturn | null;
+		finished: boolean;
+	} | null,
+	holdsSheets: boolean,
+	petitionOn: boolean,
+	after?: ReportStep
+): ReportStep {
+	if (!r || r.went === null) return 'went';
+	if (r.finished) return 'thanks';
+
+	// The sheets question: with no signatures it is "blank", otherwise "back".
+	const sheetsStep = (): ReportStep => {
+		if (!petitionOn) return 'thanks';
+		if (after === 'back' || after === 'blank' || r.return_how !== null) return 'thanks';
+		if (r.went === 'no') return holdsSheets ? 'blank' : 'thanks';
+		if ((r.signatures ?? 0) > 0) return 'back';
+		return holdsSheets ? 'blank' : 'thanks';
+	};
+
+	if (r.went === 'no') return sheetsStep();
+
+	if (petitionOn && r.signatures === null) return 'count';
+
+	const placeDone =
+		after === 'place' ||
+		after === 'back' ||
+		after === 'blank' ||
+		(after === undefined &&
+			(r.return_how !== null || (r.signatures !== null && !petitionOn)));
+	if (!placeDone) return 'place';
+	return sheetsStep();
+}
+
+/** R5's first "What happens next" line, by the way back the volunteer chose. */
+export function wayBackWords(how: ReportReturn, first: string): string {
+	switch (how) {
+		case 'pickup':
+		case 'none':
+			return first;
+		case 'dropoff':
+			return 'Bring them to the place you chose, when you said.';
+		case 'handover':
+			return 'Your organizer checks with the person who has them.';
+		case 'keep':
+			return 'Bring them to your next shift. We ask again after it.';
+		case 'unsure':
+			return 'Your organizer will call you about getting them back.';
+	}
+}
+
+/** The sign-up "What happens next" line about sheets (5.6). */
+export function whatHappensNext(has: SheetHas | null): string {
+	switch (has) {
+		case 'have':
+			return 'You have sheets: bring them, and a pen.';
+		case 'print':
+			return 'You print your own: bring them all back after, used or not.';
+		case 'pickup':
+			return 'Your organizer texts you where and when to pick up sheets.';
+		case 'dropoff':
+			return 'Your organizer drops sheets at the address you gave before your first spot.';
+		default:
+			return 'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
+	}
+}
