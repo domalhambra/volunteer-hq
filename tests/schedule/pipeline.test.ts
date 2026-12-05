@@ -136,9 +136,9 @@ describe('stopOf', () => {
 		];
 		const stops = crowd.map((p) => stop(p));
 		expect(stops).toEqual([1, 2, 3, 4, 5, 6, 7, null]);
-		const counts = new Map<number, number>();
-		for (const s of stops) if (s !== null) counts.set(s, (counts.get(s) ?? 0) + 1);
-		expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(stops.filter((s) => s !== null).length);
+		// Every stop is one on the line, or none at all.
+		const numbers = STOPS.map((s) => s.n);
+		for (const s of stops) expect(s === null || numbers.includes(s)).toBe(true);
 	});
 
 	test('signatures not back win over the next shift, with no day limit', () => {
@@ -189,6 +189,50 @@ describe('stopOf', () => {
 		]) {
 			expect(stop(person({ bookings: [booking(shift, { ...out, ...receipt })], runs: [done] }))).toBe(7);
 		}
+	});
+
+	test("an earlier shift's delivery run names no giver for a later shift", () => {
+		// Oct 1 shift, signatures back, its Sep 29 delivery run done; a new shift Dec 20.
+		const p = person({
+			bookings: [
+				booking('2026-10-01', { retriever: 'Dana Organizer', receiptAt: at('2026-10-02') }),
+				booking('2026-12-20')
+			],
+			runs: [run({ kind: 'delivery', date: '2026-09-29', runner: 'Alex Sample', doneAt: at('2026-09-29') })]
+		});
+		expect(stopOf(p, today, now)).toMatchObject({ stop: 2, late: null });
+		// The same kind of run does not take a later shift out of the stop 2 fold.
+		const out = person({
+			bookings: [booking(ago(40), { withCirculator: 34 }), booking(ahead(2))],
+			runs: [run({ kind: 'delivery', date: ago(42), runner: 'Alex Sample', doneAt: at(ago(42)) })]
+		});
+		expect(stopOf(out, today, now).alsoNeedsSheets).toMatchObject({ late: true });
+		// A run between the two shifts is the later shift's.
+		const between = person({
+			bookings: [booking('2026-10-01', { retriever: 'Dana Organizer', receiptAt: at('2026-10-02') }), booking(ahead(10))],
+			runs: [run({ kind: 'delivery', date: ahead(8), runner: 'Alex Sample' })]
+		});
+		expect(stop(between)).toBe(3);
+	});
+
+	test("a later shift's pickup run is not an earlier shift's way back", () => {
+		const said = { withCirculator: 34, report: report({ returnHow: 'pickup', returnWhere: '12 Sample St NE', returnWhen: 'after 5' }) };
+		const p = person({
+			bookings: [booking(ago(10), said), booking(ago(2), said)],
+			runs: [run({ kind: 'pickup', date: ago(1), runner: 'Alex Sample' })]
+		});
+		// The ago(10) shift has no pickup of its own, so it waits at 5.
+		expect(stop(p)).toBe(5);
+		const own = person({
+			bookings: [booking(ago(10), said), booking(ago(2), said)],
+			runs: [run({ kind: 'pickup', date: ago(9), runner: 'Alex Sample' }), run({ kind: 'pickup', date: ago(1), runner: 'Alex Sample' })]
+		});
+		expect(stop(own)).toBe(6);
+	});
+
+	test('mirror: no collector a day after With circulator is filled is late', () => {
+		const p = person({ mode: 'mirror', bookings: [booking(ago(3), { withCirculator: 34 })] });
+		expect(stopOf(p, today, now)).toMatchObject({ stop: 5, late: 'No way back yet', tag: { tone: 'act' } });
 	});
 
 	test('a pencilled booking is a shift ahead', () => {

@@ -162,16 +162,30 @@ const daysSince = (now: Date, at: Date) => (now.getTime() - at.getTime()) / DAY;
 const later = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : (a ?? b));
 const live = (r: LineRun) => r.flag !== 'cancelled' && r.flag !== 'replaced';
 
-/** The delivery run with a runner for a shift ahead: the latest on or before its day. */
-function deliveryFor(b: LineBooking, runs: LineRun[]): LineRun | null {
-	const rs = runs.filter((r) => r.kind === 'delivery' && live(r) && filled(r.runner) && r.date <= b.date);
+const heldDates = (p: PersonLine) => p.bookings.filter((o) => HOLDS.includes(o.state)).map((o) => o.date);
+
+/**
+ * The delivery run with a runner for a shift ahead: the latest on or before
+ * its day and after the shift held before it, so an earlier shift's run never
+ * names a giver for a later one.
+ */
+function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
+	const prev = heldDates(p).filter((d) => d < b.date).sort().at(-1) ?? null;
+	const rs = p.runs.filter(
+		(r) => r.kind === 'delivery' && live(r) && filled(r.runner) && r.date <= b.date && (prev === null || r.date > prev)
+	);
 	return rs.sort((x, y) => y.date.localeCompare(x.date))[0] ?? null;
 }
 
-/** The pickup run for a started shift: on or after its day, one with a runner first. */
-function pickupFor(b: LineBooking, runs: LineRun[]): LineRun | null {
-	const rs = runs
-		.filter((r) => r.kind === 'pickup' && live(r) && r.date >= b.date)
+/**
+ * The pickup run for a started shift: on or after its day and before the next
+ * shift held, one with a runner first, so a later shift's run is never this
+ * shift's way back or receipt.
+ */
+function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
+	const next = heldDates(p).filter((d) => d > b.date).sort()[0] ?? null;
+	const rs = p.runs
+		.filter((r) => r.kind === 'pickup' && live(r) && r.date >= b.date && (next === null || r.date < next))
 		.sort((x, y) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date));
 	return rs[0] ?? null;
 }
@@ -229,7 +243,7 @@ type WayBack = { planned: boolean; gap: string | null; run: LineRun | null; sinc
 function wayBack(p: PersonLine, b: LineBooking, seen: Set<string> = new Set()): WayBack {
 	const r = b.report;
 	const plan = b.plan;
-	const run = pickupFor(b, p.runs);
+	const run = pickupFor(b, p);
 	const how: ReportReturn | null = r?.returnHow ?? (plan?.returnHow === 'later' ? null : (plan?.returnHow ?? null));
 
 	if (how === 'keep') {
@@ -281,7 +295,7 @@ function wayBack(p: PersonLine, b: LineBooking, seen: Set<string> = new Set()): 
 /** Rule 1 for one started shift whose signatures are not back. */
 function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): Out {
 	const asks = p.mode !== 'mirror';
-	const run = pickupFor(b, p.runs);
+	const run = pickupFor(b, p);
 	const isIn = reportIn({
 		finishedAt: b.report?.finishedAt ?? null,
 		afterDone: b.afterDone,
@@ -296,18 +310,18 @@ function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): O
 	const w = wayBack(p, b);
 	if (!w.planned) {
 		const words = w.gap ?? 'No way back yet';
+		// No time, or nobody to collect, a day after the report: every mode (10.1).
+		// In mirror the report is With circulator, so the shift's end stands in for it.
 		let late: string | null = null;
-		if (asks) {
-			if (b.report?.returnHow === 'keep') {
-				const next = p.bookings
-					.filter((o) => HOLDS.includes(o.state) && o.date > b.date)
-					.sort((x, y) => x.date.localeCompare(y.date))[0];
-				const due = next ? daysSince(now, next.end) >= LATE.noReportDays : daysSince(now, b.report.finishedAt ?? b.end) >= LATE.noTimeDays;
-				if (due) late = words;
-			} else {
-				const days = /no time/.test(words) ? LATE.noTimeDays : LATE.noCollectorDays;
-				if (daysSince(now, b.report?.finishedAt ?? b.end) >= days) late = words;
-			}
+		if (b.report?.returnHow === 'keep') {
+			const next = p.bookings
+				.filter((o) => HOLDS.includes(o.state) && o.date > b.date)
+				.sort((x, y) => x.date.localeCompare(y.date))[0];
+			const due = next ? daysSince(now, next.end) >= LATE.noReportDays : daysSince(now, b.report.finishedAt ?? b.end) >= LATE.noTimeDays;
+			if (due) late = words;
+		} else {
+			const days = /no time/.test(words) ? LATE.noTimeDays : LATE.noCollectorDays;
+			if (daysSince(now, b.report?.finishedAt ?? b.end) >= days) late = words;
 		}
 		return { stop: 5, b, since: timeAtStop(5, b, null), late, tag: { words, tone: late ? 'act' : 'ask' } };
 	}
@@ -321,7 +335,7 @@ function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): O
 /** Rule 2's facts for a shift ahead. */
 function ahead(p: PersonLine, n: LineBooking) {
 	const plan = n.plan;
-	const run = deliveryFor(n, p.runs);
+	const run = deliveryFor(n, p);
 	const assigned =
 		sheetsAssigned({
 			giverKind: plan?.giverKind ?? null,
