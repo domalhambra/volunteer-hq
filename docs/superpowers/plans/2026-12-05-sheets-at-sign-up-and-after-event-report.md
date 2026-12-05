@@ -739,7 +739,7 @@ git add -A && git commit -m "Pipeline: which of the seven stops each person is a
 ### Task 14: The Pipeline page, its tab, and one line on Today
 
 **Files:**
-- Create: src/routes/(app)/pipeline/+page.server.ts and +page.svelte (new), src/lib/components/StopDisc.svelte (new)
+- Create: src/routes/(app)/pipeline/+page.server.ts and +page.svelte (new), src/lib/components/StopDisc.svelte (new), src/lib/components/PipelineDialog.svelte (new, G15)
 - Modify: `src/routes/(app)/+layout.svelte` (the Pipeline tab after Schedule, organizers only), `src/lib/components/TodayBoard.svelte` and `src/lib/server/app/today.ts` (one line at the foot)
 - Test: tests/routes/pipeline.test.ts (new), `tests/app/today.test.ts`
 
@@ -756,6 +756,9 @@ test('seven stops in order, each with its count, next step and late count', …)
 test('each stop is a dropdown, one open at a time, working without JavaScript', …); // seven <details> sharing one name; the listed stop open
 test('an open stop shows its people, its sheets, the three longest waits and and N more', …);
 test('a dropdown row that needs a giver carries Choose who drops them off or Choose who picks up, and other rows carry none', …); // spec G10
+test('job keys carry from=pipeline and stop, and a job saved from the Pipeline returns to /pipeline?stop=n at the row', …); // spec G15, works without script
+test('job keys are marked to open in the dialog; Open stop, See the day and names are not', …); // data-popup on job keys only
+test('the dialog has a title, a Close key, closes on Escape, and keeps focus inside', …); // component test of PipelineDialog.svelte
 test('a stop names the records missing what its next step needs, and shows no line when none are', …); // stop 1: 2 no phone or email, 1 no part of town, "Show the 3"; stop 2: no address, no Setup form (synced); stop 4: no line; the tag "No phone or email" on that person's row // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
 test('the loop line runs from 7 back to 2', …); // "From 7, back to 2: 5 people to book again."
 test('the open stop 2 heading reads Volunteer assigned: 9 people have a spot and no sheets assigned yet', …);
