@@ -351,14 +351,43 @@ dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
 <p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
 <div class="pl-quad sm" role="img" aria-label="You are in NE. One pickup is in NE, one drop-off in NW."><div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">1</span></div><div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">You</span><span class="pl-dot">1</span></div><div class="pl-q"><span class="pl-q-n">SW</span></div><div class="pl-q"><span class="pl-q-n">SE</span></div></div>
 <div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Jordan <span class="pl-area near">NE · near you</span></p><p class="quiet">About 12 sheets · Mock Ave NE, after 5</p></div>
-<div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a><a class="key key-action" href="#recommend">Recommend someone else</a></div></div>
 <div class="pl-runrow"><div><p><strong>Fri Dec 11</strong> · Drop 25 blank sheets with Casey <span class="pl-area">NW · next part over</span></p><p class="quiet">For a shift Sat Dec 12</p><p class="pl-stock short">Needs 25. After Rowan's drop and your own shift you have 5. Get 20 more from Dana first.</p></div>
-<div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a><a class="key key-action" href="#recommend">Recommend someone else</a></div></div>
 <h4>Your shifts</h4>
 <div class="pl-runrow"><div><p><strong>Sat Dec 12, 10 to 1</strong> · Specimen Square</p><p class="quiet">Your sheets: 15 from the ones you carry</p></div>
 <div class="pl-act"><a class="key key-action" href="#">Can't make it</a></div></div>
 </div>
 <p class="pl-why">One person, one link: the sections follow what the person does, so a runner who also volunteers sees runs and shifts together, and sheets for their own shift come out of what they carry. One key on the page is filled: Done on the next run due, today's pickup. Thursday's Done is outlined until today's is done or it is Thursday, then it fills. A runner sees what they hold, what needs moving and where, and can offer before anyone asks. Signed sheets stay on the runner's list until someone at the campaign takes them. Only addresses of runs they take are shown in full.</p></div>
+<div class="pl-frame" id="recommend"><h3>"Recommend someone else" (pop-up on a runner's link, new)</h3>
+<p class="pl-where">From a run nobody has taken yet, when Alex can't do it but knows who could.</p>
+<form class="pl-form" action="#" method="post">
+<p><strong>Pick up signed sheets from Jordan</strong> · Today, Wed Dec 9, after 5 · Mock Ave NE</p>
+<fieldset><legend>Who would you recommend?</legend>
+<label class="pl-runner"><input type="radio" name="pl-rec" checked><span class="pl-r-name">Morgan Fixture</span><span class="pl-area">SE · next part over</span><span class="pl-r-load">Runs sheets · 3 runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-rec"><span class="pl-r-name">Jordan Stub</span><span class="pl-area">NW · next part over</span><span class="pl-r-load">Runs sheets · no runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-rec"><span class="pl-r-name">Someone else</span><span class="pl-r-load">Write in who</span></label>
+</fieldset>
+<p><label for="pl-rec-name">Their name</label><br><input id="pl-rec-name" type="text" placeholder="Only for someone else"></p>
+<p><label for="pl-rec-phone">Their phone, if you know it</label><br><input id="pl-rec-phone" type="text"></p>
+<p><label for="pl-rec-why">Anything your organizer should know</label><br><input id="pl-rec-why" type="text" value="Lives on Mock Ave"></p>
+<div class="pl-act left"><button class="key key-primary" type="submit">Send to your organizer</button></div>
+<p class="quiet">Nobody is asked yet. Your organizer decides who to contact.</p>
+</form>
+<p class="pl-label">On Updates</p>
+<div class="pl-form">
+<p><strong>Alex recommends Morgan Fixture</strong> for Jordan's pickup, today after 5. "Lives on Mock Ave."</p>
+<div class="pl-act left"><a class="key key-action" href="#">Make Morgan the runner</a><a class="key key-action" href="#">Call Morgan</a></div>
+<p><a href="#">Not now</a></p>
+</div>
+<p class="pl-label">A write-in, on Updates</p>
+<div class="pl-form">
+<p><strong>Alex recommends Sam</strong>, not in Volunteer HQ yet, 202 555 0101, for Jordan's pickup.</p>
+<div class="pl-act left"><a class="key key-action" href="#">Add Sam as a person</a><a class="key key-action" href="#">Call Sam</a></div>
+</div>
+<p class="pl-label">On the Pipeline, stop 5, Jordan's row</p>
+<div class="pl-mini"><span class="grow"><b class="pl-nobody">Nobody to pick up yet</b> · Alex recommends Morgan</span><a class="key key-row" href="#">Choose who picks up</a></div>
+<p class="pl-why">A runner who can't take a run can still point to someone who can. The recommendation only reaches the organizer: nobody is asked or booked until the organizer chooses. "Make Morgan the runner" fills Choose who picks up with Morgan; "Choose who picks up" on the Pipeline lists Morgan first, marked "recommended by Alex". A write-in is not a person until the organizer adds them.</p></div>
 <div class="pl-frame" id="counts-differ"><h3>When two counts differ (person page and Updates, new)</h3>
 <p class="pl-where">After Alex presses Done with a count that is not what Shay reported.</p>
 <div class="pl-form">
@@ -422,13 +451,17 @@ dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
 <div class="rv-bar"><span class="rv-name">Proposed: Pipeline <span class="rv-tag">A new page, with markers on existing screens</span></span></div><div class="rv-toast" role="status"></div><script>{const t=document.querySelector('.rv-toast');let h;const say=m=>{t.textContent=m;t.style.display='block';clearTimeout(h);h=setTimeout(()=>t.style.display='none',2600)};
 document.addEventListener('click',e=>{const a=e.target.closest('a[href="#"]');if(a){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.')}},true)}</script>
 <script>{const d=document.getElementById('pl-pop'),t=document.getElementById('pl-pop-t'),b=document.getElementById('pl-pop-body');
-const form=document.querySelector('#plan-drop form');
+const form=document.querySelector('#plan-drop form');const n=d.querySelector('.pl-pop-note'),N=n.textContent;
 d.querySelector('[data-close]').addEventListener('click',()=>d.close());
 d.addEventListener('click',e=>{if(e.target===d)d.close()});
 document.addEventListener('click',e=>{const a=e.target.closest('a.key-action,a.key-primary,a.pl-rowkey');if(!a||!a.closest('.pl-rows,.pl-peek'))return;
 const h=a.getAttribute('href');if(h&&h!=='#'&&h!=='#plan-drop')return;
-e.preventDefault();e.stopPropagation();t.textContent=a.textContent.trim();b.innerHTML='';
+e.preventDefault();e.stopPropagation();t.textContent=a.textContent.trim();b.innerHTML='';n.textContent=N;
 if(h==='#plan-drop'){const f=form.cloneNode(true);f.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));b.appendChild(f)}
 else{const p=document.createElement('p');p.textContent='This job\u2019s form opens here, over the Pipeline. Save or Close brings you back to the same row.';b.appendChild(p)}
-d.showModal()},true)}</script>
+d.showModal()},true);
+const rec=document.querySelector('#recommend form');
+document.addEventListener('click',e=>{const a=e.target.closest('a[href="#recommend"]');if(!a)return;
+e.preventDefault();e.stopPropagation();t.textContent='Recommend someone else';b.innerHTML='';n.textContent='Over your own link, which stays where you left it. Send closes this.';
+const f=rec.cloneNode(true);f.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));f.querySelectorAll('label[for]').forEach(n=>n.removeAttribute('for'));b.appendChild(f);d.showModal()},true)}</script>
 </body></html>
