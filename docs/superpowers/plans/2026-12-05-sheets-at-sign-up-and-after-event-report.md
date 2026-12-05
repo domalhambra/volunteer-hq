@@ -745,6 +745,7 @@ test('the Pipeline tab shows for organizers after Schedule', …);
 test('seven stops in order, each with its count, next step and late count', …);
 test('each stop is a dropdown, one open at a time, working without JavaScript', …); // seven <details> sharing one name; the listed stop open
 test('an open stop shows its people, its sheets, the three longest waits and and N more', …);
+test('a dropdown row that needs a giver carries Choose who drops them off or Choose who picks up, and other rows carry none', …); // spec G10
 test('a stop names the records missing what its next step needs, and shows no line when none are', …); // stop 1: 2 no phone or email, 1 no part of town, "Show the 3"; stop 2: no address, no Setup form (synced); stop 4: no line; the tag "No phone or email" on that person's row // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
 test('the loop line runs from 7 back to 2', …); // "From 7, back to 2: 5 people to book again."
 test('the open stop 2 heading reads Volunteer assigned: 9 people have a spot and no sheets assigned yet', …);
