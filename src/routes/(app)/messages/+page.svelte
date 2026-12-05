@@ -32,7 +32,7 @@
 
 	{#if data.one || data.back}
 		{#if data.one}
-			<MessageCard message={data.one} title={`To ${data.one.toName ?? 'one person'}`} sent={data.sent[data.one.about] ?? null} back={data.back} />
+			<MessageCard message={data.one} title={`To ${data.one.toName ?? 'one person'}`} sent={data.sent[data.one.about] ?? null} back={data.back} dismissable />
 		{:else}
 			<p class="quiet">There is nothing to send for that now.</p>
 		{/if}

@@ -5,7 +5,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { askSheets, booked, changed, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, type Message, type ShiftFacts } from '../../schedule/messages';
-import { LATE } from '../../schedule/custody';
+import { isLiveRun, LATE } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked } from './history';
@@ -105,7 +105,7 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	const sheetsLine = (personKey: string, bookingKey: string, link: string | null) => {
 		if (!group.petition_on) return null;
 		const run = runs
-			.filter((r) => r.person_key === personKey && r.kind === 'delivery' && !r.done_at)
+			.filter((r) => r.person_key === personKey && r.kind === 'delivery' && !r.done_at && isLiveRun(r))
 			.sort((a, b) => a.date.localeCompare(b.date))[0];
 		return reminderSheetsLine(
 			plans.find((x) => x.booking_key === bookingKey) ?? null,
