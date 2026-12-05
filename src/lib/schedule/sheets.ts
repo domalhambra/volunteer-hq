@@ -146,6 +146,8 @@ export function reportNext(
 		signatures: number | null;
 		return_how: ReportReturn | null;
 		finished: boolean;
+		/** The volunteer chose "Yes, and I'll give them back" on the blank sheets question. */
+		giveBack?: boolean;
 	} | null,
 	holdsSheets: boolean,
 	petitionOn: boolean,
@@ -157,6 +159,7 @@ export function reportNext(
 	// The sheets question: with no signatures it is "blank", otherwise "back".
 	const sheetsStep = (): ReportStep => {
 		if (!petitionOn) return 'thanks';
+		if (after === 'blank' && r.giveBack && r.return_how === null) return 'back';
 		if (after === 'back' || after === 'blank' || r.return_how !== null) return 'thanks';
 		if (r.went === 'no') return holdsSheets ? 'blank' : 'thanks';
 		if ((r.signatures ?? 0) > 0) return 'back';
@@ -178,17 +181,27 @@ export function reportNext(
 }
 
 /** R5's first "What happens next" line, by the way back the volunteer chose. */
-export function wayBackWords(how: ReportReturn, first: string): string {
+export function wayBackWords(
+	how: ReportReturn,
+	first: string,
+	where: string | null = null,
+	keptForDay: string | null = null
+): string {
 	switch (how) {
 		case 'pickup':
-		case 'none':
 			return first;
+		case 'none':
+			return 'Nothing to bring back. Thank you.';
 		case 'dropoff':
-			return 'Bring them to the place you chose, when you said.';
+			return where
+				? `Bring them to the ${where} when you said.`
+				: 'Bring them to the place you chose, when you said.';
 		case 'handover':
 			return 'Your organizer checks with the person who has them.';
 		case 'keep':
-			return 'Bring them to your next shift. We ask again after it.';
+			return keptForDay
+				? `Bring them to your shift on ${keptForDay}. We ask again after it.`
+				: 'Bring them to your next shift. We ask again after it.';
 		case 'unsure':
 			return 'Your organizer will call you about getting them back.';
 	}

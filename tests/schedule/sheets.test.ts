@@ -250,10 +250,24 @@ describe('words', () => {
 	test('way back words name each way', () => {
 		const first = 'Your organizer plans the pickup and tells you who is coming.';
 		expect(wayBackWords('pickup', first)).toBe(first);
-		for (const how of ['dropoff', 'handover', 'keep', 'unsure', 'none'] as const) {
-			expect(wayBackWords(how, first).length).toBeGreaterThan(0);
-		}
+		expect(wayBackWords('dropoff', first, 'office front desk')).toBe(
+			'Bring them to the office front desk when you said.'
+		);
+		expect(wayBackWords('dropoff', first)).toBe('Bring them to the place you chose, when you said.');
+		expect(wayBackWords('handover', first)).toBe('Your organizer checks with the person who has them.');
+		expect(wayBackWords('keep', first, null, 'Tuesday')).toBe(
+			'Bring them to your shift on Tuesday. We ask again after it.'
+		);
+		expect(wayBackWords('keep', first)).toBe('Bring them to your next shift. We ask again after it.');
 		expect(wayBackWords('unsure', first)).toBe('Your organizer will call you about getting them back.');
+		expect(wayBackWords('none', first)).toBe('Nothing to bring back. Thank you.');
+	});
+
+	test('giving blank sheets back goes to the way-back rows', () => {
+		const base = { went: 'yes' as const, signatures: 0, return_how: null, finished: false };
+		expect(reportNext({ ...base, giveBack: true }, true, true, 'blank')).toBe('back');
+		expect(reportNext({ ...base, giveBack: false }, true, true, 'blank')).toBe('thanks');
+		expect(reportNext({ ...base, giveBack: true }, true, true, 'back')).toBe('thanks');
 	});
 
 	test('what happens next is worded from the sign-up answer', () => {
