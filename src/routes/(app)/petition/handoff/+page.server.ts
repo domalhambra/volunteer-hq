@@ -55,6 +55,13 @@ function resolve(list: Pickable[], label: string, key: string): Pickable | null 
 	return named.length === 1 ? named[0] : null;
 }
 
+/** How many sheets a person has out now. */
+async function sheetsOut(event: RequestEvent, key: string) {
+	const { org } = changer(event);
+	const s = await petitionState(getDb(), org, new Date());
+	return s.holders.find((x) => x.key === key)?.sheetsOut ?? 0;
+}
+
 /** "Has 6 sheets out, about 70 signatures": what the person holds now. */
 async function holds(event: RequestEvent, key: string) {
 	const { org } = changer(event);
@@ -90,10 +97,10 @@ async function read(event: RequestEvent, form: FormData) {
 }
 
 /** The handoff from the values, or the words for what is missing. */
-function check(values: HandoffValues, chosen: Pickable | null, list: Pickable[]) {
+function check(values: HandoffValues, chosen: Pickable | null, list: Pickable[], out: number) {
 	const num = (v: string) => (v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v))));
 	if (!chosen) return { error: values.person ? 'No one by that name. Pick a name from the list.' : 'Pick whose sheets these are.' } as const;
-	if (!(values.what in HANDOFF_KINDS)) return { error: 'Pick what happened.' } as const;
+	if (!Object.hasOwn(HANDOFF_KINDS, values.what)) return { error: 'Pick what happened.' } as const;
 	const date = dateField(values.date);
 	if (!date) return { error: 'Pick the date.' } as const;
 	// A pass names the person who now holds the sheets, from the list, in the Handed by or to field.
@@ -104,6 +111,8 @@ function check(values: HandoffValues, chosen: Pickable | null, list: Pickable[])
 		if (!to) return { error: values.other ? 'No one by that name to pass them to. Pick a name from the list.' : 'Say who the sheets were passed to.' } as const;
 		if (to.key === chosen.key) return { error: 'Pick someone other than the person who held them.' } as const;
 		if (!sheets) return { error: 'Say how many sheets were passed.' } as const;
+		// A pass cannot move more sheets than the giver has out.
+		if (sheets > out) return { error: `${chosen.name} has ${out} ${out === 1 ? 'sheet' : 'sheets'}. Pass ${out} or fewer.` } as const;
 	}
 	return {
 		handoff: {
@@ -146,7 +155,7 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	review: async (event) => {
 		const { values, chosen } = await read(event, await event.request.formData());
-		const r = check(values, chosen, await pickable(event));
+		const r = check(values, chosen, await pickable(event), chosen ? await sheetsOut(event, chosen.key) : 0);
 		if ('error' in r) return fail(400, { error: r.error, values });
 		return { values, review: { sentence: handoffSentence(r.handoff) } };
 	},
@@ -160,7 +169,7 @@ export const actions: Actions = {
 	save: async (event) => {
 		const { member, org } = changer(event);
 		const { values, chosen } = await read(event, await event.request.formData());
-		const r = check(values, chosen, await pickable(event));
+		const r = check(values, chosen, await pickable(event), chosen ? await sheetsOut(event, chosen.key) : 0);
 		if ('error' in r) return fail(400, { error: r.error, values });
 		const h = r.handoff;
 		const done = await logHandoff(getDb(), org.id, member.email, {

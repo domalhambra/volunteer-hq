@@ -459,6 +459,29 @@ describe('the Log a handoff page', () => {
 		expect(after.turnedIn).toBe(before.turnedIn);
 	});
 
+	test('a kind that is an inherited property name is refused and nothing is written', async () => {
+		const mine = async () => (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:')).length;
+		const before = await mine();
+		for (const what of ['constructor', 'toString', '__proto__']) {
+			const r = await act('save', { ...full, personKey: AVERY, what });
+			expect(r.returned).toMatchObject({ status: 400, data: { error: 'Pick what happened.' } });
+		}
+		expect(await mine()).toBe(before);
+	});
+
+	test('a pass larger than the giver holds is refused and nothing is written; the whole stack is fine', async () => {
+		const mine = async () => (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:')).length;
+		const before = await mine();
+		const form = { person: 'Avery Example', personKey: AVERY, what: 'passed-on', date: '2025-12-05', sheets: '7', other: 'Casey Placeholder' };
+		for (const name of ['review', 'save'] as const) {
+			const r = await act(name, form);
+			expect(r.returned).toMatchObject({ status: 400, data: { error: 'Avery Example has 6 sheets. Pass 6 or fewer.' } });
+		}
+		expect(await mine()).toBe(before);
+		expect((await act('save', { ...form, sheets: '6' })).thrown).toMatchObject({ status: 303 });
+		expect(await mine()).toBe(before + 2);
+	});
+
 	test('a pass with signatures entered stores them on the giver row', async () => {
 		const [casey] = await db.select().from(schema.person).where(eq(schema.person.source_key, 'email:casey@example.org'));
 		const form = { person: 'Avery Example', personKey: AVERY, what: 'passed-on', date: '2025-12-05', sheets: '2', signatures: '12', other: casey.name ?? '' };
