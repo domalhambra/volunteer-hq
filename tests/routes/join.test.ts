@@ -222,7 +222,9 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(t).toContain("You're in, Rowan");
 		expect(t).toContain('Your spots 1 spot');
 		expect(t).toContain('Test Plaza');
-		expect(t).toContain('Tentative');
+		// A moved group's sign-up is stored as booked, so the page says Booked, as the own link does.
+		expect(t).toContain('Booked');
+		expect(t).not.toContain('Tentative');
 		expect(t).toMatch(/\d+ of \d+ spots filled/);
 		expect(t).toContain('What happens next');
 		const steps = body.match(/<ol class="steps[^"]*">([\s\S]*?)<\/ol>/)![1];
@@ -231,6 +233,27 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		// What is in the address names no one but the first name they typed.
 		expect(loc).not.toContain('rowan@');
 		noKeys(body);
+	});
+
+	test('only spots with a recent sign-up booking are listed; crafted keys are dropped', async () => {
+		await move();
+		const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
+		const names = async (query: string) => ((await loadAt(query)) as { took: { key: string }[] }).took.map((t) => t.key);
+		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		const own = new URL((r.thrown as { location: string }).location, 'http://localhost').search;
+		expect(await names(own)).toEqual([PLAZA_FRI]);
+		// A full shift nobody signed up for through this page: not shown, silently.
+		expect(await names(`?done=1&s=${encodeURIComponent(MARKET_THU)}`)).toEqual([]);
+		// A shift with a booking that was not a sign-up: not shown.
+		expect(await names(`?done=1&s=${encodeURIComponent(MARKET_THU)}&s=${encodeURIComponent(PLAZA_FRI)}`)).toEqual([PLAZA_FRI]);
+		// An hour later the address shows nothing.
+		vi.setSystemTime(new Date('2025-12-02T16:01:00Z'));
+		expect(await names(own)).toEqual([]);
+	});
+
+	test('a synced group lists no spots from the address', async () => {
+		const data = (await loadAt(`?done=1&s=${encodeURIComponent(PLAZA_FRI)}`)) as { took: unknown[] };
+		expect(data.took).toEqual([]);
 	});
 
 	test('a synced group shows no Coming and no swap, and a posted swap is ignored', async () => {

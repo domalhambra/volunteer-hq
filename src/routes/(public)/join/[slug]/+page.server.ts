@@ -11,7 +11,7 @@ import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 import { describeShifts } from '../../../../lib/server/app/schedule';
 import { forOrg } from '../../../../lib/server/db/scope';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import * as tables from '../../../../lib/server/db/schema';
 
 type Group = typeof schema.org.$inferSelect;
@@ -34,14 +34,45 @@ const spotWords = async (db: Db, group: Group) =>
 		open: s.open
 	}));
 
-/** The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full. */
-async function tookSpots(db: Db, group: Group, keys: string[]) {
+/** The word the own link shows for a booking in this state. */
+const STATE_WORD: Record<string, string> = { confirmed: 'Coming', booked: 'Booked', pencilled: 'Waiting for your answer' };
+
+/** How long after signing up the result page still lists the spots. */
+const RECENT = 60 * 60_000;
+
+/**
+ * The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full.
+ * Only a shift with a sign-up booking made in the last hour is listed; any other key in the address is dropped.
+ * The status word is read from that stored booking.
+ */
+async function tookSpots(db: Db, group: Group, keys: string[], now = new Date()) {
 	if (!keys.length) return [];
-	const rows = await forOrg(db, group.id).select(tables.shift, inArray(tables.shift.source_key, keys));
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(tables.booking, and(inArray(tables.booking.shift_key, keys), eq(tables.booking.source, 'signup')));
+	if (!bookings.length) return [];
+	const lines = await scoped.select(
+		tables.change,
+		and(eq(tables.change.table_name, 'booking'), inArray(tables.change.record_key, bookings.map((b) => b.source_key)))
+	);
+	const since = now.getTime() - RECENT;
+	const recent = new Map<string, { state: string; at: number }>();
+	for (const b of bookings) {
+		const at = Math.max(0, ...lines.filter((l) => l.record_key === b.source_key && !l.undone_at).map((l) => l.at.getTime()));
+		if (at >= since && STATE_WORD[b.state] && at >= (recent.get(b.shift_key)?.at ?? 0)) recent.set(b.shift_key, { state: b.state, at });
+	}
+	const rows = await scoped.select(tables.shift, inArray(tables.shift.source_key, [...recent.keys()]));
 	const views = await describeShifts(db, group.id, rows, { seesPrivate: false });
 	return views
 		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
-		.map((s) => ({ key: s.key, where: s.where.name, address: s.where.address, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, filled: s.people.length, spots: s.spots }));
+		.map((s) => ({
+			key: s.key,
+			where: s.where.name,
+			address: s.where.address,
+			words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
+			filled: s.people.length,
+			spots: s.spots,
+			status: STATE_WORD[recent.get(s.key)!.state]
+		}));
 }
 
 export const load: PageServerLoad = async (event) => {

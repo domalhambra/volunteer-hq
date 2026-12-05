@@ -57,7 +57,7 @@
 				<ul class="shifts">
 					{#each data.took as t (t.key)}
 						<li>
-							<div class="head"><strong>{t.where}</strong><span class="state">Tentative</span></div>
+							<div class="head"><strong>{t.where}</strong><span class="state">{t.status}</span></div>
 							<p>{t.words}</p>
 							<p class="quiet">
 								{#if t.address}{t.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(t.address)}`}>Open in maps</a> · {/if}{t.filled} of {t.spots} spots filled
