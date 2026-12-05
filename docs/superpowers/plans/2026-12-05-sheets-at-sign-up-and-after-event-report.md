@@ -731,7 +731,7 @@ git add -A && git commit -m "Pipeline: which of the seven stops each person is a
 - Test: tests/routes/pipeline.test.ts (new), `tests/app/today.test.ts`
 
 **Interfaces:**
-- Produces: `/pipeline?stop=<n>&scope=week|everyone`, `organizer` guard (a viewer gets 403). The page of spec 10.1 and the mockup: first line, the track of seven stop dropdowns in a well (each a `<details name="stops">` whose `<summary>` is the raised key; open: the people count, the sheets at the stop (G2), the three longest waits with the late ones in red and marked "late", "and <n> more", and the key "Open stop <n>: all <count> people" to `?stop=<n>` ("See all <count> below" on the listed stop); the listed stop has `aria-current` and starts open), the dashed loop line, the open stop's rows (6, then "Show <n> more" as `?all=1`), the "Also needing sheets for a later shift" fold at stop 2, and the closing line with "Go to <n>, <name>".
+- Produces: `/pipeline?stop=<n>&scope=week|everyone`, `organizer` guard (a viewer gets 403). The page of spec 10.1 and the mockup: first line, the track of seven stop dropdowns in a well (each a `<details name="stops">` whose `<summary>` is the raised key; open: the people count, the sheets at the stop (G2), the records to fix (G7), the three longest waits with the late ones in red and marked "late", "and <n> more", and the key "Open stop <n>: all <count> people" to `?stop=<n>` ("See all <count> below" on the listed stop); the listed stop has `aria-current` and starts open), the dashed loop line, the open stop's rows (6, then "Show <n> more" as `?all=1`), the "Also needing sheets for a later shift" fold at stop 2, and the closing line with "Go to <n>, <name>".
 - Produces: `StopDisc.svelte` props `{ n: number; name: string; sm?: boolean }`, accessible name "Stop 2, Volunteer assigned".
 - Produces: `todayBoard` returns `pipelineLate: number`; the panel's foot line "11 people have waited too long somewhere on the line. Open the pipeline", or "Everyone on the line is on time. Open the pipeline". No tile, band or order changes.
 
@@ -741,7 +741,8 @@ git add -A && git commit -m "Pipeline: which of the seven stops each person is a
 test('the Pipeline tab shows for organizers after Schedule', …);
 test('seven stops in order, each with its count, next step and late count', …);
 test('each stop is a dropdown, one open at a time, working without JavaScript', …); // seven <details> sharing one name; the listed stop open
-test('an open stop shows its people, its sheets, the three longest waits and and N more', …); // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
+test('an open stop shows its people, its sheets, the three longest waits and and N more', …);
+test('a stop names the records missing what its next step needs, and shows no line when none are', …); // stop 1: 2 no phone or email, 1 no part of town, "Show the 3"; stop 2: no address, no Setup form (synced); stop 4: no line; the tag "No phone or email" on that person's row // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
 test('the loop line runs from 7 back to 2', …); // "From 7, back to 2: 5 people to book again."
 test('the open stop 2 heading reads Volunteer assigned: 9 people have a spot and no sheets assigned yet', …);
 test('the open stop is pressed in and lists priority-place shifts first, then soonest shift', …);
