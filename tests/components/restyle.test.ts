@@ -50,7 +50,8 @@ describe('every page is on the tokens and the materials', () => {
 		'src/routes/home/connect/+page.svelte',
 		'src/routes/(app)/petition/handoff/+page.svelte',
 		'src/routes/(public)/join/[slug]/+page.svelte',
-		'src/routes/(public)/v/[token]/sheets/+page.svelte'
+		'src/routes/(public)/v/[token]/sheets/+page.svelte',
+		'src/routes/(public)/v/[token]/report/+page.svelte'
 	];
 	it('a page has at most one primary button', () => {
 		for (const f of pages.filter((p) => !ONE_PER_STATE.includes(p))) expect((read(f).match(/variant="primary"/g) ?? []).length, f).toBeLessThanOrEqual(1);

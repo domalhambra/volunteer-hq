@@ -36,9 +36,12 @@
 		{#if data.missed}<p>{data.missed}</p>{/if}
 		<h1>Do you have petition sheets for {plural ? 'these shifts' : 'this shift'}?</h1>
 		{#if data.sheetsOnRecord}<p>Our record says you have {data.sheetsOnRecord} sheets.</p>{/if}
+		{#if data.has === 'have'}<p>You told us you still have your sheets.</p>{/if}
 		<form method="POST" action={`?/has&${data.bookingQs}`} class="keys">
 			{#each answers as [value, words] (value)}
-				{#if value !== 'print' || data.printOwn}<Button variant="row" name="has" {value}>{words}</Button>{/if}
+				{#if value !== 'print' || data.printOwn}
+					<span class:picked={data.has === value}><Button variant="row" name="has" {value}>{words}</Button></span>
+				{/if}
 			{/each}
 		</form>
 		<p class="quiet">We keep a record of every sheet, so they all come back with their signatures.</p>
@@ -139,6 +142,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--gap-item);
+	}
+	.picked {
+		display: contents;
+	}
+	.picked :global(.key) {
+		outline: 2px solid var(--link);
+		outline-offset: 2px;
 	}
 	.field {
 		display: flex;

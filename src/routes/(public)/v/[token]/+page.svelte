@@ -27,6 +27,13 @@
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
+	{#if data.report}
+		<section class="paper panel">
+			<div class="plate"><h2>{data.report.question}</h2></div>
+			<div class="pad"><Button variant="primary" href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+		</section>
+	{/if}
+
 	{#if data.mine.length}
 		<section class="paper panel">
 			<div class="plate"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
@@ -77,7 +84,7 @@
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" />
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={!data.report} />
 	{/if}
 
 	{#if data.slug}

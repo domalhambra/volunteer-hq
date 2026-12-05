@@ -6,10 +6,11 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
-import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
+import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { dateWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
+import { reportDue } from '../../../../lib/server/app/report';
 import { sheetLine } from '../../../../lib/schedule/sheets';
 import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 
@@ -44,8 +45,11 @@ export const load: PageServerLoad = async (event) => {
 		.map((m) => floating(m.shift.date, m.shift.start, m.shift.end));
 	const today = todayIn(group.time_zone, now);
 	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
+	// G21: a report due leads the page; the first one, oldest first.
+	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
 	return {
 		group: group.name,
+		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
 		petitionOn: group.petition_on,
 		// "When are you free" is open only in a moved group.
 		slug: moved ? group.slug : null,
@@ -89,6 +93,8 @@ export const actions: Actions = {
 		if (!posted.length) return fail(400, { error: 'Check at least one spot first.' });
 		// Each posted spot must still be one this person could take.
 		const open = new Set((await openSpots(getDb(), group, new Date(), 14, person.source_key)).map((s) => s.key));
+		// The report's Go again row posts has=have when the sheets were kept: the sheets question opens on Has sheets (PF29).
+		const kept = form.get('has') === 'have' ? '&has=have' : '';
 		const asked = posted.filter((k) => open.has(k));
 		const swap = String(form.get('swap') ?? '') || null;
 		const done = await takeSpots(getDb(), group.id, group.time_zone, {
@@ -108,7 +114,7 @@ export const actions: Actions = {
 			const keys = taken.filter((b) => done.booked.includes(b.shift_key) && HOLDS_SPOT.includes(b.state)).map((b) => b.source_key);
 			if (keys.length) {
 				const missed = takeNotes(done.skipped, full, other).filter(Boolean).join(' ');
-				redirect(303, `/v/${event.params.token}/sheets?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=has&took=1${missed ? `&note=${encodeURIComponent(missed)}` : ''}`);
+				redirect(303, `/v/${event.params.token}/sheets?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=has&took=1${kept}${missed ? `&note=${encodeURIComponent(missed)}` : ''}`);
 			}
 		}
 		const words = [

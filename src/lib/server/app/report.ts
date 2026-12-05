@@ -71,7 +71,7 @@ export async function holdsSheets(db: Db, orgId: string, personKey: string): Pro
  * on or Keeper received on is known (synced), a receipt is on the record or a
  * pickup run is done (on or after the shift's day). Names the day when one is known.
  */
-async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift | undefined): Promise<string | null> {
+export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift | undefined): Promise<string | null> {
 	const scoped = forOrg(t, group.id);
 	const since = shift?.date ?? '';
 	let pickedUpOn: string | null = null;
