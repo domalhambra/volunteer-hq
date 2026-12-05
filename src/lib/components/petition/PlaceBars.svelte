@@ -5,41 +5,27 @@
 	type Props = { places: Place[]; top?: number };
 	let { places, top = 6 }: Props = $props();
 
-	const LABEL = 240;
-	const X = 250;
-	const MAX_W = 318;
-	const ROW = 30;
-
 	const shown = $derived(places.slice(0, top));
 	const max = $derived(Math.max(0, ...shown.map((p) => p.average)));
-	const height = $derived(shown.length * ROW + 8);
-	const short = (name: string) => (name.length > 26 ? `${name.slice(0, 26)}...` : name);
 	const shifts = (n: number) => `${n} ${n === 1 ? 'shift' : 'shifts'}`;
 
-	const label = $derived(
-		`Signatures per volunteer per shift, ${places.length > shown.length ? `top ${shown.length} places` : 'by place'}. ` +
-			shown.map((p) => `${p.name} ${p.average}`).join(', ') +
-			'.'
-	);
+	const label = $derived(`Signatures per volunteer per shift, ${places.length > shown.length ? `top ${shown.length} places` : 'by place'}`);
 	const tableLink = $derived(places.length === 1 ? 'See the place as a table' : `See all ${places.length} places as a table`);
 </script>
 
 <p class="quiet">
 	Signatures per volunteer per shift{places.length > shown.length ? `, the top ${shown.length} places` : ', by place'}.
 </p>
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="frame-scroll" tabindex="0" role="region" aria-label="Chart of signatures by place"><svg class="chart" role="img" viewBox={`0 0 640 ${height}`} aria-label={label}>
-	<line class="base" x1={X} y1="0" x2={X} y2={height} />
+<ul class="bars" aria-label={label}>
 	{#each shown as p, i (i)}
-		{@const w = r1(ratio(p.average, max) * MAX_W)}
-		<g class="row-bar">
-			<title>{p.name}: about {p.average} signatures per volunteer per shift, from {shifts(p.shifts)}</title>
-			<text class="l" x={LABEL} y={i * ROW + 22} text-anchor="end">{short(p.name)}</text>
-			<rect class="place" x={X} y={i * ROW + 9} width={w} height="18" rx="3" />
-			<text class="v" x={r1(X + w + 8)} y={i * ROW + 23}>{p.average}</text>
-		</g>
+		<li>
+			<span class="bar-name">{p.name}</span>
+			<span class="bar-track"><span class="bar-fill" style={`width:${r1(ratio(p.average, max) * 100)}%`}></span></span>
+			<span class="bar-v">{p.average}</span>
+			<span class="quiet bar-n">{shifts(p.shifts)}</span>
+		</li>
 	{/each}
-</svg></div>
+</ul>
 <details>
 	<summary>{tableLink}</summary>
 	<table>
@@ -49,11 +35,16 @@
 </details>
 
 <style>
-	/* Drawn no smaller than its viewBox, so its 15-unit labels stay 15px or more; a narrow card scrolls it. */
-	.frame-scroll { overflow-x: auto; }
-	.chart { width: 100%; min-width: 640px; height: auto; display: block; max-width: 52rem; }
-	.base { stroke: var(--section-300); }
-	.place { fill: var(--accent-fill); }
-	.l { font-size: var(--fs-label); fill: var(--text); }
-	.v { font-size: var(--fs-label); font-weight: 700; fill: var(--text); }
+	/* The name, a bar sized by share of the largest count, the count, the shifts. Nothing scrolls sideways. */
+	.bars { list-style: none; margin: 0; padding: 0; }
+	.bars li { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) 3.2em 5.5em; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-1) 0; }
+	.bar-name { overflow-wrap: anywhere; }
+	.bar-track { height: 18px; background: var(--well); border-radius: 4px; box-shadow: var(--inset); overflow: hidden; }
+	.bar-fill { display: block; height: 100%; background: var(--accent-fill); border-radius: 4px; }
+	.bar-v { font-weight: 700; text-align: right; }
+	@media (max-width: 599px) {
+		.bars li { grid-template-columns: minmax(0, 1fr) 3.2em; row-gap: 0; }
+		.bar-name { grid-column: 1 / -1; }
+		.bar-n { display: none; }
+	}
 </style>

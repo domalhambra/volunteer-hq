@@ -149,10 +149,10 @@ describe('WeekBars', () => {
 describe('PlaceBars', () => {
 	it('draws the top 6 of 11 places and offers all 11 as a table', () => {
 		const body = render(PlaceBars, { props: { places, top: 6 } }).body;
-		expect(shapes(body, 'rect', 'place')).toHaveLength(6);
+		expect(shapes(body, 'span', 'bar-fill')).toHaveLength(6);
 		expect(body).toContain('See all 11 places as a table');
 		expect(body.match(/<tr><td>/g)).toHaveLength(11);
-		expect(body).toContain('Example Metro Station Nort...');
+		expect(body).not.toContain('<svg');
 	});
 
 	it('draws no NaN when every place averages 0', () => {
@@ -184,7 +184,7 @@ describe('FactBar', () => {
 });
 
 describe('the progress page', () => {
-	it('reads in the mockup order, every chart an image with its numbers', () => {
+	it('reads in the mockup order, every svg chart an image with its numbers', () => {
 		const body = page();
 		const order = ['Signatures so far', 'Signatures in hand', 'Toward 5,000', 'Your pace so far', "Where a volunteer's two hours count most", 'How many count', 'What the next 7 days should bring', 'Other numbers'];
 		const t = text(body);
@@ -195,7 +195,7 @@ describe('the progress page', () => {
 			expect(svg).toContain('role="img"');
 			expect(svg).toMatch(/aria-label="[^"]*\d/);
 		}
-		expect((body.match(/<svg class="(gauge|chart)/g) ?? []).length).toBe(4);
+		expect((body.match(/<svg class="(gauge|chart)/g) ?? []).length).toBe(3);
 	});
 
 	it('says where you stand in the mockup words', () => {
@@ -329,7 +329,7 @@ describe('the sheets page', () => {
 describe('chart labels stay readable on a phone', () => {
 	const fsLabel = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-label:\s*(\d+)px/)?.[1]);
 	const fsBody = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-body:\s*(\d+)px/)?.[1]);
-	it.each(['Gauge', 'PaceChart', 'WeekBars', 'PlaceBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
+	it.each(['Gauge', 'PaceChart', 'WeekBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
 		const src = readFileSync(`src/lib/components/petition/${name}.svelte`, 'utf8');
 		const vbWidth = Number(src.match(/<svg class="(?:gauge|chart)"[^>]*viewBox=\{?["`]0 0 (\d+)/)?.[1]);
 		const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
@@ -350,8 +350,7 @@ describe('keyboard scrolling', () => {
 	const bodies = {
 		gauge: render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591 } }).body,
 		pace: render(PaceChart, { props: { history: pageData().history, goal: 5000, byDate: '2027-02-01', held: 82, needed: 66 } }).body,
-		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body,
-		places: render(PlaceBars, { props: { places, top: 6 } }).body
+		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body
 	};
 	/** Every wrapper that can scroll sideways, with its attributes. */
 	const wrappers = (body: string) =>

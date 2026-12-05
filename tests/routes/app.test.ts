@@ -732,3 +732,35 @@ describe('the remaining pages use the controls too', () => {
 	});
 });
 
+
+describe('petition places (change 35)', () => {
+	const PLACES = [
+		{ name: 'Specimen Square', average: 31.8, shifts: 6 },
+		{ name: 'Sample Farmers Market', average: 15.9, shifts: 20 },
+		{ name: 'Test Grocery', average: 8, shifts: 1 }
+	];
+	const draw = async (byPlace: typeof PLACES) => {
+		const data = await petition.load(await eventFor(db, orgId, { path: '/petition' }));
+		return render(petitionPage as never, { props: { data: { ...(data as object), byPlace }, form: null } as never }).body;
+	};
+
+	test('petition places render as a list of bars, widest = largest count', async () => {
+		const body = await draw(PLACES);
+		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
+		expect(list).not.toBe('');
+		expect(list.match(/<li\b/g)).toHaveLength(3);
+		const widths = [...list.matchAll(/class="bar-fill[^"]*" style="width:([\d.]+)%"/g)].map((m) => Number(m[1]));
+		expect(widths).toEqual([100, 50, 25.2]);
+		expect(list).toContain('Specimen Square');
+		expect(list).toContain('6 shifts');
+		expect(list).toContain('1 shift<');
+		expect(body).not.toMatch(/<svg class="chart"[^>]*aria-label="Signatures per volunteer/);
+	});
+
+	test('a zero largest count gives empty bars, never NaN', async () => {
+		const body = await draw(PLACES.map((p) => ({ ...p, average: 0 })));
+		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
+		expect([...list.matchAll(/style="width:([^"]*)"/g)].map((m) => m[1])).toEqual(['0%', '0%', '0%']);
+		expect(body).not.toMatch(/NaN|Infinity/);
+	});
+});
