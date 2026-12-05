@@ -145,13 +145,25 @@ describe('placing someone on /book by mode', () => {
 	const place = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
 	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
 
-	test('synced opens /book and the place action is not a 403 (a note about the workbook row is fine)', async () => {
+	test('synced opens /book and the place action answers with the Setup form note, not a 403', async () => {
 		await setMode('synced');
 		const page = await open();
 		expect(page.thrown).toBeUndefined();
 		const r = await place();
-		expect(r.thrown?.status).not.toBe(403);
-		expect((r.returned as { status?: number } | undefined)?.status ?? 200).not.toBe(403);
+		// The made-up person has no Setup form on file, so the place is refused with that note (D12), not a 403.
+		expect(r.thrown).toBeUndefined();
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Fill in the Setup form first. Then you can pick a shift.' } });
+	});
+
+	test('a +1 from a synced group is a 403 and writes nothing; moved still takes it', async () => {
+		await setMode('synced');
+		const run = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI, plusone: '1' } })));
+		const before = await db.select().from(schema.booking);
+		expect((await run()).thrown?.status).toBe(403);
+		expect(await db.select().from(schema.booking)).toEqual(before);
+		await setMode('moved');
+		expect((await run()).thrown).toMatchObject({ status: 303 });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).plus_one).toBe(true);
 	});
 
 	test('mirror answers 403 for both', async () => {

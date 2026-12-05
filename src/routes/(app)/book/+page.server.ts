@@ -7,6 +7,7 @@ import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
 import { spotsFor } from '../../../lib/server/app/refill';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
+import { appEdits } from '../../../lib/server/app/mode';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 
@@ -71,6 +72,7 @@ export const load: PageServerLoad = async (event) => {
 		fits: person && !placeKey ? fits.slice(0, 12) : [],
 		fixedShift,
 		moving,
+		moved: appEdits(org.mode),
 		today,
 		q: q.get('q') ?? '',
 		wq: q.get('wq') ?? ''
@@ -99,7 +101,8 @@ export const actions: Actions = {
 	book: async (event) => {
 		const form = await event.request.formData();
 		const moving = String(form.get('move') ?? '');
-		const { member, org } = moving ? changer(event) : answerer(event);
+		// Moving someone and bringing +1 are moved only; placing works in synced too.
+		const { member, org } = moving || form.get('plusone') === '1' ? changer(event) : answerer(event);
 		const personKey = String(form.get('person') ?? '');
 		const shiftKey = String(form.get('shift') ?? '');
 		if (!shiftKey) return fail(400, { error: 'Pick when.' });

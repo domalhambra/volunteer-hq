@@ -72,7 +72,7 @@
 						<label class="choice"><input type="radio" name="how" value="book" checked />Yes. Book {first}</label>
 						<label class="choice"><input type="radio" name="how" value="pencil" />Not yet. Pencil {first} in</label>
 					</fieldset>
-					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
+					{#if data.moved}<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>{/if}
 				{/if}
 				<p><Button variant="primary">{data.moving ? `Move ${first} here` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>
@@ -141,7 +141,7 @@
 						<label class="choice"><input type="radio" name="how" value="book" checked />Yes. Book {first}</label>
 						<label class="choice"><input type="radio" name="how" value="pencil" />Not yet. Pencil {first} in</label>
 					</fieldset>
-					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
+					{#if data.moved}<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>{/if}
 				{/if}
 				<p><Button variant="primary">{data.moving ? `Move ${first}` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>
