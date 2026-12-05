@@ -12,9 +12,11 @@ import {
 	members,
 	moveBack,
 	removeMember,
+	saveSheetSettings,
 	setGoal,
 	setMemberName,
 	setSeesPrivate,
+	spotKeeper,
 	turnOffSync,
 	turnOnSync,
 	updateGroup
@@ -36,9 +38,10 @@ export const load: PageServerLoad = async (event) => {
 	const { member, org } = organizer(event);
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
+	const team = await members(db, org.id);
 	return {
 		me: member.id,
-		members: (await members(db, org.id)).map((m, _i, all) => ({
+		members: team.map((m, _i, all) => ({
 			...m,
 			isYou: m.id === member.id,
 			// The only organizer cannot be removed; removeMember refuses it too.
@@ -49,6 +52,12 @@ export const load: PageServerLoad = async (event) => {
 			zone: group.time_zone,
 			mode: group.mode,
 			petitionOn: group.petition_on,
+			printOwn: group.print_own,
+			// Five rows: the saved spots, then blanks. A keeper who left the team shows as orphaned.
+			spotRows: Array.from({ length: 5 }, (_, i) => {
+				const s = group.drop_spots[i];
+				return { name: s?.name ?? '', taker: s?.taker ?? null, orphaned: !!s?.taker && !spotKeeper(s, team) };
+			}),
 			connected: !!group.workbook_id,
 			lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
 			publicPages: appEdits(group.mode),
@@ -125,6 +134,20 @@ export const actions: Actions = {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
 		await updateGroup(getDb(), org.id, { petition_on: form.get('on') === '1' });
+		redirect(303, back);
+	},
+	// Where signed sheets can be dropped, and printing your own: the app's own, in every mode.
+	sheets: async (event) => {
+		const { org, member } = organizer(event);
+		const form = await event.request.formData();
+		const names = form.getAll('spot_name').map(String);
+		const takers = form.getAll('spot_taker').map(String);
+		const done = await saveSheetSettings(getDb(), org.id, member.email, {
+			spots: names.map((name, i) => ({ name, taker: takers[i]?.trim() || null })),
+			printOwn: form.get('print_own') === '1'
+		});
+		if (!done.ok) return fail(400, { error: done.why });
+		flash(event.cookies, 'Saved. The drop spots are changed.');
 		redirect(303, back);
 	},
 	goal: async (event) => {

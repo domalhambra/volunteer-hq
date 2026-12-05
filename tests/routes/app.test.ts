@@ -41,7 +41,7 @@ import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
-import { moveOver } from '../../src/lib/server/app/settings';
+import { members, moveOver, spotKeeper } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
@@ -591,6 +591,93 @@ describe('settings', () => {
 		// Empty saves null.
 		await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: '', phone: '', email: '' } })));
 		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0]).toMatchObject({ contact_name: null, contact_phone: null, contact_email: null });
+	});
+
+	describe('petition sheets', () => {
+		const addMembers = async () =>
+			db.insert(schema.member).values([
+				{ org_id: orgId, email: 'dana@example.org', name: 'Dana Example', role: 'organizer' },
+				{ org_id: orgId, email: 'lane@example.org', role: 'viewer' }
+			]);
+		const savedSpots = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+		const save = async (form: Record<string, string | string[]>, role: 'organizer' | 'viewer' = 'organizer') =>
+			outcome(async () => settings.actions.sheets(await eventFor(db, orgId, { role, form })));
+
+		test('Settings saves up to five drop spots, each with its taker, and the print switch', async () => {
+			await addMembers();
+			const r = await save({
+				spot_name: [' Sample library  ', 'Office front desk, weekdays 9 to 5', '', 'C', 'D', 'E'],
+				spot_taker: ['dana@example.org', 'lane@example.org', '', '', '', ''],
+				print_own: '1'
+			});
+			expect(r.thrown).toMatchObject({ status: 303, location: '/settings' });
+			const g = await savedSpots();
+			expect(g.drop_spots).toEqual([
+				{ name: 'Sample library', taker: 'dana@example.org' },
+				{ name: 'Office front desk, weekdays 9 to 5', taker: 'lane@example.org' },
+				{ name: 'C', taker: null },
+				{ name: 'D', taker: null },
+				{ name: 'E', taker: null }
+			]);
+			expect(g.print_own).toBe(true);
+			const six = await save({ spot_name: ['1', '2', '3', '4', '5', '6'], spot_taker: ['', '', '', '', '', ''] });
+			expect(six.returned).toMatchObject({ status: 400 });
+			expect((await savedSpots()).drop_spots).toHaveLength(5);
+			const off = await save({ spot_name: ['Sample library'], spot_taker: [''] });
+			expect(off.thrown?.status).toBe(303);
+			expect((await savedSpots()).print_own).toBe(false);
+			const long = await save({ spot_name: ['x'.repeat(121)], spot_taker: [''] });
+			expect(long.returned).toMatchObject({ status: 400 });
+		});
+
+		test('a taker who is not a member is refused', async () => {
+			const r = await save({ spot_name: ['Sample library'], spot_taker: ['stranger@example.org'] });
+			expect(r.returned).toMatchObject({ status: 400, data: { error: 'Choose a member, or Nobody set.' } });
+			expect((await savedSpots()).drop_spots).toEqual([]);
+		});
+
+		test('a viewer cannot save drop spots', async () => {
+			const r = await save({ spot_name: ['Sample library'], spot_taker: [''] }, 'viewer');
+			expect(r.thrown?.status).toBe(403);
+			expect((await savedSpots()).drop_spots).toEqual([]);
+		});
+
+		test('the Petition sheets section shows only with the petition on', async () => {
+			expect(await page()).not.toContain('Petition sheets');
+			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+			const body = await page();
+			for (const w of ['Petition sheets', 'Where volunteers can drop signed sheets', 'Who takes sheets here', 'For example: Office front desk, weekdays 9 to 5', 'Volunteers may print their own sheets', 'Nobody set'])
+				expect(body).toContain(w);
+		});
+
+		test('drop spots save in mirror and synced too', async () => {
+			for (const mode of ['mirror', 'synced'] as const) {
+				await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+				const r = await save({ spot_name: [`Sample library ${mode}`], spot_taker: [''] });
+				expect(r.thrown).toMatchObject({ status: 303, location: '/settings' });
+				expect((await savedSpots()).drop_spots).toEqual([{ name: `Sample library ${mode}`, taker: null }]);
+			}
+		});
+
+		test('saving drop spots writes one history line with no Undo', async () => {
+			await save({ spot_name: ['Sample library'], spot_taker: [''] });
+			const lines = await db.select().from(schema.change).where(eq(schema.change.org_id, orgId));
+			expect(lines).toHaveLength(1);
+			expect(lines[0]).toMatchObject({ words: 'Drop spots saved.', before: null, after: null });
+		});
+
+		test('a spot whose keeper is no longer a member reads Nobody takes sheets here', async () => {
+			await addMembers();
+			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+			await save({ spot_name: ['Sample library'], spot_taker: ['dana@example.org'] });
+			expect(await page()).not.toContain('Nobody takes sheets here');
+			const mine = await db.select().from(schema.member).where(eq(schema.member.email, 'dana@example.org'));
+			await db.delete(schema.member).where(eq(schema.member.id, mine[0].id));
+			expect(await page()).toContain('Nobody takes sheets here');
+			expect(spotKeeper({ name: 'Sample library', taker: 'dana@example.org' }, await members(db, orgId))).toBeNull();
+			expect(spotKeeper({ name: 'Sample library', taker: null }, [])).toBeNull();
+			expect(spotKeeper({ name: 'x', taker: 'lane@example.org' }, [{ email: 'lane@example.org', name: null }])).toEqual({ name: 'lane' });
+		});
 	});
 
 	test('a name given on the add form is stored', async () => {

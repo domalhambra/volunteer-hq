@@ -13,6 +13,12 @@ import { hasPendingWrites } from '../sync/outbox';
 /** What the team calls a member: the name, else the part of the email before the @. */
 export const memberName = (m: { name: string | null; email: string }): string => m.name?.trim() || m.email.split('@')[0];
 
+/** The Petition Keeper of a drop spot: the member who takes sheets there, or null for Nobody set or a taker who has left the team. */
+export function spotKeeper(spot: schema.DropSpot, team: { email: string; name: string | null }[]): { name: string } | null {
+	const keeper = spot.taker ? team.find((m) => m.email === spot.taker) : undefined;
+	return keeper ? { name: memberName(keeper) } : null;
+}
+
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
 
@@ -221,3 +227,31 @@ export async function upkeep(db: Db, now: Date = new Date()) {
 	}
 }
 
+
+const MAX_DROP_SPOTS = 5;
+const MAX_SPOT_NAME = 120;
+
+/**
+ * Saves where signed sheets can be dropped, with the member who takes them at
+ * each, and whether volunteers may print their own. Blank rows are dropped.
+ * The history line has no Undo: `org` is not a tracked table.
+ */
+export async function saveSheetSettings(
+	db: Db,
+	orgId: string,
+	by: string,
+	s: { spots: schema.DropSpot[]; printOwn: boolean }
+): Promise<{ ok: true; change: string } | { ok: false; why: string }> {
+	const spots = s.spots.map((x) => ({ name: x.name.trim(), taker: x.taker?.trim().toLowerCase() || null })).filter((x) => x.name);
+	if (spots.length > MAX_DROP_SPOTS) return { ok: false, why: 'Up to 5 places.' };
+	if (spots.some((x) => x.name.length > MAX_SPOT_NAME)) return { ok: false, why: 'Keep each place to 120 characters.' };
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const team = await members(t, orgId);
+		if (spots.some((x) => x.taker && !team.some((m) => m.email === x.taker))) return { ok: false as const, why: 'Choose a member, or Nobody set.' };
+		await t.update(schema.org).set({ drop_spots: spots, print_own: s.printOwn }).where(eq(schema.org.id, orgId));
+		const change = await logChange(t, orgId, { by, words: 'Drop spots saved.', table: 'person', key: 'sheets', before: null, after: null });
+		return { ok: true as const, change };
+	});
+}
