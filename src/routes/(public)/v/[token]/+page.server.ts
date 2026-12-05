@@ -1,10 +1,16 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import * as schema from '../../../../lib/server/db/schema';
+import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
+import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { plansFor } from '../../../../lib/server/app/sheetPlan';
+import { sheetLine } from '../../../../lib/schedule/sheets';
 import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 
 const HOURS_48 = 48 * 3_600_000;
@@ -36,8 +42,11 @@ export const load: PageServerLoad = async (event) => {
 	const held = mine
 		.filter((m) => m.state !== 'cancelled' && m.bookingKey !== swap)
 		.map((m) => floating(m.shift.date, m.shift.start, m.shift.end));
+	const today = todayIn(group.time_zone, now);
+	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
 	return {
 		group: group.name,
+		petitionOn: group.petition_on,
 		// "When are you free" is open only in a moved group.
 		slug: moved ? group.slug : null,
 		moved,
@@ -48,7 +57,9 @@ export const load: PageServerLoad = async (event) => {
 		mine: mine.map((m) => ({
 			...m,
 			canConfirm: !synced && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
-			words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`
+			words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`,
+			sheets: sheetLine(plans.find((p) => p.booking_key === m.bookingKey) ?? null, today),
+			sheetsAnswered: plans.some((p) => p.booking_key === m.bookingKey && p.has && p.has !== 'unsure')
 		})),
 		spots: shown,
 		total,
@@ -91,6 +102,12 @@ export const actions: Actions = {
 		const full = (await countFull(getDb(), group, posted.filter((k) => !open.has(k)), person.source_key)) + done.full;
 		const other = posted.length - asked.length + done.gone - full;
 		const n = done.booked.length;
+		// The petition is on: ask about sheets for the spots just taken (5.1).
+		if (group.petition_on) {
+			const taken = await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key));
+			const keys = taken.filter((b) => done.booked.includes(b.shift_key) && HOLDS_SPOT.includes(b.state)).map((b) => b.source_key);
+			if (keys.length) redirect(303, `/v/${event.params.token}/sheets?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=has`);
+		}
 		const words = [
 			`You took ${n} ${n === 1 ? 'spot' : 'spots'}. They are on your list below.`,
 			...takeNotes(done.skipped, full, other)

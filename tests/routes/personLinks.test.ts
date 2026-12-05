@@ -22,6 +22,8 @@ import * as ask from '../../src/routes/(public)/a/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
+import * as sheets from '../../src/routes/(public)/v/[token]/sheets/+page.server';
+import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const AVERY = 'email:avery@example.org';
@@ -570,5 +572,287 @@ describe('links that are turned off, and When are you free', () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		const r = await outcome(async () => free.load((await ev(`/free/${slug}`, { params: { slug } })) as never));
 		expect(r.thrown?.status).toBe(404);
+	});
+});
+
+describe('the volunteer sheets screens after sign-up', () => {
+	const HOME = '12 Sample St NE';
+	const setup = async (mode: 'moved' | 'synced' | 'mirror' = 'moved') => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		const wb = mode === 'synced' ? withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder', 'Devon Testwell']), 'Shifts', 'ID', 16) : makeWorkbook();
+		if (mode === 'synced') {
+			wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
+			// One open row for Friday's Test Plaza, as the synced own-link tests have.
+			const h = wb['Shifts'][0] as string[];
+			const open = wb['Shifts'][4].slice();
+			[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+			wb['Shifts'].push(open);
+		}
+		orgId = await seededGroup(db, wb);
+		if (mode === 'moved') await moveOver(db, orgId, new Date());
+		else await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+		await db.update(schema.org).set({ petition_on: true, print_own: true, drop_spots: [{ name: 'Office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+	};
+	afterEach(() => vi.useRealTimers());
+
+	const ev = (token: string, path: string, form?: Record<string, string | string[]>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
+	const bookingOf = async (personKey: string, shiftKey: string) =>
+		(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
+	const qs = (keys: string[], step: string, more = '') => `?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=${step}${more}`;
+	const view = async (token: string, keys: string[], step: string, more = '') => {
+		const path = `/v/${token}/sheets${qs(keys, step, more)}`;
+		const data = await sheets.load((await ev(token, path)) as never);
+		return { data, body: render(sheetsPage as never, { props: { data, form: null } as never }).body };
+	};
+	const post = (token: string, keys: string[], step: string, action: 'has' | 'details' | 'back', form: Record<string, string | string[]>, more = '') =>
+		outcome(async () => (sheets.actions as Record<string, (e: never) => unknown>)[action]((await ev(token, `/v/${token}/sheets${qs(keys, step, more)}`, form)) as never));
+	const plan = async (key: string) => (await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, key)))[0];
+	const locationOf = (r: { thrown?: unknown }) => new URL((r.thrown as { location: string }).location, 'http://x');
+	const doneOf = (r: { thrown?: unknown }) => locationOf(r).searchParams.get('done') ?? '';
+	const devon = async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await db.update(schema.person).set({ home_address: HOME }).where(eq(schema.person.source_key, DEVON));
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		return { token, key: (await bookingOf(DEVON, PLAZA_FRI)).source_key };
+	};
+
+	test('taking spots with the petition on goes to the sheets question', async () => {
+		await setup();
+		const token = await personToken(db, orgId, DEVON);
+		const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [PLAZA_FRI, MARKET_NEXT] })) as never));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const to = locationOf(r);
+		expect(to.pathname).toBe(`/v/${token}/sheets`);
+		const keys = [(await bookingOf(DEVON, PLAZA_FRI)).source_key, (await bookingOf(DEVON, MARKET_NEXT)).source_key];
+		expect(to.searchParams.getAll('booking').sort()).toEqual(keys.sort());
+		// With the petition off the list is where it goes.
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		const off = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [LIBRARY_NEXT] })) as never));
+		expect(locationOf(off).pathname).toBe(`/v/${token}`);
+	});
+
+	test('the question offers the answers, printing only when allowed', async () => {
+		await setup();
+		const { token, key } = await devon();
+		const body = (await view(token, [key], 'has')).body;
+		const t = text(body);
+		expect(t).toContain('You took the spot.');
+		expect(t).toContain('Do you have petition sheets for this shift?');
+		for (const w of ['Yes, I have sheets', "I'll print my own", "I'll pick some up", 'Please drop some off', 'Not sure yet']) expect(t).toContain(w);
+		expect(t).toContain('We keep a record of every sheet, so they all come back with their signatures.');
+		await db.update(schema.org).set({ print_own: false }).where(eq(schema.org.id, orgId));
+		expect(text((await view(token, [key], 'has')).body)).not.toContain("I'll print my own");
+	});
+
+	test('the answers are row keys and the screen has no primary', async () => {
+		await setup();
+		const { token, key } = await devon();
+		const body = (await view(token, [key], 'has')).body;
+		expect((body.match(/key-row/g) ?? []).length).toBe(5);
+		expect(body).not.toContain('key-primary');
+		for (const v of ['have', 'print', 'pickup', 'dropoff', 'unsure']) expect(body).toContain(`name="has" value="${v}"`);
+		const r = await post(token, [key], 'has', 'has', { has: 'pickup' });
+		expect(locationOf(r).searchParams.get('step')).toBe('details');
+		expect(locationOf(r).searchParams.get('has')).toBe('pickup');
+		const unsure = await post(token, [key], 'has', 'has', { has: 'unsure' });
+		expect(locationOf(unsure).searchParams.get('step')).toBe('back');
+		expect((await plan(key)).has).toBe('unsure');
+	});
+
+	test('several spots read as several, and the question is plural', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+		const key2 = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
+		const t = text((await view(token, [key, key2], 'has')).body);
+		expect(t).toContain('You took 2 spots. They are on your list.');
+		expect(t).toContain('Do you have petition sheets for these shifts?');
+	});
+
+	test('a volunteer with sheets on record sees the count first', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h1', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
+		expect(text((await view(token, [key], 'has')).body)).toContain('Our record says you have 10 sheets.');
+		const details = text((await view(token, [key], 'details', '&has=have')).body);
+		expect(details).toContain('About how many blank sheets do you have?');
+		expect((await view(token, [key], 'details', '&has=have')).body).toContain('value="10"');
+		const other = await personToken(db, orgId, BLAKE);
+		const bk = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		expect(text((await view(other, [bk], 'has')).body)).not.toContain('Our record says');
+	});
+
+	test('each choice asks its own details', async () => {
+		await setup();
+		const { token, key } = await devon();
+		const ask = async (has: string) => text((await view(token, [key], 'details', `&has=${has}`)).body);
+		expect(await ask('print')).toContain('About how many will you print?');
+		expect(await ask('print')).toContain('Bring them all back after the shift, used or not.');
+		const pick = await ask('pickup');
+		expect(pick).toContain('About how many sheets do you need?');
+		expect(pick).toContain('Your organizer will text you where and when to pick them up.');
+		expect(pick).toContain('Office front desk');
+		expect(pick).toContain('Wherever the organizer says');
+		expect(pick).toContain('A guess is fine.');
+		expect(await ask('have')).toContain('Skip this');
+	});
+
+	test('a drop-off prefills the address on People and requires one', async () => {
+		await setup();
+		const { token, key } = await devon();
+		const d = await view(token, [key], 'details', '&has=dropoff');
+		expect(text(d.body)).toContain('Where should we drop them off?');
+		expect(text(d.body)).toContain(HOME);
+		expect(d.body).toMatch(/value="home"[^>]*checked|checked[^>]*value="home"/);
+		expect(text(d.body)).toContain('Somewhere else');
+		expect(text(d.body)).toContain('We drop them off before your shift.');
+		const nothing = await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'other', other: '  ', sheets: '30' }, '&has=dropoff');
+		expect(nothing.returned).toMatchObject({ status: 400, data: { error: 'We need an address to bring them to.' } });
+		expect(await plan(key)).toBeUndefined();
+		const ok = await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'home', sheets: '30' }, '&has=dropoff');
+		expect(locationOf(ok).searchParams.get('step')).toBe('back');
+		expect(await plan(key)).toMatchObject({ has: 'dropoff', deliver_to: HOME, sheets: 30 });
+		// With no address on People the field is the only way in.
+		await db.update(schema.person).set({ home_address: null, unit: null }).where(eq(schema.person.source_key, DEVON));
+		const bare = text((await view(token, [key], 'details', '&has=dropoff')).body);
+		expect(bare).not.toContain('Somewhere else');
+		expect(bare).toContain('Where should we drop them off?');
+	});
+
+	test('By when is filled with the shift day', async () => {
+		await setup();
+		const { token, key } = await devon();
+		expect((await view(token, [key], 'details', '&has=dropoff')).body).toContain('value="2025-12-05"');
+		await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'home', sheets: '20', want_by: '' }, '&has=dropoff');
+		expect((await plan(key)).want_by).toBe('2025-12-05');
+	});
+
+	test('the way back is preselected from the answer', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'home', sheets: '30' }, '&has=dropoff');
+		const b = await view(token, [key], 'back');
+		const t = text(b.body);
+		expect(t).toContain('After your shift, how will the signed sheets get back to us?');
+		expect(t).toContain(`Pick them up from me at ${HOME}`);
+		expect(t).toContain("I'll drop them at the Office front desk");
+		expect(t).toContain("I'll hand them to the organizer at the shift");
+		expect(t).toContain("I'll decide after the shift");
+		expect(t).toContain('You can change this after the shift.');
+		expect(b.body).toMatch(/name="way"[^>]*value="pickup"[^>]*checked|checked[^>]*value="pickup"/);
+		// A pickup answer goes back to the place they picked up from.
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+		const next = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
+		await post(token, [next], 'details', 'details', { has: 'pickup', sheets: '30', pickup_at: 'Office front desk' }, '&has=pickup');
+		expect((await view(token, [next], 'back')).body).toMatch(/value="dropoff:Office front desk"[^>]*checked|checked[^>]*value="dropoff:Office front desk"/);
+	});
+
+	test('Save keeps the way back and says what happens to the sheets', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'home', sheets: '30' }, '&has=dropoff');
+		const r = await post(token, [key], 'back', 'back', { way: 'dropoff:Office front desk' });
+		expect(locationOf(r).pathname).toBe(`/v/${token}`);
+		expect(doneOf(r)).toBe(`Thank you. Sheets: Needs a drop-off, 30 sheets, ${HOME}, by Friday. After: drops them at the Office front desk.`);
+		expect(await plan(key)).toMatchObject({ return_how: 'dropoff', return_where: 'Office front desk' });
+		// The own link shows the line and the Change key.
+		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
+		const body = render(minePage as never, { props: { data, form: null } as never }).body;
+		expect(text(body)).toContain('Needs a drop-off');
+		expect(body).toContain(`/v/${token}/sheets?booking=${encodeURIComponent(key)}`);
+		expect(text(body)).toContain('Change');
+	});
+
+	test('a booking with no plan says Tell us about sheets', async () => {
+		await setup();
+		const { token } = await devon();
+		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
+		expect(text(render(minePage as never, { props: { data, form: null } as never }).body)).toContain('Tell us about sheets');
+	});
+
+	test('Skip this saves the answer without choosing a way back', async () => {
+		await setup();
+		const { token, key } = await devon();
+		const s = await post(token, [key], 'details', 'details', { has: 'have', skip: '1' }, '&has=have');
+		expect(locationOf(s).searchParams.get('step')).toBe('back');
+		expect((await plan(key)).has).toBe('have');
+		const r = await post(token, [key], 'back', 'back', { skip: '1' });
+		expect(doneOf(r)).toBe(`Thank you. Sheets: Has sheets. After: pick up from ${HOME}.`);
+		expect((await plan(key)).return_how).toBe('pickup');
+		// A Skip with a bad count still saves the answer, and a no-count have saves with none.
+		expect((await plan(key)).sheets).toBeNull();
+	});
+
+	test('a pickup way back with no address asks for one', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await db.update(schema.person).set({ home_address: null }).where(eq(schema.person.source_key, DEVON));
+		await post(token, [key], 'details', 'details', { has: 'have', sheets: '5' }, '&has=have');
+		const r = await post(token, [key], 'back', 'back', { way: 'pickup', pickup_where: '' });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'We need an address to come to.' } });
+	});
+
+	test("another person's booking key is refused", async () => {
+		await setup();
+		const { token } = await devon();
+		const theirs = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		for (const run of [
+			async () => sheets.load((await ev(token, `/v/${token}/sheets${qs([theirs], 'has')}`)) as never),
+			() => post(token, [theirs], 'has', 'has', { has: 'have' }).then((r) => r.returned ?? r.thrown),
+			() => post(token, [theirs], 'details', 'details', { has: 'have', sheets: '3' }, '&has=have').then((r) => r.returned ?? r.thrown)
+		]) {
+			const r = await outcome(run);
+			const got = (r.thrown ?? r.returned) as { status?: number; body?: { message?: string }; data?: { error?: string } };
+			expect(got.status).toBe(404);
+			expect(got.body?.message ?? got.data?.error).toBe('That shift is not yours.');
+		}
+		expect(await plan(theirs)).toBeUndefined();
+		expect((await outcome(async () => sheets.load((await ev(token, `/v/${token}/sheets`)) as never))).thrown?.status).toBe(404);
+	});
+
+	test('synced: the screens work and write nothing to the workbook', async () => {
+		await setup('synced');
+		const { token, key } = await devon();
+		// The booking itself wrote its Shifts row; the screens add nothing to that.
+		const before = JSON.stringify(await db.select().from(schema.sheet_write));
+		const r = await post(token, [key], 'details', 'details', { has: 'have', sheets: '12' }, '&has=have');
+		expect(locationOf(r).searchParams.get('step')).toBe('back');
+		expect((await plan(key)).has).toBe('have');
+		await post(token, [key], 'back', 'back', { way: 'handover' });
+		expect((await plan(key)).return_how).toBe('handover');
+		// No giver is named, so nothing is queued for the workbook (PF5).
+		expect(JSON.stringify(await db.select().from(schema.sheet_write))).toBe(before);
+	});
+
+	test('mirror: the sheets page is not found', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		for (const run of [
+			async () => sheets.load((await ev(token, `/v/${token}/sheets${qs([key], 'has')}`)) as never),
+			() => post(token, [key], 'has', 'has', { has: 'have' }).then((r) => r.returned ?? r.thrown)
+		]) expect(((await outcome(run)).thrown ?? (await outcome(run)).returned) as never).toMatchObject({ status: 404 });
+		expect(await plan(key)).toBeUndefined();
+	});
+
+	test('the petition off: the sheets page is not found', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => sheets.load((await ev(token, `/v/${token}/sheets${qs([key], 'has')}`)) as never))).thrown?.status).toBe(404);
+	});
+
+	test("the page shows no other volunteer's name", async () => {
+		await setup();
+		const { token, key } = await devon();
+		await post(token, [key], 'details', 'details', { has: 'have', sheets: '5' }, '&has=have');
+		for (const step of ['has', 'details', 'back']) {
+			const { body, data } = await view(token, [key], step, '&has=have');
+			for (const other of ['Avery', 'Blake', 'Casey']) expect(body).not.toContain(other);
+			expect(JSON.stringify(data)).not.toMatch(/Avery|Blake|Casey/);
+		}
 	});
 });

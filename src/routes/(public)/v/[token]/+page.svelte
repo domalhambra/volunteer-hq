@@ -38,8 +38,10 @@
 						<p class="quiet">
 							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
 						</p>
+						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 						{#if m.state !== 'cancelled'}
 							<div class="buttons">
+								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Tell us about sheets'}</Button>{/if}
 								{#if m.canConfirm}
 									<form method="POST" action="?/confirm">
 										<input type="hidden" name="booking" value={m.bookingKey} />
