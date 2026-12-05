@@ -507,6 +507,14 @@ describe('settings', () => {
 		expect((await db.select().from(schema.member).where(eq(schema.member.id, other.id)))[0].name).toBeNull();
 	});
 
+	test('rename and private answer 400 for a malformed member id, not 500', async () => {
+		for (const action of [settings.actions.rename, settings.actions.private]) {
+			const r = await outcome(async () => action(await eventFor(db, orgId, { form: { id: 'not-an-id', name: 'Nope', on: '1' } })));
+			expect(r.thrown).toBeUndefined();
+			expect(r.returned).toMatchObject({ status: 400 });
+		}
+	});
+
 	test('each team row has a name form: Your name on your own row, Their name on the others, with a Save key', async () => {
 		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
 		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer', name: 'Sam Example' });

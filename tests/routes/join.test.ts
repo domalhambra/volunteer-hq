@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
@@ -440,6 +441,17 @@ describe('the sign-up page: filters without a name, more days, overlaps and the 
 		const t = text(html(data, null));
 		expect(t).toContain('was skipped: it is at the same time as Test Plaza.');
 		expect(t).not.toContain('taken before you');
+	});
+
+	test('two identical skip notes render without a duplicate key error', async () => {
+		await move();
+		const data = await landing(await signedUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI }));
+		const twice = 'Example Market, noon to 3 pm was skipped: it is at the same time as Test Plaza.';
+		const body = text(html({ ...data, notes: [twice, twice] }, null));
+		expect(body.split(twice).length - 1).toBe(2);
+		// Svelte checks duplicate keys only in the browser (no DOM here), so guard the source: the notes list must not be keyed by the note text.
+		const source = readFileSync(new URL('../../src/routes/(public)/join/[slug]/+page.svelte', import.meta.url), 'utf8');
+		expect(source).not.toMatch(/\{#each data\.notes as n \(n\)\}/);
 	});
 
 	test('a full spot is said to be taken by someone else first, and any other refusal gets the neutral sentence', async () => {

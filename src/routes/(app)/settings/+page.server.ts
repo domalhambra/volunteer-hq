@@ -68,6 +68,10 @@ export const load: PageServerLoad = async (event) => {
 
 const back = '/settings';
 
+const NOT_ON_TEAM = 'That member is not on the team.';
+// Member ids are UUIDs; a malformed one would make Postgres throw, so it is refused here.
+const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 export const actions: Actions = {
 	add: async (event) => {
 		const { org } = organizer(event);
@@ -95,14 +99,18 @@ export const actions: Actions = {
 	rename: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
-		if (!(await setMemberName(getDb(), org.id, String(form.get('id') ?? ''), String(form.get('name') ?? '')))) return fail(400, { error: 'That member is not on the team.' });
+		const id = String(form.get('id') ?? '');
+		if (!isId(id)) return fail(400, { error: NOT_ON_TEAM });
+		if (!(await setMemberName(getDb(), org.id, id, String(form.get('name') ?? '')))) return fail(400, { error: NOT_ON_TEAM });
 		flash(event.cookies, 'Saved. The name is changed.');
 		redirect(303, back);
 	},
 	private: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
-		await setSeesPrivate(getDb(), org.id, String(form.get('id') ?? ''), form.get('on') === '1');
+		const id = String(form.get('id') ?? '');
+		if (!isId(id)) return fail(400, { error: NOT_ON_TEAM });
+		await setSeesPrivate(getDb(), org.id, id, form.get('on') === '1');
 		redirect(303, back);
 	},
 	zone: async (event) => {
