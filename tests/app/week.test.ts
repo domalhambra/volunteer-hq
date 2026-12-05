@@ -34,8 +34,8 @@ describe('each priority with its days, times and counts', () => {
 	test('days and times in words, and the three counts', async () => {
 		const plan = await weekPlan(db, orgId, MONDAY);
 		const by = Object.fromEntries(plan.slots.map((s) => [s.name, { days: s.days, counts: s.counts }]));
-		expect(by['Example Market']).toEqual({ days: 'Thu, 9 am to noon', counts: '1 booked, 1 pencilled in, 0 open' });
-		expect(by['Test Plaza']).toEqual({ days: 'Fri, 11 am to 2 pm', counts: '0 booked, 0 pencilled in, 3 open' });
+		expect(by['Example Market']).toEqual({ days: 'Thu, 9 am to noon', counts: '1 booked, 1 tentative, 0 open' });
+		expect(by['Test Plaza']).toEqual({ days: 'Fri, 11 am to 2 pm', counts: '0 booked, 0 tentative, 3 open' });
 		expect(by['Example Street Fair'].days).toBe('Sat, 10 am to 1 pm and 7 to 8 pm');
 	});
 
@@ -82,7 +82,7 @@ describe('the week page', () => {
 		const data = await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` }));
 		const t = text(render(weekPage as never, { props: { data, form: null } as never }).body);
 		expect(t).toContain('Thu, 9 am to noon');
-		expect(t).toContain('1 booked, 1 pencilled in, 0 open');
+		expect(t).toContain('1 booked, 1 tentative, 0 open');
 		expect(t).toContain('Asked, no answer yet');
 		expect(t).toContain('Devon Testwell');
 		expect(t).toContain('Asked Monday, December 1');

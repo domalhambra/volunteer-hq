@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { render } from 'svelte/server';
 import DayRow from '../../src/lib/components/DayRow.svelte';
+import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { byPlace } from '../../src/lib/schedule/byPlace';
 
 const person = (over: Record<string, unknown>) => ({
@@ -24,10 +25,18 @@ const card = (shifts: unknown[], mode: Mode = 'moved', organizer = true) => {
 const morning = [shift('s1', '10:00', 6, [person({ state: 'confirmed' }), person({ bookingKey: 'b2', personKey: 'p2', name: 'Kai M', short: 'Kai M.', state: 'pencilled' })])];
 const keysOf = (body: string) => [...body.matchAll(/<(?:a|button|summary)[^>]*class="key[^"]*"[^>]*>([\s\S]*?)<\/(?:a|button|summary)>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
 
+describe('placeAnchor', () => {
+	test('is a safe id: lowercase, other characters as hyphens', () => {
+		expect(placeAnchor('place:Fixture Park')).toBe('place-place-fixture-park');
+		expect(placeAnchor(' Café & Co. ')).toBe('place-caf-co');
+		expect(placeAnchor('place:fixture park')).toMatch(/^[a-z][a-z0-9-]*$/);
+	});
+});
+
 describe('a place on the day', () => {
 	test('one card per place, with its id, area and "7 of 12 filled"', () => {
 		const body = card([shift('s1', '10:00', 6, new Array(3).fill(0).map((_, i) => person({ bookingKey: `b${i}`, personKey: `p${i}` }))), shift('s2', '12:00', 6, new Array(4).fill(0).map((_, i) => person({ bookingKey: `c${i}`, personKey: `q${i}` })))]);
-		expect(body).toContain('id="place-place:fixture park"');
+		expect(body).toContain('id="place-place-fixture-park"');
 		expect(body).toContain('Fixture Park');
 		expect(body).toContain('SW · 7 of 12 filled');
 	});

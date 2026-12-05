@@ -114,7 +114,7 @@ describe('MonthGrid', () => {
 
 	it('has a legend that says each mark in words', () => {
 		const legend = text(page().split('class="legend')[1].split('</div>')[0]);
-		for (const w of ['booked', 'pencilled in', 'open spot']) expect(legend).toContain(w);
+		for (const w of ['booked', 'tentative', 'open spot']) expect(legend).toContain(w);
 	});
 
 	it('marks today and the past in words or shape, not color alone', () => {

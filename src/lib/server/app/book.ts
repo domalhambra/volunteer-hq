@@ -231,7 +231,7 @@ export async function placePerson(db: Db, orgId: string, zone: string, p: Place)
 			({ key, write } = filled);
 		}
 		const at = await shiftWords(t, orgId, s, zone, now);
-		const words = p.pencil ? `${name} is pencilled in at ${at}.` : `${name} is at ${at}.`;
+		const words = p.pencil ? `${name} is tentative at ${at}.` : `${name} is at ${at}.`;
 		const { change } = await insertTracked(t, orgId, { by: p.by, words }, 'booking', {
 			source_key: key,
 			sheet_id: write?.sheetId ?? null,

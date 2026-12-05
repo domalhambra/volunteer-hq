@@ -31,7 +31,7 @@ export function personWords(p: PersonOnShift, today: string, zone = 'UTC'): stri
 		return p.shiftDate === addDays(today, 1) ? 'Booked. Has not answered the reminder yet' : 'Booked';
 	}
 	if (p.state === 'pencilled') {
-		if (!p.askedAt) return 'Pencilled in';
+		if (!p.askedAt) return 'Tentative';
 		const asked = todayIn(zone, p.askedAt);
 		const ago = daysBetween(asked, today);
 		if (ago === 0) return 'Asked today';

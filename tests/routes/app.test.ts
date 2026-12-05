@@ -40,6 +40,7 @@ import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
+import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
@@ -539,7 +540,7 @@ describe('the organizer pages use the three controls', () => {
 			const body = await html(schedulePage, async () => data);
 			const placeKeys = [...new Set(data.shifts.map((s) => s.where.key))];
 			expect(body.match(/<section class="place[ "][^>]*id="place-/g) ?? []).toHaveLength(placeKeys.length);
-			for (const k of placeKeys) expect(body).toContain(`id="place-${k}"`);
+			for (const k of placeKeys) expect(body).toContain(`id="${placeAnchor(k)}"`);
 			expect(body).toMatch(/\d+ of \d+ filled/);
 			const open = data.shifts.filter((s) => s.open > 0);
 			expect(keys(body, 'key-row').filter((k) => k === 'Who could fill it')).toHaveLength(open.length);

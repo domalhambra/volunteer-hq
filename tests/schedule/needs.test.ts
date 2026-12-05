@@ -84,7 +84,7 @@ describe('needs you', () => {
 	test('a pencil-in under 24 hours away needs you; one further away does not', () => {
 		const s = shift({ people: [person({ state: 'pencilled' })], open: 1 });
 		expect(run([s], '2025-12-03T15:00:00Z', 'moved')[0].words).toBe(
-			'Avery E. is pencilled in at Example Market tomorrow, 9 am to noon, and has not said yes.'
+			'Avery E. is tentative at Example Market tomorrow, 9 am to noon, and has not said yes.'
 		);
 		expect(run([s], '2025-12-02T12:00:00Z')).toEqual([]);
 	});

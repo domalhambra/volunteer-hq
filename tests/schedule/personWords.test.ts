@@ -56,8 +56,8 @@ describe('personWords', () => {
 		expect(personWords(person({ state: 'pencilled', askedAt: new Date('2026-11-20T15:00:00Z') }), TODAY, ZONE)).toBe('Asked Nov 20');
 	});
 
-	test('pencilled in with no ask time is Pencilled in', () => {
-		expect(personWords(person({ state: 'pencilled' }), TODAY, ZONE)).toBe('Pencilled in');
+	test('pencilled in with no ask time is Tentative', () => {
+		expect(personWords(person({ state: 'pencilled' }), TODAY, ZONE)).toBe('Tentative');
 	});
 
 	test('a new person who picked the spot on the sign-up page', () => {

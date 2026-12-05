@@ -29,7 +29,7 @@
 		<input id="q" type="search" name="q" value={data.q} placeholder="Find a place" />
 		<Button variant="action">Find</Button>
 	</form>
-	<p class="quiet">A dot is a person booked. A dashed dot is pencilled in. A ring is an open spot.</p>
+	<p class="quiet">A dot is a person booked. A dashed dot is tentative. A ring is an open spot.</p>
 	{#if !data.moved}
 		<p class="quiet">To add or change a place, change the Places tab in the workbook.</p>
 	{/if}

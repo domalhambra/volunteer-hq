@@ -83,7 +83,7 @@ export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedI
 					items.push({
 						id: `pencil:${p.bookingKey}`,
 						kind: 'answers',
-						words: `${p.short} is pencilled in at ${when}, and has not said yes.${answers ? '' : workbook}`,
+						words: `${p.short} is tentative at ${when}, and has not said yes.${answers ? '' : workbook}`,
 						details: details(p),
 						actions: answers
 							? [

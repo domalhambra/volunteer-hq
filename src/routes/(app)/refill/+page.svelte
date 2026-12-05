@@ -26,7 +26,7 @@
 			</p>
 		</div>
 		{#if f.pencilled}
-			<p>Pencilled in. The spot is held for {first(f.name)}.</p>
+			<p>Tentative. The spot is held for {first(f.name)}.</p>
 			{#if data.canAnswer}
 				<div class="row">
 					<form method="POST" action="?/answer">

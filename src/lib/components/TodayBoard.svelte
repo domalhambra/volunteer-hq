@@ -77,14 +77,13 @@
 	}
 	.keys {
 		list-style: none;
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
 		gap: var(--space-2);
 		margin: var(--space-2) var(--space-2) var(--space-2) 0;
 		padding: var(--space-2);
 	}
 	.keys > li {
-		flex: 1 1 12rem;
 		display: flex;
 	}
 	.stat {

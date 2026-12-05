@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PlaceDay } from '../schedule/byPlace';
 	import { timeWords } from '../schedule/dates';
+	import { placeAnchor } from '../schedule/placeAnchor';
 	import { statusWord } from '../schedule/personWords';
 	import Button from './Button.svelte';
 
@@ -23,7 +24,7 @@
 	const hasMenu = (state: string) => canAnswer && (moved || state === 'pencilled' || state === 'booked' || state === 'confirmed');
 </script>
 
-<section class="place" id={`place-${place.placeKey}`} aria-label={place.name}>
+<section class="place" id={placeAnchor(place.placeKey)} aria-label={place.name}>
 	<header>
 		<h2>{place.name}</h2>
 		<span class="quiet">{place.area ? `${place.area} · ` : ''}{place.filled} of {place.spots} filled</span>

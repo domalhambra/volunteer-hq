@@ -97,7 +97,7 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 				pencilled,
 				open,
 				days: daysWords(mine),
-				counts: `${booked} booked, ${pencilled} pencilled in, ${open} open`
+				counts: `${booked} booked, ${pencilled} tentative, ${open} open`
 			});
 		}
 	}
