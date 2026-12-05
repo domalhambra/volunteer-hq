@@ -358,7 +358,7 @@ Each person's card shows the volunteer's signature collection report above the f
 
 ### 8.6 Settings
 
-"Petition sheets", under the goal: "Where volunteers can drop signed sheets" (up to 5 lines, each a place and a short note, such as "Office front desk, weekdays 9 to 5") and a switch "Volunteers may print their own sheets" (off by default). Both are the app's own, in every mode.
+"Petition sheets", under the goal: "Where volunteers can drop signed sheets" (up to 5 rows, each a place and a short note, such as "Office front desk, weekdays 9 to 5", and beside it "Who takes sheets here", a choice of the group's members or "Nobody set", S10) and a switch "Volunteers may print their own sheets" (off by default). Both are the app's own, in every mode.
 
 ## 9. Getting signatures back (step 6)
 
@@ -366,7 +366,7 @@ The collect list is every booking with a count in With circulator and no Retriev
 
 | Way back | The row | Moved key | Synced |
 |---|---|---|---|
-| Pickup | "Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm today." Red "pickup has no runner" after 1 day without a run. | Plan the pickup (the plan form prefilled with the person, the address and the date). | "Type a Retriever on Finley's Shifts row when someone has them." |
+| Pickup | "Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm today." Red "Nobody to pick up yet" after 1 day without a run (S10). | Choose who picks up (the plan form prefilled with the person, the address and the date). | "Type a Retriever on Finley's Shifts row when someone has them." |
 | Drop-off | "Finley drops 34 signatures at the office front desk, Monday." | Got them (the count prefilled, editable) | Same words to type. |
 | Gave to someone | "Finley gave 34 signatures to Casey." Grouped under Casey when Casey is on People. | Got them from Casey | Same. |
 | Not sure, or no report | "Finley has 34 signatures. No way back yet." | Call or text Finley | Same. |
@@ -377,24 +377,24 @@ Several volunteers at one shift whose way back names the same place or person ar
 
 ### 9.1 When a return counts as planned
 
-The report's way back (R4) is the volunteer's part of the return plan. A person stays at stop 5 until the report is in and its way back has what someone needs to act on it; then they move to stop 6, Sheet return planned. A volunteer's answer such as "I'll drop them at the office Thursday" is part of that plan: it moves the person to stop 6, and they wait there until the campaign has the signatures. It does not skip stop 6. No answer of the volunteer's moves anyone past stop 6; only a receipt does (P1). All of this is read from records already kept (P4):
+The report's way back (R4) is the volunteer's part of the return plan. A person stays at stop 5 until the report is in and its way back names the campaign person who will take the sheets, the collector; then they move to stop 6, Sheet return planned. A volunteer's answer such as "I'll drop them at the office Thursday" is part of that plan: it moves the person to stop 6 when someone takes sheets at the office (the drop spot's taker, Settings), and they wait there until the campaign has the signatures. It does not skip stop 6. No answer of the volunteer's moves anyone past stop 6; only a receipt does (P1). All of this is read from records already kept (P4):
 
 | Way back | Moves to stop 6 when | Until then, at stop 5, the row reads | Key at stop 5 | At stop 6, still to do |
 |---|---|---|---|---|
-| Pickup | An address and a time: the volunteer's "good time", or the date of a pickup run the organizer plans. | "Said pickup, no time set"; "No address" (red; only an organizer's entry can lack one). | Plan the pickup (moved; the plan form prefilled) · Add the time (opens "Enter <first>'s report" at the way back) · Call or text <first> | A runner. "Pickup has no runner" until a pickup run for the person has one (moved), or an open Sheet log row for the circulator has "Who picks up" filled and "Picked up on" blank (synced). Then collect. |
-| Drop-off | A drop spot or address and a time ("Thursday", "after 5"). | "Said drop-off, no time set". | Add the time · Call or text <first> | Expect it, and "Got them" when it arrives. |
-| Gave to someone | A name (S7). | n/a | n/a | Collect from that person: "Got them from Casey". |
+| Pickup | A collector: a pickup run with a runner and a date (moved), or "Who picks up" filled on an open Sheet log row (synced). The volunteer's address and good time prefill the run. | "Nobody to pick up yet" (red after 1 day); "Said pickup, no time set"; "No address" (red; only an organizer's entry can lack one). | Choose who picks up (the plan form prefilled with the person, the address and the volunteer's time) · Add the time · Call or text <first> | Collect. |
+| Drop-off | A place and a time, and someone to take them there: the drop spot's taker (Settings), or a member the organizer names for this return. | "Said drop-off, no time set"; "Nobody to take them at <place>" (red after 1 day). | Choose who receives them · Add the time · Call or text <first> | Expect it, and "Got them" when it arrives. |
+| Gave to someone | A member's name: they are the collector (S7). A name that is not a member needs a collector to get them from that person. | "With Casey, nobody to collect yet". | Choose who picks up (from Casey) | Collect from that person: "Got them from Casey". |
 | Not sure, or skipped | Once a way back with a time is given, by the volunteer or by the organizer with "Answer for <first>". | "No way back yet". | Call or text <first> · Answer for <first> | n/a |
 
-**Decision S7. A handover to a named person moves to stop 6 at once.** Why: the volunteer has said where the sheets are; the organizer's next job is to collect from that person, which is stop 6's job. The handover itself is never recorded (P1).
+**Decision S7. A handover to a member moves to stop 6 at once.** Why: a member is a campaign person, so the sheets are already with someone assigned; the organizer's next job is to have that member bring them in. A handover to anyone else waits at stop 5 for a collector (S10). The handover itself is never recorded (P1).
 
-**Decision S9. A pickup reaches stop 6 with an address and a time, before it has a runner; finding the runner is stop 6's first job.** Why: Dom's seven-stop mockup shows "Pickup has no runner" at Sheet return planned. The volunteer's place and time are the plan; the runner is how the campaign carries it out. This replaces the earlier rule that a pickup needed a runner before it counted as planned.
+**Decision S10 (Dom, 2026-12-05). Stop 6 means a named campaign person will take the sheets: a runner collecting, or a taker where the volunteer drops them off.** The volunteer's place and time alone leave the person at stop 5, with "Choose who picks up" or "Choose who receives them". Why: the sheets must reach a person assigned to take them, the same rule as stop 3 (G8), and a time nobody is coming to is not a plan. This supersedes S9, which let a pickup reach stop 6 before it had a runner.
 
 A person whose report has no signatures to bring back (got none, didn't go) goes from stop 5 straight to stop 7 once the report is in (10.2 rule 3). Blank sheets they keep or return are custody, on Who has sheets.
 
-**Waited too long.** At stop 5: no report 2 days after the shift ended; a report in whose way back has no time 1 day later ("Said pickup, no time set"). At stop 6: a pickup with no runner 1 day after reaching the stop; the planned time passed a day ago and the signatures are not back; or the signatures have been out longer than the overdue days setting (the built still-out rule).
+**Waited too long.** At stop 5: no report 2 days after the shift ended; a report in whose way back has no time 1 day later ("Said pickup, no time set"), or no collector 1 day later ("Nobody to pick up yet"). At stop 6: the planned time passed a day ago and the signatures are not back; or the signatures have been out longer than the overdue days setting (the built still-out rule).
 
-Undo of the time, or a report changed to "Not sure yet", moves the person back to stop 5. A run marked Done, a Got them, or a Retriever typed on Shifts moves them on to stop 7.
+Undo of the time or of the collector, a runner's "I can't do it", or a report changed to "Not sure yet", moves the person back to stop 5. A run marked Done, a Got them, or a Retriever typed on Shifts moves them on to stop 7.
 
 ## 10. The pipeline (its own phase; can be cut)
 
@@ -425,8 +425,8 @@ A new page `/pipeline`, its own tab after Schedule, organizers only. It matches 
 | 2 Volunteer assigned | A shift ahead with no giver named for its sheets (5.4, G8). | Assign sheets | Shift within 3 days and no sheets assigned. | Tags and keys from 5.4: Plan the drop-off · Yes, Avery has 20 · Choose who hands Jules the sheets · Ask Robin about sheets · Send Sky the Setup form · Yes, Quinn prints their own. |
 | 3 Sheets assigned to volunteer | A shift ahead with a giver named (G8), and not both in hand and confirmed. | Sheets in hand, then check in | A handoff whose day passed a day ago and is not marked delivered. | The giver (G9), the sheet badge with the day ("30 sheets, drop Tue Dec 8"), and the three steps Assigned, On the way, In hand. Key: "Delivered" or "<first> has them" (logs the Blank sheets delivered handoff), "Ask <giver> about it" when late (writes the runner a text), "Handed over" for a member at the shift, or, once in hand, "Write <first>'s check-in". |
 | 4 Volunteer committed and with sheets | Confirmed for the next shift ahead, with sheets assigned (D4's two conditions). | The shift | None. | Tag: the sheet line. Key: "See the day" (`/schedule?day=`). |
-| 5 After action: Volunteer signature collection report | From the start of a shift until the report is in and its way back has a time (9.1): no report finished yet, or a report whose way back has no time. | Their report, then how the sheets come back | No report 2 days after the shift ended; said pickup (or drop-off), no time set, 1 day after the report. | Tag: "Ask sent Sunday", "Not asked yet", or the way back and what it lacks ("Said pickup, no time set"). Key: "Write the report ask" (Messages, that report message), "Enter <first>'s report", "Add the time", or "Plan the pickup" (9.1). |
-| 6 Sheet return planned | A report in, signatures not back (With circulator above zero, no Retriever), and a way back with a time: a drop-off with a place, a pickup with an address, or a handover to a named person (9.1). The volunteer's own answer brings them here. | Collect the sheets | A pickup with no runner after 1 day; the planned time passed a day ago and the signatures are not back; or out longer than the overdue days setting. | Tag: the plan, in words that say whose time it is ("Jordan asked for a pickup Tue Dec 8 after 5", "Alex picks up Wed Dec 9", "Drop at the office by Thu Dec 10"), with the collector as a giver chip (G9): the runner, the drop spot, or a dashed red "No runner yet". Key: "Plan the pickup" (to give it a runner, moved), "Got them" (moved; the runner's Done does the same), or the words to type (synced). |
+| 5 After action: Volunteer signature collection report | From the start of a shift until the report is in and its way back names a collector (9.1, S10). | Their report, then who takes the sheets | No report 2 days after the shift ended; no time, or nobody to collect, 1 day after the report. | Tag: "Ask sent Sunday", "Not asked yet", or the way back and what it lacks ("Said pickup, no time set", "Nobody to pick up yet", the red "?" chip, G9). Key: "Write the report ask" (Messages, that report message), "Enter <first>'s report", "Add the time", "Choose who picks up" or "Choose who receives them" (G10). |
+| 6 Sheet return planned | A report in, signatures not back (With circulator above zero, no Retriever), and a collector named with a time: a pickup run with a runner, a drop-off with a taker, or a handover to a member (9.1, S10). | Collect the sheets | The planned time passed a day ago and the signatures are not back; or out longer than the overdue days setting. | Tag: the plan, in words that say whose time it is ("Alex picks up Wed Dec 9", "Lane drops at the office by Thu Dec 10"), with the collector as a giver chip (G9). Key: "Got them" (moved; the runner's Done does the same), or the words to type (synced). |
 | 7 Signatures collected by campaign | The last shift's signatures are back (or none were collected), and no shift ahead. | Book them again | None. | Tag: "Worth going back: Yes" and the last count. Key: "Find <first> a spot". |
 
 A person is at one stop at a time. With the petition off the line has five stops: Volunteer signed up, Volunteer assigned (next: check in), Volunteer committed, After action report (next: their report), Report in (next: book them again); the discs are numbered by position, and the loop runs from 5 back to 2. **Decision S8.** With no petition stops 3 and 6 drop, stop 5 is named "After action report", and stop 7 becomes "Report in". Why: there are no sheets to assign, return or collect, so "signature collection" and "Signatures collected by campaign" would name nothing, and the people to book again still need a stop to wait at (Q16).
@@ -504,7 +504,7 @@ All new tables are the app's own (`own()`: `id`, `org_id`), so a read never touc
 | `started_at`, `finished_at` | timestamp | `finished_at` on reaching R5. |
 | `answered_by` | text, not null | |
 
-**`org`** gains `drop_spots` (jsonb, a list of up to 5 strings, default empty) and `print_own` (boolean, default false).
+**`org`** gains `drop_spots` (jsonb, a list of up to 5 `{ name, taker }`, default empty; `taker` is the member who takes sheets there, or null, S10) and `print_own` (boolean, default false).
 
 **Shifts tab:** "Sheets plan" and "Return plan" join `TABS.shifts.optional`. `parseShifts` ignores them; they are located so a write can find them and the parity check can compare them.
 
@@ -591,8 +591,9 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G8 | Stop 3 means a giver is named: a runner, a drop spot (the office or a partner group), a member at the shift, or their own sheets. Every key from 2 to 3 names one; stop 4 needs the sheets in hand as well as confirmed (Dom). | 5.4, 10.2, 11 |
 | G9 | The giver shows as a chip with a graphite disc (round for a person, square for a place, green for their own, dashed red "?" for nobody) on stops 3 and 6; stop 3's list adds Assigned, On the way, In hand (Dom). | 10.1 |
 | G10 | A dropdown row that needs a giver named carries its key: "Choose who drops them off" (2), "Choose who picks up" (5 and 6), opening the plan form with runners, partner groups, drop spots and members (Dom). | 10.1 |
-| S7 | A handover to a named person moves to stop 6 at once. | 9.1 |
-| S9 | A pickup reaches stop 6 with an address and a time; the runner is stop 6's first job, late after 1 day. | 9.1 |
+| S10 | Stop 6 needs a named collector: a runner on a pickup run, the drop spot's taker or a named member for a drop-off, or a member for a handover. The volunteer's place and time alone stay at stop 5 (Dom). | 9.1, 10.1, 11 |
+| S7 | A handover to a member moves to stop 6 at once; to anyone else it waits for a collector. | 9.1 |
+| S9 | Superseded by S10. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |
 | N1 | The volunteer sees "Your signature collection report"; the organizer sees the stop's full name. | 6 |
 | - | Who has sheets is reordered into pipeline order (the one restructure). | 8.3 |

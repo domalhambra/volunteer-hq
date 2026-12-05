@@ -48,7 +48,7 @@
 
 **Interfaces:**
 - Produces: `sheet_plan` and `shift_report` exactly as spec section 11, each with `own()` columns and a unique index on `(org_id, booking_key)` named `sheet_plan_org_booking_idx` and `shift_report_org_booking_idx`.
-- Produces: `org.drop_spots` (`jsonb`, `$type<string[]>()`, not null, default `[]`) and `org.print_own` (boolean, not null, default false).
+- Produces: `org.drop_spots` (`jsonb`, `$type<{ name: string; taker: string | null }[]>()`, not null, default `[]`; `taker` a member's email, spec S10) and `org.print_own` (boolean, not null, default false).
 - Produces: exported types `SheetHas = 'have' | 'print' | 'pickup' | 'dropoff' | 'unsure'`, `ReturnHow = 'pickup' | 'dropoff' | 'handover' | 'later'`, `ReportReturn = 'pickup' | 'dropoff' | 'handover' | 'keep' | 'none' | 'unsure'`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -95,8 +95,8 @@ git add -A && git commit -m "Sheet plans and shift reports: two tables, drop spo
 - Produces: `sheetsAssigned(input: { plan; sheetsOut: number; runPlanned: boolean }): boolean` (spec 10.2 rule 2).
 - Produces: `sheetsGaps(input: { sheets: number | null; deliverTo: string | null; phone: string | null; email: string | null; setupOnFile: boolean | null; synced: boolean }): string[]` (S2), each a sentence: `"No sheet count."`, `"No address to deliver to."`, `"No phone or email."`, `"Setup form not on file."`.
 - Produces: `reportNext(r: ReportLike | null, holdsSheets: boolean, petitionOn: boolean): 'went' | 'count' | 'place' | 'back' | 'done'` (spec 6.2 order; petition off skips count and back).
-- Produces: `returnPlanned(input: { how: ReportReturn | null; where: string | null; when: string | null; run: { runner: boolean; date: string | null } | null; synced: boolean; logRunner: boolean }): { planned: boolean; gap: string | null; needsRunner: boolean }` (spec 9.1): a way back with a time is planned, and moves the person to stop 6. Pickup needs an address and a time (the report's time, or a planned run's date); drop-off needs a place and a time; handover needs a name (S7); `unsure` or null is never planned. A planned pickup still `needsRunner` until a run has one (moved) or an open Sheet log row has Who picks up (synced) (S9). `gap` is the stop 5 row's words when not planned ("Said pickup, no time set", "Said drop-off, no time set", "No way back yet", "No address"), or "Pickup has no runner" at stop 6.
-- Produces: constants `LATE = { notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noRunnerDays: 1, returnOverdueDays: 1 }` (spec Q8).
+- Produces: `returnPlanned(input: { how: ReportReturn | null; where: string | null; when: string | null; run: { runner: boolean; date: string | null } | null; spotTaker: string | null; collector: string | null; handoverToMember: boolean; synced: boolean; logRunner: boolean }): { planned: boolean; gap: string | null; needsCollector: boolean }` (spec 9.1, S10): planned only with a named collector and a time. Pickup: a run with a runner and a date (moved) or `logRunner` (synced). Drop-off: a place, a time, and `spotTaker` or `collector`. Handover: `handoverToMember`, else needs a collector. `unsure` or null is never planned. `gap` is the stop 5 words: "Said pickup, no time set", "Nobody to pick up yet", "Nobody to take them at <place>", "With <name>, nobody to collect yet", "No way back yet".
+- Produces: constants `LATE = { notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1 }` (spec Q8).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -111,11 +111,12 @@ test('a tag turns red three days before the shift with no answer', …);
 test('Setup form not on file is red before any answer', …); // setupOnFile false → tone 'act'
 test('assigned by the record, a planned run, or the organizer', …);
 // sheetsOut 10 → true; runPlanned → true; assigned_at set → true; have with nothing → false
-test('a return is planned only with what a person needs to act on it', …);
-// pickup, address, when 'Sunday', no run → planned, needsRunner true, gap 'Pickup has no runner'; with a run and runner → needsRunner false, gap null
-// pickup, address, no when, no run → not planned, gap 'Said pickup, no time set'; a planned run's date supplies the time → planned
-// dropoff 'Office front desk', when 'Thursday' → planned (the volunteer's answer alone reaches stop 6, never past it)
-// handover 'Casey' → planned (S7); unsure → gap 'No way back yet'; synced pickup with when, no logRunner → planned, needsRunner true
+test('a return is planned only when a named collector will take the sheets', …); // spec S10
+// pickup, address, when 'Sunday', no run → not planned, gap 'Nobody to pick up yet', needsCollector true; a run with a runner and a date → planned
+// pickup, address, no when, no run → not planned, gap 'Said pickup, no time set'
+// dropoff 'Office front desk', when 'Thursday', spot taker set → planned; no taker and no collector → gap 'Nobody to take them at Office front desk'
+// handover to a member → planned (S7); to 'Casey' not a member → gap 'With Casey, nobody to collect yet'; unsure → gap 'No way back yet'
+// synced pickup with when, logRunner false → not planned; logRunner true → planned
 test('the gaps name what Lea needs on record', …);
 // all null, synced → four sentences in order; moved ignores setupOnFile
 test('report steps skip the count and the way back when the petition is off', …);
@@ -148,14 +149,14 @@ git add -A && git commit -m "Sheet and report words: the line, the default way b
 - Test: `tests/routes/app.test.ts`
 
 **Interfaces:**
-- Produces: form action `sheets` on Settings, guarded by `organizer` (every mode: these are the app's own), saving `drop_spots` (one per line, trimmed, blanks dropped, at most 5, each at most 120 characters) and `print_own` ("1" or absent). History line "Drop spots saved." Undo works.
-- Produces: the section "Petition sheets" (petition on only) with the label "Where volunteers can drop signed sheets (one per line, up to 5)", the hint "For example: Office front desk, weekdays 9 to 5", and the switch key "Volunteers may print their own sheets".
+- Produces: form action `sheets` on Settings, guarded by `organizer` (every mode: these are the app's own), saving `drop_spots` (up to 5 rows of a name field and a "Who takes sheets here" member select; names trimmed, blank rows dropped, each at most 120 characters; a taker not a member of the group refused) and `print_own` ("1" or absent). History line "Drop spots saved." Undo works.
+- Produces: the section "Petition sheets" (petition on only) with the label "Where volunteers can drop signed sheets (up to 5)", the hint "For example: Office front desk, weekdays 9 to 5", and the switch key "Volunteers may print their own sheets".
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-test('Settings saves up to five drop spots and the print switch', …);
-// post "Office front desk\n\n Sample library  \nA\nB\nC\nD" → drop_spots length 5, second "Sample library"
+test('Settings saves up to five drop spots, each with its taker, and the print switch', …);
+// six rows posted, one blank → drop_spots length 5; " Sample library  " → name "Sample library"; taker a member's email kept, taker not a member → refused
 test('a viewer cannot save drop spots', …); // 403
 test('the Petition sheets section shows only with the petition on', …);
 test('drop spots save in mirror mode too: they are the app\'s own', …); // mirror org, organizer → 303, saved
@@ -593,7 +594,7 @@ test('the runner\'s count replaces the volunteer\'s', …);
 test('only a runner or an organizer writes a handoff or a Retriever', …); // Review Focus 2: across saveSheetPlan, saveReport, gotThem, finishRun
 test('/after is prefilled from the volunteer\'s report', …);
 test('report-missing appears 2 days after the shift; pickup-unplanned after 1 day', …);
-test('the collect row names what the way back lacks', …); // "Said pickup, no time set" until the volunteer or organizer adds a time; then "Pickup has no runner" until a run has one
+test('the collect row names what the way back lacks', …); // "Said pickup, no time set" until the volunteer or organizer adds a time; then "Nobody to pick up yet" until a run has a runner (S10)
 test('mirror: the collect list has no keys', …);
 test('synced: rows say what to type on Shifts; no Got them, no Plan the pickup', …);
 test('moved: Got them and Plan the pickup are on the rows', …);
@@ -627,7 +628,7 @@ git add -A && git commit -m "Signatures back: the way back on every row, Got the
 - Test: `tests/app/petition.test.ts`, `tests/routes/personLinks.test.ts`, `tests/schedule/messages.test.ts`
 
 **Interfaces:**
-- Consumes: `runners` (petition.ts) for the four-part order; `sheet_run` rows with no runner (spec 9.1, "Pickup has no runner").
+- Consumes: `runners` (petition.ts) for the four-part order; `sheet_run` rows with no runner (spec 9.1, "Nobody to pick up yet").
 - Produces: `openRunsNear(db, orgId, personKey, today)`: runs ahead with no runner, the person's part of town first, then next part over, then across town; each `{ runId; kind; date; first; street; area; near: 'same' | 'next' | 'across'; sheets }`, street without the house number (spec G6).
 - Produces: `takeRun(db, orgId, personKey, runId)`: sets the runner when the run still has none, inside one transaction; refuses a run already taken ("Someone took that one first.") and anyone not marked `can_run_sheets`.
 - Produces: the own link of a person with `can_run_sheets` shows "Your runs" (their runs ahead, each with Done and I can't do it) and "Sheets to move near you" (the small four-part map and `openRunsNear` rows with "I'll take it"), moved groups only.
@@ -690,9 +691,9 @@ test('confirmed for the next shift is 4; started today with no report is 5', …
 test('confirmed without sheets assigned stays at 2', …); // stop 4 needs both of D4's conditions
 test('the shift and its report are one stop: 5 from the start of the shift until the report is in', …);
 test('a report in with signatures out and no time for the way back stays at 5', …); // tag 'Said pickup, no time set'
-test('the volunteer\'s answer "I\'ll drop them at the office Thursday" moves the person to 6, not past it', …);
-test('a pickup with an address and a time is 6 without a runner, and late there after 1 day', …); // tag 'Pickup has no runner'
-test('a handover to a named person is 6 at once', …);
+test('the volunteer\'s answer "I\'ll drop them at the office Thursday" moves the person to 6 when the office has a taker, and never past it', …);
+test('a pickup with an address and a time and no runner stays at 5, late after 1 day; naming a runner moves it to 6', …); // tag 'Nobody to pick up yet' (S10)
+test('a handover to a member is 6 at once; to anyone else it waits at 5 for a collector', …);
 test('Undo of the time moves the person back to 5', …);
 test('Got them or the run done moves the person to 7', …);
 test('got none or did not go goes from 5 straight to 7', …);
@@ -701,7 +702,7 @@ test('a giver named and confirmed but not in hand stays at 3; in hand and confir
 test('no key moves a person to 3 without a giver', …); // markAssigned with no giver refuses
 test('stop 3 rows carry the giver and the step: Assigned, On the way, In hand', …); // runner said yes → On the way; handoff logged → In hand; a run day passed a day ago with no handoff → late "Late: due <day>, not marked delivered"
 test('booking again moves a person from 7 to 2', …);
-test('the late rules: 3 days uncalled, shift in 3 days with no sheets assigned, 2 days no report, 1 day with no time for the way back, 1 day with no runner, 1 day past the planned time', …);
+test('the late rules: 3 days uncalled, shift in 3 days with no sheets assigned, 2 days no report, 1 day with no time or no collector for the way back, 1 day past the planned time', …);
 test('Undo of naming the giver moves the person back to 2', …);
 test('with the petition off the line has five stops', …);
 test('mirror rows carry no keys', …);
