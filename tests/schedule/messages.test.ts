@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, booked, changed, gmailLink, placeReminder, reminder, reminderSheetsLine, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
 const SHIFT = { where: 'Example Market', address: '100 Example St NW', date: '2025-12-04', start: '09:00', end: '12:00' };
@@ -102,5 +102,39 @@ describe('messages', () => {
 			const m = placeReminder({ shiftKey: 's1', emails: ['a@example.org', 'b@example.org'], shift: SHIFT, group: 'G' });
 			expect(m.body).not.toMatch(/sheets/i);
 		});
+	});
+});
+
+describe('the report, sheets and Setup form messages', () => {
+	const link = 'https://example.org/v/abc';
+
+	test("the report message carries the volunteer's report link", () => {
+		const m = howDidItGo({ ...base, link });
+		expect(m).toMatchObject({ about: 'report:b1', kind: 'report', to: ['avery@example.org'], bcc: false, personKey: 'p1', toName: 'Avery' });
+		expect(m.subject).toBe('How did it go at Example Market?');
+		expect(m.body).toContain('Hi Avery. Thank you for going to Example Market today.');
+		expect(m.body).toContain(`How did it go? Your signature collection report takes a minute. Tell us here: ${link}/report?booking=b1`);
+		expect(m.body).toContain("We'll ask about how many signatures you got and how the signed sheets get back to us.");
+		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
+	});
+
+	test('in mirror the report message asks for a reply and carries no link', () => {
+		const m = howDidItGo({ ...base, link: null });
+		expect(m.body).toContain('How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.');
+		expect(m.body).not.toMatch(/https?:/);
+	});
+
+	test('Ask about sheets links the sheets question for that booking', () => {
+		const m = askSheets({ ...base, name: 'Robin Sample', link });
+		expect(m).toMatchObject({ about: 'sheets:b1', kind: 'sheets', bcc: false, toName: 'Robin' });
+		expect(m.body).toContain('Hi Robin. Thanks for taking Thursday at Example Market.');
+		expect(m.body).toContain(`Do you have petition sheets for it? Tell us here, it is three taps: ${link}/sheets?booking=b1`);
+		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
+	});
+
+	test("the Setup form message carries the group's Setup form link", () => {
+		const m = setupFormAsk({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: 'https://example.org/setup', group: 'Made-up Group' });
+		expect(m).toMatchObject({ about: 'setup:p1', kind: 'setup', to: ['avery@example.org'], bcc: false, toName: 'Avery' });
+		expect(m.body).toContain('https://example.org/setup');
 	});
 });

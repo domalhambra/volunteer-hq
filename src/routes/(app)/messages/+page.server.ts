@@ -2,21 +2,38 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
-import { bookingMessages, dismissMessage, markSent, reminders, sentMarks } from '../../../lib/server/app/outbox';
+import { bookingMessages, dismissMessage, markSent, oneMessage, reminders, reportMessages, sentMarks, type ReminderGroup } from '../../../lib/server/app/outbox';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits } from '../../../lib/server/app/mode';
+import type { Message } from '../../../lib/schedule/messages';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
-	const [days, others, sent] = await Promise.all([
+	const sent = await sentMarks(db, org.id, org.time_zone);
+	// One message, for the job pages that end in "I sent it" (spec 7).
+	const only = event.url.searchParams.get('only');
+	if (only) {
+		return {
+			one: await oneMessage(db, group, only, now, event.url.origin),
+			back: safeBack(event.url.searchParams.get('from'), '/messages'),
+			days: [] as { date: string; title: string; groups: ReminderGroup[] }[],
+			others: [] as Message[],
+			reports: [] as Message[],
+			sent: Object.fromEntries(sent),
+			waiting: 0,
+			text: '',
+			moved: appEdits(group.mode)
+		};
+	}
+	const [days, others, reports] = await Promise.all([
 		reminders(db, group, now, event.url.origin),
 		bookingMessages(db, group, now, event.url.origin),
-		sentMarks(db, org.id, org.time_zone)
+		reportMessages(db, group, now, event.url.origin)
 	]);
 	const tomorrow = days[0];
 	const text = tomorrow
@@ -30,13 +47,17 @@ export const load: PageServerLoad = async (event) => {
 		: '';
 	const waiting =
 		days.reduce((n, d) => n + d.groups.reduce((m, g) => m + g.each.filter((x) => !sent.has(x.about)).length, 0), 0) +
-		others.filter((m) => !sent.has(m.about)).length;
+		others.filter((m) => !sent.has(m.about)).length +
+		reports.filter((m) => !sent.has(m.about)).length;
 	return {
 		days: days.map((d) => ({ ...d, title: dateWords(d.date) })),
 		others,
+		reports,
 		sent: Object.fromEntries(sent),
 		waiting,
 		text,
+		one: null as Message | null,
+		back: '',
 		moved: appEdits(group.mode)
 	};
 };

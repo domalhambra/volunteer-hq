@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
+import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
 import { TABS } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -724,6 +725,95 @@ describe('messages', () => {
 		for (let i = 0; i < 2; i++)
 			await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'reminder', person: 'email:avery@example.org' } })));
 		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
+	});
+
+	type Page = { reports: { about: string; kind: string; to: string[]; bcc: boolean; body: string }[]; waiting: number; one: { about: string; body: string } | null; back: string };
+	const loadPage = async (path = '/messages') => (await messages.load(await eventFor(db, orgId, { path }))) as Page;
+	// The market on Thu Dec 4 ends at noon in New York.
+	const AFTER_MARKET = new Date('2025-12-04T20:00:00Z');
+	const marketBookings = async () => db.select().from(schema.booking).where(eq(schema.booking.shift_key, MARKET_THU));
+
+	test('the report message carries the volunteer\'s report link', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		expect(data.reports.length).toBeGreaterThan(0);
+		for (const m of data.reports) {
+			expect(m.kind).toBe('report');
+			expect(m.body).toMatch(/\/v\/[^/\s]+\/report\?booking=/);
+		}
+	});
+
+	test('in mirror the report message asks for a reply and carries no link', async () => {
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		expect(data.reports.length).toBeGreaterThan(0);
+		for (const m of data.reports) {
+			expect(m.body).not.toMatch(/https?:/);
+			expect(m.body).toContain('Reply with about how many signatures');
+		}
+	});
+
+	test('each person on a shift gets their own report message, never Bcc', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		const held = (await marketBookings()).filter((b) => HOLDS_SPOT.includes(b.state) && b.state !== 'pencilled');
+		expect(held.length).toBeGreaterThan(0);
+		for (const b of held) expect(data.reports.filter((m) => m.about === `report:${b.source_key}`)).toHaveLength(1);
+		for (const m of data.reports) expect(m.bcc).toBe(false);
+	});
+
+	test('a finished report or a dismissed message is not offered; after 3 days neither', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const [first, ...rest] = (await loadPage()).reports;
+		expect(first).toBeDefined();
+		const key = first.about.slice('report:'.length);
+		const b = (await marketBookings()).find((x) => x.source_key === key)!;
+		await db.insert(schema.shift_report).values({
+			org_id: orgId,
+			booking_key: b.source_key,
+			person_key: b.person_key,
+			shift_key: b.shift_key,
+			went: 'yes',
+			answered_by: 'volunteer',
+			finished_at: new Date()
+		});
+		expect((await loadPage()).reports.map((m) => m.about)).not.toContain(first.about);
+		if (rest[0]) {
+			await outcome(async () => messages.actions.dismiss(await eventFor(db, orgId, { form: { about: rest[0].about, kind: 'report' } })));
+			expect((await loadPage()).reports.map((m) => m.about)).not.toContain(rest[0].about);
+		}
+		vi.setSystemTime(new Date('2025-12-10T20:00:00Z'));
+		expect((await loadPage()).reports).toEqual([]);
+	});
+
+	test('Ask about sheets links the sheets question for that booking', async () => {
+		await moveOver(db, orgId, new Date());
+		const b = (await marketBookings())[0];
+		const data = await loadPage(`/messages?only=${encodeURIComponent(`sheets:${b.source_key}`)}`);
+		expect(data.one?.body).toContain(`/sheets?booking=${encodeURIComponent(b.source_key)}`);
+	});
+
+	test('the Setup form message carries the group\'s Setup form link', async () => {
+		await moveOver(db, orgId, new Date());
+		await db.update(schema.org).set({ setup_form_url: 'https://example.org/setup-form' }).where(eq(schema.org.id, orgId));
+		const data = await loadPage(`/messages?only=${encodeURIComponent(`setup:${BLAKE}`)}`);
+		expect(data.one?.body).toContain('https://example.org/setup-form');
+	});
+
+	test('Messages can show one message and return where it came from', async () => {
+		await moveOver(db, orgId, new Date());
+		const b = (await marketBookings())[0];
+		const about = `sheets:${b.source_key}`;
+		const data = await loadPage(`/messages?only=${encodeURIComponent(about)}&from=${encodeURIComponent('/petition/sheets')}`);
+		expect(data.one?.about).toBe(about);
+		expect(data.back).toBe('/petition/sheets');
+		const r = await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'sheets', person: b.person_key, back: data.back } })));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+		const bad = await loadPage(`/messages?only=${encodeURIComponent(about)}&from=${encodeURIComponent('//example.org')}`);
+		expect(bad.back).toBe('/messages');
 	});
 });
 

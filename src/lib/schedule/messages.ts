@@ -4,13 +4,12 @@
  * message to more than one volunteer puts the addresses in Bcc. In mirror mode
  * no message carries an answer link; `link` is passed only after the move.
  */
-import { dateWords, shortDateWords, timeWords, weekdayWords } from './dates';
-import type { PlanLike } from './sheets';
+import { dateWords, shortDateWords, timeWords, weekdayWords } from './dates';import type { PlanLike } from './sheets';
 
 export type Message = {
 	/** Identifies the message for "I sent it". */
 	about: string;
-	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'free' | 'week' | 'link' | 'runner';
+	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'free' | 'week' | 'link' | 'runner' | 'report' | 'sheets' | 'setup';
 	to: string[];
 	bcc: boolean;
 	subject: string;
@@ -255,6 +254,83 @@ export function yourLink(o: { personKey: string; name: string; email: string | n
 		bcc: false,
 		subject: 'Your shifts, in one place',
 		body: `Hi ${first(o.name)}. This is your own page for volunteering with ${o.group}. You can see your shifts, say if you can make it, and pick open spots:\n\n${o.link}\n\nKeep this link to yourself. No password needed.\n\n${sign(o.group)}`,
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/**
+ * "How did it go?" (spec 7): one per volunteer per shift, never in Bcc, since
+ * each carries its own link. `link` is the volunteer's own address, or null in
+ * mirror mode, where it asks for a reply instead.
+ */
+export function howDidItGo(o: {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	shift: ShiftFacts;
+	group: string;
+	link: string | null;
+}): Message {
+	const ask = o.link
+		? `How did it go? Your signature collection report takes a minute. Tell us here: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
+		: 'How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.';
+	const lines = [`Hi ${first(o.name)}. Thank you for going to ${o.shift.where} today.`, '', ask];
+	if (o.link) lines.push('', "We'll ask about how many signatures you got and how the signed sheets get back to us.");
+	lines.push('', sign(o.group));
+	return {
+		about: `report:${o.bookingKey}`,
+		kind: 'report',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `How did it go at ${o.shift.where}?`,
+		body: lines.join('\n'),
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** "Ask about sheets": asks one volunteer the sheets question for one booking (spec 7). */
+export function askSheets(o: {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	email: string | null;
+	shift: ShiftFacts;
+	group: string;
+	link: string | null;
+}): Message {
+	const how = o.link
+		? `Do you have petition sheets for it? Tell us here, it is three taps: ${o.link}/sheets?booking=${encodeURIComponent(o.bookingKey)}`
+		: 'Do you have petition sheets for it? Reply and tell us.';
+	return {
+		about: `sheets:${o.bookingKey}`,
+		kind: 'sheets',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `Petition sheets for ${weekdayWords(o.shift.date)} at ${o.shift.where}`,
+		body: [`Hi ${first(o.name)}. Thanks for taking ${weekdayWords(o.shift.date)} at ${o.shift.where}.`, how, sign(o.group)].join('\n'),
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+}
+
+/** "Send <first> the Setup form": the group's Setup form address, for a person who has not filled it in. */
+export function setupFormAsk(o: { personKey: string; name: string; email: string | null; link: string; group: string }): Message {
+	return {
+		about: `setup:${o.personKey}`,
+		kind: 'setup',
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		subject: `Please fill in the ${o.group} Setup form`,
+		body: [
+			`Hi ${first(o.name)}. Thank you for volunteering with ${o.group}.`,
+			'',
+			`Before you pick a shift, please fill in the Setup form. It takes a few minutes: ${o.link}`,
+			'',
+			sign(o.group)
+		].join('\n'),
 		personKey: o.personKey,
 		toName: first(o.name)
 	};

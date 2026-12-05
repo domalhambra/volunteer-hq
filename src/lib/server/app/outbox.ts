@@ -4,7 +4,9 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
-import { booked, changed, placeReminder, reminder, reminderSheetsLine, type Message, type ShiftFacts } from '../../schedule/messages';
+import { askSheets, booked, changed, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, type Message, type ShiftFacts } from '../../schedule/messages';
+import { LATE } from '../../schedule/custody';
+import { shiftEnd } from '../../workbook/cells';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked } from './history';
 import { personToken } from './tokens';
@@ -177,4 +179,87 @@ export async function bookingMessages(db: Db, group: Group, now: Date, origin: s
 	}
 	const dismissed = await dismissedAbouts(db, group.id);
 	return out.filter((m) => !dismissed.has(m.about));
+}
+
+/**
+ * "How did it go?" to ask for (spec 7): one per person per shift that ended in
+ * the last `LATE.reportAskDays` days, whose report is not finished and whose
+ * message was not dismissed. Never in Bcc. A link only where the volunteer's
+ * pages exist (`canChange`); mirror asks for a reply.
+ */
+export async function reportMessages(db: Db, group: Group, now: Date, origin: string): Promise<Message[]> {
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const shifts = await scoped.select(
+		schema.shift,
+		and(gte(schema.shift.date, addDays(today, -(LATE.reportAskDays + 1))), lte(schema.shift.date, today))
+	);
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
+	const askMs = LATE.reportAskDays * 86_400_000;
+	const ended = views.filter((v) => {
+		const end = zonedInstant(v.date, shiftEnd(v.start, v.end), group.time_zone);
+		return end <= now && now.getTime() - end.getTime() <= askMs;
+	});
+	const bookingKeys = ended.flatMap((v) => v.people.map((p) => p.bookingKey));
+	if (!bookingKeys.length) return [];
+	const personKeys = [...new Set(ended.flatMap((v) => v.people.map((p) => p.personKey)))];
+	const [reports, people, dismissed] = await Promise.all([
+		scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, bookingKeys)),
+		scoped.select(schema.person, inArray(schema.person.source_key, personKeys)),
+		dismissedAbouts(db, group.id)
+	]);
+	const finished = new Set(reports.filter((r) => r.finished_at).map((r) => r.booking_key));
+	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
+	const moved = canChange(group.mode);
+	const out: Message[] = [];
+	for (const v of ended) {
+		for (const p of v.people.filter((x) => x.state !== 'pencilled' && !finished.has(x.bookingKey))) {
+			const m = howDidItGo({
+				bookingKey: p.bookingKey,
+				personKey: p.personKey,
+				name: p.name,
+				email: emailOf.get(p.personKey) ?? null,
+				shift: facts(v),
+				group: group.name,
+				link: moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null
+			});
+			if (!dismissed.has(m.about)) out.push(m);
+		}
+	}
+	return out;
+}
+
+/**
+ * One message by its `about`, for `/messages?only=` (the job page behind "Write
+ * the report ask", "Ask Robin about sheets" and "Send Sky the Setup form").
+ * Null when the thing it is about is gone or has nothing to send.
+ */
+export async function oneMessage(db: Db, group: Group, about: string, now: Date, origin: string): Promise<Message | null> {
+	const scoped = forOrg(db, group.id);
+	const [kind, ...rest] = about.split(':');
+	const key = rest.join(':');
+	const moved = canChange(group.mode);
+	if (kind === 'setup') {
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, key));
+		if (!p || !group.setup_form_url) return null;
+		return setupFormAsk({ personKey: p.source_key, name: p.name ?? 'there', email: p.email, link: group.setup_form_url, group: group.name });
+	}
+	if (kind !== 'report' && kind !== 'sheets') return null;
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, key));
+	if (!b) return null;
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, b.person_key));
+	if (!shift || !p) return null;
+	const [v] = await describeShifts(db, group.id, [shift], { seesPrivate: true }, group.time_zone, now);
+	if (!v) return null;
+	const o = {
+		bookingKey: b.source_key,
+		personKey: p.source_key,
+		name: p.name ?? 'there',
+		email: p.email,
+		shift: facts(v),
+		group: group.name,
+		link: moved ? `${origin}/v/${await personToken(db, group.id, p.source_key)}` : null
+	};
+	return kind === 'report' ? howDidItGo(o) : askSheets(o);
 }
