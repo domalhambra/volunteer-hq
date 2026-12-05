@@ -122,9 +122,9 @@ export const actions: Actions = {
 		// (SvelteKit does not mix a default action with named ones, so the key is a field of the default action.)
 		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
-		if (!name) return fail(400, { error: 'Write your name.', name, email, phone });
-		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone });
-		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', name, email, phone });
+		if (!name) return fail(400, { error: 'Write your name.', name, email, phone, areas, note, picked });
+		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone, areas, note, picked });
+		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', name, email, phone, areas, note, picked });
 		const today = todayIn(group.time_zone);
 		const person = await inGroup(db, group.id, async (t) => {
 			const { person } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');
@@ -157,7 +157,7 @@ export const actions: Actions = {
 
 /**
  * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
- * open spots and the spots already checked that are still shown. Nothing is stored and nothing goes in the address.
+ * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
  */
 async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string }) {
 	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
@@ -166,7 +166,6 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 	const query = parseSpotQuery(current);
 	const now = new Date();
 	const { shown, total } = spotFilter(await openSpots(db, group, now, 14), query, todayIn(group.time_zone, now));
-	const shownKeys = new Set(shown.map((s) => s.key));
 	return {
 		filtered: true as const,
 		name: typed.name,
@@ -177,7 +176,7 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 		query,
 		spots: shown,
 		total,
-		picked: form.getAll('shift').map(String).filter((k) => shownKeys.has(k))
+		picked: form.getAll('shift').map(String).slice(0, 10)
 	};
 }
 

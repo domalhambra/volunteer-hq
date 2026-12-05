@@ -96,14 +96,14 @@
 				<div class="field"><label for="phone">Phone (you can leave this empty)</label><input id="phone" type="tel" name="phone" form="join-form" autocomplete="tel" value={typed?.phone ?? ''} /></div>
 				<fieldset class="field">
 					<legend>Parts of town you would go to</legend>
-					{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" form="join-form" value={a} checked={back?.areas?.includes(a) ?? false} />{a}</label>{/each}
+					{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" form="join-form" value={a} checked={typed?.areas?.includes(a) ?? false} />{a}</label>{/each}
 				</fieldset>
-				<div class="field full"><label for="note">Anything the organizer should know? (you can skip this)</label><textarea id="note" name="note" form="join-form" rows="2">{back?.note ?? ''}</textarea></div>
+				<div class="field full"><label for="note">Anything the organizer should know? (you can skip this)</label><textarea id="note" name="note" form="join-form" rows="2">{typed?.note ?? ''}</textarea></div>
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" form="join-form" tabindex="-1" autocomplete="off" /></div>
 			</div>
 		</section>
-		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} picked={back?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
-		{#if !data.spots.length}
+		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		{#if !spots.length}
 			<p><Button variant="primary" form="join-form">Sign me up</Button></p>
 		{/if}
 	{/if}

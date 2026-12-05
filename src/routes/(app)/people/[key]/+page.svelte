@@ -191,7 +191,7 @@
 						</form>
 					{/if}
 					{#each data.notes as n (n.id)}
-						<div><p class="quiet">{shortDateWords(n.at.toISOString().slice(0, 10))} · {n.by}</p><p>{n.text}</p></div>
+						<div><p class="quiet">{shortDateWords(n.day)} · {n.by}</p><p>{n.text}</p></div>
 					{/each}
 					{#if p.notes}
 						<div><p class="quiet">From your workbook</p><p>{p.notes}</p></div>

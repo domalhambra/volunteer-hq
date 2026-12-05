@@ -59,6 +59,14 @@ describe('Last contact is the day in the group\'s zone', () => {
 	});
 });
 
+describe('a note is dated in the group\'s zone', () => {
+	test('a note written at 9 pm in New York is that day', async () => {
+		await db.insert(schema.note).values({ org_id: orgId, person_key: AVERY, at: new Date('2025-12-04T02:00:00Z'), by: 'o@example.org', text: 'Late' });
+		const d = (await personDetail(db, orgId, AVERY, ZONE, '', NOW))!;
+		expect(d.notes.map((n) => n.day)).toEqual(['2025-12-03']);
+	});
+});
+
 describe('the evening-before calls', () => {
 	test('booked tomorrow and not answered is first in To contact today; confirmed is not', async () => {
 		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');

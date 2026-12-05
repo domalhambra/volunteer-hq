@@ -267,6 +267,8 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
   .key-primary { box-shadow: none; }
   details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"], nav.strip, nav.strip > a { background-image: none !important; box-shadow: none !important; }
   details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"] { background-color: var(--surface-raised) !important; }
+  /* With no sunk fill, an open menu key shows it with an inner ring. */
+  details[open] > summary:not(.key), details[open] > summary.key { outline: 2px solid currentColor; outline-offset: -5px; }
 }
 
 /* 6. Page parts shared by the organizer's forms and lists ------------------- */

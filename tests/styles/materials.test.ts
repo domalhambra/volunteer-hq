@@ -65,6 +65,8 @@ describe('every control looks pressable (change 38)', () => {
 		const fallback = css.match(/@media \(prefers-contrast: more\)[^{]*\{([\s\S]*?)\n\}/)![1];
 		for (const sel of ['details > summary:not(.key)', 'details > summary.key', 'a.tag[class*="state-"]', 'a.cell[class*="state-"]', 'nav.strip', 'nav.strip > a']) expect(fallback, sel).toContain(sel);
 		expect(fallback).toContain('box-shadow: none !important');
+		// An open menu key shows it is open without the sunk fill.
+		expect(fallback).toMatch(/details\[open\] > summary\.key[^{]*\{[^}]*outline: 2px solid/);
 	});
 
 	it('a link in a heading is underlined', () => {

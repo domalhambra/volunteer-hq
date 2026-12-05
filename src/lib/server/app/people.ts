@@ -261,7 +261,7 @@ export async function personDetail(db: Db, orgId: string, key: string, zone: str
 		availability: availability.sort((a, b) => b.week_of.localeCompare(a.week_of)),
 		answers,
 		originals: originals.map((o) => ({ tab: o.tab, row: o.row_number, cells: o.cells })),
-		notes: notes.sort((a, b) => b.at.getTime() - a.at.getTime()),
+		notes: notes.sort((a, b) => b.at.getTime() - a.at.getTime()).map((n) => ({ ...n, day: todayIn(zone, n.at) })),
 		contacts: contacts.sort((a, b) => b.at.getTime() - a.at.getTime()),
 		followUp: followUps.filter((f) => !f.done_at).sort((a, b) => a.due.localeCompare(b.due))[0] ?? null,
 		labels: labels.map((l) => ({ id: l.id, kind: l.kind, name: l.name, on: mine.has(l.id) })),

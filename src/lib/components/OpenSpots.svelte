@@ -129,6 +129,7 @@
 				<input type="hidden" name="tod" value={query.tod} />
 				<input type="hidden" name="part" value={query.part ?? ''} />
 			{/if}
+			{#each picked.filter((k) => !spots.some((s) => s.key === k)) as k (k)}<input type="hidden" name="shift" value={k} />{/each}
 			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
 			{#if spots.length === 0}
 				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>

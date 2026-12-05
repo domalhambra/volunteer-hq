@@ -244,6 +244,36 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(firstSubmit).not.toContain('name="filter"');
 	});
 
+	test('a filter that matches nothing still leaves one Sign me up key', async () => {
+		await move();
+		const r = returned<{ spots: unknown[]; total: number; query: object }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', part: '', filter: 'tod:pm' }));
+		expect(r.spots).toEqual([]);
+		const body = html(await loadAt('?when=2w'), r);
+		expect(text(body)).toContain('No open spots match');
+		expect(primaries(body)).toBe(1);
+		expect(body).toMatch(/<button[^>]*class="key key-primary"[^>]*form="join-form"|<button[^>]*form="join-form"[^>]*class="key key-primary"/);
+	});
+
+	test('a sign-up that fails keeps the checked parts of town and the note', async () => {
+		await move();
+		const r = await post({ name: '', email: 'rowan@example.org', area: ['Northwest', 'Southeast'], note: 'Weekends are best', shift: PLAZA_FRI });
+		const got = returned<{ areas: string[]; note: string }>(r);
+		expect(got).toMatchObject({ areas: ['Northwest', 'Southeast'], note: 'Weekends are best' });
+		const body = html(await loadAt('?when=2w'), got);
+		expect(body).toMatch(/<input[^>]*name="area"[^>]*value="Southeast"[^>]*checked|<input[^>]*checked[^>]*name="area"[^>]*value="Southeast"/);
+		expect(body).toContain('Weekends are best');
+		expect(body).toMatch(/<input[^>]*name="shift"[^>]*value="shift:place:test plaza:2025-12-05:11:00-14:00"[^>]*checked|<input[^>]*checked[^>]*name="shift"/);
+	});
+
+	test('a filter keeps a checked spot it hides, as a hidden field', async () => {
+		await move();
+		const r = returned<{ spots: unknown[]; picked: string[] }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', part: '', shift: PLAZA_FRI, filter: 'tod:pm' }));
+		expect(r.spots).toEqual([]);
+		expect(r.picked).toEqual([PLAZA_FRI]);
+		const body = html(await loadAt('?when=2w'), r);
+		expect(body).toMatch(/<input[^>]*type="hidden"[^>]*name="shift"[^>]*value="shift:place:test plaza:2025-12-05:11:00-14:00"|<input[^>]*name="shift"[^>]*type="hidden"/);
+	});
+
 	test('with no open spots the page still has one Sign me up key', async () => {
 		await move();
 		const body = html({ ...((await loadAt('?tod=eve&when=3d')) as object), spots: [], total: 0 }, null);
