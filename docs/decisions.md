@@ -302,3 +302,9 @@ Dom, reviewing the screen-review mockups: flat buttons read as labels, not as th
 | `passed-on` is a handoff kind only the app has. It shows only in moved groups, and logs two rows: the sheets leave the giver and arrive with the receiver. | The workbook's "What happened" list has no word for a pass, so a synced or mirror group cannot write one. | A group that moves back to the workbook leaves these lines behind. |
 | A booking has a `cancel_reason` column: `swapped` for a spot given up for another, null for a real cancel. | A swap is not "can't make it": it must not show as a cancel on the volunteer's list, Updates, People or Refill. | A swapped booking put back needs the reason cleared (`putback` does). |
 | "Update the estimate" is left out of this round. | The app has no estimate form to link it to. | The menu lacks one item the mockup showed. |
+
+## 2026-12-05, the build runs the migrations
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The production build runs the migrations (`scripts/migrate.mjs`) before `vite build`, with drizzle-orm's Neon migrator and `DATABASE_URL_DIRECT` when set, else the app's `DATABASE_URL`. A production build with neither fails. Other Netlify contexts skip. Off Netlify the script runs only with `MIGRATE=1`. Supersedes running `npm run db:migrate` from Dom's Mac (`runbooks/first-deploy.md`, Part 4). | A cloud session cannot reach Neon and the Mac is not always attached, and a deploy whose tables are missing must never go live. `MIGRATE=1` keeps a laptop build with the production address in its shell from applying a branch's migrations. The direct address is the one Neon advises for a schema change. | With no `DATABASE_URL_DIRECT` set, the pooled connection may refuse a statement a later migration sends. The build fails and the deploy does not go live. The fix is to set `DATABASE_URL_DIRECT` in Netlify's production context. |

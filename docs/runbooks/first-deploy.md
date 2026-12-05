@@ -33,7 +33,7 @@ Four of the six are secrets and live in Keychain. `OPERATOR_EMAILS` and `ORIGIN`
 | `OPERATOR_EMAILS` | Your Google address. Use commas between more than one. | Not a secret |
 | `ORIGIN` | Part 0, the address, such as `https://volunteers.plateworks.org` | Not a secret |
 
-One more Keychain item, `vhq-database-url-direct`, holds Neon's direct connection string. Only Part 4 uses it, and it is not set in Netlify.
+One more Keychain item, `vhq-database-url-direct`, holds Neon's direct connection string. Part 3 sets it in Netlify's production context, where the build uses it to run the migrations. Part 4's Mac command is the fallback.
 
 ### Adding a Keychain item
 
@@ -60,7 +60,7 @@ Then clear the clipboard: copy something harmless.
 6. Turn off "Pooled connection". Copy the string again. This is the direct connection: its host has no `-pooler`.
 7. Add a Keychain item named `vhq-database-url-direct`. Paste the string as the password. Clear the clipboard.
 
-Why two strings: the app uses the pooled one, which suits many short connections. The migrations in Part 4 change the schema, and Neon advises a direct connection for that. The pooler runs in transaction mode, which can refuse some statements a migration tool may send. Nobody has run these migrations through the pooler, so use the direct string for Part 4 only.
+Why two strings: the app uses the pooled one, which suits many short connections. The migrations change the schema, and Neon advises a direct connection for that. The pooler runs in transaction mode, which can refuse some statements a migration tool may send. Nobody has run these migrations through the pooler, so the migrations use the direct string.
 
 ## Part 2. Google Cloud
 
@@ -114,21 +114,23 @@ Why two strings: the app uses the pooled one, which suits many short connections
 5. Add each of the six values from the table above. Leave out quotes.
    - For the four secrets, read each one from Keychain (open the item, select "Show password", copy it), paste it in, then clear the clipboard before the next one.
    - Type `OPERATOR_EMAILS` and `ORIGIN`. They are not in Keychain.
-   - Do not add `vhq-database-url-direct`. The app does not use it.
+   - Add `DATABASE_URL_DIRECT` from `vhq-database-url-direct`, in the production context only. The app does not read it; the build uses it to run the migrations.
 6. Add the custom domain from Part 0. Follow Netlify's DNS step for `plateworks.org`.
 7. Wait for the certificate. Open `ORIGIN` in a browser. The home page loads over https.
 
 ## Part 4. Run the migrations
 
-Run this on the Mac, from the repo root. It reads the direct connection string from Keychain and writes it to no file.
+The production build now runs the migrations before `vite build` (`scripts/migrate.mjs`), using `DATABASE_URL_DIRECT` from Part 3. Other Netlify contexts, such as deploy previews, skip them. A production build with no database address fails, and the deploy does not go live. Nothing in this part is needed when Part 3 is done.
+
+The Mac command below is the fallback. Run it on the Mac, from the repo root. It reads the direct connection string from Keychain and writes it to no file. `MIGRATE=1` is needed off Netlify; without it the script skips.
 
 ```bash
 nvm use
 npm install
-DATABASE_URL="$(security find-generic-password -s vhq-database-url-direct -w)" npm run db:migrate
+MIGRATE=1 DATABASE_URL="$(security find-generic-password -s vhq-database-url-direct -w)" node scripts/migrate.mjs
 ```
 
-`drizzle-kit` finds `@neondatabase/serverless` installed and connects with it over a websocket. It prints a note that this driver connects to Neon through a websocket; that note is expected. The command prints no error when it works. The migrations come from the folder `drizzle/`.
+The script connects with `@neondatabase/serverless` over a websocket and prints one line, such as `migrations: 18 applied, 0 already there`. It never prints the address. The migrations come from the folder `drizzle/`.
 
 ## Part 5. Deploy and check the schedule
 
