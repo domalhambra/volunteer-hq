@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ask a volunteer about petition sheets when they book, with a return plan filled in for them; ask them after the shift how it went, how many signatures, and how the signed sheets get back; turn every answer into one job for the organizer and, for a synced group, into cells on the booking's own Shifts row; then (a phase that can be cut) give the organizer a Pipeline page and the same stop marker across the site.
+**Goal:** Ask a volunteer about petition sheets when they book, with a return plan filled in for them; ask them after the shift how it went, how many signatures, and how the signed sheets get back; turn every answer into one job for the organizer and, for a synced group, into cells on the booking's own Shifts row and on each stack's Sheet log row (spec W3); then (a phase that can be cut) give the organizer a Pipeline page and the same stop marker across the site.
 
-**Architecture:** Two new app-own tables, `sheet_plan` and `shift_report` (one row per booking each), and two `org` settings. Pure rules and words in a new module under `src/lib/schedule/`; the saving and the per-mode effects in new modules under `src/lib/server/app/`; one helper that queues cells on a booking's own Shifts row through the existing outbox (`src/lib/server/sync/outbox.ts`). The volunteer's screens are new pages under `src/routes/(public)/v/[token]/`, one form per step, no script. The person's stop on the line is derived (`stopOf`), never stored.
+**Architecture:** Two new app-own tables, `sheet_plan` and `shift_report` (one row per booking each), and two `org` settings. Pure rules and words in a new module under `src/lib/schedule/`; the saving and the per-mode effects in new modules under `src/lib/server/app/`; two helpers that queue workbook cells through the existing outbox (`src/lib/server/sync/outbox.ts`): one for a booking's own Shifts row (With circulator) and one for a stack's Sheet log row, found or claimed by its hidden ID. The volunteer's screens are new pages under `src/routes/(public)/v/[token]/`, one form per step, no script. The person's stop on the line is derived (`stopOf`), never stored.
 
 **Tech Stack:** SvelteKit 2 / Svelte 5 (runes), Drizzle on Postgres (PGlite in tests), Vitest. No new dependency.
 
@@ -20,7 +20,10 @@
 - Pages render on the server. Every form works without JavaScript: each volunteer step is a POST that redirects to the next.
 - No em dashes, no gendered pronouns, no emoji in interface text. Plain words. A count is a field with "A guess is fine."
 - Modes: `canChange(mode)` (synced, moved) shows answer keys and the volunteer pages; `appEdits(mode)` (moved) shows keys that change runs, handoffs and the petition record; mirror shows "Change it in the workbook." and no keys. The volunteer pages 404 in mirror, as now.
-- A synced group's workbook gets only: cells on the booking's own Shifts row, found by its ID (With circulator, and Sheets plan and Return plan when those headers exist), each expecting blank or the app's last value. Nothing on any other tab. Never a Status for a no-show.
+- A synced group's workbook gets only (spec 5.5, W2, W3):
+  - With circulator on the booking's own Shifts row, found by its ID, never once Retriever, In field hands or Validated is filled;
+  - the Sheet log cells of W3's table on the stack's own row, found by its hidden ID, or a pre-stamped open row the app claims, or one row the app adds at the foot with its own new ID;
+  - every write expecting the cell blank or the app's last value for it. Never ID once set, Status, Signatures counted, Signatures verified or Notes. Never a Shifts Status for a no-show. No new columns on any tab.
 - No sending. The app writes messages; a person sends them. Never log a cell value.
 - Every group table query goes through `forOrg`. New tables carry `org_id`.
 - Real volunteer data never enters the repo. Tests use made-up rows and names.
@@ -29,7 +32,7 @@
 
 ## Review Focus
 
-1. **Synced writes stay on the booking's own row and never over Dennis.** A report writes With circulator only; it does not queue when the cell holds a number the app did not write, or when Retriever is filled; a missing optional header sends nothing for it; a formula holds the write. Tests in Task 4, Task 9.
+1. **Synced writes never go over Dennis.** Shifts: With circulator only, on the booking's own row, not when the cell holds a number the app did not write, nor once Retriever, In field hands or Validated is filled. Sheet log: only W3's columns, on the stack's own row; a cell Dennis retyped is never written again on that row; planned columns freeze once their "on" date is filled; a dropped plan blanks only the app's own values. A formula holds the write. Tests in Tasks 4, 4a, 5, 9, 12.
 2. **A volunteer's word is never a handoff.** No volunteer action inserts a `handoff` row or sets `retriever`. Only `finishRun`, Got them and `/after` (organizer or runner) do. Test in Task 12.
 3. **Mode rules on every screen with answer keys.** Mirror: no keys, "Change it in the workbook."; synced: answer keys and app-only confirmations, workbook edits shown as words to type; moved: everything. Tests in Tasks 6, 7, 8, 10, 12, 14, 15.
 4. **Least exposure on the volunteer's pages.** Only their own address, their own count, and the group's drop spots. No other volunteer's name (screen review change 23). The synced fallback never asks about sheets. Test in Task 6.
@@ -49,6 +52,9 @@
 **Interfaces:**
 - Produces: `sheet_plan` and `shift_report` exactly as spec section 11, each with `own()` columns and a unique index on `(org_id, booking_key)` named `sheet_plan_org_booking_idx` and `shift_report_org_booking_idx`.
 - Produces: `org.drop_spots` (`jsonb`, `$type<{ name: string; taker: string | null }[]>()`, not null, default `[]`; `taker` a member's email, spec S10) and `org.print_own` (boolean, not null, default false).
+- Produces: `sheet_plan.sheet_log_id` (text, nullable: the stack's Sheet log row ID once one is found or claimed, spec W3) and `sheet_plan.collector` (text, nullable: who picks up or takes the sheets, S10), `collect_on` (text date, nullable).
+- Produces: `sheet_log_open` (`own()` columns, `sheet_id` text not null, `row` integer not null, unique `(org_id, sheet_id)`): the pre-stamped Sheet log rows with an ID and nothing typed, replaced on each good synced read (Task 4a).
+- Produces, for the runner work the spec added (G13, G14, G18, S11): `sheet_run.runner` nullable, `sheet_run.taken` (integer, nullable), `sheet_run.flag` (text, nullable: `cancelled`, `moved:<date>`, `not_come`), `shift_report.count_final` (integer, nullable), `shift_report.count_from` (text enum `report`, `run`, `other`, nullable), and the table `run_suggestion` exactly as spec section 11.
 - Produces: exported types `SheetHas = 'have' | 'print' | 'pickup' | 'dropoff' | 'unsure'`, `ReturnHow = 'pickup' | 'dropoff' | 'handover' | 'later'`, `ReportReturn = 'pickup' | 'dropoff' | 'handover' | 'keep' | 'none' | 'unsure'`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -59,6 +65,8 @@ test('sheet_plan and shift_report carry org_id and refuse an unscoped insert', �
 // forOrg(db, a).insert(schema.sheet_plan, {...}) then forOrg(db, b).select(schema.sheet_plan) → []
 test('one sheet_plan per booking in a group', …);
 // second insert with the same booking_key in the same org rejects; in another org it is fine
+test('sheet_log_open and run_suggestion carry org_id', …);
+test('a run can exist with no runner', …); // insert sheet_run with runner null succeeds (S10, S11)
 test('a new group has no drop spots and printing off', …);
 // makeOrg → org.drop_spots toEqual([]), org.print_own toBe(false)
 ```
@@ -68,7 +76,7 @@ test('a new group has no drop spots and printing off', …);
 Run: `npx vitest run tests/db/scoping.test.ts`
 Expected: FAIL (no such table).
 
-- [ ] **Step 3: Implement.** Add the tables after `sheet_run`, the two `org` columns after `setup_form_url`. Run `npm run db:generate`, read the SQL, and keep it to the two `CREATE TABLE`, two unique indexes and two `ALTER TABLE org`.
+- [ ] **Step 3: Implement.** Add the tables after `sheet_run`, the two `org` columns after `setup_form_url`. Run `npm run db:generate`, read the SQL, and keep it to the four `CREATE TABLE` (`sheet_plan`, `shift_report`, `sheet_log_open`, `run_suggestion`), their unique indexes, the two `ALTER TABLE org`, and the `sheet_run` changes (runner drops NOT NULL; `taken` and `flag` added).
 
 - [ ] **Step 4: Run and see them pass**
 
@@ -78,7 +86,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A && git commit -m "Sheet plans and shift reports: two tables, drop spots and printing on the group"
+git add -A && git commit -m "Sheet plans, shift reports, open Sheet log rows and run suggestions: tables and group settings"
 ```
 
 ### Task 2: Sheet and report words and rules (pure)
@@ -180,24 +188,20 @@ Expected: PASS.
 git add -A && git commit -m "Settings: where volunteers drop signed sheets, and printing their own"
 ```
 
-### Task 4: Cells on a synced booking's own Shifts row
-
-> Spec change 2026-12-05 (Decision W3): W1 is superseded. Drop the Sheets plan and Return plan columns from this task; keep With circulator (W2, with the guard widened to Retriever, In field hands or Validated). The Sheet log writer W3 needs is a new task to be written before execution: `queueSheetLogRow(t, orgId, planId, cells)` finding or claiming the row by hidden ID, with the expect-blank-or-last-value rule and the freeze on the "on" columns.
+### Task 4: With circulator on a synced booking's own Shifts row
 
 **Files:**
-- Modify: `src/lib/workbook/shape.ts` (`TABS.shifts.optional` gains `'Sheets plan'`, `'Return plan'`)
 - Modify: `src/lib/server/sync/outbox.ts`
-- Test: `tests/sync/outbox.test.ts`, `tests/workbook/shape.test.ts`
+- Test: `tests/sync/outbox.test.ts`
 
 **Interfaces:**
-- Produces: `queueOwnRow(t: Db, orgId: string, bookingKey: string, cells: Partial<Record<'With circulator' | 'Sheets plan' | 'Return plan', string>>): Promise<{ queued: string[]; skipped: { header: string; why: 'not-synced' | 'no-row-id' | 'no-column' | 'typed-by-hand' | 'retrieved' }[] }>`. Inside the caller's transaction. For each cell:
+- Produces: `queueOwnRow(t: Db, orgId: string, bookingKey: string, cells: { 'With circulator': string }): Promise<{ queued: string[]; skipped: { header: string; why: 'not-synced' | 'no-row-id' | 'typed-by-hand' | 'retrieved' }[] }>`. Inside the caller's transaction:
   - not a synced group → skipped `not-synced`, nothing queued;
   - the booking has no row ID (`rowIdOf`) → `no-row-id`;
-  - an optional header ('Sheets plan', 'Return plan') not in the last good read's located Shifts columns (`import_run.columns`) → `no-column`;
-  - 'With circulator' when `booking.retriever` is filled → `retrieved`;
+  - `booking.retriever`, In field hands or Validated filled on the row → `retrieved` (spec W2: a later write would count the same signatures twice on Home);
   - the current cell (the last read's `import_row` cell for that ID, else the mirrored value) is non-blank and differs from the value of the last write the app queued for that row and header → `typed-by-hand`;
-  - otherwise queue one `update` on tab Shifts for that row, `expect` the header blank or the app's last value. A pending write for the same row and the same single header with `tries` 0 replaces its `cells` instead of adding a write.
-- Produces: `lastAppValue(t, orgId, sheetId, header): Promise<string | null>`.
+  - otherwise queue one `update` on tab Shifts for that row, `expect` the header blank or the app's last value. A pending write for the same row and header with `tries` 0 replaces its `cells` instead of adding a write.
+- Produces: `lastAppValue(t, orgId, tab: string, sheetId, header): Promise<string | null>` (shared with Task 4a).
 - Consumes: `queueWrite`, `identityOf` (identity check is kept as it is).
 
 - [ ] **Step 1: Write the failing tests**
@@ -210,22 +214,18 @@ test('a number Dennis typed is never written over', …);
 // read with With circulator 30 on Avery's row → skipped [{ header: 'With circulator', why: 'typed-by-hand' }], no write
 test('the app\'s own earlier value is not typed-by-hand', …);
 // queue 34, drain (fake writer lands), read back 34, queue 36 → queued, expect { 'With circulator': '34' }
-test('nothing is queued once a Retriever is filled', …); // why 'retrieved'
-test('an optional header the workbook lacks is skipped', …); // no 'Sheets plan' column → why 'no-column'
-test('with the header present, Sheets plan is written', …);
-test('three quick changes send one write', …); // queue 'a', 'b', 'c' before a drain → 1 pending write, cells 'c'
+test('nothing is queued once Retriever, In field hands or Validated is filled', …); // each alone → why 'retrieved'
+test('three quick changes send one write', …); // queue '30', '32', '34' before a drain → 1 pending write, cells '34'
 test('a formula in With circulator holds the write', …); // fake writer answers 'formula' → held_at set, listed in writeProblems
 test('moved and mirror groups queue nothing', …); // skipped not-synced, zero sheet_write rows
-// tests/workbook/shape.test.ts
-test('Sheets plan and Return plan are optional Shifts headers', …); // a workbook without them still reads; with them, columns record both
 ```
 
 - [ ] **Step 2: Run and see them fail**
 
-Run: `npx vitest run tests/sync/outbox.test.ts tests/workbook/shape.test.ts`
+Run: `npx vitest run tests/sync/outbox.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement.** Do not change `IDENTITY`, the drain, or the writer. `parseShifts` ignores the two new headers.
+- [ ] **Step 3: Implement.** Do not change `IDENTITY` for Shifts, the drain, or the writer. No new Shifts headers (spec W1 is superseded).
 
 - [ ] **Step 4: Run and see them pass**
 
@@ -235,7 +235,68 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A && git commit -m "Sync: cells on a booking's own Shifts row, never over a typed number"
+git add -A && git commit -m "Sync: With circulator on a booking's own Shifts row, never over a typed number"
+```
+
+### Task 4a: A stack's Sheet log row (spec W3)
+
+**Files:**
+- Create: src/lib/server/sync/sheetLog.ts (new)
+- Modify: `src/lib/server/sync/outbox.ts` (`IDENTITY` gains `'Sheet log': ['Circulator']`), `src/lib/workbook/read.ts` (keeps the open Sheet log row IDs), `src/lib/server/mirror/store.ts` (replaces `sheet_log_open` on a good read)
+- Test: tests/sync/sheetLog.test.ts (new), `tests/workbook/read.test.ts`
+
+**Interfaces:**
+- Produces: `SHEET_LOG_PLANNED = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Due back', 'Who picks up', 'Pick up at', 'Petition Keeper'] as const`, `SHEET_LOG_REPORT = ['Signatures reported', 'Reported on'] as const`, `SHEET_LOG_ON = ['Delivered on', 'Picked up on', 'Keeper received on'] as const`, and `FREEZES: Record<string, string>` (each planned column to the "on" column that freezes it: Plan to deliver, Who delivers, Deliver to → Delivered on; Due back, Who picks up, Pick up at → Picked up on; Petition Keeper → Keeper received on; Circulator, Sheets → Delivered on). Any other header is refused by the type.
+- Produces: `queueSheetLog(t: Db, orgId: string, planId: string, cells: Partial<Record<SheetLogHeader, string>>, opts?: { clear?: boolean }): Promise<{ sheetId: string | null; queued: string[]; skipped: { header: string; why: 'not-synced' | 'typed-by-hand' | 'frozen' | 'no-row' }[] }>`. Inside the caller's transaction:
+  - not a synced group → `not-synced`;
+  - the plan has no `sheet_log_id`: take the first `sheet_log_open` row not held by another plan (lowest `row`), set `sheet_log_id`, and queue an `update` on it; with none, queue one `append` on tab Sheet log with a new ID from `newSheetId()` in the ID column, and set `sheet_log_id` to it (spec Q19); `clear` with no row → `no-row`, nothing queued;
+  - a planned header whose "on" column (`FREEZES`) is filled on the row → `frozen`;
+  - a cell non-blank and different from `lastAppValue(t, orgId, 'Sheet log', id, header)` → `typed-by-hand`, and that header is never queued again for that row (the check repeats on every call, since the cell keeps Dennis's value);
+  - `clear: true` (S11, a dropped plan): queue blanks only for cells still equal to the app's last value, and when the row then holds nothing the app did not write, clear `sheet_log_id` so the row is open again; never blank ID;
+  - otherwise one `update` per call for all its cells, each `expect` blank or the app's last value; a pending untried write for the same row replaces its cells.
+- Produces: `sheetLogDiffers(db, orgId): Promise<{ planId; header; app: string; workbook: string }[]>` for the Updates item "The Sheet log has other words for Rowan's stack: Who delivers reads Morgan, the app planned Alex."
+- Produces: the reader's `ReadOk.openSheetLogIds: { sheetId: string; row: number }[]`: Sheet log rows with an ID and every other typed column blank (today read as blank and skipped, `src/lib/workbook/shape.ts`).
+- Consumes: `queueWrite` (its `append` kind, as a reopened Shifts row uses), `lastAppValue` (Task 4), `newSheetId` (`src/lib/server/sync/sheets.ts`).
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// tests/sync/sheetLog.test.ts, with a made-up synced workbook whose Sheet log has two pre-stamped open rows
+test('a new stack claims the first open row and writes the planned cells', …);
+// queueSheetLog(plan, { Circulator: 'Rowan Example', Sheets: '40', 'Plan to deliver': '2026-12-10', 'Who delivers': 'Alex Sample', 'Deliver to': '12 Sample St NE' })
+// → plan.sheet_log_id = first open ID; one update on tab 'Sheet log' with those cells, each expecting ''
+test('a second stack takes the next open row, never one another plan holds', …);
+test('with no open row left, one row is added at the foot with its own new ID', …); // kind 'append', cells.ID set, plan.sheet_log_id equals it
+test('a plan change rewrites the app\'s own values', …); // Who delivers Alex → Morgan: expect 'Alex Sample'
+test('a cell Dennis typed is never written over, and Updates says so', …);
+// read Who delivers 'Casey Mock' → skipped typed-by-hand; sheetLogDiffers lists it with app 'Alex Sample'
+test('planned columns freeze once their on date is filled', …); // Delivered on read as 2026-12-10 → Who delivers skipped 'frozen'
+test('the report fills Signatures reported and Reported on', …);
+test('a dropped plan blanks only the app\'s values and frees the row', …);
+// Dennis typed Notes → Notes untouched (never written), app cells blanked, sheet_log_id kept because Notes is not blank
+test('ID once set, Status, Signatures counted, Signatures verified and Notes are never written', …); // the type refuses them; a runtime call with them throws
+test('a formula cell holds the write and lists it on Problems', …);
+test('moved and mirror groups queue nothing', …);
+// tests/workbook/read.test.ts
+test('a Sheet log row with only an ID is listed as open, not as a stack', …);
+```
+
+- [ ] **Step 2: Run and see them fail**
+
+Run: `npx vitest run tests/sync/sheetLog.test.ts tests/workbook/read.test.ts`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** with `forOrg` on every query. Log tab names, row numbers and counts only, never a cell value.
+
+- [ ] **Step 4: Run and see them pass**
+
+Run: `npm test`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A && git commit -m "Sync: each stack's Sheet log row, claimed by hidden ID, never over what Dennis typed"
 ```
 
 ---
@@ -250,11 +311,11 @@ git add -A && git commit -m "Sync: cells on a booking's own Shifts row, never ov
 - Test: tests/app/sheetPlan.test.ts (new)
 
 **Interfaces:**
-- Produces: `saveSheetPlan(db, orgId, by: string, bookingKeys: string[], a: { has: SheetHas; sheets: number | null; deliverTo: string | null; pickupAt: string | null }): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }>`. One `sheet_plan` per booking (insert or update), `answered_at` now. Refuses `dropoff` with a blank `deliverTo` ("We need an address to bring them to."), `print` when `org.print_own` is false, a booking not holding a spot, and a mirror group. Sets the return default (`returnDefault`) when the plan has no return yet. In a moved group, `pickup` and `dropoff` add or update one `sheet_request` keyed `app:plan:<person key>` (sheets_needed, home_address from deliver_to, who_delivers "Volunteer picks up" for pickup), so the existing waiting list and `petitionNeeds` see it. In a synced group, queues 'Sheets plan' through `queueOwnRow` with `sheetLine`.
-- Produces: `saveReturn(db, orgId, by, bookingKeys, r: { how: ReturnHow; where: string | null })`. Refuses `pickup` with no where and no address on People. Synced: queues 'Return plan' with `returnLine`.
-- Produces: `markAssigned(db, orgId, by, bookingKey, giver: { kind: 'spot' | 'member' | 'own'; who: string | null; day: string | null })` sets `assigned_at`, `assigned_by`, `giver_kind`, `giver` (spec G8; a runner is named by planning the run); refuses a missing giver; history "Sample Tenants Union hands Jules the sheets."
+- Produces: `saveSheetPlan(db, orgId, by: string, bookingKeys: string[], a: { has: SheetHas; sheets: number | null; deliverTo: string | null; pickupAt: string | null }): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }>`. One `sheet_plan` per booking (insert or update), `answered_at` now. Refuses `dropoff` with a blank `deliverTo` ("We need an address to bring them to."), `print` when `org.print_own` is false, a booking not holding a spot, and a mirror group. Sets the return default (`returnDefault`) when the plan has no return yet. In a moved group, `pickup` and `dropoff` add or update one `sheet_request` keyed `app:plan:<person key>` (sheets_needed, home_address from deliver_to, who_delivers "Volunteer picks up" for pickup), so the existing waiting list and `petitionNeeds` see it. In a synced group nothing is written yet: a stack starts on the Sheet log when a giver is named (`markAssigned` below).
+- Produces: `saveReturn(db, orgId, by, bookingKeys, r: { how: ReturnHow; where: string | null })`. Refuses `pickup` with no where and no address on People. Nothing is written to the workbook until a collector is named (Task 12).
+- Produces: `markAssigned(db, orgId, by, bookingKey, giver: { kind: 'spot' | 'member' | 'own'; who: string | null; day: string | null })` sets `assigned_at`, `assigned_by`, `giver_kind`, `giver` (spec G8; a runner is named by planning the run); refuses a missing giver; history "Sample Tenants Union hands Jules the sheets." Synced: queues the stack's planned cells through `queueSheetLog` (Circulator, Sheets, Plan to deliver, Who delivers, Deliver to). A giver the workbook already names (Who delivers on the person's open Sheet log row, else `booking.deliverer`) is read as `giver` without a write (spec G8).
 - Produces: `plansFor(db, orgId, personKey): Promise<SheetPlanRow[]>`.
-- Consumes: `queueOwnRow` (Task 4), `returnDefault`, `sheetLine`, `returnLine` (Task 2).
+- Consumes: `queueSheetLog` (Task 4a), `returnDefault`, `sheetLine`, `returnLine` (Task 2).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -266,9 +327,10 @@ test('printing your own is refused unless the group allows it', …);
 test('the return default is filled in from how the sheets come', …); // dropoff at X → return_how 'pickup', return_where X
 test('moved: a drop-off joins the waiting list once per person', …);
 // two bookings → one sheet_request 'app:plan:<person>', petitionNeeds has `petition-deliver:app:plan:<person>`
-test('synced: the plan goes to the Sheets plan cell when the column exists', …);
-// workbook with 'Sheets plan' header → sheet_write cells { 'Sheets plan': 'Needs a drop-off, 40 sheets, 12 Sample St NE, by Thursday' }
-test('synced: no sheet_request is made and nothing goes to the Sheet log', …); // zero sheet_request rows with key app:plan:*, no write with tab 'Sheet log'
+test('synced: the answer alone writes nothing to the workbook', …); // zero sheet_write rows, zero sheet_request rows with key app:plan:*
+test('synced: naming a giver starts the stack on the Sheet log', …);
+// markAssigned(member 'Sample Tenants Union', day 2026-12-10) → one Sheet log write: Circulator, Sheets '40', Plan to deliver, Who delivers 'Sample Tenants Union', Deliver to
+test('synced: a giver already typed in Who delivers is read, not written', …);
 test('mirror refuses', …);
 test('Put me back carries the plan to the new booking', …); // cancel, putback → plan on the new key with the same has
 test('no handoff is written by a plan', …); // handoff count unchanged
@@ -318,7 +380,7 @@ test('the way back is preselected from the answer', …); // dropoff → checked
 test('Skip this saves the answer without a way back', …);
 test('after Save the own link says what happens to the sheets', …); // "Thank you. Sheets: we drop about 10 at …"
 test('another person\'s booking key is refused', …); // 404
-test('synced: the screens work and the answer reaches the Sheets plan cell', …); // with the header in the made-up workbook
+test('synced: the screens work and write nothing to the workbook', …); // zero sheet_write rows after every step
 test('mirror: the sheets page is not found', …); // 404
 test('the page has no other volunteer\'s name and no primary key on the answer screen', …);
 // tests/routes/join.test.ts
@@ -447,9 +509,9 @@ git add -A && git commit -m "Who has sheets starts with sheets to arrange; no de
 
 **Interfaces:**
 - Produces: `reportDue(db, group, personKey, now): Promise<{ bookingKey; shift: PublicShift; started: boolean }[]>`: this person's bookings whose shift ended in the last 14 days (or started today), that held a spot, with no finished report, oldest first.
-- Produces: `saveReport(db, orgId, by, bookingKey, step: 'went' | 'count' | 'place' | 'back' | 'places', values)`. `went` makes the row and sets `booking.attendance` (`showed` or `no-show`). `count` sets `signatures`, `booking.signatures`, `booking.with_circulator` (moved), and for synced also queues 'With circulator' through `queueOwnRow`; a `typed-by-hand` skip makes the item `count-differs:<booking>`. `back` sets the way back and, for synced, queues 'Return plan'; a pickup with no where and no People address is refused ("We need an address to come to."). Reaching `back` (or `place` when nothing is held) sets `finished_at` and `booking.after_done`. Refuses changes once the signatures are back (`retriever` filled, or a done pickup run for the person after the shift): "Those signatures are back. Ask your organizer to change the count."
+- Produces: `saveReport(db, orgId, by, bookingKey, step: 'went' | 'count' | 'place' | 'back' | 'places', values)`. `went` makes the row and sets `booking.attendance` (`showed` or `no-show`). `count` sets `signatures`, `booking.signatures`, `booking.with_circulator` (moved), and for synced also queues 'With circulator' through `queueOwnRow` and, when the person's stack has a Sheet log row, Signatures reported and Reported on through `queueSheetLog`; a `typed-by-hand` skip makes the item `count-differs:<booking>`. `back` sets the way back (nothing to the workbook until a collector is named); a pickup with no where and no People address is refused ("We need an address to come to."). Reaching `back` (or `place` when nothing is held) sets `finished_at` and `booking.after_done`. Refuses changes once the signatures are back (`retriever` filled, or a done pickup run for the person after the shift): "Those signatures are back. Ask your organizer to change the count."
 - Produces: `holdsSheets(db, orgId, personKey): Promise<boolean>` (sheets out on record, or a plan of have or print).
-- Consumes: `queueOwnRow` (Task 4).
+- Consumes: `queueOwnRow` (Task 4), `queueSheetLog` (Task 4a).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -459,6 +521,7 @@ test('a count reaches the tally at once in a moved group', …); // with_circula
 test('synced: the count is queued for With circulator on the booking\'s own row', …);
 test('synced: Dennis\'s typed count wins and an Updates item says so', …); // no write; needsFor has count-differs:<booking>
 test('synced: no Status is written for a no-show', …); // zero writes with cells.Status
+test('synced: the count also fills Signatures reported and Reported on on the stack\'s Sheet log row', …);
 test('I got none saves zero and asks nothing about a way back when nothing is held', …);
 test('a pickup with no address is refused', …);
 test('reaching the end marks the after-record done', …);
@@ -584,6 +647,8 @@ git add -A && git commit -m "Messages: How did it go, and Ask about sheets, each
 - Produces: `finishRun` for a pickup also sets `retriever` and moves `with_circulator` to `in_field_hands` on that person's shifts dated on or before the run with a count and no retriever (C1); the runner's count, when typed, replaces the volunteer's.
 - Produces: `/after` cards show "Finley's signature collection report: …" and prefill from the report; "Handed to you" and "Left at a drop spot" also set the retriever and move the count.
 - Produces: "Enter <first>'s report" on the person page, posting through `saveReport` with `answerer`.
+- Produces: `nameCollector(db, orgId, by, bookingKey, c: { who: string; where: string | null; day: string | null })` (synced, spec 9 and W3): sets `sheet_plan.collector` and `collect_on`, which `returnPlanned` counts as a named collector (stop 6), and queues Who picks up, Pick up at and Due back through `queueSheetLog`; for a drop spot, Petition Keeper too (G17). The synced collect row's key "Name who picks up".
+- Produces: in a moved group nothing is written to a workbook; `planRun`, `finishRun`, `gotThem` and `cantDo` keep the same columns in the app for the export. If a synced group ever gets these presses, `finishRun` (delivery) writes Delivered on, `finishRun` (pickup) Picked up on, `gotThem` from the keeper Keeper received on, and `cantDo` or a dropped plan calls `queueSheetLog(..., { clear: true })`.
 - Produces: Updates kinds `reports` ("Signature collection reports to chase") and `collect` ("Signatures to collect"); items `report-missing`, `return-unsure`, `count-differs`, `pickup-unplanned` (spec 8.4).
 
 - [ ] **Step 1: Write the failing tests**
@@ -598,6 +663,9 @@ test('/after is prefilled from the volunteer\'s report', …);
 test('report-missing appears 2 days after the shift; pickup-unplanned after 1 day', …);
 test('the collect row names what the way back lacks', …); // "Said pickup, no time set" until the volunteer or organizer adds a time; then "Nobody to pick up yet" until a run has a runner (S10)
 test('mirror: the collect list has no keys', …);
+test('synced: Name who picks up moves the person to stop 6 and writes Who picks up, Pick up at and Due back', …);
+test('synced: a drop spot as the way back writes its keeper to Petition Keeper', …);
+test('synced: no app press writes Delivered on, Picked up on or Keeper received on', …); // Dennis types them (W3)
 test('synced: rows say what to type on Shifts; no Got them, no Plan the pickup', …);
 test('moved: Got them and Plan the pickup are on the rows', …);
 test('Enter Finley\'s report works in synced and moved, and is refused in mirror', …); // 403 in mirror
@@ -840,7 +908,7 @@ git add -A && git commit -m "The stop marker on People, the person page and the 
 ### Task 16: Docs and decisions
 
 **Files:**
-- Modify: `docs/handbook.md` (asking about sheets, the report, getting signatures back, the Pipeline), `docs/architecture.md` (the module map: the new modules, tables and routes), `docs/changing-things.md` ("Change the sheets question or the report", "Change the pipeline"), `docs/decisions.md` (a dated section with P1 to P4, S1, S2, W1, W2, R1, R2, C1, G1 and the one restructure, each with why and cost if wrong), `PROJECT_CHARTER.md` (status), `docs/superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (status: built)
+- Modify: `docs/handbook.md` (asking about sheets, the report, getting signatures back, the Pipeline, and for a synced group which Sheet log cells the app fills and that Dennis's typing always wins), `docs/architecture.md` (the module map: the new modules, tables and routes), `docs/changing-things.md` ("Change the sheets question or the report", "Change the pipeline"), `docs/decisions.md` (a dated section with P1 to P4, S1, S2, W1 (superseded), W2, W3, R1, R2, C1, G1 and the one restructure, each with why and cost if wrong), `PROJECT_CHARTER.md` (status), `docs/superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (status: built)
 - Test: `tests/docs.test.ts`
 
 - [ ] **Step 1: Write the docs.** Quote only paths that exist.

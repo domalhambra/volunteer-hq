@@ -184,6 +184,7 @@ The rules for every Sheet log write:
 - **A plan can change; a fact cannot be planned.** Planned columns (Plan to deliver, Who delivers, Deliver to, Due back, Who picks up, Pick up at) follow the plan until the matching "on" column is filled, then freeze. The "on" columns (Delivered on, Picked up on, Keeper received on) are written only on the receiver's or the runner's own press, never from a plan.
 - **A cancelled plan clears only what the app wrote.** When a plan is dropped before Delivered on (S11), the app blanks the cells that still hold its values and leaves the row's ID, so the row is open again. Anything Dennis typed stays (Q17).
 - **Formula cells are refused** by the writer, held and listed on Problems, as now. One write per row per change, replacing an untried pending write for the same cells.
+- **Which presses exist where.** Runs, "I got them" and "Got them from <name>" are moved-only today (9.2), so in a synced group the "on" dates stay Dennis's to type; the app writes them there only if those presses reach synced groups later. In a synced group the app writes the planned columns (from "Sheets are assigned" and "Name who picks up") and the report's columns.
 - **Mirror groups** get no writes. **Moved groups** keep the same columns in the app, and the export writes them (it already writes one Sheet log row per stack).
 
 W2 stays: the reported count also goes to With circulator on the booking's own Shifts row, because Home's total reads Shifts.
@@ -395,7 +396,7 @@ The collect list is every booking with a count in With circulator and no Retriev
 
 | Way back | The row | Moved key | Synced |
 |---|---|---|---|
-| Pickup | "Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm today." Red "Nobody to pick up yet" after 1 day without a run (S10). | Choose who picks up (the plan form prefilled with the person, the address and the date). | "Type a Retriever on Finley's Shifts row when someone has them." |
+| Pickup | "Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm today." Red "Nobody to pick up yet" after 1 day without a run (S10). | Choose who picks up (the plan form prefilled with the person, the address and the date). | "Name who picks up" (a member or a typed name, and a day), which writes Who picks up, Pick up at and Due back on the stack's Sheet log row (W3) and counts for stop 6; then "Type a Retriever on Finley's Shifts row when someone has them." |
 | Drop-off | "Finley drops 34 signatures at the office front desk, Monday." | Got them (the count prefilled, editable) | Same words to type. |
 | Gave to someone | "Finley gave 34 signatures to Casey." Grouped under Casey when Casey is on People. | Got them from Casey | Same. |
 | Not sure, or no report | "Finley has 34 signatures. No way back yet." | Call or text Finley | Same. |
@@ -552,7 +553,7 @@ All new tables are the app's own (`own()`: `id`, `org_id`), so a read never touc
 
 **`org`** gains `drop_spots` (jsonb, a list of up to 5 `{ name, taker }`, default empty; `taker` is the member who takes sheets there, or null, S10) and `print_own` (boolean, default false).
 
-**Shifts tab:** no new columns (W1 superseded by W3). **Sheet log tab:** no new columns; the writer locates the existing headers from the last good read. **`sheet_plan`** gains `sheet_log_id` (text, the stack's row ID once one is taken, W3). Each Sheet log write is a `sheet_write` row like a Shifts write, holding the values written, which are the app's last values for those cells.
+**Shifts tab:** no new columns (W1 superseded by W3). **Sheet log tab:** no new columns; the writer locates the existing headers from the last good read. **`sheet_plan`** gains `sheet_log_id` (text, the stack's row ID once one is taken, W3), `collector` (text, who picks up or takes the sheets, S10) and `collect_on` (text date). **`sheet_log_open`** (new, carries `org_id`): `sheet_id`, `row`; the pre-stamped Sheet log rows with an ID and nothing else typed, replaced on each good synced read. **`sheet_run.runner`** becomes nullable, so a run can wait for a runner (S10, S11). Each Sheet log write is a `sheet_write` row like a Shifts write, holding the values written, which are the app's last values for those cells.
 
 **Keys move with their booking.** When "Put me back" makes a new booking for the same person and shift, the plan is copied to it. A booking whose key changes (`fillOpenRow` re-keys a cleared booking) leaves its plan and report behind; neither applies to a cleared booking.
 
