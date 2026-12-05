@@ -105,7 +105,7 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 /* --- Controls: four kinds, each with its own look ---------------------------
    .key-primary  the one primary action: a filled azurite key, strongest
    .key-action   an action: a raised metal button, standing proud (canon rule 10)
-   .key-row   a repeated row action or a dismiss: flat paper, an edge, no relief
+   .key-row   a repeated row action or a dismiss: raised metal, smaller than an action key
    .bank     filters and views: one tray of keys; the chosen key is sunk
    .stepper  Earlier and Later: two keys in a tray, each with a chevron  */
 .key {
@@ -132,10 +132,11 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 
 .key-row {
   min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
-  background: var(--paper); color: var(--text-strong); border: 1px solid var(--control-edge);
-  box-shadow: none;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
 }
-.key-row:hover { background: var(--section-050); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:hover { background-image: var(--metal-hover); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
 .key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
 
 /* Switch bank: a shallow well holding one set of keys. */
@@ -175,12 +176,14 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 .stepper .prev::before { transform: rotate(45deg); margin-left: 2px; }
 .stepper .next::after { transform: rotate(-135deg); margin-right: 2px; }
 
-/* Quiet key: a dismiss or a low-weight action. Flat, no edge until it is under the pointer. */
+/* Quiet key: a dismiss or a low-weight action. Raised metal like the row key, smaller than an action key. */
 .key-quiet {
   min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
-  background: transparent; color: var(--text-strong); border: 1px solid transparent; box-shadow: none;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
 }
-.key-quiet:hover { background: var(--section-050); border-color: var(--control-edge); text-decoration: underline; text-decoration-color: var(--link); }
+.key-quiet:hover { background-image: var(--metal-hover); text-decoration: underline; text-decoration-color: var(--link); }
 .key-quiet:active { background: var(--sunk); box-shadow: var(--inset-key); }
 
 /* A well: a shallow cut in the page that holds controls or a note. */
@@ -258,8 +261,8 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
 
 /* Fallbacks (canon rule 7): every material becomes the flat surface it stands on. */
 @media (prefers-contrast: more), (forced-colors: active), print {
-  .bar, .key-action, .bank, .bank > *, .plate, .stepper, .well, .window { background-image: none !important; box-shadow: none !important; }
-  .bar, .plate, .key-action, .bank > * { background-color: var(--surface-raised) !important; }
+  .bar, .key-action, .key-row, .key-quiet, .bank, .bank > *, .plate, .stepper, .well, .window { background-image: none !important; box-shadow: none !important; }
+  .bar, .plate, .key-action, .key-row, .key-quiet, .bank > * { background-color: var(--surface-raised) !important; }
   .bank { background: var(--bg); }
   .key-primary { box-shadow: none; }
 }
@@ -404,3 +407,37 @@ th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom
 .spotstep .key { min-width: 40px; justify-content: center; }
 .spotstep output { min-width: 2.2em; text-align: center; font-weight: 700; }
 .key:disabled, .key:disabled:hover { color: var(--text-muted); cursor: not-allowed; text-decoration: none; background-image: none; background: var(--paper); box-shadow: none; }
+
+/* 9. Every control looks pressable (change 38) -----------------------------------
+   Metal for what you press, paper for what you read, a well for a tray of keys.
+   Status words (span.tag, span.cell) stay flat: only links are raised. */
+details > summary:not(.key) {
+  width: fit-content; max-width: 100%; list-style: none; padding: 0 var(--space-3);
+  border: 1px solid var(--control-edge); border-radius: var(--radius);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); font-weight: 600;
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+details > summary:not(.key)::-webkit-details-marker { display: none; }
+details > summary:not(.key)::after {
+  content: ""; flex: none; width: .45em; height: .45em; margin-left: var(--space-2);
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-.15em) rotate(45deg);
+}
+details[open] > summary:not(.key)::after { transform: translateY(.1em) rotate(-135deg); }
+details > summary:not(.key):hover { background-image: var(--metal-hover); text-decoration: underline; text-decoration-color: var(--link); }
+details > summary:not(.key):active, details[open] > summary:not(.key) { background: var(--sunk); box-shadow: var(--inset-key); }
+
+a.tag[class*="state-"], a.cell[class*="state-"] {
+  border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+a.tag[class*="state-"]:active, a.cell[class*="state-"]:active { box-shadow: var(--inset-key); }
+
+nav.strip { border-color: var(--control-edge); box-shadow: var(--drop-control); }
+nav.strip > a { border-right: 1px solid var(--control-edge); box-shadow: var(--bevel-hi-control), var(--bevel-lo); }
+nav.strip > a:last-child { border-right: 0; }
+nav.strip > a:hover { text-decoration: underline; }
+nav.strip > a:active { box-shadow: var(--inset-key); }
+
+h2 a:not(.key), h3 a:not(.key) { text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
