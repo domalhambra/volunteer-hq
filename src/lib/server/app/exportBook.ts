@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { handoffEffect } from './petition';
+import { handoffEffect } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 
 type Request = typeof schema.sheet_request.$inferSelect;

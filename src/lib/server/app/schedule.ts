@@ -8,7 +8,7 @@ import { clearsNew, stillNew } from '../../schedule/personWords';
 import { sheetsAssigned } from '../../schedule/custody';
 import { sheetTag, type Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
-import { sheetsOutFrom } from './petition';
+import { sheetsOutFrom } from '../../schedule/handoffs';
 import { writesWorkbook } from './mode';
 
 export type PersonOnShift = {

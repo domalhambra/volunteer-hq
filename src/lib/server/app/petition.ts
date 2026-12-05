@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
+import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
@@ -29,37 +30,6 @@ export const HANDOFF_KINDS = {
 	'passed-on': 'Sheets passed to someone else'
 } as const;
 export type HandoffKind = keyof typeof HANDOFF_KINDS;
-
-/**
- * What each kind does to the counts. Sheets out: "Blank sheets delivered".
- * Sheets back, with their signatures turned in: picked up, dropped off at the
- * office, left at a drop spot. "Turned in to campaign" is a record only, so it
- * is not in the table. The words the app wrote before it took the workbook's
- * ("Dropped off", "Picked up", "Dropped at the office", "Left at a drop spot")
- * stay as aliases, so rows already logged still count. Any other words count as
- * neither. The match ignores case and spaces at the ends.
- */
-const EFFECT = new Map<string, 'out' | 'back' | 'away'>([
-	['blank sheets delivered', 'out'],
-	['filled sheets picked up', 'back'],
-	['filled sheets dropped off', 'back'],
-	['sheets left at a drop spot', 'back'],
-	// The giver's side of a pass: sheets leave them, no signatures count. The receiver's side is a delivery.
-	['sheets passed to someone else', 'away'],
-	['dropped off', 'out'],
-	['picked up', 'back'],
-	['dropped at the office', 'back'],
-	['left at a drop spot', 'back']
-]);
-/** Out, back, away (passed to someone), or null for a record-only or unknown word. */
-export const handoffEffect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
-const effect = handoffEffect;
-const isDrop = (what: string | null) => effect(what) === 'out';
-const isPick = (what: string | null) => effect(what) === 'back';
-
-/** Sheets out per volunteer from their handoffs: drop-offs less sheets back. */
-export const sheetsOutFrom = (rows: { what_happened: string | null; sheets: number | null }[]) =>
-	rows.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) || effect(h.what_happened) === 'away' ? -(h.sheets ?? 0) : 0), 0);
 
 /**
  * Signatures in hand on a date: validated in checks dated on or before it, plus

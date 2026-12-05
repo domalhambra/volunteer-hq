@@ -6,7 +6,8 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import { deleteTracked, inGroup, insertTracked, updateTracked } from './history';
-import { HANDOFF_KINDS, sheetsOutFrom } from './petition';
+import { HANDOFF_KINDS } from './petition';
+import { sheetsOutFrom } from '../../schedule/handoffs';
 import { shiftsBetween } from './schedule';
 
 export type AfterEntry = {
