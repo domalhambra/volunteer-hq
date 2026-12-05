@@ -9,7 +9,7 @@ import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../li
 import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
-import { appEdits } from '../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { todayBoard } from '../../../lib/server/app/today';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,7 +67,9 @@ export const load: PageServerLoad = async (event) => {
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles: organizerView ? await todayBoard(db, group, now) : [],
 		organizer: organizerView,
-		moved: appEdits(group.mode)
+		moved: appEdits(group.mode),
+		/** The answers (Can't make it, Said yes, Said no, Put someone here) show in synced and moved. */
+		canAnswer: canChange(group.mode)
 	};
 };
 

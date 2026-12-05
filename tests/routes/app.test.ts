@@ -490,13 +490,22 @@ describe('the organizer pages use the three controls', () => {
 		expect(body).toContain('Write an ask-who-is-free email');
 	});
 
-	test('the schedule zoom is a switch bank and Earlier/Later a stepper', async () => {
+	test('the schedule zoom is a switch bank, and the day steps read Previous day and Next day', async () => {
 		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
 		expect(body).toMatch(/<nav class="bank" aria-label="How much to show"/);
 		expect(body).toMatch(/aria-current="page"[^>]*>1 day/);
 		expect(body).toMatch(/<nav class="bank stepper"/);
-		expect(body).toContain('>Earlier</a>');
-		expect(body).toContain('>Later</a>');
+		expect(body).toContain('>Previous day</a>');
+		expect(body).toContain('>Next day</a>');
+		expect(body).not.toContain('>Earlier</a>');
+	});
+
+	test('the 7 and 28 day views keep Earlier and Later', async () => {
+		for (const zoom of [7, 28]) {
+			const body = await html(schedulePage, async () => schedule.load(await ev(`/schedule?zoom=${zoom}&day=2025-12-04`)));
+			expect(body).toContain('>Earlier</a>');
+			expect(body).toContain('>Later</a>');
+		}
 	});
 
 	test('the 28 days open on the Monday of the asked week and step by four weeks', async () => {
@@ -522,18 +531,45 @@ describe('the organizer pages use the three controls', () => {
 		expect(body).toContain('aria-label="Monday, December 1"');
 	});
 
-	test('one day: fuller words per person, and the open spots of a place on one line', async () => {
+	test('one day: places grouped, each with its id, "n of m filled" and short status words', async () => {
 		// The test clock reads early December 2025; the ask was on Monday, December 1.
 		await db.update(schema.booking).set({ asked_at: new Date('2025-12-01T15:00:00Z') }).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.state, 'pencilled')));
 		for (const day of ['2025-12-04', '2025-12-05', '2025-12-06']) {
-			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; people: { state: string }[] }[] };
+			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; where: { key: string }; people: { state: string }[] }[] };
 			const body = await html(schedulePage, async () => data);
+			const placeKeys = [...new Set(data.shifts.map((s) => s.where.key))];
+			expect(body.match(/<section class="place[ "][^>]*id="place-/g) ?? []).toHaveLength(placeKeys.length);
+			for (const k of placeKeys) expect(body).toContain(`id="place-${k}"`);
+			expect(body).toMatch(/\d+ of \d+ filled/);
 			const open = data.shifts.filter((s) => s.open > 0);
 			expect(keys(body, 'key-row').filter((k) => k === 'Who could fill it')).toHaveLength(open.length);
-			for (const s of open.filter((s) => s.open > 1)) expect(body).toContain(`${s.open} open spots`);
-			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toContain('>Confirmed</span>');
-			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toContain('>Asked Monday</span>');
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toMatch(/>Confirmed<\/span>/);
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toMatch(/>Tentative<\/span>/);
+			expect(body).not.toMatch(/Pencilled|Asked Monday/);
 		}
+	});
+
+	test('mirror shows no Change menu and no Put someone here; synced shows Can\'t make it but no Coming; moved shows both', async () => {
+		// Only the places: the Needs card above them has menus of its own.
+		const one = async (d: string) => (await html(schedulePage, async () => schedule.load(await ev(`/schedule?day=${d}`)))).split('<div class="places')[1] ?? '';
+		// Thursday is full; Friday and Saturday have open spots.
+		const day = async () => (await Promise.all(['2025-12-04', '2025-12-05', '2025-12-06'].map(one))).join('');
+		const mirror = await day();
+		expect(mirror).toContain('Confirmed');
+		expect(mirror).not.toMatch(/class="menu[ "]/);
+		expect(mirror).not.toContain('Put someone here');
+		expect(mirror).not.toContain("can't make it");
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const synced = await day();
+		expect(synced).toMatch(/class="menu[ "]/);
+		expect(synced).toContain("can't make it");
+		expect(synced).toContain('Put someone here');
+		expect(synced).not.toContain('is coming');
+		expect(synced).not.toContain('Move to another shift');
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		const moved = await day();
+		expect(moved).toContain('Move to another shift');
+		expect(moved).toContain('Put someone here');
 	});
 
 	test('after the move the schedule has one primary: Put someone somewhere', async () => {

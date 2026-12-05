@@ -40,3 +40,21 @@ export function personWords(p: PersonOnShift, today: string, zone = 'UTC'): stri
 	}
 	return 'Booked';
 }
+
+export type StatusWord = 'Confirmed' | 'No reply' | 'Tentative' | 'Booked' | 'New';
+
+/**
+ * The one short word beside a name on the schedule day. No reply is a booking in
+ * the next 2 days that has not been confirmed (the window of Home's Check in).
+ * New follows `isNew`, which `describeShifts` sets from `stillNew`.
+ */
+export function statusWord(p: PersonOnShift, today: string, _zone = 'UTC'): StatusWord {
+	if (p.state === 'confirmed') return 'Confirmed';
+	if (p.state === 'booked') {
+		const ahead = daysBetween(today, p.shiftDate);
+		return ahead >= 0 && ahead <= 2 ? 'No reply' : 'Booked';
+	}
+	if (p.source === 'signup' && p.isNew) return 'New';
+	if (p.state === 'pencilled') return 'Tentative';
+	return 'Booked';
+}
