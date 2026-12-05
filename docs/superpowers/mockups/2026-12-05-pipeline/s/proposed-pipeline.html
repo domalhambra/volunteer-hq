@@ -25,7 +25,8 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-station .pl-stop{width:2.2em;height:2.2em;font-size:18px}
 .pl-station .pl-name{font-weight:700;color:var(--text-strong);line-height:1.2}
 .pl-station .pl-n{font-size:28px;font-weight:700;line-height:1;color:var(--text-strong)}
-.pl-station .pl-next{font-size:var(--fs-label);color:var(--text-muted);line-height:1.25}
+.pl-station .pl-stop{order:0}.pl-station .pl-n{order:1}.pl-station .pl-name{order:2}.pl-station .pl-late{order:3}
+.pl-station .pl-next{order:4;font-size:var(--fs-label);color:var(--text-muted);line-height:1.25}
 .pl-station .pl-late{font-size:var(--fs-label);font-weight:700;color:var(--danger);line-height:1.25}
 .pl-station .pl-late::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.35em;border-radius:999px;background:var(--danger-fill);vertical-align:.05em}
 /* every station is a raised key; the one you are looking at is pressed in */
@@ -41,7 +42,8 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
   .pl-track{grid-template-columns:1fr;gap:var(--space-2)}
   .pl-track::before{left:calc(var(--space-3) + 1.1em + 8px);right:auto;top:20px;bottom:20px;width:6px;height:auto}
   .pl-station{flex-direction:row;flex-wrap:wrap;text-align:left;align-items:center;column-gap:var(--space-3);padding:var(--space-2) var(--space-3)}
-  .pl-station .pl-name{flex:1 1 8em}
+  .pl-station .pl-name{flex:1 1 8em;order:1}
+  .pl-station .pl-n{order:2}
   .pl-station .pl-n{font-size:24px}
   .pl-station .pl-next,.pl-station .pl-late{flex-basis:100%;padding-left:calc(2.2em + var(--space-3))}
   .pl-loop{margin:var(--space-3) 0 0}
