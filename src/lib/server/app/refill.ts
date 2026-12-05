@@ -4,7 +4,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, mondayOf, shortName } from '../../schedule/dates';
+import { addDays, mondayOf, shortName, zonedInstant } from '../../schedule/dates';
 import { clearsNew, stillNew } from '../../schedule/personWords';
 import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
 import { fitScore, type FitPerson } from '../../schedule/fit';
@@ -174,7 +174,8 @@ export type Spot = { shiftKey: string; where: string; date: string; start: strin
  * Open spots that suit one person, best fit first, then soonest. A spot fits
  * when the person told the group the day, usually does that day, or will go to
  * that part of town; being New alone is not a fit. Spots the person already
- * holds, or that overlap a shift they hold, are left out.
+ * holds, or that overlap a shift they hold, are left out, and so are shifts
+ * that have already started.
  */
 export async function spotsFor(
 	db: Db,
@@ -182,8 +183,9 @@ export async function spotsFor(
 	personKey: string,
 	today: string,
 	zone: string,
-	opts: { days?: number; limit?: number } = {}
+	opts: { days?: number; limit?: number; now?: Date } = {}
 ): Promise<Spot[]> {
+	const now = opts.now ?? new Date();
 	const scoped = forOrg(db, orgId);
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 	if (!p) return [];
@@ -209,6 +211,8 @@ export async function spotsFor(
 	const out: Spot[] = [];
 	for (const s of shifts) {
 		if (s.open <= 0 || heldKeys.has(s.key)) continue;
+		// A shift that has already started, in the group's zone, is no spot to offer.
+		if (zonedInstant(s.date, s.start, zone) <= now) continue;
 		const end = shiftEnd(s.start, s.end);
 		const busy = holding.some((b) => {
 			const o = shiftOf.get(b.shift_key);

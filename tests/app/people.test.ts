@@ -534,6 +534,19 @@ describe('spots that fit', () => {
 		expect(market.every((s, i) => i === 0 || market[i - 1].score >= s.score)).toBe(true);
 	});
 
+	test('a shift that has already started today is left out', async () => {
+		await shiftOn('s:early', '2025-12-05', '08:00', '09:00');
+		await shiftOn('s:late', '2025-12-05', '11:00', '12:00');
+		// 10:30 am in New York on Friday, December 5: the 8 o'clock shift is under way, the 11 o'clock is not.
+		const now = new Date('2025-12-05T15:30:00Z');
+		const keys = (await spotsFor(db, orgId, AVERY, '2025-12-05', 'America/New_York', { now })).map((x) => x.shiftKey);
+		expect(keys).toContain('s:late');
+		expect(keys).not.toContain('s:early');
+		// A group in another zone has a different clock: 10:30 in New York is 07:30 in Los Angeles, so neither has started.
+		const la = (await spotsFor(db, orgId, AVERY, '2025-12-05', 'America/Los_Angeles', { now })).map((x) => x.shiftKey);
+		expect(la).toEqual(expect.arrayContaining(['s:early', 's:late']));
+	});
+
 	test('a full spot, or one the person holds, is left out', async () => {
 		await shiftOn('s:held', '2025-12-05', '09:00', '10:00');
 		await book('b:held', AVERY, 's:held', 'booked');
