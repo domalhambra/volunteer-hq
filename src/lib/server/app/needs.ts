@@ -3,6 +3,10 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, timeWords, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
+import { cancelledOnLog, droppedStacks, keptUndos, sheetLogDiffers } from '../sync/sheetLog';
+import { writesWorkbook } from './mode';
+import { firstOf } from './signupNote';
+import { workbookLink } from './guard';
 import { groupPetition, needsYou, type NeedAction, type NeedItem } from '../../schedule/needs';
 import { LATE, reportIn } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
@@ -35,7 +39,7 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 	const petition = (group.petition_on ? await petitionNeeds(db, group, now) : []).filter(
 		(i) => !i.id.startsWith('petition-held:') || ![...back.reported].some((k) => i.id.startsWith(`petition-held:${k}:`))
 	);
-	const extra = [...petition, ...(await fallbackNeeds(db, group, now)), ...back.items];
+	const extra = [...petition, ...(await fallbackNeeds(db, group, now)), ...(await sheetLogNeeds(db, group, now)), ...back.items];
 	// G20: report-missing names the job of a shift's after-record for the bookings that can report.
 	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra }).filter(
 		(i) => !i.id.startsWith('after:') || !back.afterShifts.has(i.id.slice('after:'.length))
@@ -238,6 +242,81 @@ async function fallbackNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[
 				at: start
 			});
 		}
+	}
+	return items;
+}
+
+/** How long an Undo whose reverse the Sheet log kept stays an item: the window needs-you looks back. */
+const KEPT_DAYS = 7;
+
+/**
+ * The Sheet log items of a group that writes its workbook (W5, W11, W12, S14):
+ * a stack whose link was dropped, with "Link again"; a cancelled or moved
+ * booking whose stack is still planned on the Sheet log, with "Clear the app's
+ * cells" and "Keep it"; an Undo whose reverse the guards refused; and a cell
+ * that holds other words than the app's last value.
+ */
+export async function sheetLogNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
+	if (!writesWorkbook(group.mode)) return [];
+	const people = new Map((await forOrg(db, group.id).select(schema.person)).map((p) => [p.source_key, p.name]));
+	const first = (key: string) => firstOf(people.get(key)) || 'Someone';
+	const details = (key: string) => ({ label: `See ${first(key)}'s details`, href: `/people/${encodeURIComponent(key)}` });
+	const items: NeedItem[] = [];
+
+	for (const d of await droppedStacks(db, group.id)) {
+		items.push({
+			id: `stack-changed:${d.stackId}`,
+			kind: 'sheetlog',
+			words: `${first(d.personKey)}'s stack on the Sheet log changed. The app stopped writing to it.`,
+			details: details(d.personKey),
+			actions: [{ label: 'Link again', post: '/updates?/linkagain', fields: { stack: d.stackId } }],
+			at: d.at
+		});
+	}
+
+	for (const c of await cancelledOnLog(db, group.id)) {
+		const day = c.shiftDate ? weekdayWords(c.shiftDate) : 'their shift';
+		const what = [c.sheets !== null ? `${c.sheets} ${c.sheets === 1 ? 'sheet' : 'sheets'}` : null, c.giver]
+			.filter(Boolean)
+			.join(', ');
+		const lead =
+			c.why === 'cancelled'
+				? `${first(c.personKey)} cancelled ${day}.`
+				: c.why === 'moved'
+					? `${first(c.personKey)} moved off ${day}.`
+					: `${first(c.personKey)}'s shift is now ${day}, and the sheets are planned for ${weekdayWords(c.giverDay!)}.`;
+		items.push({
+			id: `stack-cancelled:${c.bookingKey}`,
+			kind: 'sheetlog',
+			words: `${lead} Their stack on the Sheet log${what ? ` (${what})` : ''} is still planned.`,
+			details: details(c.personKey),
+			actions: [
+				{ label: "Clear the app's cells", post: '/updates?/clearcells', fields: { booking: c.bookingKey } },
+				{ label: 'Keep it', post: '/updates?/keepstack', fields: { booking: c.bookingKey } }
+			],
+			at: c.shiftDate ? zonedInstant(c.shiftDate, '00:00', group.time_zone) : now
+		});
+	}
+
+	const workbook = workbookLink(group.workbook_id) ?? '/updates';
+	for (const line of await keptUndos(db, group.id, new Date(now.getTime() - KEPT_DAYS * 86_400_000))) {
+		items.push({
+			id: `sheetlog-kept:${line.id}`,
+			kind: 'sheetlog',
+			words: "Undone in the app. The Sheet log kept Dennis's words.",
+			actions: [{ label: 'See it on the workbook', href: workbook }],
+			at: line.at
+		});
+	}
+
+	for (const d of await sheetLogDiffers(db, group.id)) {
+		items.push({
+			id: `sheetlog-words:${d.stackId}:${d.header}`,
+			kind: 'sheetlog',
+			words: `The Sheet log has other words for ${first(d.personKey)}'s stack: ${d.header} reads ${d.workbook}, the app planned ${d.app.trim() || 'nothing'}.`,
+			actions: [details(d.personKey)],
+			at: now
+		});
 	}
 	return items;
 }

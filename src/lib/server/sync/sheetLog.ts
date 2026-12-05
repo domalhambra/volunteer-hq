@@ -4,7 +4,8 @@ import * as schema from '../db/schema';
 import type { GiverKind, ReportReturn, ReturnHow, SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { inGroup } from '../app/history';
+import { inGroup, logChange, undo, updateTracked, type ChangeRow, type UndoResult } from '../app/history';
+import { firstOf } from '../app/signupNote';
 import { parseDate } from '../../workbook/cells';
 import { norm } from '../../workbook/keys';
 import { ID_HEADER, TABS } from '../../workbook/shape';
@@ -395,8 +396,8 @@ function isoDay(v: string): string | null {
 	return null;
 }
 
-/** Reads a stack's facts from the records: its person, plans with their names, its bookings' reports and the known Delivered on. */
-export async function stackFacts(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect): Promise<StackFacts> {
+/** How the Sheet log names people: members and people by display name, never an email; a drop spot's keeper. */
+async function namer(t: Db, orgId: string) {
 	const scoped = forOrg(t, orgId);
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await t
@@ -427,6 +428,16 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 		const keeper = spot?.taker ? team.find((m) => m.email === spot.taker) : undefined;
 		return keeper ? teamName(keeper) : null;
 	};
+	/** A plan's giver by display name: the drop spot, else the runner or member; null for own sheets or none. */
+	const giverOf = async (p: typeof schema.sheet_plan.$inferSelect) =>
+		!p.giver_kind || p.giver_kind === 'own' ? null : p.giver_kind === 'spot' ? p.giver : await whoIs(p.giver);
+	return { zone: group?.zone ?? 'America/New_York', team, personName, whoIs, keeperOf, giverOf };
+}
+
+/** Reads a stack's facts from the records: its person, plans with their names, its bookings' reports and the known Delivered on. */
+export async function stackFacts(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect): Promise<StackFacts> {
+	const scoped = forOrg(t, orgId);
+	const { zone, team, personName, whoIs, keeperOf, giverOf } = await namer(t, orgId);
 
 	const sp = schema.sheet_plan;
 	const rows = await scoped.select(sp, eq(sp.stack_id, stack.id));
@@ -445,7 +456,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			has: p.has,
 			sheets: p.sheets,
 			giverKind: p.giver_kind,
-			giverName: p.giver_kind === 'own' ? null : p.giver_kind === 'spot' ? p.giver : await whoIs(p.giver),
+			giverName: await giverOf(p),
 			assignedAt: p.assigned_at,
 			giverDay: p.giver_day,
 			deliverTo: p.deliver_to,
@@ -470,7 +481,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			bookingKey: r.booking_key,
 			shiftDate: shift?.date ?? '',
 			signatures: r.signatures,
-			reportDate: at ? todayIn(group?.zone ?? 'America/New_York', at) : null,
+			reportDate: at ? todayIn(zone, at) : null,
 			w2Skipped: r.w2_skipped,
 			returnHow: r.return_how,
 			returnWhere: r.return_where,
@@ -676,4 +687,201 @@ export async function sheetLogDiffers(
 		}
 	}
 	return out;
+}
+
+// ---- Keeping the Sheet log honest after edits, cancels and Undo (W5, W11, W12) ----
+
+/** The skips that leave Dennis's words on the Sheet log: a cell typed by hand, a frozen one, Circulator or Sheets once delivered. */
+const KEPT: readonly SheetLogSkip['why'][] = ['typed-by-hand', 'frozen', 'on-filled'];
+const keptAny = (r: Awaited<ReturnType<typeof queueSheetLog>> | null) => !!r?.skipped.some((s) => KEPT.includes(s.why));
+
+/** The flash of an Undo whose reverse the guards refused (W11). */
+export const KEPT_WORDS = "Undone. The Sheet log kept Dennis's words.";
+
+export type SheetLogResult = { ok: true; words: string; change: string; queued: boolean } | { ok: false; why: string };
+
+const NOT_SYNCED = 'Change it in the workbook.';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether the group writes its workbook. `org` has no org_id, so it is read by its id. */
+async function synced(t: Db, orgId: string): Promise<boolean> {
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	return !!group && writesWorkbook(group.mode);
+}
+
+async function firstNameOf(t: Db, orgId: string, personKey: string): Promise<string> {
+	const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, personKey));
+	return firstOf(p?.name) || 'Someone';
+}
+
+/**
+ * "Link again" (W5): an organizer clears a dropped link's `unlinked_at` and the
+ * stack is written again through `syncStack`, which links the person's open
+ * row or claims the lowest open one, with every guard. One history line, with
+ * Undo, holds the stack as it was and as it became (the link itself is system
+ * state, PF10). The caller drains after it commits.
+ */
+export async function linkAgain(db: Db, orgId: string, by: string, stackId: string): Promise<SheetLogResult> {
+	return inGroup(db, orgId, async (t): Promise<SheetLogResult> => {
+		if (!(await synced(t, orgId))) return { ok: false, why: NOT_SYNCED };
+		const scoped = forOrg(t, orgId);
+		const st = schema.sheet_stack;
+		// A stack id is a uuid; anything else posted names no stack.
+		const [before] = UUID.test(stackId) ? await scoped.select(st, eq(st.id, stackId)) : [];
+		if (!before) return { ok: false, why: 'That stack is not on the record.' };
+		if (!before.unlinked_at) return { ok: false, why: 'That stack is linked already.' };
+		await scoped.update(st, { unlinked_at: null }, eq(st.id, stackId));
+		const r = await syncStack(t, orgId, stackId);
+		const [after] = await scoped.select(st, eq(st.id, stackId));
+		const words = `Linked ${await firstNameOf(t, orgId, before.person_key)}'s stack on the Sheet log again.`;
+		const change = await logChange(t, orgId, { by, words, table: 'sheet_stack', key: stackId, before, after });
+		return { ok: true, words, change, queued: (r?.queued.length ?? 0) > 0 };
+	});
+}
+
+/**
+ * The keys of a cancelled or moved booking's stack (W12). The booking's plan
+ * leaves the stack, tracked with Undo. With `clear`, the stack is written again
+ * with nothing planned for that booking (`syncStack`), so the app's cells for it
+ * go back to the other plans' values or to blank, guarded: a cell Dennis typed
+ * or a frozen one stays.
+ */
+async function leaveStack(db: Db, orgId: string, by: string, bookingKey: string, clear: boolean): Promise<SheetLogResult> {
+	return inGroup(db, orgId, async (t): Promise<SheetLogResult> => {
+		if (!(await synced(t, orgId))) return { ok: false, why: NOT_SYNCED };
+		const [plan] = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+		if (!plan?.stack_id) return { ok: false, why: 'That stack is not planned on the Sheet log any more.' };
+		const first = await firstNameOf(t, orgId, plan.person_key);
+		const said = clear ? `Cleared the app's cells for ${first}'s stack on the Sheet log.` : `Kept ${first}'s stack on the Sheet log as it is.`;
+		const done = await updateTracked(t, orgId, { by, words: said }, 'sheet_plan', plan.id, { stack_id: null });
+		const r = clear ? await syncStack(t, orgId, plan.stack_id) : null;
+		const words = keptAny(r) ? `${said} The Sheet log kept Dennis's words.` : said;
+		return { ok: true, words, change: done!.change, queued: (r?.queued.length ?? 0) > 0 };
+	});
+}
+
+/** "Clear the app's cells" (W12): the plan leaves the stack and the app's cells for it are cleared, guarded. */
+export const clearStackCells = (db: Db, orgId: string, by: string, bookingKey: string) => leaveStack(db, orgId, by, bookingKey, true);
+
+/** "Keep it" (W12): the plan leaves the stack and the Sheet log row stays as it is. */
+export const keepStack = (db: Db, orgId: string, by: string, bookingKey: string) => leaveStack(db, orgId, by, bookingKey, false);
+
+/** The stacks a set of history lines touched: by a stack line, a plan line (either side), or a report line's booking. */
+async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<string[]> {
+	const ids = new Set<string>();
+	const add = (v: unknown) => {
+		if (typeof v === 'string' && v) ids.add(v);
+	};
+	const bookings = new Set<string>();
+	for (const l of lines) {
+		if (l.table_name === 'sheet_stack') add(l.record_key);
+		else if (l.table_name === 'sheet_plan') {
+			add(l.before?.stack_id);
+			add(l.after?.stack_id);
+		} else if (l.table_name === 'shift_report') {
+			for (const row of [l.before, l.after]) if (typeof row?.booking_key === 'string') bookings.add(row.booking_key);
+		}
+	}
+	if (bookings.size > 0) {
+		const sp = schema.sheet_plan;
+		for (const p of await forOrg(t, orgId).select(sp, inArray(sp.booking_key, [...bookings]))) add(p.stack_id);
+	}
+	return [...ids];
+}
+
+/**
+ * Undo in a group that writes its workbook (W11, PF21): `undo` with a hook, run
+ * inside its transaction, that writes each stack the undone lines touched
+ * (`sheet_plan`, `sheet_stack`, `shift_report`) through `syncStack`, so the
+ * earlier app values or blanks go out with every guard. When a guard keeps a
+ * cell (typed by hand, frozen, or Circulator and Sheets once delivered), the
+ * Undo still reverts the app, its own line is marked `sheet_log_kept`, and the
+ * words are "Undone. The Sheet log kept Dennis's words." In moved and mirror it
+ * is plain `undo`. The caller drains after it commits.
+ */
+export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
+	let kept = false;
+	const result = await undo(db, orgId, changeId, by, async (t, lines) => {
+		kept = false;
+		if (!(await synced(t, orgId))) return;
+		const st = schema.sheet_stack;
+		for (const id of await stacksOf(t, orgId, lines)) {
+			const [stack] = await forOrg(t, orgId).select(st, eq(st.id, id));
+			if (!stack) continue;
+			if (keptAny(await syncStack(t, orgId, id))) kept = true;
+		}
+		if (kept) await forOrg(t, orgId).update(schema.change, { sheet_log_kept: true }, eq(schema.change.undoes, changeId));
+	});
+	return result.ok && kept ? { ok: true, words: KEPT_WORDS } : result;
+}
+
+/** Open stacks whose link was dropped and not linked again (W5), for Updates. Empty unless the group writes its workbook. */
+export async function droppedStacks(db: Db, orgId: string): Promise<{ stackId: string; personKey: string; at: Date }[]> {
+	if (!(await synced(db, orgId))) return [];
+	const st = schema.sheet_stack;
+	const rows = await forOrg(db, orgId).select(st, and(isNotNull(st.unlinked_at), isNull(st.closed_at)));
+	return rows.map((s) => ({ stackId: s.id, personKey: s.person_key, at: s.unlinked_at! }));
+}
+
+export type CancelledStack = {
+	bookingKey: string;
+	personKey: string;
+	stackId: string;
+	/** `cancelled` for a booking that no longer holds its spot, `moved` for one moved away, `late` for a delivery day on or after the shift. */
+	why: 'cancelled' | 'moved' | 'late';
+	shiftDate: string | null;
+	giverDay: string | null;
+	sheets: number | null;
+	/** The plan's giver as Updates says it: a drop spot by its name, a person by first name; null for own sheets or none. */
+	giver: string | null;
+};
+
+/**
+ * Plans still on a stack that holds a Sheet log row whose booking no longer
+ * holds its spot (cancelled, moved), or whose delivery day is on or after its
+ * shift day (the shift moved): the Sheet log is never cleared by itself, so
+ * Updates offers "Clear the app's cells" or "Keep it" (W12). Empty unless the
+ * group writes its workbook.
+ */
+export async function cancelledOnLog(db: Db, orgId: string): Promise<CancelledStack[]> {
+	if (!(await synced(db, orgId))) return [];
+	const scoped = forOrg(db, orgId);
+	const sp = schema.sheet_plan;
+	const st = schema.sheet_stack;
+	const plans = await scoped.select(sp, isNotNull(sp.stack_id));
+	if (plans.length === 0) return [];
+	const stacks = new Map((await scoped.select(st, and(isNotNull(st.sheet_log_id), isNull(st.closed_at)))).map((s) => [s.id, s]));
+	const bookings = new Map(
+		(await scoped.select(schema.booking, inArray(schema.booking.source_key, plans.map((p) => p.booking_key)))).map((b) => [b.source_key, b])
+	);
+	const names = await namer(db, orgId);
+	const out: CancelledStack[] = [];
+	for (const p of plans) {
+		const stack = stacks.get(p.stack_id!);
+		const b = bookings.get(p.booking_key);
+		if (!stack || !b) continue;
+		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+		const shiftDate = shift?.date ?? null;
+		const holds = schema.HOLDS_SPOT.includes(b.state);
+		const late = holds && filled(p.giver_day) && shiftDate !== null && p.giver_day! >= shiftDate;
+		if (holds && !late) continue;
+		out.push({
+			bookingKey: p.booking_key,
+			personKey: p.person_key,
+			stackId: stack.id,
+			why: !holds ? (b.state === 'moved' ? 'moved' : 'cancelled') : 'late',
+			shiftDate,
+			giverDay: p.giver_day,
+			sheets: stack.sheets ?? p.sheets,
+			giver: p.giver_kind === 'spot' ? p.giver : firstOf(await names.giverOf(p)) || null
+		});
+	}
+	return out;
+}
+
+/** The Undo lines since `since` whose reverse the guards refused (W11), for Updates. Empty unless the group writes its workbook. */
+export async function keptUndos(db: Db, orgId: string, since: Date): Promise<ChangeRow[]> {
+	if (!(await synced(db, orgId))) return [];
+	const ch = schema.change;
+	return forOrg(db, orgId).select(ch, and(eq(ch.sheet_log_kept, true), gte(ch.at, since)));
 }

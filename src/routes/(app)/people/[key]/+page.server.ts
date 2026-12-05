@@ -22,7 +22,8 @@ import { arrangeKey, firstName, gaveWithGap, openRun, type ArrangeRow } from '..
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { answerForPerson } from '../../../../lib/server/app/sheetsAnswer';
 import { enterReport, reportFormFor } from '../../../../lib/server/app/reportEntry';
-import { sheetLogDiffers, workbookGivers } from '../../../../lib/server/sync/sheetLog';
+import { linkAgain, sheetLogDiffers, workbookGivers } from '../../../../lib/server/sync/sheetLog';
+import { flush } from '../../../../lib/server/app/book';
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
@@ -286,6 +287,25 @@ export const actions: Actions = {
 		if (!result) return fail(404, { error: 'That person is not on your list.' });
 		flash(event.cookies, result.words, result.change);
 		redirect(303, '/people');
+	},
+	/** "Link again" (W5): each of the person's open stacks whose Sheet log row changed is written again. */
+	linkagain: async (event) => {
+		const { member, org } = organizer(event);
+		if (!writesWorkbook(org.mode)) error(403, 'Change this in the workbook.');
+		const db = getDb();
+		const st = schema.sheet_stack;
+		const dropped = await forOrg(db, org.id).select(st, and(eq(st.person_key, event.params.key!), isNotNull(st.unlinked_at), isNull(st.closed_at)));
+		if (dropped.length === 0) return fail(400, { error: 'The app is writing to this stack already.' });
+		let last: Awaited<ReturnType<typeof linkAgain>> | null = null;
+		let queued = false;
+		for (const s of dropped) {
+			last = await linkAgain(db, org.id, member.email, s.id);
+			if (!last.ok) return fail(400, { error: last.why });
+			queued ||= last.queued;
+		}
+		if (queued) await flush(db, org.id, new Date());
+		if (last?.ok) flash(event.cookies, last.words, last.change);
+		redirect(303, back(event.params.key!));
 	},
 	link: async (event) => {
 		const { org } = linker(event);

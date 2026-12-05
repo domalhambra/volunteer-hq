@@ -14,6 +14,7 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as book from '../../src/routes/(app)/book/+page.server';
+import * as changes from '../../src/routes/(app)/changes/+page.server';
 import * as schedule from '../../src/routes/(app)/schedule/+page.server';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
@@ -370,5 +371,79 @@ describe('getting signatures back on Updates (8.4, 9, C5)', () => {
 		expect(mine.groups.flatMap((g) => g.rows).some((r) => r.id === 'pickup-unplanned:b:finley')).toBe(false);
 		const other = await as(memberId, 'o@example.org');
 		expect(other.groups.some((g) => g.kind === 'coming')).toBe(false);
+	});
+});
+
+describe('Updates: the Sheet log keys (W5, W11, W12)', () => {
+	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+	const html = async () => render(updatesPage as never, { props: { data: await load('/updates'), form: null } as never }).body;
+	const stackRow = async (id: string) => (await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.id, id)))[0];
+
+	/** A cancelled booking whose plan is still on a stack that holds a made-up Sheet log row. */
+	async function cancelledOnLog() {
+		const [b] = await forOrg(db, orgId).select(schema.booking);
+		await forOrg(db, orgId).update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, b.source_key));
+		const [s] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: b.person_key, sheet_log_id: 'S9001', sheets: 40, opened_at: new Date() });
+		const [p] = await forOrg(db, orgId).insert(schema.sheet_plan, {
+			booking_key: b.source_key, person_key: b.person_key, shift_key: b.shift_key, has: 'dropoff', sheets: 40,
+			answered_at: new Date(), answered_by: 'o@example.org', stack_id: s.id
+		});
+		return { booking: b.source_key, plan: p.id, stack: s.id };
+	}
+
+	test('Link again is a row of its own group, posts to Updates and comes back with Undo', async () => {
+		await setMode('synced');
+		const [person] = await forOrg(db, orgId).select(schema.person);
+		const [s] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: person.source_key, sheets: 40, opened_at: new Date(), unlinked_at: new Date() });
+		const data = (await load('/updates')) as { groups: { kind: string; heading: string; rows: { id: string }[] }[] };
+		const group = data.groups.find((g) => g.kind === 'sheetlog');
+		expect(group?.heading).toBe('The Sheet log · 1');
+		expect(group?.rows.map((r) => r.id)).toEqual([`stack-changed:${s.id}`]);
+		const body = await html();
+		expect(body).toContain('action="/updates?/linkagain"');
+		const ev = await eventFor(db, orgId, { form: { stack: s.id, back: '/updates' } });
+		const r = await outcome(async () => updates.actions.linkagain(ev));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect((await stackRow(s.id)).unlinked_at).toBeNull();
+		const said = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(said.words).toMatch(/^Linked .+'s stack on the Sheet log again\.$/);
+		expect(said.undo).toBeTruthy();
+		// Pressed again, or posted with no stack, it is refused with words.
+		const again = await outcome(async () => updates.actions.linkagain(await eventFor(db, orgId, { form: { stack: s.id } })));
+		expect(again.returned).toMatchObject({ status: 400, data: { error: 'That stack is linked already.' } });
+		const none = await outcome(async () => updates.actions.linkagain(await eventFor(db, orgId, { form: { stack: 'not-a-stack' } })));
+		expect(none.returned).toMatchObject({ status: 400 });
+	});
+
+	test('Clear the app\'s cells and Keep it take the plan off the stack, and /changes Undo puts it back', async () => {
+		await setMode('synced');
+		const c = await cancelledOnLog();
+		const body = await html();
+		expect(body).toContain('action="/updates?/clearcells"');
+		expect(body).toContain('action="/updates?/keepstack"');
+		const ev = await eventFor(db, orgId, { form: { booking: c.booking, back: '/updates' } });
+		expect((await outcome(async () => updates.actions.clearcells(ev))).thrown).toMatchObject({ status: 303, location: '/updates' });
+		let [p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.id, c.plan));
+		expect(p.stack_id).toBeNull();
+		const said = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		const undone = await outcome(async () => changes.actions.undo(await eventFor(db, orgId, { form: { change: said.undo } })));
+		expect(undone.thrown).toMatchObject({ status: 303 });
+		[p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.id, c.plan));
+		expect(p.stack_id).toBe(c.stack);
+		expect((await outcome(async () => updates.actions.keepstack(await eventFor(db, orgId, { form: { booking: c.booking } })))).thrown).toMatchObject({ status: 303 });
+		[p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.id, c.plan));
+		expect(p.stack_id).toBeNull();
+	});
+
+	test('the Sheet log keys are for a synced group only', async () => {
+		for (const mode of ['moved', 'mirror'] as const) {
+			await setMode(mode);
+			for (const key of ['linkagain', 'clearcells', 'keepstack'] as const) {
+				const r = await outcome(async () => updates.actions[key](await eventFor(db, orgId, { form: { stack: 'x', booking: 'x' } })));
+				expect(r.thrown?.status, `${mode} ${key}`).toBe(403);
+			}
+		}
+		const viewer = await outcome(async () => updates.actions.linkagain(await eventFor(db, orgId, { role: 'viewer', form: { stack: 'x' } })));
+		expect(viewer.thrown?.status).toBe(403);
 	});
 });

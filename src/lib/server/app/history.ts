@@ -127,7 +127,9 @@ export type UndoResult = { ok: true; words: string } | { ok: false; why: string 
 /** A fresh batch id: every tracked write of one save shares it, and Undo reverses them together (PF9). */
 export const newBatch = (): string => randomUUID();
 
-type Line = typeof schema.change.$inferSelect;
+/** One history line as stored. */
+export type ChangeRow = typeof schema.change.$inferSelect;
+type Line = ChangeRow;
 
 /** Thrown inside the Undo transaction to roll back every reversal made so far. */
 class Refused extends Error {}
@@ -157,8 +159,18 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
  * each under that same check, all or nothing: one record changed since refuses
  * the whole Undo and reverses nothing. Writes its own lines, which point at the
  * ones they reversed; the lines of one batch's Undo share a new batch.
+ *
+ * `afterUndo`, when given, runs inside the same transaction once every line is
+ * reversed, with the lines it reversed, newest first. The synced Undo step
+ * passes it in (`undoWithSheetLog`), so this module imports nothing from sync (PF21).
  */
-export async function undo(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
+export async function undo(
+	db: Db,
+	orgId: string,
+	changeId: string,
+	by: string,
+	afterUndo?: (t: Db, lines: ChangeRow[]) => Promise<void>
+): Promise<UndoResult> {
 	try {
 		return await db.transaction(async (tx) => {
 			const t = tx as unknown as Db;
@@ -201,6 +213,7 @@ export async function undo(db: Db, orgId: string, changeId: string, by: string):
 					batch: undoBatch
 				});
 			}
+			if (afterUndo) await afterUndo(t, lines);
 			return { ok: true, words: `Undone. ${line.words}` } as UndoResult;
 		});
 	} catch (e) {
