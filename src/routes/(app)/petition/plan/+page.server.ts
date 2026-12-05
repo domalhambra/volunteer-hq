@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
 import { personDetail } from '../../../../lib/server/app/people';
-import { isRunId, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
+import { isRunId, openRun, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
 import { runnerTokenFor } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
@@ -45,7 +45,7 @@ export const load: PageServerLoad = async (event) => {
 	// `fill=` is an open run waiting for a runner (PF13): the form comes prefilled from it, and the save fills it.
 	const fillId = q.get('fill');
 	const open = fillId && isRunId(fillId) ? await runForToken(db, org.id, fillId) : null;
-	if (fillId && (!open || open.run.runner || open.run.done_at)) error(404, 'That plan is not on the list.');
+	if (fillId && (!open || open.run.runner || !openRun(open.run))) error(404, 'That plan is not on the list.');
 	const kind = open ? open.run.kind : q.get('kind') === 'pickup' ? 'pickup' : 'delivery';
 	const personKey = open ? open.run.person_key : (q.get('person') ?? '');
 	const found = await personDetail(db, org.id, personKey, org.time_zone);

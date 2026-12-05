@@ -12,7 +12,7 @@ import type {
 	SheetHas
 } from '../server/db/schema';
 import type { Mode } from '../server/app/mode';
-import { LATE, inHand, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
+import { LATE, inHand, isLiveRun, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
 import { daysBetween, dayWords, shortDateWords, weekdayWords } from './dates';
 import { sheetTag, type Tone } from './sheets';
 
@@ -160,7 +160,6 @@ const first = (name: string) => name.trim().split(/\s+/)[0];
 const dayShort = (iso: string) => `${dayWords(iso).split(' ')[0]} ${shortDateWords(iso)}`;
 const daysSince = (now: Date, at: Date) => (now.getTime() - at.getTime()) / DAY;
 const later = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : (a ?? b));
-const live = (r: LineRun) => r.flag !== 'cancelled' && r.flag !== 'replaced';
 
 const heldDates = (p: PersonLine) => p.bookings.filter((o) => HOLDS.includes(o.state)).map((o) => o.date);
 
@@ -172,7 +171,7 @@ const heldDates = (p: PersonLine) => p.bookings.filter((o) => HOLDS.includes(o.s
 function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
 	const prev = heldDates(p).filter((d) => d < b.date).sort().at(-1) ?? null;
 	const rs = p.runs.filter(
-		(r) => r.kind === 'delivery' && live(r) && filled(r.runner) && r.date <= b.date && (prev === null || r.date > prev)
+		(r) => r.kind === 'delivery' && isLiveRun(r) && filled(r.runner) && r.date <= b.date && (prev === null || r.date > prev)
 	);
 	return rs.sort((x, y) => y.date.localeCompare(x.date))[0] ?? null;
 }
@@ -185,7 +184,7 @@ function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
 function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
 	const next = heldDates(p).filter((d) => d > b.date).sort()[0] ?? null;
 	const rs = p.runs
-		.filter((r) => r.kind === 'pickup' && live(r) && r.date >= b.date && (next === null || r.date < next))
+		.filter((r) => r.kind === 'pickup' && isLiveRun(r) && r.date >= b.date && (next === null || r.date < next))
 		.sort((x, y) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date));
 	return rs[0] ?? null;
 }

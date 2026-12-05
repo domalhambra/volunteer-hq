@@ -4,7 +4,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
 import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
-import { petitionState } from '../../src/lib/server/app/petition';
+import { petitionState, planRun } from '../../src/lib/server/app/petition';
 import { holdsSheets, reportDue, saveBlank, saveReport, saveWayBack, type WayBack } from '../../src/lib/server/app/report';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
@@ -493,11 +493,21 @@ describe('the way back (moved)', () => {
 		await moved();
 		await counted();
 		await back({ how: 'pickup', when: 'after 5 pm' });
+		// While the pickup stands, the Petition page lists it as open.
+		expect((await petitionState(db, await group(), NOW)).runs.filter((r) => r.person_key === FINLEY)).toHaveLength(1);
 		expect(await back({ how: 'unsure' })).toMatchObject({ ok: true });
 		const live = (await scoped().select(schema.sheet_run)).filter((r) => r.runner === null && r.done_at === null && r.flag === null);
 		expect(live).toEqual([]);
 		// Flagged as a cancelled run is, not deleted (S11).
-		expect((await scoped().select(schema.sheet_run)).map((r) => r.flag)).toEqual(['cancelled']);
+		const [stale] = await scoped().select(schema.sheet_run);
+		expect(stale.flag).toBe('cancelled');
+		// The Petition page lists no open pickup for Finley, and the run cannot be filled.
+		const state = await petitionState(db, await group(), NOW);
+		expect(state.runs.filter((r) => r.person_key === FINLEY)).toEqual([]);
+		expect(state.late.filter((r) => r.person_key === FINLEY)).toEqual([]);
+		const fill = { kind: 'pickup' as const, personKey: FINLEY, runner: 'Alex Sample', runnerKey: null, date: '2025-12-07', where: null, sheets: null, runnerKnows: false, runId: stale.id };
+		expect(await planRun(db, orgId, DANA, fill)).toBeNull();
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, stale.id)))[0].runner).toBeNull();
 		// A pickup again makes a new live run.
 		await back({ how: 'pickup', when: 'Sunday' });
 		const runs = await scoped().select(schema.sheet_run);

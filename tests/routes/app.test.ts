@@ -206,6 +206,11 @@ describe('a run with no runner (PF20)', () => {
 		expect(body).toMatch(new RegExp(`<input type="hidden" name="runId" value="${run.id}"`));
 		expect(body).toMatch(/<input type="radio" name="date" value="2025-12-20" checked/);
 		expect(body).toMatch(/<input id="where"[^>]*value="12 Sample St NE"/);
+		// A run called off is not opened, like a done one (S11).
+		await db.update(schema.sheet_run).set({ flag: 'cancelled' }).where(eq(schema.sheet_run.id, run.id));
+		const cancelled = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` })));
+		expect(cancelled.thrown?.status).toBe(404);
+		await db.update(schema.sheet_run).set({ flag: null }).where(eq(schema.sheet_run.id, run.id));
 		// Another group's run, or one that already has a runner, is not opened.
 		await db.update(schema.sheet_run).set({ runner: 'Alex Sample' }).where(eq(schema.sheet_run.id, run.id));
 		const filled = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` })));

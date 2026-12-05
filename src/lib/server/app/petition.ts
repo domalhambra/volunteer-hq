@@ -5,7 +5,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
-import { signaturesOf } from '../../schedule/custody';
+import { isLiveRun, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
 import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
@@ -18,6 +18,8 @@ type Group = typeof schema.org.$inferSelect;
 export const NO_RUNNER = 'No runner yet';
 
 /** A planned run as the petition screens show it: `open` while it waits for a runner. */
+/** A run still to do: not done, and not called off or replaced (S11). */
+export const openRun = (run: { done_at: Date | null; flag: string | null }) => !run.done_at && isLiveRun(run);
 const runShown = (run: typeof schema.sheet_run.$inferSelect) => ({ id: run.id, date: run.date, runner: run.runner ?? NO_RUNNER, open: !run.runner });
 
 /** The six handoff kinds and the words each writes in What happened: the workbook's own dropdown words. */
@@ -166,7 +168,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const estimate = reported.length ? reported.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0) : null;
 		const estimateAsOf = reported.map((r) => r.estimate_as_of).filter((d): d is string => !!d).sort().at(-1) ?? null;
 		const nextPickup = mineReq.map((r) => r.next_pickup).filter((d): d is string => !!d).sort()[0] ?? null;
-		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && !r.done_at);
+		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && openRun(r));
 		holders.push({
 			key,
 			name: p?.name ?? 'Someone',
@@ -191,7 +193,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		.filter((r) => !r.delivered)
 		.map((r) => {
 			const p = personOf.get(r.person_key);
-			const run = runs.find((x) => x.person_key === r.person_key && x.kind === 'delivery' && !x.done_at);
+			const run = runs.find((x) => x.person_key === r.person_key && x.kind === 'delivery' && openRun(x));
 			return {
 				key: r.source_key,
 				personKey: r.person_key,
@@ -228,8 +230,8 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			.sort((a, b) => b.average - a.average),
 		holders,
 		waiting,
-		runs: runs.filter((r) => !r.done_at).sort((a, b) => a.date.localeCompare(b.date)),
-		late: runs.filter((r) => !r.done_at && r.date < today)
+		runs: runs.filter(openRun).sort((a, b) => a.date.localeCompare(b.date)),
+		late: runs.filter((r) => openRun(r) && r.date < today)
 	};
 }
 
@@ -356,7 +358,7 @@ export async function planRun(
 
 		if (!isRunId(run.runId)) return null;
 		const [open] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, run.runId));
-		if (!open || open.person_key !== run.personKey || open.kind !== run.kind || open.runner || open.done_at) return null;
+		if (!open || open.person_key !== run.personKey || open.kind !== run.kind || open.runner || !openRun(open)) return null;
 		const who = { by, batch: newBatch() };
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,

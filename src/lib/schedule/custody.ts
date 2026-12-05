@@ -24,6 +24,9 @@ export const LATE = {
 
 const filled = (s: string | null | undefined): boolean => s != null && s.trim() !== '';
 
+/** A run still on the plan: not called off (S11) and not replaced by a new giver. Done or not is the caller's question. */
+export const isLiveRun = (r: { flag: string | null }): boolean => r.flag !== 'cancelled' && r.flag !== 'replaced';
+
 /** Rule 2 (S14): a giver is named. `sheetsOut` is the volunteer ledger only; runner stock never counts (C3). */
 export function sheetsAssigned(i: {
 	giverKind: GiverKind | null;
