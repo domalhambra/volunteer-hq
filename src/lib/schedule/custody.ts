@@ -126,6 +126,17 @@ const receipt = (i: Receipts): boolean =>
 	filled(i.keeperReceivedOn) ||
 	i.keeperReceipt;
 
+/** S13: nothing to bring back. Got none, didn't go, or said they hold nothing. */
+export function nothingToBring(i: {
+	attendance: string | null;
+	withCirculator: number | null;
+	went: 'yes' | 'no' | null;
+	signatures: number | null;
+	returnHow: ReportReturn | null;
+}): boolean {
+	return i.attendance === 'no-show' || i.withCirculator === 0 || i.went === 'no' || i.signatures === 0 || i.returnHow === 'none';
+}
+
 /** S13: any receipt, or nothing to bring back. A runner's Done is not an input. */
 export function signaturesBack(i: Receipts & { nothingToBring: boolean }): boolean {
 	return i.nothingToBring || receipt(i);

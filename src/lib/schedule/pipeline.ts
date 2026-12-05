@@ -12,7 +12,7 @@ import type {
 	SheetHas
 } from '../server/db/schema';
 import type { Mode } from '../server/app/mode';
-import { LATE, inHand, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
+import { LATE, inHand, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
 import { daysBetween, dayWords, shortDateWords, weekdayWords } from './dates';
 import { sheetTag, type Tone } from './sheets';
 
@@ -229,11 +229,13 @@ const receiptsOf = (b: LineBooking) => ({
 
 /** Got none, didn't go, or holds nothing (S13). */
 const nothingToBring = (b: LineBooking) =>
-	b.attendance === 'no-show' ||
-	b.withCirculator === 0 ||
-	b.report?.went === 'no' ||
-	b.report?.signatures === 0 ||
-	b.report?.returnHow === 'none';
+	nothingBack({
+		attendance: b.attendance,
+		withCirculator: b.withCirculator,
+		went: b.report?.went ?? null,
+		signatures: b.report?.signatures ?? null,
+		returnHow: b.report?.returnHow ?? null
+	});
 
 type Out = { stop: 5 | 6; b: LineBooking; since: Date | null; late: string | null; tag: { words: string; tone: Tone } };
 

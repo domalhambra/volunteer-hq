@@ -5,7 +5,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shiftEnd } from '../../workbook/cells';
 import { weekdayWords, zonedInstant } from '../../schedule/dates';
-import { LATE, reportLocked } from '../../schedule/custody';
+import { LATE, nothingToBring, reportLocked } from '../../schedule/custody';
 import { reportNext, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { syncStack } from '../sync/sheetLog';
@@ -42,6 +42,7 @@ export type ReportResult = { ok: true; next: ReportStep } | { ok: false; why: st
 type Options = { now?: Date; writer?: Writer };
 
 const NOT_YOURS = 'That shift is not one of the bookings on your list.';
+const NOT_THEIRS = 'That shift is not yours.';
 const FIRST = 'Answer the first question first.';
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
@@ -63,13 +64,6 @@ export async function holdsSheets(db: Db, orgId: string, personKey: string): Pro
 	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, open.map((s) => s.id)));
 	return plans.some((p) => p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null));
 }
-
-/**
- * S13's nothing to bring back, for a finished report: the volunteer said they
- * have none, or got none or did not go and holds no sheets.
- */
-const nothingToBring = (r: Report, holds: boolean) =>
-	r.return_how === 'none' || (r.return_how === null && !holds && (r.went === 'no' || r.signatures === 0));
 
 /**
  * R6: why the report is read only, or null while it can change. Custody moved
@@ -134,9 +128,11 @@ async function whereOf(t: Db, orgId: string, s: Shift | undefined): Promise<stri
  * `after_done` (R2), writes the one history line, "Finley reported 34
  * signatures from Sample Farmers Market.", as an insert-style line on
  * `shift_report` (before null, PF10), so its Undo removes the report and leaves
- * the booking as it is. In a moved group a report with nothing to bring back
- * closes its stack (PF8); a synced stack closes on a read of Picked up on.
- * Called by every step that can end a report. True when it finished it.
+ * the booking as it is. The line's `after` holds only what finishing set (the
+ * id and `finished_at`), so a later answer on the thanks screen does not block
+ * that Undo. A report with nothing to bring back (S13) closes its stack (PF8),
+ * in moved and synced. Called by every step that can end a report. True when
+ * it finished it.
  */
 export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey: string, after?: ReportStep, now: Date = new Date()): Promise<boolean> {
 	const group = await groupOf(t, orgId);
@@ -161,9 +157,17 @@ export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey:
 			: done.signatures === null
 				? `${who} reported on ${where}.`
 				: `${who} reported ${done.signatures} ${done.signatures === 1 ? 'signature' : 'signatures'} from ${where}.`;
-	await logChange(t, orgId, { by, words, table: 'shift_report', key: done.id, before: null, after: done });
+	await logChange(t, orgId, { by, words, table: 'shift_report', key: done.id, before: null, after: { id: done.id, finished_at: done.finished_at } });
 
-	if (appEdits(group.mode) && nothingToBring(done, holds)) {
+	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const nothing = nothingToBring({
+		attendance: booking?.attendance ?? null,
+		withCirculator: booking?.with_circulator ?? null,
+		went: done.went,
+		signatures: done.signatures,
+		returnHow: done.return_how
+	});
+	if (nothing) {
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 		if (plan?.stack_id) {
 			const st = schema.sheet_stack;
@@ -205,7 +209,9 @@ export async function saveReport(
 		if (!group || !canChange(group.mode)) return no('Change it in the workbook.');
 		const scoped = forOrg(t, orgId);
 		const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
-		if (!booking) return no(NOT_YOURS);
+		if (!booking || !HOLDS_SPOT.includes(booking.state)) return no(NOT_YOURS);
+		// A volunteer answers only for their own bookings; an organizer for anyone's.
+		if (by.startsWith('volunteer:') && by.slice('volunteer:'.length) !== booking.person_key) return no(NOT_THEIRS);
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
 		const locked = await lockedWords(t, group, booking, shift);
 		if (locked) return no(locked);
@@ -249,7 +255,8 @@ export async function saveReport(
 					const own = await queueOwnRow(t, orgId, bookingKey, { 'With circulator': String(signatures) });
 					if (own.queued.length > 0) sent.queued = true;
 					else await setBooking({ with_circulator: booking.with_circulator });
-					await setReport({ w2_skipped: own.skipped.some((s) => s.why === 'typed-by-hand' || s.why === 'retrieved') });
+					// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
+					await setReport({ w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') });
 					const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 					if (plan?.stack_id) {
 						const log = await syncStack(t, orgId, plan.stack_id);

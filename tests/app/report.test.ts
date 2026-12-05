@@ -121,7 +121,9 @@ describe('saving a report (moved)', () => {
 			record_key: r.id,
 			before: null
 		});
-		expect(lines[0].after).toMatchObject({ id: r.id, signatures: 34, busy: 'busy', go_back: 'yes', note: 'Busy by the gate', finished_at: NOW.toISOString() });
+		// The line holds only what finishing set, so later answers do not block its Undo (PF10).
+		expect(lines[0].after).toEqual({ id: r.id, finished_at: NOW.toISOString() });
+		expect(r).toMatchObject({ signatures: 34, busy: 'busy', go_back: 'yes', note: 'Busy by the gate' });
 		expect(r.finished_at).toEqual(NOW);
 	});
 
@@ -130,6 +132,8 @@ describe('saving a report (moved)', () => {
 		await step('went', { went: 'yes' });
 		await step('count', { signatures: 34 });
 		await step('place');
+		// An answer on the thanks screen after the finish does not block the Undo.
+		expect(await step('places', { places: 'near the Sample library' })).toEqual({ ok: true, next: 'thanks' });
 		const [line] = await scoped().select(schema.change);
 		expect(await undo(db, orgId, line.id, DANA)).toMatchObject({ ok: true });
 		expect(await reportOf()).toBeUndefined();
@@ -165,6 +169,27 @@ describe('saving a report (moved)', () => {
 		expect(await step('went', { went: 'no' })).toEqual({ ok: true, next: 'thanks' });
 		const [closed] = await scoped().select(schema.sheet_stack);
 		expect(closed.closed_at).toEqual(NOW);
+	});
+
+	test('a got-none report closes the stack', async () => {
+		await moved();
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'dropoff', sheets: 20, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null }, { now: NOW });
+		await step('went', { went: 'yes' });
+		await step('none');
+		expect(await step('place')).toEqual({ ok: true, next: 'thanks' });
+		const [closed] = await scoped().select(schema.sheet_stack);
+		expect(closed.closed_at).toEqual(NOW);
+	});
+
+	test('a volunteer answers only for their own bookings that hold a spot', async () => {
+		await moved();
+		await scoped().insert(schema.booking, { source_key: 'app:avery-sat', source_row: 0, person_key: 'email:avery@example.org', shift_key: SHIFT, state: 'booked' });
+		expect(await step('went', { went: 'yes' }, 'app:avery-sat')).toEqual({ ok: false, why: 'That shift is not yours.' });
+		// An organizer may enter it.
+		expect(await saveReport(db, orgId, DANA, 'app:avery-sat', 'went', { went: 'yes' }, { now: NOW })).toMatchObject({ ok: true });
+		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, BOOKING));
+		expect(await step('went', { went: 'yes' })).toEqual({ ok: false, why: 'That shift is not one of the bookings on your list.' });
+		expect(await reportOf()).toBeUndefined();
 	});
 
 	test('a stack stays open while the volunteer holds sheets', async () => {
@@ -307,7 +332,7 @@ describe('saving a report (synced)', () => {
 		expect(log.some((w) => w.cells['Signatures reported'] === '34')).toBe(true);
 	});
 
-	test("synced: after a read the Petition figures still count Finley's 34", async () => {
+	test("synced: after a read the Petition figures still count Casey's 34", async () => {
 		const { g, readAt } = await synced();
 		const before = (await petitionState(db, await group(), FRI)).numbers.collected;
 		await caseyStep('went', { went: 'yes' }, g);
@@ -330,10 +355,25 @@ describe('saving a report (synced)', () => {
 		expect((await writesTo('S0009')).some((w) => 'Signatures reported' in w.cells)).toBe(false);
 	});
 
-	test('synced: no Status is written for a no-show', async () => {
+	test('synced: a count with no row ID to write skips Signatures reported too', async () => {
 		const { g } = await synced();
+		// A booking the app holds with no Shifts row ID: W2 cannot write it.
+		await scoped().update(schema.booking, { source_key: 'app:casey-thu', sheet_id: null }, eq(schema.booking.source_key, CASEY_THU));
+		await saveReport(db, orgId, `volunteer:${CASEY}`, 'app:casey-thu', 'went', { went: 'yes' }, { now: FRI, writer: g.writer });
+		await saveReport(db, orgId, `volunteer:${CASEY}`, 'app:casey-thu', 'count', { signatures: 34 }, { now: FRI, writer: g.writer });
+		expect(await reportOf('app:casey-thu')).toMatchObject({ signatures: 34, w2_skipped: true });
+	});
+
+	test('synced: no Status is written for a no-show, and the stack closes', async () => {
+		const { g } = await synced();
+		// Casey holds no sheets: no handoffs out and no giver named yet, so the report ends at once.
+		await scoped().delete(schema.handoff, eq(schema.handoff.person_key, CASEY));
+		await scoped().update(schema.sheet_plan, { assigned_at: null, giver_kind: null, giver: null }, eq(schema.sheet_plan.booking_key, CASEY_THU));
+		expect(await holdsSheets(db, orgId, CASEY)).toBe(false);
 		expect(await caseyStep('went', { went: 'no' }, g)).toMatchObject({ ok: true });
 		expect((await bookingOf(CASEY_THU)).attendance).toBe('no-show');
+		const [stack] = await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.person_key, CASEY));
+		expect(stack.closed_at).toEqual(FRI);
 		expect(await writesTo('id4')).toEqual([]);
 		expect((await scoped().select(schema.sheet_write)).some((w) => 'Status' in w.cells)).toBe(false);
 	});
