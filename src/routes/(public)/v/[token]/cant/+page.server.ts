@@ -1,9 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
-import { fromPersonLink, myShifts, openSpots } from '../../../../../lib/server/app/volunteer';
+import { fromPersonLink, myShifts } from '../../../../../lib/server/app/volunteer';
 import { answer } from '../../../../../lib/server/app/book';
 import { addNote } from '../../../../../lib/server/app/personEdit';
+import { appEdits } from '../../../../../lib/server/app/mode';
 import { dateWords, timeWords } from '../../../../../lib/schedule/dates';
 
 async function who(token: string) {
@@ -22,9 +23,6 @@ export const load: PageServerLoad = async (event) => {
 	const mine = await myShifts(getDb(), group, person.source_key, new Date());
 	const m = mine.find((x) => x.bookingKey === key);
 	if (!m) error(404, 'That shift is not on your list.');
-	const others = event.url.searchParams.get('done')
-		? (await openSpots(getDb(), group, new Date(), 14, person.source_key)).map((s) => ({ ...s, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}` }))
-		: [];
 	return {
 		token: event.params.token,
 		booking: key,
@@ -32,7 +30,8 @@ export const load: PageServerLoad = async (event) => {
 		words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`,
 		state: m.state,
 		done: !!event.url.searchParams.get('done'),
-		others,
+		// I want another spot instead releases this spot when a new one is picked: moved groups only.
+		moved: appEdits(group.mode),
 		group: group.name
 	};
 };

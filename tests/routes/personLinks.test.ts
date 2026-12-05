@@ -4,12 +4,21 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { makeWorkbook } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
+import { render } from 'svelte/server';
+import { eventFor, outcome } from '../helpers/event';
+import { moveOver } from '../../src/lib/server/app/settings';
+import { personToken } from '../../src/lib/server/app/tokens';
+import { placePerson } from '../../src/lib/server/app/book';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import { actions as personActions, load as personLoad } from '../../src/routes/(app)/people/[key]/+page.server';
 import { load as linkMessageLoad } from '../../src/routes/(app)/messages/link/+page.server';
+import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
+import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
+import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
+import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const AVERY = 'email:avery@example.org';
@@ -66,5 +75,241 @@ describe("a person's own link in a synced group", () => {
 		const page = (await personLoad(await event('organizer', `/people/${AVERY}`))) as { link: string | null; links: boolean };
 		expect(page).toMatchObject({ link: null, links: false });
 		expect(await linkOf()).toBeUndefined();
+	});
+});
+
+const BLAKE = 'email:blake@example.org';
+const DEVON = 'email:devon@example.org';
+const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
+const PLAZA_FRI = 'shift:place:test plaza:2025-12-05:11:00-14:00';
+const FAIR_SAT = 'shift:event:2025-12-06:example street fair:2025-12-06:10:00-13:00';
+const MARKET_NEXT = 'shift:place:example market:2025-12-11:09:00-12:00';
+const LIBRARY_NEXT = 'shift:place:sample library:2025-12-11:19:30-20:30';
+const MARKET_FRI_PM = 'shift:place:example market:2025-12-05:12:00-15:00';
+const LIBRARY_FRI_PM = 'shift:place:sample library:2025-12-05:13:00-16:00';
+const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+describe('a volunteer own link: spots, swaps and filters', () => {
+	let slug: string;
+
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db, makeWorkbook());
+		await moveOver(db, orgId, new Date());
+		slug = (await org()).slug!;
+		return () => vi.useRealTimers();
+	});
+
+	const addShift = (source_key: string, place_key: string, date: string, start_time: string, end_time: string, spots: number) =>
+		db.insert(schema.shift).values({ org_id: orgId, source_key, source_row: 0, place_key, date, start_time, end_time, spots });
+	const ev = async (token: string, path: string, form?: Record<string, string | string[]>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
+	const page = async (token: string, query = '') => {
+		const data = await mine.load((await ev(token, `/v/${token}${query}`)) as never);
+		return render(minePage as never, { props: { data, form: null } as never }).body;
+	};
+	const take = async (token: string, form: Record<string, string | string[]>) => outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, form)) as never));
+	const bookingOf = async (personKey: string, shiftKey: string) =>
+		(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
+	const doneOf = (r: { thrown?: unknown }) => decodeURIComponent(new URL((r.thrown as { location: string }).location, 'http://x').searchParams.get('done') ?? '');
+
+	test('the shift says how full it is and names nobody else', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const body = await page(token);
+		expect(text(body)).toContain('2 of 2 spots filled here');
+		for (const other of ['Casey', 'Avery', "You'll be with"]) expect(body).not.toContain(other);
+		const data = (await mine.load((await ev(token, `/v/${token}`)) as never)) as { mine: { shift: object }[] };
+		for (const m of data.mine) expect(m.shift).toMatchObject({ filled: expect.any(Number), spots: expect.any(Number) });
+		expect(JSON.stringify(data.mine)).not.toContain('partners');
+	});
+
+	test('the first one here is told so', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		expect(text(await page(token))).toContain("You're the first one here");
+	});
+
+	test('I want another spot instead links to the open spots with swap set', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		const body = await page(token);
+		expect(body).toContain(`href="/v/${token}?swap=${encodeURIComponent(key)}#open-spots"`);
+		expect(text(body)).toContain('your spot stays yours until you pick a new one');
+	});
+
+	test('taking three spots at once books all three', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const r = await take(token, { shift: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] });
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect(doneOf(r)).toBe('You took 3 spots. They are on your list below.');
+		for (const k of [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT]) expect((await bookingOf(DEVON, k)).state).toBe('booked');
+	});
+
+	test('a spot taken meanwhile is skipped and said so', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
+		const r = await take(token, { shift: [MARKET_NEXT, LIBRARY_NEXT] });
+		expect(doneOf(r)).toBe('You took 1 spot. They are on your list below. 1 was taken by someone else first.');
+		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
+		expect((await bookingOf(DEVON, MARKET_NEXT)).state).toBe('booked');
+	});
+
+	test('none open books nothing and says so', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const r = await take(token, { shift: [MARKET_THU] });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Those spots are not open any more.' } });
+	});
+
+	test('a spot overlapping a held shift is disabled and says why', async () => {
+		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const body = await page(token, '?when=2w');
+		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*disabled/);
+		expect(text(body)).toContain("can't be checked");
+		// The free spots still have a live checkbox.
+		expect(body).toContain(`value="${MARKET_NEXT}"`);
+		expect(body).not.toContain(`value="${MARKET_FRI_PM}"`);
+	});
+
+	test('two checked spots at the same time: the second is skipped', async () => {
+		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
+		await addShift(LIBRARY_FRI_PM, 'place:sample library', '2025-12-05', '13:00', '16:00', 2);
+		const token = await personToken(db, orgId, DEVON);
+		const r = await take(token, { shift: [LIBRARY_FRI_PM, MARKET_FRI_PM] });
+		expect(doneOf(r)).toBe('You took 1 spot. They are on your list below. Sample Library, 1 to 4 pm was skipped: it is at the same time as Example Market.');
+		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
+		expect(await bookingOf(DEVON, LIBRARY_FRI_PM)).toBeUndefined();
+	});
+
+	test('swap releases the old spot only when a new one is booked', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const old = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		// Nothing open in the post: the old booking stays.
+		const none = await take(token, { shift: [MARKET_THU], swap: old });
+		expect(none.returned).toMatchObject({ status: 400 });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
+		// Someone else's booking is no swap.
+		const other = (await bookingOf('email:avery@example.org', MARKET_THU)).source_key;
+		await take(token, { shift: [MARKET_NEXT], swap: other });
+		expect((await bookingOf('email:avery@example.org', MARKET_THU)).state).toBe('confirmed');
+		// A new spot booked: the old one is cancelled for the reason swapped.
+		const r = await take(token, { shift: [LIBRARY_NEXT], swap: old });
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const gone = await bookingOf(DEVON, PLAZA_FRI);
+		expect(gone).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
+		expect((await bookingOf(DEVON, LIBRARY_NEXT)).state).toBe('booked');
+	});
+
+	test('a new spot may overlap the spot being swapped out', async () => {
+		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const old = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		const r = await take(token, { shift: [MARKET_FRI_PM], swap: old });
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('cancelled');
+		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
+	});
+
+	test('filters are links and the count reads Showing n of total', async () => {
+		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
+		const token = await personToken(db, orgId, DEVON);
+		const all = text(await page(token, '?when=2w'));
+		const total = Number(/Showing (\d+) of (\d+) open spots\./.exec(all)![2]);
+		const body = await page(token, '?when=2w&tod=am');
+		const shown = /Showing (\d+) of (\d+) open spots\./.exec(text(body))!;
+		expect(Number(shown[2])).toBe(total);
+		expect(Number(shown[1])).toBeLessThan(total);
+		expect(text(body)).toContain(`Showing ${shown[1]} of ${total} open spots.`);
+		expect(body).toMatch(/<a href="[^"]*tod=pm[^"]*"/);
+		expect(body).toMatch(/aria-current="page"[^>]*>\s*Mornings/);
+		// The default shows the next three days, and Show more days widens it one step.
+		const base = await page(token);
+		expect(base).toContain('when=week');
+		expect(text(base)).toContain('Show more days');
+		expect(text(await page(token, '?when=2w'))).not.toContain('Show more days');
+	});
+
+	test('the open spots are one plain POST form of checkboxes with one button', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const body = await page(token, '?when=2w');
+		expect(body.match(/<form method="POST" action="\?\/take"/g)).toHaveLength(1);
+		expect(body).toContain('type="checkbox"');
+		expect(body).toContain('name="shift"');
+		expect(text(body)).toContain('Sign me up for the spots I checked');
+		expect((body.match(/class="key key-primary"/g) ?? []).length).toBeLessThanOrEqual(1);
+	});
+
+	test('the page ends with Tell us when you are free', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const body = await page(token);
+		expect(body).toContain(`href="/free/${slug}"`);
+		expect(text(body)).toContain('None of these work?');
+		expect(body.lastIndexOf('Tell us when you are free')).toBeGreaterThan(body.indexOf('open-spots'));
+	});
+
+	test("Can't make it offers I want another spot instead", async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		const data = await cant.load((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never);
+		const body = render(cantPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain(`href="/v/${token}?swap=${encodeURIComponent(key)}#open-spots"`);
+		expect(text(body)).toContain('I want another spot instead');
+		expect(text(body)).toContain('your current spot stays yours until you choose');
+	});
+
+	test('after cancelling, See open spots sits beside Put me back', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		await outcome(async () => cant.actions.cancel((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never));
+		const data = await cant.load((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}&done=1`)) as never);
+		const body = render(cantPage as never, { props: { data, form: null } as never }).body;
+		expect(text(body)).toContain('Put me back');
+		expect(body).toContain(`href="/v/${token}#open-spots"`);
+		expect(text(body)).toContain('See open spots');
+		expect(text(body)).toContain('Put me back gives you the spot again. See open spots shows other times you could take.');
+		expect(text(body)).not.toContain('Could another time work?');
+	});
+});
+
+describe('a volunteer own link in a synced group', () => {
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		// IDs on Shifts, one open row for Friday's Test Plaza, and the Setup form on file.
+		const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
+		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
+		const h = wb['Shifts'][0] as string[];
+		const open = wb['Shifts'][4].slice();
+		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+		wb['Shifts'].push(open);
+		orgId = await seededGroup(db, wb);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		return () => vi.useRealTimers();
+	});
+
+	test('a synced link shows no I want another spot instead and ignores swap', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const ev = (path: string, form?: Record<string, string>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
+		const body = render(minePage as never, { props: { data: await mine.load((await ev(`/v/${token}`)) as never), form: null } as never }).body;
+		expect(text(body)).not.toContain('I want another spot instead');
+		expect(body).not.toContain('swap=');
+		// Can't make it stays, and the cant page offers no swap either.
+		expect(text(body)).toContain("I can't make it");
+		const old = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, BLAKE), eq(schema.booking.shift_key, MARKET_THU))))[0];
+		const r = await outcome(async () => mine.actions.take((await ev(`/v/${token}`, { shift: PLAZA_FRI, swap: old.source_key })) as never));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const now = (await db.select().from(schema.booking).where(eq(schema.booking.source_key, old.source_key)))[0];
+		expect(now.state).toBe(old.state);
+		expect(now.cancel_reason).toBeNull();
+		const cantData = await cant.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(old.source_key)}`, signedOut: true })) as never);
+		const cantBody = render(cantPage as never, { props: { data: cantData, form: null } as never }).body;
+		expect(text(cantBody)).not.toContain('I want another spot instead');
 	});
 });

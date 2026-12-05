@@ -1,0 +1,234 @@
+<script lang="ts">
+	import type { OpenSpot } from '../server/app/volunteer';
+	import { overlapsHeld, widerWhen, type SpotQuery } from '../schedule/spotFilter';
+	import { dateWords, timeWords } from '../schedule/dates';
+	import Button from './Button.svelte';
+	import SwitchBank from './SwitchBank.svelte';
+
+	// The open spots as a volunteer sees them: filters as links, a count, and one
+	// plain POST form of checkboxes. `spots` are the ones that pass the filters,
+	// `total` is how many there were before them, `held` are the times the person
+	// already has, and `action` is where the form posts. A `swap` on the query is
+	// sent along as a hidden field and kept in the filter links. Task 12 reuses this.
+	let {
+		spots,
+		total,
+		held,
+		query,
+		action
+	}: { spots: OpenSpot[]; total: number; held: { start: Date; end: Date }[]; query: SpotQuery & { swap?: string | null }; action: string } = $props();
+
+	const SHOWN_DAYS = 4;
+	const PARTS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
+	const WHENS = [
+		['3d', 'Next 3 days'],
+		['week', 'This week'],
+		['2w', 'Next 2 weeks']
+	] as const;
+	const TIMES = [
+		['any', 'Any'],
+		['am', 'Mornings'],
+		['pm', 'Afternoons'],
+		['eve', 'Evenings']
+	] as const;
+
+	const link = (over: Partial<SpotQuery>) => {
+		const q = { ...query, ...over };
+		const p = new URLSearchParams({ when: q.when, tod: q.tod });
+		if (q.part) p.set('part', q.part);
+		if (query.swap) p.set('swap', query.swap);
+		return `?${p}#open-spots`;
+	};
+
+	const days = $derived(
+		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
+			date,
+			list: spots.filter((s) => s.date === date).sort((a, b) => a.start.localeCompare(b.start) || a.where.localeCompare(b.where))
+		}))
+	);
+	const first = $derived(days.slice(0, SHOWN_DAYS));
+	const later = $derived(days.slice(SHOWN_DAYS));
+	const laterCount = $derived(later.reduce((n, d) => n + d.list.length, 0));
+	const wider = $derived(widerWhen(query.when));
+	const spotWords = (n: number) => `${n} ${n === 1 ? 'spot' : 'spots'} open`;
+	const clashes = (s: OpenSpot) => overlapsHeld(s, held);
+	const anyClash = $derived(spots.some(clashes));
+	const index = (s: OpenSpot) => spots.indexOf(s);
+</script>
+
+{#snippet row(s: OpenSpot)}
+	{@const clash = clashes(s)}
+	<li class:clash>
+		<label for={`spot-${index(s)}`} class="what">
+			<strong>{s.where}</strong>
+			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.part ? ` · ${s.part}` : ''}</span>
+			{#if s.address}<span class="quiet">{s.address}</span>{/if}
+			{#if clash}<span class="why">Same time as one of your shifts</span>{/if}
+		</label>
+		<label class="key key-row take" aria-disabled={clash ? 'true' : undefined}>
+			{#if clash}
+				<input type="checkbox" id={`spot-${index(s)}`} disabled />
+			{:else}
+				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} />
+			{/if}
+			Take this spot
+		</label>
+	</li>
+{/snippet}
+
+<section class="paper panel" id="open-spots">
+	<div class="plate"><h2>Open spots</h2><span class="label">Check every spot you can do</span></div>
+	<div class="pad">
+		<div class="filters">
+			<div class="filter">
+				<span class="label">When</span>
+				<SwitchBank label="When" items={WHENS.map(([v, label]) => ({ href: link({ when: v }), label, current: query.when === v }))} />
+			</div>
+			<div class="filter">
+				<span class="label">Time of day</span>
+				<SwitchBank label="Time of day" items={TIMES.map(([v, label]) => ({ href: link({ tod: v }), label, current: query.tod === v }))} />
+			</div>
+			<div class="filter">
+				<span class="label">Part of town</span>
+				<SwitchBank
+					label="Part of town"
+					items={[{ href: link({ part: null }), label: 'All', current: !query.part }, ...PARTS.map((p) => ({ href: link({ part: p }), label: p, current: query.part === p }))]}
+				/>
+			</div>
+		</div>
+		<p class="quiet count">
+			Showing {spots.length} of {total} open spots.
+			{#if wider}<a href={link({ when: wider })}>Show more days</a>{/if}
+		</p>
+
+		<form method="POST" {action}>
+			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
+			{#if spots.length === 0}
+				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>
+			{:else}
+				<ul class="spots">
+					{#each first as d (d.date)}
+						<li class="dayhead">{dateWords(d.date)}</li>
+						{#each d.list as s (s.key)}{@render row(s)}{/each}
+					{/each}
+				</ul>
+				{#if later.length}
+					<details class="later">
+						<summary>Later days · {laterCount} more {laterCount === 1 ? 'spot' : 'spots'}</summary>
+						<ul class="spots">
+							{#each later as d (d.date)}
+								<li class="dayhead">{dateWords(d.date)}</li>
+								{#each d.list as s (s.key)}{@render row(s)}{/each}
+							{/each}
+						</ul>
+					</details>
+				{/if}
+				{#if anyClash}<p class="quiet">A spot at the same time as one of yours can't be checked. Check two at the same time and the second is skipped, and the page says so.</p>{/if}
+				<div class="signup">
+					<Button variant="primary">Sign me up for the spots I checked</Button>
+					<span class="quiet">Take as many as you like.</span>
+				</div>
+			{/if}
+		</form>
+	</div>
+</section>
+
+<style>
+	.pad,
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap-item);
+	}
+	.pad {
+		padding: var(--pad-card);
+	}
+	.filters {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.filter {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+	}
+	.filter > .label {
+		flex: 0 0 6rem;
+	}
+	.count,
+	p {
+		margin: 0;
+	}
+	.spots {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.dayhead {
+		font-weight: 700;
+		padding: var(--space-3) 0 var(--space-1);
+		border-bottom: 1px solid var(--rule);
+	}
+	.spots > li:not(.dayhead) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--gap-item);
+		padding: var(--space-2) var(--space-2);
+		border-bottom: 1px solid var(--rule);
+	}
+	.spots > li:has(input:checked) {
+		background: var(--azurite-wash);
+	}
+	.what {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		flex: 1 1 auto;
+		font-weight: 400;
+	}
+	.what strong {
+		overflow-wrap: anywhere;
+	}
+	.take {
+		flex: 0 0 11rem;
+		justify-content: flex-start;
+		font-weight: 600;
+	}
+	.take input {
+		width: 20px;
+		height: 20px;
+		margin: 0;
+		flex: none;
+	}
+	.clash {
+		opacity: 0.75;
+	}
+	.clash .take {
+		cursor: not-allowed;
+		background: var(--section-100);
+	}
+	.why {
+		color: var(--limonite-ink);
+		font-size: var(--fs-label);
+	}
+	.later summary {
+		padding: 0;
+	}
+	/* The button stays in view while the list scrolls. */
+	.signup {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+		padding: var(--space-3) 0;
+		background: var(--paper);
+		border-top: 1px solid var(--rule);
+	}
+</style>

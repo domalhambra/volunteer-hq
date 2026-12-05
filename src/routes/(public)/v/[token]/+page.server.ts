@@ -3,8 +3,9 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { fromPersonLink, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
-import { answer, placePerson } from '../../../../lib/server/app/book';
-import { dateWords, timeWords } from '../../../../lib/schedule/dates';
+import { answer, takeSpots } from '../../../../lib/server/app/book';
+import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -18,14 +19,25 @@ export const load: PageServerLoad = async (event) => {
 	const { group, person } = await who(event.params.token);
 	const now = new Date();
 	const mine = await myShifts(getDb(), group, person.source_key, now);
-	const spots = await openSpots(getDb(), group, now, 14, person.source_key);
+	const open = await openSpots(getDb(), group, now, 14, person.source_key);
+	const query = parseSpotQuery(event.url.searchParams);
+	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
 	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Setup form (D12).
 	const synced = writesWorkbook(group.mode);
+	const moved = appEdits(group.mode);
 	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));
+	// The spot being swapped out: one of this person's own, moved groups only.
+	const swapKey = moved ? (event.url.searchParams.get('swap') ?? '') : '';
+	const swap = swapKey && mine.some((m) => m.bookingKey === swapKey && m.state !== 'cancelled') ? swapKey : null;
+	// What the person already holds, so a spot at the same time can be greyed. A spot being swapped out does not count.
+	const held = mine
+		.filter((m) => m.state !== 'cancelled' && m.bookingKey !== swap)
+		.map((m) => floating(m.shift.date, m.shift.start, m.shift.end));
 	return {
 		group: group.name,
 		// "When are you free" is open only in a moved group.
-		slug: appEdits(group.mode) ? group.slug : null,
+		slug: moved ? group.slug : null,
+		moved,
 		setupNeeded,
 		setupUrl: setupNeeded ? group.setup_form_url : null,
 		token: event.params.token,
@@ -35,7 +47,11 @@ export const load: PageServerLoad = async (event) => {
 			canConfirm: !synced && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,
 			words: `${dateWords(m.shift.date)}, ${timeWords(m.shift.start, m.shift.end)}`
 		})),
-		spots: spots.map((s) => ({ ...s, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}` })),
+		spots: shown,
+		total,
+		held,
+		query,
+		swap,
 		done: event.url.searchParams.get('done')
 	};
 };
@@ -54,16 +70,26 @@ export const actions: Actions = {
 	},
 	take: async (event) => {
 		const { group, person } = await who(event.params.token);
-		const shift = String((await event.request.formData()).get('shift') ?? '');
-		const open = await openSpots(getDb(), group, new Date(), 14, person.source_key);
-		if (!open.some((s) => s.key === shift)) return fail(400, { error: 'That spot is not open any more.' });
-		const done = await placePerson(getDb(), group.id, group.time_zone, {
+		const form = await event.request.formData();
+		const posted = [...new Set(form.getAll('shift').map(String).filter(Boolean))];
+		// Each posted spot must still be one this person could take.
+		const open = new Set((await openSpots(getDb(), group, new Date(), 14, person.source_key)).map((s) => s.key));
+		const asked = posted.filter((k) => open.has(k));
+		const swap = String(form.get('swap') ?? '') || null;
+		const done = await takeSpots(getDb(), group.id, group.time_zone, {
 			personKey: person.source_key,
-			shiftKey: shift,
-			source: 'volunteer',
+			shiftKeys: asked,
+			swap,
 			by: `volunteer:${person.source_key}`
 		});
-		if (!done.ok) return fail(400, { error: done.why });
-		redirect(303, back(event.params.token, 'You took the spot. It is on your list below.'));
+		if (!done.booked.length) return fail(400, { error: 'Those spots are not open any more.' });
+		const gone = posted.length - asked.length + done.gone;
+		const n = done.booked.length;
+		const words = [
+			`You took ${n} ${n === 1 ? 'spot' : 'spots'}. They are on your list below.`,
+			gone ? `${gone} ${gone === 1 ? 'was' : 'were'} taken by someone else first.` : '',
+			...done.skipped.map((s) => `${s.spot} was skipped: it is at the same time as ${s.with}.`)
+		];
+		redirect(303, back(event.params.token, words.filter(Boolean).join(' ')));
 	}
 };

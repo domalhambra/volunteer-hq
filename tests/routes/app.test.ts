@@ -309,12 +309,11 @@ describe('volunteer links (Review Focus 4)', () => {
 		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
 	});
 
-	test('my shifts shows partners by first name only, and open spots', async () => {
+	test('my shifts says how full each is and shows no one else, and open spots', async () => {
 		const token = await personToken(db, orgId, BLAKE);
-		const data = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { mine: { shift: { partners: string[] } }[]; spots: unknown[] };
-		const all = data.mine.flatMap((m) => m.shift.partners);
-		for (const p of all) expect(p).toMatch(/^\S+$/);
-		for (const other of ['avery@', 'casey@', 'devon@', '555']) expect(JSON.stringify(data)).not.toContain(other);
+		const data = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { mine: { shift: { filled: number; spots: number } }[]; spots: unknown[] };
+		for (const m of data.mine) expect(m.shift).not.toHaveProperty('partners');
+		for (const other of ['avery@', 'casey@', 'devon@', '555', 'Casey', 'Avery']) expect(JSON.stringify(data)).not.toContain(other);
 	});
 
 	test('open spots show how many are open and never who is booked there', async () => {
@@ -323,7 +322,7 @@ describe('volunteer links (Review Focus 4)', () => {
 		expect(placed.ok).toBe(true);
 		const token = await personToken(db, orgId, DEVON);
 		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}` }))) as { spots: { key: string }[] };
-		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { spots: { key: string }[] };
+		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?when=2w` }))) as { spots: { key: string }[] };
 		// Blake now holds a spot on the plaza shift, which still has one open.
 		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
 		expect(own.spots.map((s) => s.key)).toContain(PLAZA_FRI);

@@ -245,7 +245,10 @@ export const booking = pgTable(
 		after_done: boolean('after_done').notNull().default(false),
 		// Who last changed the state: organizer or volunteer. A change by an
 		// organizer to a booked person offers the "Shift changed" message.
-		changed_by: text('changed_by')
+		changed_by: text('changed_by'),
+		// Why a booking was cancelled when the app has a word for it: 'swapped'
+		// is a volunteer's old spot, released when a new one was booked.
+		cancel_reason: text('cancel_reason')
 	},
 	(t) => [uniqueIndex('booking_org_source_key_idx').on(t.org_id, t.source_key)]
 );

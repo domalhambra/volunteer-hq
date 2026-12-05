@@ -1,11 +1,14 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
-	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
+	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	let { data, form }: PageProps = $props();
-	const next = $derived(data.mine.find((m) => m.state !== 'cancelled'));
-	const rest = $derived(data.mine.filter((m) => m !== next));
-	const stateWord: Record<string, string> = { confirmed: 'You said you are coming', booked: 'Booked', pencilled: 'Your organizer asked you. Waiting for your answer', cancelled: 'You said you cannot make it' };
+	const live = $derived(data.mine.filter((m) => m.state !== 'cancelled').length);
+	const swapping = $derived(data.mine.find((m) => m.bookingKey === data.swap));
+	const stateWord: Record<string, string> = { confirmed: 'Coming', booked: 'Booked', pencilled: 'Waiting for your answer', cancelled: "Can't make it" };
+	const fill = (filled: number, spots: number, state: string) =>
+		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
+	const swapHref = (key: string) => `/v/${data.token}?swap=${encodeURIComponent(key)}#open-spots`;
 </script>
 
 <svelte:head>
@@ -19,64 +22,107 @@
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
-	{#if next}
-		<section class="paper card">
-			<p class="quiet">Your next shift</p>
-			<h2>{next.shift.where}</h2>
-			<p>{next.words}</p>
-			{#if next.shift.address}<p>{next.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(next.shift.address)}`}>Open in maps</a></p>{/if}
-			{#if next.shift.partners.length}<p>You'll be with {next.shift.partners.join(', ')}.</p>{/if}
-			<p>{stateWord[next.state]}</p>
-			<div class="row">
-				{#if next.canConfirm}
-					<form method="POST" action="?/confirm">
-						<input type="hidden" name="booking" value={next.bookingKey} />
-						<Button variant="primary">I'll be there</Button>
-					</form>
-				{/if}
-				{#if next.state !== 'cancelled'}
-					<Button variant="action" href={`/v/${data.token}/cant?booking=${encodeURIComponent(next.bookingKey)}`}>I can't make it</Button>
-				{/if}
-			</div>
+	{#if data.mine.length}
+		<section class="paper panel">
+			<div class="plate"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
+			<ul class="shifts">
+				{#each data.mine as m (m.bookingKey)}
+					<li>
+						<div class="head"><strong>{m.shift.where}</strong><span class="state">{stateWord[m.state]}</span></div>
+						<p>{m.words}</p>
+						<p class="quiet">
+							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
+						</p>
+						{#if m.state !== 'cancelled'}
+							<div class="buttons">
+								{#if m.canConfirm}
+									<form method="POST" action="?/confirm">
+										<input type="hidden" name="booking" value={m.bookingKey} />
+										<Button variant="row">I'll be there</Button>
+									</form>
+								{/if}
+								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
+								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if data.moved && live}
+				<p class="quiet hint">I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else.</p>
+			{/if}
 		</section>
 	{:else}
 		<p class="paper card">You have no shifts coming up.</p>
 	{/if}
 
-	{#if rest.length}
-		<section class="group">
-			<h2>Later</h2>
-			{#each rest as m (m.bookingKey)}
-				<div class="paper card">
-					<strong>{m.shift.where}</strong>
-					<p>{m.words}</p>
-					<p class="quiet">{stateWord[m.state]}</p>
-					{#if m.state !== 'cancelled'}<a href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</a>{/if}
-				</div>
-			{/each}
-		</section>
-	{/if}
-
-	<section class="group">
-		<h2>Open spots</h2>
-		{#if data.setupNeeded}
-			<p class="paper card">
+	{#if data.setupNeeded}
+		<section class="paper panel" id="open-spots">
+			<div class="plate"><h2>Open spots</h2></div>
+			<p class="pad">
 				Fill in the Setup form first. Then you can pick a shift here.
 				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Setup form</a>{/if}
 			</p>
-		{:else}
-		<SpotPicker spots={data.spots} name="mine">
-			{#snippet take(s)}
-				<form method="POST" action="?/take">
-					<input type="hidden" name="shift" value={s.key} />
-					<Button variant="row">Take this spot</Button>
-				</form>
-			{/snippet}
-		</SpotPicker>
+		</section>
+	{:else}
+		{#if swapping}
+			<p class="paper card" role="status">
+				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
+			</p>
 		{/if}
-	</section>
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" />
+	{/if}
 
 	{#if data.slug}
-		<p><Button variant="action" href={`/free/${data.slug}`}>Tell us when you are free</Button></p>
+		<section class="paper panel">
+			<div class="plate"><h2>None of these work?</h2></div>
+			<p class="pad"><a href={`/free/${data.slug}`}>Tell us when you are free</a> and your organizer will match you to spots.</p>
+		</section>
 	{/if}
 </main>
+
+<style>
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap-row);
+	}
+	p,
+	h1 {
+		margin: 0;
+	}
+	.shifts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.shifts li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.shifts li:first-child {
+		border-top: 0;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--space-1) var(--gap-item);
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+	}
+	.buttons form {
+		display: contents;
+	}
+	.pad,
+	.hint {
+		padding: var(--pad-card);
+	}
+</style>

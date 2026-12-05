@@ -20,22 +20,27 @@
 		<form method="POST" action={`?/cancel&${q}`}>
 			<Button variant="primary">Yes, take me off this shift</Button>
 		</form>
+		<p class="quiet">Opens your spot for someone else.</p>
+		{#if data.moved}
+			<p><Button variant="row" href={`/v/${data.token}?swap=${encodeURIComponent(data.booking)}#open-spots`}>I want another spot instead</Button></p>
+			<p class="quiet">Shows the open spots. Pick a new one there; your current spot stays yours until you choose.</p>
+		{/if}
 		<p><a href={`/v/${data.token}`}>No, keep me on it</a></p>
 	{:else}
 		<h1>You're off the shift</h1>
 		<p class="paper card"><strong>{data.where}</strong><br />{data.words}</p>
 		<p>Your organizer can see that the spot is open.</p>
-		<form method="POST" action={`?/putback&${q}`}>
-			<Button variant="action">Put me back</Button>
-		</form>
+		<div class="row">
+			<form method="POST" action={`?/putback&${q}`}>
+				<Button variant="row">Put me back</Button>
+			</form>
+			<Button variant="row" href={`/v/${data.token}#open-spots`}>See open spots</Button>
+		</div>
+		<p class="quiet">Put me back gives you the spot again. See open spots shows other times you could take.</p>
 		<form method="POST" action={`?/why&${q}`} class="stack">
 			<label for="why">Want to say why? (you can skip this)</label>
 			<textarea id="why" name="why" rows="2"></textarea>
 			<p><Button variant="action">Send</Button></p>
 		</form>
-		{#if data.others.length}
-			<h2>Could another time work?</h2>
-			<p><Button variant="action" href={`/v/${data.token}`}>See open spots</Button></p>
-		{/if}
 	{/if}
 </main>

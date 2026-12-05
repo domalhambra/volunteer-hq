@@ -69,7 +69,7 @@ export async function mayBook(db: Db, group: Group, personKey: string): Promise<
 	return !!p?.setup_on_file;
 }
 
-/** What a volunteer may see of a shift: no other person's details beyond a first name. */
+/** What a volunteer may see of a shift: how full it is, never who is on it. */
 export type PublicShift = {
 	key: string;
 	date: string;
@@ -79,7 +79,9 @@ export type PublicShift = {
 	address: string | null;
 	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
 	part: string | null;
-	partners: string[];
+	/** People holding a spot, and the spots it has. No names. */
+	filled: number;
+	spots: number;
 	open: number;
 };
 
@@ -93,7 +95,7 @@ export function partOfTown(quadrant: string | null | undefined): string | null {
 	return PARTS[short] ?? null;
 }
 
-export function publicShift(s: ShiftView, self?: string): PublicShift {
+export function publicShift(s: ShiftView): PublicShift {
 	return {
 		key: s.key,
 		date: s.date,
@@ -102,13 +104,14 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 		where: s.where.name,
 		address: s.where.address,
 		part: partOfTown(s.where.quadrant),
-		partners: s.people.filter((p) => p.personKey !== self).map((p) => p.short.split(' ')[0]),
+		filled: s.people.length,
+		spots: s.spots,
 		open: s.open
 	};
 }
 
 /** An open spot as a volunteer sees it: where, when and how many are open. Never who is there. */
-export type OpenSpot = Omit<PublicShift, 'partners'>;
+export type OpenSpot = PublicShift;
 
 /**
  * Open spots a volunteer can take: not private, not started, in the next `days`
@@ -134,10 +137,7 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => {
-			const { partners: _, ...spot } = publicShift(s, self);
-			return spot;
-		});
+		.map((s) => publicShift(s));
 }
 
 /** A volunteer's own shifts from today on, with the booking key and state. */
@@ -154,7 +154,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 		.flatMap((s) =>
 			[...s.people, ...s.gone]
 				.filter((p) => p.personKey === personKey && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
-				.map((p) => ({ shift: publicShift(s, personKey), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
+				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
 		)
 		.filter((x) => x.start > now)
 		.sort((a, b) => a.start.getTime() - b.start.getTime());

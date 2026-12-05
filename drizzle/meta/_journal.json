@@ -113,6 +113,13 @@
       "when": 1796422068491,
       "tag": "0015_member_name",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796435128550,
+      "tag": "0016_booking_cancel_reason",
+      "breakpoints": true
     }
   ]
 }
