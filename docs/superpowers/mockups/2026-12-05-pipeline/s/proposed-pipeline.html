@@ -14,10 +14,10 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
   background:var(--accent-fill);color:var(--accent-on-fill);font-weight:700;font-size:16px;line-height:1;box-shadow:0 0 0 3px var(--paper)}
 .pl-stop.sm{width:1.45em;height:1.45em;font-size:14px;box-shadow:none}
 
-/* The line: seven stops on one track, with the loop back to stop 2 drawn under it. */
+/* The line: eight stops on one track, with the loop back to stop 2 drawn under it. */
 .pl-line{position:relative;margin:var(--space-4) 0 var(--space-2);padding:var(--space-4) var(--space-3) var(--space-3);
   background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius);box-shadow:var(--inset)}
-.pl-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-2);position:relative}
+.pl-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:var(--space-2);position:relative}
 .pl-track::before{content:"";position:absolute;left:4%;right:4%;top:30px;height:6px;border-radius:3px;background:var(--accent-fill);opacity:.35}
 .pl-track li{position:relative}
 .pl-station{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;padding:var(--space-2) var(--space-2) var(--space-3);
@@ -34,7 +34,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-station:hover{background-image:var(--metal-hover)}
 .pl-station[aria-current]{background:var(--sunk);background-image:none;box-shadow:var(--inset-key);border-color:var(--accent-fill)}
 .pl-station[aria-current] .pl-name{color:var(--link)}
-.pl-loop{display:flex;align-items:center;gap:var(--space-2);margin:var(--space-3) calc(100%/7*0.5) 0 calc(100%/7*1.5);padding-top:var(--space-2);
+.pl-loop{display:flex;align-items:center;gap:var(--space-2);margin:var(--space-3) calc(100%/8*0.5) 0 calc(100%/8*1.5);padding-top:var(--space-2);
   border-top:3px dashed var(--accent-fill);color:var(--text-muted);font-size:var(--fs-label)}
 .pl-loop a{font-weight:700}
 .pl-loop .pl-arrow{color:var(--link);font-weight:700}
@@ -95,10 +95,10 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 
 <main class="wrap">
 <details class="pv-legend" id="pv-legend" open><summary>What this page proposes</summary><ol>
-<li value="1"><strong>One page for the whole pipeline,</strong> its own tab after Schedule. Seven stops in the order Lea wrote them, from Volunteer signed up to Signatures back, with the loop back to Volunteer assigned for the next shift. Schedule and its Today panel stay as they are for Stuart.</li>
+<li value="1"><strong>One page for the whole pipeline,</strong> its own tab after Schedule. Eight stops in the order Lea wrote them, from Volunteer signed up to Signatures back, with the loop back to Volunteer assigned for the next shift. Schedule and its Today panel stay as they are for Stuart.</li>
 <li value="2"><strong>Each stop is a key</strong> with how many people are there now, what happens next, and in red how many have waited too long. Press a stop to open it below. The stop you are on is pressed in.</li>
 <li value="3"><strong>An open stop lists the people waiting at it,</strong> oldest wait first, with what they told us and the one key that moves them to the next stop. Here: Volunteer assigned, where sheets get sorted out (step 2 of Lea's list).</li>
-<li value="4"><strong>The numbered disc is the stop marker everywhere.</strong> The same disc and a seven-bar progress strip show on People, the person page and schedule rows, so a person's place in the pipeline reads the same on every screen.</li>
+<li value="4"><strong>The numbered disc is the stop marker everywhere.</strong> The same disc and a eight-bar progress strip show on People, the person page and schedule rows, so a person's place in the pipeline reads the same on every screen.</li>
 <li value="5"><strong>Every job ends by pointing to the next stop.</strong> After a save, a line says where that person went and how many are waiting at the next stop.</li>
 </ol><p class="pv-compare">The numbers in circles mark each proposal on the screen. Names, places and counts are made up.</p></details>
 
@@ -106,7 +106,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <div class="tools"><a class="key key-row" href="#">This week</a><a class="key key-row" href="#">Everyone</a></div></div>
 <p class="lead">78 people are somewhere on the line. 11 have waited too long at one stop.</p>
 
-<section class="pl-line" aria-labelledby="line-h"><h2 id="line-h" class="sr">The seven stops</h2>
+<section class="pl-line" aria-labelledby="line-h"><h2 id="line-h" class="sr">The eight stops</h2>
 <a class="pv-mark" href="#pv-legend" title="Proposal 1" style="position:absolute;top:-14px;left:8px">1</a>
 <a class="pv-mark" href="#pv-legend" title="Proposal 2" style="position:absolute;top:-14px;left:44px">2</a>
 <ol class="pl-track">
@@ -115,10 +115,11 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <li><a class="pl-station" href="#"><span class="pl-stop">3</span><span class="pl-name">Sheets assigned to volunteer</span><span class="pl-n">14</span><span class="pl-next">Next: check in 2 days before</span></a></li>
 <li><a class="pl-station" href="#"><span class="pl-stop">4</span><span class="pl-name">Volunteer confirmed with sheets</span><span class="pl-n">21</span><span class="pl-next">Next: the shift</span></a></li>
 <li><a class="pl-station" href="#"><span class="pl-stop">5</span><span class="pl-name">Volunteer at event</span><span class="pl-n">6</span><span class="pl-next">Next: their report</span><span class="pl-late">2 no report after 2 days</span></a></li>
-<li><a class="pl-station" href="#"><span class="pl-stop">6</span><span class="pl-name">After action: Volunteer signature collection report</span><span class="pl-n">10</span><span class="pl-next">Next: get the signatures back</span><span class="pl-late">1 pickup has no runner</span></a></li>
-<li><a class="pl-station" href="#"><span class="pl-stop">7</span><span class="pl-name">Signatures back</span><span class="pl-n">5</span><span class="pl-next">Next: book them again</span></a></li>
+<li><a class="pl-station" href="#"><span class="pl-stop">6</span><span class="pl-name">After action: Volunteer signature collection report</span><span class="pl-n">6</span><span class="pl-next">Next: plan how the sheets come back</span><span class="pl-late">2 said pickup, no time set</span></a></li>
+<li><a class="pl-station" href="#"><span class="pl-stop">7</span><span class="pl-name">Sheet return planned</span><span class="pl-n">4</span><span class="pl-next">Next: collect the sheets</span><span class="pl-late">1 pickup has no runner</span></a></li>
+<li><a class="pl-station" href="#"><span class="pl-stop">8</span><span class="pl-name">Signatures back</span><span class="pl-n">5</span><span class="pl-next">Next: book them again</span></a></li>
 </ol>
-<p class="pl-loop"><span class="pl-arrow" aria-hidden="true">&#8634;</span><span>From 7, back to 2: <a href="#">5 people to book again</a>. Someone who books again starts over at Volunteer assigned.</span></p>
+<p class="pl-loop"><span class="pl-arrow" aria-hidden="true">&#8634;</span><span>From 8, back to 2: <a href="#">5 people to book again</a>. Someone who books again starts over at Volunteer assigned.</span></p>
 </section>
 
 <section class="pl-stopnow" aria-labelledby="stop-h">
@@ -156,7 +157,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <div class="pl-frame"><h3>People list</h3><p class="pl-where">Each row, beside the name</p>
 <div class="pl-mini"><span class="pl-stop sm">2</span><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pl-said drop">Needs a drop-off</span><a class="key key-row" href="#">Plan it</a></div></div>
 <div class="pl-frame"><h3>Person page</h3><p class="pl-where">Under the name, before the shifts</p>
-<div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: sort out sheets.</span><a class="key key-row" href="#">See the pipeline</a></div></div>
+<div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: sort out sheets.</span><a class="key key-row" href="#">See the pipeline</a></div></div>
 <div class="pl-frame"><h3>Schedule day</h3><p class="pl-where">Each person on a slot, after the status word</p>
 <div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets yet</span></div></div>
 <div class="pl-frame"><h3>After saving a drop-off</h3><p class="pl-where">The line that follows any job</p>
