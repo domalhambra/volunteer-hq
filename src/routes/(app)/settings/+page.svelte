@@ -15,33 +15,41 @@
 	<section class="paper">
 		<div class="plate"><h2>Who can sign in</h2></div>
 		<div class="card">
-			<p class="quiet">Organizers can do everything. Viewers see the schedule and the petition count, with short names only. No phones, no addresses, no changes.</p>
 			<ul class="paper lines">
 				{#each data.members as m (m.id)}
 					<li>
-						<span class="grow"><strong>{m.email}</strong> · {m.role === 'organizer' ? 'Organizer' : 'Viewer'}{m.id === data.me ? ' (you)' : ''}</span>
+						<span class="grow">
+							<strong>{m.name?.trim() || m.email}</strong>{m.name?.trim() ? ` · ${m.email}` : ''} · {m.role === 'organizer' ? 'Organizer' : 'Viewer'}{m.isYou ? ' (you)' : ''}
+							{#if !m.canRemove}<br /><span class="quiet">The only organizer. Add another before you can remove this one.</span>{/if}
+						</span>
 						{#if m.role === 'viewer'}
 							<form method="POST" action="?/private">
 								<input type="hidden" name="id" value={m.id} /><input type="hidden" name="on" value={m.sees_private ? '0' : '1'} />
 								<Button variant="row">{m.sees_private ? 'Sees private events: turn off' : 'Let them see private events'}</Button>
 							</form>
 						{/if}
-						<form method="POST" action="?/remove">
-							<input type="hidden" name="id" value={m.id} />
-							<Button variant="row">Remove</Button>
-						</form>
+						{#if m.canRemove}
+							<form method="POST" action="?/remove">
+								<input type="hidden" name="id" value={m.id} />
+								<Button variant="row">{m.isYou ? 'Remove me (signs you out)' : 'Remove'}</Button>
+							</form>
+						{/if}
 					</li>
 				{/each}
 			</ul>
+			<h3>Add someone to your team</h3>
 			<form method="POST" action="?/add" class="stack">
-				<label for="email">Google address</label>
+				<label for="email">Their email: the Google account they will sign in with</label>
 				<input id="email" type="email" name="email" />
+				<label for="name">Their name (you can leave this empty)</label>
+				<input id="name" type="text" name="name" />
+				<p class="quiet">Shown on call history and the call script. Leave blank to show the email.</p>
 				<fieldset>
-					<legend>As</legend>
-					<label class="choice"><input type="radio" name="role" value="organizer" checked />Organizer</label>
-					<label class="choice"><input type="radio" name="role" value="viewer" />Viewer</label>
+					<legend>What they can do</legend>
+					<label class="choice"><input type="radio" name="role" value="organizer" checked /><span><strong>Organizer</strong>: everything you can do.</span></label>
+					<label class="choice"><input type="radio" name="role" value="viewer" /><span><strong>Viewer</strong>: sees the schedule and the petition count, short names only. No phones, no addresses, no changes.</span></label>
 				</fieldset>
-				<p><Button variant="action">Add this address</Button></p>
+				<p><Button variant="action">Let them sign in</Button></p>
 			</form>
 		</div>
 	</section>

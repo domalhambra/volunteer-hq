@@ -36,7 +36,12 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	return {
 		me: member.id,
-		members: await members(db, org.id),
+		members: (await members(db, org.id)).map((m, _i, all) => ({
+			...m,
+			isYou: m.id === member.id,
+			// The only organizer cannot be removed; removeMember refuses it too.
+			canRemove: !(m.role === 'organizer' && all.filter((x) => x.role === 'organizer').length === 1)
+		})),
 		group: {
 			name: group.name,
 			zone: group.time_zone,
@@ -65,7 +70,7 @@ export const actions: Actions = {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
 		const role = form.get('role') === 'viewer' ? 'viewer' : 'organizer';
-		const problem = await addMember(getDb(), org.id, String(form.get('email') ?? ''), role, form.get('private') === '1');
+		const problem = await addMember(getDb(), org.id, String(form.get('email') ?? ''), role, form.get('private') === '1', String(form.get('name') ?? '') || null);
 		if (problem) return fail(400, { error: problem });
 		flash(event.cookies, `Saved. That address can sign in now, as ${role === 'viewer' ? 'a viewer' : 'an organizer'}.`);
 		redirect(303, back);

@@ -420,6 +420,47 @@ describe('settings', () => {
 		const [m] = await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' }).returning();
 		const r = await outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })));
 		expect(r.returned).toMatchObject({ status: 400 });
+		expect(r.returned).toMatchObject({ data: { error: 'The group needs at least one organizer.' } });
+	});
+
+	const page = async (memberId?: string) => {
+		const data = await settings.load(await eventFor(db, orgId, { path: '/settings', memberId }));
+		return render(settingsPage as never, { props: { data, form: null } as never }).body;
+	};
+	const removeWords = (body: string) =>
+		[...body.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim()).filter((w) => w.startsWith('Remove'));
+
+	test('the add form uses the team words', async () => {
+		const body = await page();
+		for (const w of ['Add someone to your team', 'Their email: the Google account they will sign in with', 'Let them sign in', 'Their name', 'Organizer</strong>: everything you can do.', 'Viewer</strong>: sees the schedule'])
+			expect(body).toContain(w);
+		expect(body).not.toMatch(/person/i);
+	});
+
+	test('the only organizer has no Remove button and says why', async () => {
+		await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' });
+		const body = await page();
+		expect(removeWords(body)).toEqual([]);
+		expect(body).toContain('The only organizer. Add another before you can remove this one.');
+		const data = (await settings.load(await eventFor(db, orgId, { path: '/settings' }))) as { members: { canRemove: boolean }[] };
+		expect(data.members.map((m) => m.canRemove)).toEqual([false]);
+	});
+
+	test('your own row reads Remove me (signs you out)', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'organizer' });
+		const words = removeWords(await page(me.id));
+		expect(words.sort()).toEqual(['Remove', 'Remove me (signs you out)']);
+	});
+
+	test('a name given on the add form is stored', async () => {
+		const r = await outcome(async () => settings.actions.add(await eventFor(db, orgId, { form: { email: 'New@Example.org', name: '  Sam Rivers ', role: 'viewer' } })));
+		expect(r.thrown?.status).toBe(303);
+		const [m] = await db.select().from(schema.member).where(eq(schema.member.email, 'new@example.org'));
+		expect(m.name).toBe('Sam Rivers');
+		await outcome(async () => settings.actions.add(await eventFor(db, orgId, { form: { email: 'blank@example.org', name: '   ' } })));
+		const [b] = await db.select().from(schema.member).where(eq(schema.member.email, 'blank@example.org'));
+		expect(b.name).toBeNull();
 	});
 });
 

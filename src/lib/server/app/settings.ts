@@ -16,12 +16,12 @@ export const memberName = (m: { name: string | null; email: string }): string =>
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
 
-export async function addMember(db: Db, orgId: string, email: string, role: 'organizer' | 'viewer', seesPrivate: boolean) {
+export async function addMember(db: Db, orgId: string, email: string, role: 'organizer' | 'viewer', seesPrivate: boolean, name: string | null = null) {
 	const clean = email.trim().toLowerCase();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return 'Write a Google address.';
 	const scoped = forOrg(db, orgId);
 	if ((await scoped.select(schema.member, eq(schema.member.email, clean))).length) return 'That address can already sign in.';
-	await scoped.insert(schema.member, { email: clean, role, sees_private: role === 'viewer' && seesPrivate });
+	await scoped.insert(schema.member, { email: clean, name: name?.trim() || null, role, sees_private: role === 'viewer' && seesPrivate });
 	return null;
 }
 
@@ -30,7 +30,7 @@ export async function removeMember(db: Db, orgId: string, id: string) {
 	const scoped = forOrg(db, orgId);
 	const all = await scoped.select(schema.member);
 	const target = all.find((m) => m.id === id);
-	if (!target) return 'That person is not in the group.';
+	if (!target) return 'That member is not on the team.';
 	if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
 		return 'The group needs at least one organizer.';
 	await scoped.delete(schema.session, eq(schema.session.member_id, id));
