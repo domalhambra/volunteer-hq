@@ -507,8 +507,8 @@ describe('settings', () => {
 		expect((await db.select().from(schema.member).where(eq(schema.member.id, other.id)))[0].name).toBeNull();
 	});
 
-	test('rename and private answer 400 for a malformed member id, not 500', async () => {
-		for (const action of [settings.actions.rename, settings.actions.private]) {
+	test('rename, private and remove answer 400 for a malformed member id, not 500', async () => {
+		for (const action of [settings.actions.rename, settings.actions.private, settings.actions.remove]) {
 			const r = await outcome(async () => action(await eventFor(db, orgId, { form: { id: 'not-an-id', name: 'Nope', on: '1' } })));
 			expect(r.thrown).toBeUndefined();
 			expect(r.returned).toMatchObject({ status: 400 });
