@@ -161,6 +161,13 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-area.near{background:var(--azurite-wash);color:var(--link);border-color:transparent}
 .pl-r-load{color:var(--text-muted);font-size:var(--fs-label)}
 .pl-msg{max-width:32rem;padding:var(--space-3);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);font-size:var(--fs-body)}
+.pl-carry{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.pl-need.signed{border-left-color:var(--section-800)}
+.pl-carry-note{padding:var(--space-1) var(--space-2);background:var(--azurite-wash);border-radius:6px}
+.pl-stock{font-size:var(--fs-label);font-weight:700}
+.pl-stock.ok{color:var(--success)}
+.pl-stock.short{color:var(--limonite-ink);background:var(--limonite-wash);border-radius:6px;padding:0 .4em;display:inline-block}
+.pl-act.left{justify-content:flex-start;flex-wrap:wrap}
 .pl-runrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);padding:var(--space-2) 0;border-top:1px solid var(--rule)}
 .pl-runrow p{margin:0}
 .pl-quad.sm{width:min(12rem,100%)}
@@ -307,20 +314,48 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <p class="pl-label">The message to Alex (the app writes it; you send it)</p>
 <div class="pl-msg">Hi Alex. Could you drop off 40 petition sheets with Rowan on Thursday, Dec 10?<br><br>12 Sample St NE<br>Ring the side door<br><br>Your runs, and others near you: volunteer.example.org/v/&hellip;<br><br>Sample Campaign</div></div>
 <div class="pl-frame" id="runner-link"><h3>Alex's own link, as a runner (new)</h3>
-<p class="pl-where">The same personal link every volunteer has. For someone marked "Can deliver and pick up petition sheets", it gains two panels above their shifts. Moved groups only.</p>
+<p class="pl-where">The same personal link every volunteer has. For someone marked "Can deliver and pick up petition sheets", it gains three panels above their shifts. Moved groups only.</p>
 <div class="pl-form">
+<h4>What you're carrying</h4>
+<div class="pl-carry"><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>60</b><span>blank sheets</span><span class="pl-need-what">on the record</span></span>
+<span class="pl-need signed"><span class="pl-stack" aria-hidden="true"></span><b>10</b><span>signed sheets</span><span class="pl-need-what">from Reese, picked up Mon</span></span></div>
+<p class="pl-carry-note"><strong>Bring the 10 signed sheets to the campaign office by Fri Dec 11.</strong> Dana takes sheets there. They count as back when Dana says they arrived.</p>
 <h4>Your runs</h4>
-<div class="pl-runrow"><div><p><strong>Thu Dec 10</strong> · Drop 40 sheets with Rowan</p><p class="quiet">12 Sample St NE · Ring the side door</p></div>
-<div class="pl-act"><a class="key key-primary" href="#">Done: I delivered them</a><a class="key key-action" href="#">I can't do it</a></div></div>
+<div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Shay</p><p class="quiet">40 Example Rd NE · after 5 · Shay reported 6 sheets</p>
+<p><label for="pl-took">How many signed sheets did you get?</label><br><input id="pl-took" type="number" value="6"></p></div>
+<div class="pl-act"><a class="key key-primary" href="#">Done: I have them</a><a class="key key-action" href="#">I can't do it</a></div></div>
+<div class="pl-runrow"><div><p><strong>Thu Dec 10</strong> · Drop 40 sheets with Rowan</p><p class="quiet">12 Sample St NE · Ring the side door</p><p class="pl-stock ok">Needs 40. You have 60.</p></div>
+<div class="pl-act"><a class="key key-action" href="#">Done: I delivered them</a><a class="key key-action" href="#">I can't do it</a></div></div>
 <h4>Sheets to move near you</h4>
 <p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
 <div class="pl-quad sm" role="img" aria-label="You are in NE. One pickup is in NE, one drop-off in NW."><div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">1</span></div><div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">You</span><span class="pl-dot">1</span></div><div class="pl-q"><span class="pl-q-n">SW</span></div><div class="pl-q"><span class="pl-q-n">SE</span></div></div>
 <div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Jordan <span class="pl-area near">NE · near you</span></p><p class="quiet">About 12 sheets · Mock Ave NE, after 5</p></div>
 <div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
-<div class="pl-runrow"><div><p><strong>Fri Dec 11</strong> · Drop 25 blank sheets with Casey <span class="pl-area">NW · next part over</span></p><p class="quiet">For a shift Sat Dec 12</p></div>
+<div class="pl-runrow"><div><p><strong>Fri Dec 11</strong> · Drop 25 blank sheets with Casey <span class="pl-area">NW · next part over</span></p><p class="quiet">For a shift Sat Dec 12</p><p class="pl-stock short">Needs 25. After Rowan's drop you have 20. Get 5 more at the office first.</p></div>
 <div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
 </div>
-<p class="pl-why">A runner sees what needs moving and where, and can offer before anyone asks. Only addresses of runs they take are shown in full; the list shows only the street and part of town.</p></div>
+<p class="pl-why">A runner sees what they hold, what needs moving and where, and can offer before anyone asks. Signed sheets stay on the runner's list until someone at the campaign takes them. Only addresses of runs they take are shown in full.</p></div>
+<div class="pl-frame" id="counts-differ"><h3>When two counts differ (person page and Updates, new)</h3>
+<p class="pl-where">After Alex presses Done with a count that is not what Shay reported.</p>
+<div class="pl-form">
+<p><strong>Shay's sheets from Saturday: two counts</strong></p>
+<div class="pl-carry"><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>6</b><span>sheets</span><span class="pl-need-what">Shay reported, 140 signatures</span></span>
+<span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>5</b><span>sheets</span><span class="pl-need-what">Alex picked up</span></span></div>
+<p class="quiet">Until you choose, totals use the lower count, 5.</p>
+<div class="pl-act left"><a class="key key-action" href="#">Alex's 5 is right</a><a class="key key-action" href="#">Shay's 6 is right</a></div>
+<p><a href="#">A different number</a></p>
+</div>
+<p class="pl-why">The count you choose is the one every total uses: sheets back, signatures in, the stop 7 line. The other count stays in the history, with who chose and when, and Undo.</p></div>
+<div class="pl-frame" id="volunteer-link"><h3>Rowan's own link, as the volunteer (new)</h3>
+<p class="pl-where">Above Rowan's shifts, once a runner is named for Rowan's sheets.</p>
+<div class="pl-form">
+<h4>Your sheets for Saturday</h4>
+<div class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><span><b>Alex</b> <span class="pl-kind">brings them</span></span></div>
+<p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">Thu Dec 10 to 12 Sample St NE</span></span></p>
+<div class="pl-act left"><a class="key key-primary" href="#">I got them</a></div>
+<p><a href="#">They haven't come</a></p>
+</div>
+<p class="pl-why">Rowan's "I got them" is the one who received the sheets saying so, so it puts the 40 sheets on Rowan's record. Alex's Done does the same if Rowan never presses it. "They haven't come" shows on Updates in red the day after.</p></div>
 <div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
 <p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>

@@ -373,7 +373,7 @@ The collect list is every booking with a count in With circulator and no Retriev
 
 Several volunteers at one shift whose way back names the same place or person are one row: "Sample Fair, Saturday: 3 people, about 85 signatures, all with Casey." One pickup covers them.
 
-**Decision C1. In a moved group, confirming receipt moves the count from With circulator to In field hands and fills the Retriever.** The runner's Done on a pickup (`finishRun`), and Got them, set `retriever` to the runner's or member's name and move each of that person's open shift counts from `with_circulator` to `in_field_hands`; the count the runner typed, when given, replaces the volunteer's. Why: the Home model already has the stages; this keeps the total the same, takes the shift off the still-out list, and makes stop 7, "Signatures collected by campaign", a fact of the record. In a synced group the Retriever and the stage move are Dennis's to type, as now.
+**Decision C1. In a moved group, confirming receipt moves the count from With circulator to In field hands and fills the Retriever.** The runner's Done on a pickup (`finishRun`), and Got them, set `retriever` to the runner's or member's name and move each of that person's open shift counts from `with_circulator` to `in_field_hands`; when the runner's count differs from the volunteer's, the organizer chooses which is right (G13). Why: the Home model already has the stages; this keeps the total the same, takes the shift off the still-out list, and makes stop 7, "Signatures collected by campaign", a fact of the record. In a synced group the Retriever and the stage move are Dennis's to type, as now.
 
 ### 9.1 When a return counts as planned
 
@@ -395,6 +395,17 @@ A person whose report has no signatures to bring back (got none, didn't go) goes
 **Waited too long.** At stop 5: no report 2 days after the shift ended; a report in whose way back has no time 1 day later ("Said pickup, no time set"), or no collector 1 day later ("Nobody to pick up yet"). At stop 6: the planned time passed a day ago and the signatures are not back; or the signatures have been out longer than the overdue days setting (the built still-out rule).
 
 Undo of the time or of the collector, a runner's "I can't do it", or a report changed to "Not sure yet", moves the person back to stop 5. A run marked Done, a Got them, or a Retriever typed on Shifts moves them on to stop 7.
+
+### 9.2 Runners and what they carry (moved groups)
+
+These follow G6 and Dom's answers of 2026-12-05.
+
+- **What you're carrying (Decision G11).** A runner's own link opens with what the record says they hold: blank sheets (handoffs to them less handoffs from them) and signed sheets, each as a sheet badge, the signed one with a graphite edge and where it came from ("10 signed sheets, from Reese, picked up Mon"). Signed sheets carry one line: "Bring the 10 signed sheets to the campaign office by <day>. Dana takes sheets there. They count as back when Dana says they arrived." The day is the overdue days setting from the pickup. Who has sheets lists the runner as holder until the taker presses "Got them from Alex". Why: signatures in a runner's car are signatures in the field; nothing may treat them as back on the runner's word (P1).
+- **Stock against runs (Decision G12).** Each run ahead shows the runner's blank sheets after the runs before it: "Needs 40. You have 60." in green, or "Needs 25. After Rowan's drop you have 20. Get 5 more at the office first." in limonite. The same count shows on the plan form's runner rows ("60 blank sheets"), and a runner short for the run reads "would need 5 more". Short is a note, not a refusal.
+- **A count on Done, and choosing between counts (Decision G13).** Done on a pickup asks "How many signed sheets did you get?", prefilled with the volunteer's report. When it differs, the person page and Updates show both counts as badges ("6 sheets, Shay reported, 140 signatures"; "5 sheets, Alex picked up") with "Alex's 5 is right", "Shay's 6 is right" and "A different number". Until the organizer chooses, totals use the lower count. The chosen count is the one every total uses (sheets back, signatures in, stop 7); the other stays in the history with who chose and when, and Undo. This replaces C1's "the count the runner typed replaces the volunteer's".
+- **The volunteer's side (Decision G14).** Once a runner is named for a delivery, the volunteer's own link shows "Your sheets for <day>": the runner's first name as a giver chip, the badge "40 sheets, Thu Dec 10 to 12 Sample St NE", the primary "I got them", and the link "They haven't come". "I got them" logs the Blank sheets delivered handoff and closes the run: the one who received saying so (P1). The runner's Done does the same when the volunteer never presses it. "They haven't come" is a red Updates item the day after the run's date.
+- **When plans change (Decision S11).** The runner's "I can't do it" clears the runner: the run goes back to "Sheets to move near you", a red Updates item says so, and the person goes back to stop 2 (a delivery) or 5 (a pickup). A booking cancelled after its delivery run is planned flags the run on Updates and on the runner's link ("Rowan cancelled. Keep the 40 sheets for another run."); a shift that moves flags it with the new day. Nothing is deleted. What a cancellation means for the workbook is open (Q17).
+- **Where a runner covers.** Only their home part of town, as now (G6). There is no setting for other parts or days; the organizer asks (Dom).
 
 ## 10. The pipeline (its own phase; can be cut)
 
@@ -504,6 +515,8 @@ All new tables are the app's own (`own()`: `id`, `org_id`), so a read never touc
 | `started_at`, `finished_at` | timestamp | `finished_at` on reaching R5. |
 | `answered_by` | text, not null | |
 
+**`sheet_run`** gains `taken` (integer: the count the runner typed on Done, G13) and `flag` (text: "cancelled" or "moved:<date>", S11). **`shift_report`** gains `count_final` (integer) and `count_from` (text enum `report`, `run`, `other`), set when the organizer chooses (G13).
+
 **`org`** gains `drop_spots` (jsonb, a list of up to 5 `{ name, taker }`, default empty; `taker` is the member who takes sheets there, or null, S10) and `print_own` (boolean, default false).
 
 **Shifts tab:** "Sheets plan" and "Return plan" join `TABS.shifts.optional`. `parseShifts` ignores them; they are located so a write can find them and the parity check can compare them.
@@ -565,6 +578,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | Q14 | Does a handover to a named person count as a planned return (stop 6) at once, or only once an organizer has spoken to that person? | Lea | At once (S7). |
 | Q15 | For a pickup, is the volunteer's "good time" enough as the time, or must the organizer set one when planning the run? | Lea and Dennis | Moved: the run's date. Synced: the volunteer's time (9.1). |
 | Q16 | With the petition off, is "Report in" the right name for the last stop, where people wait to be booked again? | Dom | "Report in" (S8). |
+| Q17 | When a volunteer cancels a shift whose sheets are planned or already out, what happens to the run, the sheets, and the workbook's rows (Shifts, Sheet log)? | Dom, Lea and Dennis | Open. S11 only flags the run and keeps every record; what to write to the workbook needs more thought (Dom, 2026-12-05). |
 
 ## 15. Decisions in this document
 
@@ -592,6 +606,11 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G9 | The giver shows as a chip with a graphite disc (round for a person, square for a place, green for their own, dashed red "?" for nobody) on stops 3 and 6; stop 3's list adds Assigned, On the way, In hand (Dom). | 10.1 |
 | G10 | A dropdown row that needs a giver named carries its key: "Choose who drops them off" (2), "Choose who picks up" (5 and 6), opening the plan form with runners, partner groups, drop spots and members (Dom). | 10.1 |
 | S10 | Stop 6 needs a named collector: a runner on a pickup run, the drop spot's taker or a named member for a drop-off, or a member for a handover. The volunteer's place and time alone stay at stop 5 (Dom). | 9.1, 10.1, 11 |
+| G11 | A runner's own link shows what they carry, blank and signed; signed sheets stay with the runner on the record until the taker's "Got them from <runner>" (Dom). | 9.2 |
+| G12 | Each run shows the runner's blank stock after the runs before it, and a shortfall in limonite: "Get 5 more at the office first" (Dom). | 9.2 |
+| G13 | Done on a pickup asks for a count; when it differs from the report the organizer picks which is right, and totals use the choice (the lower count until then) (Dom). | 9.2, 9 |
+| G14 | The volunteer's own link shows who brings their sheets and when, with "I got them" (logs the handoff, closes the run) and "They haven't come" (Dom). | 9.2 |
+| S11 | "I can't do it" puts the run back in the open list and the person back a stop; a cancelled or moved shift flags its run; nothing is deleted; the workbook side is Q17 (Dom). | 9.2 |
 | S7 | A handover to a member moves to stop 6 at once; to anyone else it waits for a collector. | 9.1 |
 | S9 | Superseded by S10. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |

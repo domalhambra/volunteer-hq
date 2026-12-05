@@ -631,7 +631,10 @@ git add -A && git commit -m "Signatures back: the way back on every row, Got the
 - Consumes: `runners` (petition.ts) for the four-part order; `sheet_run` rows with no runner (spec 9.1, "Nobody to pick up yet").
 - Produces: `openRunsNear(db, orgId, personKey, today)`: runs ahead with no runner, the person's part of town first, then next part over, then across town; each `{ runId; kind; date; first; street; area; near: 'same' | 'next' | 'across'; sheets }`, street without the house number (spec G6).
 - Produces: `takeRun(db, orgId, personKey, runId)`: sets the runner when the run still has none, inside one transaction; refuses a run already taken ("Someone took that one first.") and anyone not marked `can_run_sheets`.
-- Produces: the own link of a person with `can_run_sheets` shows "Your runs" (their runs ahead, each with Done and I can't do it) and "Sheets to move near you" (the small four-part map and `openRunsNear` rows with "I'll take it"), moved groups only.
+- Produces: `carrying(db, orgId, personKey): Promise<{ blank: number; signed: { from: string; sheets: number; since: string; due: string }[] }>` (spec G11) and `stockAfter(runs, blank)`: each run ahead with the blank count left before it and `short` (G12).
+- Produces: `finishRun` takes `taken: number | null` for a pickup; `chooseCount(db, orgId, by, bookingKey, from: 'report' | 'run' | 'other', n?: number)` sets `count_final` and `count_from` (G13); `gotThem(db, orgId, personKey, runId)` from the volunteer's own link logs the handoff and closes the run (G14); `cantDo` clears the runner (S11).
+- Produces: Updates items `counts-differ`, `run-not-come`, `run-dropped`, `run-flagged` (spec 9.2).
+- Produces: the own link of a person with `can_run_sheets` shows "What you're carrying" (G11), "Your runs" (their runs ahead, each with its stock line, Done with a count for a pickup, and I can't do it) and "Sheets to move near you" (the small four-part map and `openRunsNear` rows with "I'll take it"), moved groups only.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -643,6 +646,12 @@ test('a person not marked Can deliver and pick up sees neither panel and cannot 
 test('a taken run is an Updates item for the organizer, with Undo', …);
 test('synced and mirror own links show no runner panels', …);
 test('the runner message carries the runner\'s own link', …);
+test('a runner sees blank and signed sheets they carry; signed ones stay theirs until Got them from the runner', …); // G11
+test('each run shows the stock left before it and a shortfall line', …); // 60 blank, runs 40 then 25 → "Needs 25. After Rowan's drop you have 20. Get 5 more at the office first."
+test('Done on a pickup with a different count makes a counts-differ item; totals use the lower until chosen, then the choice', …); // G13: 6 reported, 5 taken → totals 5; choose report → 6; Undo → 5
+test('the volunteer\'s I got them logs the handoff and closes the run; They haven\'t come is red on Updates the day after', …); // G14
+test('I can\'t do it puts the run back in the open list and the person back a stop', …); // S11
+test('a cancelled shift flags its run and deletes nothing', …); // S11
 ```
 
 - [ ] **Step 2: Run and see them fail**
