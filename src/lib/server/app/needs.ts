@@ -94,6 +94,8 @@ export const setAsideItem = (db: Db, orgId: string, item: string, until: Date) =
 export async function bringBack(db: Db, orgId: string, item: string) {
 	const col = schema.snooze.item;
 	const own = or(eq(col, item), eq(col, ASIDE + item));
-	const where = item.includes(':') ? own : or(own, like(col, `${item}:%`), like(col, `${ASIDE}${item}:%`));
+	// The prefix is matched literally: a posted % or _ (or the escape character) is not a wildcard.
+	const literal = item.replace(/[\\%_]/g, '\\$&');
+	const where = item.includes(':') ? own : or(own, like(col, `${literal}:%`), like(col, `${ASIDE}${literal}:%`));
 	await forOrg(db, orgId).delete(schema.snooze, where);
 }

@@ -46,8 +46,18 @@ async function shiftOn(key: string, date: string, start: string, end: string) {
 async function book(key: string, person: string, shift: string, state: schema.BookingState, answeredAt: Date | null = null) {
 	await db.insert(schema.booking).values({ org_id: orgId, source_key: key, source_row: 0, person_key: person, shift_key: shift, state, answered_at: answeredAt, source: 'organizer' });
 }
-const rows = async () => peopleList(db, orgId, TODAY, NOW);
+const ZONE = 'America/New_York';
+const rows = async () => peopleList(db, orgId, ZONE, TODAY, NOW);
 const names = (list: { name: string }[]) => list.map((p) => p.name);
+
+describe('Last contact is the day in the group\'s zone', () => {
+	test('a call logged at 9 pm in New York is that day, not the next', async () => {
+		await db.update(schema.person).set({ last_contact: null }).where(eq(schema.person.source_key, AVERY));
+		await db.insert(schema.contact).values({ org_id: orgId, person_key: AVERY, at: new Date('2025-12-04T02:00:00Z'), kind: 'talked', by: 'o@example.org' });
+		const row = (await peopleList(db, orgId, ZONE, '2025-12-03', new Date('2025-12-04T02:30:00Z'))).find((p) => p.key === AVERY)!;
+		expect(row.lastContact).toBe('2025-12-03');
+	});
+});
 
 describe('the evening-before calls', () => {
 	test('booked tomorrow and not answered is first in To contact today; confirmed is not', async () => {
@@ -79,9 +89,9 @@ describe('the evening-before calls', () => {
 		await book('b:devon', DEVON, 's:tom', 'booked');
 		// 11 pm Wednesday in New York is already Thursday in UTC.
 		const lateWed = new Date('2025-12-04T04:00:00Z');
-		const late = await peopleList(db, orgId, '2025-12-03', lateWed);
+		const late = await peopleList(db, orgId, ZONE, '2025-12-03', lateWed);
 		expect(late.find((p) => p.key === DEVON)!.tomorrows).toHaveLength(1);
-		const onThursday = await peopleList(db, orgId, '2025-12-04', new Date('2025-12-04T15:00:00Z'));
+		const onThursday = await peopleList(db, orgId, ZONE, '2025-12-04', new Date('2025-12-04T15:00:00Z'));
 		expect(onThursday.find((p) => p.key === DEVON)!.tomorrows).toEqual([]);
 	});
 
@@ -248,7 +258,7 @@ describe('the People screen after the review', () => {
 		await shiftOn('shift:b', '2025-12-04', '14:00', '16:00');
 		await book('b:a', DEVON, 'shift:a', 'booked');
 		await book('b:b', DEVON, 'shift:b', 'booked');
-		const list = await peopleList(db, orgId, TODAY, NOW);
+		const list = await peopleList(db, orgId, ZONE, TODAY, NOW);
 		const devon = list.find((p) => p.key === DEVON)!;
 		expect(devon.tomorrows.map((t) => t.shiftKey)).toEqual(['shift:a', 'shift:b']);
 		expect(tomorrowGroups(list).map((g) => g.shiftKey)).toEqual(['shift:a', 'shift:b']);
@@ -266,7 +276,7 @@ describe('the People screen after the review', () => {
 		await book('b:2', CASEY, 'shift:late', 'booked');
 		await book('b:3', BLAKE, 'shift:early', 'booked');
 		await book('b:4', AVERY, 'shift:early', 'confirmed');
-		const groups = tomorrowGroups(await peopleList(db, orgId, TODAY, NOW));
+		const groups = tomorrowGroups(await peopleList(db, orgId, ZONE, TODAY, NOW));
 		expect(groups.map((g) => [g.shiftKey, g.where, g.start, g.end, g.people.map((p) => p.key)])).toEqual([
 			['shift:early', 'Test Plaza', '09:00', '11:00', [BLAKE]],
 			['shift:late', 'Test Plaza', '14:00', '16:00', [CASEY, DEVON].sort()]
@@ -334,13 +344,13 @@ describe('the People screen after the review', () => {
 describe('New clears at the first contact or booking', () => {
 	const flagNew = () =>
 		db.update(schema.person).set({ is_new: true }).where(and(eq(schema.person.org_id, orgId), eq(schema.person.source_key, AVERY)));
-	const isNew = async () => (await peopleList(db, orgId, TODAY, NOW)).find((p) => p.key === AVERY)!.isNew;
+	const isNew = async () => (await peopleList(db, orgId, ZONE, TODAY, NOW)).find((p) => p.key === AVERY)!.isNew;
 
 	test('at the first logged contact', async () => {
 		await flagNew();
 		expect(await isNew()).toBe(true);
 		await logContact(db, orgId, 'organizer@example.org', AVERY, 'left-message');
-		const row = (await peopleList(db, orgId, TODAY, NOW)).find((p) => p.key === AVERY)!;
+		const row = (await peopleList(db, orgId, ZONE, TODAY, NOW)).find((p) => p.key === AVERY)!;
 		expect(row.isNew).toBe(false);
 		expect(row.contacts).toBe(1);
 	});

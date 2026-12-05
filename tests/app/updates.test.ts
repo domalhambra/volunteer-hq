@@ -201,6 +201,23 @@ describe('Bring back on a folded row', () => {
 	});
 });
 
+describe('bringBack matches a prefix literally', () => {
+	test('a posted % or _ clears nothing but its own prefix', async () => {
+		const midnight = new Date('2025-12-04T05:00:00Z');
+		for (const item of ['petition-deliver:a', 'aside:petition-held', 'ab:one', 'a_b:two', 'a%b:three']) await snoozeItem(db, orgId, item, midnight);
+		const left = async () => (await forOrg(db, orgId).select(schema.snooze)).map((r) => r.item).sort();
+		await bringBack(db, orgId, '%');
+		await bringBack(db, orgId, '_');
+		await bringBack(db, orgId, '\\');
+		expect(await left()).toHaveLength(5);
+		// An underscore matches only an underscore, a percent only a percent.
+		await bringBack(db, orgId, 'a_b');
+		expect(await left()).toEqual(['a%b:three', 'ab:one', 'aside:petition-held', 'petition-deliver:a']);
+		await bringBack(db, orgId, 'a%b');
+		expect(await left()).toEqual(['ab:one', 'aside:petition-held', 'petition-deliver:a']);
+	});
+});
+
 describe('petition requests fold into one row', () => {
 	test('many requests with no delivery are one row with four names', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));

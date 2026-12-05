@@ -16,7 +16,7 @@ export const load: PageServerLoad = async (event) => {
 	const [days, others, sent] = await Promise.all([
 		reminders(db, group, now, event.url.origin),
 		bookingMessages(db, group, now, event.url.origin),
-		sentMarks(db, org.id)
+		sentMarks(db, org.id, org.time_zone)
 	]);
 	const tomorrow = days[0];
 	const text = tomorrow

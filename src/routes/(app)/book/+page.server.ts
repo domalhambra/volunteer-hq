@@ -27,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	let people: { key: string; name: string; line: string }[] = [];
 	if (!person) {
 		const find = (q.get('q') ?? '').trim().toLowerCase();
-		const all = await peopleList(db, org.id, today);
+		const all = await peopleList(db, org.id, org.time_zone, today);
 		people = all
 			.filter((p) => !find || p.name.toLowerCase().includes(find))
 			.slice(0, find ? 50 : 30)

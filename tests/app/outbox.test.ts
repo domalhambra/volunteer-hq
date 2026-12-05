@@ -26,6 +26,14 @@ beforeEach(async () => {
 	orgId = await seededGroup(db);
 });
 
+describe('sentMarks', () => {
+	test('a message marked sent at 9 pm in New York shows that day, not the next', async () => {
+		await forOrg(db, orgId).insert(schema.message_sent, { about: 'x:late', kind: 'emailed', person_key: null, at: new Date('2025-12-04T02:00:00Z'), by: 'o@example.org' });
+		expect((await sentMarks(db, orgId, 'America/New_York')).get('x:late')).toBe('Dec 3');
+		expect((await sentMarks(db, orgId, 'Pacific/Auckland')).get('x:late')).toBe('Dec 4');
+	});
+});
+
 describe('dismissMessage', () => {
 	test('hides the message from reminders, writes no contact line, and says so', async () => {
 		const before = await abouts();
@@ -39,7 +47,7 @@ describe('dismissMessage', () => {
 		expect((await forOrg(db, orgId).select(schema.contact)).length).toBe(contacts);
 		const [row] = await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.about, target));
 		expect(row.kind).toBe('dismissed');
-		expect([...(await sentMarks(db, orgId)).keys()]).not.toContain(target);
+		expect([...(await sentMarks(db, orgId, 'America/New_York')).keys()]).not.toContain(target);
 	});
 
 	test('Undo brings it back, and dismissing again hides it again', async () => {

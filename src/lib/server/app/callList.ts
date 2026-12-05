@@ -40,7 +40,7 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 	const open = shifts.filter((s) => s.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
 	const [rows, people, availability, priorities] = await Promise.all([
-		peopleList(db, orgId, today, now),
+		peopleList(db, orgId, zone, today, now),
 		scoped.select(schema.person),
 		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([]),
 		mondays.length ? scoped.select(schema.priority, inArray(schema.priority.week_of, mondays)) : Promise.resolve([])

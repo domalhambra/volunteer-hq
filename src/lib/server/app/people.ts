@@ -41,7 +41,7 @@ export type PersonRow = {
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /** Every person who is not archived, with what the People list needs. */
-export async function peopleList(db: Db, orgId: string, today: string, now: Date = new Date()): Promise<PersonRow[]> {
+export async function peopleList(db: Db, orgId: string, zone: string, today: string, now: Date = new Date()): Promise<PersonRow[]> {
 	const scoped = forOrg(db, orgId);
 	const monday = mondayOf(today);
 	const tomorrowDate = addDays(today, 1);
@@ -75,7 +75,7 @@ export async function peopleList(db: Db, orgId: string, today: string, now: Date
 			);
 			const logged = contacts
 				.filter((c) => c.person_key === p.source_key)
-				.map((c) => c.at.toISOString().slice(0, 10));
+				.map((c) => todayIn(zone, c.at));
 			const contactCount = logged.length;
 			const heldOrPast = mine.filter((b) => clearsNew(b, shiftDate.get(b.shift_key), today)).length;
 			const lastContact = [p.last_contact, ...logged].filter((d): d is string => !!d).sort().pop() ?? null;

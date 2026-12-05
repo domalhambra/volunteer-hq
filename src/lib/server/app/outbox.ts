@@ -21,9 +21,9 @@ export const facts = (s: ShiftView): ShiftFacts => ({
 });
 
 /** Messages already marked sent, by `about`, with the date. A dismissed message was not sent. */
-export async function sentMarks(db: Db, orgId: string) {
+export async function sentMarks(db: Db, orgId: string, zone: string) {
 	const rows = (await forOrg(db, orgId).select(schema.message_sent)).filter((r) => r.kind !== 'dismissed');
-	return new Map(rows.map((r) => [r.about, shortDateWords(r.at.toISOString().slice(0, 10))]));
+	return new Map(rows.map((r) => [r.about, shortDateWords(todayIn(zone, r.at))]));
 }
 
 /** "I sent it": records the mark and a line on the person's contact history. Twice is once. */

@@ -4,7 +4,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, mondayOf, shortName, zonedInstant } from '../../schedule/dates';
+import { addDays, mondayOf, shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import { clearsNew, stillNew } from '../../schedule/personWords';
 import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
 import { fitScore, type FitPerson } from '../../schedule/fit';
@@ -35,7 +35,7 @@ export type Fits = { strong: Fit[]; could: Fit[]; other: Fit[] };
  */
 export async function whoFits(db: Db, orgId: string, shiftKey: string, zone: string, opts: { today?: string; now?: Date } = {}) {
 	const now = opts.now ?? new Date();
-	const today = opts.today ?? now.toISOString().slice(0, 10);
+	const today = opts.today ?? todayIn(zone, now);
 	const scoped = forOrg(db, orgId);
 	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey));
 	if (!s) return null;

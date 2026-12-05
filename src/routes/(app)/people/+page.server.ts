@@ -15,7 +15,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const now = new Date();
 	const today = todayIn(org.time_zone, now);
-	const all = await peopleList(getDb(), org.id, today, now);
+	const all = await peopleList(getDb(), org.id, org.time_zone, today, now);
 	const groups = await groupLabels(getDb(), org.id, all);
 	const askedGroup = event.url.searchParams.get('group') ?? '';
 	const group = groups.some((g) => g.id === askedGroup) ? askedGroup : '';

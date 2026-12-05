@@ -41,7 +41,7 @@ export const load: PageServerLoad = async (event) => {
 		days,
 		group: org.name
 	});
-	const sent = await sentMarks(db, org.id);
+	const sent = await sentMarks(db, org.id, org.time_zone);
 	return {
 		monday,
 		range: `${dateWords(monday)} to ${dateWords(sunday)}`,

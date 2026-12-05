@@ -40,6 +40,21 @@ beforeEach(async () => {
 
 afterEach(() => vi.useRealTimers());
 
+describe('whoFits counts today in the group\'s zone', () => {
+	test('a pencilled shift dated today does not clear New at 9 pm in New York', async () => {
+		// 9 pm Wednesday December 3 in New York is already December 4 in UTC.
+		const late = new Date('2025-12-04T02:00:00Z');
+		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, AVERY));
+		await db.delete(schema.contact).where(eq(schema.contact.person_key, AVERY));
+		await db.delete(schema.booking).where(eq(schema.booking.person_key, AVERY));
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: 'shift:today', source_row: 0, place_key: 'place:test plaza', date: '2025-12-03', start_time: '18:00', end_time: '20:00', spots: 2 });
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:today', source_row: 0, person_key: AVERY, shift_key: 'shift:today', state: 'pencilled', source: 'organizer' });
+		const found = (await whoFits(db, orgId, PLAZA_FRI, 'America/New_York', { now: late }))!;
+		const avery = [...found.strong, ...found.could, ...found.other].find((f) => f.key === AVERY);
+		expect(avery?.isNew).toBe(true);
+	});
+});
+
 describe('who cancelled, when, and why', () => {
 	test('opened: the latest cancelled booking on the shift', async () => {
 		await cancel('sick');
@@ -227,7 +242,7 @@ describe('the page', () => {
 		expect(t).toContain('Ask Lane');
 		expect(t).toContain('Book Lane');
 		expect(t).not.toContain('Already said yes');
-		expect(t).toContain('Ask writes a message to send.');
+		expect(t).toContain('Ask writes a message to send. Book puts them on the shift because they already said yes.');
 		const html = render(refillPage as never, { props: { data: (await draw()).data, form: null } as never }).body;
 		expect(html).toMatch(/<details[^>]*>\s*<summary>Leave this spot open/);
 	});

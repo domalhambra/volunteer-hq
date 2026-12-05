@@ -37,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
 			group: org.name,
 			link: `${event.url.origin}/r/${token}`
 		});
-		const sent = await sentMarks(db, org.id);
+		const sent = await sentMarks(db, org.id, org.time_zone);
 		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null };
 	}
 	const kind = q.get('kind') === 'pickup' ? 'pickup' : 'delivery';

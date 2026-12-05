@@ -33,7 +33,7 @@ export const load: PageServerLoad = async (event) => {
 		group: org.name,
 		link: token ? `${event.url.origin}/a/${token}` : null
 	});
-	const sent = await sentMarks(db, org.id);
+	const sent = await sentMarks(db, org.id, org.time_zone);
 	return {
 		shiftKey,
 		personKey,

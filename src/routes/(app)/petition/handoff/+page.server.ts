@@ -27,7 +27,7 @@ export type HandoffValues = {
 /** Names for the picker. Two people with one name are told apart by their email or phone, else by a number. */
 async function pickable(event: RequestEvent): Promise<Pickable[]> {
 	const { org } = changer(event);
-	const rows = await peopleList(getDb(), org.id, todayIn(org.time_zone));
+	const rows = await peopleList(getDb(), org.id, org.time_zone, todayIn(org.time_zone));
 	const count = new Map<string, number>();
 	for (const p of rows) count.set(p.name.toLowerCase(), (count.get(p.name.toLowerCase()) ?? 0) + 1);
 	const used = new Set<string>();

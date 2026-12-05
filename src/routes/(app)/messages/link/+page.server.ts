@@ -20,6 +20,6 @@ export const load: PageServerLoad = async (event) => {
 		link: `${event.url.origin}/v/${token}`,
 		group: org.name
 	});
-	const sent = await sentMarks(getDb(), org.id);
+	const sent = await sentMarks(getDb(), org.id, org.time_zone);
 	return { message, key, name: found.person.name, sent: sent.get(message.about) ?? null };
 };
