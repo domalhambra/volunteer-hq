@@ -292,3 +292,13 @@ Dom, reviewing the screen-review mockups: flat buttons read as labels, not as th
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | Every key is raised metal and sinks when pressed, row keys included (Call, Text, We talked, Change). This replaces the information-first redesign's flat row key. Status words stay flat. (Dom) | A control must look pressable; the material look only works if what you press and what you read look different. | Long lists look busier. Row keys stay smaller and lighter than action keys to keep them quiet. |
+
+## 2026-12-04, screen review changes
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| No Coming key in a synced group. Can't make it, Said yes, Said no and Put them here still show. | In a synced group the workbook's check-in confirms (D4); a Coming written by the app would race it. | An organizer who talked to a volunteer has no way to note it in the app; History and the workbook hold it. |
+| "I want another spot instead" is for moved groups only. A synced post carrying it leaves the old booking unchanged. | The swap cancels one booking and books another in one step; a synced group writes each change to Shifts with no dependent writes. | A synced volunteer cancels, then takes a spot, in two steps. |
+| `passed-on` is a handoff kind only the app has. It shows only in moved groups, and logs two rows: the sheets leave the giver and arrive with the receiver. | The workbook's "What happened" list has no word for a pass, so a synced or mirror group cannot write one. | A group that moves back to the workbook leaves these lines behind. |
+| A booking has a `cancel_reason` column: `swapped` for a spot given up for another, null for a real cancel. | A swap is not "can't make it": it must not show as a cancel on the volunteer's list, Updates, People or Refill. | A swapped booking put back needs the reason cleared (`putback` does). |
+| "Update the estimate" is left out of this round. | The app has no estimate form to link it to. | The menu lacks one item the mockup showed. |
