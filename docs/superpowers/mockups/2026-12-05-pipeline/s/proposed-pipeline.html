@@ -83,6 +83,9 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-mini{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);
   background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
 .pl-mini .grow{flex:1 1 8em}
+.pl-label{margin:var(--space-2) 0 4px;font-size:var(--fs-label);font-weight:700;color:var(--text-muted)}
+.pl-before{opacity:.8;border-style:dashed}
+.pl-why{margin:var(--space-2) 0 0}
 .pl-progress{display:flex;gap:4px;align-items:center}
 .pl-progress span{width:1.1em;height:6px;border-radius:3px;background:var(--rule)}
 .pl-progress span.done{background:var(--accent-fill)}
@@ -151,19 +154,29 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 </section>
 
 <section aria-labelledby="else-h" style="margin-top:var(--space-6)">
-<h2 id="else-h">The same marker, on the screens you already use <a class="pv-mark" href="#pv-legend" title="Proposal 4">4</a></h2>
-<p>No page is rebuilt. Each gets the disc, and the job screens get one closing line.</p>
+<h2 id="else-h">Elsewhere: small additions to pages you already have <a class="pv-mark" href="#pv-legend" title="Proposal 4">4</a></h2>
+<p>This part is not on the Pipeline page. It shows five existing pages, each with one small addition, so that wherever an organizer is, they can see which stop a person is at and what to do next. Each card shows the page as it is now, then with the addition.</p>
 <div class="pl-else">
-<div class="pl-frame"><h3>People list</h3><p class="pl-where">Each row, beside the name</p>
-<div class="pl-mini"><span class="pl-stop sm">2</span><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pl-said drop">Needs a drop-off</span><a class="key key-row" href="#">Plan it</a></div></div>
-<div class="pl-frame"><h3>Person page</h3><p class="pl-where">Under the name, before the shifts</p>
-<div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign sheets.</span><a class="key key-row" href="#">See the pipeline</a></div></div>
-<div class="pl-frame"><h3>Schedule day</h3><p class="pl-where">Each person on a slot, after the status word</p>
-<div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets assigned</span></div></div>
-<div class="pl-frame"><h3>After saving a drop-off</h3><p class="pl-where">The line that follows any job</p>
-<div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. Next stop: 14 waiting for a check-in.</span><a class="key key-row" href="#">Go to 3</a></div></div>
-<div class="pl-frame"><h3>Today panel, on Schedule</h3><p class="pl-where">One quiet line at the foot. Nothing else on Stuart's panel changes.</p>
-<div class="pl-mini"><span class="grow quiet">11 people have waited too long somewhere on the line.</span><a class="key key-row" href="#">Open the pipeline</a></div></div>
+<div class="pl-frame"><h3>People list</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="quiet">Booked Sat Dec 12</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-stop sm">2</span><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pl-said drop">Needs a drop-off</span><a class="key key-row" href="#">Plan it</a></div>
+<p class="pl-why">The disc says Rowan is at stop 2. The tag and key say what is missing and fix it from the list.</p></div>
+<div class="pl-frame"><h3>Person page</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow"><strong>Rowan Example</strong><br><span class="quiet">1 shift coming up</span></span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign sheets.</span><a class="key key-row" href="#">See the pipeline</a></div>
+<p class="pl-why">Under the name: a strip of eight bars, filled up to Rowan&#39;s stop, and the next step in words.</p></div>
+<div class="pl-frame"><h3>Schedule day</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets assigned</span></div>
+<p class="pl-why">Looking at a day, you see who would show up with nothing to hand out.</p></div>
+<div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>
+<p class="pl-why">Finishing one job points to the next, so the organizer keeps moving down the line.</p></div>
+<div class="pl-frame"><h3>Today panel on Schedule (Stuart&#39;s page)</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow quiet">Nothing about the pipeline.</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow quiet">11 people have waited too long somewhere on the line.</span><a class="key key-row" href="#">Open the pipeline</a></div>
+<p class="pl-why">One quiet line at the foot. Nothing else on the panel changes.</p></div>
 </div>
 </section>
 </main>
