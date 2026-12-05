@@ -4,14 +4,14 @@
  * clock. Imports only other pure schedule modules, so either side may use it.
  */
 import type { GiverKind } from '../server/db/schema';
-import { sheetsAssigned } from './custody';
+import { isLiveRun, sheetsAssigned } from './custody';
 import { sheetTag, type PlanLike, type Tone } from './sheets';
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
 
 export type BookingSheetsPlan = PlanLike & { giver_kind: GiverKind | null; assigned_at: Date | null; answered_at: Date };
 
-export type BookingSheetsRun = { kind: 'delivery' | 'pickup'; runner: string | null; done_at: Date | null };
+export type BookingSheetsRun = { kind: 'delivery' | 'pickup'; runner: string | null; done_at: Date | null; flag: string | null };
 
 export function bookingSheets(i: {
 	plan: BookingSheetsPlan | null;
@@ -31,17 +31,19 @@ export function bookingSheets(i: {
 	today: string;
 }): { assigned: boolean; tag: { words: string; tone: Tone }; deliverTo: string | null } {
 	const { plan } = i;
+	// A cancelled or replaced run is off the plan: it neither plans nor delivers.
+	const runs = i.runs.filter(isLiveRun);
 	const assigned = sheetsAssigned({
 		giverKind: plan?.giver_kind ?? null,
 		assignedAt: plan?.assigned_at ?? null,
 		// Any open run with a runner counts as planned.
-		runPlanned: i.runs.some((r) => !r.done_at && filled(r.runner)),
+		runPlanned: runs.some((r) => !r.done_at && filled(r.runner)),
 		workbookGiver: i.readsWorkbook ? i.workbookGiver : null,
 		sheetsOut: i.sheetsOut
 	});
 	// A done delivery counts for this plan only when it was done after the answer.
 	const delivered =
-		i.sheetsOut > 0 || (!!plan && i.runs.some((r) => r.kind === 'delivery' && r.done_at && r.done_at.getTime() >= plan.answered_at.getTime()));
+		i.sheetsOut > 0 || (!!plan && runs.some((r) => r.kind === 'delivery' && r.done_at && r.done_at.getTime() >= plan.answered_at.getTime()));
 	const deliverTo = filled(plan?.deliver_to) ? plan!.deliver_to!.trim() : i.home;
 	const tag = sheetTag({ plan, assigned, delivered, setupOnFile: i.setupOnFile, hasAddress: !!deliverTo, shiftDate: i.shiftDate, today: i.today });
 	return { assigned, tag, deliverTo };

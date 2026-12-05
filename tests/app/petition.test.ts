@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
-import { HANDOFF_KINDS, finishRun, inHandOn, logHandoff, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
+import { HANDOFF_KINDS, cancelRun, finishRun, inHandOn, logHandoff, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
@@ -992,5 +992,27 @@ describe('Task 8 fix round 1', () => {
 		// A drop-off still offers the runner.
 		await saveSheetPlan(db, orgId, 'o', [tue], drop, { now: NOW });
 		expect(await giverRoute.load(await eventFor(db, orgId, { path }))).toMatchObject({ runners: [{ key: ALEX }] });
+	});
+});
+
+describe('a run off the plan (cancelled or replaced) is not open', () => {
+	const ROBIN = 'email:robin@example.org';
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	test.each(['cancelled', 'replaced'] as const)('a %s run cannot be marked done or cancelled, and is not listed', async (flag) => {
+		await forOrg(db, orgId).insert(schema.person, { source_key: ROBIN, source_row: 0, name: 'Robin Example' });
+		const made = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await forOrg(db, orgId).update(schema.sheet_run, { flag }, eq(schema.sheet_run.id, made.id));
+		expect(await finishRun(db, orgId, 'o', made.id, { sheets: 5, signatures: 12, where: null }, '2025-12-09')).toBeNull();
+		expect(await cancelRun(db, orgId, 'o', made.id)).toBeNull();
+		const [run] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, made.id));
+		expect(run.done_at).toBeNull();
+		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, ROBIN))).toEqual([]);
+		expect((await petitionState(db, await group(), NOW)).runs.map((r) => r.id)).not.toContain(made.id);
 	});
 });

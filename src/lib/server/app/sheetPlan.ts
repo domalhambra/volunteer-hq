@@ -5,6 +5,7 @@ import { HOLDS_SPOT, type GiverKind, type ReturnHow, type SheetHas } from '../db
 import { forOrg } from '../db/scope';
 import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
+import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
@@ -182,7 +183,7 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key));
 			// Only the app's own waiting-list request and a run still waiting for a runner follow a re-answer.
 			const ownRequests = requests.filter((r) => !r.delivered && r.source_key.startsWith('app:plan:'));
-			const openRuns = runs.filter((r) => r.kind === 'delivery' && !r.done_at && !r.runner);
+			const openRuns = runs.filter((r) => r.kind === 'delivery' && !r.done_at && isLiveRun(r) && !r.runner);
 			// Another booking's plan that still needs the paper keeps the request or the run.
 			const keys = new Set(bookings.map((b) => b.source_key));
 			const others = (await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, person.source_key))).filter((p) => !keys.has(p.booking_key));
@@ -242,7 +243,7 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			}
 			if (a.has === 'dropoff') {
 				const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key));
-				if (!runs.some((r) => r.kind === 'delivery' && !r.done_at)) {
+				if (!runs.some((r) => r.kind === 'delivery' && !r.done_at && isLiveRun(r))) {
 					const made = await insertTracked(t, orgId, { ...who, words: `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.` }, 'sheet_run', {
 						kind: 'delivery',
 						person_key: person.source_key,

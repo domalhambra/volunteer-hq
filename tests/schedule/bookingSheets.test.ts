@@ -31,12 +31,22 @@ describe('bookingSheets, shared by the tags and Sheets to arrange', () => {
 	});
 
 	test('any open run with a runner counts as planned, of either kind', () => {
-		expect(bookingSheets({ ...base, runs: [{ kind: 'delivery', runner: null, done_at: null }] }).assigned).toBe(false);
-		expect(bookingSheets({ ...base, runs: [{ kind: 'pickup', runner: 'Alex Sample', done_at: null }] }).assigned).toBe(true);
+		expect(bookingSheets({ ...base, runs: [{ kind: 'delivery', runner: null, done_at: null, flag: null }] }).assigned).toBe(false);
+		expect(bookingSheets({ ...base, runs: [{ kind: 'pickup', runner: 'Alex Sample', done_at: null, flag: null }] }).assigned).toBe(true);
+	});
+
+	test('a cancelled or replaced run neither plans nor delivers', () => {
+		const run = { kind: 'delivery' as const, runner: 'Alex Sample', done_at: null, flag: null };
+		expect(bookingSheets({ ...base, runs: [run] }).assigned).toBe(true);
+		expect(bookingSheets({ ...base, runs: [{ ...run, flag: 'cancelled' }] }).assigned).toBe(false);
+		expect(bookingSheets({ ...base, runs: [{ ...run, flag: 'replaced' }] }).assigned).toBe(false);
+		const done = { ...run, done_at: new Date('2025-12-06T15:00:00Z') };
+		const words = (runs: object[]) => bookingSheets({ ...base, runs: runs as never }).tag.words;
+		expect(words([{ ...done, flag: 'cancelled' }])).toBe(words([]));
 	});
 
 	test('delivered: sheets out, or a delivery done after this answer', () => {
-		const before = { kind: 'delivery' as const, runner: 'Alex Sample', done_at: new Date('2025-12-01T15:00:00Z') };
+		const before = { kind: 'delivery' as const, runner: 'Alex Sample', done_at: new Date('2025-12-01T15:00:00Z'), flag: null };
 		const after = { ...before, done_at: new Date('2025-12-06T15:00:00Z') };
 		const words = (over: object) => bookingSheets({ ...base, ...over }).tag.words;
 		expect(words({ runs: [before] })).toBe(words({ runs: [] }));

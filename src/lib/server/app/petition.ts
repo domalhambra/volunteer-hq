@@ -227,7 +227,7 @@ async function arrangeRows(
 				at: zonedInstant(s.date, s.start, group.time_zone),
 				has: plan?.has ?? null,
 				sheets: plan?.sheets ?? null,
-				openRun: theirRuns.find((x) => x.kind === 'delivery' && !x.done_at && !x.runner)?.id ?? null,
+				openRun: theirRuns.find((x) => x.kind === 'delivery' && openRun(x) && !x.runner)?.id ?? null,
 				tag,
 				returnLine: plan ? returnLine(plan.return_how, plan.return_where) : null,
 				gaps:
@@ -384,7 +384,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const booked = new Set(ahead2.map((b) => b.person_key));
 	// S2: a delivery with no way back shows amber. It is for the person's first shift on or after its day (else their next).
 	const noReturnRuns = runs
-		.filter((run) => run.kind === 'delivery' && !run.done_at)
+		.filter((run) => run.kind === 'delivery' && openRun(run))
 		.filter((run) => {
 			const mine = ahead2.filter((b) => b.person_key === run.person_key).sort((a, b) => dateOf.get(a.shift_key)!.localeCompare(dateOf.get(b.shift_key)!));
 			const served = mine.find((b) => dateOf.get(b.shift_key)! >= run.date) ?? mine[0];
@@ -700,7 +700,8 @@ export async function finishRun(
 	return inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
-		if (!run || run.done_at) return null;
+		// A cancelled or replaced run is off the plan: a runner link to it cannot mark it done.
+		if (!run || !openRun(run)) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
 		const who = run.runner ?? NO_RUNNER;
@@ -734,7 +735,7 @@ export async function finishRun(
 export async function cancelRun(db: Db, orgId: string, by: string, runId: string) {
 	return inGroup(db, orgId, async (t) => {
 		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
-		if (!run || run.done_at) return null;
+		if (!run || !openRun(run)) return null;
 		const { id: _id, ...rest } = run;
 		await forOrg(t, orgId).delete(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		const { logChange } = await import('./history');
