@@ -399,9 +399,28 @@ describe('naming the giver (G8)', () => {
 		await save([a.key]);
 		expect(await assign(a.key, { kind: 'spot', who: null, day: DAY })).toEqual({ ok: false, why: 'Choose who gets Casey the sheets.' });
 		expect(await assign(a.key, { kind: 'member', who: '  ', day: null })).toEqual({ ok: false, why: 'Choose who gets Casey the sheets.' });
-		// A runner key of someone not marked to run sheets is refused.
-		expect((await assign(a.key, { kind: 'runner', who: BLAKE, day: DAY })).ok).toBe(false);
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null, giver: null });
+	});
+
+	test('moved: a runner is named through a planned run, not here', async () => {
+		await group('moved');
+		await runnerAndSpot();
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key]);
+		expect(await assign(a.key, { kind: 'runner', who: ALEX, day: DAY })).toEqual({ ok: false, why: 'Plan the drop-off to name a runner.' });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null });
+	});
+
+	test('confirming their own sheets needs a count of 1 or more', async () => {
+		await group('moved');
+		const [a] = await bookingsOf(AVERY);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const before = (await scoped().select(schema.handoff)).length;
+		for (const n of [0, -3, 2.5]) {
+			expect(await confirmOwn(db, orgId, BY, AVERY, n, { now: NOW })).toEqual({ ok: false, why: 'Type a number of sheets.' });
+		}
+		expect((await scoped().select(schema.handoff)).length).toBe(before);
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: null });
 	});
 
 	test('mirror refuses', async () => {
@@ -435,6 +454,8 @@ describe('naming the giver (G8)', () => {
 		const g = await syncedCasey();
 		const [a] = await bookingsOf(CASEY);
 		await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		// A runner key of someone not marked to run sheets is refused.
+		expect(await assign(a.key, { kind: 'runner', who: BLAKE, day: DAY }, g)).toEqual({ ok: false, why: 'That person is not marked "Can deliver and pick up petition sheets".' });
 		expect(await assign(a.key, { kind: 'runner', who: ALEX, day: DAY }, g)).toMatchObject({ ok: true });
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'runner', giver: ALEX });
 		const [w] = await scoped().select(schema.sheet_write);

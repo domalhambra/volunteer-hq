@@ -394,7 +394,8 @@ async function stackPlans(t: Db, orgId: string, plan: SheetPlanRow): Promise<She
  * from stop 2 to stop 3: a runner, a drop spot, a member at the shift, or
  * their own sheets. Sets the giver on every plan of the booking's stack in one
  * batch, so one Undo clears it on each (PF9). Refuses mirror and a missing
- * giver. In a synced group the stack's Sheet log cells are written
+ * giver, and a runner in a moved group, where a runner is named through a
+ * planned run. In a synced group the stack's Sheet log cells are written
  * (`syncStack`): a runner's person key names Who delivers with no run, and a
  * giver `own` writes no row (W9).
  */
@@ -407,6 +408,8 @@ export async function markAssigned(db: Db, orgId: string, by: string, bookingKey
 		const { group, bookings, person } = found;
 		const [plan] = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookings[0].source_key));
 		if (!plan) return { ok: false, why: 'Answer the sheets question first.' };
+		// A moved group names a runner through a planned run; only a synced group, which has no runs, names one here (G8).
+		if (giver.kind === 'runner' && appEdits(group.mode)) return { ok: false, why: 'Plan the drop-off to name a runner.' };
 		const named = await nameGiver(t, orgId, { by, batch: newBatch() }, group, person, await stackPlans(t, orgId, plan), giver, now);
 		if (!named.ok) return named;
 		if (await syncStacks(t, orgId, group.mode, [plan.stack_id])) sent.queued = true;
@@ -431,7 +434,7 @@ export async function confirmOwn(db: Db, orgId: string, by: string, personKey: s
 		// `org` has no org_id, so it is read by its id.
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 		if (!group || group.mode === 'mirror') return { ok: false, why: 'Change it in the workbook.' };
-		if (!Number.isInteger(count) || count < 0) return { ok: false, why: 'Type a number of sheets.' };
+		if (!Number.isInteger(count) || count < 1) return { ok: false, why: 'Type a number of sheets.' };
 		const scoped = forOrg(t, orgId);
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 		if (!person) return { ok: false, why: 'That person is not on your list.' };
