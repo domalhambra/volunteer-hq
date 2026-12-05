@@ -103,7 +103,7 @@ export function reportIn(i: {
 	return (
 		i.finishedAt !== null ||
 		i.afterDone ||
-		i.attendance !== null ||
+		i.attendance === 'no-show' ||
 		i.withCirculator !== null ||
 		i.receipt
 	);

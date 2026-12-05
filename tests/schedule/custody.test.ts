@@ -83,6 +83,8 @@ describe('reportIn', () => {
 		expect(reportIn({ ...off, finishedAt: when })).toBe(true);
 		expect(reportIn({ ...off, afterDone: true })).toBe(true);
 		expect(reportIn({ ...off, attendance: 'no-show' })).toBe(true);
+		expect(reportIn({ ...off, attendance: 'showed' })).toBe(false);
+		expect(reportIn({ ...off, attendance: 'late' })).toBe(false);
 		expect(reportIn({ ...off, withCirculator: 0 })).toBe(true);
 		expect(reportIn({ ...off, receipt: true })).toBe(true);
 	});
