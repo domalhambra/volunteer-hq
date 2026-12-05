@@ -363,7 +363,8 @@ test('the person page panel lists each shift ahead with its tag and return line'
 test('Answer for Finley saves a plan with the member as author', …); // answered_by member email; history "Answered for Finley by …"
 test('mirror: the panel has no keys and says Change it in the workbook', …);
 test('synced: Answer for Finley and Sheets are assigned work; Log sheets is shown as words to type', …);
-test('moved: Log 20 sheets with Avery opens the handoff form prefilled', …); // href /petition/handoff?person=…&kind=dropped-off&sheets=20
+test('moved: Yes, Avery has 20 writes one Blank sheets delivered handoff (Already had them, 20) with Undo', …); // one press; tag reads "Says they have sheets" in limonite until then
+test('moved: A different number opens the handoff form prefilled', …); // href /petition/handoff?person=…&kind=dropped-off&sheets=20
 test('the reminder says how sheets reach the volunteer', …); // drop-off planned → "Avery drops off 40 sheets at 12 Sample St NE on Thursday."
 test('with no answer the reminder asks, with the link only when there is one', …);
 ```

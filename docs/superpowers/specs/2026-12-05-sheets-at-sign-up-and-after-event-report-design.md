@@ -133,7 +133,7 @@ One `sheet_plan` row per booking (section 11). The answer, the count guess, the 
 | Answer | Moved group | Synced group | Mirror group |
 |---|---|---|---|
 | Has sheets, and the record shows sheets out | The person is at stop 3 at once (sheets assigned by the record). | Same, from the Sheet log as read. | No volunteer pages (nothing to answer). The organizer's own records only. |
-| Has sheets, record shows none | Stop 2, tag "Has sheets, about 20". Key: "Log 20 sheets with Avery" (opens Log a handoff, kind Blank sheets delivered, other "Already had them", count prefilled). An Updates item (8.4). | Stop 2, same tag. Key: "Sheets are assigned" after Dennis types a Sheet log row; the row shows the words to type (8.3). | n/a |
+| Has sheets, record shows none | Stop 2, tag "Says they have sheets" and the sheet badge "20 blank sheets, their guess". Key: "Yes, Avery has 20": one press writes the Blank sheets delivered handoff (other "Already had them", the guessed count), with Undo; "A different number" under it opens Log a handoff prefilled. The answer is blank sheets, never signatures. Why a press at all: the volunteer's word is not the record (P1), and only a record puts the sheets on Who has sheets and in what comes back after the shift. An Updates item (8.4). | Stop 2, same tag. Key: "Sheets are assigned" after Dennis types a Sheet log row; the row shows the words to type (8.3). | n/a |
 | Prints own | Stop 2, tag "Prints their own, about 15". Key: "Sheets are assigned" (sets `assigned_at`). | Same key; the app keeps it. | n/a |
 | Picks up | Stop 2, tag "Will pick up 30 sheets", with the spot and "Friday after 5" when given. A `sheet_request` (who delivers "Volunteer picks up") joins the waiting list. Key: "Sheets are ready for Jules" (sets `assigned_at`); the handoff is logged when they collect. | Stop 2. Key: "Sheets are ready for Jules" (app only), with the Sheet log words to type. | n/a |
 | Drop-off | Stop 2, tag "Needs a drop-off, 40 sheets, 12 Sample St NE, by Thursday". A `sheet_request` with the address and count joins the waiting list. Key: "Plan the drop-off" (the plan form, prefilled). Planning a run with a runner and a date moves the person to stop 3. | Stop 2, same tag. Key: "Sheets are assigned", with the Sheet log words to type; also assigned when the read shows sheets out for the person. | n/a |
@@ -312,7 +312,8 @@ A **sheet tag** follows the status word on every booking row: the schedule day (
 
 | Tag | Color |
 |---|---|
-| Has sheets · Prints their own · Sheets delivered | `--success` wash and ink (ready) |
+| Prints their own · Sheets delivered | `--success` wash and ink (ready) |
+| Says they have sheets *(not on the record yet)* | `--limonite-wash`, `--limonite-ink` (check) |
 | Will pick up · Needs a drop-off | `--azurite-wash`, `--link` ink (arranged, a job is set) |
 | No sheets assigned *(no answer)* · No return plan | `--limonite-wash`, `--limonite-ink` (ask) |
 | Setup form not on file · No address · Shift soon, no sheets | `--danger-wash`, `--danger` (act now) |
@@ -341,7 +342,7 @@ New kinds, beside the screen review's groups, in this order after "Answers to re
 | Id | Words | Keys |
 |---|---|---|
 | `sheets-none:<booking>` (shift within 3 days, no answer) | "Robin has no sheets assigned for Monday at the Mock Community Center." | Ask Robin about sheets · Answer for Robin |
-| `sheets-unlogged:<person>` (has sheets, record shows none) | "Avery says they have about 20 sheets. None are on the record." | Log 20 sheets with Avery (moved) · See Avery's details |
+| `sheets-unlogged:<person>` (has sheets, record shows none) | "Avery says they have about 20 sheets. None are on the record." | Yes, Avery has 20 (moved) · See Avery's details |
 | `report-missing:<booking>` (ended 2+ days, no report) | "No report from Robin for Saturday at Sample Farmers Market." | Write the ask · Enter Robin's report |
 | `return-unsure:<booking>` | "Finley has 34 signatures and no way back for them yet." | Call or text Finley |
 | `count-differs:<booking>` (synced) | "Two counts for Finley on Saturday: 30 in the workbook, 34 from Finley." | See it on the workbook |
@@ -416,7 +417,7 @@ A new page `/pipeline`, its own tab after Schedule, organizers only. It matches 
 | Stop | Who is here | Next | Waited too long (red) | Rows: tag and key |
 |---|---|---|---|---|
 | 1 Volunteer signed up | Not booked on any shift ahead and never booked, or New with no logged contact. | Give them a spot | Not called in 3 days (New, no contact line, 3+ days since sign-up). | Tag: "Setup form not on file" (synced, red) or what they said they can do. Key: "Send <first> the Setup form" (synced, writes the message with the group's Setup form link) or "Find <first> a spot" (`/book?person=`). |
-| 2 Volunteer assigned | A shift ahead whose sheets are not assigned (5.4). | Assign sheets | Shift within 3 days and no sheets assigned. | Tags and keys from 5.4: Plan the drop-off · Log 20 sheets with Avery · Sheets are ready for Jules · Ask Robin about sheets · Send Sky the Setup form · Sheets are assigned. |
+| 2 Volunteer assigned | A shift ahead whose sheets are not assigned (5.4). | Assign sheets | Shift within 3 days and no sheets assigned. | Tags and keys from 5.4: Plan the drop-off · Yes, Avery has 20 · Sheets are ready for Jules · Ask Robin about sheets · Send Sky the Setup form · Sheets are assigned. |
 | 3 Sheets assigned to volunteer | A shift ahead, not confirmed, and sheets assigned: campaign members assigned to get the sheets to them (a delivery or pickup run with a runner and a date, or the organizer's "Sheets are ready" or "Sheets are assigned"), or sheets out on the record. | Check in 2 days before | None. | Tag: the sheet line. Key: "Write <first>'s check-in" (Messages, that reminder). |
 | 4 Volunteer committed and with sheets | Confirmed for the next shift ahead, with sheets assigned (D4's two conditions). | The shift | None. | Tag: the sheet line. Key: "See the day" (`/schedule?day=`). |
 | 5 After action: Volunteer signature collection report | From the start of a shift until the report is in and its way back has a time (9.1): no report finished yet, or a report whose way back has no time. | Their report, then how the sheets come back | No report 2 days after the shift ended; said pickup (or drop-off), no time set, 1 day after the report. | Tag: "Ask sent Sunday", "Not asked yet", or the way back and what it lacks ("Said pickup, no time set"). Key: "Write the report ask" (Messages, that report message), "Enter <first>'s report", "Add the time", or "Plan the pickup" (9.1). |
@@ -576,7 +577,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G1 | One color for every stop disc; state stays in the tag. | 10.3 |
 | G2 | Each stop dropdown names its own paper, as the mockup does: sheets needed, assigned, out, in the field, to collect, back. | 10.1 |
 | G3 | The open stop lists shifts at a priority place first, then the soonest shift (Dom). | 10.1 |
-| G4 | Where a person needs sheets (stop 2), the count shows as a sheet badge: a small stack of paper, the number large, the kind in words ("40 sheets to drop off"), with one quiet colored edge (azurite to arrange, malachite on hand). Red stays for late only (Dom). | 10.1 |
+| G4 | Where a person needs sheets (stop 2), the count shows as a sheet badge: a small stack of paper, the number large, the kind in words ("40 sheets to drop off"), with one quiet colored edge (azurite to arrange, limonite for a count the volunteer gave that nobody has put on the record). Red stays for late only (Dom). | 10.1 |
 | S7 | A handover to a named person moves to stop 6 at once. | 9.1 |
 | S9 | A pickup reaches stop 6 with an address and a time; the runner is stop 6's first job, late after 1 day. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |
