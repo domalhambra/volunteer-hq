@@ -106,7 +106,7 @@
 					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call` : `tel:${digits(p.phone)}`}>Call</Button>
 					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call#text` : `sms:${digits(p.phone)}`}>Text</Button>
 				{:else if p.email}
-					<Button variant="row" href={`mailto:${p.email}`}>Email</Button>
+					<Button variant="row" href={`mailto:${encodeURIComponent(p.email.trim())}`}>Email</Button>
 				{/if}
 				{#if data.canAnswer}
 					<Button variant="row" href={`/book?person=${encodeURIComponent(p.key)}`}>Place {first(p.name)}</Button>

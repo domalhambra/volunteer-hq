@@ -156,6 +156,15 @@ describe('Left a message and Can\'t help now', () => {
 	});
 });
 
+describe('the People list mailto', () => {
+	test('an email read from the workbook is encoded in the Email link', async () => {
+		await db.update(schema.person).set({ phone: null, email: 'a@b.org?bcc=x' }).where(eq(schema.person.source_key, AVERY));
+		const body = render(peoplePage as never, { props: { data: await people.load(await eventFor(db, orgId, { path: '/people' })), form: null } as never }).body;
+		expect(body).toContain('href="mailto:a%40b.org%3Fbcc%3Dx"');
+		expect(body).not.toContain('mailto:a@b.org?bcc');
+	});
+});
+
 describe('Coming and Can\'t make it', () => {
 	const stateOf = async (key: string) => (await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.source_key, key))))[0].state;
 	const html = async (path: string) => render(peoplePage as never, { props: { data: await people.load(await eventFor(db, orgId, { path })), form: null } as never }).body;
@@ -501,6 +510,13 @@ describe('the person page', () => {
 		expect(lines[11]).toContain('Nov 4');
 		expect(lines[12]).toBe('Oct 1 · Last contact · from the workbook');
 		expect(text).not.toContain('Nov 3 ·');
+	});
+
+	test('the email in the mailto link is encoded, so a workbook address cannot add headers', async () => {
+		await db.update(schema.person).set({ email: 'a@b.org?bcc=x' }).where(eq(schema.person.source_key, AVERY));
+		const body = await html();
+		expect(body).toContain('href="mailto:a%40b.org%3Fbcc%3Dx"');
+		expect(body).not.toContain('mailto:a@b.org?bcc');
 	});
 
 	test('the New tag follows the same rule as People', async () => {

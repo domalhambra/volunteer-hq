@@ -21,7 +21,7 @@
 	{#if flags.emailMissing}
 		<span class="pill act">Email missing</span>
 	{:else}
-		<Button variant="row" href={`mailto:${email}`}>Email</Button>
+		<Button variant="row" href={`mailto:${encodeURIComponent((email ?? '').trim())}`}>Email</Button>
 	{/if}
 </div>
 

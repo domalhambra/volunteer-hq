@@ -55,7 +55,7 @@
 					<Button variant="row" href={`tel:${digits(p.phone)}`}>Call</Button>
 					<Button variant="row" href={`sms:${digits(p.phone)}`}>Text</Button>
 				{/if}
-				{#if p.email}<a href={`mailto:${p.email}`}>{p.email}</a>{/if}
+				{#if p.email}<a href={`mailto:${encodeURIComponent(p.email.trim())}`}>{p.email}</a>{/if}
 				{#if data.moved}<a href="?edit=1#file">Change</a>{/if}
 			</div>
 		</div>
