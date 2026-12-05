@@ -2,11 +2,12 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
+	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
-	const stateWord: Record<string, string> = { confirmed: 'Coming', booked: 'Booked', pencilled: 'Waiting for your answer', cancelled: "Can't make it" };
+	const stateWord = bookingStateWord;
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;

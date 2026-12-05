@@ -8,6 +8,7 @@ import { writesWorkbook } from '../../../../lib/server/app/mode';
 import type { Db } from '../../../../lib/server/db/client';
 import type * as schema from '../../../../lib/server/db/schema';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { bookingStateWord } from '../../../../lib/schedule/personWords';
 import { parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 import { describeShifts } from '../../../../lib/server/app/schedule';
 import { forOrg } from '../../../../lib/server/db/scope';
@@ -34,8 +35,8 @@ const spotWords = async (db: Db, group: Group) =>
 		open: s.open
 	}));
 
-/** The word the own link shows for a booking in this state. */
-const STATE_WORD: Record<string, string> = { confirmed: 'Coming', booked: 'Booked', pencilled: 'Waiting for your answer' };
+/** A sign-up here is placed by `placePerson`, which makes the booking `booked`. The word is the own link's word for that state. */
+const SIGNUP_WORD = bookingStateWord.booked;
 
 /** How long after signing up the result page still lists the spots. */
 const RECENT = 60 * 60_000;
@@ -43,7 +44,8 @@ const RECENT = 60 * 60_000;
 /**
  * The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full.
  * Only a shift with a sign-up booking made in the last hour is listed; any other key in the address is dropped.
- * The status word is read from that stored booking.
+ * The address carries only shift keys, so no one's booking state is read: the word is the one for a fresh sign-up.
+ * The hour counts from the booking's first change-log line (its insert).
  */
 async function tookSpots(db: Db, group: Group, keys: string[], now = new Date()) {
 	if (!keys.length) return [];
@@ -55,12 +57,13 @@ async function tookSpots(db: Db, group: Group, keys: string[], now = new Date())
 		and(eq(tables.change.table_name, 'booking'), inArray(tables.change.record_key, bookings.map((b) => b.source_key)))
 	);
 	const since = now.getTime() - RECENT;
-	const recent = new Map<string, { state: string; at: number }>();
+	const recent = new Set<string>();
 	for (const b of bookings) {
-		const at = Math.max(0, ...lines.filter((l) => l.record_key === b.source_key && !l.undone_at).map((l) => l.at.getTime()));
-		if (at >= since && STATE_WORD[b.state] && at >= (recent.get(b.shift_key)?.at ?? 0)) recent.set(b.shift_key, { state: b.state, at });
+		const mine = lines.filter((l) => l.record_key === b.source_key && !l.undone_at).map((l) => l.at.getTime());
+		// No history line means no known time: not listed.
+		if (mine.length && Math.min(...mine) >= since && b.state !== 'cancelled') recent.add(b.shift_key);
 	}
-	const rows = await scoped.select(tables.shift, inArray(tables.shift.source_key, [...recent.keys()]));
+	const rows = await scoped.select(tables.shift, inArray(tables.shift.source_key, [...recent]));
 	const views = await describeShifts(db, group.id, rows, { seesPrivate: false }, group.time_zone);
 	return views
 		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
@@ -71,7 +74,7 @@ async function tookSpots(db: Db, group: Group, keys: string[], now = new Date())
 			words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
 			filled: s.people.length,
 			spots: s.spots,
-			status: STATE_WORD[recent.get(s.key)!.state]
+			status: SIGNUP_WORD
 		}));
 }
 

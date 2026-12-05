@@ -244,11 +244,41 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(await names(own)).toEqual([PLAZA_FRI]);
 		// A full shift nobody signed up for through this page: not shown, silently.
 		expect(await names(`?done=1&s=${encodeURIComponent(MARKET_THU)}`)).toEqual([]);
-		// A shift with a booking that was not a sign-up: not shown.
+		// A crafted key beside a real one: only the real one is listed.
 		expect(await names(`?done=1&s=${encodeURIComponent(MARKET_THU)}&s=${encodeURIComponent(PLAZA_FRI)}`)).toEqual([PLAZA_FRI]);
 		// An hour later the address shows nothing.
 		vi.setSystemTime(new Date('2025-12-02T16:01:00Z'));
 		expect(await names(own)).toEqual([]);
+	});
+
+	test('the result page says the word for its own sign-up, never another person\'s booking', async () => {
+		await move();
+		const status = async (query: string) => text(html(await loadAt(query), null));
+		const rowan = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		const rowanUrl = new URL((rowan.thrown as { location: string }).location, 'http://localhost').search;
+		// A second sign-up a minute later, then that booking moves to Coming.
+		vi.setSystemTime(new Date('2025-12-02T15:01:00Z'));
+		await post({ name: 'Sam Placeholder', email: 'sam@example.org', shift: PLAZA_FRI });
+		const sam = (await db.select().from(schema.person).where(eq(schema.person.email, 'sam@example.org')))[0];
+		await db.update(schema.booking).set({ state: 'confirmed' }).where(eq(schema.booking.person_key, sam.source_key));
+		const t = await status(rowanUrl);
+		expect(t).toContain('Booked');
+		expect(t).not.toContain('Coming');
+		expect(t).not.toContain('Waiting for your answer');
+		// A crafted key for the same shift shows the sign-up word, not anyone's stored state.
+		const crafted = await status(`?done=1&s=${encodeURIComponent(PLAZA_FRI)}`);
+		expect(crafted).toContain('Booked');
+		expect(crafted).not.toContain('Coming');
+	});
+
+	test('a later edit does not restart the hour', async () => {
+		await move();
+		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		const own = new URL((r.thrown as { location: string }).location, 'http://localhost').search;
+		const b = (await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup')))[0];
+		await db.insert(schema.change).values({ org_id: orgId, at: new Date('2025-12-02T15:50:00Z'), by: 'organizer', words: 'Edited.', table_name: 'booking', record_key: b.source_key });
+		vi.setSystemTime(new Date('2025-12-02T16:05:00Z'));
+		expect(((await loadAt(own)) as { took: unknown[] }).took).toEqual([]);
 	});
 
 	test('a synced group lists no spots from the address', async () => {

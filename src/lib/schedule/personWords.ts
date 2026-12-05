@@ -58,3 +58,11 @@ export function statusWord(p: PersonOnShift, today: string, _zone = 'UTC'): Stat
 	if (p.state === 'pencilled') return 'Tentative';
 	return 'Booked';
 }
+
+/** The word the volunteer's own link shows for a booking in this state. One place, so the sign-up result page says the same. */
+export const bookingStateWord: Record<string, string> = {
+	confirmed: 'Coming',
+	booked: 'Booked',
+	pencilled: 'Waiting for your answer',
+	cancelled: "Can't make it"
+};
