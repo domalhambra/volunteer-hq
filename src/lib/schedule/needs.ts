@@ -166,8 +166,9 @@ function nameList(names: string[]): string {
  * Folds petition items of one kind (same id prefix) into one row each, so 79
  * requests are one line. A kind with a single item stays as it is. The folded
  * row's id is the prefix, which "Set aside for today" and "Bring back" use.
+ * `overdueDays` is the group's setting that makes held sheets overdue.
  */
-export function groupPetition(items: NeedItem[]): NeedItem[] {
+export function groupPetition(items: NeedItem[], overdueDays = 10): NeedItem[] {
 	const prefix = (i: NeedItem) => i.id.split(':')[0];
 	const out: NeedItem[] = [];
 	const done = new Set<string>();
@@ -199,7 +200,7 @@ export function groupPetition(items: NeedItem[]): NeedItem[] {
 		else if (key === 'petition-held')
 			out.push({
 				...base,
-				words: `${n} people have held sheets over 10 days with no pickup planned. ${nameList(names)}`,
+				words: `${n} people have held sheets over ${overdueDays} ${overdueDays === 1 ? 'day' : 'days'} with no pickup planned. ${nameList(names)}`,
 				actions: [{ label: plans ? 'Plan pickups' : 'See who has sheets', href: '/petition/sheets?show=held' }]
 			});
 		else

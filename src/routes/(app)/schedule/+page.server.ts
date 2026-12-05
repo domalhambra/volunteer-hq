@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { member, organizer } from '../../../lib/server/app/guard';
-import { bringBack, needsFor, snoozeItem } from '../../../lib/server/app/needs';
+import { bringBack, needsFor, setAsideItem, snoozeItem } from '../../../lib/server/app/needs';
 import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
@@ -85,7 +85,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const item = String(form.get('item') ?? '');
 		if (!item) return fail(400, { error: 'Nothing to hide.' });
-		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
+		await setAsideItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
 		redirect(303, backTo(form));
 	},
 	/** "Bring back": puts a set-aside item on the list again. It only deletes the app's own snooze row, so every mode may do it, like "Set aside for today". */

@@ -73,6 +73,11 @@ describe('groupPetition', () => {
 		expect(groupPetition([one])).toEqual([one]);
 	});
 
+	test('the held row names the group setting, not a fixed 10 days', () => {
+		expect(groupPetition(petition('petition-held', 3), 7)[0].words).toBe('3 people have held sheets over 7 days with no pickup planned. Avery E., Blake R. and Casey T.');
+		expect(groupPetition(petition('petition-held', 3))[0].words).toContain('over 10 days');
+	});
+
 	test('a group that cannot plan points at who has sheets, and other kinds pass through', () => {
 		const other: NeedItem = { id: 'opened:s1', kind: 'opened', words: 'w', actions: [], at: new Date() };
 		const out = groupPetition([other, ...petition('petition-deliver', 2, false)]);
