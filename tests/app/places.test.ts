@@ -152,7 +152,7 @@ const shift = (over: Record<string, unknown> = {}) => ({
 });
 const detailHtml = (shifts: unknown[], moved = true) =>
 	render(PlacePage, {
-		props: { data: { place: { name: 'Example Market', address: null, days: null }, event: null, rules: [], shifts, key: 'place:example market', today: '2025-12-03', pattern: '', lines: [{ time: '9 am to noon', days: 'Thu' }], values: null, editing: false, moved } as never, form: null } as never
+		props: { data: { place: { name: 'Example Market', address: null, days: null }, event: null, rules: [], said: [], shifts, key: 'place:example market', today: '2025-12-03', pattern: '', lines: [{ time: '9 am to noon', days: 'Thu' }], values: null, editing: false, moved } as never, form: null } as never
 	}).body;
 
 describe('the place page', () => {
@@ -190,3 +190,45 @@ describe('the place page', () => {
 		expect(detailHtml([shift()])).toMatch(/<dt>9 am to noon<\/dt>\s*<dd>Thu<\/dd>/);
 	});
 });
+
+describe('what volunteers said about a place', () => {
+	const said = async (shiftKey: string, n: number, extra: Partial<typeof schema.shift_report.$inferInsert> = {}) =>
+		db.insert(schema.shift_report).values({
+			org_id: orgId,
+			booking_key: `booking:made-up-${shiftKey}-${n}`,
+			person_key: 'email:casey@example.org',
+			shift_key: shiftKey,
+			went: 'yes',
+			answered_by: 'volunteer:x',
+			finished_at: new Date(`2025-11-${10 + n}T18:00:00Z`),
+			...extra
+		});
+
+	test('a place page lists the last five reports about it', async () => {
+		const done = await addPlace(db, orgId, 'o', { name: 'Said Place', address: null, area: null, once: false, days: [1, 2, 3], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, '2025-11-01');
+		if ('error' in done) throw new Error(done.error);
+		const shifts = await shiftsAt(done.key);
+		for (let i = 0; i < 7; i++) await said(shifts[i].source_key, i, { busy: 'busy', go_back: 'yes', note: `Note ${i}` });
+		// Nothing said, and not finished: neither is listed.
+		await said(shifts[7].source_key, 7, { busy: null, go_back: null, note: null });
+		await said(shifts[8].source_key, 8, { busy: 'some', finished_at: null });
+		await said('shift:elsewhere', 9, { note: 'Elsewhere' });
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
+		expect(detail?.said.length).toBe(5);
+		expect(detail?.said.map((s) => s.note)).toEqual(['Note 6', 'Note 5', 'Note 4', 'Note 3', 'Note 2']);
+		expect(detail?.said[0]).toMatchObject({ name: 'Casey P.', date: shifts[6].date, busy: 'busy', goBack: 'yes' });
+		const html = render(PlacePage, { props: { data: { ...detail, lines: [], values: null, editing: false, moved: true } as never, form: null } as never }).body;
+		expect(html).toContain('What volunteers said');
+		expect(html).toContain('Note 6');
+	});
+
+	test('a place with nothing said shows no such section', async () => {
+		const done = await addPlace(db, orgId, 'o', { name: 'Quiet Place', address: null, area: null, once: false, days: [1], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
+		if ('error' in done) throw new Error(done.error);
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
+		expect(detail?.said).toEqual([]);
+		const html = render(PlacePage, { props: { data: { ...detail, lines: [], values: null, editing: false, moved: true } as never, form: null } as never }).body;
+		expect(html).not.toContain('What volunteers said');
+	});
+});
+

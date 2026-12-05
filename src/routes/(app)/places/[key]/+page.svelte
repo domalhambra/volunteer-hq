@@ -7,6 +7,8 @@
 	import { placeAnchor } from '../../../../lib/schedule/placeAnchor';
 	let { data, form }: PageProps = $props();
 	const name = $derived(data.place?.name ?? data.event?.event ?? 'This place');
+	const BUSY: Record<string, string> = { busy: 'Busy', some: 'Some people', quiet: 'Quiet' };
+	const BACK: Record<string, string> = { yes: 'Would go back', maybe: 'Might go back', no: 'Would not go back' };
 	const address = $derived(data.place?.address ?? data.event?.address ?? null);
 </script>
 
@@ -91,6 +93,23 @@
 			{/each}
 		</ul>
 	</section>
+
+	{#if data.said.length}
+		<section class="paper">
+			<div class="plate"><h2>What volunteers said</h2></div>
+			<ul class="rows">
+				{#each data.said as s, i (i)}
+					<li>
+						<div class="main">
+							<p><strong>{s.name}</strong>, {dateWords(s.date)}</p>
+							<p class="quiet">{[s.busy && BUSY[s.busy], s.goBack && BACK[s.goBack]].filter(Boolean).join('. ')}</p>
+							{#if s.note}<p>{s.note}</p>{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if data.moved && data.event}
 		<form method="POST" action="?/shift" class="paper card row">

@@ -1,11 +1,11 @@
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { eventKey, placeKey, shiftKey } from '../../workbook/keys';
-import { addDays, shortDateWords, timeWords, weekday } from '../../schedule/dates';
+import { addDays, shortDateWords, shortName, timeWords, weekday } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
@@ -124,13 +124,36 @@ export async function placeDetail(db: Db, orgId: string, key: string, today: str
 	const views = await describeShifts(db, orgId, shifts.filter((s) => s.date <= addDays(today, AHEAD_DAYS)), {
 		seesPrivate: true
 	}, zone);
-	// `booked` is the people who hold a spot: the stepper never goes below it.
 	return {
 		place: place ?? null,
 		event: event ?? null,
 		rules,
+		said: await whatVolunteersSaid(db, orgId, key),
+		// `booked` is the people who hold a spot: the stepper never goes below it.
 		shifts: views.map((v) => ({ ...v, booked: v.people.length }))
 	};
+}
+
+export type Said = { name: string; date: string; busy: string | null; goBack: string | null; note: string | null };
+
+/** The last 5 finished reports at a place or event that say how busy, whether to go back, or a note; newest shift first. */
+async function whatVolunteersSaid(db: Db, orgId: string, key: string): Promise<Said[]> {
+	const scoped = forOrg(db, orgId);
+	const isEvent = key.startsWith('event:') || key.startsWith('app:event:');
+	const shifts = await scoped.select(schema.shift, eq(isEvent ? schema.shift.event_key : schema.shift.place_key, key));
+	if (shifts.length === 0) return [];
+	const dateOf = new Map(shifts.map((s) => [s.source_key, s.date]));
+	const reports = await scoped.select(
+		schema.shift_report,
+		and(inArray(schema.shift_report.shift_key, [...dateOf.keys()]), isNotNull(schema.shift_report.finished_at))
+	);
+	const people = new Map((await scoped.select(schema.person, undefined)).map((p) => [p.source_key, p.name]));
+	return reports
+		.filter((r) => r.busy || r.go_back || r.note)
+		.map((r) => ({ r, date: dateOf.get(r.shift_key)! }))
+		.sort((a, b) => b.date.localeCompare(a.date) || b.r.finished_at!.getTime() - a.r.finished_at!.getTime())
+		.slice(0, 5)
+		.map(({ r, date }) => ({ name: shortName(people.get(r.person_key)), date, busy: r.busy, goBack: r.go_back, note: r.note }));
 }
 
 /**

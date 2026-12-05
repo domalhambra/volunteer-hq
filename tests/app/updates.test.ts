@@ -236,3 +236,20 @@ describe('petition requests fold into one row', () => {
 		expect(hidden.setAside.filter((i) => i.id === 'petition-deliver')).toHaveLength(1);
 	});
 });
+
+describe('a suggested place', () => {
+	test('a suggested place is a feed line, not an item', async () => {
+		const g = await group();
+		const base = { org_id: orgId, person_key: 'email:casey@example.org', shift_key: 'shift:made-up', went: 'yes' as const, answered_by: 'volunteer:x' };
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:a', places: 'near the Sample library', finished_at: new Date(NOW.getTime() - HOUR) });
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:b', places: null, finished_at: new Date(NOW.getTime() - HOUR) });
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:c', places: 'too old', finished_at: new Date(NOW.getTime() - 5 * 86_400_000) });
+		const since = new Date(NOW.getTime() - 2 * 86_400_000);
+		const { days, needs } = await updatesFor(db, g, since, NOW);
+		const lines = days.flatMap((d) => d.lines).filter((l) => l.words.includes('suggested a place'));
+		expect(lines.map((l) => l.words)).toEqual(['Casey suggested a place: near the Sample library.']);
+		expect(lines[0]).toMatchObject({ canUndo: false, changeId: null, href: '/people/email%3Acasey%40example.org' });
+		expect(JSON.stringify(needs)).not.toContain('Sample library');
+	});
+});
+

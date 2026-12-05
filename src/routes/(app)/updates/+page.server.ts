@@ -51,7 +51,7 @@ export const load: PageServerLoad = async (event) => {
 			date: d.date,
 			heading: dateWords(d.date),
 			lines: d.lines.map((l) => ({
-				key: l.changeId ?? `signup:${l.id}`,
+				key: l.changeId ?? `${l.kind}:${l.id}`,
 				changeId: l.changeId,
 				kind: l.kind,
 				words: l.words,
@@ -59,7 +59,7 @@ export const load: PageServerLoad = async (event) => {
 				href: l.href,
 				canUndo: l.canUndo,
 				// A sign-up has a date, not a time.
-				meta: l.kind === 'signup' ? 'Sign-up' : `${time.format(l.at)} · ${l.by}`
+				meta: l.kind === 'signup' ? 'Sign-up' : l.kind === 'said' ? 'Report' : `${time.format(l.at)} · ${l.by}`
 			}))
 		}))
 	};

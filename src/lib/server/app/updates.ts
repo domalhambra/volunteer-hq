@@ -1,4 +1,4 @@
-import { eq, gte } from 'drizzle-orm';
+import { eq, gte, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -21,7 +21,7 @@ export type UpdateLine = {
 	id: string;
 	at: Date;
 	words: string;
-	kind: 'change' | 'signup';
+	kind: 'change' | 'signup' | 'said';
 	changeId: string | null;
 	undone: boolean;
 	href: string | null;
@@ -106,6 +106,24 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
 			changeId: null,
 			undone: false,
 			href: `/people/${encodeURIComponent(s.person_key)}`,
+			by: null,
+			canUndo: false
+		});
+	}
+
+	// A place a volunteer suggested is a line to read, not an item: it makes no place.
+	const suggested = await forOrg(db, group.id).select(schema.shift_report, isNotNull(schema.shift_report.places));
+	for (const r of suggested) {
+		if (!r.places || !r.finished_at || r.finished_at < since) continue;
+		const first = (people.get(r.person_key)?.name ?? '').trim().split(/\s+/)[0] || 'Someone';
+		lines.push({
+			id: `place-suggested:${r.id}`,
+			at: r.finished_at,
+			words: `${first} suggested a place: ${r.places.trim().replace(/[.]+$/, '')}.`,
+			kind: 'said',
+			changeId: null,
+			undone: false,
+			href: `/people/${encodeURIComponent(r.person_key)}`,
 			by: null,
 			canUndo: false
 		});
