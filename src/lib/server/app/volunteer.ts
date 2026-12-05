@@ -311,7 +311,7 @@ export async function linkProblem(db: Db, token: string): Promise<LinkOff> {
 		who,
 		phone: digits ? { words: phone, tel, sms: `sms:${tel.slice(4)}?&body=${encodeURIComponent(words)}` } : null,
 		email: email
-			? { address: email, mailto: `mailto:${email}?subject=${encodeURIComponent('A new Volunteer HQ link')}&body=${encodeURIComponent(words)}` }
+			? { address: email, mailto: `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('A new Volunteer HQ link')}&body=${encodeURIComponent(words)}` }
 			: null,
 		signup: group.slug && canChange(group.mode) ? `/join/${group.slug}` : null,
 		free: group.slug && appEdits(group.mode) ? `/free/${group.slug}` : null

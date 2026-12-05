@@ -127,7 +127,6 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const get = (k: string, max: number) => String(form.get(k) ?? '').trim().slice(0, max);
 		const [name, phone, email] = [get('name', 120), get('phone', 40), get('email', 200)];
-		if (email && email.split('@').length !== 2) return fail(400, { error: 'That email does not look right' });
 		if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(400, { error: 'That email does not look right' });
 		await updateGroup(getDb(), org.id, { contact_name: name || null, contact_phone: phone || null, contact_email: email || null });
 		flash(event.cookies, 'Saved. Volunteers see this when their link is turned off.');

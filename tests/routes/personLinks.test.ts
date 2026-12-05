@@ -431,7 +431,7 @@ describe('links that are turned off, and When are you free', () => {
 		expect(text(body)).toContain('Ask Jordan for a new link');
 		expect(body).toContain('href="tel:+12025550100"');
 		expect(body).toContain('href="sms:+12025550100?&amp;body=Hi%20Jordan%2C%20my%20Volunteer%20HQ%20link%20for');
-		expect(body).toContain('href="mailto:organizer@example.org?subject=');
+		expect(body).toContain('href="mailto:organizer%40example.org?subject=');
 		for (const k of ['Call Jordan', 'Text Jordan', 'Email Jordan']) expect(text(body)).toContain(k);
 		expect((body.match(/class="key key-primary"/g) ?? []).length).toBe(1);
 		// A moved group can send them on to both public pages.
@@ -439,6 +439,13 @@ describe('links that are turned off, and When are you free', () => {
 		expect(body).toContain(`href="/free/${slug}"`);
 		// Nothing about their shifts or anyone else.
 		for (const w of ['Hi Blake', 'Casey', 'Avery']) expect(body).not.toContain(w);
+	});
+
+	test('the contact email is encoded in the mailto link, so it cannot add headers', async () => {
+		await contact({ contact_email: 'a@b.org?bcc=x' });
+		const { body } = await offPage(await off());
+		expect(body).toContain('href="mailto:a%40b.org%3Fbcc%3Dx?subject=');
+		expect(body).not.toContain('mailto:a@b.org?bcc');
 	});
 
 	test('before the move over, a turned-off link offers the sign-up page alone', async () => {
