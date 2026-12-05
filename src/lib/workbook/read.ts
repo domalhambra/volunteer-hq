@@ -412,6 +412,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 		sheetRequests.push({
 			key,
 			sourceRow: row.sourceRow,
+			// The row's hidden ID, so the Sheet log writer can link a stack to it (W3).
+			...(row.id ? { sheetId: row.id } : {}),
 			personKey: pk,
 			dateAsked: onboardedOf.get(pk) ?? null,
 			volunteer: row.circulator,

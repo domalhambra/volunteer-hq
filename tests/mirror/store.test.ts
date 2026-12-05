@@ -503,8 +503,22 @@ describe('row IDs in the mirror', () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
 		await applyRead(db, a, read(), NOW);
-		for (const name of NAMES) {
+		// The Sheet log keeps its own IDs (S0001), which its rows carry.
+		for (const name of NAMES.filter((n) => n !== 'sheetRequests')) {
 			for (const row of await rowsOf(db, a, name)) expect(row.sheet_id).toBeNull();
 		}
+	});
+
+	test('a Sheet log row carries its own ID', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const rows = await rowsOf(db, a, 'sheetRequests');
+		expect(rows.map((r) => [r.source_key, r.sheet_id]).sort()).toEqual([
+			['sheetlog:S0001', 'S0001'],
+			['sheetlog:S0002', 'S0002'],
+			['sheetlog:S0003', 'S0003'],
+			['sheetlog:S0004', 'S0004']
+		]);
 	});
 });

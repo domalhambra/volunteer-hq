@@ -10,6 +10,7 @@ import { ID_HEADER } from '../../workbook/shape';
 import { dateWords, timeWords } from '../../schedule/dates';
 import { appendRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
+import { firstOf } from '../app/signupNote';
 
 export { same };
 
@@ -68,7 +69,7 @@ const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v)
  * landed or pending, oldest first. Held and given-up writes never landed, so
  * they are left out. A cell known from neither is left out too.
  */
-async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
+export async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
 	const scoped = forOrg(t, orgId);
 	const out: Cells = {};
 	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
@@ -291,6 +292,55 @@ export async function queueOwnRow(
 	return { queued, skipped };
 }
 
+/** The Sheet log tab, which the app writes by a stack's row (W3). */
+export const SHEET_LOG_TAB = 'Sheet log';
+
+/**
+ * A stack in words, for Problems: "Rowan's stack, 40 sheets". Kept in the
+ * database and shown to an organizer, never logged.
+ */
+export const stackAbout = (name: string | null | undefined, sheets: number | string | null | undefined): string => {
+	const who = firstOf(name) || 'Someone';
+	const count = sheets === null || sheets === undefined || String(sheets).trim() === '' ? '' : `, ${sheets} sheets`;
+	return `${who}'s stack${count}`;
+};
+
+/**
+ * Drops a stack's Sheet log link (W5): the stack holding that row ID loses it,
+ * and is marked unlinked, so it claims nothing until an organizer links it
+ * again. System state, not tracked (PF10). The drain calls it, so it lives here
+ * and the Sheet log writer imports it (PF21).
+ */
+export async function releaseLink(t: Db, orgId: string, sheetId: string, at: Date): Promise<void> {
+	await forOrg(t, orgId).update(schema.sheet_stack, { sheet_log_id: null, unlinked_at: at }, eq(schema.sheet_stack.sheet_log_id, sheetId));
+}
+
+/**
+ * The write that claims an open Sheet log row: it puts Circulator on a row the
+ * app expects blank there. Any other Sheet log write expects the stack person's
+ * name.
+ */
+const isClaim = (tab: string, cells: Cells, expect: Cells | null) =>
+	tab === SHEET_LOG_TAB && 'Circulator' in cells && expect?.Circulator === '';
+
+/**
+ * Stacks that wait for an open Sheet log row (W6): in a synced group, not
+ * closed, not unlinked, with no row yet, and a plan of the stack assigned to a
+ * giver other than the person's own sheets (the rule of `stackCells`, PF5).
+ */
+export async function stacksWaitingForRow(db: Db, orgId: string): Promise<(typeof schema.sheet_stack.$inferSelect)[]> {
+	const group = await groupOf(db, orgId);
+	if (!group || !writesWorkbook(group.mode)) return [];
+	const scoped = forOrg(db, orgId);
+	const st = schema.sheet_stack;
+	const stacks = await scoped.select(st, and(isNull(st.sheet_log_id), isNull(st.closed_at), isNull(st.unlinked_at)));
+	if (stacks.length === 0) return [];
+	const sp = schema.sheet_plan;
+	const plans = await scoped.select(sp, and(isNotNull(sp.assigned_at), isNotNull(sp.stack_id)));
+	const given = new Set(plans.filter((p) => p.giver_kind && p.giver_kind !== 'own').map((p) => p.stack_id));
+	return stacks.filter((s) => given.has(s.id)).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
+}
+
 const pending = () =>
 	and(isNull(schema.sheet_write.written_at), isNull(schema.sheet_write.given_up_at), isNull(schema.sheet_write.held_at));
 
@@ -389,9 +439,16 @@ async function drainLeased(
 			continue;
 		}
 		counts.failed++;
-		if (result.why === 'changed' || result.why === 'duplicate') {
+		// W5 as PF2 reads it: a Sheet log row gone or copied releases the stack's
+		// link, and so does any failure of the claim itself. A linked row answered
+		// `changed` (Dennis typed Delivered on) is only held; the next read decides.
+		const sheetLog = w.tab === SHEET_LOG_TAB;
+		const claim = isClaim(w.tab, cells, expect);
+		if (result.why === 'changed' || result.why === 'duplicate' || (sheetLog && result.why === 'no-row')) {
 			await forOrg(db, orgId).update(sw, { held_at: now, last_error: result.why }, eq(sw.id, w.id));
-			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, ${result.why === 'changed' ? 'the row changed' : 'two rows share the ID'}`);
+			const words = result.why === 'changed' ? 'the row changed' : result.why === 'duplicate' ? 'two rows share the ID' : 'no row has the ID';
+			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, ${words}`);
+			if (sheetLog && (claim || result.why !== 'changed')) await releaseLink(db, orgId, w.sheet_id, now);
 			continue;
 		}
 		const tries = w.tries + 1;
@@ -404,6 +461,7 @@ async function drainLeased(
 			eq(sw.id, w.id)
 		);
 		console.error(`write failed: group ${orgId}, write ${w.id}, ${w.tab}, ${result.why}, try ${tries}${givenUp ? ', given up' : ''}`);
+		if (givenUp && claim) await releaseLink(db, orgId, w.sheet_id, now);
 	}
 	return counts;
 }
@@ -497,9 +555,18 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 		)
 	);
 	written.sort((a, b) => a.written_at!.getTime() - b.written_at!.getTime());
+	// A Sheet log row whose last app write was a clear (every cell it wrote
+	// blank) may be freed and taken by another stack: parity leaves it out.
+	const cleared = new Set<string>();
+	for (const w of written) {
+		if (w.tab !== SHEET_LOG_TAB) continue;
+		if (Object.values(w.cells).every((v) => v.trim() === '')) cleared.add(w.sheet_id);
+		else cleared.delete(w.sheet_id);
+	}
 	// The last value written to each cell since the read before.
 	const cells = new Map<string, { tab: string; sheetId: string; recordKey: string; column: string; value: string }>();
 	for (const w of written) {
+		if (w.tab === SHEET_LOG_TAB && cleared.has(w.sheet_id)) continue;
 		for (const [column, value] of Object.entries(w.cells)) {
 			cells.set(`${w.tab}\n${w.sheet_id}\n${column}`, { tab: w.tab, sheetId: w.sheet_id, recordKey: w.record_key, column, value });
 		}
@@ -519,7 +586,10 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 			continue;
 		}
 		const col = columnOf(columns, c.column);
-		if (col !== undefined && !same(row.cells[col], c.value)) out.push({ tab: c.tab, recordKey: c.recordKey, column: c.column });
+		if (col === undefined || same(row.cells[col], c.value)) continue;
+		// A Sheet log cell Dennis typed other words into is an "other words" item, not a parity one.
+		if (c.tab === SHEET_LOG_TAB && textOf(row.cells[col]) !== '') continue;
+		out.push({ tab: c.tab, recordKey: c.recordKey, column: c.column });
 	}
 	return out;
 }
@@ -540,7 +610,7 @@ export type WriteProblem = {
 	about?: string | null;
 	tab: string;
 	recordKey: string;
-	kind: 'not-written' | 'held' | 'differs';
+	kind: 'not-written' | 'held' | 'differs' | 'no-row-left';
 	column?: string;
 	words: string;
 };
@@ -548,13 +618,14 @@ export type WriteProblem = {
 export const WRITE_PROBLEM_WORDS: Record<WriteProblem['kind'], string> = {
 	'not-written': 'Not written to the workbook',
 	held: 'Held: the row changed in the workbook first',
-	differs: 'The workbook shows something else here'
+	differs: 'The workbook shows something else here',
+	'no-row-left': 'Add Sheet log rows with IDs (no open row left)'
 };
 
 /** A held write's words when two rows carry its ID (a copied row): which one is meant is not known. */
 export const HELD_DUPLICATE_WORDS = 'Held: two rows in the workbook have the same ID';
 
-/** What the Problems screen lists about writes: given up, held, then cells the last read shows differently. */
+/** What the Problems screen lists about writes: given up, held, cells the last read shows differently, then stacks waiting for an open Sheet log row (W6). */
 export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem[]> {
 	const sw = schema.sheet_write;
 	const stuck = await forOrg(db, orgId).select(sw, and(or(isNotNull(sw.given_up_at), isNotNull(sw.held_at)), isNull(sw.dismissed_at)));
@@ -566,6 +637,16 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });
+	}
+	for (const s of await stacksWaitingForRow(db, orgId)) {
+		const [person] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, s.person_key));
+		out.push({
+			tab: SHEET_LOG_TAB,
+			recordKey: `stack:${s.id}`,
+			kind: 'no-row-left',
+			about: stackAbout(person?.name, s.sheets),
+			words: WRITE_PROBLEM_WORDS['no-row-left']
+		});
 	}
 	return out;
 }
