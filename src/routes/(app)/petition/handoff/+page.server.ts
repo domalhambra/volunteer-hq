@@ -138,6 +138,8 @@ export const load: PageServerLoad = async (event) => {
 	// A link from Who has sheets names the person by key.
 	const asked = event.url.searchParams.get('person') ?? '';
 	const chosen = resolve(list, asked, asked);
+	// "A different number" from a person's page names the count the volunteer gave.
+	const guess = event.url.searchParams.get('sheets') ?? '';
 	return {
 		names: list.map((p) => p.label),
 		start: {
@@ -146,7 +148,8 @@ export const load: PageServerLoad = async (event) => {
 			person: chosen?.label ?? '',
 			name: chosen?.name ?? null,
 			holds: chosen ? await holds(event, chosen.key) : null,
-			what
+			what,
+			sheets: /^\d{1,6}$/.test(guess) ? guess : ''
 		} satisfies HandoffValues,
 		kinds: Object.entries(HANDOFF_KINDS).map(([value, words]) => ({ value, words }))
 	};

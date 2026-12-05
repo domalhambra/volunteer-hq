@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
+import { answerer, changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
 import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/people';
 import {
 	addNote,
@@ -15,11 +15,126 @@ import {
 	type PersonField
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
-import { addDays, daysBetween, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, daysBetween, dateWords, monthDayWords, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
 import { spotsFor } from '../../../../lib/server/app/refill';
-import { appEdits, canChange } from '../../../../lib/server/app/mode';
-import { gaveWithGap } from '../../../../lib/server/app/petition';
+import { appEdits, canChange, keepsReading, writesWorkbook } from '../../../../lib/server/app/mode';
+import { arrangeKey, firstName, gaveWithGap, openRun, type ArrangeRow } from '../../../../lib/server/app/petition';
+import { plansFor } from '../../../../lib/server/app/sheetPlan';
+import { answerForPerson } from '../../../../lib/server/app/sheetsAnswer';
+import { sheetLogDiffers, workbookGivers } from '../../../../lib/server/sync/sheetLog';
+import { forOrg } from '../../../../lib/server/db/scope';
+import * as schema from '../../../../lib/server/db/schema';
+import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
+import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
+import { isDrop, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { returnLine } from '../../../../lib/schedule/sheets';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
+
+type Group = Awaited<ReturnType<typeof organizer>>['org'];
+const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
+
+/**
+ * The Petition sheets panel (8.2), with the petition on: one line per shift
+ * ahead (its tag, return line and the key that moves it on, the one Who has
+ * sheets offers), what the person has, and in a synced group what the Sheet log
+ * says when it differs from the app's last write, or that the link was dropped.
+ */
+async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<ReturnType<typeof personDetail>>>, today: string) {
+	const db = getDb();
+	const scoped = forOrg(db, org.id);
+	const person = found.person;
+	const first = firstName(person.name);
+	const back = `/people/${encodeURIComponent(key)}`;
+	const [plans, handoffs, runs] = await Promise.all([
+		plansFor(db, org.id, key),
+		scoped.select(schema.handoff, eq(schema.handoff.person_key, key)),
+		scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, key))
+	]);
+	const out = sheetsOutFrom(handoffs);
+	const since = handoffs.filter((h) => isDrop(h.what_happened)).map((h) => h.date).sort().at(-1) ?? null;
+	const reads = keepsReading(org.mode);
+	const givers = reads ? await workbookGivers(db, org.id) : new Map<string, string>();
+	const home = [person.home_address, person.unit].filter(filled).join(', ') || null;
+	const ahead = found.onShifts.filter((x) => x.shift.date >= today && HOLDS_SPOT.includes(x.booking.state));
+	const lines = ahead.map(({ shift, booking }) => {
+		const plan = plans.find((p) => p.booking_key === booking.bookingKey) ?? null;
+		const { assigned, tag } = bookingSheets({
+			plan,
+			runs,
+			sheetsOut: out,
+			workbookGiver: givers.get(booking.bookingKey) ?? null,
+			readsWorkbook: reads,
+			setupOnFile: writesWorkbook(org.mode) ? !!person.setup_on_file : null,
+			home,
+			shiftDate: shift.date,
+			today
+		});
+		const row = {
+			bookingKey: booking.bookingKey,
+			personKey: key,
+			name: person.name ?? '',
+			has: plan?.has ?? null,
+			sheets: plan?.sheets ?? null,
+			openRun: runs.find((r) => r.kind === 'delivery' && openRun(r) && !r.runner)?.id ?? null
+		} as ArrangeRow;
+		const next = assigned ? null : arrangeKey(row, org.mode, back);
+		const count = plan?.sheets ?? null;
+		return {
+			bookingKey: booking.bookingKey,
+			where: shift.where.name,
+			date: shift.date,
+			start: shift.start,
+			end: shift.end,
+			tag,
+			assigned,
+			returnLine: plan ? returnLine(plan.return_how, plan.return_where) : null,
+			key: next,
+			// "A different number": the handoff form, prefilled with the count given.
+			different:
+				next && 'post' in next && plan?.has === 'have' && appEdits(org.mode) && count !== null
+					? `/petition/handoff?person=${encodeURIComponent(key)}&kind=dropped-off&sheets=${count}`
+					: null,
+			answerHref: `/people/${encodeURIComponent(key)}/sheets?booking=${encodeURIComponent(booking.bookingKey)}&from=${encodeURIComponent(back)}`
+		};
+	});
+	// What they say against what the record shows (S2): the first guess given for sheets they have.
+	const said = plans.find((p) => p.has === 'have' && p.sheets !== null && ahead.some((a) => a.booking.bookingKey === p.booking_key))?.sheets ?? null;
+	const differs = said !== null && out > 0 && said !== out;
+	const synced = writesWorkbook(org.mode);
+	const diffs = synced
+		? (await sheetLogDiffers(db, org.id))
+				.filter((d) => d.personKey === key && (d.header === 'Who delivers' || d.header === 'Who picks up'))
+				.map((d) => `${d.header} reads ${d.workbook} on the Sheet log, the app planned ${filled(d.app) ? d.app.trim() : 'nobody'}.`)
+		: [];
+	const dropped = synced
+		? (await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, key), isNotNull(schema.sheet_stack.unlinked_at), isNull(schema.sheet_stack.closed_at)))).length > 0
+		: false;
+	const toLine = (x: (typeof ahead)[number]) => ({ key: x.booking.bookingKey, label: `${x.shift.where.name}, ${dateWords(x.shift.date)}`, checked: true });
+	const mine = plans.find((p) => ahead.some((a) => a.booking.bookingKey === p.booking_key));
+	return {
+		first,
+		lines,
+		out,
+		since,
+		says: differs ? `${first} says about ${said}. The record shows ${out} out${since ? ` since ${monthDayWords(since)}` : ''}.` : null,
+		diffs,
+		dropped: dropped ? `The app stopped writing to ${first}'s stack.` : null,
+		// The fold: the sheets questions for the shifts ahead.
+		form: {
+			bookings: ahead.map(toLine),
+			values: {
+				has: mine?.has && mine.has !== 'unsure' ? mine.has : null,
+				sheets: mine?.sheets ?? null,
+				deliverTo: mine?.deliver_to ?? home ?? '',
+				wantBy: mine?.want_by ?? ahead[0]?.shift.date ?? '',
+				pickupAt: mine?.pickup_at ?? ''
+			},
+			spots: org.drop_spots.map((s) => s.name),
+			printOwn: org.print_own
+		}
+	};
+}
 
 export const load: PageServerLoad = async (event) => {
 	const { org, member } = organizer(event);
@@ -49,6 +164,7 @@ export const load: PageServerLoad = async (event) => {
 		petitionOn: org.petition_on,
 		// S2: a handoff given with a gap in the record shows that gap in red.
 		gaveWithGap: org.petition_on ? await gaveWithGap(getDb(), org.id, key) : null,
+		sheetsPanel: org.petition_on ? await sheetsPanel(org, key, found, today) : null,
 		fields: Object.entries(PERSON_FIELDS).map(([k, label]) => ({
 			key: k,
 			label,
@@ -125,6 +241,14 @@ export const actions: Actions = {
 			if (form.has(k)) fields[k] = String(form.get(k));
 		}
 		return done(event, await updatePerson(getDb(), org.id, member.email, event.params.key!, fields));
+	},
+	/** "Answer for <first>": the sheets questions, saved with the member as author (8.2). */
+	sheets: async (event) => {
+		const { member, org } = answerer(event);
+		const done = await answerForPerson(getDb(), org.id, member.email, event.params.key!, await event.request.formData());
+		if (!done.ok) return fail(400, { error: done.why });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, back(event.params.key!));
 	},
 	runner: async (event) => {
 		const { member, org } = changer(event);
