@@ -97,7 +97,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <details class="pv-legend" id="pv-legend" open><summary>What this page proposes</summary><ol>
 <li value="1"><strong>One page for the whole pipeline,</strong> its own tab after Schedule. Eight stops in the order Lea wrote them, from Volunteer signed up to Signatures collected by campaign, with the loop back to Volunteer assigned for the next shift. Schedule and its Today panel stay as they are for Stuart.</li>
 <li value="2"><strong>Each stop is a key</strong> with how many people are there now, what happens next, and in red how many have waited too long. Press a stop to open it below. The stop you are on is pressed in.</li>
-<li value="3"><strong>An open stop lists the people waiting at it,</strong> oldest wait first, with what they told us and the one key that moves them to the next stop. Here: Volunteer assigned, where sheets get sorted out (step 2 of Lea's list).</li>
+<li value="3"><strong>An open stop lists the people waiting at it,</strong> oldest wait first, with what they told us and the one key that moves them to the next stop. Here: Volunteer assigned, where sheets get assigned (step 2 of Lea's list).</li>
 <li value="4"><strong>The numbered disc is the stop marker everywhere.</strong> The same disc and a eight-bar progress strip show on People, the person page and schedule rows, so a person's place in the pipeline reads the same on every screen.</li>
 <li value="5"><strong>Every job ends by pointing to the next stop.</strong> After a save, a line says where that person went and how many are waiting at the next stop.</li>
 </ol><p class="pv-compare">The numbers in circles mark each proposal on the screen. Names, places and counts are made up.</p></details>
@@ -111,7 +111,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <a class="pv-mark" href="#pv-legend" title="Proposal 2" style="position:absolute;top:-14px;left:44px">2</a>
 <ol class="pl-track">
 <li><a class="pl-station" href="#"><span class="pl-stop">1</span><span class="pl-name">Volunteer signed up</span><span class="pl-n">13</span><span class="pl-next">Next: give them a spot</span><span class="pl-late">5 not called in 3 days</span></a></li>
-<li><a class="pl-station" href="#" aria-current="step"><span class="pl-stop">2</span><span class="pl-name">Volunteer assigned</span><span class="pl-n">9</span><span class="pl-next">Next: sort out sheets</span><span class="pl-late">3 shift soon, no sheets</span></a></li>
+<li><a class="pl-station" href="#" aria-current="step"><span class="pl-stop">2</span><span class="pl-name">Volunteer assigned</span><span class="pl-n">9</span><span class="pl-next">Next: assign sheets</span><span class="pl-late">3 shift soon, no sheets</span></a></li>
 <li><a class="pl-station" href="#"><span class="pl-stop">3</span><span class="pl-name">Sheets assigned to volunteer</span><span class="pl-n">14</span><span class="pl-next">Next: check in 2 days before</span></a></li>
 <li><a class="pl-station" href="#"><span class="pl-stop">4</span><span class="pl-name">Volunteer confirmed with sheets</span><span class="pl-n">21</span><span class="pl-next">Next: the shift</span></a></li>
 <li><a class="pl-station" href="#"><span class="pl-stop">5</span><span class="pl-name">Volunteer at event</span><span class="pl-n">6</span><span class="pl-next">Next: their report</span><span class="pl-late">2 no report after 2 days</span></a></li>
@@ -123,7 +123,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 </section>
 
 <section class="pl-stopnow" aria-labelledby="stop-h">
-<header><span class="pl-stop">2</span><h2 id="stop-h">Volunteer assigned: 9 people have a spot and no sheets sorted</h2><a class="pv-mark" href="#pv-legend" title="Proposal 3">3</a></header>
+<header><span class="pl-stop">2</span><h2 id="stop-h">Volunteer assigned: 9 people have a spot and no sheets assigned yet</h2><a class="pv-mark" href="#pv-legend" title="Proposal 3">3</a></header>
 <p>Soonest shift first. What each person told us when they signed up is in color. One key moves them to Sheets assigned to volunteer.</p>
 <ul class="pl-rows">
 <li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
@@ -143,7 +143,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
  <div class="pl-act"><a class="key key-action" href="#">Send Sky the Setup form</a></div></li>
 <li><div class="pl-who"><p><a href="#">Quinn Fixture</a></p><p class="quiet">Tue Dec 15, 10 am · Fixture Park</p></div>
  <div><p><span class="pl-said have">Prints their own</span></p><p class="pl-wait">Today</p></div>
- <div class="pl-act"><a class="key key-action" href="#">Sheets are sorted</a></div></li>
+ <div class="pl-act"><a class="key key-action" href="#">Sheets are assigned</a></div></li>
 </ul>
 <p class="pl-more"><a class="key key-row" href="#">Show 3 more</a></p>
 
@@ -157,9 +157,9 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <div class="pl-frame"><h3>People list</h3><p class="pl-where">Each row, beside the name</p>
 <div class="pl-mini"><span class="pl-stop sm">2</span><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pl-said drop">Needs a drop-off</span><a class="key key-row" href="#">Plan it</a></div></div>
 <div class="pl-frame"><h3>Person page</h3><p class="pl-where">Under the name, before the shifts</p>
-<div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: sort out sheets.</span><a class="key key-row" href="#">See the pipeline</a></div></div>
+<div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign sheets.</span><a class="key key-row" href="#">See the pipeline</a></div></div>
 <div class="pl-frame"><h3>Schedule day</h3><p class="pl-where">Each person on a slot, after the status word</p>
-<div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets yet</span></div></div>
+<div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets assigned</span></div></div>
 <div class="pl-frame"><h3>After saving a drop-off</h3><p class="pl-where">The line that follows any job</p>
 <div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. Next stop: 14 waiting for a check-in.</span><a class="key key-row" href="#">Go to 3</a></div></div>
 <div class="pl-frame"><h3>Today panel, on Schedule</h3><p class="pl-where">One quiet line at the foot. Nothing else on Stuart's panel changes.</p>
