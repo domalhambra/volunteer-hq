@@ -20,6 +20,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		shiftDate: '2025-12-04',
 		isNew: false,
 		source: 'workbook',
+		sheet: null,
 		...over
 	};
 }

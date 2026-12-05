@@ -4,6 +4,7 @@
 	import { placeAnchor } from '../schedule/placeAnchor';
 	import { statusWord } from '../schedule/personWords';
 	import Button from './Button.svelte';
+	import SheetTag from './SheetTag.svelte';
 
 	// One place on one day as a card: the place, then a line per time slot (the
 	// time, how full, Put someone here), then the people in two columns. Each
@@ -64,6 +65,7 @@
 							{:else}
 								<span class={WORD_CLASS[word]}>{word}</span>
 							{/if}
+							{#if organizer && p.sheet}<SheetTag words={p.sheet.words} tone={p.sheet.tone} />{/if}
 							{#if organizer && hasMenu(p.state)}
 								<details class="menu">
 									<summary class="key key-row">Change{' '}<span class="sr">{p.name}</span></summary>

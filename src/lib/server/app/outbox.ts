@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
-import { booked, changed, placeReminder, reminder, type Message, type ShiftFacts } from '../../schedule/messages';
+import { booked, changed, placeReminder, reminder, reminderSheetsLine, type Message, type ShiftFacts } from '../../schedule/messages';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked } from './history';
 import { personToken } from './tokens';
@@ -91,6 +91,26 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
 	const moved = canChange(group.mode);
 	const dismissed = await dismissedAbouts(db, group.id);
+	// With the petition on, each reminder to one person carries a line about their sheets (spec 7).
+	const bookingKeys = views.flatMap((v) => v.people.map((p) => p.bookingKey));
+	const [plans, runs] =
+		group.petition_on && keys.length
+			? await Promise.all([
+					scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, bookingKeys)),
+					scoped.select(schema.sheet_run, inArray(schema.sheet_run.person_key, keys))
+				])
+			: [[], []];
+	const sheetsLine = (personKey: string, bookingKey: string, link: string | null) => {
+		if (!group.petition_on) return null;
+		const run = runs
+			.filter((r) => r.person_key === personKey && r.kind === 'delivery' && !r.done_at)
+			.sort((a, b) => a.date.localeCompare(b.date))[0];
+		return reminderSheetsLine(
+			plans.find((x) => x.booking_key === bookingKey) ?? null,
+			run ? { runner: run.runner, date: run.date, sheets: run.sheets } : null,
+			link ? `${link}/sheets?booking=${encodeURIComponent(bookingKey)}` : null
+		);
+	};
 	const out = [];
 	for (const date of dates) {
 		const groups: ReminderGroup[] = [];
@@ -108,7 +128,8 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 						partners: v.people.filter((x) => x.personKey !== p.personKey).map((x) => x.short.split(' ')[0]),
 						confirmed: p.state === 'confirmed',
 						group: group.name,
-						link
+						link,
+						sheets: sheetsLine(p.personKey, p.bookingKey, link)
 					})
 				);
 			}

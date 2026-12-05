@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import SheetTag from '../../../lib/components/SheetTag.svelte';
 	import { phoneWords, shortDateWords } from '../../../lib/schedule/dates';
 	let { data, form }: PageProps = $props();
 	const first = (n: string) => n.split(' ')[0];
@@ -57,7 +58,16 @@
 	<p><a class="back" href={`/schedule?day=${data.shift.date}`}>Back to the day</a></p>
 	<h1>{data.heading}</h1>
 	<p class="lead">{data.when}</p>
-	<p class="quiet">{[data.opened, data.state].filter(Boolean).join(' ')}</p>
+	<p class="quiet">
+		{data.opened ?? ''}
+		{#if data.onShift.length}
+			{#each data.onShift as p (p.key)}
+				{p.short} is {p.status}{#if p.sheet}{' '}<SheetTag words={p.sheet.words} tone={p.sheet.tone} />{/if}.{' '}
+			{/each}
+		{:else}
+			{data.state}
+		{/if}
+	</p>
 	<p class="quiet">Ask writes a message to send.{#if data.canAnswer}{' '}Book puts them on the shift because they already said yes.{/if}</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 

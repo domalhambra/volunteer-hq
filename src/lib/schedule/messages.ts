@@ -4,7 +4,8 @@
  * message to more than one volunteer puts the addresses in Bcc. In mirror mode
  * no message carries an answer link; `link` is passed only after the move.
  */
-import { dateWords, shortDateWords, timeWords } from './dates';
+import { dateWords, shortDateWords, timeWords, weekdayWords } from './dates';
+import type { PlanLike } from './sheets';
 
 export type Message = {
 	/** Identifies the message for "I sent it". */
@@ -35,6 +36,36 @@ const sign = (group: string) => `Thanks,\n${group}`;
 const list = (names: string[]) =>
 	names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
+/** What a planned drop-off run says: who, how many, and the day. */
+export type RunLike = { runner: string | null; date: string | null; sheets: number | null };
+
+/**
+ * The reminder's one line about petition sheets (spec 7). `link` is the whole
+ * address of the volunteer's sheets question, or null in mirror mode. No record
+ * holds a time of day, so the pickup line names a day, never an hour (PF18).
+ */
+export function reminderSheetsLine(plan: PlanLike | null, run: RunLike | null, link: string | null): string {
+	switch (plan?.has) {
+		case 'have':
+			return 'Bring your petition sheets and a pen.';
+		case 'print':
+			return 'Bring the sheets you printed.';
+		case 'pickup': {
+			const spot = [plan.pickup_at?.trim(), plan.giver_day ? weekdayWords(plan.giver_day) : null].filter(Boolean).join(', ');
+			return `Pick up your sheets: ${spot || 'your organizer will text you where'}.`;
+		}
+		case 'dropoff': {
+			const at = plan.deliver_to?.trim() ? ` at ${plan.deliver_to.trim()}` : '';
+			if (!run?.runner) return `We drop off sheets${at} before your shift.`;
+			const count = run.sheets ?? plan.sheets;
+			const day = run.date ? ` on ${weekdayWords(run.date)}` : '';
+			return `${first(run.runner)} drops off ${count === null ? '' : `${count} `}sheets${at}${day}.`;
+		}
+		default:
+			return link ? `Do you have petition sheets? Tell us here: ${link}` : 'Do you have petition sheets? Reply and tell us.';
+	}
+}
+
 /** The day-before reminder to one person. Worded "See you tomorrow" when already confirmed. */
 export function reminder(o: {
 	bookingKey: string;
@@ -46,10 +77,13 @@ export function reminder(o: {
 	confirmed: boolean;
 	group: string;
 	link?: string | null;
+	/** The sheets line (`reminderSheetsLine`), when the petition is on. */
+	sheets?: string | null;
 }): Message {
 	const lines = o.confirmed
 		? [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)]
 		: [`Hi ${first(o.name)}. You're signed up for tomorrow.`, '', block(o.shift)];
+	if (o.sheets) lines.push('', o.sheets);
 	if (o.partners.length) lines.push('', `You'll be with ${list(o.partners)}.`);
 	if (!o.confirmed) {
 		lines.push('', 'Can you still make it?');

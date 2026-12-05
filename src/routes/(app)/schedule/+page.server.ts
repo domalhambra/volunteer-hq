@@ -37,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
 		? shifts
 		: shifts.map((s) => ({
 				...s,
-				people: s.people.map((p) => ({ ...p, name: p.short, personKey: '' })),
+				people: s.people.map((p) => ({ ...p, name: p.short, personKey: '', sheet: null })),
 				gone: []
 			}));
 	const days = Array.from({ length: zoom }, (_, i) => addDays(from, i));

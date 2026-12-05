@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { ask, booked, changed, gmailLink, placeReminder, reminder, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import { ask, booked, changed, gmailLink, placeReminder, reminder, reminderSheetsLine, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import type { PlanLike } from '../../src/lib/schedule/sheets';
 
 const SHIFT = { where: 'Example Market', address: '100 Example St NW', date: '2025-12-04', start: '09:00', end: '12:00' };
 const base = { bookingKey: 'b1', personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', shift: SHIFT, group: 'Made-up Group' };
@@ -66,5 +67,40 @@ describe('messages', () => {
 			whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: [], group: 'G', link: 'x' })
 		];
 		for (const m of all) expect(m.subject + m.body).not.toContain('—');
+	});
+
+	describe("the reminder's sheets line", () => {
+		const plan = (o: Partial<PlanLike>): PlanLike => ({ has: null, sheets: null, deliver_to: null, want_by: null, pickup_at: null, giver_day: null, return_how: null, return_where: null, ...o });
+		const ANSWER = 'https://example.org/v/abc/sheets?booking=b1';
+
+		test('says how sheets reach the volunteer', () => {
+			expect(reminderSheetsLine(plan({ has: 'have' }), null, null)).toBe('Bring your petition sheets and a pen.');
+			expect(reminderSheetsLine(plan({ has: 'print' }), null, null)).toBe('Bring the sheets you printed.');
+			// PF18: the day is the plan's giver_day; no record holds a time of day.
+			expect(reminderSheetsLine(plan({ has: 'pickup', pickup_at: 'Office front desk', giver_day: '2025-12-05' }), null, null)).toBe('Pick up your sheets: Office front desk, Friday.');
+			expect(reminderSheetsLine(plan({ has: 'pickup' }), null, null)).toBe('Pick up your sheets: your organizer will text you where.');
+			expect(reminderSheetsLine(plan({ has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' }), { runner: 'Avery Sample', date: '2025-12-04', sheets: 40 }, null)).toBe('Avery drops off 40 sheets at 12 Sample St NE on Thursday.');
+			expect(reminderSheetsLine(plan({ has: 'dropoff', deliver_to: '12 Sample St NE' }), null, null)).toBe('We drop off sheets at 12 Sample St NE before your shift.');
+			expect(reminderSheetsLine(plan({ has: 'dropoff', deliver_to: '12 Sample St NE' }), { runner: null, date: '2025-12-04', sheets: null }, null)).toBe('We drop off sheets at 12 Sample St NE before your shift.');
+		});
+
+		test('with no answer it asks, with the link only when there is one', () => {
+			expect(reminderSheetsLine(null, null, ANSWER)).toBe(`Do you have petition sheets? Tell us here: ${ANSWER}`);
+			expect(reminderSheetsLine(plan({ has: 'unsure' }), null, ANSWER)).toBe(`Do you have petition sheets? Tell us here: ${ANSWER}`);
+			expect(reminderSheetsLine(null, null, null)).toBe('Do you have petition sheets? Reply and tell us.');
+		});
+
+		test('the reminder puts the line after the shift block, and none when not given', () => {
+			const m = reminder({ ...base, partners: ['Blake'], confirmed: true, sheets: 'Bring the sheets you printed.' });
+			const lines = m.body.split('\n');
+			expect(lines.indexOf('Bring the sheets you printed.')).toBe(lines.indexOf('100 Example St NW') + 2);
+			expect(lines[lines.indexOf('100 Example St NW') + 1]).toBe('');
+			expect(reminder({ ...base, partners: [], confirmed: true, sheets: null }).body).not.toContain('sheets');
+		});
+
+		test('the place reminder carries no sheets line', () => {
+			const m = placeReminder({ shiftKey: 's1', emails: ['a@example.org', 'b@example.org'], shift: SHIFT, group: 'G' });
+			expect(m.body).not.toMatch(/sheets/i);
+		});
 	});
 });

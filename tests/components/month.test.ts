@@ -40,7 +40,8 @@ const booked = (n: number, state: 'booked' | 'pencilled' | 'confirmed' = 'booked
 		signatures: null,
 		shiftDate: '',
 		isNew: false,
-		source: 'workbook'
+		source: 'workbook',
+		sheet: null
 	}));
 
 const shifts: ShiftView[] = [
