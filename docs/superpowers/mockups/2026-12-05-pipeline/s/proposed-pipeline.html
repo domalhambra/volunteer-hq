@@ -136,6 +136,16 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-area{display:inline-block;justify-self:start;padding:0 .45em;border-radius:6px;background:var(--surface);border:1px solid var(--paper-edge);font-size:var(--fs-label);font-weight:700}
 .pl-area.near{background:var(--azurite-wash);color:var(--link);border-color:transparent}
 .pl-r-load{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-msg{max-width:32rem;padding:var(--space-3);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);font-size:var(--fs-body)}
+.pl-runrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);padding:var(--space-2) 0;border-top:1px solid var(--rule)}
+.pl-runrow p{margin:0}
+.pl-quad.sm{width:min(12rem,100%)}
+.pl-quad.sm .pl-q{min-height:3rem}
+.pl-q{padding-top:1.4em}
+.pl-when{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-2);align-items:center;min-height:var(--control-min);padding:var(--space-1) 0;font-weight:400}
+.pl-when input{width:20px;height:20px;margin:0}
+.pl-when .pl-r-load{grid-column:2}
+.pl-shiftnote{margin:var(--space-1) 0 var(--space-1);padding:var(--space-1) var(--space-2);background:var(--azurite-wash);border-radius:6px}
 .pl-frame>h3{margin:0 0 var(--space-2);font-size:var(--fs-body)}
 .pl-frame .pl-where{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
 .pl-mini{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);
@@ -246,16 +256,34 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 </fieldset>
 <p><label for="pl-other">Someone else (write a name)</label><br><input id="pl-other" type="text"></p>
 <fieldset><legend>When?</legend>
-<label class="choice"><input type="radio" name="pl-d">Today, Wed Dec 9</label>
-<label class="choice"><input type="radio" name="pl-d" checked>Tomorrow, Thu Dec 10</label>
-<label class="choice"><input type="radio" name="pl-d">Fri Dec 11 (after Thursday)</label></fieldset>
+<p class="pl-shiftnote"><span class="pl-stop sm">2</span> Rowan's shift: <strong>Sat Dec 12, 10 am</strong> · Fixture Park. Rowan asked for the sheets by Thursday.</p>
+<label class="pl-when"><input type="radio" name="pl-d">Today, Wed Dec 9 <span class="pl-r-load">3 days before the shift</span></label>
+<label class="pl-when"><input type="radio" name="pl-d" checked>Tomorrow, Thu Dec 10 <span class="pl-r-load">2 days before · the day Rowan asked for</span></label>
+<label class="pl-when"><input type="radio" name="pl-d">Fri Dec 11 <span class="pl-r-load">the day before · later than Rowan asked</span></label></fieldset>
 <p><label for="pl-n">How many sheets</label><br><input id="pl-n" type="number" value="40"></p>
 <fieldset><legend>Does the runner know yet?</legend>
 <label class="choice"><input type="radio" name="pl-h" checked>No. Save and write the message</label>
 <label class="choice"><input type="radio" name="pl-h">Yes, already told them. Just save</label></fieldset>
 <p><a class="key key-primary" href="#">Save</a></p>
 </form>
-<p class="pl-why">Save writes the run, and then the message to send Alex ("Drop 40 sheets at 12 Sample St NE on Thursday"). Rowan moves to stop 3. In a synced group the key is replaced by the words to type in the Sheet log.</p></div>
+<p class="pl-why">Save writes the run and shows the message for you to copy and send to Alex. Rowan moves to stop 3. In a synced group the key is replaced by the words to type in the Sheet log.</p>
+<p class="pl-label">The message to Alex (the app writes it; you send it)</p>
+<div class="pl-msg">Hi Alex. Could you drop off 40 petition sheets with Rowan on Thursday, Dec 10?<br><br>12 Sample St NE<br>Ring the side door<br><br>Your runs, and others near you: volunteer.example.org/v/&hellip;<br><br>Sample Campaign</div></div>
+<div class="pl-frame" id="runner-link"><h3>Alex's own link, as a runner (new)</h3>
+<p class="pl-where">The same personal link every volunteer has. For someone marked "Can deliver and pick up petition sheets", it gains two panels above their shifts. Moved groups only.</p>
+<div class="pl-form">
+<h4>Your runs</h4>
+<div class="pl-runrow"><div><p><strong>Thu Dec 10</strong> · Drop 40 sheets with Rowan</p><p class="quiet">12 Sample St NE · Ring the side door</p></div>
+<div class="pl-act"><a class="key key-primary" href="#">Done: I delivered them</a><a class="key key-action" href="#">I can't do it</a></div></div>
+<h4>Sheets to move near you</h4>
+<p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
+<div class="pl-quad sm" role="img" aria-label="You are in NE. One pickup is in NE, one drop-off in NW."><div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">1</span></div><div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">You</span><span class="pl-dot">1</span></div><div class="pl-q"><span class="pl-q-n">SW</span></div><div class="pl-q"><span class="pl-q-n">SE</span></div></div>
+<div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Jordan <span class="pl-area near">NE · near you</span></p><p class="quiet">About 12 sheets · Mock Ave NE, after 5</p></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
+<div class="pl-runrow"><div><p><strong>Fri Dec 11</strong> · Drop 25 blank sheets with Casey <span class="pl-area">NW · next part over</span></p><p class="quiet">For a shift Sat Dec 12</p></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a></div></div>
+</div>
+<p class="pl-why">A runner sees what needs moving and where, and can offer before anyone asks. Only addresses of runs they take are shown in full; the list shows only the street and part of town.</p></div>
 <div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
 <p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>

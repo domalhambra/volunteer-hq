@@ -620,6 +620,50 @@ git add -A && git commit -m "Signatures back: the way back on every row, Got the
 
 ---
 
+### Task 12a: Runs on a runner's own link
+
+**Files:**
+- Modify: `src/lib/server/app/petition.ts` (new `openRunsNear`, `takeRun`), `src/routes/(public)/v/[token]/+page.server.ts`, `src/routes/(public)/v/[token]/+page.svelte`, `src/lib/schedule/messages.ts` (`runnerRequest` carries the runner's own link), `src/lib/server/app/needs.ts` (item `run-taken`)
+- Test: `tests/app/petition.test.ts`, `tests/routes/personLinks.test.ts`, `tests/schedule/messages.test.ts`
+
+**Interfaces:**
+- Consumes: `runners` (petition.ts) for the four-part order; `sheet_run` rows with no runner (spec 9.1, "Pickup has no runner").
+- Produces: `openRunsNear(db, orgId, personKey, today)`: runs ahead with no runner, the person's part of town first, then next part over, then across town; each `{ runId; kind; date; first; street; area; near: 'same' | 'next' | 'across'; sheets }`, street without the house number (spec G6).
+- Produces: `takeRun(db, orgId, personKey, runId)`: sets the runner when the run still has none, inside one transaction; refuses a run already taken ("Someone took that one first.") and anyone not marked `can_run_sheets`.
+- Produces: the own link of a person with `can_run_sheets` shows "Your runs" (their runs ahead, each with Done and I can't do it) and "Sheets to move near you" (the small four-part map and `openRunsNear` rows with "I'll take it"), moved groups only.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+test('a runner\'s own link lists their runs and the untaken runs near them, same part first', …);
+test('the untaken list shows the street, never the house number', …); // "Mock Ave NE"
+test('I\'ll take it sets the runner once; a second taker is told someone took it first', …);
+test('a person not marked Can deliver and pick up sees neither panel and cannot take a run', …); // 403
+test('a taken run is an Updates item for the organizer, with Undo', …);
+test('synced and mirror own links show no runner panels', …);
+test('the runner message carries the runner\'s own link', …);
+```
+
+- [ ] **Step 2: Run and see them fail**
+
+Run: `npx vitest run tests/app/petition.test.ts tests/routes/personLinks.test.ts tests/schedule/messages.test.ts`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement.** Everything is moved only (`changer` on the organizer side; the own link checks the mode).
+
+- [ ] **Step 4: Run and see them pass**
+
+Run: `npm test`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A && git commit -m "Runners: their runs and the untaken runs near them on their own link"
+```
+
+---
+
 ## Phase D: The pipeline (can be cut)
 
 Cutting this phase leaves Phases A to C whole.
