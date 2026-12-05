@@ -253,6 +253,8 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 	const rest = handoffs.filter((h) => !used.has(h.source_key)).sort((a, b) => a.date.localeCompare(b.date));
 	for (const h of rest) {
 		const effect = handoffEffect(h.what_happened);
+		// A pass has no Sheet log column: the receiver's delivery row carries it.
+		if (effect === 'away') continue;
 		const fits = (l: SheetLogLine) =>
 			l.personKey === h.person_key &&
 			(effect === 'out' ? !l.deliveredOn && !l.pickedUpOn : effect === 'back' ? !!l.deliveredOn && !l.pickedUpOn : !!l.pickedUpOn && !l.keeperReceivedOn);

@@ -285,11 +285,39 @@ describe('the sheets page', () => {
 		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
 	});
 
-	it('in the mirror: no primary and no row buttons', () => {
+	it('each row keeps its next step and adds a More menu', () => {
+		const body = sheets();
+		const rows = body.split(/<li class="h[^"]*">/).slice(1);
+		expect(rows).toHaveLength(2);
+		for (const r of rows) {
+			expect(r).toMatch(/<details class="menu"><summary class="key">More<\/summary>/);
+			expect(r).toContain('href="/petition/handoff?person=email%3A');
+		}
+		const [devon, grace] = rows;
+		const menu = (r: string) => r.slice(r.indexOf('<details class="menu">'));
+		// The next step stays first, outside the menu.
+		expect(devon.indexOf('Plan a pickup')).toBeLessThan(devon.indexOf('<details class="menu">'));
+		expect(grace.indexOf('Mark picked up')).toBeLessThan(grace.indexOf('<details class="menu">'));
+		const p = encodeURIComponent('email:made-up@example.org');
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=picked-up"`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=dropped-off"`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=passed-on"`);
+		expect(text(menu(devon))).toMatch(/Picked up sheets.*Gave more sheets.*Passed sheets to someone/);
+		// Plan a pickup is not repeated when it is already the first button; it is offered when something else is.
+		expect(text(menu(devon))).not.toContain('Plan a pickup');
+		expect(text(menu(grace))).toContain('Plan a pickup');
+		expect(text(body)).toContain('The first button is the suggested next step. More holds every other handoff and opens the handoff form filled in for that person.');
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
+	});
+
+	it('in the mirror: no primary, no row buttons, no menu; each row says where to record', () => {
 		const body = sheets({ moved: false });
 		expect(body).not.toContain('key-primary');
 		expect(body).not.toContain('key-row');
+		expect(body).not.toContain('class="menu"');
 		expect(body).toContain('Sheet log tab in the workbook');
+		expect(text(body).match(/Record handoffs in the workbook/g)).toHaveLength(2);
+		expect(text(body)).not.toContain('The first button is the suggested next step');
 	});
 
 	it('never says behind, late or short', () => {

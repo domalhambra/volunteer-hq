@@ -27,7 +27,9 @@
 					? 'This adds to the sheets they hold.'
 					: v.what === 'turned-in'
 						? 'This is a record only. It changes no count.'
-						: 'This brings the sheets back, and their signatures count as turned in.'}
+						: v.what === 'passed-on'
+							? 'This moves the sheets from one holder to the other. The total out stays the same, and no signatures count yet.'
+							: 'This brings the sheets back, and their signatures count as turned in.'}
 			</p>
 			<input type="hidden" name="personKey" value={v.personKey} />
 			<input type="hidden" name="person" value={v.person} />
@@ -59,8 +61,11 @@
 					<label class="choice"><input type="radio" name="what" value={k.value} checked={v.what === k.value} />{kindWords(k.value)}</label>
 				{/each}
 			</fieldset>
-			<label for="other">Handed by or to (you can leave this empty)</label>
-			<input id="other" type="text" name="other" value={v.other} />
+			<label for="other">Handed by or to (you can leave this empty; for sheets passed on, the person who now holds them)</label>
+			<input id="other" type="text" name="other" list="pass-to-names" value={v.other} autocomplete="off" />
+			<datalist id="pass-to-names">
+				{#each data.names as n (n)}<option value={n}></option>{/each}
+			</datalist>
 			<label for="date">Date</label>
 			<input id="date" type="date" name="date" value={v.date} />
 			<label for="sheets">Sheets</label>
