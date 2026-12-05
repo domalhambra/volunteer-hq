@@ -19,10 +19,10 @@ export type Tile = { key: string; n: number; words: string; sub: string | null; 
 export async function todayBoard(db: Db, group: Group, now: Date = new Date()): Promise<Tile[]> {
 	const today = todayIn(group.time_zone, now);
 	const settings = await groupSettings(db, group);
-	const ctx = await fitContext(db, group.id, today, now);
+	const ctx = await fitContext(db, group.id, today, group.time_zone, now);
 	const calls = callRows(ctx);
 	const board = openBoard(ctx);
-	const soon = await shiftsBetween(db, group.id, today, addDays(today, 2), { seesPrivate: true });
+	const soon = await shiftsBetween(db, group.id, today, addDays(today, 2), { seesPrivate: true }, group.time_zone, now);
 	const checkIn = soon.flatMap((s) => s.people.filter((p) => p.state === 'booked'));
 	const fitting = calls.filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no');
 	const fresh = calls.filter((r) => r.isNew && !r.lastContact);

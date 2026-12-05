@@ -50,27 +50,31 @@ async function holding(t: Db, orgId: string, personKey: string) {
 	return mine.map((b) => ({ booking: b, shift: shifts.find((s) => s.source_key === b.shift_key)! })).filter((x) => x.shift);
 }
 
+type Conflict = { kind: 'there' | 'full' | 'overlap'; why: string; with?: Shift };
+
 /**
  * Checks the two rules for one person on one shift, inside the caller's locked
  * transaction: the shift has a free spot, and the person holds no other shift
  * that overlaps it. A pencil-in counts for both. `except` is a booking to leave
  * out, for a move.
  */
-async function check(t: Db, orgId: string, zone: string, personKey: string, s: Shift, except?: string, now: Date = new Date()): Promise<string | null> {
+async function conflict(t: Db, orgId: string, zone: string, personKey: string, s: Shift, except?: string, now: Date = new Date()): Promise<Conflict | null> {
 	const scoped = forOrg(t, orgId);
 	const onShift = (await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key))).filter(
 		(b) => HOLDS_SPOT.includes(b.state) && b.source_key !== except
 	);
-	if (onShift.some((b) => b.person_key === personKey)) return 'That person is already on this shift.';
-	if (onShift.length >= s.spots) return 'This shift is full. Every spot is taken.';
+	if (onShift.some((b) => b.person_key === personKey)) return { kind: 'there', why: 'That person is already on this shift.' };
+	if (onShift.length >= s.spots) return { kind: 'full', why: 'This shift is full. Every spot is taken.' };
 	for (const { booking, shift } of await holding(t, orgId, personKey)) {
 		if (booking.source_key === except || shift.source_key === s.source_key) continue;
 		if (overlaps(shift, s)) {
-			return `That overlaps another shift: ${await shiftWords(t, orgId, shift, zone, now)}. Pick another time.`;
+			return { kind: 'overlap', why: `That overlaps another shift: ${await shiftWords(t, orgId, shift, zone, now)}. Pick another time.`, with: shift };
 		}
 	}
 	return null;
 }
+
+const check = async (...a: Parameters<typeof conflict>) => (await conflict(...a))?.why ?? null;
 
 async function personName(t: Db, orgId: string, key: string) {
 	const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, key));
@@ -211,46 +215,150 @@ export type Place = {
  */
 export async function placePerson(db: Db, orgId: string, zone: string, p: Place): Promise<BookResult> {
 	const now = p.now ?? new Date();
-	let queued = false;
-	const result = await inGroup(db, orgId, async (t): Promise<BookResult> => {
-		const scoped = forOrg(t, orgId);
-		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, p.shiftKey));
-		if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
-		if (zonedInstant(s.date, s.start_time, zone) <= now) return { ok: false, why: 'That shift has already started.' };
-		const name = await personName(t, orgId, p.personKey);
-		if (!name) return { ok: false, why: 'That person is not on your list.' };
-		const problem = await check(t, orgId, zone, p.personKey, s, undefined, now);
-		if (problem) return { ok: false, why: problem };
-		const state: BookingState = p.pencil ? 'pencilled' : 'booked';
-		const synced = await writes(t, orgId);
-		let key = `app:${randomUUID()}`;
-		let write: Write | null = null;
-		if (synced) {
-			const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative');
-			if (!filled.ok) return { ok: false, why: filled.why };
-			({ key, write } = filled);
-		}
-		const at = await shiftWords(t, orgId, s, zone, now);
-		const words = p.pencil ? `${name} is pencilled in at ${at}.` : `${name} is at ${at}.`;
-		const { change } = await insertTracked(t, orgId, { by: p.by, words }, 'booking', {
-			source_key: key,
-			sheet_id: write?.sheetId ?? null,
-			source_row: 0,
-			person_key: p.personKey,
-			shift_key: s.source_key,
-			state,
-			plus_one: !!p.plusOne,
-			asked_at: p.pencil ? now : null,
-			source: p.source,
-			changed_by: p.source === 'organizer' ? 'organizer' : 'volunteer'
-		});
-		if (write) {
-			await queueWrite(t, orgId, write);
-			queued = true;
-		}
-		return { ok: true, words: `Saved. ${words}`, change, bookingKey: key, personKey: p.personKey, shiftKey: s.source_key };
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, (t) => placeIn(t, orgId, zone, p, now, sent));
+	if (sent.queued) await flush(db, orgId, now, p.writer);
+	return result;
+}
+
+/** One booking inside the caller's locked transaction. `except` is a booking of this person's to leave out of the overlap check. */
+async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, sent: { queued: boolean }, except?: string): Promise<BookResult> {
+	const scoped = forOrg(t, orgId);
+	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, p.shiftKey));
+	if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
+	if (zonedInstant(s.date, s.start_time, zone) <= now) return { ok: false, why: 'That shift has already started.' };
+	const name = await personName(t, orgId, p.personKey);
+	if (!name) return { ok: false, why: 'That person is not on your list.' };
+	const problem = await check(t, orgId, zone, p.personKey, s, except, now);
+	if (problem) return { ok: false, why: problem };
+	const state: BookingState = p.pencil ? 'pencilled' : 'booked';
+	const synced = await writes(t, orgId);
+	let key = `app:${randomUUID()}`;
+	let write: Write | null = null;
+	if (synced) {
+		const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative');
+		if (!filled.ok) return { ok: false, why: filled.why };
+		({ key, write } = filled);
+	}
+	const at = await shiftWords(t, orgId, s, zone, now);
+	const words = p.pencil ? `${name} is tentative at ${at}.` : `${name} is at ${at}.`;
+	const { change } = await insertTracked(t, orgId, { by: p.by, words }, 'booking', {
+		source_key: key,
+		sheet_id: write?.sheetId ?? null,
+		source_row: 0,
+		person_key: p.personKey,
+		shift_key: s.source_key,
+		state,
+		plus_one: !!p.plusOne,
+		asked_at: p.pencil ? now : null,
+		source: p.source,
+		changed_by: p.source === 'organizer' ? 'organizer' : 'volunteer'
 	});
-	if (queued) await flush(db, orgId, now, p.writer);
+	if (write) {
+		await queueWrite(t, orgId, write);
+		sent.queued = true;
+	}
+	return { ok: true, words: `Saved. ${words}`, change, bookingKey: key, personKey: p.personKey, shiftKey: s.source_key };
+}
+
+export type TakeResult = {
+	/** The spots booked, in start order. */
+	booked: string[];
+	/** Spots someone else filled first, or that started or are not on the schedule. */
+	gone: number;
+	/** Of those, the spots that were full when booked. The rest were held, started, missing or failed. */
+	full: number;
+	/** Spots left out because they sit at the same time as another: "<place>, <time>" and the place it clashes with. */
+	skipped: { spot: string; with: string }[];
+	/** Whether a swap released the old booking. */
+	swapped: boolean;
+};
+
+/**
+ * The sentences that tell a volunteer what a take did not book, shared by the own link and the sign-up page.
+ * `full` spots were taken by someone else first; `other` were not open any more; each overlap names the spot and its clash.
+ */
+export function takeNotes(skipped: TakeResult['skipped'], full: number, other: number): string[] {
+	return [
+		full ? `${full} ${full === 1 ? 'was' : 'were'} taken by someone else first.` : '',
+		other > 0 ? `${other} of those spots ${other === 1 ? 'was' : 'were'} not open any more.` : '',
+		...skipped.map((s) => `${s.spot} was skipped: it is at the same time as ${s.with}.`)
+	].filter(Boolean);
+}
+
+/** "Example Market, 9 am to noon": the place and the time, for a message to the volunteer. */
+async function placeAndTime(t: Db, orgId: string, s: Shift) {
+	return `${(await locationName(t, orgId, s)) ?? 'That spot'}, ${timeWords(s.start_time, s.end_time)}`;
+}
+
+/**
+ * A volunteer takes several spots in one post, in one transaction under the
+ * group's lock. Each still-open, non-overlapping one is booked in start order;
+ * a spot that overlaps one booked in this post is skipped, and one someone else
+ * filled is counted as gone. `swap` is one of this person's own bookings: it is
+ * released (cancelled, reason `swapped`) in the same transaction, only when at
+ * least one new spot was booked, and its own time does not count against the new
+ * spots. A synced group's bookings are written to Shifts with no dependent
+ * writes, so a swap there is ignored and the old booking stays.
+ */
+export async function takeSpots(
+	db: Db,
+	orgId: string,
+	zone: string,
+	p: { personKey: string; shiftKeys: string[]; swap?: string | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
+): Promise<TakeResult> {
+	const now = p.now ?? new Date();
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
+		const scoped = forOrg(t, orgId);
+		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false };
+		// The booking to swap out: this person's own, holding a spot, in a group that does not write its workbook.
+		let old: Booking | null = null;
+		if (p.swap && !(await writes(t, orgId))) {
+			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, p.swap));
+			if (b && b.person_key === p.personKey && HOLDS_SPOT.includes(b.state)) {
+				// Only a spot still ahead can be swapped out.
+				const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+				if (os && zonedInstant(os.date, os.start_time, zone) > now) old = b;
+			}
+		}
+		const shifts = (await scoped.select(schema.shift, inArray(schema.shift.source_key, p.shiftKeys.length ? p.shiftKeys : ['']))).sort(
+			(a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.source_key.localeCompare(b.source_key)
+		);
+		out.gone += new Set(p.shiftKeys).size - shifts.length;
+		for (const s of shifts) {
+			const clash = await conflict(t, orgId, zone, p.personKey, s, old?.source_key, now);
+			if (clash?.kind === 'overlap') {
+				out.skipped.push({ spot: await placeAndTime(t, orgId, s), with: (await locationName(t, orgId, clash.with!)) ?? 'another spot' });
+				continue;
+			}
+			if (clash) {
+				out.gone += 1;
+				if (clash.kind === 'full') out.full += 1;
+				continue;
+			}
+			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now }, now, sent, old?.source_key);
+			if (placed.ok) out.booked.push(placed.shiftKey);
+			else {
+				out.gone += 1;
+				if (placed.why === NO_OPEN_ROW) out.full += 1;
+			}
+		}
+		if (old && out.booked.length) {
+			const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, old.shift_key));
+			const name = (await personName(t, orgId, p.personKey)) ?? 'Someone';
+			const at = os ? await shiftWords(t, orgId, os, zone, now) : 'a spot';
+			await updateTracked(t, orgId, { by: p.by, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
+				state: 'cancelled',
+				cancel_reason: 'swapped',
+				answered_at: now,
+				changed_by: 'volunteer'
+			});
+			out.swapped = true;
+		}
+		return out;
+	});
+	if (sent.queued) await flush(db, orgId, now, p.writer);
 	return result;
 }
 
@@ -342,7 +450,7 @@ export async function answer(
 				words = `${name} can't make it to ${at}. The spot is open.`;
 				break;
 			case 'putback':
-				Object.assign(next, { state: 'booked' });
+				Object.assign(next, { state: 'booked', cancel_reason: null });
 				words = `${name} is back on ${at}.`;
 				break;
 			case 'remove':

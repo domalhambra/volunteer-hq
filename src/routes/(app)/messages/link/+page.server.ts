@@ -10,7 +10,7 @@ import { yourLink } from '../../../../lib/schedule/messages';
 export const load: PageServerLoad = async (event) => {
 	const { org } = linker(event);
 	const key = event.url.searchParams.get('person') ?? '';
-	const found = await personDetail(getDb(), org.id, key);
+	const found = await personDetail(getDb(), org.id, key, org.time_zone);
 	if (!found) error(404, 'That person is not on your list.');
 	const token = await personToken(getDb(), org.id, key);
 	const message = yourLink({
@@ -20,6 +20,6 @@ export const load: PageServerLoad = async (event) => {
 		link: `${event.url.origin}/v/${token}`,
 		group: org.name
 	});
-	const sent = await sentMarks(getDb(), org.id);
+	const sent = await sentMarks(getDb(), org.id, org.time_zone);
 	return { message, key, name: found.person.name, sent: sent.get(message.about) ?? null };
 };

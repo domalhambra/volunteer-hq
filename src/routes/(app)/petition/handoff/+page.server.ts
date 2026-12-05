@@ -27,7 +27,7 @@ export type HandoffValues = {
 /** Names for the picker. Two people with one name are told apart by their email or phone, else by a number. */
 async function pickable(event: RequestEvent): Promise<Pickable[]> {
 	const { org } = changer(event);
-	const rows = await peopleList(getDb(), org.id, todayIn(org.time_zone));
+	const rows = await peopleList(getDb(), org.id, org.time_zone, todayIn(org.time_zone));
 	const count = new Map<string, number>();
 	for (const p of rows) count.set(p.name.toLowerCase(), (count.get(p.name.toLowerCase()) ?? 0) + 1);
 	const used = new Set<string>();
@@ -53,6 +53,13 @@ function resolve(list: Pickable[], label: string, key: string): Pickable | null 
 	if (byLabel) return byLabel;
 	const named = list.filter((p) => p.name.toLowerCase() === v);
 	return named.length === 1 ? named[0] : null;
+}
+
+/** How many sheets a person has out now. */
+async function sheetsOut(event: RequestEvent, key: string) {
+	const { org } = changer(event);
+	const s = await petitionState(getDb(), org, new Date());
+	return s.holders.find((x) => x.key === key)?.sheetsOut ?? 0;
 }
 
 /** "Has 6 sheets out, about 70 signatures": what the person holds now. */
@@ -90,20 +97,32 @@ async function read(event: RequestEvent, form: FormData) {
 }
 
 /** The handoff from the values, or the words for what is missing. */
-function check(values: HandoffValues, chosen: Pickable | null) {
+function check(values: HandoffValues, chosen: Pickable | null, list: Pickable[], out: number) {
 	const num = (v: string) => (v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v))));
 	if (!chosen) return { error: values.person ? 'No one by that name. Pick a name from the list.' : 'Pick whose sheets these are.' } as const;
-	if (!(values.what in HANDOFF_KINDS)) return { error: 'Pick what happened.' } as const;
+	if (!Object.hasOwn(HANDOFF_KINDS, values.what)) return { error: 'Pick what happened.' } as const;
 	const date = dateField(values.date);
 	if (!date) return { error: 'Pick the date.' } as const;
+	// A pass names the person who now holds the sheets, from the list, in the Handed by or to field.
+	let to: Pickable | null = null;
+	const sheets = num(values.sheets);
+	if (values.what === 'passed-on') {
+		to = resolve(list, values.other, '');
+		if (!to) return { error: values.other ? 'No one by that name to pass them to. Pick a name from the list.' : 'Say who the sheets were passed to.' } as const;
+		if (to.key === chosen.key) return { error: 'Pick someone other than the person who held them.' } as const;
+		if (!sheets) return { error: 'Say how many sheets were passed.' } as const;
+		// A pass cannot move more sheets than the giver has out.
+		if (sheets > out) return { error: `${chosen.name} has ${out} ${out === 1 ? 'sheet' : 'sheets'}. Pass ${out} or fewer.` } as const;
+	}
 	return {
 		handoff: {
+			to: to?.key,
 			person: chosen.key,
 			name: chosen.name,
 			kind: values.what as HandoffKind,
 			date,
-			other: values.other,
-			sheets: num(values.sheets),
+			other: to?.name ?? values.other,
+			sheets,
 			signatures: num(values.signatures),
 			where: values.where || null
 		}
@@ -113,6 +132,9 @@ function check(values: HandoffValues, chosen: Pickable | null) {
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
 	const list = await pickable(event);
+	// A link from a row's More menu names the kind too; anything else is ignored.
+	const kind = event.url.searchParams.get('kind') ?? '';
+	const what = Object.hasOwn(HANDOFF_KINDS, kind) ? kind : '';
 	// A link from Who has sheets names the person by key.
 	const asked = event.url.searchParams.get('person') ?? '';
 	const chosen = resolve(list, asked, asked);
@@ -123,7 +145,8 @@ export const load: PageServerLoad = async (event) => {
 			personKey: chosen?.key ?? '',
 			person: chosen?.label ?? '',
 			name: chosen?.name ?? null,
-			holds: chosen ? await holds(event, chosen.key) : null
+			holds: chosen ? await holds(event, chosen.key) : null,
+			what
 		} satisfies HandoffValues,
 		kinds: Object.entries(HANDOFF_KINDS).map(([value, words]) => ({ value, words }))
 	};
@@ -132,7 +155,7 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	review: async (event) => {
 		const { values, chosen } = await read(event, await event.request.formData());
-		const r = check(values, chosen);
+		const r = check(values, chosen, await pickable(event), chosen ? await sheetsOut(event, chosen.key) : 0);
 		if ('error' in r) return fail(400, { error: r.error, values });
 		return { values, review: { sentence: handoffSentence(r.handoff) } };
 	},
@@ -146,7 +169,7 @@ export const actions: Actions = {
 	save: async (event) => {
 		const { member, org } = changer(event);
 		const { values, chosen } = await read(event, await event.request.formData());
-		const r = check(values, chosen);
+		const r = check(values, chosen, await pickable(event), chosen ? await sheetsOut(event, chosen.key) : 0);
 		if ('error' in r) return fail(400, { error: r.error, values });
 		const h = r.handoff;
 		const done = await logHandoff(getDb(), org.id, member.email, {
@@ -156,7 +179,8 @@ export const actions: Actions = {
 			other: h.other,
 			sheets: h.sheets,
 			signatures: h.signatures,
-			where: h.where
+			where: h.where,
+			toKey: h.to
 		});
 		if (!done) return fail(400, { error: 'Pick whose sheets these are.', values });
 		flash(event.cookies, done.words, done.change);

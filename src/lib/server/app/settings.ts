@@ -5,34 +5,51 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
-import { lockGroup, logChange } from './history';
+import { inGroup, lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
 import { hasPendingWrites } from '../sync/outbox';
 
+/** What the team calls a member: the name, else the part of the email before the @. */
+export const memberName = (m: { name: string | null; email: string }): string => m.name?.trim() || m.email.split('@')[0];
+
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
 
-export async function addMember(db: Db, orgId: string, email: string, role: 'organizer' | 'viewer', seesPrivate: boolean) {
+export async function addMember(db: Db, orgId: string, email: string, role: 'organizer' | 'viewer', seesPrivate: boolean, name: string | null = null) {
 	const clean = email.trim().toLowerCase();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return 'Write a Google address.';
 	const scoped = forOrg(db, orgId);
 	if ((await scoped.select(schema.member, eq(schema.member.email, clean))).length) return 'That address can already sign in.';
-	await scoped.insert(schema.member, { email: clean, role, sees_private: role === 'viewer' && seesPrivate });
+	await scoped.insert(schema.member, { email: clean, name: name?.trim() || null, role, sees_private: role === 'viewer' && seesPrivate });
 	return null;
 }
 
-/** Removes a member and their sessions. The last organizer stays. */
+/**
+ * Removes a member and their sessions. The last organizer stays. The count and
+ * the delete are one transaction under the group's lock, so two removals at once
+ * cannot both pass the count.
+ */
 export async function removeMember(db: Db, orgId: string, id: string) {
+	return inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const all = await scoped.select(schema.member);
+		const target = all.find((m) => m.id === id);
+		if (!target) return 'That member is not on the team.';
+		if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
+			return 'The group needs at least one organizer.';
+		await scoped.delete(schema.session, eq(schema.session.member_id, id));
+		await scoped.delete(schema.member, eq(schema.member.id, id));
+		return null;
+	});
+}
+
+/** Sets or clears a member's name (blank shows the email again). False when that member is not on this team. */
+export async function setMemberName(db: Db, orgId: string, id: string, name: string): Promise<boolean> {
 	const scoped = forOrg(db, orgId);
-	const all = await scoped.select(schema.member);
-	const target = all.find((m) => m.id === id);
-	if (!target) return 'That person is not in the group.';
-	if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
-		return 'The group needs at least one organizer.';
-	await scoped.delete(schema.session, eq(schema.session.member_id, id));
-	await scoped.delete(schema.member, eq(schema.member.id, id));
-	return null;
+	if (!(await scoped.select(schema.member, eq(schema.member.id, id))).length) return false;
+	await scoped.update(schema.member, { name: name.trim().slice(0, 120) || null }, eq(schema.member.id, id));
+	return true;
 }
 
 export async function setSeesPrivate(db: Db, orgId: string, id: string, on: boolean) {

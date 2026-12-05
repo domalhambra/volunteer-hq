@@ -20,7 +20,7 @@
 
 <div class="legend row label quiet">
 	<span class="who"><Marks sm booked={1} pencilled={0} open={0} /> booked</span>
-	<span class="who"><Marks sm booked={0} pencilled={1} open={0} /> pencilled in</span>
+	<span class="who"><Marks sm booked={0} pencilled={1} open={0} /> tentative</span>
 	<span class="who"><Marks sm booked={0} pencilled={0} open={1} /> open spot</span>
 	<span>Each row: a place, its marks, and how many of its spots are filled. Open a day to see who.</span>
 </div>

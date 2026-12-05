@@ -3,7 +3,8 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortName } from '../../schedule/dates';
+import { shortName, todayIn } from '../../schedule/dates';
+import { clearsNew, stillNew } from '../../schedule/personWords';
 
 export type PersonOnShift = {
 	bookingKey: string;
@@ -12,6 +13,8 @@ export type PersonOnShift = {
 	name: string;
 	short: string;
 	state: BookingState;
+	/** Why it was cancelled when the app has a word for it: 'swapped'. */
+	cancelReason: string | null;
 	plusOne: boolean;
 	askedAt: Date | null;
 	attendance: string | null;
@@ -69,14 +72,16 @@ export async function shiftsBetween(
 	orgId: string,
 	from: string,
 	to: string,
-	seen: Seen
+	seen: Seen,
+	zone: string,
+	now: Date = new Date()
 ): Promise<ShiftView[]> {
 	const scoped = forOrg(db, orgId);
 	const shifts = await scoped.select(
 		schema.shift,
 		and(gte(schema.shift.date, from), lte(schema.shift.date, to))
 	);
-	return describeShifts(db, orgId, shifts, seen);
+	return describeShifts(db, orgId, shifts, seen, zone, now);
 }
 
 /** Puts names, places and people on shift rows. */
@@ -84,7 +89,9 @@ export async function describeShifts(
 	db: Db,
 	orgId: string,
 	shifts: (typeof schema.shift.$inferSelect)[],
-	seen: Seen
+	seen: Seen,
+	zone: string,
+	now: Date = new Date()
 ): Promise<ShiftView[]> {
 	if (shifts.length === 0) return [];
 	const scoped = forOrg(db, orgId);
@@ -100,6 +107,24 @@ export async function describeShifts(
 	const people = personKeys.length
 		? await scoped.select(schema.person, inArray(schema.person.source_key, personKeys))
 		: [];
+	// New clears at the first logged contact or first booking, the same rule People uses.
+	const [contacts, theirBookings] = personKeys.length
+		? await Promise.all([
+				scoped.select(schema.contact, inArray(schema.contact.person_key, personKeys)),
+				scoped.select(schema.booking, inArray(schema.booking.person_key, personKeys))
+			])
+		: [[], []];
+	const theirShiftKeys = [...new Set(theirBookings.map((b) => b.shift_key))];
+	const theirShifts = theirShiftKeys.length
+		? await scoped.select(schema.shift, inArray(schema.shift.source_key, theirShiftKeys))
+		: [];
+	const theirDate = new Map(theirShifts.map((x) => [x.source_key, x.date]));
+	const today = todayIn(zone, now);
+	const contactCount = new Map<string, number>();
+	for (const c of contacts) contactCount.set(c.person_key, (contactCount.get(c.person_key) ?? 0) + 1);
+	const heldCount = new Map<string, number>();
+	for (const b of theirBookings)
+		if (clearsNew(b, theirDate.get(b.shift_key), today)) heldCount.set(b.person_key, (heldCount.get(b.person_key) ?? 0) + 1);
 	const placeBy = new Map(places.map((p) => [p.source_key, p]));
 	const eventBy = new Map(events.map((e) => [e.source_key, e]));
 	const personBy = new Map(people.map((p) => [p.source_key, p]));
@@ -135,13 +160,18 @@ export async function describeShifts(
 					name,
 					short: shortName(person?.name ?? null),
 					state: b.state,
+					cancelReason: b.cancel_reason,
 					plusOne: b.plus_one,
 					askedAt: b.asked_at,
 					attendance: b.attendance,
 					afterDone: b.after_done,
 					signatures: b.signatures,
 					shiftDate: s.date,
-					isNew: person?.is_new ?? false,
+					isNew: stillNew({
+						isNew: person?.is_new ?? false,
+						contacts: contactCount.get(b.person_key) ?? 0,
+						heldOrPast: heldCount.get(b.person_key) ?? 0
+					}),
 					source: b.source
 				};
 			})
@@ -196,8 +226,8 @@ export function rangeSentence(shifts: ShiftView[]): string {
 }
 
 /** One shift, described, or null. */
-export async function describeShiftByKey(db: Db, orgId: string, key: string): Promise<ShiftView | null> {
+export async function describeShiftByKey(db: Db, orgId: string, key: string, zone: string): Promise<ShiftView | null> {
 	const rows = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, key));
-	const [view] = await describeShifts(db, orgId, rows, { seesPrivate: true });
+	const [view] = await describeShifts(db, orgId, rows, { seesPrivate: true }, zone);
 	return view ?? null;
 }

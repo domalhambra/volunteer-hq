@@ -1,14 +1,18 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head>
-	<title>Petition sheets | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : 'Petition sheets'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
+{#if data.off}
+	<TurnedOff off={data} />
+{:else}
 <main class="wrap">
 	<p class="quiet">{data.group}</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
@@ -35,3 +39,4 @@
 		<form method="POST" action="?/cannot"><Button variant="action">I couldn't do it</Button></form>
 	{/if}
 </main>
+{/if}

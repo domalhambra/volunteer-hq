@@ -96,12 +96,12 @@ export async function saveAfter(
  */
 export async function afterQueue(db: Db, orgId: string, zone: string, now: Date) {
 	const today = todayIn(zone, now);
-	const shifts = await shiftsBetween(db, orgId, addDays(today, -7), today, { seesPrivate: true });
+	const shifts = await shiftsBetween(db, orgId, addDays(today, -7), today, { seesPrivate: true }, zone);
 	return shifts.filter((s) => zonedInstant(s.date, shiftEnd(s.start, s.end), zone) < now && s.people.length > 0 && s.people.some((p) => !p.afterDone));
 }
 
 /** Signatures counted on every shift of one date. */
-export async function signaturesOn(db: Db, orgId: string, date: string) {
-	const shifts = await shiftsBetween(db, orgId, date, date, { seesPrivate: true });
+export async function signaturesOn(db: Db, orgId: string, date: string, zone: string) {
+	const shifts = await shiftsBetween(db, orgId, date, date, { seesPrivate: true }, zone);
 	return shifts.reduce((n, s) => n + s.people.reduce((m, p) => m + (p.signatures ?? 0), 0), 0);
 }

@@ -32,10 +32,10 @@ afterEach(() => vi.useRealTimers());
 
 describe('each priority with its days, times and counts', () => {
 	test('days and times in words, and the three counts', async () => {
-		const plan = await weekPlan(db, orgId, MONDAY);
+		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		const by = Object.fromEntries(plan.slots.map((s) => [s.name, { days: s.days, counts: s.counts }]));
-		expect(by['Example Market']).toEqual({ days: 'Thu, 9 am to noon', counts: '1 booked, 1 pencilled in, 0 open' });
-		expect(by['Test Plaza']).toEqual({ days: 'Fri, 11 am to 2 pm', counts: '0 booked, 0 pencilled in, 3 open' });
+		expect(by['Example Market']).toEqual({ days: 'Thu, 9 am to noon', counts: '1 booked, 1 tentative, 0 open' });
+		expect(by['Test Plaza']).toEqual({ days: 'Fri, 11 am to 2 pm', counts: '0 booked, 0 tentative, 3 open' });
 		expect(by['Example Street Fair'].days).toBe('Sat, 10 am to 1 pm and 7 to 8 pm');
 	});
 
@@ -46,25 +46,35 @@ describe('each priority with its days, times and counts', () => {
 			{ org_id: orgId, source_key: 'fixture:wed', source_row: 91, place_key: place.source_key, date: '2025-12-03', start_time: '17:00', end_time: '19:00', spots: 1 }
 		]);
 		await db.update(schema.priority).set({ place_or_event_1: place.name, place_or_event_1_key: place.source_key });
-		const plan = await weekPlan(db, orgId, MONDAY);
+		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		const slot = plan.slots.find((s) => s.key === place.source_key)!;
 		expect(slot.days).toContain('Mon, Wed, 5 to 7 pm');
 	});
 
 	test('asked who is free this week, with no answer since', async () => {
 		await db.insert(schema.availability).values({ org_id: orgId, source_key: 'app:availability:devon', source_row: 0, person_key: DEVON, week_of: MONDAY, asked_on: '2025-12-01' });
-		const plan = await weekPlan(db, orgId, MONDAY);
+		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		expect(plan.askedNoAnswer).toEqual([{ key: DEVON, name: 'Devon Testwell', askedOn: '2025-12-01' }]);
 	});
 
 	test('someone who answered is not in the list', async () => {
-		const plan = await weekPlan(db, orgId, MONDAY);
+		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		expect(plan.askedNoAnswer.map((a) => a.key)).not.toContain('email:blake@example.org');
 	});
 });
 
 describe('the week page', () => {
 	const pageText = async () => text(render(weekPage as never, { props: { data: await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` })), form: null } as never }).body);
+
+	test('a free person shows the area alone, with no "Will go to"', async () => {
+		await db.delete(schema.booking);
+		await db.update(schema.availability).set({ areas_theyd_go_to: 'NW' });
+		const t = await pageText();
+		expect(t).toContain('Free this week and not placed yet');
+		expect(t).not.toContain('Will go to');
+		expect(t).toMatch(/Avery Example NW · Asked/);
+		expect(t).toContain('Free Thu and Fri mornings');
+	});
 
 	test('nobody asked at all: nobody is waiting on an answer', async () => {
 		await db.update(schema.availability).set({ asked_on: null });
@@ -82,7 +92,7 @@ describe('the week page', () => {
 		const data = await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` }));
 		const t = text(render(weekPage as never, { props: { data, form: null } as never }).body);
 		expect(t).toContain('Thu, 9 am to noon');
-		expect(t).toContain('1 booked, 1 pencilled in, 0 open');
+		expect(t).toContain('1 booked, 1 tentative, 0 open');
 		expect(t).toContain('Asked, no answer yet');
 		expect(t).toContain('Devon Testwell');
 		expect(t).toContain('Asked Monday, December 1');
@@ -93,7 +103,7 @@ describe('the week page', () => {
 describe('two Priorities rows for one week', () => {
 	test('a blank row above the filled one does not hide the week', async () => {
 		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week', source_row: 1, week_of: MONDAY });
-		const plan = await weekPlan(db, orgId, MONDAY);
+		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		expect(plan.slots.map((s) => s.name)).toContain('Example Market');
 	});
 });

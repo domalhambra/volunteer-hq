@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Pipeline</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><style>
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:var(--text-strong);color:var(--on-fill);font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar a{color:var(--on-fill);text-decoration:underline;text-underline-offset:3px}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+body{padding-bottom:64px}
+.rv-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;background:var(--text-strong);color:var(--on-fill);padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none}
+
+/* The stop marker: one numbered disc per pipeline step. The same disc is used everywhere a person's step is shown. */
+.pl-stop{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.7em;height:1.7em;border-radius:999px;
+  background:var(--accent-fill);color:var(--accent-on-fill);font-weight:700;font-size:16px;line-height:1;box-shadow:0 0 0 3px var(--paper)}
+.pl-stop.sm{width:1.45em;height:1.45em;font-size:14px;box-shadow:none}
+
+/* The line: seven stops on one track, with the loop back to stop 2 drawn under it. */
+.pl-line{position:relative;margin:var(--space-4) 0 var(--space-2);padding:var(--space-4) var(--space-3) var(--space-3);
+  background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius);box-shadow:var(--inset)}
+.pl-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-2);position:relative}
+.pl-track::before{content:"";position:absolute;left:4%;right:4%;top:30px;height:6px;border-radius:3px;background:var(--accent-fill);opacity:.35}
+.pl-track li{position:relative}
+.pl-station{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;padding:var(--space-2) var(--space-2) var(--space-3);
+  text-align:center;color:var(--text);text-decoration:none;border-radius:var(--radius);border:1px solid transparent}
+.pl-station .pl-stop{width:2.2em;height:2.2em;font-size:18px}
+.pl-station .pl-name{font-weight:700;color:var(--text-strong);line-height:1.2}
+.pl-station .pl-n{font-size:28px;font-weight:700;line-height:1;color:var(--text-strong)}
+.pl-station .pl-stop{order:0}.pl-station .pl-n{order:1}.pl-station .pl-name{order:2}.pl-station .pl-late{order:3}
+.pl-station .pl-next{order:4;font-size:var(--fs-label);color:var(--text-muted);line-height:1.25}
+.pl-station .pl-late{font-size:var(--fs-label);font-weight:700;color:var(--danger);line-height:1.25}
+.pl-station .pl-late::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.35em;border-radius:999px;background:var(--danger-fill);vertical-align:.05em}
+/* every station is a raised key; the one you are looking at is pressed in */
+.pl-station{background-color:var(--metal-lo);background-image:var(--metal);border-color:var(--control-edge);box-shadow:var(--bevel-hi-control),var(--bevel-lo),var(--drop-control)}
+.pl-station:hover{background-image:var(--metal-hover)}
+.pl-station[aria-current]{background:var(--sunk);background-image:none;box-shadow:var(--inset-key);border-color:var(--accent-fill)}
+.pl-station[aria-current] .pl-name{color:var(--link)}
+.pl-track li{display:flex;flex-direction:column}
+/* each stop drops down a short list: who is there, the sheets at that stop, who has waited too long */
+.pl-drop{flex:1;display:flex;flex-direction:column;position:relative}
+.pl-track details.pl-drop>summary.pl-station{flex:1;display:flex;width:auto;max-width:none;list-style:none;cursor:pointer;font-weight:400;color:var(--text);text-decoration:none;
+  padding:var(--space-2) var(--space-2) var(--space-3);border:1px solid var(--control-edge);border-radius:var(--radius);
+  background-color:var(--metal-lo);background-image:var(--metal);box-shadow:var(--bevel-hi-control),var(--bevel-lo),var(--drop-control)}
+.pl-track details.pl-drop>summary.pl-station::-webkit-details-marker{display:none}
+.pl-track details.pl-drop>summary.pl-station::after{content:none}
+.pl-track details.pl-drop>summary.pl-station:hover{background-image:var(--metal-hover);text-decoration:none}
+.pl-track details.pl-drop>summary.pl-station[aria-current]{background:var(--sunk);background-image:none;box-shadow:var(--inset-key);border-color:var(--accent-fill)}
+.pl-track details.pl-drop[open]>summary.pl-station{border-color:var(--accent-fill);box-shadow:0 0 0 2px var(--accent-fill),var(--bevel-hi-control),var(--drop-control)}
+.pl-track details.pl-drop[open]>summary.pl-station[aria-current]{box-shadow:0 0 0 2px var(--accent-fill),var(--inset-key)}
+.pl-station .pl-more{order:5;margin-top:auto;padding-top:4px;font-size:var(--fs-label);font-weight:700;color:var(--link)}
+.pl-station .pl-more::after{content:"";display:inline-block;margin-left:.4em;border:.32em solid transparent;border-top-color:currentColor;border-bottom:0;vertical-align:.15em}
+.pl-drop[open]>.pl-station .pl-more::after{border-top:0;border-bottom:.32em solid currentColor}
+.pl-panel{position:absolute;top:calc(100% + 10px);left:0;z-index:5;width:min(25rem,86vw);display:flex;flex-direction:column;gap:var(--space-2);
+  padding:var(--space-3);text-align:left;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);box-shadow:var(--drop)}
+.pl-track li:nth-child(n+5) .pl-panel{left:auto;right:0}
+.pl-panel p{margin:0}
+.pl-panel-h{font-size:var(--fs-body)}
+.pl-sheets{font-weight:700;color:var(--text-strong)}
+.pl-peek{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.pl-peek li{display:flex;flex-direction:column;padding:var(--space-2) 0;border-bottom:1px solid var(--rule)}
+.pl-peek a{font-weight:700}
+.pl-panel .key{align-self:flex-start}
+.pl-loop{display:flex;align-items:center;gap:var(--space-2);margin:var(--space-3) calc(100%/7*0.5) 0 calc(100%/7*1.5);padding-top:var(--space-2);
+  border-top:3px dashed var(--accent-fill);color:var(--text-muted);font-size:var(--fs-label)}
+.pl-loop a{font-weight:700}
+.pl-loop .pl-arrow{color:var(--link);font-weight:700}
+@media (max-width:60rem){
+  .pl-track{grid-template-columns:1fr;gap:var(--space-2)}
+  .pl-track::before{left:calc(var(--space-3) + 1.1em + 8px);right:auto;top:20px;bottom:20px;width:6px;height:auto}
+  .pl-station{flex-direction:row;flex-wrap:wrap;text-align:left;align-items:center;column-gap:var(--space-3);padding:var(--space-2) var(--space-3)}
+  .pl-station .pl-name{flex:1 1 8em;order:1}
+  .pl-station .pl-n{order:2}
+  .pl-station .pl-n{font-size:24px}
+  .pl-station .pl-next,.pl-station .pl-late{flex-basis:100%;padding-left:calc(2.2em + var(--space-3))}
+  .pl-loop{margin:var(--space-3) 0 0}
+  .pl-track details.pl-drop>summary.pl-station{padding:var(--space-2) var(--space-3)}
+  .pl-panel{position:static;width:auto;margin-top:var(--space-2)}
+  .pl-station .pl-more{flex-basis:100%;padding-left:calc(2.2em + var(--space-3))}
+}
+
+/* The open stop: the people waiting at it, one row each, with the one key that moves them on */
+.pl-stopnow{margin-top:var(--space-4)}
+.pl-stopnow>header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.pl-stopnow>header h2{margin:0;flex:1 1 16em}
+.pl-rows{list-style:none;margin:var(--space-3) 0 0;padding:0;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
+.pl-rows>li{display:grid;grid-template-columns:minmax(10em,1.1fr) minmax(12em,1.4fr) auto;gap:var(--space-2) var(--space-4);align-items:center;
+  padding:var(--space-3) var(--space-4);border-top:1px solid var(--rule)}
+.pl-rows>li:first-child{border-top:0}
+.pl-rows p{margin:0}
+.pl-who a{font-weight:700}
+.pl-said{display:inline-block;padding:0 .5em;border-radius:6px;font-weight:700;white-space:nowrap}
+.pl-said.drop{background:var(--azurite-wash);color:var(--link)}
+.pl-said.pick{background:var(--azurite-wash);color:var(--link)}
+.pl-said.have{background:var(--success-wash);color:var(--success)}
+.pl-said.none{background:var(--limonite-wash);color:var(--limonite-ink)}
+.pl-said.stop{background:var(--danger-wash);color:var(--danger)}
+.pl-wait{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-wait.late{color:var(--danger);font-weight:700}
+.pl-act{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:flex-end}
+@media (max-width:48rem){.pl-rows>li{grid-template-columns:1fr}.pl-act{justify-content:flex-start}}
+.pl-more{margin-top:var(--space-2)}
+.pl-nextstop{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin-top:var(--space-4);padding:var(--space-3) var(--space-4);
+  background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
+.pl-nextstop p{margin:0;flex:1 1 16em}
+
+/* Elsewhere in the app: the same marker on existing screens */
+.pl-else{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+@media (max-width:48rem){.pl-else{grid-template-columns:1fr}}
+.pl-frame{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-3) var(--space-4)}
+.pl-frame>h3{margin:0 0 var(--space-2);font-size:var(--fs-body)}
+.pl-frame .pl-where{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
+.pl-mini{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);
+  background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
+.pl-mini .grow{flex:1 1 8em}
+.pl-label{margin:var(--space-2) 0 4px;font-size:var(--fs-label);font-weight:700;color:var(--text-muted)}
+.pl-before{opacity:.8;border-style:dashed}
+.pl-why{margin:var(--space-2) 0 0}
+.pl-progress{display:flex;gap:4px;align-items:center}
+.pl-progress span{width:1.1em;height:6px;border-radius:3px;background:var(--rule)}
+.pl-progress span.done{background:var(--accent-fill)}
+.pl-progress span.here{background:var(--accent-fill);height:10px}
+</style></head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="#"><span class="brand-org" title="Made-up Group">Made-up Group</span> <span class="brand-app">Volunteer HQ</span></a>
+<nav class="nav" aria-label="Main"><a href="#">Schedule</a><a href="#" aria-current="page">Pipeline</a><a href="#">People</a><a href="#">Places</a><a href="#">Messages</a><a href="#">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav></div></header>
+<div class="status"><div class="wrap"><p>You work in the app now. The workbook is no longer read.</p></div></div>
+
+<main class="wrap">
+<details class="pv-legend" id="pv-legend" open><summary>What this page proposes</summary><ol>
+<li value="1"><strong>One page for the whole pipeline,</strong> its own tab after Schedule. Seven stops in the order Lea wrote them, with the shift and its report as one stop, from Volunteer signed up to Signatures collected by campaign, with the loop back to Volunteer assigned for the next shift. Schedule and its Today panel stay as they are for Stuart.</li>
+<li value="2"><strong>Each stop is a key</strong> with how many people are there now, what happens next, and in red how many have waited too long. Press a stop and a short list drops down under it: who is there, the sheets at that stop, and in red who has waited too long. Its last key opens the whole stop below. The stop you are on is pressed in.</li>
+<li value="3"><strong>An open stop lists the people waiting at it,</strong> oldest wait first, with what they told us and the one key that moves them to the next stop. Here: Volunteer assigned, where sheets get assigned (step 2 of Lea's list).</li>
+<li value="4"><strong>The numbered disc is the stop marker everywhere.</strong> The same disc and a seven-bar progress strip show on People, the person page and schedule rows, so a person's place in the pipeline reads the same on every screen.</li>
+<li value="5"><strong>Every job ends by pointing to the next stop.</strong> After a save, a line says where that person went and how many are waiting at the next stop.</li>
+</ol><p class="pv-compare">The numbers in circles mark each proposal on the screen. Names, places and counts are made up.</p></details>
+
+<div class="head"><div class="head-title"><h1>Pipeline</h1></div>
+<div class="tools"><a class="key key-row" href="#">This week</a><a class="key key-row" href="#">Everyone</a></div></div>
+<p class="lead">78 people are somewhere on the line. 11 have waited too long at one stop.</p>
+
+<section class="pl-line" aria-labelledby="line-h"><h2 id="line-h" class="sr">The seven stops</h2>
+<a class="pv-mark" href="#pv-legend" title="Proposal 1" style="position:absolute;top:-14px;left:8px">1</a>
+<a class="pv-mark" href="#pv-legend" title="Proposal 2" style="position:absolute;top:-14px;left:44px">2</a>
+<ol class="pl-track">
+<li><details class="pl-drop" name="pl-stops" open><summary class="pl-station"><span class="pl-stop">1</span><span class="pl-name">Volunteer signed up</span><span class="pl-n">13</span><span class="pl-next">Next: give them a spot</span><span class="pl-late">5 not called in 3 days</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>13 people</strong></p><p class="pl-sheets">Sheets: none out yet. 4 said they print their own.</p><ul class="pl-peek"><li><a href="#">Casey Sample</a><span class="quiet">signed up Mon Nov 30</span><span class="pl-wait late">Not called, 5 days</span></li><li><a href="#">Morgan Fixture</a><span class="quiet">signed up Tue Dec 1</span><span class="pl-wait late">Not called, 4 days</span></li><li><a href="#">Drew Placeholder</a><span class="quiet">signed up Wed Dec 2</span><span class="pl-wait late">Not called, 3 days</span></li></ul><p class="quiet">and 10 more, longest wait first</p><a class="key key-row" href="#">Open stop 1: all 13 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station" aria-current="step"><span class="pl-stop">2</span><span class="pl-name">Volunteer assigned</span><span class="pl-n">9</span><span class="pl-next">Next: assign sheets</span><span class="pl-late">3 shift soon, no sheets</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>9 people</strong></p><p class="pl-sheets">Sheets: none assigned. About 210 needed for their shifts.</p><ul class="pl-peek"><li><a href="#">Rowan Example</a><span class="quiet">Sat Dec 12, needs a drop-off of 40</span><span class="pl-wait late">Shift in 3 days</span></li><li><a href="#">Avery Mockett</a><span class="quiet">Sat Dec 12, has about 20</span><span class="pl-wait">2 days here</span></li><li><a href="#">Jules Specimen</a><span class="quiet">Sun Dec 13, will pick up 30</span><span class="pl-wait">1 day here</span></li></ul><p class="quiet">and 6 more, longest wait first</p><a class="key key-row" href="#stop-h">See all 9 below</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">3</span><span class="pl-name">Sheets assigned to volunteer</span><span class="pl-n">14</span><span class="pl-next">Next: check in 2 days before</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>14 people</strong></p><p class="pl-sheets">Sheets: 380 assigned, 290 already in hand.</p><ul class="pl-peek"><li><a href="#">Parker Dummy</a><span class="quiet">Sat Dec 12, 30 sheets</span><span class="pl-wait">Check in Thu Dec 10</span></li><li><a href="#">Emerson Stub</a><span class="quiet">Sun Dec 13, 25 sheets</span><span class="pl-wait">Check in Fri Dec 11</span></li><li><a href="#">Harper Mock</a><span class="quiet">Sun Dec 13, 40 sheets</span><span class="pl-wait">Check in Fri Dec 11</span></li></ul><p class="quiet">and 11 more, longest wait first</p><a class="key key-row" href="#">Open stop 3: all 14 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">4</span><span class="pl-name">Volunteer committed and with sheets</span><span class="pl-n">21</span><span class="pl-next">Next: the shift</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>21 people</strong></p><p class="pl-sheets">Sheets: 560 out with volunteers.</p><ul class="pl-peek"><li><a href="#">Logan Sample</a><span class="quiet">Sat Dec 12, 30 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Finley Fixture</a><span class="quiet">Sat Dec 12, 20 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Rory Example</a><span class="quiet">Sun Dec 13, 40 sheets</span><span class="pl-wait">Said yes Fri</span></li></ul><p class="quiet">and 18 more, longest wait first</p><a class="key key-row" href="#">Open stop 4: all 21 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">5</span><span class="pl-name">After action: Volunteer signature collection report</span><span class="pl-n">12</span><span class="pl-next">Next: their report, then how the sheets come back</span><span class="pl-late">2 no report after 2 days</span><span class="pl-late">2 said pickup, no time set</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>12 people</strong>: 6 owe a report, 6 have reported</p><p class="pl-sheets">Sheets: 160 still in the field. 1,240 signatures reported on 48 sheets.</p><ul class="pl-peek"><li><a href="#">Blake Specimen</a><span class="quiet">Shift Sat Dec 5, 30 sheets</span><span class="pl-wait late">No report, 2 days</span></li><li><a href="#">Dakota Dummy</a><span class="quiet">Reported. Will hand off at a pickup, 12 sheets</span><span class="pl-wait late">No time set</span></li><li><a href="#">Remy Placeholder</a><span class="quiet">Reported. Will drop at the office, 9 sheets</span><span class="pl-wait">Reported yesterday</span></li></ul><p class="quiet">and 9 more, longest wait first</p><a class="key key-row" href="#">Open stop 5: all 12 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">6</span><span class="pl-name">Sheet return planned</span><span class="pl-n">4</span><span class="pl-next">Next: collect the sheets</span><span class="pl-late">1 pickup has no runner</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>4 people</strong></p><p class="pl-sheets">Sheets: 31 to collect. 3 pickups, 1 drop at the office.</p><ul class="pl-peek"><li><a href="#">Jordan Example</a><span class="quiet">Pickup Tue Dec 8, 12 sheets</span><span class="pl-wait late">No runner yet</span></li><li><a href="#">Shay Fixture</a><span class="quiet">Pickup Wed Dec 9, 6 sheets</span><span class="pl-wait">Runner: Alex Sample</span></li><li><a href="#">Lane Mock</a><span class="quiet">Drop at the office, 9 sheets</span><span class="pl-wait">By Thu Dec 10</span></li></ul><p class="quiet">and 1 more, longest wait first</p><a class="key key-row" href="#">Open stop 6: all 4 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">7</span><span class="pl-name">Signatures collected by campaign</span><span class="pl-n">5</span><span class="pl-next">Next: book them again</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>5 people</strong></p><p class="pl-sheets">Sheets: 82 back, 2,060 signatures in.</p><ul class="pl-peek"><li><a href="#">Quinn Sample</a><span class="quiet">1 shift done, 14 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Ari Specimen</a><span class="quiet">2 shifts done, 22 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Noel Testa</a><span class="quiet">1 shift done, 10 sheets</span><span class="pl-wait">Ready to book again</span></li></ul><p class="quiet">and 2 more, longest wait first</p><a class="key key-row" href="#">Open stop 7: all 5 people</a></div></details></li>
+</ol>
+<p class="pl-loop"><span class="pl-arrow" aria-hidden="true">&#8634;</span><span>From 7, back to 2: <a href="#">5 people to book again</a>. Someone who books again starts over at Volunteer assigned.</span></p>
+</section>
+
+<section class="pl-stopnow" aria-labelledby="stop-h">
+<header><span class="pl-stop">2</span><h2 id="stop-h">Volunteer assigned: 9 people have a spot and no sheets assigned yet</h2><a class="pv-mark" href="#pv-legend" title="Proposal 3">3</a></header>
+<p>Soonest shift first. What each person told us when they signed up is in color. One key moves them to Sheets assigned to volunteer.</p>
+<ul class="pl-rows">
+<li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
+ <div><p><span class="pl-said drop">Needs a drop-off</span> 40 sheets</p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
+ <div class="pl-act"><a class="key key-primary" href="#">Plan the drop-off</a></div></li>
+<li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div>
+ <div><p><span class="pl-said have">Has sheets</span> about 20</p><p class="pl-wait">Said so on sign-up, 2 days ago</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Log 20 sheets with Avery</a></div></li>
+<li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div>
+ <div><p><span class="pl-said pick">Will pick up</span> 30 sheets</p><p class="quiet">From the office, Friday after 5</p><p class="pl-wait">1 day here</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Sheets are ready for Jules</a></div></li>
+<li><div class="pl-who"><p><a href="#">Robin Testa</a></p><p class="quiet">Mon Dec 14, 10 am · Mock Community Center</p></div>
+ <div><p><span class="pl-said none">No answer yet</span></p><p class="pl-wait">Booked by phone, 1 day ago</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Ask Robin about sheets</a></div></li>
+<li><div class="pl-who"><p><a href="#">Sky Placeholder</a></p><p class="quiet">Tue Dec 15, 4 pm · Example Street Fair</p></div>
+ <div><p><span class="pl-said stop">Setup form not on file</span></p><p class="quiet">No sheets go out until it is.</p><p class="pl-wait">2 days here</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Send Sky the Setup form</a></div></li>
+<li><div class="pl-who"><p><a href="#">Quinn Fixture</a></p><p class="quiet">Tue Dec 15, 10 am · Fixture Park</p></div>
+ <div><p><span class="pl-said have">Prints their own</span></p><p class="pl-wait">Today</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Sheets are assigned</a></div></li>
+</ul>
+<p class="pl-more"><a class="key key-row" href="#">Show 3 more</a></p>
+
+<div class="pl-nextstop"><a class="pv-mark" href="#pv-legend" title="Proposal 5">5</a><p>When a row is done, that person moves to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are there, waiting for the check-in two days before their shift.</p><a class="key key-row" href="#">Go to 3, Sheets assigned to volunteer</a></div>
+</section>
+
+<section aria-labelledby="else-h" style="margin-top:var(--space-6)">
+<h2 id="else-h">Elsewhere: small additions to pages you already have <a class="pv-mark" href="#pv-legend" title="Proposal 4">4</a></h2>
+<p>This part is not on the Pipeline page. It shows five existing pages, each with one small addition, so that wherever an organizer is, they can see which stop a person is at and what to do next. Each card shows the page as it is now, then with the addition.</p>
+<div class="pl-else">
+<div class="pl-frame"><h3>People list</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="quiet">Booked Sat Dec 12</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-stop sm">2</span><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pl-said drop">Needs a drop-off</span><a class="key key-row" href="#">Plan it</a></div>
+<p class="pl-why">The disc says Rowan is at stop 2. The tag and key say what is missing and fix it from the list.</p></div>
+<div class="pl-frame"><h3>Person page</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow"><strong>Rowan Example</strong><br><span class="quiet">1 shift coming up</span></span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign sheets.</span><a class="key key-row" href="#">See the pipeline</a></div>
+<p class="pl-why">Under the name: a strip of seven bars, filled up to Rowan&#39;s stop, and the next step in words.</p></div>
+<div class="pl-frame"><h3>Schedule day</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets assigned</span></div>
+<p class="pl-why">Looking at a day, you see who would show up with nothing to hand out.</p></div>
+<div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>
+<p class="pl-why">Finishing one job points to the next, so the organizer keeps moving down the line.</p></div>
+<div class="pl-frame"><h3>Today panel on Schedule (Stuart&#39;s page)</h3>
+<p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow quiet">Nothing about the pipeline.</span></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow quiet">11 people have waited too long somewhere on the line.</span><a class="key key-row" href="#">Open the pipeline</a></div>
+<p class="pl-why">One quiet line at the foot. Nothing else on the panel changes.</p></div>
+</div>
+</section>
+</main>
+<footer class="foot"><div class="wrap"><p class="quiet">Made-up Group, Volunteer HQ</p></div></footer>
+
+<div class="rv-bar"><span class="rv-name">Proposed: Pipeline <span class="rv-tag">A new page, with markers on existing screens</span></span></div><div class="rv-toast" role="status"></div><script>{const t=document.querySelector('.rv-toast');let h;const say=m=>{t.textContent=m;t.style.display='block';clearTimeout(h);h=setTimeout(()=>t.style.display='none',2600)};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href="#"]');if(a){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.')}},true)}</script>
+</body></html>

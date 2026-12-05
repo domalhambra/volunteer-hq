@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import Button from '../../src/lib/components/Button.svelte';
 import SwitchBank from '../../src/lib/components/SwitchBank.svelte';
+import Menu from '../../src/lib/components/Menu.svelte';
 import Stepper from '../../src/lib/components/Stepper.svelte';
 import { createRawSnippet } from 'svelte';
 import { sourceFiles } from '../helpers/sources';
@@ -31,6 +32,13 @@ describe('Button', () => {
 		expect(body).toContain('name="n"');
 		expect(body).toContain('value="v"');
 		expect(body).toContain('formaction="?/do"');
+	});
+});
+
+describe('Menu', () => {
+	it('is a details element with a one-line summary', () => {
+		const { body } = render(Menu, { props: { label: 'After a call', children: text('x') } });
+		expect(body).toMatch(/<details class="menu">\s*<summary class="key key-row">After a call<\/summary>/);
 	});
 });
 

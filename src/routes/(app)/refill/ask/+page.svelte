@@ -22,7 +22,7 @@
 			<Button variant="primary">Pencil {data.first} in and show the words</Button>
 		</form>
 	{:else}
-		{#if data.held}<p>{data.first} is pencilled in. The link lets {data.first} answer with one tap, and the answer shows up here.</p>{/if}
+		{#if data.held}<p>{data.first} is tentative. The link lets {data.first} answer with one tap, and the answer shows up here.</p>{/if}
 		{#if !data.moved}<p class="quiet">{data.first} answers by replying to you. Then change the workbook.</p>{/if}
 		{#if data.sms}
 			<p><Button variant="action" href={data.sms}>Copy into a text to {data.first} ({data.phone})</Button></p>

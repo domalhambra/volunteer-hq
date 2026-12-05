@@ -39,7 +39,7 @@ export const load: PageServerLoad = async (event) => {
 			(['noshift', 'recent', 'all'] as const).map(async (w) => [w, (await freeAskList(db, org.id, todayIn(org.time_zone), monday, w)).withEmail.length])
 		)
 	) as Record<FreeWho, number>;
-	const sent = await sentMarks(db, org.id);
+	const sent = await sentMarks(db, org.id, org.time_zone);
 	return {
 		range: `${dateWords(monday)} to ${dateWords(addDays(monday, 6))}`,
 		who,

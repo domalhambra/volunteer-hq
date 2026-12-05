@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift } from '../../src/lib/server/app/schedule';
-import { personWords } from '../../src/lib/schedule/personWords';
+import { personWords, statusWord, stillNew } from '../../src/lib/schedule/personWords';
 
 // A made-up Thursday; the shift is tomorrow unless a case says otherwise.
 const TODAY = '2026-12-03';
@@ -14,6 +14,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		name: 'Avery Example',
 		short: 'Avery E.',
 		state: 'booked',
+		cancelReason: null,
 		plusOne: false,
 		askedAt: null,
 		attendance: null,
@@ -56,8 +57,8 @@ describe('personWords', () => {
 		expect(personWords(person({ state: 'pencilled', askedAt: new Date('2026-11-20T15:00:00Z') }), TODAY, ZONE)).toBe('Asked Nov 20');
 	});
 
-	test('pencilled in with no ask time is Pencilled in', () => {
-		expect(personWords(person({ state: 'pencilled' }), TODAY, ZONE)).toBe('Pencilled in');
+	test('pencilled in with no ask time is Tentative', () => {
+		expect(personWords(person({ state: 'pencilled' }), TODAY, ZONE)).toBe('Tentative');
 	});
 
 	test('a new person who picked the spot on the sign-up page', () => {
@@ -76,4 +77,35 @@ describe('personWords', () => {
 	test('the zone defaults to UTC', () => {
 		expect(personWords(person({ state: 'pencilled', askedAt: new Date('2026-12-02T12:00:00Z') }), TODAY)).toBe('Asked Wednesday');
 	});
+
+	test('a signup who is no longer new does not say New', () => {
+		expect(personWords(person({ source: 'signup', isNew: false }), TODAY, ZONE)).not.toMatch(/^New/);
+	});
+});
+
+describe('stillNew', () => {
+	test('is new only while flagged, never contacted and never booked', () => {
+		expect(stillNew({ isNew: true, contacts: 0, heldOrPast: 0 })).toBe(true);
+		expect(stillNew({ isNew: true, contacts: 1, heldOrPast: 0 })).toBe(false);
+		expect(stillNew({ isNew: true, contacts: 0, heldOrPast: 1 })).toBe(false);
+		expect(stillNew({ isNew: false, contacts: 0, heldOrPast: 0 })).toBe(false);
+	});
+});
+
+describe('statusWord', () => {
+	test.each([
+		['confirmed', { state: 'confirmed' }, 'Confirmed'],
+		['booked for tomorrow, not answered', { state: 'booked' }, 'No reply'],
+		['booked for today, not answered', { state: 'booked', shiftDate: TODAY }, 'No reply'],
+		['booked for two days out, not answered', { state: 'booked', shiftDate: '2026-12-05' }, 'No reply'],
+		['booked for a later day', { state: 'booked', shiftDate: '2026-12-06' }, 'Booked'],
+		['pencilled in', { state: 'pencilled' }, 'Tentative'],
+		['pencilled in, asked', { state: 'pencilled', askedAt: new Date('2026-12-02T15:00:00Z') }, 'Tentative'],
+		['picked online and still new', { state: 'pencilled', source: 'signup', isNew: true }, 'New'],
+		['picked online, no longer new', { state: 'pencilled', source: 'signup', isNew: false }, 'Tentative'],
+		['confirmed outranks new', { state: 'confirmed', source: 'signup', isNew: true }, 'Confirmed']
+	] as const)('%s', (_name, over, word) => {
+		expect(statusWord(person(over as Partial<PersonOnShift>), TODAY, ZONE)).toBe(word);
+	});
+
 });

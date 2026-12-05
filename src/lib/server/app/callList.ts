@@ -4,7 +4,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, weekday } from '../../schedule/dates';
 import { shiftEnd } from '../../workbook/cells';
-import { bestSpot, callTier, contactFlags, TIERS, usualOn, type ContactFlags, type SpotChoice, type Tier } from '../../schedule/fit';
+import { bestSpot, callTier, contactFlags, TIERS, timesFit, usualOn, type ContactFlags, type SpotChoice, type Tier } from '../../schedule/fit';
 import { peopleList, type PersonRow } from './people';
 import { shiftsBetween, type ShiftView } from './schedule';
 import { weekRow } from './week';
@@ -33,14 +33,14 @@ type Fitter = {
  * the next 14 days, each person who could be asked, and which of those shifts
  * each person fits. One pass, one rule (`src/lib/schedule/fit.ts`).
  */
-export async function fitContext(db: Db, orgId: string, today: string, now: Date = new Date()) {
+export async function fitContext(db: Db, orgId: string, today: string, zone: string, now: Date = new Date()) {
 	const to = addDays(today, AHEAD_DAYS - 1);
 	const scoped = forOrg(db, orgId);
-	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true });
+	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true }, zone);
 	const open = shifts.filter((s) => s.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
 	const [rows, people, availability, priorities] = await Promise.all([
-		peopleList(db, orgId, today, now),
+		peopleList(db, orgId, zone, today, now),
 		scoped.select(schema.person),
 		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([]),
 		mondays.length ? scoped.select(schema.priority, inArray(schema.priority.week_of, mondays)) : Promise.resolve([])
@@ -77,9 +77,11 @@ export async function fitContext(db: Db, orgId: string, today: string, now: Date
 			if (busyAt(row.key, s) || s.people.some((x) => x.personKey === row.key)) continue;
 			const d = weekday(s.date) - 1;
 			const av = mine.find((a) => a.week_of === mondayOf(s.date));
-			const ticked = av?.[DAYS[d]] === true;
+			const free = av?.[DAYS[d]] === true;
+			// Free that day only counts as ticked, the surest, when their times fit the start.
+			const ticked = free && timesFit(av?.times_they_can_do ?? '', s.start);
 			const usual = usualOn(p.usual_days, d);
-			if (!ticked && !usual) continue;
+			if (!free && !usual) continue;
 			fits.push({ shiftKey: s.key, date: s.date, start: s.start, end: s.end, where: s.where.name, open: s.open, ticked, usual, star: isStar(s) });
 		}
 		const next = (holding.get(row.key) ?? []).filter((h) => h.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0];
@@ -163,8 +165,8 @@ export function callRows(ctx: Awaited<ReturnType<typeof fitContext>>): CallRow[]
 	);
 }
 
-export async function callList(db: Db, orgId: string, today: string, now: Date = new Date()) {
-	return callRows(await fitContext(db, orgId, today, now));
+export async function callList(db: Db, orgId: string, today: string, zone: string, now: Date = new Date()) {
+	return callRows(await fitContext(db, orgId, today, zone, now));
 }
 
 /** One open shift on the board: how many could fill it, by how sure. */

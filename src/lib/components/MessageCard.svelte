@@ -2,7 +2,7 @@
 	import type { Message } from '../schedule/messages';
 	import { gmailLink } from '../schedule/messages';
 	import Button from './Button.svelte';
-	import CopyBlock from './CopyBlock.svelte';
+	import CopyButton from './CopyButton.svelte';
 	let {
 		message,
 		title,
@@ -10,22 +10,17 @@
 		back = '',
 		dismissable = false
 	}: { message: Message; title: string; sent?: string | null; back?: string; dismissable?: boolean } = $props();
+	const address = $derived(message.to.join(', '));
+	const firstLine = $derived(message.body.split('\n').find((l) => l.trim() !== '') ?? '');
 </script>
 
 <article class="card msg" class:done={!!sent}>
-	<h3>{title}</h3>
 	{#if sent}
+		<h3>{title}</h3>
 		<p class="quiet">You marked this sent on {sent}.</p>
 	{:else}
-		{#if message.to.length}
-			<CopyBlock label={message.bcc ? 'Addresses for Bcc' : 'Address'} text={message.to.join(', ')} />
-			{#if message.bcc}<p class="quiet">Paste them into Bcc, not To. Then nobody sees anyone else's address.</p>{/if}
-		{:else}
-			<p class="attention">No email address on file. Text or call instead.</p>
-		{/if}
-		<CopyBlock label="Subject" text={message.subject} />
-		<CopyBlock label="Message" text={message.body} />
-		<div class="row">
+		<div class="row to-line">
+			<h3 class="grow">{title}</h3>
 			<Button variant="row" href={gmailLink(message)} target="_blank">Open in Gmail</Button>
 			<form method="POST" action="/messages?/sent">
 				<input type="hidden" name="about" value={message.about} />
@@ -35,14 +30,31 @@
 				<Button variant="row">I sent it</Button>
 			</form>
 			{#if dismissable}
-			<form method="POST" action="/messages?/dismiss">
-				<input type="hidden" name="about" value={message.about} />
-				<input type="hidden" name="kind" value={message.kind} />
-				<input type="hidden" name="back" value={back} />
-				<Button variant="row">Dismiss</Button>
-			</form>
+				<form method="POST" action="/messages?/dismiss">
+					<input type="hidden" name="about" value={message.about} />
+					<input type="hidden" name="kind" value={message.kind} />
+					<input type="hidden" name="back" value={back} />
+					<Button variant="row">Dismiss</Button>
+				</form>
 			{/if}
 		</div>
+		{#if message.to.length}
+			<p class="quiet tight">{message.bcc ? 'Bcc: ' : ''}{address} · Subject: {message.subject}</p>
+			{#if message.bcc}<p class="quiet tight">Paste them into Bcc, not To. Then nobody sees anyone else's address.</p>{/if}
+		{:else}
+			<p class="attention tight">No email address on file. Text or call instead.</p>
+			<p class="quiet tight">Subject: {message.subject}</p>
+		{/if}
+		<p class="first-line">{firstLine}</p>
+		<div class="row">
+			<CopyButton label="Message" text={message.body} />
+			<CopyButton label="Subject" text={message.subject} />
+			{#if message.to.length}<CopyButton label="Address" text={address} />{/if}
+		</div>
+		<details class="fold">
+			<summary class="key key-row">Show full message</summary>
+			<pre class="window copy">{message.body}</pre>
+		</details>
 	{/if}
 </article>
 
@@ -50,6 +62,21 @@
 	h3 {
 		font-size: var(--fs-h2);
 		line-height: var(--lh-tight);
+	}
+	.tight {
+		margin: 0;
+	}
+	.first-line {
+		margin: var(--space-1) 0 var(--space-2);
+	}
+	.fold {
+		margin: var(--space-3) 0 0;
+	}
+	.fold > summary {
+		display: inline-flex;
+	}
+	.fold[open] > summary {
+		margin-bottom: var(--space-2);
 	}
 	.done {
 		opacity: 0.85;

@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
-import { eventFor, outcome } from '../helpers/event';
+import { eventFor, jar, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -40,6 +40,7 @@ import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
+import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
@@ -99,8 +100,6 @@ const bookingOf = async (personKey: string, shiftKey: string) =>
 const CHANGES: [string, () => Promise<unknown>][] = [
 	['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
 	['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
-	['people coming', async () => people.actions.coming(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['people cant', async () => people.actions.cant(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'talked' } }))],
 	['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'x' } }))],
 	['person edit', async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } }))],
@@ -116,6 +115,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
+	['confirm', async () => book.actions.confirm(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['refill ask pencil', async () => refillAsk.actions.pencil(await eventFor(db, orgId, { path: `/refill/ask?shift=${encodeURIComponent(PLAZA_FRI)}&person=${encodeURIComponent(DEVON)}` }))],
 	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
@@ -138,6 +138,46 @@ describe('mirror mode (Review Focus 3)', () => {
 		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as { moved: boolean; needs: { actions: object[] }[] };
 		expect(data.moved).toBe(false);
 		for (const item of data.needs) for (const a of item.actions) expect('post' in a && !(a as { post: string }).post.startsWith('/schedule')).toBe(false);
+	});
+});
+
+describe('placing someone on /book by mode', () => {
+	const open = async () => outcome(async () => book.load(await eventFor(db, orgId, { path: `/book?person=${encodeURIComponent(DEVON)}` })));
+	const place = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
+	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+
+	test('synced opens /book and the place action answers with the Setup form note, not a 403', async () => {
+		await setMode('synced');
+		const page = await open();
+		expect(page.thrown).toBeUndefined();
+		const r = await place();
+		// The made-up person has no Setup form on file, so the place is refused with that note (D12), not a 403.
+		expect(r.thrown).toBeUndefined();
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Fill in the Setup form first. Then you can pick a shift.' } });
+	});
+
+	test('a +1 from a synced group is a 403 and writes nothing; moved still takes it', async () => {
+		await setMode('synced');
+		const run = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI, plusone: '1' } })));
+		const before = await db.select().from(schema.booking);
+		expect((await run()).thrown?.status).toBe(403);
+		expect(await db.select().from(schema.booking)).toEqual(before);
+		await setMode('moved');
+		expect((await run()).thrown).toMatchObject({ status: 303 });
+		expect((await bookingOf(DEVON, PLAZA_FRI)).plus_one).toBe(true);
+	});
+
+	test('mirror answers 403 for both', async () => {
+		expect((await open()).thrown?.status).toBe(403);
+		expect((await place()).thrown?.status).toBe(403);
+	});
+
+	test('moving someone stays moved only', async () => {
+		await setMode('synced');
+		const load = await outcome(async () => book.load(await eventFor(db, orgId, { path: `/book?person=${encodeURIComponent(DEVON)}&move=b:x` })));
+		expect(load.thrown?.status).toBe(403);
+		const act = await outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI, move: 'b:x' } })));
+		expect(act.thrown?.status).toBe(403);
 	});
 });
 
@@ -269,12 +309,11 @@ describe('volunteer links (Review Focus 4)', () => {
 		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
 	});
 
-	test('my shifts shows partners by first name only, and open spots', async () => {
+	test('my shifts says how full each is and shows no one else, and open spots', async () => {
 		const token = await personToken(db, orgId, BLAKE);
-		const data = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { mine: { shift: { partners: string[] } }[]; spots: unknown[] };
-		const all = data.mine.flatMap((m) => m.shift.partners);
-		for (const p of all) expect(p).toMatch(/^\S+$/);
-		for (const other of ['avery@', 'casey@', 'devon@', '555']) expect(JSON.stringify(data)).not.toContain(other);
+		const data = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { mine: { shift: { filled: number; spots: number } }[]; spots: unknown[] };
+		for (const m of data.mine) expect(m.shift).not.toHaveProperty('partners');
+		for (const other of ['avery@', 'casey@', 'devon@', '555', 'Casey', 'Avery']) expect(JSON.stringify(data)).not.toContain(other);
 	});
 
 	test('open spots show how many are open and never who is booked there', async () => {
@@ -282,8 +321,8 @@ describe('volunteer links (Review Focus 4)', () => {
 		const placed = await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		expect(placed.ok).toBe(true);
 		const token = await personToken(db, orgId, DEVON);
-		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}` }))) as { spots: { key: string }[] };
-		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }))) as { spots: { key: string }[] };
+		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}?when=2w` }))) as { spots: { key: string }[] };
+		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?when=2w` }))) as { spots: { key: string }[] };
 		// Blake now holds a spot on the plaza shift, which still has one open.
 		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
 		expect(own.spots.map((s) => s.key)).toContain(PLAZA_FRI);
@@ -349,6 +388,22 @@ describe('export', () => {
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
 	});
 
+	test('a note and a contact from 9 pm in New York are dated that day, not the next', async () => {
+		// 9 pm Wednesday December 3 in New York is 02:00 on December 4 in UTC.
+		const at = new Date('2025-12-04T02:00:00Z');
+		await db.insert(schema.note).values({ org_id: orgId, person_key: 'email:avery@example.org', at, by: 'o@example.org', text: 'Late note' });
+		await db.insert(schema.contact).values({ org_id: orgId, person_key: 'email:avery@example.org', at, kind: 'talked', by: 'o@example.org' });
+		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
+		const people = book.getWorksheet('People')!;
+		const head = (people.getRow(1).values as unknown[]).slice(1);
+		const row = (people.getRows(2, people.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1)).find((r) => r.includes('Avery Example'))!;
+		expect(String(row[head.indexOf('Notes')])).toContain('2025-12-03: Late note');
+		expect(String(row[head.indexOf('Contact history')])).toContain('2025-12-03 talked');
+	});
+
 	test('the Sheet log puts a handoff logged in the app on the stack it belongs to', () => {
 		const base = { id: 'x', org_id: 'o', source_row: 0, sheet_id: null, archived: false, volunteer: null, home_quadrant: null, zip: null, notes: null } as const;
 		const req = (source_key: string, source_row: number, delivered: boolean) => ({
@@ -380,6 +435,160 @@ describe('settings', () => {
 		const [m] = await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' }).returning();
 		const r = await outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })));
 		expect(r.returned).toMatchObject({ status: 400 });
+		expect(r.returned).toMatchObject({ data: { error: 'The group needs at least one organizer.' } });
+	});
+
+	test('two removals at once leave one organizer', async () => {
+		const [a, b] = await db.insert(schema.member).values([
+			{ org_id: orgId, email: 'a@example.org', role: 'organizer' },
+			{ org_id: orgId, email: 'b@example.org', role: 'organizer' }
+		]).returning();
+		const runs = await Promise.all([a, b].map((m) => outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })))));
+		const left = (await db.select().from(schema.member).where(eq(schema.member.org_id, orgId))).filter((m) => m.role === 'organizer');
+		expect(left).toHaveLength(1);
+		expect(runs.filter((r) => (r.returned as { data?: { error?: string } } | undefined)?.data?.error === 'The group needs at least one organizer.')).toHaveLength(1);
+	});
+
+	test('removing yourself goes straight to sign-in, with no Saved message', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'organizer' });
+		const event = (await eventFor(db, orgId, { form: { id: me.id }, memberId: me.id })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r = await outcome(async () => settings.actions.remove(event as never));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/sign-in' });
+		expect([...event.cookies.store.keys()]).toEqual([]);
+		expect(await db.select().from(schema.member).where(eq(schema.member.id, me.id))).toEqual([]);
+		// Removing someone else still flashes Saved and returns to Settings.
+		const other = (await db.select().from(schema.member).where(eq(schema.member.email, 'other@example.org')))[0];
+		await db.insert(schema.member).values({ org_id: orgId, email: 'third@example.org', role: 'organizer' });
+		const ev2 = (await eventFor(db, orgId, { form: { id: other.id }, memberId: 'someone-else' })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r2 = await outcome(async () => settings.actions.remove(ev2 as never));
+		expect(r2.thrown).toMatchObject({ status: 303, location: '/settings' });
+		expect(ev2.cookies.store.size).toBe(1);
+	});
+
+	const page = async (memberId?: string) => {
+		const data = await settings.load(await eventFor(db, orgId, { path: '/settings', memberId }));
+		return render(settingsPage as never, { props: { data, form: null } as never }).body;
+	};
+	const removeWords = (body: string) =>
+		[...body.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]*>/g, '').trim()).filter((w) => w.startsWith('Remove'));
+
+	test('the add form uses the team words', async () => {
+		const body = await page();
+		for (const w of ['Add someone to your team', 'Their email: the Google account they will sign in with', 'Let them sign in', 'Their name', 'Organizer</strong>: everything you can do.', 'Viewer</strong>: sees the schedule'])
+			expect(body).toContain(w);
+		expect(body).not.toMatch(/person/i);
+	});
+
+	test('an organizer sets their own name and another member\'s, in every mode', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		const [other] = await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer' }).returning();
+		const nameOf = async (id: string) => (await db.select().from(schema.member).where(eq(schema.member.id, id)))[0].name;
+		for (const mode of ['mirror', 'synced', 'moved'] as const) {
+			await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+			const mineDone = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: me.id, name: ` Jordan ${mode} ` }, memberId: me.id })));
+			expect(mineDone.thrown).toMatchObject({ status: 303, location: '/settings' });
+			expect(await nameOf(me.id)).toBe(`Jordan ${mode}`);
+			const theirs = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: other.id, name: 'Sam Example' }, memberId: me.id })));
+			expect(theirs.thrown?.status).toBe(303);
+			expect(await nameOf(other.id)).toBe('Sam Example');
+		}
+		// Empty clears it, so the email shows again.
+		await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: other.id, name: '  ' }, memberId: me.id })));
+		expect(await nameOf(other.id)).toBeNull();
+	});
+
+	test('a name cannot be set on a member of another group, or by a viewer', async () => {
+		const [other] = await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer' }).returning();
+		const viewer = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { role: 'viewer', form: { id: other.id, name: 'Nope' } })));
+		expect(viewer.thrown?.status).toBe(403);
+		const gone = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: '00000000-0000-4000-8000-000000000000', name: 'Nope' } })));
+		expect(gone.returned).toMatchObject({ status: 400 });
+		expect((await db.select().from(schema.member).where(eq(schema.member.id, other.id)))[0].name).toBeNull();
+	});
+
+	test('rename, private and remove answer 400 for a malformed member id, not 500', async () => {
+		for (const action of [settings.actions.rename, settings.actions.private, settings.actions.remove]) {
+			const r = await outcome(async () => action(await eventFor(db, orgId, { form: { id: 'not-an-id', name: 'Nope', on: '1' } })));
+			expect(r.thrown).toBeUndefined();
+			expect(r.returned).toMatchObject({ status: 400 });
+		}
+	});
+
+	test('each team row has a name form: Your name on your own row, Their name on the others, with a Save key', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer', name: 'Sam Example' });
+		const body = await page(me.id);
+		expect(body.match(/action="\?\/rename"/g)).toHaveLength(2);
+		expect(body).toMatch(/<label[^>]*>Your name<\/label>/);
+		expect((body.match(/<label[^>]*>Their name<\/label>/g) ?? []).length).toBe(2);
+		expect(body).toContain('value="Sam Example"');
+		const forms = [...body.matchAll(/<form[^>]*action="\?\/rename"[\s\S]*?<\/form>/g)].map((m) => m[0]);
+		expect(forms).toHaveLength(2);
+		for (const f of forms) expect(f.replace(/<[^>]*>/g, ' ')).toMatch(/\bSave\b/);
+	});
+
+	test('the only organizer has no Remove button and says why', async () => {
+		await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' });
+		const body = await page();
+		expect(removeWords(body)).toEqual([]);
+		expect(body).toContain('The only organizer. Add another before you can remove this one.');
+		const data = (await settings.load(await eventFor(db, orgId, { path: '/settings' }))) as { members: { canRemove: boolean }[] };
+		expect(data.members.map((m) => m.canRemove)).toEqual([false]);
+	});
+
+	test('your own row reads Remove me (signs you out)', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'organizer' });
+		const words = removeWords(await page(me.id));
+		expect(words.sort()).toEqual(['Remove', 'Remove me (signs you out)']);
+	});
+
+	test('Settings lists the sign-up and When are you free links to copy', async () => {
+		await moveOver(db, orgId, new Date());
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const body = await page();
+		expect(body).toContain('Links to share');
+		expect(body).toContain(`http://localhost:3000/join/${g.slug}`.replace('localhost:3000', 'localhost'));
+		expect(body).toContain(`/free/${g.slug}`);
+		expect(body).toContain('Copy the sign-up page link');
+		expect(body).toContain('Copy the when are you free link');
+		expect(body).toContain('For new volunteers');
+	});
+
+	test('Settings refuses a Setup form link that is not https', async () => {
+		const r = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'http://forms.example.org/setup' } })));
+		expect(r.returned).toMatchObject({ status: 400 });
+		const ok = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'https://forms.example.org/setup' } })));
+		expect(ok.thrown?.status).toBe(303);
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0].setup_form_url).toBe('https://forms.example.org/setup');
+	});
+
+	test('Settings saves How volunteers reach you and refuses an email with no @', async () => {
+		expect(await page()).toContain('How volunteers reach you');
+		const bad = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: 'Jordan Example', phone: '(202) 555-0100', email: 'organizer.example.org' } })));
+		expect(bad.returned).toMatchObject({ status: 400, data: { error: 'That email does not look right.' } });
+		const twice = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { email: 'a@b@example.org' } })));
+		expect(twice.returned).toMatchObject({ status: 400 });
+		const ok = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: ' Jordan Example ', phone: '(202) 555-0100', email: 'organizer@example.org' } })));
+		expect(ok.thrown?.status).toBe(303);
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(g).toMatchObject({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100', contact_email: 'organizer@example.org' });
+		const body = await page();
+		expect(body).toContain('value="Jordan Example"');
+		// Empty saves null.
+		await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: '', phone: '', email: '' } })));
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0]).toMatchObject({ contact_name: null, contact_phone: null, contact_email: null });
+	});
+
+	test('a name given on the add form is stored', async () => {
+		const r = await outcome(async () => settings.actions.add(await eventFor(db, orgId, { form: { email: 'New@Example.org', name: '  Sam Rivers ', role: 'viewer' } })));
+		expect(r.thrown?.status).toBe(303);
+		const [m] = await db.select().from(schema.member).where(eq(schema.member.email, 'new@example.org'));
+		expect(m.name).toBe('Sam Rivers');
+		await outcome(async () => settings.actions.add(await eventFor(db, orgId, { form: { email: 'blank@example.org', name: '   ' } })));
+		const [b] = await db.select().from(schema.member).where(eq(schema.member.email, 'blank@example.org'));
+		expect(b.name).toBeNull();
 	});
 });
 
@@ -440,7 +649,7 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(body).toMatch(/<nav class="bank" aria-label="Which people to show"/);
 		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
-		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Ask who is free', 'Bring in a list']));
+		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Write an ask-who-is-free email', 'Bring in a list']));
 		expect(keys(body, 'key-primary')).toEqual(['Add a person']);
 	});
 
@@ -448,16 +657,25 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(keys(body, 'key-primary')).toEqual([]);
 		expect(body).not.toContain('Bring in a list');
-		expect(body).toContain('Ask who is free');
+		expect(body).toContain('Write an ask-who-is-free email');
 	});
 
-	test('the schedule zoom is a switch bank and Earlier/Later a stepper', async () => {
+	test('the schedule zoom is a switch bank, and the day steps read Previous day and Next day', async () => {
 		const body = await html(schedulePage, async () => schedule.load(await ev('/schedule?day=2025-12-04')));
 		expect(body).toMatch(/<nav class="bank" aria-label="How much to show"/);
 		expect(body).toMatch(/aria-current="page"[^>]*>1 day/);
 		expect(body).toMatch(/<nav class="bank stepper"/);
-		expect(body).toContain('>Earlier</a>');
-		expect(body).toContain('>Later</a>');
+		expect(body).toContain('>Previous day</a>');
+		expect(body).toContain('>Next day</a>');
+		expect(body).not.toContain('>Earlier</a>');
+	});
+
+	test('the 7 and 28 day views keep Earlier and Later', async () => {
+		for (const zoom of [7, 28]) {
+			const body = await html(schedulePage, async () => schedule.load(await ev(`/schedule?zoom=${zoom}&day=2025-12-04`)));
+			expect(body).toContain('>Earlier</a>');
+			expect(body).toContain('>Later</a>');
+		}
 	});
 
 	test('the 28 days open on the Monday of the asked week and step by four weeks', async () => {
@@ -483,18 +701,45 @@ describe('the organizer pages use the three controls', () => {
 		expect(body).toContain('aria-label="Monday, December 1"');
 	});
 
-	test('one day: fuller words per person, and the open spots of a place on one line', async () => {
+	test('one day: places grouped, each with its id, "n of m filled" and short status words', async () => {
 		// The test clock reads early December 2025; the ask was on Monday, December 1.
 		await db.update(schema.booking).set({ asked_at: new Date('2025-12-01T15:00:00Z') }).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.state, 'pencilled')));
 		for (const day of ['2025-12-04', '2025-12-05', '2025-12-06']) {
-			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; people: { state: string }[] }[] };
+			const data = (await schedule.load(await ev(`/schedule?day=${day}`))) as { shifts: { open: number; where: { key: string }; people: { state: string }[] }[] };
 			const body = await html(schedulePage, async () => data);
+			const placeKeys = [...new Set(data.shifts.map((s) => s.where.key))];
+			expect(body.match(/<section class="place[ "][^>]*id="place-/g) ?? []).toHaveLength(placeKeys.length);
+			for (const k of placeKeys) expect(body).toContain(`id="${placeAnchor(k)}"`);
+			expect(body).toMatch(/\d+ of \d+ filled/);
 			const open = data.shifts.filter((s) => s.open > 0);
 			expect(keys(body, 'key-row').filter((k) => k === 'Who could fill it')).toHaveLength(open.length);
-			for (const s of open.filter((s) => s.open > 1)) expect(body).toContain(`${s.open} open spots`);
-			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toContain('>Confirmed</span>');
-			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toContain('>Asked Monday</span>');
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'confirmed'))) expect(body).toMatch(/>Confirmed<\/span>/);
+			if (data.shifts.some((s) => s.people.some((p) => p.state === 'pencilled'))) expect(body).toMatch(/>Tentative<\/span>/);
+			expect(body).not.toMatch(/Pencilled|Asked Monday/);
 		}
+	});
+
+	test('mirror shows no Change menu and no Put someone here; synced shows Can\'t make it but no Coming; moved shows both', async () => {
+		// Only the places: the Needs card above them has menus of its own.
+		const one = async (d: string) => (await html(schedulePage, async () => schedule.load(await ev(`/schedule?day=${d}`)))).split('<div class="places')[1] ?? '';
+		// Thursday is full; Friday and Saturday have open spots.
+		const day = async () => (await Promise.all(['2025-12-04', '2025-12-05', '2025-12-06'].map(one))).join('');
+		const mirror = await day();
+		expect(mirror).toContain('Confirmed');
+		expect(mirror).not.toMatch(/class="menu[ "]/);
+		expect(mirror).not.toContain('Put someone here');
+		expect(mirror).not.toContain("can't make it");
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const synced = await day();
+		expect(synced).toMatch(/class="menu[ "]/);
+		expect(synced).toContain("can't make it");
+		expect(synced).toContain('Put someone here');
+		expect(synced).not.toContain('is coming');
+		expect(synced).not.toContain('Move to another shift');
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		const moved = await day();
+		expect(moved).toContain('Move to another shift');
+		expect(moved).toContain('Put someone here');
 	});
 
 	test('after the move the schedule has one primary: Put someone somewhere', async () => {
@@ -579,3 +824,35 @@ describe('the remaining pages use the controls too', () => {
 	});
 });
 
+
+describe('petition places (change 35)', () => {
+	const PLACES = [
+		{ name: 'Specimen Square', average: 31.8, shifts: 6 },
+		{ name: 'Sample Farmers Market', average: 15.9, shifts: 20 },
+		{ name: 'Test Grocery', average: 8, shifts: 1 }
+	];
+	const draw = async (byPlace: typeof PLACES) => {
+		const data = await petition.load(await eventFor(db, orgId, { path: '/petition' }));
+		return render(petitionPage as never, { props: { data: { ...(data as object), byPlace }, form: null } as never }).body;
+	};
+
+	test('petition places render as a list of bars, widest = largest count', async () => {
+		const body = await draw(PLACES);
+		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
+		expect(list).not.toBe('');
+		expect(list.match(/<li\b/g)).toHaveLength(3);
+		const widths = [...list.matchAll(/class="bar-fill[^"]*" style="width:([\d.]+)%"/g)].map((m) => Number(m[1]));
+		expect(widths).toEqual([100, 50, 25.2]);
+		expect(list).toContain('Specimen Square');
+		expect(list).toContain('6 shifts');
+		expect(list).toContain('1 shift<');
+		expect(body).not.toMatch(/<svg class="chart"[^>]*aria-label="Signatures per volunteer/);
+	});
+
+	test('a zero largest count gives empty bars, never NaN', async () => {
+		const body = await draw(PLACES.map((p) => ({ ...p, average: 0 })));
+		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
+		expect([...list.matchAll(/style="width:([^"]*)"/g)].map((m) => m[1])).toEqual(['0%', '0%', '0%']);
+		expect(body).not.toMatch(/NaN|Infinity/);
+	});
+});

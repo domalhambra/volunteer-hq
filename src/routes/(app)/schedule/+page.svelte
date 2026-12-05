@@ -7,6 +7,7 @@
 	import TodayBoard from '../../../lib/components/TodayBoard.svelte';
 	import Stepper from '../../../lib/components/Stepper.svelte';
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
+	import { byPlace } from '../../../lib/schedule/byPlace';
 	import { addDays, dayWords, timeWords } from '../../../lib/schedule/dates';
 
 	let { data }: PageProps = $props();
@@ -15,6 +16,7 @@
 	const zooms = $derived(
 		([[1, '1 day'], [7, '7 days'], [28, '28 days']] as const).map(([z, label]) => ({ href: zoomLink(z), label, current: data.zoom === z }))
 	);
+	const places = $derived(byPlace(data.shifts));
 	const step = $derived(data.zoom);
 	const prev = $derived(`/schedule?zoom=${data.zoom}&day=${addDays(data.from, -step)}`);
 	const next = $derived(`/schedule?zoom=${data.zoom}&day=${addDays(data.from, step)}`);
@@ -31,7 +33,13 @@
 			<h1>{data.title}</h1>
 		</div>
 		<div class="tools">
-			<Stepper label="Move through the days" earlier={prev} later={next} />
+			<Stepper
+				label="Move through the days"
+				earlier={prev}
+				later={next}
+				earlierWord={data.zoom === 1 ? 'Previous day' : 'Earlier'}
+				laterWord={data.zoom === 1 ? 'Next day' : 'Later'}
+			/>
 			<SwitchBank label="How much to show" items={zooms} />
 		</div>
 	</div>
@@ -54,11 +62,11 @@
 		{#if data.shifts.length === 0}
 			<p class="paper card">No shifts on this day.</p>
 		{:else}
-			<ul class="paper list" aria-label="Places on this day">
-				{#each data.shifts as shift (shift.key)}
-					<DayRow {shift} organizer={data.organizer} moved={data.moved} today={data.today} zone={data.zone} />
+			<div class="places">
+				{#each places as place (place.placeKey)}
+					<DayRow {place} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
 				{/each}
-			</ul>
+			</div>
 		{/if}
 		{#if data.organizer}
 			<div class="row">
@@ -105,6 +113,11 @@
 </main>
 
 <style>
+	.places {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap-row);
+	}
 	.week {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));

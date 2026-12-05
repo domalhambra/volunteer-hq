@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift, ShiftView } from '../../src/lib/server/app/schedule';
-import { needsYou, notNowUntil } from '../../src/lib/schedule/needs';
+import { groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
 
 const ZONE = 'America/New_York';
 
@@ -11,6 +11,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		name: 'Avery Example',
 		short: 'Avery E.',
 		state: 'booked',
+		cancelReason: null,
 		plusOne: false,
 		askedAt: null,
 		attendance: null,
@@ -38,14 +39,58 @@ function shift(over: Partial<ShiftView>): ShiftView {
 	};
 }
 
-const run = (shifts: ShiftView[], now: string, mode: 'mirror' | 'moved' = 'mirror', snoozed = new Set<string>()) =>
+const run = (shifts: ShiftView[], now: string, mode: 'mirror' | 'moved' | 'synced' = 'mirror', snoozed = new Set<string>()) =>
 	needsYou({ shifts, now: new Date(now), zone: ZONE, mode, snoozed });
+
+const petition = (prefix: string, n: number, plan = true): NeedItem[] =>
+	Array.from({ length: n }, (_, i) => ({
+		id: `${prefix}:p${i}`,
+		kind: 'petition' as const,
+		who: ['Avery E.', 'Blake R.', 'Casey T.', 'Dana W.', 'Eli F.'][i % 5],
+		words: `one ${i}`,
+		actions: [{ label: plan ? 'Plan a delivery' : 'See who has sheets', href: '/x' }],
+		at: new Date(`2025-12-0${i + 1}T12:00:00Z`)
+	}));
+
+describe('groupPetition', () => {
+	test('five requests become one row with four names and "and 1 more"', () => {
+		const [row, ...rest] = groupPetition(petition('petition-deliver', 5));
+		expect(rest).toEqual([]);
+		expect(row.id).toBe('petition-deliver');
+		expect(row.words).toBe('5 people asked for sheets and have no delivery planned. Avery E., Blake R., Casey T., Dana W. and 1 more.');
+		expect(row.actions).toEqual([{ label: 'Plan deliveries', href: '/petition/sheets?show=asked' }]);
+		expect(row.at).toEqual(new Date('2025-12-01T12:00:00Z'));
+	});
+
+	test('held sheets and late runs fold the same way; a lone item stays as it is', () => {
+		const held = groupPetition(petition('petition-held', 3));
+		expect(held[0].words).toBe('3 people have held sheets over 10 days with no pickup planned. Avery E., Blake R. and Casey T.');
+		expect(held[0].actions[0]).toEqual({ label: 'Plan pickups', href: '/petition/sheets?show=held' });
+		const late = groupPetition(petition('petition-late', 2));
+		expect(late[0].words).toBe('2 planned runs are not marked done.');
+		expect(late[0].actions).toEqual([{ label: 'Mark them', href: '/petition/sheets' }]);
+		const [one] = petition('petition-deliver', 1);
+		expect(groupPetition([one])).toEqual([one]);
+	});
+
+	test('the held row names the group setting, not a fixed 10 days', () => {
+		expect(groupPetition(petition('petition-held', 3), 7)[0].words).toBe('3 people have held sheets over 7 days with no pickup planned. Avery E., Blake R. and Casey T.');
+		expect(groupPetition(petition('petition-held', 3))[0].words).toContain('over 10 days');
+	});
+
+	test('a group that cannot plan points at who has sheets, and other kinds pass through', () => {
+		const other: NeedItem = { id: 'opened:s1', kind: 'opened', words: 'w', actions: [], at: new Date() };
+		const out = groupPetition([other, ...petition('petition-deliver', 2, false)]);
+		expect(out.map((i) => i.id)).toEqual(['opened:s1', 'petition-deliver']);
+		expect(out[1].actions[0].label).toBe('See who has sheets');
+	});
+});
 
 describe('needs you', () => {
 	test('a pencil-in under 24 hours away needs you; one further away does not', () => {
 		const s = shift({ people: [person({ state: 'pencilled' })], open: 1 });
-		expect(run([s], '2025-12-03T15:00:00Z')[0].words).toBe(
-			'Avery E. is pencilled in at Example Market tomorrow, 9 am to noon, and has not said yes.'
+		expect(run([s], '2025-12-03T15:00:00Z', 'moved')[0].words).toBe(
+			'Avery E. is tentative at Example Market tomorrow, 9 am to noon, and has not said yes.'
 		);
 		expect(run([s], '2025-12-02T12:00:00Z')).toEqual([]);
 	});
@@ -75,6 +120,13 @@ describe('needs you', () => {
 		expect(run([full], '2025-12-02T12:00:00Z')).toEqual([]);
 	});
 
+	test('a swapped booking is no can\'t-make-it, and a real cancel beside it still is', () => {
+		const swapped = person({ bookingKey: 'b9', personKey: 'email:blake@example.org', short: 'Blake R.', state: 'cancelled', cancelReason: 'swapped' });
+		expect(run([shift({ gone: [swapped], open: 2 })], '2025-12-02T12:00:00Z')).toEqual([]);
+		const [item] = run([shift({ gone: [swapped, person({ state: 'cancelled' })], open: 2 })], '2025-12-02T12:00:00Z');
+		expect(item.words).toBe("Avery E. can't make it to Example Market on Thursday, 9 am to noon. That spot is open again.");
+	});
+
 	test('a shift that ended with no record needs you only after the move', () => {
 		const s = shift({ people: [person({ state: 'confirmed' })] });
 		expect(run([s], '2025-12-05T12:00:00Z', 'mirror')).toEqual([]);
@@ -83,12 +135,41 @@ describe('needs you', () => {
 		expect(run([done], '2025-12-05T12:00:00Z', 'moved')).toEqual([]);
 	});
 
-	test('mirror mode offers no change; moved mode offers the answers', () => {
-		const s = shift({ people: [person({ state: 'pencilled' })] });
-		const mirror = run([s], '2025-12-03T15:00:00Z', 'mirror')[0];
-		expect(mirror.actions.every((a) => 'href' in a)).toBe(true);
-		const moved = run([s], '2025-12-03T15:00:00Z', 'moved')[0];
-		expect(moved.actions.map((a) => a.label)).toEqual(['Avery said yes', 'Avery said no']);
+	const pencilled = shift({ people: [person({ state: 'pencilled' })] });
+	const unanswered = shift({ people: [person({ state: 'booked' })] });
+	const labels = (items: NeedItem[]) => items[0].actions.map((a) => a.label);
+
+	test('a moved group gets answer buttons on a pencil item and Coming on an unanswered one', () => {
+		expect(labels(run([pencilled], '2025-12-03T15:00:00Z', 'moved'))).toEqual(['Said yes', 'Said no']);
+		expect(labels(run([unanswered], '2025-12-04T02:01:00Z', 'moved'))).toEqual(['Coming', "Can't make it"]);
+	});
+
+	test('a synced group gets the answers but no Coming', () => {
+		expect(labels(run([pencilled], '2025-12-03T15:00:00Z', 'synced'))).toEqual(['Said yes', 'Said no']);
+		expect(labels(run([unanswered], '2025-12-04T02:01:00Z', 'synced'))).toEqual(["Can't make it"]);
+		const all = [...run([pencilled], '2025-12-03T15:00:00Z', 'synced'), ...run([unanswered], '2025-12-04T02:01:00Z', 'synced')];
+		const posts = all.flatMap((i) => i.actions.flatMap((a) => ('post' in a ? [a.post] : [])));
+		expect(posts).not.toContain('/book?/confirm');
+	});
+
+	test('a mirror group gets no buttons, and the words end with the workbook line', () => {
+		for (const [s, now] of [[pencilled, '2025-12-03T15:00:00Z'], [unanswered, '2025-12-04T02:01:00Z']] as const) {
+			const [item] = run([s], now, 'mirror');
+			expect(item.actions).toEqual([]);
+			expect(item.words.endsWith(' Change it in the workbook.')).toBe(true);
+			expect(item.details).toEqual({ label: "See Avery's details", href: '/people/email%3Aavery%40example.org' });
+		}
+		expect(run([pencilled], '2025-12-03T15:00:00Z', 'moved')[0].words).not.toContain('workbook');
+	});
+
+	test('the kind comes from the id prefix', () => {
+		expect(needKind('pencil:b1')).toBe('answers');
+		expect(needKind('unanswered:b1')).toBe('answers');
+		expect(needKind('opened:s1')).toBe('opened');
+		expect(needKind('petition-held:k:2025-11-01')).toBe('petition');
+		expect(needKind('after:s1')).toBe('after');
+		expect(needKind('fallback:b1')).toBe('fallback');
+		expect(run([pencilled], '2025-12-03T15:00:00Z')[0].kind).toBe('answers');
 	});
 
 	test('nearest shift first, and Not now hides an item', () => {

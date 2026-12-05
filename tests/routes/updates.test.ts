@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -13,6 +13,7 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as updates from '../../src/routes/(app)/updates/+page.server';
+import * as book from '../../src/routes/(app)/book/+page.server';
 import * as schedule from '../../src/routes/(app)/schedule/+page.server';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
@@ -93,6 +94,127 @@ describe('Not now and Leave it open honor back', () => {
 			expect((await post('notnow', form)).thrown, String(back)).toMatchObject({ location: '/schedule' });
 			expect((await post('leave', { ...form, item: ITEM })).thrown, String(back)).toMatchObject({ location: '/schedule' });
 		}
+	});
+});
+
+describe('Updates: grouped lists, answers by mode, set aside', () => {
+	const html = async (path = '/updates') => render(updatesPage as never, { props: { data: await load(path), form: null } as never }).body;
+	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+	const pencil = async (n: number) => {
+		const [s] = await db.select().from(schema.shift).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.date, '2025-12-04')));
+		for (let i = 0; i < n; i++)
+			await db.insert(schema.booking).values({ org_id: orgId, source_key: `b:more${i}`, source_row: 800 + i, person_key: `email:more${i}@example.org`, shift_key: s.source_key, state: 'pencilled', source: 'organizer' });
+	};
+	const needsFormPosts = (body: string) => [...body.matchAll(/<form[^>]*action="(\/book\?\/[a-z]+)"/g)].map((m) => m[1]);
+	const answers = async () => {
+		await db.update(schema.booking).set({ state: 'pencilled' }).where(eq(schema.booking.org_id, orgId));
+	};
+
+	test('one list per kind with counts, one total, and no "1 of N"', async () => {
+		const body = await html();
+		expect(body).toMatch(/<h2 id="needs-heading">Needs you · \d+<\/h2>/);
+		expect(body).toMatch(/<h3>Answers to record · \d+<\/h3>/);
+		expect(body).toMatch(/<h3>Open spots after a cancel · \d+<\/h3>/);
+		expect(body).not.toMatch(/\d+ of \d+/);
+		expect(body).not.toContain('Not now');
+		expect(body).toContain('Set aside for today');
+		const order = ['Answers to record', 'Open spots after a cancel', 'Say who showed up', 'Booked without their link'].map((h) => body.indexOf(`<h3>${h}`)).filter((i) => i >= 0);
+		expect(order).toEqual([...order].sort((a, b) => a - b));
+	});
+
+	test('a group longer than 4 shows 4 rows and "Show n more" with ?all=<kind>', async () => {
+		await pencil(6);
+		const data = (await load('/updates')) as { groups: { kind: string; rows: unknown[]; more: number }[] };
+		const g = data.groups.find((x) => x.kind === 'answers')!;
+		expect(g.rows).toHaveLength(4);
+		expect(g.more).toBeGreaterThanOrEqual(2);
+		const body = await html();
+		expect(body).toContain(`<a href="/updates?all=answers">Show ${g.more} more</a>`);
+		const all = (await load('/updates?all=answers')) as { groups: { kind: string; rows: unknown[]; more: number }[] };
+		const open = all.groups.find((x) => x.kind === 'answers')!;
+		expect(open.more).toBe(0);
+		expect(open.rows).toHaveLength(g.rows.length + g.more);
+		expect(await html('/updates?all=answers')).not.toContain('/updates?all=answers"');
+	});
+
+	test('Set aside for today puts the item in a fold with Bring back, and Bring back returns it', async () => {
+		await answers();
+		const before = (await load('/updates')) as { total: number; groups: { rows: { id: string }[] }[] };
+		const id = before.groups[0].rows[0].id;
+		const aside = await outcome(async () => schedule.actions.notnow(await eventFor(db, orgId, { form: { item: id, back: '/updates' } })));
+		expect(aside.thrown).toMatchObject({ status: 303, location: '/updates' });
+		let body = await html();
+		expect(body).toMatch(/<summary>Set aside for today · 1<\/summary>/);
+		expect(body).toContain('action="/schedule?/bringback"');
+		expect(body).toContain('Bring back');
+		const back = await outcome(async () => schedule.actions.bringback(await eventFor(db, orgId, { form: { item: id, back: '/updates' } })));
+		expect(back.thrown).toMatchObject({ status: 303, location: '/updates' });
+		body = await html();
+		expect(body).not.toContain('Set aside for today ·');
+		expect(body).not.toContain('Bring back');
+	});
+
+	test('Bring back is an organizer action in every mode: it only deletes the snooze row', async () => {
+		for (const mode of ['mirror', 'synced', 'moved'] as const) {
+			await setMode(mode);
+			await forOrg(db, orgId).insert(schema.snooze, { item: 'pencil:x', until: new Date('2026-01-01T00:00:00Z') });
+			const r = await outcome(async () => schedule.actions.bringback(await eventFor(db, orgId, { form: { item: 'pencil:x' } })));
+			expect(r.thrown, mode).toMatchObject({ status: 303 });
+			expect(await forOrg(db, orgId).select(schema.snooze)).toEqual([]);
+		}
+		const none = await outcome(async () => schedule.actions.bringback(await eventFor(db, orgId, { form: {} })));
+		expect(none.returned).toMatchObject({ status: 400 });
+		const viewer = await outcome(async () => schedule.actions.bringback(await eventFor(db, orgId, { role: 'viewer', form: { item: 'x' } })));
+		expect(viewer.thrown?.status).toBe(403);
+	});
+
+	test('synced: answer buttons, no Coming, and each answer a row posts is not a 403', async () => {
+		await setMode('synced');
+		await answers();
+		const body = await html();
+		expect(body).toContain('>Said yes<');
+		expect(body).toContain('>Said no<');
+		expect(body).not.toContain('>Coming<');
+		expect(needsFormPosts(body)).not.toContain('/book?/confirm');
+		// Make one booking a booked, unanswered one: its row offers Can't make it.
+		const [b] = await db.select().from(schema.booking).where(eq(schema.booking.org_id, orgId));
+		await db.update(schema.booking).set({ state: 'booked' }).where(eq(schema.booking.id, b.id));
+		const rows = ((await load('/updates')) as { groups: { rows: { actions: ({ post?: string; fields?: Record<string, string> })[] }[] }[] }).groups.flatMap((g) => g.rows);
+		const posts = rows.flatMap((r) => r.actions).filter((a) => a.post?.startsWith('/book?/'));
+		expect(posts.length).toBeGreaterThan(0);
+		for (const a of posts) {
+			const name = a.post!.split('/').pop() as 'yes' | 'no' | 'cancel';
+			expect(['yes', 'no', 'cancel'], a.post).toContain(name);
+			const r = await outcome(async () => book.actions[name](await eventFor(db, orgId, { form: { ...a.fields!, back: '/updates' } })));
+			expect(r.thrown, a.post).toMatchObject({ status: 303, location: '/updates' });
+		}
+	});
+
+	test('moved: Coming and Can\'t make it show on an unanswered booking', async () => {
+		// Past 9 pm the evening before, a booked person who has not answered needs you.
+		vi.setSystemTime(new Date('2025-12-04T02:30:00Z'));
+		await db.update(schema.booking).set({ state: 'booked' }).where(eq(schema.booking.org_id, orgId));
+		const body = await html();
+		expect(body).toContain('>Coming<');
+		expect(body).toContain("Can't make it<");
+	});
+
+	test('mirror: no answer buttons, the words end with the workbook line, details stay in the menu', async () => {
+		await setMode('mirror');
+		await answers();
+		const body = await html();
+		expect(needsFormPosts(body)).toEqual([]);
+		expect(body).not.toContain('>Said yes<');
+		expect(body).toContain('Change it in the workbook.');
+		expect(body).toMatch(/<a [^>]*href="\/people\/[^"]*"[^>]*>(<!---->)?See Avery(&#39;|')s details/);
+	});
+
+	test('the schedule card says Set aside for today too', async () => {
+		await answers();
+		const data = await schedule.load(await eventFor(db, orgId, { path: '/schedule' }));
+		const body = render(schedulePage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('Set aside for today');
+		expect(body).not.toContain('Not now');
 	});
 });
 

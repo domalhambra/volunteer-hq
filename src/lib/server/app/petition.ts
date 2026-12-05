@@ -12,13 +12,15 @@ import { groupSettings } from './homeNumbers';
 
 type Group = typeof schema.org.$inferSelect;
 
-/** The five handoff kinds and the words each writes in What happened: the workbook's own dropdown words. */
+/** The six handoff kinds and the words each writes in What happened: the workbook's own dropdown words. */
 export const HANDOFF_KINDS = {
 	'dropped-off': 'Blank sheets delivered',
 	'picked-up': 'Filled sheets picked up',
 	'dropped-at-office': 'Filled sheets dropped off',
 	'left-at-drop-spot': 'Sheets left at a drop spot',
-	'turned-in': 'Turned in to campaign'
+	'turned-in': 'Turned in to campaign',
+	/** App only: the Sheet log's dropdown has no such word, so the sync writer never offers it. */
+	'passed-on': 'Sheets passed to someone else'
 } as const;
 export type HandoffKind = keyof typeof HANDOFF_KINDS;
 
@@ -31,17 +33,19 @@ export type HandoffKind = keyof typeof HANDOFF_KINDS;
  * stay as aliases, so rows already logged still count. Any other words count as
  * neither. The match ignores case and spaces at the ends.
  */
-const EFFECT = new Map<string, 'out' | 'back'>([
+const EFFECT = new Map<string, 'out' | 'back' | 'away'>([
 	['blank sheets delivered', 'out'],
 	['filled sheets picked up', 'back'],
 	['filled sheets dropped off', 'back'],
 	['sheets left at a drop spot', 'back'],
+	// The giver's side of a pass: sheets leave them, no signatures count. The receiver's side is a delivery.
+	['sheets passed to someone else', 'away'],
 	['dropped off', 'out'],
 	['picked up', 'back'],
 	['dropped at the office', 'back'],
 	['left at a drop spot', 'back']
 ]);
-/** Out, back, or null for a record-only or unknown word. */
+/** Out, back, away (passed to someone), or null for a record-only or unknown word. */
 export const handoffEffect = (what: string | null) => EFFECT.get((what ?? '').trim().toLowerCase()) ?? null;
 const effect = handoffEffect;
 const isDrop = (what: string | null) => effect(what) === 'out';
@@ -49,7 +53,7 @@ const isPick = (what: string | null) => effect(what) === 'back';
 
 /** Sheets out per volunteer from their handoffs: drop-offs less sheets back. */
 export const sheetsOutFrom = (rows: { what_happened: string | null; sheets: number | null }[]) =>
-	rows.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) ? -(h.sheets ?? 0) : 0), 0);
+	rows.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) || effect(h.what_happened) === 'away' ? -(h.sheets ?? 0) : 0), 0);
 
 /**
  * Signatures in hand on a date: validated in checks dated on or before it, plus
@@ -124,7 +128,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const shifts = counted.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(counted.map((b) => b.shift_key))]))
 		: [];
-	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true });
+	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true }, group.time_zone);
 	const nameOfPlace = new Map(week.map((s) => [s.where.key, s.where.name]));
 	const placeRows = await scoped.select(schema.place);
 	const events = await scoped.select(schema.event);
@@ -261,6 +265,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const w of s.waiting.filter((w) => !w.delivery)) {
 		items.push({
 			id: `petition-deliver:${w.key}`,
+			kind: 'petition',
+			who: w.short,
 			words: `${w.short} asked for petition sheets${w.asked ? ` on ${shortDateWords(w.asked)}` : ''}. No delivery is planned.`,
 			actions: [moved ? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
 			at
@@ -269,6 +275,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const r of s.late) {
 		items.push({
 			id: `petition-late:${r.id}`,
+			kind: 'petition',
 			words: `The ${r.kind} planned for ${shortDateWords(r.date)} with ${r.runner} is not marked done.`,
 			actions: [{ label: 'See the plan', href: '/petition/sheets' }],
 			at
@@ -277,6 +284,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const h of s.holders.filter((h) => (h.daysHeld ?? 0) > s.overdueDays && !h.pickup)) {
 		items.push({
 			id: `petition-held:${h.key}:${h.since}`,
+			kind: 'petition',
+			who: h.short,
 			words: `${h.short} has held ${h.sheetsOut} sheets for ${h.daysHeld} days. No pickup is planned.`,
 			actions: [moved ? { label: 'Plan a pickup', href: `/petition/plan?kind=pickup&person=${encodeURIComponent(h.key)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
 			at
@@ -407,12 +416,41 @@ export async function logHandoff(
 	db: Db,
 	orgId: string,
 	by: string,
-	h: { personKey: string; date: string; kind: HandoffKind; other: string; sheets: number | null; signatures: number | null; where: string | null }
+	h: { personKey: string; date: string; kind: HandoffKind; other: string; sheets: number | null; signatures: number | null; where: string | null; toKey?: string }
 ) {
 	return inGroup(db, orgId, async (t) => {
 		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, h.personKey));
 		if (!p) return null;
 		const what = HANDOFF_KINDS[h.kind];
+		if (h.kind === 'passed-on') {
+			// Two rows: the sheets leave the giver, and arrive with the receiver as a delivery. Signatures never count.
+			if (!h.toKey || h.toKey === h.personKey || !h.sheets) return null;
+			const [to] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, h.toKey));
+			if (!to) return null;
+			const n = `${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}`;
+			const words = `Handoff logged for ${shortName(p.name)}: ${what}, ${n}, to ${shortName(to.name)}.`;
+			const base = { source_row: 0, date: h.date, where_text: h.where || null, signatures: null as number | null, sheets: h.sheets };
+			await insertTracked(t, orgId, { by, words: `Handoff logged for ${shortName(to.name)}: ${HANDOFF_KINDS['dropped-off']}, ${n}, from ${shortName(p.name)}.` }, 'handoff', {
+				...base,
+				source_key: `app:${randomUUID()}`,
+				person_key: to.source_key,
+				what_happened: HANDOFF_KINDS['dropped-off'],
+				volunteer: to.name,
+				handed_by_or_to: p.name,
+				notes: `Passed from ${p.name}`
+			});
+			await insertTracked(t, orgId, { by, words }, 'handoff', {
+				...base,
+				source_key: `app:${randomUUID()}`,
+				person_key: h.personKey,
+				what_happened: what,
+				volunteer: p.name,
+				handed_by_or_to: to.name,
+				signatures: h.signatures
+			});
+			// No single Undo: it would put back one side and leave the other. History lists both lines.
+			return { words: `Saved. ${words}`, change: undefined as string | undefined };
+		}
 		const sheets = h.sheets !== null ? `, ${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}` : '';
 		const words = `Handoff logged for ${shortName(p.name)}: ${what}${sheets}.`;
 		const { change } = await insertTracked(t, orgId, { by, words }, 'handoff', {

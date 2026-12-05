@@ -2,14 +2,14 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { member, organizer } from '../../../lib/server/app/guard';
-import { needsFor, snoozeItem } from '../../../lib/server/app/needs';
+import { bringBack, needsFor, setAsideItem, snoozeItem } from '../../../lib/server/app/needs';
 import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
-import { appEdits } from '../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { todayBoard } from '../../../lib/server/app/today';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +31,7 @@ export const load: PageServerLoad = async (event) => {
 	const organizerView = m.role === 'organizer';
 	const shifts = await shiftsBetween(db, group.id, from, to, {
 		seesPrivate: organizerView || m.sees_private
-	});
+	}, group.time_zone);
 	// A viewer sees short names only (spec section 9).
 	const shown = organizerView
 		? shifts
@@ -63,11 +63,13 @@ export const load: PageServerLoad = async (event) => {
 		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(zoom === 28 ? shown.filter((s) => s.date >= today) : shown),
 		shifts: shown,
 		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
-		needs: organizerView ? await needsFor(db, group, now) : [],
+		needs: organizerView ? (await needsFor(db, group, now)).items : [],
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles: organizerView ? await todayBoard(db, group, now) : [],
 		organizer: organizerView,
-		moved: appEdits(group.mode)
+		moved: appEdits(group.mode),
+		/** The answers (Can't make it, Said yes, Said no, Put someone here) show in synced and moved. */
+		canAnswer: canChange(group.mode)
 	};
 };
 
@@ -77,13 +79,22 @@ const backTo = (form: FormData) => {
 };
 
 export const actions: Actions = {
-	/** "Not now": hides one item until tomorrow. */
+	/** "Set aside for today": hides one item until tomorrow. */
 	notnow: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
 		const item = String(form.get('item') ?? '');
 		if (!item) return fail(400, { error: 'Nothing to hide.' });
-		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
+		await setAsideItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
+		redirect(303, backTo(form));
+	},
+	/** "Bring back": puts a set-aside item on the list again. It only deletes the app's own snooze row, so every mode may do it, like "Set aside for today". */
+	bringback: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
+		if (!item) return fail(400, { error: 'Nothing to bring back.' });
+		await bringBack(getDb(), org.id, item);
 		redirect(303, backTo(form));
 	},
 	/** "Leave it open": hides an opened spot until its shift starts. */

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Updates</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><style>
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:#1f2a24;color:#fff;font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+body{padding-bottom:64px}
+.rv-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;background:#1f2a24;color:#fff;padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none}
+a.rv-missing{cursor:not-allowed}
+</style></head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[--><!--[0--><!--[--><header class="bar svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><a class="brand svelte-1v2axqk" href="#"><span class="brand-org svelte-1v2axqk" title="Made-up Group">Made-up Group</span> <span class="brand-app svelte-1v2axqk">Volunteer HQ</span></a> <nav class="nav svelte-1v2axqk" aria-label="Main"><!--[--><a href="#" class="svelte-1v2axqk">Schedule</a><a href="#" class="svelte-1v2axqk">People</a><a href="#" class="svelte-1v2axqk">Places</a><a href="#" class="svelte-1v2axqk">Messages</a><a href="#" class="svelte-1v2axqk">Petition</a><a href="#" aria-current="page" class="svelte-1v2axqk">Updates</a><a href="#" class="svelte-1v2axqk">Settings</a><!--]--></nav></div></header> <div class="status svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="svelte-1v2axqk">You work in the app now. The workbook is no longer read.</p> <!--[-1--><!--]--> <!--[-1--><!--]--></div></div> <!--[-1--><!--]--> <!--[--><!--[-1--><!--[--><main class="wrap"><details class="pv-legend" id="pv-legend" open><summary>Changes from the review on this screen</summary><ol><li value="14">Answer buttons sit on the Updates row and on each shift of the person page. After a cancel, Find someone for this spot.</li><li value="15">Not now becomes Set aside for today, folded at the bottom with Bring back. Same-kind items are grouped.</li><li value="16">Updates: one tight row per item (about 44 px), buttons on the right at their 36 px floor, the count once in each heading.</li></ol><p class="pv-compare">The numbers in circles mark each change on the screen.</p></details>
+<div class="head"><div class="head-title"><p class="quiet">What happened since your last visit, and anything that needs you. You can undo any change.</p><h1>Updates</h1></div></div>
+<div class="pv-sub"><h2>Needs you · 79</h2><a class="pv-mark" href="#pv-legend" title="Change 16">16</a></div>
+
+<h3>Answers to record · 7 <a class="pv-mark" href="#pv-legend" title="Change 14">14</a></h3>
+<ul class="pv-rows pv-tight">
+<li><div class="pv-main"><p><strong>Morgan M.</strong> pencilled in at Specimen Square today, 2 to 4 pm. Has not said yes.</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Said yes</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Said no</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+<li><div class="pv-main"><p><strong>Emerson B.</strong> has not answered the reminder for Test Grocery today, 2 to 4 pm.</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Coming</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Can&#39;t make it</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+<li><div class="pv-main"><p><strong>Casey P.</strong> pencilled in at Example Street Fair tomorrow, 10 am to 1 pm.</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Said yes</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Said no</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+<li><div class="pv-main"><p><strong>Morgan D.</strong> pencilled in at Fixture Park tomorrow, 10 am to noon.</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Said yes</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">Said no</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+</ul>
+<p><a href="#">Show 3 more</a></p>
+
+<h3>Open spots after a cancel · 13</h3>
+<ul class="pv-rows pv-tight">
+<li><div class="pv-main"><p><strong>Dakota E.</strong> can't make it to Rehearsal Hall, Thursday, 10 am to noon.</p></div><div class="pv-act"><a class="key key-row" href="proposed-refill.html">Find someone</a><form method="POST" class="inline"><button type="submit" class="key key-row">Leave it open</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+<li><div class="pv-main"><p><strong>Parker T.</strong> can't make it to Rehearsal Hall, Thursday, noon to 2 pm.</p></div><div class="pv-act"><a class="key key-row" href="proposed-refill.html">Find someone</a><form method="POST" class="inline"><button type="submit" class="key key-row">Leave it open</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+</ul>
+<p><a href="#">Show 11 more</a></p>
+
+<h3>Petition sheets <a class="pv-mark" href="#pv-legend" title="Change 15">15</a></h3>
+<ul class="pv-rows pv-tight">
+<li><div class="pv-main"><p><strong>14 people asked for sheets</strong> and have no delivery planned.</p><p class="quiet">Blake S., Gray I., Jamie D., Val E. and 10 more</p></div><div class="pv-act"><a class="key key-row" href="#">Plan deliveries</a></div></li>
+<li><div class="pv-main"><p><strong>10 people have held sheets over 10 days</strong> with no pickup planned.</p><p class="quiet">Finley N. 27 days, Wren N. 24, Gray N. 24 and 7 more</p></div><div class="pv-act"><a class="key key-row" href="#">Plan pickups</a></div></li>
+<li><div class="pv-main"><p><strong>3 planned runs are not marked done</strong>, from Dec 2 and Dec 3.</p></div><div class="pv-act"><a class="key key-row" href="#">Mark them</a></div></li>
+</ul>
+
+<h3>Say who showed up · 32</h3>
+<ul class="pv-rows pv-tight">
+<li><div class="pv-main"><p>How did <strong>Placeholder Pool</strong> go on Nov 29?</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Say who showed up</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+<li><div class="pv-main"><p>How did <strong>Fixture Park</strong> go on Nov 28?</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Say who showed up</button></form><details class="pv-menu"><summary class="key key-quiet">&hellip;<span class=sr> more</span></summary><div><form method="POST" class="inline"><button type="submit" class="key key-row">Set aside for today</button></form><form method="POST" class="inline"><button type="submit" class="key key-row">See details</button></form></div></details></div></li>
+</ul>
+<p><a href="#">Show 30 more</a></p>
+
+<details class="pv-fold"><summary>Set aside for today · 2 <a class="pv-mark" href="#pv-legend" title="Change 15">15</a></summary>
+<p class="quiet">These come back on their own tomorrow.</p>
+<ul class="pv-rows pv-tight">
+<li><div class="pv-main"><p>How did Specimen Square go on Nov 27?</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Bring back</button></form></div></li>
+<li><div class="pv-main"><p>Oakley T. pencilled in at Sample Farmers Market tomorrow, 10 am to noon.</p></div><div class="pv-act"><form method="POST" class="inline"><button type="submit" class="key key-row">Bring back</button></form></div></li>
+</ul></details>
+<h2>What happened</h2><p>Nothing has happened since your last visit.</p>
+<p class="pv-hint"><a class="pv-mark" href="#pv-legend" title="Change 14">14</a>Before the move over, answer rows say Change it in the workbook in place of the buttons.</p>
+</main><!--]--><!--]--><!--]--><!----> <footer class="foot svelte-1v2axqk"><div class="wrap svelte-1v2axqk"><p class="quiet svelte-1v2axqk"><span title="Made-up Group" class="svelte-1v2axqk">Made-up Group</span>, Volunteer HQ</p> <form method="POST" class="svelte-1v2axqk"><!--[-1--><button type="submit" class="key key-row"><!---->Sign out<!----></button><!--]--><!----></form></div></footer><!--]--><!--]--><!--]--><!----><!--]--><!--]--><!--]--><!----> <!--[-1--><div id="svelte-announcer" aria-live="assertive" aria-atomic="true" style="position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px"><!----></div><!--]--><!--]-->
+			
+			
+		</div>
+	
+
+<div class="rv-bar"><a href="#">All screens</a><span class="rv-name">Proposed: Updates <span class="rv-tag">Proposed, applies changes 14, 15, 16</span></span><a href="proposed-refill.html">Previous proposal</a><a href="proposed-schedule.html">Next proposal</a></div><div class="rv-toast" role="status"></div></body></html>

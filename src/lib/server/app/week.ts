@@ -67,12 +67,12 @@ export function weekRow(rows: PriorityRecord[]): PriorityRecord | null {
 	return sorted.find((p) => p.place_or_event_1 || p.place_or_event_2 || p.place_or_event_3 || p.place_or_event_4) ?? sorted[0] ?? null;
 }
 
-export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivate = true) {
+export async function weekPlan(db: Db, orgId: string, monday: string, zone: string, seesPrivate = true) {
 	const sunday = addDays(monday, 6);
 	const scoped = forOrg(db, orgId);
 	const [priorities, shifts, availability, people] = await Promise.all([
 		scoped.select(schema.priority, eq(schema.priority.week_of, monday)),
-		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }),
+		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }, zone),
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
 		scoped.select(schema.person)
 	]);
@@ -97,7 +97,7 @@ export async function weekPlan(db: Db, orgId: string, monday: string, seesPrivat
 				pencilled,
 				open,
 				days: daysWords(mine),
-				counts: `${booked} booked, ${pencilled} pencilled in, ${open} open`
+				counts: `${booked} booked, ${pencilled} tentative, ${open} open`
 			});
 		}
 	}

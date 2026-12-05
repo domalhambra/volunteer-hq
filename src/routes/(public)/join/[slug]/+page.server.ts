@@ -1,13 +1,20 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { findByPhoneOrEmail, groupForJoin, matchOrAdd, mayBook, openSpots, storeAnswers } from '../../../../lib/server/app/volunteer';
+import { countFull, findByPhoneOrEmail, groupForJoin, matchOrAdd, mayBook, openSpots, storeAnswers } from '../../../../lib/server/app/volunteer';
 import { inGroup } from '../../../../lib/server/app/history';
-import { placePerson } from '../../../../lib/server/app/book';
+import { placePerson, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { firstOf, rememberSignup, takeSignup } from '../../../../lib/server/app/signupNote';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import type { Db } from '../../../../lib/server/db/client';
 import type * as schema from '../../../../lib/server/db/schema';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { bookingStateWord } from '../../../../lib/schedule/personWords';
+import { parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
+import { describeShifts } from '../../../../lib/server/app/schedule';
+import { forOrg } from '../../../../lib/server/db/scope';
+import { and, eq, inArray } from 'drizzle-orm';
+import * as tables from '../../../../lib/server/db/schema';
 
 type Group = typeof schema.org.$inferSelect;
 const FULL = 'This shift is full. Every spot is taken.';
@@ -29,19 +36,74 @@ const spotWords = async (db: Db, group: Group) =>
 		open: s.open
 	}));
 
+/** A sign-up here is placed by `placePerson`, which makes the booking `booked`. The word is the own link's word for that state. */
+const SIGNUP_WORD = bookingStateWord.booked;
+
+/** How long after signing up the result page still lists the spots. */
+const RECENT = 60 * 60_000;
+
+/**
+ * The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full.
+ * Only a shift with a sign-up booking made in the last hour is listed; any other key in the address is dropped.
+ * The address carries only shift keys, so no one's booking state is read: the word is the one for a fresh sign-up.
+ * The hour counts from the booking's first change-log line (its insert).
+ */
+async function tookSpots(db: Db, group: Group, keys: string[], now = new Date()) {
+	if (!keys.length) return [];
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(tables.booking, and(inArray(tables.booking.shift_key, keys), eq(tables.booking.source, 'signup')));
+	if (!bookings.length) return [];
+	const lines = await scoped.select(
+		tables.change,
+		and(eq(tables.change.table_name, 'booking'), inArray(tables.change.record_key, bookings.map((b) => b.source_key)))
+	);
+	const since = now.getTime() - RECENT;
+	const recent = new Set<string>();
+	for (const b of bookings) {
+		const mine = lines.filter((l) => l.record_key === b.source_key && !l.undone_at).map((l) => l.at.getTime());
+		// No history line means no known time: not listed.
+		if (mine.length && Math.min(...mine) >= since && b.state !== 'cancelled') recent.add(b.shift_key);
+	}
+	const rows = await scoped.select(tables.shift, inArray(tables.shift.source_key, [...recent]));
+	const views = await describeShifts(db, group.id, rows, { seesPrivate: false }, group.time_zone);
+	return views
+		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+		.map((s) => ({
+			key: s.key,
+			where: s.where.name,
+			address: s.where.address,
+			words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
+			filled: s.people.length,
+			spots: s.spots,
+			status: SIGNUP_WORD
+		}));
+}
+
 export const load: PageServerLoad = async (event) => {
-	const group = await groupForJoin(getDb(), event.params.slug);
+	const db = getDb();
+	const group = await groupForJoin(db, event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
 	// A synced group: find yourself by phone or email first (D13). No spots before that.
-	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, areas: [], spots: [], done: null, missed: 0 };
-	const spots = await openSpots(getDb(), group, new Date(), 21);
+	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, notes: [], first: '', took: [] };
+	const now = new Date();
+	const open = await openSpots(db, group, now, 14);
+	const query = parseSpotQuery(event.url.searchParams);
+	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
+	const done = event.url.searchParams.get('done');
+	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
+	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [] };
 	return {
 		fallback: false,
 		group: group.name,
+		setupUrl: null,
 		areas: AREAS,
-		spots: spots.map((s) => ({ key: s.key, where: s.where, address: s.address, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open })),
-		done: event.url.searchParams.get('done'),
-		missed: Number(event.url.searchParams.get('missed') ?? 0)
+		spots: shown,
+		total,
+		query,
+		done,
+		notes: said.notes,
+		first: said.first,
+		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
 
@@ -59,10 +121,13 @@ export const actions: Actions = {
 		const phone = String(form.get('phone') ?? '').trim().slice(0, 40) || null;
 		const areas = form.getAll('area').map(String).filter((a) => AREAS.includes(a));
 		const note = String(form.get('note') ?? '').trim().slice(0, 1000);
+		// A filter key is a submit key in this form: it sends back what was typed with the new filter, and books nothing.
+		// (SvelteKit does not mix a default action with named ones, so the key is a field of the default action.)
+		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
-		if (!name) return fail(400, { error: 'Write your name.', name, email, phone });
-		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone });
-		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', name, email, phone });
+		if (!name) return fail(400, { error: 'Write your name.', name, email, phone, areas, note, picked });
+		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone, areas, note, picked });
+		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', name, email, phone, areas, note, picked });
 		const today = todayIn(group.time_zone);
 		const person = await inGroup(db, group.id, async (t) => {
 			const { person } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');
@@ -73,21 +138,45 @@ export const actions: Actions = {
 			await storeAnswers(t, group.id, person.source_key, 'Sign-up page', { name, email, phone }, answers, today);
 			return person;
 		});
-		const open = new Set((await openSpots(db, group, new Date(), 21)).map((s) => s.key));
-		let booked = 0;
-		let missed = 0;
-		for (const key of picked) {
-			if (!open.has(key)) {
-				missed++;
-				continue;
-			}
-			const done = await placePerson(db, group.id, group.time_zone, { personKey: person.source_key, shiftKey: key, source: 'signup', by: `volunteer:${person.source_key}` });
-			if (done.ok) booked++;
-			else missed++;
-		}
-		redirect(303, `/join/${event.params.slug}?done=${booked}&missed=${missed}`);
+		// One transaction under the group's lock, the own link's way: overlaps skip, full spots lose, the rest are gone.
+		const asked = [...new Set(picked)];
+		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
+		const offered = asked.filter((k) => open.has(k));
+		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, by: `volunteer:${person.source_key}`, source: 'signup' });
+		const full = (await countFull(db, group, asked.filter((k) => !open.has(k)), person.source_key)) + done.full;
+		const other = asked.length - offered.length + done.gone - full;
+		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
+		const back = new URLSearchParams({ done: String(done.booked.length) });
+		for (const key of done.booked) back.append('s', key);
+		rememberSignup(event.cookies, { first: firstOf(name), notes: takeNotes(done.skipped, full, other) });
+		redirect(303, `/join/${event.params.slug}?${back}`);
 	}
 };
+
+/**
+ * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
+ * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
+ */
+async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string }) {
+	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
+	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
+	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
+	const query = parseSpotQuery(current);
+	const now = new Date();
+	const { shown, total } = spotFilter(await openSpots(db, group, now, 14), query, todayIn(group.time_zone, now));
+	return {
+		filtered: true as const,
+		name: typed.name,
+		email: typed.email ?? '',
+		phone: typed.phone ?? '',
+		areas: typed.areas,
+		note: typed.note,
+		query,
+		spots: shown,
+		total,
+		picked: form.getAll('shift').map(String).slice(0, 10)
+	};
+}
 
 /**
  * A synced group's sign-up page (D13): what someone typed finds a person already

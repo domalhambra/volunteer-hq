@@ -7,25 +7,29 @@ import {
 	archivePlace,
 	changePlaceRules,
 	placeDetail,
-	ruleWords,
+	ruleLines,
 	setShiftSpots
 } from '../../../../lib/server/app/places';
 import { timeField, timesFrom } from '../../../../lib/server/app/forms';
-import { todayIn } from '../../../../lib/schedule/dates';
+import { timeWords, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
 import { safeBack } from '../../../../lib/server/safeBack';
 import { appEdits } from '../../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const today = todayIn(org.time_zone);
-	const found = await placeDetail(getDb(), org.id, event.params.key, today);
+	const found = await placeDetail(getDb(), org.id, event.params.key, today, org.time_zone);
 	if (!found) error(404, 'That place is not on your list.');
 	const times = [...new Map(found.rules.map((r) => [`${r.start_time}-${r.end_time}`, { start: r.start_time, end: r.end_time }])).values()];
 	return {
 		...found,
 		key: event.params.key,
 		today,
-		pattern: ruleWords(found.rules),
+		lines: found.event
+			? found.event.start_time && found.event.end_time
+				? [{ time: timeWords(found.event.start_time, found.event.end_time), days: shortDateWords(found.event.date) }]
+				: []
+			: ruleLines(found.rules),
 		values: found.place
 			? {
 					name: found.place.name,

@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { SESSION_COOKIE } from '../../../lib/server/auth/session';
 import { getDb } from '../../../lib/server/db/client';
 import { groupSettings } from '../../../lib/server/app/homeNumbers';
 import { flash, organizer } from '../../../lib/server/app/guard';
@@ -12,6 +13,7 @@ import {
 	moveBack,
 	removeMember,
 	setGoal,
+	setMemberName,
 	setSeesPrivate,
 	turnOffSync,
 	turnOnSync,
@@ -36,7 +38,12 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	return {
 		me: member.id,
-		members: await members(db, org.id),
+		members: (await members(db, org.id)).map((m, _i, all) => ({
+			...m,
+			isYou: m.id === member.id,
+			// The only organizer cannot be removed; removeMember refuses it too.
+			canRemove: !(m.role === 'organizer' && all.filter((x) => x.role === 'organizer').length === 1)
+		})),
 		group: {
 			name: group.name,
 			zone: group.time_zone,
@@ -47,7 +54,8 @@ export const load: PageServerLoad = async (event) => {
 			publicPages: appEdits(group.mode),
 			canMoveBack: group.mode === 'moved' && !group.first_change_at,
 			slug: group.slug,
-			setupFormUrl: group.setup_form_url
+			setupFormUrl: group.setup_form_url,
+			contact: { name: group.contact_name ?? '', phone: group.contact_phone ?? '', email: group.contact_email ?? '' }
 		},
 		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
 		goal: await getGoal(db, org.id),
@@ -60,27 +68,49 @@ export const load: PageServerLoad = async (event) => {
 
 const back = '/settings';
 
+const NOT_ON_TEAM = 'That member is not on the team.';
+// Member ids are UUIDs; a malformed one would make Postgres throw, so it is refused here.
+const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 export const actions: Actions = {
 	add: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
 		const role = form.get('role') === 'viewer' ? 'viewer' : 'organizer';
-		const problem = await addMember(getDb(), org.id, String(form.get('email') ?? ''), role, form.get('private') === '1');
+		const problem = await addMember(getDb(), org.id, String(form.get('email') ?? ''), role, form.get('private') === '1', String(form.get('name') ?? '') || null);
 		if (problem) return fail(400, { error: problem });
 		flash(event.cookies, `Saved. That address can sign in now, as ${role === 'viewer' ? 'a viewer' : 'an organizer'}.`);
 		redirect(303, back);
 	},
 	remove: async (event) => {
-		const { org } = organizer(event);
-		const problem = await removeMember(getDb(), org.id, String((await event.request.formData()).get('id') ?? ''));
+		const { org, member } = organizer(event);
+		const id = String((await event.request.formData()).get('id') ?? '');
+		const problem = await removeMember(getDb(), org.id, id);
 		if (problem) return fail(400, { error: problem });
+		// Removing yourself ends your session: straight to sign-in, with no Saved message to flash first.
+		if (id === member.id) {
+			event.cookies.delete(SESSION_COOKIE, { path: '/' });
+			redirect(303, '/sign-in');
+		}
 		flash(event.cookies, 'Saved. That address can no longer sign in.');
+		redirect(303, back);
+	},
+	// A name on the team: the call script and the history show it. Open to any member's row, in every mode (it is the team, not the schedule).
+	rename: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const id = String(form.get('id') ?? '');
+		if (!isId(id)) return fail(400, { error: NOT_ON_TEAM });
+		if (!(await setMemberName(getDb(), org.id, id, String(form.get('name') ?? '')))) return fail(400, { error: NOT_ON_TEAM });
+		flash(event.cookies, 'Saved. The name is changed.');
 		redirect(303, back);
 	},
 	private: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
-		await setSeesPrivate(getDb(), org.id, String(form.get('id') ?? ''), form.get('on') === '1');
+		const id = String(form.get('id') ?? '');
+		if (!isId(id)) return fail(400, { error: NOT_ON_TEAM });
+		await setSeesPrivate(getDb(), org.id, id, form.get('on') === '1');
 		redirect(303, back);
 	},
 	zone: async (event) => {
@@ -114,6 +144,16 @@ export const actions: Actions = {
 		if (url && !/^https:\/\/\S+$/.test(url)) return fail(400, { error: 'Paste the whole address, starting with https://' });
 		await updateGroup(getDb(), org.id, { setup_form_url: url || null });
 		flash(event.cookies, url ? 'Saved. Someone not found goes to the Setup form.' : 'Saved. The Setup form address is removed.');
+		redirect(303, back);
+	},
+	reach: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const get = (k: string, max: number) => String(form.get(k) ?? '').trim().slice(0, max);
+		const [name, phone, email] = [get('name', 120), get('phone', 40), get('email', 200)];
+		if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(400, { error: 'That email does not look right.' });
+		await updateGroup(getDb(), org.id, { contact_name: name || null, contact_phone: phone || null, contact_email: email || null });
+		flash(event.cookies, 'Saved. Volunteers see this when their link is turned off.');
 		redirect(303, back);
 	},
 	sync: async (event) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import CopyBlock from '../../../lib/components/CopyBlock.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -15,33 +16,47 @@
 	<section class="paper">
 		<div class="plate"><h2>Who can sign in</h2></div>
 		<div class="card">
-			<p class="quiet">Organizers can do everything. Viewers see the schedule and the petition count, with short names only. No phones, no addresses, no changes.</p>
 			<ul class="paper lines">
 				{#each data.members as m (m.id)}
 					<li>
-						<span class="grow"><strong>{m.email}</strong> · {m.role === 'organizer' ? 'Organizer' : 'Viewer'}{m.id === data.me ? ' (you)' : ''}</span>
+						<span class="grow">
+							<strong>{m.name?.trim() || m.email}</strong>{m.name?.trim() ? ` · ${m.email}` : ''} · {m.role === 'organizer' ? 'Organizer' : 'Viewer'}{m.isYou ? ' (you)' : ''}
+							{#if !m.canRemove}<br /><span class="quiet">The only organizer. Add another before you can remove this one.</span>{/if}
+						</span>
+						<form method="POST" action="?/rename" class="rename">
+							<input type="hidden" name="id" value={m.id} />
+							<label for={`name-${m.id}`}>{m.isYou ? 'Your name' : 'Their name'}</label>
+							<input id={`name-${m.id}`} type="text" name="name" value={m.name ?? ''} autocomplete={m.isYou ? 'name' : 'off'} />
+							<Button variant="row">Save</Button>
+						</form>
 						{#if m.role === 'viewer'}
 							<form method="POST" action="?/private">
 								<input type="hidden" name="id" value={m.id} /><input type="hidden" name="on" value={m.sees_private ? '0' : '1'} />
 								<Button variant="row">{m.sees_private ? 'Sees private events: turn off' : 'Let them see private events'}</Button>
 							</form>
 						{/if}
-						<form method="POST" action="?/remove">
-							<input type="hidden" name="id" value={m.id} />
-							<Button variant="row">Remove</Button>
-						</form>
+						{#if m.canRemove}
+							<form method="POST" action="?/remove">
+								<input type="hidden" name="id" value={m.id} />
+								<Button variant="row">{m.isYou ? 'Remove me (signs you out)' : 'Remove'}</Button>
+							</form>
+						{/if}
 					</li>
 				{/each}
 			</ul>
+			<h3>Add someone to your team</h3>
 			<form method="POST" action="?/add" class="stack">
-				<label for="email">Google address</label>
+				<label for="email">Their email: the Google account they will sign in with</label>
 				<input id="email" type="email" name="email" />
+				<label for="name">Their name</label>
+				<input id="name" type="text" name="name" />
+				<p class="quiet">Shown on call history and the call script. Leave blank to show the email.</p>
 				<fieldset>
-					<legend>As</legend>
-					<label class="choice"><input type="radio" name="role" value="organizer" checked />Organizer</label>
-					<label class="choice"><input type="radio" name="role" value="viewer" />Viewer</label>
+					<legend>What they can do</legend>
+					<label class="choice"><input type="radio" name="role" value="organizer" checked /><span><strong>Organizer</strong>: everything you can do.</span></label>
+					<label class="choice"><input type="radio" name="role" value="viewer" /><span><strong>Viewer</strong>: sees the schedule and the petition count, short names only. No phones, no addresses, no changes.</span></label>
 				</fieldset>
-				<p><Button variant="action">Add this address</Button></p>
+				<p><Button variant="action">Let them sign in</Button></p>
 			</form>
 		</div>
 	</section>
@@ -67,7 +82,6 @@
 					{/if}
 					<h3>Volunteers without their link</h3>
 					<p>Anyone can find themself by phone or email and book one shift, which shows up on your list to check. Someone not on People goes to the Setup form.</p>
-					<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
 					<form method="POST" action="?/setupform" class="stack">
 						<label for="setup">The Setup form's address</label>
 						<input id="setup" type="url" name="url" value={data.group.setupFormUrl ?? ''} placeholder="https://" />
@@ -89,13 +103,40 @@
 					<p><Button variant="primary" href="/settings/move">Get ready to move over</Button></p>
 				{/if}
 			{/if}
-			{#if data.group.publicPages && data.group.slug}
-				<h3>Your public pages</h3>
-				<p>Sign-up page for new volunteers:</p>
-				<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
-				<p>"When are you free" page:</p>
-				<pre class="window copy">{data.origin}/free/{data.group.slug}</pre>
-			{/if}
+		</div>
+	</section>
+
+	{#if data.group.slug && (data.group.publicPages || data.group.mode === 'synced')}
+		<section class="paper">
+			<div class="plate"><h2>Links to share</h2></div>
+			<div class="card stack">
+				<div class="stack">
+					<p>{data.group.publicPages ? 'For new volunteers. It signs them up and lets them pick spots.' : 'For volunteers who lost their link. They find themselves by phone or email and book one spot. Someone not on People goes to the Setup form.'}</p>
+					<CopyBlock label="Sign-up page link" text={`${data.origin}/join/${data.group.slug}`} />
+				</div>
+				{#if data.group.publicPages}
+					<div class="stack">
+						<p>For volunteers who have no spot that works. They say which days they are free, and you match them to spots.</p>
+						<CopyBlock label="When are you free link" text={`${data.origin}/free/${data.group.slug}`} />
+					</div>
+				{/if}
+			</div>
+		</section>
+	{/if}
+
+	<section class="paper">
+		<div class="plate"><h2>How volunteers reach you</h2></div>
+		<div class="card">
+			<p class="quiet">Shown on a volunteer's page when their link is turned off, so they can ask for a new one. Leave a box empty to hide it.</p>
+			<form method="POST" action="?/reach" class="stack">
+				<label for="cname">Your name, as volunteers know you</label>
+				<input id="cname" type="text" name="name" autocomplete="off" value={data.group.contact.name} />
+				<label for="cphone">Phone for calls and texts</label>
+				<input id="cphone" type="tel" name="phone" autocomplete="off" value={data.group.contact.phone} />
+				<label for="cemail">Email</label>
+				<input id="cemail" type="email" name="email" autocomplete="off" value={data.group.contact.email} />
+				<p><Button variant="action">Save</Button></p>
+			</form>
 		</div>
 	</section>
 
@@ -143,3 +184,14 @@
 		</div>
 	</section>
 </main>
+
+<style>
+	/* The name form sits on its own line under the row's words, label above its field, key beside it. */
+	.rename {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+		flex-basis: 100%;
+	}
+</style>

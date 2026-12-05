@@ -3,7 +3,6 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, todayIn, zonedInstant } from '../../schedule/dates';
-import type { NeedItem } from '../../schedule/needs';
 import { recentChanges } from './history';
 import { needsFor } from './needs';
 import { appEdits } from './mode';
@@ -69,7 +68,7 @@ function cameInBy(tab: string): string {
 
 /** Every needs-you item, then the lines since `since`, grouped by day, newest day first. */
 export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
-	const needs: NeedItem[] = await needsFor(db, group, now);
+	const { items: needs, setAside } = await needsFor(db, group, now);
 	const zone = group.time_zone;
 	const moved = appEdits(group.mode);
 
@@ -120,5 +119,5 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
 	const days = [...byDay.entries()]
 		.sort(([a], [b]) => (a < b ? 1 : -1))
 		.map(([date, dayLines]) => ({ date, lines: dayLines }));
-	return { needs, days };
+	return { needs, setAside, days };
 }

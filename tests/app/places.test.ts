@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, ruleWords } from '../../src/lib/server/app/places';
+import { render } from 'svelte/server';
+import PlacesPage from '../../src/routes/(app)/places/+page.svelte';
+import PlacePage from '../../src/routes/(app)/places/[key]/+page.svelte';
+import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, placesList, ruleLines, ruleWords, setShiftSpots } from '../../src/lib/server/app/places';
 import { placePerson } from '../../src/lib/server/app/book';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -33,7 +36,7 @@ describe('places', () => {
 	test("an event's page opens and lists its shifts", async () => {
 		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, area: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }], spots: 3, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
-		const detail = await placeDetail(db, orgId, done.key, TODAY);
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
 		expect(detail?.event?.source_key).toBe(done.key);
 		expect(detail?.shifts.length).toBe(1);
 	});
@@ -81,5 +84,109 @@ describe('places', () => {
 
 	test('rule words', () => {
 		expect(ruleWords([{ weekday: 5, start_time: '10:00', end_time: '12:00', spots: 2 }, { weekday: 6, start_time: '10:00', end_time: '12:00', spots: 2 }])).toBe('Fri and Sat, 10 am to noon');
+	});
+
+	test('ruleLines gives one line per time, sorted by start', () => {
+		const r = (weekday: number, start_time: string, end_time: string) => ({ weekday, start_time, end_time, spots: 2 });
+		expect(ruleLines([r(1, '14:00', '16:00'), r(3, '14:00', '16:00'), r(5, '14:00', '16:00'), r(6, '09:00', '11:00')])).toEqual([
+			{ time: '9 to 11 am', days: 'Sat' },
+			{ time: '2 to 4 pm', days: 'Mon, Wed, Fri' }
+		]);
+		expect(ruleLines([])).toEqual([]);
+	});
+
+	test('spots never go below the booked count', async () => {
+		const done = await addPlace(db, orgId, 'o', { name: 'Spot Place', address: null, area: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 3, private: false }, TODAY);
+		if ('error' in done) throw new Error(done.error);
+		const [first] = await shiftsAt(done.key);
+		for (const who of ['devon', 'casey']) {
+			const b = await placePerson(db, orgId, 'America/New_York', { personKey: `email:${who}@example.org`, shiftKey: first.source_key, source: 'organizer', by: 'o', now: new Date('2025-12-01T12:00:00Z') });
+			expect(b.ok).toBe(true);
+		}
+		expect(await setShiftSpots(db, orgId, 'o', first.source_key, 1)).toEqual({ error: '2 people are booked. Move someone first.' });
+		const ok = await setShiftSpots(db, orgId, 'o', first.source_key, 2);
+		expect(ok).toMatchObject({ words: expect.stringContaining('2 spots') });
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
+		expect(detail?.shifts.find((s) => s.key === first.source_key)).toMatchObject({ booked: 2, spots: 2 });
+		expect(detail?.shifts.find((s) => s.key !== first.source_key)?.booked).toBe(0);
+	});
+});
+
+const text = (b: string) => b.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const card = (over: Record<string, unknown> = {}) => ({
+	key: 'place:example market', kind: 'place', name: 'Example Market', address: null, area: 'NW', private: false,
+	pattern: 'Thu, 9 am to noon', lines: [{ time: '9 am to noon', days: 'Thu' }], spots: 2, next: null, ...over
+});
+const listHtml = (places: unknown[], moved: boolean) =>
+	render(PlacesPage, { props: { data: { today: '2025-12-03', q: '', places, regular: places.length, events: 0, moved } as never } as never }).body;
+
+describe('the places list', () => {
+	test('hours read one line per time, the days after it', () => {
+		const b = listHtml([card({ lines: [{ time: '9 to 11 am', days: 'Sat' }, { time: '2 to 4 pm', days: 'Mon, Wed, Fri' }] })], true);
+		expect(b).toMatch(/<dl class="hours[^"]*">/);
+		expect(b).toMatch(/<dt>9 to 11 am<\/dt>\s*<dd>Sat<\/dd>\s*<dt>2 to 4 pm<\/dt>\s*<dd>Mon, Wed, Fri<\/dd>/);
+	});
+
+	test('a place with no shifts coming up links to Add days and times when moved', () => {
+		const b = listHtml([card()], true);
+		expect(b).toContain('No shifts coming up');
+		expect(b).toMatch(/<a [^>]*href="\/places\/place%3Aexample%20market\?edit=1"[^>]*>Add days and times<\/a>/);
+	});
+
+	test('a synced or mirror place with no shifts says to add them in the workbook', () => {
+		const b = listHtml([card()], false);
+		expect(text(b)).toContain('No shifts coming up. Add shifts in the workbook.');
+		expect(b).not.toContain('Add days and times');
+	});
+
+	test('the tomorrow line links to the schedule at that place', () => {
+		const next = { key: 's', date: '2025-12-04', start: '09:00', end: '12:00', spots: 3, where: {}, people: [], gone: [], open: 3 };
+		const b = listHtml([card({ next })], true);
+		expect(b).toMatch(/<a [^>]*href="\/schedule\?day=2025-12-04#place-place-example-market"[^>]*>[^<]*Tomorrow: 3 spots open/);
+	});
+});
+
+const shift = (over: Record<string, unknown> = {}) => ({
+	key: 'shift:a', date: '2025-12-04', start: '09:00', end: '12:00', spots: 2, open: 2, booked: 0, people: [], gone: [],
+	where: { kind: 'place', key: 'place:example market', name: 'Example Market', address: null, private: false }, ...over
+});
+const detailHtml = (shifts: unknown[], moved = true) =>
+	render(PlacePage, {
+		props: { data: { place: { name: 'Example Market', address: null, days: null }, event: null, rules: [], shifts, key: 'place:example market', today: '2025-12-03', pattern: '', lines: [{ time: '9 am to noon', days: 'Thu' }], values: null, editing: false, moved } as never, form: null } as never
+	}).body;
+
+describe('the place page', () => {
+	test('the stepper is two forms posting spots one lower and one higher', () => {
+		const b = detailHtml([shift()]);
+		const forms = [...b.matchAll(/<form[^>]*action="\?\/spots"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+		expect(forms).toHaveLength(2);
+		expect(forms[0]).toMatch(/name="spots" value="1"/);
+		expect(forms[1]).toMatch(/name="spots" value="3"/);
+		expect(forms[0]).toMatch(/name="shift" value="shift:a"/);
+	});
+
+	test('the minus is disabled at the booked count and the hint says why', () => {
+		const people = [{ short: 'Devon', state: 'booked' }, { short: 'Casey', state: 'booked' }];
+		const b = detailHtml([shift({ spots: 2, booked: 2, open: 0, people })]);
+		const minus = b.match(/<button[^>]*>\s*&minus;\s*<\/button>|<button[^>]*>\s*\u2212\s*<\/button>/)![0];
+		expect(minus).toContain('disabled');
+		expect(text(b)).toContain('2 people are booked. Move someone first.');
+		const plus = b.match(/<button[^>]*>\s*\+\s*<\/button>/)![0];
+		expect(plus).not.toContain('disabled');
+	});
+
+	test('with room above the booked count the minus works and there is no hint', () => {
+		const b = detailHtml([shift({ spots: 3, booked: 1, open: 2, people: [{ short: 'Devon', state: 'booked' }] })]);
+		expect(b).not.toMatch(/<button[^>]*disabled[^>]*>\s*(&minus;|\u2212)/);
+		expect(text(b)).not.toContain('Move someone first');
+	});
+
+	test('a synced group sees no stepper', () => {
+		const b = detailHtml([shift()], false);
+		expect(b).not.toContain('action="?/spots"');
+	});
+
+	test('the hours are one line per time', () => {
+		expect(detailHtml([shift()])).toMatch(/<dt>9 am to noon<\/dt>\s*<dd>Thu<\/dd>/);
 	});
 });

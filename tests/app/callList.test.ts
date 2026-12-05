@@ -15,7 +15,7 @@ const DEVON = 'email:devon@example.org';
 const NOW = new Date('2025-12-04T14:00:00Z');
 
 const freePerson = (key: string) => db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.person_key, key));
-const rowOf = async (key: string) => (await callList(db, orgId, THU, NOW)).find((r) => r.key === key);
+const rowOf = async (key: string) => (await callList(db, orgId, THU, 'America/New_York', NOW)).find((r) => r.key === key);
 
 beforeEach(async () => {
 	db = await testDb();
@@ -40,6 +40,17 @@ describe('the call list', () => {
 		// Freeing her reopens today's market spot, which comes first; Friday's plaza follows.
 		expect(avery?.best).toMatchObject({ date: THU, where: 'Example Market', ticked: true, star: true });
 		expect(avery?.more[0]).toMatchObject({ date: '2025-12-05', where: 'Test Plaza' });
+	});
+
+	test('free that day at another time of day is not ticked, but still fits', async () => {
+		await freePerson(AVERY);
+		await db.update(schema.availability).set({ times_they_can_do: 'Evenings' }).where(eq(schema.availability.person_key, AVERY));
+		const avery = await rowOf(AVERY);
+		// Today's market spot starts at 9 am: an evening person is not a sure fit there.
+		expect(avery?.best).toMatchObject({ date: THU, where: 'Example Market', ticked: false });
+		expect(avery?.tier).not.toBe('ticked');
+		await db.update(schema.availability).set({ times_they_can_do: 'Mornings' }).where(eq(schema.availability.person_key, AVERY));
+		expect((await rowOf(AVERY))?.best).toMatchObject({ where: 'Example Market', ticked: true });
 	});
 
 	test('usual days only: the usual group, and never a spot at a time already held', async () => {
@@ -68,7 +79,7 @@ describe('the call list', () => {
 		await freePerson(AVERY);
 		await freePerson(CASEY);
 		await db.update(schema.person).set({ phone: null, email: null }).where(eq(schema.person.source_key, CASEY));
-		const rows = await callList(db, orgId, THU, NOW);
+		const rows = await callList(db, orgId, THU, 'America/New_York', NOW);
 		const order = ['ticked', 'priority', 'usual', 'unreachable', 'ask', 'other-days', 'booked', 'said-no'];
 		const tiers = rows.map((r) => order.indexOf(r.tier));
 		expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
@@ -78,7 +89,7 @@ describe('the call list', () => {
 	test('said no comes last and is left off the board', async () => {
 		await freePerson(AVERY);
 		await db.update(schema.person).set({ status: 'No' }).where(eq(schema.person.source_key, AVERY));
-		const ctx = await fitContext(db, orgId, THU, NOW);
+		const ctx = await fitContext(db, orgId, THU, 'America/New_York', NOW);
 		expect(callRows(ctx).at(-1)?.key).toBe(AVERY);
 		const plaza = openBoard(ctx).rows.find((r) => r.name === 'Test Plaza');
 		expect(plaza?.cells[0].names).not.toContain('Avery Example');
@@ -88,7 +99,7 @@ describe('the call list', () => {
 describe('the open spots board', () => {
 	test('priority places first, each open shift counted by who is free', async () => {
 		await freePerson(AVERY);
-		const board = openBoard(await fitContext(db, orgId, THU, NOW));
+		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
 		expect(board.days).toHaveLength(14);
 		expect(board.rows[0].star).toBe(true);
 		const plaza = board.rows.find((r) => r.name === 'Test Plaza');
@@ -97,7 +108,7 @@ describe('the open spots board', () => {
 	});
 
 	test('a shift nobody can take counts toward "nobody free"', async () => {
-		const board = openBoard(await fitContext(db, orgId, THU, NOW));
+		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
 		const none = board.rows.flatMap((r) => r.cells).filter((c) => c.ticked + c.usual === 0);
 		expect(board.nobodyFree).toBe(none.reduce((n, c) => n + c.open, 0));
 	});

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import { dateWords, monthDayWords, shortDateWords } from '../../../../lib/schedule/dates';
+	import Menu from '../../../../lib/components/Menu.svelte';
 	import Button from '../../../../lib/components/Button.svelte';
 	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
 	import Reach from '../../../../lib/components/Reach.svelte';
@@ -69,7 +70,7 @@
 		</p>
 		{#if data.moved}
 			<Button variant="primary" href="/petition/handoff"
-				><svg class="plus" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
+				><svg class="glyph" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
 			>
 		{/if}
 	</div>
@@ -112,8 +113,11 @@
 	{:else}
 		{#if shown.length}
 			<p class="quiet">
-				<span class="sheets" role="img" aria-label="1 sheet still out"><span class="sheet"></span></span> Each mark is one sheet still out. Longest held comes first.{#if data.moved}{' '}The button on each row is that person's next step: first you plan who goes and when, then you mark it done.{/if}
+				<span class="sheets" role="img" aria-label="1 sheet still out"><span class="sheet"></span></span> Each mark is one sheet still out. Longest held comes first.
 			</p>
+			{#if data.moved}
+				<p class="hint">The first button is the suggested next step. More holds every other handoff and opens the handoff form filled in for that person.</p>
+			{/if}
 		{/if}
 		<ul class="paper list" aria-label="Everyone with sheets">
 			{#each shown as h (h.key)}
@@ -144,13 +148,24 @@
 						<p class="quiet">{pickupWords(h)}</p>
 					</div>
 					{#if data.moved}
-						{#if h.pickup}
-							<Button variant="row" href={`#run-${h.pickup.id}`}>Mark picked up<span class="sr">: {h.name}</span></Button>
-						{:else if (h.daysHeld ?? 0) > 10}
-							<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
-						{:else}
-							<Button variant="row" href={`/petition/handoff?person=${q(h.key)}`}>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
-						{/if}
+						{@const planFirst = !h.pickup && (h.daysHeld ?? 0) > 10}
+						<div class="acts">
+							{#if h.pickup}
+								<Button variant="row" href={`#run-${h.pickup.id}`}>Mark picked up<span class="sr">: {h.name}</span></Button>
+							{:else if planFirst}
+								<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
+							{:else}
+								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}`}>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
+							{/if}
+							<Menu label="More">
+								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=picked-up`}>Picked up sheets<span class="sr">{' '}from {h.name}</span></Button>
+								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=dropped-off`}>Gave more sheets<span class="sr">{' '}to {h.name}</span></Button>
+								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=passed-on`}>Passed sheets to someone<span class="sr">{' '}from {h.name}</span></Button>
+								{#if !planFirst}<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>{/if}
+							</Menu>
+						</div>
+					{:else}
+						<p class="quiet">Record handoffs in the workbook</p>
 					{/if}
 				</li>
 			{:else}
@@ -221,10 +236,12 @@
 <style>
 	.sheets { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); vertical-align: middle; }
 	.sheet { display: inline-block; width: 10px; height: 14px; border-radius: 2px; border: 2px solid var(--text-strong); background: var(--surface-raised); }
-	.h { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 10rem; gap: var(--space-1) var(--gap-row); align-items: center; }
+	.h { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--space-1) var(--gap-row); align-items: center; }
+	.acts { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: flex-end; }
 	.tight { gap: var(--space-2); }
 	.over { color: var(--limonite-ink); font-weight: 700; }
 	.filters { display: flex; flex-wrap: wrap; gap: var(--gap-item); align-items: center; }
+	.glyph { width: 1em; height: 1em; flex: none; }
 	.find { flex: 1 1 14rem; max-width: 20rem; }
 	.find input { width: 100%; }
 	@media (max-width: 999px) {

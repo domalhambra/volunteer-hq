@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { and, eq, gte, inArray, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
@@ -5,7 +6,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
 import { describeShifts, type ShiftView } from './schedule';
-import { findToken } from './tokens';
+import { findToken, turnedOff } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
 import { freeRows } from './book';
 
@@ -69,7 +70,7 @@ export async function mayBook(db: Db, group: Group, personKey: string): Promise<
 	return !!p?.setup_on_file;
 }
 
-/** What a volunteer may see of a shift: no other person's details beyond a first name. */
+/** What a volunteer may see of a shift: how full it is, never who is on it. */
 export type PublicShift = {
 	key: string;
 	date: string;
@@ -79,7 +80,9 @@ export type PublicShift = {
 	address: string | null;
 	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
 	part: string | null;
-	partners: string[];
+	/** People holding a spot, and the spots it has. No names. */
+	filled: number;
+	spots: number;
 	open: number;
 };
 
@@ -93,7 +96,7 @@ export function partOfTown(quadrant: string | null | undefined): string | null {
 	return PARTS[short] ?? null;
 }
 
-export function publicShift(s: ShiftView, self?: string): PublicShift {
+export function publicShift(s: ShiftView): PublicShift {
 	return {
 		key: s.key,
 		date: s.date,
@@ -102,13 +105,14 @@ export function publicShift(s: ShiftView, self?: string): PublicShift {
 		where: s.where.name,
 		address: s.where.address,
 		part: partOfTown(s.where.quadrant),
-		partners: s.people.filter((p) => p.personKey !== self).map((p) => p.short.split(' ')[0]),
+		filled: s.people.length,
+		spots: s.spots,
 		open: s.open
 	};
 }
 
 /** An open spot as a volunteer sees it: where, when and how many are open. Never who is there. */
-export type OpenSpot = Omit<PublicShift, 'partners'>;
+export type OpenSpot = PublicShift;
 
 /**
  * Open spots a volunteer can take: not private, not started, in the next `days`
@@ -119,7 +123,7 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now);
 	const events = await scoped.select(schema.event, gte(schema.event.date, today));
 	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
@@ -134,10 +138,15 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => {
-			const { partners: _, ...spot } = publicShift(s, self);
-			return spot;
-		});
+		.map((s) => publicShift(s));
+}
+
+/** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */
+export async function countFull(db: Db, group: Group, keys: string[], self: string): Promise<number> {
+	if (!keys.length) return 0;
+	const shifts = await forOrg(db, group.id).select(schema.shift, inArray(schema.shift.source_key, keys));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone);
+	return views.filter((s) => s.open <= 0 && !s.people.some((p) => p.personKey === self)).length;
 }
 
 /** A volunteer's own shifts from today on, with the booking key and state. */
@@ -149,12 +158,12 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	if (!keys.length) return [];
 	const shifts = (await scoped.select(schema.shift, gte(schema.shift.date, today))).filter((s) => keys.includes(s.source_key));
 	// A volunteer booked onto a private event sees it on their own page (spec section 9).
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	return views
 		.flatMap((s) =>
 			[...s.people, ...s.gone]
-				.filter((p) => p.personKey === personKey && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
-				.map((p) => ({ shift: publicShift(s, personKey), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
+				.filter((p) => p.personKey === personKey && p.cancelReason !== 'swapped' && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
+				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
 		)
 		.filter((x) => x.start > now)
 		.sort((a, b) => a.start.getTime() - b.start.getTime());
@@ -261,4 +270,51 @@ export async function fromRunnerLink(db: Db, token: string) {
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
 	if (!group || !appEdits(group.mode)) return null;
 	return { group, runId: row.run_id };
+}
+
+/** What the page for a link that was turned off shows. */
+export type LinkOff = {
+	off: true;
+	group: string;
+	/** The organizer's first name, or the word that stands in for it. */
+	who: string;
+	/** Keys with a ready message; empty when the organizer saved no contact. */
+	phone: { words: string; tel: string; sms: string } | null;
+	email: { address: string; mailto: string } | null;
+	/** The sign-up page, once the group lets volunteers sign up; When are you free, moved only. */
+	signup: string | null;
+	free: string | null;
+};
+
+const NOT_FOUND = 'We could not find this link. Check that it was copied whole, or ask the person who sent it.';
+
+/**
+ * A link that did not open: the turned-off page with a way back when the app
+ * made the link and its group turned it off, else a plain 404 that says nothing
+ * about any group (an address it never made cannot be traced to one).
+ */
+export async function linkProblem(db: Db, token: string): Promise<LinkOff> {
+	const found = await turnedOff(db, token);
+	if (!found) error(404, NOT_FOUND);
+	const { group } = found;
+	const name = (group.contact_name ?? '').trim();
+	const first = name.split(/\s+/)[0] || '';
+	const who = first || 'your organizer';
+	const words = `Hi ${first || 'there'}, my Volunteer HQ link for ${group.name} says it is turned off. Could you send me a new one? Thanks.`;
+	const phone = (group.contact_phone ?? '').trim();
+	const digits = phone.replace(/\D/g, '');
+	// A country code only for a number that is plainly a US one; any other length is dialled as typed.
+	const tel = `tel:${digits.length === 10 ? '+1' : digits.length === 11 && digits.startsWith('1') ? '+' : ''}${digits}`;
+	const email = (group.contact_email ?? '').trim();
+	return {
+		off: true,
+		group: group.name,
+		who,
+		phone: digits ? { words: phone, tel, sms: `sms:${tel.slice(4)}?&body=${encodeURIComponent(words)}` } : null,
+		email: email
+			? { address: email, mailto: `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('A new Volunteer HQ link')}&body=${encodeURIComponent(words)}` }
+			: null,
+		signup: group.slug && canChange(group.mode) ? `/join/${group.slug}` : null,
+		free: group.slug && appEdits(group.mode) ? `/free/${group.slug}` : null
+	};
 }

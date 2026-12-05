@@ -149,10 +149,10 @@ describe('WeekBars', () => {
 describe('PlaceBars', () => {
 	it('draws the top 6 of 11 places and offers all 11 as a table', () => {
 		const body = render(PlaceBars, { props: { places, top: 6 } }).body;
-		expect(shapes(body, 'rect', 'place')).toHaveLength(6);
+		expect(shapes(body, 'span', 'bar-fill')).toHaveLength(6);
 		expect(body).toContain('See all 11 places as a table');
 		expect(body.match(/<tr><td>/g)).toHaveLength(11);
-		expect(body).toContain('Example Metro Station Nort...');
+		expect(body).not.toContain('<svg');
 	});
 
 	it('draws no NaN when every place averages 0', () => {
@@ -184,7 +184,7 @@ describe('FactBar', () => {
 });
 
 describe('the progress page', () => {
-	it('reads in the mockup order, every chart an image with its numbers', () => {
+	it('reads in the mockup order, every svg chart an image with its numbers', () => {
 		const body = page();
 		const order = ['Signatures so far', 'Signatures in hand', 'Toward 5,000', 'Your pace so far', "Where a volunteer's two hours count most", 'How many count', 'What the next 7 days should bring', 'Other numbers'];
 		const t = text(body);
@@ -195,7 +195,7 @@ describe('the progress page', () => {
 			expect(svg).toContain('role="img"');
 			expect(svg).toMatch(/aria-label="[^"]*\d/);
 		}
-		expect((body.match(/<svg class="(gauge|chart)/g) ?? []).length).toBe(4);
+		expect((body.match(/<svg class="(gauge|chart)/g) ?? []).length).toBe(3);
 	});
 
 	it('says where you stand in the mockup words', () => {
@@ -285,11 +285,39 @@ describe('the sheets page', () => {
 		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
 	});
 
-	it('in the mirror: no primary and no row buttons', () => {
+	it('each row keeps its next step and adds a More menu', () => {
+		const body = sheets();
+		const rows = body.split(/<li class="h[^"]*">/).slice(1);
+		expect(rows).toHaveLength(2);
+		for (const r of rows) {
+			expect(r).toMatch(/<details class="menu"><summary class="key key-row">More<\/summary>/);
+			expect(r).toContain('href="/petition/handoff?person=email%3A');
+		}
+		const [devon, grace] = rows;
+		const menu = (r: string) => r.slice(r.indexOf('<details class="menu">'));
+		// The next step stays first, outside the menu.
+		expect(devon.indexOf('Plan a pickup')).toBeLessThan(devon.indexOf('<details class="menu">'));
+		expect(grace.indexOf('Mark picked up')).toBeLessThan(grace.indexOf('<details class="menu">'));
+		const p = encodeURIComponent('email:made-up@example.org');
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=picked-up"`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=dropped-off"`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=passed-on"`);
+		expect(text(menu(devon))).toMatch(/Picked up sheets.*Gave more sheets.*Passed sheets to someone/);
+		// Plan a pickup is not repeated when it is already the first button; it is offered when something else is.
+		expect(text(menu(devon))).not.toContain('Plan a pickup');
+		expect(text(menu(grace))).toContain('Plan a pickup');
+		expect(text(body)).toContain('The first button is the suggested next step. More holds every other handoff and opens the handoff form filled in for that person.');
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
+	});
+
+	it('in the mirror: no primary, no row buttons, no menu; each row says where to record', () => {
 		const body = sheets({ moved: false });
 		expect(body).not.toContain('key-primary');
 		expect(body).not.toContain('key-row');
+		expect(body).not.toContain('class="menu"');
 		expect(body).toContain('Sheet log tab in the workbook');
+		expect(text(body).match(/Record handoffs in the workbook/g)).toHaveLength(2);
+		expect(text(body)).not.toContain('The first button is the suggested next step');
 	});
 
 	it('never says behind, late or short', () => {
@@ -301,7 +329,7 @@ describe('the sheets page', () => {
 describe('chart labels stay readable on a phone', () => {
 	const fsLabel = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-label:\s*(\d+)px/)?.[1]);
 	const fsBody = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-body:\s*(\d+)px/)?.[1]);
-	it.each(['Gauge', 'PaceChart', 'WeekBars', 'PlaceBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
+	it.each(['Gauge', 'PaceChart', 'WeekBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
 		const src = readFileSync(`src/lib/components/petition/${name}.svelte`, 'utf8');
 		const vbWidth = Number(src.match(/<svg class="(?:gauge|chart)"[^>]*viewBox=\{?["`]0 0 (\d+)/)?.[1]);
 		const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
@@ -322,8 +350,7 @@ describe('keyboard scrolling', () => {
 	const bodies = {
 		gauge: render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591 } }).body,
 		pace: render(PaceChart, { props: { history: pageData().history, goal: 5000, byDate: '2027-02-01', held: 82, needed: 66 } }).body,
-		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body,
-		places: render(PlaceBars, { props: { places, top: 6 } }).body
+		week: render(WeekBars, { props: { days: next7, needed: 66 } }).body
 	};
 	/** Every wrapper that can scroll sideways, with its attributes. */
 	const wrappers = (body: string) =>

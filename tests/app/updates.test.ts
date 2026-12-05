@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { openUpdates, updatesFor } from '../../src/lib/server/app/updates';
-import { needsFor } from '../../src/lib/server/app/needs';
+import { bringBack, needsFor, setAsideItem, snoozeItem } from '../../src/lib/server/app/needs';
+import { petitionNeeds } from '../../src/lib/server/app/petition';
+import { needKind } from '../../src/lib/schedule/needs';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup, WED_EVENING } from '../helpers/seed';
@@ -76,10 +78,15 @@ describe('updatesFor', () => {
 
 	test('every needs-you item comes back, not only the first', async () => {
 		const g = await group();
-		const all = await needsFor(db, g, WED_EVENING);
+		const all = (await needsFor(db, g, WED_EVENING)).items;
 		expect(all.length).toBeGreaterThan(1);
 		const { needs } = await updatesFor(db, g, new Date(WED_EVENING.getTime() - 2 * 86_400_000), WED_EVENING);
 		expect(needs.map((n) => n.id)).toEqual(all.map((n) => n.id));
+	});
+
+	test('every item has a kind from its id', async () => {
+		const { items } = await needsFor(db, await group(), WED_EVENING);
+		for (const i of items) expect(i.kind).toBe(needKind(i.id));
 	});
 
 	test('lines group by date in the group zone, newest day first', async () => {
@@ -91,5 +98,141 @@ describe('updatesFor', () => {
 		expect(days.map((d) => d.date)).toEqual(['2025-12-04', '2025-12-03']);
 		expect(days[0].lines.map((l) => l.words)).toEqual(['Thursday later.', 'Thursday morning.']);
 		expect(days[1].lines.map((l) => l.words)).toEqual(['Late Wednesday.']);
+	});
+});
+
+describe('set aside and bring back', () => {
+	const midnight = new Date('2025-12-04T05:00:00Z');
+
+	test('a set-aside item comes back with Bring back', async () => {
+		const g = await group();
+		const before = await needsFor(db, g, WED_EVENING);
+		const id = before.items[0].id;
+		expect(before.setAside).toEqual([]);
+		await snoozeItem(db, orgId, id, midnight);
+		const hidden = await needsFor(db, g, WED_EVENING);
+		expect(hidden.items.map((i) => i.id)).not.toContain(id);
+		expect(hidden.setAside.map((i) => i.id)).toEqual([id]);
+		await bringBack(db, orgId, id);
+		const back = await needsFor(db, g, WED_EVENING);
+		expect(back.items.map((i) => i.id)).toEqual(before.items.map((i) => i.id));
+		expect(back.setAside).toEqual([]);
+	});
+
+	test('it comes back on its own once the snooze ends', async () => {
+		const g = await group();
+		const id = (await needsFor(db, g, WED_EVENING)).items[0].id;
+		await snoozeItem(db, orgId, id, midnight);
+		expect((await needsFor(db, g, new Date(midnight.getTime() + 1))).setAside).toEqual([]);
+	});
+
+	test('Leave it open is not listed as set aside', async () => {
+		const g = await group();
+		const opened = (await needsFor(db, g, WED_EVENING)).items.find((i) => i.kind === 'opened');
+		expect(opened).toBeDefined();
+		await snoozeItem(db, orgId, opened!.id, new Date('2025-12-05T14:00:00Z'));
+		const after = await needsFor(db, g, WED_EVENING);
+		expect(after.items.map((i) => i.id)).not.toContain(opened!.id);
+		expect(after.setAside.map((i) => i.id)).not.toContain(opened!.id);
+	});
+
+	test('a spot left open until a shift at 00:00 is not listed as set aside', async () => {
+		const g = await group();
+		const opened = (await needsFor(db, g, WED_EVENING)).items.find((i) => i.kind === 'opened');
+		expect(opened).toBeDefined();
+		// Set aside ends at the next midnight; a shift starting at 00:00 ends Leave it open at the same instant.
+		await snoozeItem(db, orgId, opened!.id, new Date('2025-12-04T05:00:00Z'));
+		const after = await needsFor(db, g, WED_EVENING);
+		expect(after.items.map((i) => i.id)).not.toContain(opened!.id);
+		expect(after.setAside.map((i) => i.id)).not.toContain(opened!.id);
+	});
+
+	test('Set aside for today on an opened spot is listed as set aside', async () => {
+		const g = await group();
+		const opened = (await needsFor(db, g, WED_EVENING)).items.find((i) => i.kind === 'opened');
+		await setAsideItem(db, orgId, opened!.id, new Date('2025-12-04T05:00:00Z'));
+		const after = await needsFor(db, g, WED_EVENING);
+		expect(after.setAside.map((i) => i.id)).toContain(opened!.id);
+		await bringBack(db, orgId, opened!.id);
+		expect((await needsFor(db, g, WED_EVENING)).setAside).toEqual([]);
+	});
+
+	test('bringing back touches only its own group', async () => {
+		await snoozeItem(db, orgId, 'x', midnight);
+		await bringBack(db, '00000000-0000-0000-0000-000000000000', 'x');
+		expect((await forOrg(db, orgId).select(schema.snooze)).map((r) => r.item)).toEqual(['x']);
+	});
+});
+
+describe('Bring back on a folded row', () => {
+	const midnight = new Date('2025-12-04T05:00:00Z');
+	const fiveRequests = async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		for (const [i, n] of ['Avery Example', 'Casey Sample', 'Dana Fixture', 'Eli Placeholder', 'Finn Specimen'].entries())
+			await forOrg(db, orgId).insert(schema.sheet_request, { source_key: `req:fold${i}`, source_row: 900 + i, person_key: `email:fold${i}@example.org`, volunteer: n, date_asked: '2025-12-02', delivered: false });
+	};
+	const ids = async () => (await needsFor(db, await group(), WED_EVENING)).items.filter((i) => i.id.startsWith('petition-deliver'));
+
+	test('items set aside one by one all come back with the folded row', async () => {
+		await fiveRequests();
+		const first = await needsFor(db, await group(), WED_EVENING);
+		expect(first.items.filter((i) => i.id.startsWith('petition-deliver'))).toHaveLength(1);
+		// Set each request aside under its own id, as one row at a time would.
+		const single = (await petitionNeeds(db, await group(), WED_EVENING)).map((n) => n.id).filter((id) => id.startsWith('petition-deliver:'));
+		expect(single.length).toBeGreaterThanOrEqual(5);
+		for (const id of single) await snoozeItem(db, orgId, id, midnight);
+		const hidden = await needsFor(db, await group(), WED_EVENING);
+		expect(hidden.items.some((i) => i.id.startsWith('petition-deliver'))).toBe(false);
+		const rows = hidden.setAside.filter((i) => i.id.startsWith('petition-deliver'));
+		expect(rows.map((r) => r.id)).toEqual(['petition-deliver']);
+		await bringBack(db, orgId, 'petition-deliver');
+		expect(await ids()).toHaveLength(1);
+		expect(await forOrg(db, orgId).select(schema.snooze)).toEqual([]);
+	});
+
+	test('the same through Set aside for today, and a single item brings back only itself', async () => {
+		await fiveRequests();
+		for (const k of ['req:fold0', 'req:fold1']) await setAsideItem(db, orgId, `petition-deliver:${k}`, midnight);
+		await setAsideItem(db, orgId, 'petition-held', midnight);
+		await bringBack(db, orgId, 'petition-deliver:req:fold0');
+		expect((await forOrg(db, orgId).select(schema.snooze)).map((r) => r.item).sort()).toEqual(['aside:petition-deliver:req:fold1', 'aside:petition-held']);
+		await bringBack(db, orgId, 'petition-deliver');
+		expect((await forOrg(db, orgId).select(schema.snooze)).map((r) => r.item)).toEqual(['aside:petition-held']);
+	});
+});
+
+describe('bringBack matches a prefix literally', () => {
+	test('a posted % or _ clears nothing but its own prefix', async () => {
+		const midnight = new Date('2025-12-04T05:00:00Z');
+		for (const item of ['petition-deliver:a', 'aside:petition-held', 'ab:one', 'a_b:two', 'a%b:three']) await snoozeItem(db, orgId, item, midnight);
+		const left = async () => (await forOrg(db, orgId).select(schema.snooze)).map((r) => r.item).sort();
+		await bringBack(db, orgId, '%');
+		await bringBack(db, orgId, '_');
+		await bringBack(db, orgId, '\\');
+		expect(await left()).toHaveLength(5);
+		// An underscore matches only an underscore, a percent only a percent.
+		await bringBack(db, orgId, 'a_b');
+		expect(await left()).toEqual(['a%b:three', 'ab:one', 'aside:petition-held', 'petition-deliver:a']);
+		await bringBack(db, orgId, 'a%b');
+		expect(await left()).toEqual(['ab:one', 'aside:petition-held', 'petition-deliver:a']);
+	});
+});
+
+describe('petition requests fold into one row', () => {
+	test('many requests with no delivery are one row with four names', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const names = ['Avery Example', 'Casey Sample', 'Dana Fixture', 'Eli Placeholder', 'Finn Specimen'];
+		for (const [i, n] of names.entries())
+			await forOrg(db, orgId).insert(schema.sheet_request, { source_key: `req:fold${i}`, source_row: 900 + i, person_key: `email:fold${i}@example.org`, volunteer: n, date_asked: '2025-12-02', delivered: false });
+		const { items } = await needsFor(db, await group(), WED_EVENING);
+		const rows = items.filter((i) => i.id.startsWith('petition-deliver'));
+		expect(rows).toHaveLength(1);
+		expect(rows[0].words).toMatch(/^\d+ people asked for sheets and have no delivery planned\. .+ and \d+ more\.$/);
+		expect(rows[0].actions).toEqual([{ label: 'Plan deliveries', href: '/petition/sheets?show=asked' }]);
+		// Set aside under the row's own id hides the whole group.
+		await snoozeItem(db, orgId, 'petition-deliver', new Date('2025-12-04T05:00:00Z'));
+		const hidden = await needsFor(db, await group(), WED_EVENING);
+		expect(hidden.items.some((i) => i.id.startsWith('petition-deliver'))).toBe(false);
+		expect(hidden.setAside.filter((i) => i.id === 'petition-deliver')).toHaveLength(1);
 	});
 });

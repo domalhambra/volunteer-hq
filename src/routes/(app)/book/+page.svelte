@@ -72,12 +72,29 @@
 						<label class="choice"><input type="radio" name="how" value="book" checked />Yes. Book {first}</label>
 						<label class="choice"><input type="radio" name="how" value="pencil" />Not yet. Pencil {first} in</label>
 					</fieldset>
-					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
+					{#if data.moved}<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>{/if}
 				{/if}
 				<p><Button variant="primary">{data.moving ? `Move ${first} here` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>
 			</form>
 		{:else if !data.placeKey}
+			{#if data.fits.length}
+				<section class="paper">
+					<div class="plate"><h2>Open spots that fit {first}</h2></div>
+					<div class="card">
+						<ul class="plain">
+							{#each data.fits as f (f.shiftKey)}
+								<li>
+									<a class="pick" href={keep({ shift: f.shiftKey })}>
+										<strong>{f.where}, {dateWords(f.date)}, {timeWords(f.start, f.end)} · {f.open} open</strong>
+										<span class="quiet">{f.reasons.join(' · ')}</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</section>
+			{/if}
 			<section class="paper">
 				<div class="plate"><h2>Where?</h2></div>
 				<div class="card">
@@ -112,7 +129,7 @@
 					{#each data.shifts as s (s.key)}
 						<label class="choice when">
 							<input type="radio" name="shift" value={s.key} disabled={s.open === 0} />
-							<span>{['today', 'tomorrow'].includes(whenWords(s.date, data.today)) ? `${cap(whenWords(s.date, data.today))}, ` : ''}{dateWords(s.date)}, {timeWords(s.start, s.end)} · {s.open === 0 ? 'full' : `${s.open} open`}</span>
+							<span>{['today', 'tomorrow'].includes(whenWords(s.date, data.today)) ? `${cap(whenWords(s.date, data.today))}, ` : ''}{dateWords(s.date)}, {timeWords(s.start, s.end)} · {s.open === 0 ? 'full' : `${s.open} open`}{s.reasons.length ? ` · ${s.reasons.join(' · ')}` : ''}</span>
 						</label>
 					{:else}
 						<p class="quiet">No shifts there in the next 4 weeks.</p>
@@ -124,7 +141,7 @@
 						<label class="choice"><input type="radio" name="how" value="book" checked />Yes. Book {first}</label>
 						<label class="choice"><input type="radio" name="how" value="pencil" />Not yet. Pencil {first} in</label>
 					</fieldset>
-					<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>
+					{#if data.moved}<label class="choice"><input type="checkbox" name="plusone" value="1" />{first} is bringing one more person (+1)</label>{/if}
 				{/if}
 				<p><Button variant="primary">{data.moving ? `Move ${first}` : 'Book'}</Button></p>
 				<p class="quiet">Nothing is saved until you tap {data.moving ? 'Move' : 'Book'}.</p>

@@ -1,0 +1,50 @@
+import { describe, expect, test } from 'vitest';
+import { render } from 'svelte/server';
+import TodayBoard from '../../src/lib/components/TodayBoard.svelte';
+
+const tile = (key: string, state: string, n: number, words = key) => ({ key, n, words, sub: n ? `${key} sub` : null, href: `/${key}`, state });
+const board = (tiles: unknown[]) => render(TodayBoard as never, { props: { tiles } as never }).body;
+
+describe('the Today panel', () => {
+	const body = board([
+		tile('call', 'ready', 12),
+		tile('new', 'ask', 3),
+		tile('open', 'ready', 9),
+		tile('checkin', 'act', 4),
+		tile('phone', 'done', 0, 'with no good phone number'),
+		tile('fix', 'done', 0, 'rows to fix')
+	]);
+
+	test('a title plate with the line, then bands in the order Needs you today, Ready to fill, Worth a call', () => {
+		expect(body).toContain('Today');
+		expect(body).toContain('Most urgent first. Each number opens its list.');
+		const at = ['Needs you today', 'Ready to fill', 'Worth a call'].map((w) => body.indexOf(w));
+		expect(at.every((i) => i > 0)).toBe(true);
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+	});
+
+	test('each tile is a link inside its band, keeping its tile order within the band', () => {
+		const ready = body.slice(body.indexOf('Ready to fill'), body.indexOf('Worth a call'));
+		expect(ready.indexOf('href="/call"')).toBeLessThan(ready.indexOf('href="/open"'));
+		expect(body.slice(body.indexOf('Needs you today'), body.indexOf('Ready to fill'))).toContain('href="/checkin"');
+		expect(body.slice(body.indexOf('Worth a call'))).toContain('href="/new"');
+	});
+
+	test('zero tiles fold into one Nothing waiting line, one link per job', () => {
+		expect(body.match(/Nothing waiting:/g)).toHaveLength(1);
+		const line = body.slice(body.indexOf('Nothing waiting:'));
+		expect(line).toContain('href="/phone"');
+		expect(line).toContain('href="/fix"');
+		expect(line).toContain('0 with no good phone number');
+		// A zero tile is not also a key in a band.
+		expect(body.split('href="/phone"')).toHaveLength(2);
+	});
+
+	test('a band with no tiles is not drawn, and with nothing at zero there is no line', () => {
+		const some = board([tile('call', 'ready', 2)]);
+		expect(some).toContain('Ready to fill');
+		expect(some).not.toContain('Needs you today');
+		expect(some).not.toContain('Worth a call');
+		expect(some).not.toContain('Nothing waiting');
+	});
+});

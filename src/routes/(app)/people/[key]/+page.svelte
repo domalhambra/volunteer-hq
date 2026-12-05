@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import Menu from '../../../../lib/components/Menu.svelte';
 	import { dateWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
 
 	let { data, form }: PageProps = $props();
@@ -19,21 +20,22 @@
 	const stateWord: Record<string, string> = {
 		confirmed: 'Confirmed',
 		booked: 'Booked',
-		pencilled: 'Pencilled in',
+		pencilled: 'Tentative',
 		moved: 'Moved',
 		cancelled: 'Cancelled',
 		declined: 'Said no',
 		lapsed: 'Never answered'
 	};
 	const attendWord: Record<string, string> = { showed: 'Showed up', late: 'Came late', 'no-show': "Didn't show" };
-	const contactWord: Record<string, string> = {
-		talked: 'You talked',
-		'left-message': 'You left a message',
-		'no-answer': 'No answer',
-		'cant-help': "Can't help now",
-		texted: 'You sent a text',
-		emailed: 'You sent an email'
-	};
+	/** The answers a shift offers: Coming only where the app edits (a synced check-in confirms). */
+	const answersFor = (state: string): [string, string][] =>
+		state === 'confirmed'
+			? [['cancel', "can't make it"]]
+			: state === 'booked'
+				? [...(data.moved ? [['confirm', 'is coming'] as [string, string]] : []), ['cancel', "can't make it"]]
+				: state === 'pencilled'
+					? [['yes', 'said yes'], ['no', 'said no']]
+					: [];
 	const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 	const dayName = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 </script>
@@ -46,14 +48,14 @@
 	<p><a class="back" href="/people">Back to people</a></p>
 	<div class="head">
 		<div class="head-title">
-			<h1>{name}{#if p.is_new}{' '}<span class="pill gap">New</span>{/if}</h1>
+			<h1>{name}{#if data.isNew}{' '}<span class="tag new">New</span>{/if}</h1>
 			<div class="row">
 				{#if p.phone}
 					<span>{phoneWords(p.phone)}</span>
 					<Button variant="row" href={`tel:${digits(p.phone)}`}>Call</Button>
 					<Button variant="row" href={`sms:${digits(p.phone)}`}>Text</Button>
 				{/if}
-				{#if p.email}<a href={`mailto:${p.email}`}>{p.email}</a>{/if}
+				{#if p.email}<a href={`mailto:${encodeURIComponent(p.email.trim())}`}>{p.email}</a>{/if}
 				{#if data.moved}<a href="?edit=1#file">Change</a>{/if}
 			</div>
 		</div>
@@ -109,11 +111,12 @@
 							<p><Button variant="action">Save the reminder</Button></p>
 						</form>
 					{/if}
-					{#if data.contacts.length || past.length}
-						<h3>So far</h3>
+					{#if data.history.length}
+						<h3>History</h3>
+						<!-- The 12 newest logged lines, then the workbook's line, which a long log must not push out. -->
 						<ul>
-							{#each data.contacts.slice(0, 12) as c (c.id)}
-								<li>{shortDateWords(c.at.toISOString().slice(0, 10))} · {contactWord[c.kind] ?? c.kind}</li>
+							{#each [...data.history.filter((x) => x.by !== 'workbook').slice(0, 12), ...data.history.filter((x) => x.by === 'workbook')] as h, i (`${h.words}|${h.date}|${i}`)}
+								<li>{shortDateWords(h.date)} · {h.words} · {h.by === 'workbook' ? 'from the workbook' : h.by === 'you' ? 'logged by you' : `logged by ${h.by}`}</li>
 							{/each}
 						</ul>
 					{/if}
@@ -132,7 +135,35 @@
 							</span>
 							<span class="state">{stateWord[booking.state]}{booking.plusOne ? ' · +1' : ''}</span>
 						</div>
+						{#if data.canAnswer}
+							<div class="row answers">
+								{#each answersFor(booking.state) as [action, label] (action)}
+									<form method="POST" action={`/book?/${action}`}>
+										<input type="hidden" name="booking" value={booking.bookingKey} />
+										<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
+										<Button variant="row">{first} {label}</Button>
+									</form>
+								{/each}
+								{#if data.moved}
+									<Menu label="More">
+										<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&move=${encodeURIComponent(booking.bookingKey)}`}>Move to another shift</Button>
+										<form method="POST" action={`/book?/${booking.plusOne ? 'noplusone' : 'plusone'}`}>
+											<input type="hidden" name="booking" value={booking.bookingKey} />
+											<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
+											<Button variant="row">{booking.plusOne ? 'Not bringing +1' : 'Bringing +1'}</Button>
+										</form>
+									</Menu>
+								{/if}
+							</div>
+						{/if}
 					{/each}
+					{#if upcoming.length}
+						{#if data.canAnswer}
+							<p class="hint">Can't make it opens the spot again and offers Find someone for this spot.</p>
+						{:else}
+							<p class="quiet">Change it in the workbook.</p>
+						{/if}
+					{/if}
 					{#if past.length}
 						<details>
 							<summary>Past shifts · {past.length}</summary>
@@ -160,7 +191,7 @@
 						</form>
 					{/if}
 					{#each data.notes as n (n.id)}
-						<div><p class="quiet">{shortDateWords(n.at.toISOString().slice(0, 10))} · {n.by}</p><p>{n.text}</p></div>
+						<div><p class="quiet">{shortDateWords(n.day)} · {n.by}</p><p>{n.text}</p></div>
 					{/each}
 					{#if p.notes}
 						<div><p class="quiet">From your workbook</p><p>{p.notes}</p></div>
@@ -183,6 +214,28 @@
 					</ul>
 				</section>
 			{/if}
+
+			<section class="paper" id="spots">
+				<div class="plate"><h2>Spots that fit {first}</h2></div>
+				<div class="card">
+					{#each data.spots as sp (sp.shiftKey)}
+						<div class="shiftrow">
+							<span>
+								<strong>{sp.where}</strong>, {dateWords(sp.date)}, {timeWords(sp.start, sp.end)} · {sp.open} open
+								<br /><span class="quiet">{sp.reasons.join(' · ')}</span>
+							</span>
+							{#if data.canAnswer}
+								<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&shift=${encodeURIComponent(sp.shiftKey)}`}>Put {first} here</Button>
+							{/if}
+						</div>
+					{:else}
+						<p class="quiet">No open spot fits {first}'s free times in the next two weeks.</p>
+					{/each}
+					{#if data.canAnswer}
+						<p><a href={`/book?person=${encodeURIComponent(data.key)}`}>See every open spot, sorted by fit for {first}</a></p>
+					{/if}
+				</div>
+			</section>
 
 			{#if data.answers.length}
 				<section class="paper">

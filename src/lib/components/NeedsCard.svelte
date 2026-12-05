@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { NeedItem } from '../schedule/needs';
 	import Button from './Button.svelte';
+	import NeedMenu from './NeedMenu.svelte';
 	let { items }: { items: NeedItem[] } = $props();
 	const first = $derived(items[0]);
 </script>
@@ -24,10 +25,7 @@
 					</form>
 				{/if}
 			{/each}
-			<form method="POST" action="/schedule?/notnow">
-				<input type="hidden" name="item" value={first.id} />
-				<Button variant="row">Not now</Button>
-			</form>
+			<NeedMenu item={first} />
 		</div>
 	</section>
 {/if}

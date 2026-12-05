@@ -26,6 +26,7 @@ export async function eventFor(
 		params?: Record<string, string>;
 		seesPrivate?: boolean;
 		signedOut?: boolean;
+		memberId?: string;
 	} = {}
 ) {
 	const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
@@ -36,7 +37,7 @@ export async function eventFor(
 		locals: opts.signedOut
 			? { member: null, org: null, operator: null }
 			: {
-					member: { id: 'm1', org_id: orgId, email: 'someone@example.org', role: opts.role ?? 'organizer', sees_private: !!opts.seesPrivate, created_at: new Date() },
+					member: { id: opts.memberId ?? 'm1', org_id: orgId, email: 'someone@example.org', role: opts.role ?? 'organizer', sees_private: !!opts.seesPrivate, created_at: new Date() },
 					org,
 					operator: null
 				},

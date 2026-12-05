@@ -105,7 +105,7 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 /* --- Controls: four kinds, each with its own look ---------------------------
    .key-primary  the one primary action: a filled azurite key, strongest
    .key-action   an action: a raised metal button, standing proud (canon rule 10)
-   .key-row   a repeated row action or a dismiss: flat paper, an edge, no relief
+   .key-row   a repeated row action or a dismiss: raised metal, smaller than an action key
    .bank     filters and views: one tray of keys; the chosen key is sunk
    .stepper  Earlier and Later: two keys in a tray, each with a chevron  */
 .key {
@@ -132,10 +132,11 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 
 .key-row {
   min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
-  background: var(--paper); color: var(--text-strong); border: 1px solid var(--control-edge);
-  box-shadow: none;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
 }
-.key-row:hover { background: var(--section-050); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:hover { background-image: var(--metal-hover); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
 .key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
 
 /* Switch bank: a shallow well holding one set of keys. */
@@ -175,12 +176,14 @@ main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-
 .stepper .prev::before { transform: rotate(45deg); margin-left: 2px; }
 .stepper .next::after { transform: rotate(-135deg); margin-right: 2px; }
 
-/* Quiet key: a dismiss or a low-weight action. Flat, no edge until it is under the pointer. */
+/* Quiet key: a dismiss or a low-weight action. Raised metal like the row key, smaller than an action key. */
 .key-quiet {
   min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
-  background: transparent; color: var(--text-strong); border: 1px solid transparent; box-shadow: none;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
 }
-.key-quiet:hover { background: var(--section-050); border-color: var(--control-edge); text-decoration: underline; text-decoration-color: var(--link); }
+.key-quiet:hover { background-image: var(--metal-hover); text-decoration: underline; text-decoration-color: var(--link); }
 .key-quiet:active { background: var(--sunk); box-shadow: var(--inset-key); }
 
 /* A well: a shallow cut in the page that holds controls or a note. */
@@ -258,10 +261,14 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
 
 /* Fallbacks (canon rule 7): every material becomes the flat surface it stands on. */
 @media (prefers-contrast: more), (forced-colors: active), print {
-  .bar, .key-action, .bank, .bank > *, .plate, .stepper, .well, .window { background-image: none !important; box-shadow: none !important; }
-  .bar, .plate, .key-action, .bank > * { background-color: var(--surface-raised) !important; }
+  .bar, .key-action, .key-row, .key-quiet, .bank, .bank > *, .plate, .stepper, .well, .window { background-image: none !important; box-shadow: none !important; }
+  .bar, .plate, .key-action, .key-row, .key-quiet, .bank > * { background-color: var(--surface-raised) !important; }
   .bank { background: var(--bg); }
   .key-primary { box-shadow: none; }
+  details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"], nav.strip, nav.strip > a { background-image: none !important; box-shadow: none !important; }
+  details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"] { background-color: var(--surface-raised) !important; }
+  /* With no sunk fill, an open menu key shows it with an inner ring. */
+  details[open] > summary:not(.key), details[open] > summary.key { outline: 2px solid currentColor; outline-offset: -5px; }
 }
 
 /* 6. Page parts shared by the organizer's forms and lists ------------------- */
@@ -286,7 +293,7 @@ fieldset > legend { flex-basis: 100%; }
 /* A choice is a radio or checkbox with its words, 36px tall at the least. */
 .choice { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); }
 .choice input { width: 20px; height: 20px; margin: 0; flex: none; }
-input[type="tel"], input[type="email"], input[type="time"], select {
+input[type="tel"], input[type="email"], input[type="url"], input[type="time"], select {
   font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
   background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); max-width: 100%; min-width: 0;
@@ -364,3 +371,84 @@ th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom
 /* A strip of counts in one bar: each part as wide as its share, with its words. */
 .strip { display: flex; width: 100%; min-height: var(--control-min); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--paper-edge); }
 .strip > a, .strip > span { display: flex; align-items: center; justify-content: center; padding: 0 var(--space-2); font-size: var(--fs-label); font-weight: 700; text-decoration: none; white-space: nowrap; min-width: 2.5rem; }
+
+/* 8. Shared parts from the screen review: menu, hint, tag, rows ---------------- */
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; white-space: nowrap; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu[open] > div {
+  position: absolute; right: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--space-1);
+  min-width: 15rem; padding: var(--space-2); background: var(--paper); border: 1px solid var(--paper-edge);
+  border-radius: var(--radius); box-shadow: 0 6px 18px var(--rule);
+}
+.menu[open] > div .key { justify-content: flex-start; text-align: left; }
+.hint { color: var(--text-muted); margin: var(--space-1) 0 0; }
+.tag {
+  display: inline-block; padding: 0 .5em; border-radius: 6px; background: var(--limonite-wash);
+  color: var(--limonite-ink); font-weight: 700; white-space: nowrap;
+}
+.tag.new { background: var(--azurite-wash); color: var(--link); }
+.tag.ok { background: var(--section-050); }
+.tag.alert { background: var(--danger-fill); color: var(--on-fill); }
+.tag.alert::before { content: "! "; }
+.rows { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.rows > li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--gap-item);
+  padding: var(--space-2) var(--space-4); border-top: 1px solid var(--rule);
+}
+.rows > li:first-child { border-top: 0; }
+.rows > li > .main { flex: 1 1 18rem; }
+.rows > li > .act { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.rows p, .rows .quiet { margin: 0; }
+
+/* Hours: the time (strong), then its days. One line per time. */
+.hours { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: var(--space-1) 0; }
+.hours dt { font-weight: 700; }
+.hours dd { margin: 0; }
+
+/* A spot count with a minus and a plus: two forms, one key each. */
+.spotstep { display: inline-flex; align-items: center; gap: var(--space-1); }
+.spotstep .key { min-width: 40px; justify-content: center; }
+.spotstep output { min-width: 2.2em; text-align: center; font-weight: 700; }
+.key:disabled, .key:disabled:hover { color: var(--text-muted); cursor: not-allowed; text-decoration: none; background-image: none; background: var(--paper); box-shadow: none; }
+
+/* 9. Every control looks pressable (change 38) -----------------------------------
+   Metal for what you press, paper for what you read, a well for a tray of keys.
+   Status words (span.tag, span.cell) stay flat: only links are raised. */
+details > summary:not(.key) {
+  width: fit-content; max-width: 100%; list-style: none; padding: 0 var(--space-3);
+  border: 1px solid var(--control-edge); border-radius: var(--radius);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); font-weight: 600;
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+details > summary:not(.key)::-webkit-details-marker { display: none; }
+details > summary:not(.key)::after {
+  content: ""; flex: none; width: .45em; height: .45em; margin-left: var(--space-2);
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-.15em) rotate(45deg);
+}
+details[open] > summary:not(.key)::after { transform: translateY(.1em) rotate(-135deg); }
+details > summary:not(.key):hover { background-image: var(--metal-hover); text-decoration: underline; text-decoration-color: var(--link); }
+details > summary:not(.key):active, details[open] > summary:not(.key) { background: var(--sunk); box-shadow: var(--inset-key); }
+/* A summary that is a key (Menu, NeedMenu, Change) is raised metal through .key-row and stays sunk while its menu is open. */
+details[open] > summary.key { background: var(--sunk); box-shadow: var(--inset-key); }
+
+a.tag[class*="state-"], a.cell[class*="state-"] {
+  border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+a.tag[class*="state-"]:active, a.cell[class*="state-"]:active { box-shadow: var(--inset-key); }
+
+nav.strip { border-color: var(--control-edge); box-shadow: var(--drop-control); }
+nav.strip > a { border-right: 1px solid var(--control-edge); box-shadow: var(--bevel-hi-control), var(--bevel-lo); }
+nav.strip > a:last-child { border-right: 0; }
+nav.strip > a:hover { text-decoration: underline; }
+nav.strip > a:active { box-shadow: var(--inset-key); }
+/* On a phone the strip wraps: each part keeps its words on as many lines as it needs. */
+@media (max-width: 767px) {
+  nav.strip { flex-wrap: wrap; }
+  nav.strip > a, nav.strip > span { flex: 1 1 auto; white-space: normal; text-align: center; min-height: var(--control-min); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+}
+
+h2 a:not(.key), h3 a:not(.key) { text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }

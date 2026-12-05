@@ -1,11 +1,31 @@
 /**
  * Who fits an open spot, by day: the one rule the call list, the open spots
  * board and Refill share, and the same rule as the workbook's Home tab
- * (sections 4 and 5). Matching is by day, not time of day: "times they can do"
- * is free text.
+ * (sections 4 and 5). Matching is by day; "times they can do" is free text,
+ * read only for morning, afternoon and evening (`timesFit`).
  */
 
 const SHORT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+/** Which part of the day a start time falls in: before 12:00, 12:00 to before 17:00, from 17:00. */
+export function timeOfDay(start: string): 'Mornings' | 'Afternoons' | 'Evenings' {
+	const hour = Number(start.slice(0, 2));
+	return hour < 12 ? 'Mornings' : hour < 17 ? 'Afternoons' : 'Evenings';
+}
+
+const PARTS: Record<'Mornings' | 'Afternoons' | 'Evenings', RegExp> = { Mornings: /morning/, Afternoons: /afternoon/, Evenings: /evening/ };
+
+/**
+ * Whether the times someone typed ("Mornings", "Afternoons, evenings") fit a
+ * shift's start. Text that names none of the three (blank, "Any time",
+ * "Weekends", "after work") fits any start. The call list, the open spots
+ * board and Refill all use this.
+ */
+export function timesFit(freeTimes: string, start: string): boolean {
+	const t = freeTimes.toLowerCase();
+	const named = Object.values(PARTS).some((re) => re.test(t));
+	return !named || PARTS[timeOfDay(start)].test(t);
+}
 
 /** Usual days ("Sat, Sun", "Every day", "Thursdays") include this weekday, 0 Monday to 6 Sunday. */
 export function usualOn(usualDays: string | null | undefined, weekdayIndex: number): boolean {
@@ -71,4 +91,79 @@ export function callTier(p: {
 	if (p.best.ticked) return 'ticked';
 	if (p.best.star) return 'priority';
 	return 'usual';
+}
+
+const QUAD: Record<string, string> = { nw: 'northwest', ne: 'northeast', se: 'southeast', sw: 'southwest' };
+
+/** A part of town as typed (NW, Northwest, ...), lowercased and spelled out. */
+export const normArea = (s: string | null | undefined): string => {
+	const t = (s ?? '').trim().toLowerCase();
+	return QUAD[t] ?? t;
+};
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** What a person has told the group, for scoring one shift. */
+export type FitPerson = {
+	key: string;
+	isNew: boolean;
+	/** Days ticked on Availability for the shift's week: 'mon' to 'sun'. */
+	freeDays: string[];
+	/** "Times they can do" for that week, as typed. */
+	freeTimes: string;
+	/** Parts of town they will go to, as typed. */
+	areas: string[];
+	/** Usual days as typed ("Sat, Sun"): the text, or an empty list. */
+	usualDays: string[];
+	/** When the latest "Can't help now" was logged. */
+	cantHelpSince: Date | null;
+};
+
+/** One shift to score: its place's part of town as typed, or null. */
+export type FitShift = { key: string; date: string; start: string; end: string; area: string | null };
+
+export type FitResult = {
+	score: number;
+	reasons: string[];
+	tier: 'strong' | 'could' | 'other';
+	/** Said "Can't help now" in the last 14 days: last in `other`. */
+	recentNo: boolean;
+};
+
+const FOURTEEN_DAYS = 14 * 86_400_000;
+
+/**
+ * How well a shift suits a person: free that day +5, usual day +3, will go to
+ * its part of town +2, new +1. The call list, the open spots board, Refill
+ * and the person page all score this way. The tier: strong when free that
+ * weekday at a time that fits the start (and no "Can't help now" in the last
+ * 14 days); could when free that weekday or usually that day; otherwise other,
+ * a recent "Can't help now" always other.
+ */
+export function fitScore(p: FitPerson, s: FitShift, now: Date = new Date()): FitResult {
+	const dayIndex = (new Date(`${s.date}T00:00:00Z`).getUTCDay() + 6) % 7;
+	const reasons: string[] = [];
+	let score = 0;
+	if (p.freeDays.includes(SHORT[dayIndex])) {
+		reasons.push(`Free ${DAY_NAMES[dayIndex]}${p.freeTimes.trim() ? ` ${p.freeTimes.trim().toLowerCase()}` : ''}`);
+		score += 5;
+	}
+	const usual = p.usualDays.join(', ');
+	if (usualOn(usual, dayIndex)) {
+		reasons.push(`Usually does ${usual}`);
+		score += 3;
+	}
+	const here = normArea(s.area);
+	if (here && p.areas.map(normArea).includes(here)) {
+		reasons.push(s.area ?? here);
+		score += 2;
+	}
+	if (p.isNew) {
+		reasons.push('New. No shift yet');
+		score += 1;
+	}
+	const free = p.freeDays.includes(SHORT[dayIndex]);
+	const recentNo = !!p.cantHelpSince && now.getTime() - p.cantHelpSince.getTime() < FOURTEEN_DAYS;
+	const tier = recentNo ? 'other' : free && timesFit(p.freeTimes, s.start) ? 'strong' : free || usualOn(usual, dayIndex) ? 'could' : 'other';
+	return { score, reasons, tier, recentNo };
 }
