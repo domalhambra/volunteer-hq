@@ -182,6 +182,8 @@ git add -A && git commit -m "Settings: where volunteers drop signed sheets, and 
 
 ### Task 4: Cells on a synced booking's own Shifts row
 
+> Spec change 2026-12-05 (Decision W3): W1 is superseded. Drop the Sheets plan and Return plan columns from this task; keep With circulator (W2, with the guard widened to Retriever, In field hands or Validated). The Sheet log writer W3 needs is a new task to be written before execution: `queueSheetLogRow(t, orgId, planId, cells)` finding or claiming the row by hidden ID, with the expect-blank-or-last-value rule and the freeze on the "on" columns.
+
 **Files:**
 - Modify: `src/lib/workbook/shape.ts` (`TABS.shifts.optional` gains `'Sheets plan'`, `'Return plan'`)
 - Modify: `src/lib/server/sync/outbox.ts`

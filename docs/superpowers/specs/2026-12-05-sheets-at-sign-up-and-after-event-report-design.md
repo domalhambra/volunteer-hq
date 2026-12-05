@@ -140,7 +140,7 @@ One `sheet_plan` row per booking (section 11). The answer, the count guess, the 
 | Not sure yet, or never answered | Stop 2, tag "No answer yet". Key: "Ask Robin about sheets" (writes a text with the link to S1). Red when the shift is within 3 days. | Same. | n/a |
 | Return plan | Shown under the tag ("After: pick up from the same address"). Used by the report's defaults and by the collect list (9). | Same, and written to the optional Return plan column (5.5). | n/a |
 
-**Decision G8 on these keys (Dom, 2026-12-05).** Every key that moves a person from stop 2 to stop 3 names who gets them the sheets, the giver: a runner (a person marked "Can deliver and pick up petition sheets", through a planned run), a drop spot (the office, or a partner group's front desk from the drop spots list, 11), a member at the shift, or the volunteer's own sheets on the record. A key with no giver does not exist; the synced "Sheets are assigned" asks for one before it saves. Why: stop 2 and stop 3 must differ in a way the organizer can see. Stop 2 is "nobody is getting them sheets yet"; stop 3 is "this named person or group is".
+**Decision G8 on these keys (Dom, 2026-12-05).** Every key that moves a person from stop 2 to stop 3 names who gets them the sheets, the giver: a runner (a person marked "Can deliver and pick up petition sheets", through a planned run), a drop spot (the office, or a partner group's front desk from the drop spots list, 11), a member at the shift, or the volunteer's own sheets on the record. A key with no giver does not exist; the synced "Sheets are assigned" asks for one before it saves. Why: stop 2 and stop 3 must differ in a way the organizer can see. Stop 2 is "nobody is getting them sheets yet"; stop 3 is "this named person or group is". In a synced group the giver is written to the stack's Who delivers (W3), and a giver the workbook already names counts too: Who delivers on the person's open Sheet log row, else the Shifts Deliverer on the booking's row (read today into `booking.deliverer` and so far unused).
 
 **Decision S2. Lea's record gates planning, not answering.** Planning a delivery in the app refuses until the record has a count, an address to deliver to, a phone or email for the person, and (synced) the Setup form on file: "Not yet: Rowan has no address on file. Add it, or ask Rowan." A missing return plan does not block; it shows in amber, "No return plan yet", on the delivery and on the stop row. Logging a handoff that already happened is never refused: the record must show what is true, and a handoff given with a gap shows that gap in red on the person page. Why: Lea's three items are hard facts the app can check. The return plan has a default for every plan except "I'll decide after", and making that a hard stop is the open question between Lea and Dennis (14, Q1).
 
@@ -148,7 +148,7 @@ One `sheet_plan` row per booking (section 11). The answer, the count guess, the 
 
 The app already writes the Volunteer and Status cells of a booking's own Shifts row, found by its hidden ID, and appends a reopened row after a cancel. This design adds cells on the **same row**, and nothing on any other tab.
 
-**Decision W1. Two optional Shifts columns, "Sheets plan" and "Return plan", written only when the workbook has them.** Each holds one short phrase from the volunteer's answer, the same words the app shows: "Has sheets, about 20", "Drop off 40 at 12 Sample St NE by Dec 10", "Pick up from 12 Sample St NE". The reader locates them as optional headers, as it does Start. A workbook without them reads as before and gets no write for them. Why: the Sheet log is one row per stack, written by Dennis when paper moves. A request is not a stack, and appending one there from a phone would be a second write path on a tab the app has never written, with a row to keep in step when the volunteer changes the answer. The booking's own row is already the app's, is found by ID, and an answer there depends on no other write. Dennis sees the answer beside the booking without opening the app.
+**Decision W1 (superseded by W3, 2026-12-05). Two optional Shifts columns, "Sheets plan" and "Return plan", written only when the workbook has them.** Each holds one short phrase from the volunteer's answer, the same words the app shows: "Has sheets, about 20", "Drop off 40 at 12 Sample St NE by Dec 10", "Pick up from 12 Sample St NE". The reader locates them as optional headers, as it does Start. A workbook without them reads as before and gets no write for them. Why: the Sheet log is one row per stack, written by Dennis when paper moves. A request is not a stack, and appending one there from a phone would be a second write path on a tab the app has never written, with a row to keep in step when the volunteer changes the answer. The booking's own row is already the app's, is found by ID, and an answer there depends on no other write. Dennis sees the answer beside the booking without opening the app.
 
 Every such write:
 
@@ -157,7 +157,36 @@ Every such write:
 - replaces a pending write for the same row and the same column that has not been tried yet, so three quick changes send one;
 - is refused by the writer on a formula cell (held, listed on Problems), as now.
 
-No answer is written to the Sheet log, People, Status or Confirmed. D4 is unchanged: Confirmed in the workbook still waits for the check-in and sheets logged on the Sheet log.
+Nothing is written to People, Status or Confirmed. D4 is unchanged: Confirmed in the workbook still waits for the check-in and sheets logged on the Sheet log.
+
+**Decision W3. The app keeps the Sheet log complete (Dom, 2026-12-05).** Supersedes W1, and the reasoning above against writing the Sheet log. In a synced group, the app writes each Sheet log cell it is the source for, so the workbook stays a full record for anyone who still works in it. Why: the Sheet log already has a column for each step a stack takes (`src/lib/workbook/shape.ts`), and a workbook review found ten of them the design left blank; writing them puts no new column on Dennis's tabs, which W1 needed.
+
+One Sheet log row per stack, as now. What the app writes, and when:
+
+| Sheet log column | Written from | When |
+|---|---|---|
+| Circulator, Sheets | The volunteer and the count planned | When a giver is named (stop 3, G8) |
+| Plan to deliver, Who delivers, Deliver to | The plan: day, giver, address or place | Same; rewritten when the plan changes, until Delivered on is filled |
+| Delivered on | The volunteer's "I got them", or the giver's Done | On that press only (P1) |
+| Due back | The pickup day, else Delivered on plus the overdue days | When the return is planned, or on Delivered on |
+| Who picks up, Pick up at | The collector and place (S10) | When stop 6 names them; rewritten until Picked up on is filled |
+| Picked up on | The runner's Done on a pickup | On that press only |
+| Signatures reported, Reported on | The volunteer's report | When the report is saved |
+| Petition Keeper | The drop spot's keeper (G17) | When the return names a drop spot |
+| Keeper received on | The keeper's "Got them from <name>" | On that press only |
+
+The app never writes ID once a row has one, Status (a formula), Signatures counted or Signatures verified (the campaign's), or Notes.
+
+The rules for every Sheet log write:
+
+- **The row is found by its hidden ID**, as on Shifts. A new stack takes the first Sheet log row with an ID and nothing else typed (a pre-stamped open row). With none left, the app adds one row at the foot of the tab with its own new ID in the ID column, as the reader already stamps IDs on rows read without one. Dom will pre-stamp rows and hide the ID column, as on Shifts.
+- **Dennis types in every green column, so a cell is the app's only while it holds what the app wrote.** A write expects the cell blank or holding the app's last value for it. When Dennis has typed something else, nothing is written, his value stands and is what the app reads, and Updates says "The Sheet log has other words for Rowan's stack: Who delivers reads Morgan, the app planned Alex." From then on the app does not write that cell on that row.
+- **A plan can change; a fact cannot be planned.** Planned columns (Plan to deliver, Who delivers, Deliver to, Due back, Who picks up, Pick up at) follow the plan until the matching "on" column is filled, then freeze. The "on" columns (Delivered on, Picked up on, Keeper received on) are written only on the receiver's or the runner's own press, never from a plan.
+- **A cancelled plan clears only what the app wrote.** When a plan is dropped before Delivered on (S11), the app blanks the cells that still hold its values and leaves the row's ID, so the row is open again. Anything Dennis typed stays (Q17).
+- **Formula cells are refused** by the writer, held and listed on Problems, as now. One write per row per change, replacing an untried pending write for the same cells.
+- **Mirror groups** get no writes. **Moved groups** keep the same columns in the app, and the export writes them (it already writes one Sheet log row per stack).
+
+W2 stays: the reported count also goes to With circulator on the booking's own Shifts row, because Home's total reads Shifts.
 
 ### 5.6 Words
 
@@ -269,7 +298,7 @@ One `shift_report` row per booking (section 11), saved step by step.
 | Way back | Drives the collect list (9): a pickup to plan, a drop-off to expect, a person to ask. | Same list, with the Shifts words to type (Retriever) in place of planning keys; the phrase goes to the optional Return plan column (W1). | n/a |
 | Places worth petitioning | Saved on the report; shown on the person page and as one Updates line, "Finley suggested a place: near the Sample library." It does not make a place. | Same; app only. | n/a |
 
-**Decision W2. The reported count is written to With circulator on the booking's own Shifts row.** Why: the workbook's Home total is the three Shifts stages plus the typed counts (Home parity decision 1), and "Signatures still with shift volunteers" is With circulator with no Retriever. The volunteer's count belongs exactly there: the signatures are with the circulator until someone collects them. One cell, one row, found by ID, depends on no other write. The write expects the cell blank or holding the app's last value; when Dennis has typed another number, nothing is queued and an Updates item says "Two counts for Finley on Saturday: 30 in the workbook, 34 from Finley." No write once Retriever is filled: custody has moved, and the count is Dennis's. Shifts "Signatures" is not written (14, Q6).
+**Decision W2. The reported count is written to With circulator on the booking's own Shifts row.** Why: the workbook's Home total is the three Shifts stages plus the typed counts (Home parity decision 1), and "Signatures still with shift volunteers" is With circulator with no Retriever. The volunteer's count belongs exactly there: the signatures are with the circulator until someone collects them. One cell, one row, found by ID, depends on no other write. The write expects the cell blank or holding the app's last value; when Dennis has typed another number, nothing is queued and an Updates item says "Two counts for Finley on Saturday: 30 in the workbook, 34 from Finley." No write once Retriever, In field hands or Validated is filled on that row: custody has moved, and a later write to With circulator would count the same signatures twice on Home. The count is Dennis's from then. Shifts "Signatures" is not written (14, Q6).
 
 **Decision R2. A finished report marks the booking's after-record done.** Why: the organizer's "How did it go?" queue should not ask again about a person who answered for themself. `/after` still opens the shift, prefilled from the report, and the organizer can change anything.
 
@@ -523,7 +552,7 @@ All new tables are the app's own (`own()`: `id`, `org_id`), so a read never touc
 
 **`org`** gains `drop_spots` (jsonb, a list of up to 5 `{ name, taker }`, default empty; `taker` is the member who takes sheets there, or null, S10) and `print_own` (boolean, default false).
 
-**Shifts tab:** "Sheets plan" and "Return plan" join `TABS.shifts.optional`. `parseShifts` ignores them; they are located so a write can find them and the parity check can compare them.
+**Shifts tab:** no new columns (W1 superseded by W3). **Sheet log tab:** no new columns; the writer locates the existing headers from the last good read. **`sheet_plan`** gains `sheet_log_id` (text, the stack's row ID once one is taken, W3). Each Sheet log write is a `sheet_write` row like a Shifts write, holding the values written, which are the app's last values for those cells.
 
 **Keys move with their booking.** When "Put me back" makes a new booking for the same person and shift, the plan is copied to it. A booking whose key changes (`fillOpenRow` re-keys a cleared booking) leaves its plan and report behind; neither applies to a cleared booking.
 
@@ -535,7 +564,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 |---|---|---|
 | D6: "The same reply link carries the after-event report: went or not, about how many signatures, pickup or drop-off." | The report is on the person's own link, at `/report` (R1), and adds what it was like, worth going back, the way back with when, and places worth petitioning. | The own link already proves who they are and is in every message. |
 | D14: "Outcomes are written to the workbook: Status, the signatures the volunteer reported, and the pickup or drop-off answer." | The reported count goes to With circulator on the booking's own Shifts row (W2). The sheets and return answers go to the optional "Sheets plan" and "Return plan" columns only when the workbook has them (W1). Attendance stays in the app. | With circulator is where Home counts signatures still out. No column the workbook has today is the app's to own for a free-text answer, and the Sheet log is Dennis's record of paper actually moving. |
-| Section 6, Sheets row: "written to Sheet log when handed off". | Unchanged in substance: the Sheet log is written by Dennis when paper moves; the app shows Dennis the words to type. The request itself goes to the optional Sheets plan column. | A request is not a stack. |
+| Section 6, Sheets row: "written to Sheet log when handed off". | The app writes the Sheet log row for each stack from the plan on, and its "on" dates only on a receipt; Dennis's typed values win (W3). | The Sheet log already holds a stack's whole life; keeping it complete costs no new column. |
 | Section 7: the home view lists. | The lists are the Pipeline page (10), plus the Updates groups (8.4). The Today panel stays as built. | Dom, 2026-12-05. |
 | D4 | Unchanged. The app shows "Sheets assigned to volunteer" separately from Confirmed. | |
 | D12 | Unchanged, and enforced on planning a delivery too (S2). | |
@@ -569,7 +598,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | Q1 | Is a missing return plan a hard stop for handing out sheets, or an amber warning? | Lea and Dennis | Amber, not blocking (S2), with a default return plan filled in for every answer except "decide after". |
 | Q2 | May volunteers print their own sheets? If so, how are printed sheets counted and turned in? | Lea | Off by default; a switch in Settings. A printed stack is counted by the volunteer's guess and the report. |
 | Q3 | Where can volunteers drop signed sheets? (the office front desk, a staffer's home, a drop box) | Lea and Dennis | Up to 5 typed in Settings; with none, the option reads "I'll drop them off" and the volunteer types where. |
-| Q4 | Will Dennis add the two optional Shifts columns, "Sheets plan" and "Return plan"? Should they be named differently? | Dennis | Written only if present (W1). |
+| Q4 | Closed (Dom, 2026-12-05): no new Shifts columns; the Sheet log is written instead (W3). | | |
 | Q5 | Should a volunteer's reported count go into With circulator in the workbook at once, or wait for Dennis? | Dennis and Dom | At once, never over a typed number (W2). |
 | Q6 | Is the Shifts "Signatures" column typed or a formula, and should the report write it too? | Dennis | Not written. |
 | Q7 | Should "didn't go" write anything on Shifts (a Status word, or a note)? | Dennis | Nothing; attendance stays in the app as it does today. |
@@ -583,6 +612,8 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | Q15 | For a pickup, is the volunteer's "good time" enough as the time, or must the organizer set one when planning the run? | Lea and Dennis | Moved: the run's date. Synced: the volunteer's time (9.1). |
 | Q16 | With the petition off, is "Report in" the right name for the last stop, where people wait to be booked again? | Dom | "Report in" (S8). |
 | Q17 | When a volunteer cancels a shift whose sheets are planned or already out, what happens to the run, the sheets, and the workbook's rows (Shifts, Sheet log)? | Dom, Lea and Dennis | Open. S11 only flags the run and keeps every record; what to write to the workbook needs more thought (Dom, 2026-12-05). |
+| Q18 | Which Sheet log columns are green? Dom: Dennis types in every green one. The design assumes every column W3 writes is green and protects each the same way. | Dennis | Every W3 column treated as typed by Dennis. |
+| Q19 | Should the app add a Sheet log row when no pre-stamped open row is left, or hold the write until Dom stamps more? | Dom | Adds one at the foot (W3). |
 
 ## 15. Decisions in this document
 
@@ -594,8 +625,9 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | P4 | A person's stop is derived, never stored; `assigned_at` is the one stored confirmation. | 4, 10.2 |
 | S1 | No sheets question on the synced fallback. | 5.1 |
 | S2 | Lea's record (count, address, contact, Setup form) gates planning a delivery; a missing return plan is amber. | 5.4 |
-| W1 | Optional "Sheets plan" and "Return plan" Shifts columns, written only when present, on the booking's own row. | 5.5 |
-| W2 | The reported count goes to With circulator on the booking's own row; never over a typed number, never after a Retriever. | 6.3 |
+| W1 | Superseded by W3. Optional "Sheets plan" and "Return plan" Shifts columns. | 5.5 |
+| W2 | The reported count goes to With circulator on the booking's own row; never over a typed number, never once Retriever, In field hands or Validated is filled. | 6.3 |
+| W3 | The app keeps the Sheet log complete: each stack's planned columns from the plan, its "on" dates only on a receipt, on a row found by its hidden ID, never over what Dennis typed (Dom). | 5.5 |
 | R1 | The report is on the own link, not a new token. | 6.1 |
 | R2 | A finished report marks the after-record done. | 6.3 |
 | C1 | In a moved group, receipt moves the count to In field hands and fills the Retriever. | 9 |
