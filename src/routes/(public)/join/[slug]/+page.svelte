@@ -3,7 +3,17 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
+	import { whatHappensNext } from '../../../../lib/schedule/sheets';
 	let { data, form }: PageProps = $props();
+	const sheetAnswers = $derived([
+		['have', 'Yes, I have sheets'],
+		...(data.printOwn ? [['print', "I'll print my own"]] : []),
+		['pickup', "I'll pick some up"],
+		['dropoff', 'Please drop some off']
+	]);
+	const dropWords = 'Your organizer will confirm where to bring them.';
+	// A matched person is not offered the address; the next page says the organizer will confirm it (S18).
+	const sheetsStep = $derived(data.confirmAddress ? dropWords : data.has ? whatHappensNext(data.has) : null);
 	const problem = $derived(form && 'error' in form ? form.error : null);
 	// After a filter key the page comes back from the form's answer: the typed details, the filter, and its spots.
 	const back = $derived(form?.filtered ? form : null);
@@ -21,6 +31,7 @@
 		{#if form?.booked}
 			<h1>Booked</h1>
 			<p class="paper card" role="status">Booked. You'll get a message to confirm.<br />{form.booked.where}, {form.booked.words}</p>
+			{#if form.petition}<p>Your organizer will ask about petition sheets when they check the booking.</p>{/if}
 			<p>To see your shifts or say if plans change, use the link your organizer sent you.</p>
 		{:else if form?.step === 'pick'}
 			<h1>Pick one spot</h1>
@@ -79,7 +90,11 @@
 			<ol class="steps">
 				<li><strong>Today or tomorrow:</strong> your organizer sends you a link to your own page. Keep it: it shows your spots and lets you change them.</li>
 				<li><strong>Two days before each spot:</strong> a message asks if you are still coming. Answer from the link in it, and the spot is Confirmed.</li>
-				<li><strong>Before your first spot:</strong> your organizer gets petition sheets to you and tells you where to meet.</li>
+				{#if sheetsStep}
+					<li>{sheetsStep}</li>
+				{:else}
+					<li><strong>Before your first spot:</strong> your organizer gets petition sheets to you and tells you where to meet.</li>
+				{/if}
 				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the spot.</li>
 			</ol>
 		</section>
@@ -104,6 +119,29 @@
 			</div>
 		</section>
 		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		{#if data.petition}
+			<section class="paper panel">
+				<div class="plate"><h2>Petition sheets (if you picked a spot)</h2><span class="label">You can skip this</span></div>
+				<div class="fields">
+					<fieldset class="field full">
+						<legend>Do you have petition sheets?</legend>
+						{#each sheetAnswers as [value, words] (value)}
+							<label class="choice"><input type="radio" name="has" form="join-form" {value} checked={typed?.has === value} />{words}</label>
+						{/each}
+					</fieldset>
+					<div class="field">
+						<label for="sheets">About how many sheets? (you can skip this)</label>
+						<input id="sheets" type="number" inputmode="numeric" min="0" name="sheets" form="join-form" value={typed?.sheetsText ?? ''} />
+						<span class="quiet">A guess is fine.</span>
+					</div>
+					<div class="field">
+						<label for="address">If you chose "Please drop some off", where should we bring them?</label>
+						<input id="address" type="text" name="address" form="join-form" autocomplete="street-address" value={typed?.address ?? ''} />
+						<span class="quiet">If you have signed up before, your organizer will confirm where to bring them.</span>
+					</div>
+				</div>
+			</section>
+		{/if}
 		{#if !spots.length}
 			<p><Button variant="primary" form="join-form">Sign me up</Button></p>
 		{/if}
