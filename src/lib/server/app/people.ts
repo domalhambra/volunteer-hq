@@ -89,6 +89,7 @@ export async function peopleList(db: Db, orgId: string, today: string, now: Date
 				const d = shiftDate.get(b.shift_key);
 				return (
 					b.state === 'cancelled' &&
+					b.cancel_reason !== 'swapped' &&
 					!!b.answered_at &&
 					b.answered_at.getTime() >= since &&
 					!!d &&

@@ -129,12 +129,13 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string, opts: { t
 	return { shift: view as ShiftView, area, ...tiers, opened: await opened(db, orgId, s.source_key, bookings, people) };
 }
 
-export type Opened = { who: string; when: Date; why: string | null };
+export type Opened = { who: string | null; when: Date; why: string | null };
 
 /**
  * Who cancelled on this shift last, when, and why. The time is when the person
  * answered, or the history line that cancelled it. A workbook row carries no time,
  * so a cancellation with none is left out. `why` is the booking's note.
+ * A swap is no cancel: when only swaps opened the spot, `who` and `why` are null.
  */
 async function opened(
 	db: Db,
@@ -158,8 +159,9 @@ async function opened(
 		})
 		.filter((x): x is { b: (typeof cancelled)[number]; when: Date } => x.when !== null)
 		.sort((x, y) => y.when.getTime() - x.when.getTime());
-	const last = timed[0];
+	const last = timed.find((x) => x.b.cancel_reason !== 'swapped') ?? timed[0];
 	if (!last) return null;
+	if (last.b.cancel_reason === 'swapped') return { who: null, when: last.when, why: null };
 	const name = people.find((p) => p.source_key === last.b.person_key)?.name ?? null;
 	const why = (last.b.notes ?? '').trim().replace(/[.\s]+$/, '');
 	return { who: shortName(name), when: last.when, why: why || null };

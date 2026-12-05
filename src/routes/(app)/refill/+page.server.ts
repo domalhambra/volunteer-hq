@@ -26,7 +26,9 @@ export const load: PageServerLoad = async (event) => {
 		canAnswer: canChange(org.mode),
 		// "Avery E. cancelled yesterday at 5:20 pm: sick."
 		opened: found.opened
-			? `${found.opened.who} cancelled ${whenWords(todayIn(org.time_zone, found.opened.when), today)} at ${clockAt(found.opened.when, org.time_zone)}${found.opened.why ? `: ${found.opened.why}` : ''}.`
+			? found.opened.who === null
+				? `This spot opened ${whenWords(todayIn(org.time_zone, found.opened.when), today)} at ${clockAt(found.opened.when, org.time_zone)}.`
+				: `${found.opened.who} cancelled ${whenWords(todayIn(org.time_zone, found.opened.when), today)} at ${clockAt(found.opened.when, org.time_zone)}${found.opened.why ? `: ${found.opened.why}` : ''}.`
 			: null
 	};
 };

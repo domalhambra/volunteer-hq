@@ -154,7 +154,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	return views
 		.flatMap((s) =>
 			[...s.people, ...s.gone]
-				.filter((p) => p.personKey === personKey && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
+				.filter((p) => p.personKey === personKey && p.cancelReason !== 'swapped' && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
 				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
 		)
 		.filter((x) => x.start > now)

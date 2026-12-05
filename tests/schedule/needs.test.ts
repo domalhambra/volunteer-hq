@@ -11,6 +11,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		name: 'Avery Example',
 		short: 'Avery E.',
 		state: 'booked',
+		cancelReason: null,
 		plusOne: false,
 		askedAt: null,
 		attendance: null,
@@ -112,6 +113,13 @@ describe('needs you', () => {
 		expect(item.actions[0]).toEqual({ label: 'Find someone for this spot', href: '/refill?shift=s1' });
 		const full = shift({ gone: [person({ state: 'cancelled' })], people: [person({ bookingKey: 'b2' }), person({ bookingKey: 'b3' })], open: 0 });
 		expect(run([full], '2025-12-02T12:00:00Z')).toEqual([]);
+	});
+
+	test('a swapped booking is no can\'t-make-it, and a real cancel beside it still is', () => {
+		const swapped = person({ bookingKey: 'b9', personKey: 'email:blake@example.org', short: 'Blake R.', state: 'cancelled', cancelReason: 'swapped' });
+		expect(run([shift({ gone: [swapped], open: 2 })], '2025-12-02T12:00:00Z')).toEqual([]);
+		const [item] = run([shift({ gone: [swapped, person({ state: 'cancelled' })], open: 2 })], '2025-12-02T12:00:00Z');
+		expect(item.words).toBe("Avery E. can't make it to Example Market on Thursday, 9 am to noon. That spot is open again.");
 	});
 
 	test('a shift that ended with no record needs you only after the move', () => {

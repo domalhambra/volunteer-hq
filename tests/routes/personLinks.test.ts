@@ -142,6 +142,20 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(body)).toContain('your spot stays yours until you pick a new one');
 	});
 
+	test('a swapped spot is left out of the list; a real cancel still shows as Can\'t make it', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const fair = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		await db.update(schema.booking).set({ state: 'cancelled', cancel_reason: 'swapped' }).where(eq(schema.booking.source_key, fair));
+		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+		const real = (await bookingOf(BLAKE, MARKET_NEXT)).source_key;
+		await db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.source_key, real));
+		const data = (await mine.load((await ev(token, `/v/${token}`)) as never)) as { mine: { bookingKey: string }[] };
+		const keys = data.mine.map((m) => m.bookingKey);
+		expect(keys).not.toContain(fair);
+		expect(keys).toContain(real);
+		expect(text(await page(token))).toContain("Can't make it");
+	});
+
 	test('taking three spots at once books all three', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await take(token, { shift: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] });

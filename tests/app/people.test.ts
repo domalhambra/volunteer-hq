@@ -99,6 +99,14 @@ describe('the evening-before calls', () => {
 		expect(personLine(list.find((p) => p.key === CASEY)!, TODAY)).toMatch(/^Cancelled in the last 2 days\./);
 	});
 
+	test('a swapped booking is not a cancel, and a real cancel beside it is', async () => {
+		await shiftOn('s:soon', '2025-12-06', '10:00', '12:00');
+		await book('b:casey', CASEY, 's:soon', 'cancelled', new Date('2025-12-02T15:00:00Z'));
+		await book('b:blake', BLAKE, 's:soon', 'cancelled', new Date('2025-12-02T15:00:00Z'));
+		await db.update(schema.booking).set({ cancel_reason: 'swapped' }).where(eq(schema.booking.source_key, 'b:blake'));
+		expect((await rows()).filter((p) => p.justCancelled).map((p) => p.key)).toEqual([CASEY]);
+	});
+
 	test('?group= filters, and the switch bank lists only groups with people', async () => {
 		const [students, empty] = await db
 			.insert(schema.label)

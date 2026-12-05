@@ -112,7 +112,7 @@ export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedI
 				}
 			}
 			const inWeek = s.date <= addDays(today, 7);
-			const lost = s.gone.find((p) => p.state === 'cancelled' || p.state === 'moved');
+			const lost = s.gone.find((p) => (p.state === 'cancelled' && p.cancelReason !== 'swapped') || p.state === 'moved');
 			if (inWeek && lost && s.open > 0) {
 				items.push({
 					id: `opened:${s.key}`,

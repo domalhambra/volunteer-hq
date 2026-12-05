@@ -13,6 +13,8 @@ export type PersonOnShift = {
 	name: string;
 	short: string;
 	state: BookingState;
+	/** Why it was cancelled when the app has a word for it: 'swapped'. */
+	cancelReason: string | null;
 	plusOne: boolean;
 	askedAt: Date | null;
 	attendance: string | null;
@@ -155,6 +157,7 @@ export async function describeShifts(
 					name,
 					short: shortName(person?.name ?? null),
 					state: b.state,
+					cancelReason: b.cancel_reason,
 					plusOne: b.plus_one,
 					askedAt: b.asked_at,
 					attendance: b.attendance,

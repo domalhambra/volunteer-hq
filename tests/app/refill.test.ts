@@ -47,6 +47,20 @@ describe('who cancelled, when, and why', () => {
 		expect(found?.opened).toEqual({ who: 'Avery E.', when: CANCELLED_AT, why: 'sick' });
 	});
 
+	test('a swap is an open spot with no name, and a real cancel still names its person', async () => {
+		await cancel('moved house');
+		await db.update(schema.booking).set({ cancel_reason: 'swapped' }).where(and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, PLAZA_FRI)));
+		const found = await whoFits(db, orgId, PLAZA_FRI);
+		expect(found?.opened).toEqual({ who: null, when: CANCELLED_AT, why: null });
+		const data = (await refill.load(await eventFor(db, orgId, { path: `/refill?shift=${encodeURIComponent(PLAZA_FRI)}` }))) as { opened: string | null };
+		expect(data.opened).toBe('This spot opened yesterday at 5:20 pm.');
+		expect(data.opened).not.toContain('Avery');
+		// A real cancel on the same shift, earlier than the swap, is the one named.
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:other', source_row: 0, person_key: 'email:blake@example.org', shift_key: PLAZA_FRI, state: 'cancelled', answered_at: new Date('2025-12-04T20:00:00Z'), notes: 'sick' });
+		const both = await whoFits(db, orgId, PLAZA_FRI);
+		expect(both?.opened).toMatchObject({ who: 'Blake S.', why: 'sick' });
+	});
+
 	test('an empty note is no reason', async () => {
 		await cancel('  ');
 		expect((await whoFits(db, orgId, PLAZA_FRI))?.opened?.why).toBeNull();
