@@ -6,6 +6,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
+import { moveBookingKey } from './sheetPlan';
 import { inGroup, insertTracked, updateTracked } from './history';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
@@ -150,6 +151,8 @@ async function fillOpenRow(
 		const moved = `app:${randomUUID()}`;
 		await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
 		await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
+		// Its sheets plan and report stay with it (11).
+		await moveBookingKey(t, orgId, b.source_key, moved);
 	}
 	const key = rowKey(open);
 	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } } };
@@ -480,6 +483,10 @@ export async function answer(
 				source: b.source,
 				changed_by: who.as
 			});
+			// The old booking's plan moves to the new key, stack link and all; it is never copied (11).
+			// Re-read the old booking: a row it held may have just given its key up.
+			const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+			await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
 			await queueWrite(t, orgId, filled.write);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };

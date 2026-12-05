@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
+import { moveBookingKey } from '../app/sheetPlan';
 import { reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 
@@ -282,6 +283,8 @@ async function rekey(t: Db, orgId: string, from: string, to: string) {
 		and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, from))
 	);
 	await scoped.update(schema.sheet_write, { record_key: to }, eq(schema.sheet_write.record_key, from));
+	// The sheets plan and the after-event report follow the booking (11).
+	await moveBookingKey(t, orgId, from, to);
 	// Messages and "Not now" items name a booking as `<kind>:<key>`.
 	const suffix = `:${from}`;
 	await t.execute(sql`update message_sent set about = left(about, length(about) - ${from.length}) || ${to}

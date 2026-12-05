@@ -482,6 +482,28 @@ describe('row IDs in the mirror', () => {
 		expect(bookings.filter((b) => b.sheet_id === null).length).toBe(bookings.length - 1);
 	});
 
+	test('a booking re-keyed by a read keeps its plan and its report', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const [first] = await forOrg(db, a).select(schema.booking, eq(schema.booking.shift_key, MARKET_THU));
+		const oldKey = first.source_key;
+		expect(oldKey).toMatch(/^booking:/);
+		const scoped = forOrg(db, a);
+		await scoped.insert(schema.sheet_plan, { booking_key: oldKey, person_key: first.person_key, shift_key: MARKET_THU, answered_at: NOW, answered_by: 'dana@example.org', has: 'print' });
+		await scoped.insert(schema.shift_report, { booking_key: oldKey, person_key: first.person_key, shift_key: MARKET_THU, went: 'yes', answered_by: 'dana@example.org' });
+
+		await applyRead(db, a, read(stamped()), LATER);
+
+		const newKey = 'row:abc123';
+		const [moved] = await scoped.select(schema.booking, eq(schema.booking.source_key, newKey));
+		expect(moved.person_key).toBe(first.person_key);
+		const plans = await scoped.select(schema.sheet_plan);
+		const reports = await scoped.select(schema.shift_report);
+		expect(plans.map((p) => p.booking_key)).toEqual([newKey]);
+		expect(reports.map((r) => r.booking_key)).toEqual([newKey]);
+	});
+
 	test('the same ID read twice updates one booking, never two', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');

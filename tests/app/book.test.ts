@@ -96,6 +96,16 @@ describe('answers', () => {
 		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('booked');
 	});
 
+	test('put back in a moved group keeps the one plan on the same booking', async () => {
+		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+		await act(b, 'yes');
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b, person_key: BLAKE, shift_key: MARKET_THU, answered_at: NOW, answered_by: 'dana@example.org', has: 'print' });
+		await act(b, 'cancel');
+		expect(await act(b, 'putback')).toMatchObject({ ok: true });
+		const plans = await db.select().from(schema.sheet_plan);
+		expect(plans.map((p) => p.booking_key)).toEqual([(await bookingOf(BLAKE, MARKET_THU)).source_key]);
+	});
+
 	test('said no frees the spot; put back after the spot was taken is refused', async () => {
 		const b = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		await act(b, 'yes');

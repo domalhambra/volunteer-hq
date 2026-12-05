@@ -241,6 +241,19 @@ describe('changes to a booking in a synced group', () => {
 		expect(w.calls).toEqual([]);
 	});
 
+	test('put me back moves the plan and its stack to the new booking, never a copy', async () => {
+		const casey = (await bookingOf(CASEY, LIBRARY)).source_key;
+		const [stack] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: CASEY, sheets: 20, opened_at: NOW });
+		await forOrg(db, orgId).insert(schema.sheet_plan, { booking_key: casey, person_key: CASEY, shift_key: LIBRARY, answered_at: NOW, answered_by: 'dana@example.org', has: 'print', stack_id: stack.id });
+		await answer(db, orgId, ZONE, casey, 'cancel', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		const done = await answer(db, orgId, ZONE, casey, 'putback', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		expect(done.ok).toBe(true);
+		const plans = await forOrg(db, orgId).select(schema.sheet_plan);
+		expect(plans).toHaveLength(1);
+		expect(plans[0]).toMatchObject({ booking_key: done.ok ? done.bookingKey : '', stack_id: stack.id });
+		expect(plans[0].booking_key).not.toBe(casey);
+	});
+
 	test('a no on an ask clears its row and adds none: the cleared row is the open spot', async () => {
 		const w = scripted();
 		await answer(db, orgId, ZONE, await blakeAsked(), 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, w.writer);
@@ -485,6 +498,18 @@ describe('a cleared row is filled again', () => {
 		const w = scripted();
 		expect((await book(CASEY, PLAZA_LATE, w)).ok).toBe(true);
 		expect(w.calls.map((c) => [c.fn, c.args[2]])).toEqual([['writeRow', 'open1']]);
+	});
+
+	test("a refilled row's old booking takes its plan with it", async () => {
+		expect((await pencil(BLAKE, PLAZA_LATE)).ok).toBe(true);
+		const blake = await bookingOf(BLAKE, PLAZA_LATE);
+		await forOrg(db, orgId).insert(schema.sheet_plan, { booking_key: blake.source_key, person_key: BLAKE, shift_key: PLAZA_LATE, answered_at: NOW, answered_by: 'dana@example.org', has: 'print' });
+		await answer(db, orgId, ZONE, blake.source_key, 'no', { by: 'volunteer:x', as: 'volunteer' }, NOW, scripted().writer);
+		expect((await book(CASEY, PLAZA_LATE)).ok).toBe(true);
+		const declined = await bookingOf(BLAKE, PLAZA_LATE);
+		expect(declined.source_key).toMatch(/^app:/);
+		const plans = await forOrg(db, orgId).select(schema.sheet_plan);
+		expect(plans.map((p) => p.booking_key)).toEqual([declined.source_key]);
 	});
 
 	test('a cancelled row keeps its name, so the next booking fills the next open row', async () => {
