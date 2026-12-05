@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { arrangeKey, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { arrangeKey, firstName, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
 import { ARRANGE_HEADING } from '../../../../lib/schedule/needs';
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
@@ -50,7 +50,7 @@ export const load: PageServerLoad = async (event) => {
 		arrange: group.petition_on
 			? s.toArrange.map((r) => {
 					const { at: _at, ...row } = r;
-					return { ...row, first: r.name.trim().split(/\s+/)[0], key: arrangeKey(r, group.mode, '/petition/sheets') };
+					return { ...row, first: firstName(r.name), key: arrangeKey(r, group.mode, '/petition/sheets') };
 				})
 			: [],
 		synced: writesWorkbook(group.mode),
@@ -65,7 +65,7 @@ export const load: PageServerLoad = async (event) => {
 			sheets: r.sheets,
 			due: r.date < s.today,
 			// S2: a delivery goes ahead without a way back, shown in amber.
-			noReturn: r.kind === 'delivery' && s.noReturn.includes(r.person_key)
+			noReturn: s.noReturnRuns.includes(r.id)
 		})),
 		names: Object.fromEntries([...s.toArrange.map((r) => [r.personKey, r.name]), ...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
 		moved: appEdits(group.mode),

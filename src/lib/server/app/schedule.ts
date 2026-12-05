@@ -5,11 +5,11 @@ import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, todayIn } from '../../schedule/dates';
 import { clearsNew, stillNew } from '../../schedule/personWords';
-import { sheetsAssigned } from '../../schedule/custody';
-import { sheetTag, type Tone } from '../../schedule/sheets';
+import { bookingSheets } from '../../schedule/bookingSheets';
+import type { Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
 import { sheetsOutFrom } from '../../schedule/handoffs';
-import { writesWorkbook } from './mode';
+import { keepsReading, writesWorkbook } from './mode';
 
 export type PersonOnShift = {
 	bookingKey: string;
@@ -111,36 +111,28 @@ async function sheetTags(
 	if (!group?.petition_on) return out;
 	const scoped = forOrg(db, orgId);
 	const keys = [...new Set(holding.map((h) => h.personKey))];
+	const reads = keepsReading(group.mode);
 	const [plans, handoffs, runs, givers] = await Promise.all([
 		scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, holding.map((h) => h.bookingKey))),
 		scoped.select(schema.handoff, inArray(schema.handoff.person_key, keys)),
 		scoped.select(schema.sheet_run, inArray(schema.sheet_run.person_key, keys)),
-		workbookGivers(db, orgId)
+		// The workbook names a giver only in a group that still reads it (S14).
+		reads ? workbookGivers(db, orgId) : new Map<string, string>()
 	]);
 	for (const h of holding) {
-		const plan = plans.find((p) => p.booking_key === h.bookingKey) ?? null;
 		const person = people.get(h.personKey);
-		const theirRuns = runs.filter((r) => r.person_key === h.personKey);
-		const sheetsOut = sheetsOutFrom(handoffs.filter((x) => x.person_key === h.personKey));
-		const delivered = sheetsOut > 0 || theirRuns.some((r) => r.kind === 'delivery' && r.done_at);
-		out.set(
-			h.bookingKey,
-			sheetTag({
-				plan,
-				assigned: sheetsAssigned({
-					giverKind: plan?.giver_kind ?? null,
-					assignedAt: plan?.assigned_at ?? null,
-					runPlanned: theirRuns.some((r) => !r.done_at && filled(r.runner)),
-					workbookGiver: givers.get(h.bookingKey) ?? null,
-					sheetsOut
-				}),
-				delivered,
-				setupOnFile: writesWorkbook(group.mode) ? !!person?.setup_on_file : null,
-				hasAddress: filled(plan?.deliver_to) || filled(person?.home_address),
-				shiftDate: h.shiftDate,
-				today
-			})
-		);
+		const { tag } = bookingSheets({
+			plan: plans.find((p) => p.booking_key === h.bookingKey) ?? null,
+			runs: runs.filter((r) => r.person_key === h.personKey),
+			sheetsOut: sheetsOutFrom(handoffs.filter((x) => x.person_key === h.personKey)),
+			workbookGiver: givers.get(h.bookingKey) ?? null,
+			readsWorkbook: reads,
+			setupOnFile: writesWorkbook(group.mode) ? !!person?.setup_on_file : null,
+			home: [person?.home_address, person?.unit].filter(filled).join(', ') || null,
+			shiftDate: h.shiftDate,
+			today
+		});
+		out.set(h.bookingKey, tag);
 	}
 	return out;
 }

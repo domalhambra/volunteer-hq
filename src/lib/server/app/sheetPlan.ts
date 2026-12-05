@@ -427,25 +427,27 @@ export async function markAssigned(db: Db, orgId: string, by: string, bookingKey
  * count), so the sheets are on the record (P1); it shares the save's batch, so
  * one Undo reverses both. In a synced group it stays in the app (W9).
  */
-export async function confirmOwn(db: Db, orgId: string, by: string, personKey: string, count: number, opts: Options = {}): Promise<PlanResult> {
+export async function confirmOwn(db: Db, orgId: string, by: string, personKey: string, count: number | null, opts: Options = {}): Promise<PlanResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
 	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
 		// `org` has no org_id, so it is read by its id.
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 		if (!group || group.mode === 'mirror') return { ok: false, why: 'Change it in the workbook.' };
-		if (!Number.isInteger(count) || count < 1) return { ok: false, why: 'Type a number of sheets.' };
+		// A count given is a whole number of 1 or more. Only "Prints their own" may go without one (5.4).
+		if (count !== null && (!Number.isInteger(count) || count < 1)) return { ok: false, why: 'Type a number of sheets.' };
 		const scoped = forOrg(t, orgId);
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 		if (!person) return { ok: false, why: 'That person is not on your list.' };
 		const stack = await openStack(t, orgId, person.source_key);
 		const plans = stack ? await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id)) : [];
 		if (plans.length === 0) return { ok: false, why: 'Answer the sheets question first.' };
+		if (count === null && !plans.every((p) => p.has === 'print')) return { ok: false, why: 'Type a number of sheets.' };
 		const who = { by, batch: newBatch() };
 		const named = await nameGiver(t, orgId, who, group, person, plans, { kind: 'own', who: null, day: null }, now);
 		if (!named.ok) return named;
 		let words = named.words;
-		if (appEdits(group.mode) && plans.some((p) => p.has === 'have')) {
+		if (appEdits(group.mode) && count !== null && plans.some((p) => p.has === 'have')) {
 			words = `${firstOf(person)} has ${count} ${count === 1 ? 'sheet' : 'sheets'} of their own.`;
 			await insertHandoff(t, orgId, { ...who, words: `Handoff logged for ${shortName(person.name)}: Blank sheets delivered, ${count} ${count === 1 ? 'sheet' : 'sheets'}.` }, person, {
 				date: todayIn(group.time_zone, now),

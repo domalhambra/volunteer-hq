@@ -6,7 +6,7 @@ import * as schema from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import { answerer, flash } from '../../../../lib/server/app/guard';
 import { confirmOwn, markAssigned, planFor, type Giver } from '../../../../lib/server/app/sheetPlan';
-import { runners } from '../../../../lib/server/app/petition';
+import { firstName, runners } from '../../../../lib/server/app/petition';
 import { members } from '../../../../lib/server/app/settings';
 import { appEdits } from '../../../../lib/server/app/mode';
 import { count, dateField } from '../../../../lib/server/app/forms';
@@ -15,7 +15,6 @@ import { readGroup } from '../../../../lib/server/mirror/screens';
 import { weekdayWords } from '../../../../lib/schedule/dates';
 
 const BACK = '/petition/sheets';
-const firstOf = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || 'them';
 
 /**
  * The job page that names who gets a volunteer the sheets (G8): "Choose who
@@ -36,7 +35,7 @@ export const load: PageServerLoad = async (event) => {
 		scoped.select(schema.person, eq(schema.person.source_key, plan.person_key)),
 		scoped.select(schema.shift, eq(schema.shift.source_key, plan.shift_key))
 	]);
-	const first = firstOf(person?.name);
+	const first = firstName(person?.name);
 	const moved = appEdits(group.mode);
 	const title =
 		plan.has === 'pickup' ? (moved ? `Choose who hands ${first} the sheets` : `Sheets are ready for ${first}`) : moved ? `Choose who hands ${first} the sheets` : 'Sheets are assigned';
@@ -50,7 +49,8 @@ export const load: PageServerLoad = async (event) => {
 		when: shift ? weekdayWords(shift.date) : null,
 		pickupAt: plan.pickup_at,
 		deliverTo: plan.deliver_to,
-		runners: moved ? [] : await runners(db, org.id, plan.person_key),
+		// A runner only for a synced drop-off; a pickup is set aside at a drop spot or by a member (5.4).
+		runners: moved || plan.has === 'pickup' ? [] : await runners(db, org.id, plan.person_key),
 		spots: group.drop_spots.map((s) => s.name),
 		members: team.map((m) => ({ email: m.email, name: m.name?.trim() || m.email.split('@')[0] })),
 		day: plan.giver_day ?? plan.want_by ?? shift?.date ?? null
@@ -74,6 +74,8 @@ export const actions: Actions = {
 		const day = dateField(form.get('day'));
 		const giver = giverFrom(String(form.get('giver') ?? ''), day);
 		if (!giver) return fail(400, { error: 'Choose who gets them the sheets.' });
+		// A pickup is set aside at a drop spot or by a member, never brought by a runner (5.4).
+		if (giver.kind === 'runner' && (await planFor(getDb(), org.id, booking))?.has === 'pickup') return fail(400, { error: 'Choose a drop spot or a member.' });
 		const done = await markAssigned(getDb(), org.id, member.email, booking, giver);
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words, done.change);
@@ -85,7 +87,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const back = safeBack(form.get('from') ?? form.get('back'), BACK);
 		const n = count(form.get('count'));
-		const done = await confirmOwn(getDb(), org.id, member.email, String(form.get('person') ?? ''), n ?? 0);
+		const done = await confirmOwn(getDb(), org.id, member.email, String(form.get('person') ?? ''), n);
 		// The key posts from a list, so a refusal goes back there with its words.
 		if (!done.ok) flash(event.cookies, done.why);
 		else flash(event.cookies, done.words, done.change);
