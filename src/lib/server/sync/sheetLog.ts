@@ -1,10 +1,26 @@
-import { and, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import type { GiverKind, ReportReturn, ReturnHow, SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
+import { inGroup } from '../app/history';
+import { parseDate } from '../../workbook/cells';
+import { norm } from '../../workbook/keys';
 import { ID_HEADER, TABS } from '../../workbook/shape';
-import { knownCells, lastAppValue, queueWrite, replaceUntried, same, SHEET_LOG_TAB, stackAbout } from './outbox';
+import { todayIn } from '../../schedule/dates';
+import {
+	knownCell,
+	knownCells,
+	lastAppValue,
+	queueWrite,
+	releaseLink,
+	replaceUntried,
+	same,
+	SHEET_LOG_TAB,
+	stackAbout,
+	stacksWaitingForRow
+} from './outbox';
 import type { Cells } from './sheets';
 
 /** The Sheet log columns the app writes (W3). Never ID, Status, Signatures counted, Signatures verified or Notes. */
@@ -54,11 +70,24 @@ export type SheetLogSkip = {
 };
 
 const WRITABLE = new Set<string>(SHEET_LOG_WRITES);
-const filled = (v: string | undefined) => (v ?? '').trim() !== '';
+const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
+
+/** Whether a Sheet log Circulator names the person: equal under the reader's `norm`, as the reader matches it. */
+const names = (circulator: string | null | undefined, name: string) => filled(circulator) && norm(circulator!) === norm(name);
 
 /**
- * The person's newest Sheet log row not yet picked up (no `:back` step) and
- * held by no other stack: the row to link before claiming one (W3).
+ * A Sheet log row is an open stack while neither Picked up on nor Keeper
+ * received on is filled: the reader makes a `:back` or `:keeper` step for each.
+ */
+async function finished(t: Db, orgId: string, requestKey: string): Promise<boolean> {
+	const h = schema.handoff;
+	const steps = await forOrg(t, orgId).select(h, inArray(h.source_key, [`${requestKey}:back`, `${requestKey}:keeper`]));
+	return steps.length > 0;
+}
+
+/**
+ * The person's newest open Sheet log row (no Picked up on, no Keeper received
+ * on) held by no other stack: the row to link before claiming one (W3).
  */
 async function linkable(t: Db, orgId: string, stackId: string, personKey: string): Promise<string | null> {
 	const scoped = forOrg(t, orgId);
@@ -67,8 +96,7 @@ async function linkable(t: Db, orgId: string, stackId: string, personKey: string
 		(a, b) => b.source_row - a.source_row
 	);
 	for (const r of rows) {
-		const [back] = await scoped.select(schema.handoff, eq(schema.handoff.source_key, `${r.source_key}:back`));
-		if (back) continue;
+		if (await finished(t, orgId, r.source_key)) continue;
 		if (await heldByOther(t, orgId, stackId, r.sheet_id!)) continue;
 		return r.sheet_id;
 	}
@@ -96,13 +124,16 @@ async function openRow(t: Db, orgId: string, stackId: string): Promise<string | 
  * the lowest open row, and only from a call that names Circulator and Sheets
  * together; with no open row left nothing is queued and Problems says so (W6).
  * Linking and claiming set `sheet_log_id` as system state, not tracked (PF10).
+ * A claim's Circulator must name the stack's person (under the reader's
+ * `norm`). A clear on a stack with no row does nothing, so it never links one.
  *
  * Each cell is skipped when its "on" column is filled (frozen) or when it holds
  * words that are not the app's last value (Dennis typed them); a cell already
- * holding the value is left. A blank value is sent only with `clear`, which
- * blanks only cells still holding the app's last value, and never Circulator or
- * Sheets once any "on" column is filled. Every write expects Circulator as the
- * stack person's name (blank on a claim), the three "on" columns and each cell
+ * holding the value is left (Circulator: equal under `norm`). A blank value is
+ * sent only with `clear`, which blanks only cells still holding the app's last
+ * value, and never Circulator or Sheets once any "on" column is filled. Every
+ * write expects Circulator as the row's known Circulator when it names the
+ * person, else the person's name (blank on a claim), the three "on" columns and each cell
  * written as the app last knew them (`knownCells`). One write per row per
  * change: an untried write for the row takes the change (`replaceUntried`),
  * else a new update is queued. After a clear, a row left holding nothing the
@@ -126,6 +157,7 @@ export async function queueSheetLog(
 	const [stack] = await scoped.select(st, eq(st.id, stackId));
 	if (!stack) throw new Error('no such stack');
 	if (stack.unlinked_at) return none('unlinked');
+	if (opts.clear && !stack.sheet_log_id) return { sheetId: null, queued: [], skipped: [] };
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
 	const name = person?.name?.trim() ?? '';
 
@@ -134,7 +166,7 @@ export async function queueSheetLog(
 	if (!sheetId) {
 		sheetId = await linkable(t, orgId, stackId, stack.person_key);
 		if (!sheetId) {
-			if (!filled(cells.Circulator) || !filled(cells.Sheets)) return none('no-circulator');
+			if (!names(cells.Circulator, name) || !filled(cells.Sheets)) return none('no-circulator');
 			sheetId = await openRow(t, orgId, stackId);
 			if (!sheetId) return none('no-open-row');
 			claiming = true;
@@ -143,7 +175,7 @@ export async function queueSheetLog(
 	}
 
 	const headers = Object.keys(cells) as SheetLogHeader[];
-	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, [...new Set([...SHEET_LOG_ON, ...headers])]);
+	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, [...new Set(['Circulator', ...SHEET_LOG_ON, ...headers])]);
 	const at = (h: string) => known[h] ?? '';
 	const onFilled = SHEET_LOG_ON.some((h) => filled(at(h)));
 
@@ -163,6 +195,7 @@ export async function queueSheetLog(
 			continue;
 		}
 		if (same(at(header), value)) continue;
+		if (header === 'Circulator' && !blank && names(at(header), value)) continue;
 		if (filled(at(header))) {
 			const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, header);
 			if (last === null || !same(at(header), last)) {
@@ -175,7 +208,9 @@ export async function queueSheetLog(
 
 	const queued = Object.keys(send) as SheetLogHeader[];
 	if (queued.length > 0) {
-		const expect: Cells = { Circulator: claiming ? '' : name };
+		// Dennis may type the name in other case or spacing: the row is still the person's (W5).
+		const circulator = names(at('Circulator'), name) ? at('Circulator') : name;
+		const expect: Cells = { Circulator: claiming ? '' : circulator };
 		for (const h of SHEET_LOG_ON) expect[h] = at(h);
 		for (const h of queued) expect[h] = at(h);
 		if (!(await replaceUntried(t, orgId, { tab: SHEET_LOG_TAB, sheetId, cells: send, expect }))) {
@@ -202,4 +237,439 @@ async function holdsNothingElse(t: Db, orgId: string, sheetId: string): Promise<
 	const headers = TABS.sheetLog.headers.filter((h) => h !== ID_HEADER);
 	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, headers);
 	return headers.every((h) => !filled(known[h]));
+}
+
+// ---- A stack's cells from the records (W3, W8, W9, W10) ----
+
+/** One plan of a stack, as `stackCells` reads it: names are display names, never emails. */
+export type StackPlan = {
+	has: SheetHas | null;
+	sheets: number | null;
+	giverKind: GiverKind | null;
+	/** The giver by display name: the runner's or member's name, or the drop spot. */
+	giverName: string | null;
+	assignedAt: Date | null;
+	giverDay: string | null;
+	deliverTo: string | null;
+	/** For a pickup: the place the volunteer collects blank sheets. */
+	pickupAt: string | null;
+	collectorName: string | null;
+	/** When the collector was last set; orders plans whose collectors differ (PF30). */
+	collectorSetAt: Date | null;
+	collectOn: string | null;
+	returnHow: ReturnHow | null;
+	returnWhere: string | null;
+	/** The keeper of the drop spot the return names, by display name; null when it names none. */
+	keeperName: string | null;
+};
+
+/** One report of a stack's bookings, as `stackCells` reads it. */
+export type StackReport = {
+	bookingKey: string;
+	shiftDate: string;
+	signatures: number | null;
+	/** The day the report was made, in the group's zone. */
+	reportDate: string | null;
+	/** W2 skipped this count on With circulator, so Signatures reported skips it too (W10, PF7). */
+	w2Skipped: boolean;
+	returnHow: ReportReturn | null;
+	returnWhere: string | null;
+	/** The keeper of the drop spot the way back names, by display name. */
+	keeperName: string | null;
+	/** For a handover: the member's display name; null for anyone else (PF6). */
+	handoverName: string | null;
+};
+
+/** What the app knows of one stack: the person, the plans, the reports and the known Delivered on. */
+export type StackFacts = {
+	name: string;
+	sheets: number | null;
+	plans: StackPlan[];
+	reports: StackReport[];
+	/** Delivered on as the app last knew the row, ISO; null when blank or not linked. */
+	deliveredOn: string | null;
+};
+
+type SheetLogCells = Partial<Record<SheetLogHeader, string>>;
+
+const VOLUNTEER_PICKS_UP = 'Volunteer picks up';
+const VOLUNTEER_DROPS_OFF = 'Volunteer drops off';
+
+/** Whether a plan names a giver who is not the person's own sheets (G8, W9, PF5). */
+const givesSheets = (p: StackPlan) => p.assignedAt !== null && p.giverKind !== null && p.giverKind !== 'own';
+
+/** The collector cells a report names without a press: a drop spot with a keeper, or a member at a handover (PF6). */
+function reportCollector(r: StackReport): SheetLogCells | null {
+	if (r.returnHow === 'dropoff' && filled(r.keeperName)) {
+		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': r.returnWhere, 'Petition Keeper': r.keeperName });
+	}
+	if (r.returnHow === 'handover' && filled(r.handoverName)) return clean({ 'Who picks up': r.handoverName });
+	return null;
+}
+
+/** The collector cells a plan names: a drop-off whose place has a keeper or a named collector, else the collector by name. */
+function planCollector(p: StackPlan): SheetLogCells | null {
+	if (p.returnHow === 'dropoff' && (filled(p.keeperName) || filled(p.collectorName))) {
+		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': p.returnWhere, 'Petition Keeper': p.keeperName });
+	}
+	if (filled(p.collectorName)) return clean({ 'Who picks up': p.collectorName, 'Pick up at': p.returnWhere });
+	return null;
+}
+
+const timeOf = (d: Date | null) => d?.getTime() ?? 0;
+/** Newest first by when the collector was set, else when the giver was named (PF30). */
+const newestCollector = (a: StackPlan, b: StackPlan) =>
+	timeOf(b.collectorSetAt ?? b.assignedAt) - timeOf(a.collectorSetAt ?? a.assignedAt);
+
+function clean(cells: Record<string, string | number | null | undefined>): SheetLogCells {
+	const out: SheetLogCells = {};
+	for (const [h, v] of Object.entries(cells)) if (v !== null && v !== undefined && String(v).trim() !== '') out[h as SheetLogHeader] = String(v).trim();
+	return out;
+}
+
+/**
+ * A stack's Sheet log cells in the workbook's own words (W3, W8). Null until
+ * some plan of the stack names a giver other than the person's own sheets
+ * (PF5, W9), so an answer with no giver named writes nothing.
+ *
+ * Circulator and Sheets name the stack. Plan to deliver, Who delivers and
+ * Deliver to come from the newest plan with a giver: Who delivers reads
+ * "Volunteer picks up" for a pickup, with the place in Deliver to, else the
+ * giver's name. Who picks up, Pick up at and Petition Keeper come from the
+ * latest report when it names a collector (a drop spot with a keeper, or a
+ * member at a handover), else from the newest plan that names one (PF6, PF30):
+ * "Volunteer drops off" with the place for a drop-off, else the collector's
+ * name. Petition Keeper is only ever a drop spot's keeper by display name. Due
+ * back is only a pickup day the organizer chose. Signatures reported sums the
+ * reports on shifts dated on or after Delivered on, leaving out each count W2
+ * skipped (W10), and Reported on is the latest of their dates. Pure.
+ */
+export function stackCells(s: StackFacts): SheetLogCells | null {
+	const given = s.plans.filter(givesSheets).sort((a, b) => timeOf(b.assignedAt) - timeOf(a.assignedAt));
+	const giver = given[0];
+	if (!giver) return null;
+	const pickup = giver.has === 'pickup';
+	const out: SheetLogCells = clean({
+		Circulator: s.name,
+		Sheets: s.sheets ?? given.find((p) => p.sheets !== null)?.sheets,
+		'Plan to deliver': giver.giverDay,
+		'Who delivers': pickup ? VOLUNTEER_PICKS_UP : giver.giverName,
+		'Deliver to': pickup ? (giver.pickupAt ?? (giver.giverKind === 'spot' ? giver.giverName : null)) : giver.deliverTo
+	});
+
+	const latest = [...s.reports].sort(
+		(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
+	)[0];
+	const byPlan = [...s.plans].sort(newestCollector);
+	const collector = (latest && reportCollector(latest)) ?? byPlan.map(planCollector).find((c) => c !== null) ?? null;
+	if (collector) Object.assign(out, collector);
+	const due = byPlan.find((p) => filled(p.collectOn));
+	if (due) out['Due back'] = due.collectOn!;
+
+	const counted = s.reports.filter(
+		(r) => r.signatures !== null && !r.w2Skipped && (s.deliveredOn === null || r.shiftDate >= s.deliveredOn)
+	);
+	if (counted.length > 0) {
+		out['Signatures reported'] = String(counted.reduce((sum, r) => sum + (r.signatures ?? 0), 0));
+		const last = counted.map((r) => r.reportDate ?? '').sort().at(-1);
+		if (last) out['Reported on'] = last;
+	}
+	return out;
+}
+
+/** What the team calls a member: the name, else the part of the email before the @ (as `memberName` in Settings; kept here so the writer imports no app module that books). */
+const teamName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
+
+/** A cell as an ISO day: an ISO date as written, or a serial as read. Null for blank or text. */
+function isoDay(v: string): string | null {
+	const t = v.trim();
+	if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+	if (/^\d+(\.\d+)?$/.test(t)) {
+		const d = parseDate(Number(t));
+		return d.ok ? d.iso : null;
+	}
+	return null;
+}
+
+/** Reads a stack's facts from the records: its person, plans with their names, its bookings' reports and the known Delivered on. */
+async function stackFacts(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect): Promise<StackFacts> {
+	const scoped = forOrg(t, orgId);
+	// `org` has no org_id, so it is read by its id.
+	const [group] = await t
+		.select({ zone: schema.org.time_zone, spots: schema.org.drop_spots })
+		.from(schema.org)
+		.where(eq(schema.org.id, orgId));
+	const team = await scoped.select(schema.member);
+	const people = new Map<string, string | null>();
+	const personName = async (key: string) => {
+		if (!people.has(key)) {
+			const [p] = await scoped.select(schema.person, eq(schema.person.source_key, key));
+			people.set(key, p ? (p.name?.trim() ?? null) : null);
+		}
+		return people.get(key) ?? null;
+	};
+	/** A member's email, a person key or a typed name, by display name; never an email. */
+	const whoIs = async (who: string | null): Promise<string | null> => {
+		if (!filled(who)) return null;
+		const text = who!.trim();
+		const member = team.find((m) => m.email === text.toLowerCase());
+		if (member) return teamName(member);
+		if (/^(email|phone|name):/.test(text)) return personName(text);
+		return text.includes('@') ? text.split('@')[0] : text;
+	};
+	const keeperOf = (place: string | null): string | null => {
+		if (!filled(place)) return null;
+		const spot = (group?.spots ?? []).find((s) => norm(s.name) === norm(place!));
+		const keeper = spot?.taker ? team.find((m) => m.email === spot.taker) : undefined;
+		return keeper ? teamName(keeper) : null;
+	};
+
+	const sp = schema.sheet_plan;
+	const rows = await scoped.select(sp, eq(sp.stack_id, stack.id));
+	const ch = schema.change;
+	const lines = rows.length
+		? await scoped.select(ch, and(eq(ch.table_name, 'sheet_plan'), inArray(ch.record_key, rows.map((p) => p.id))))
+		: [];
+	const collectorSetAt = (id: string) =>
+		lines
+			.filter((l) => l.record_key === id && JSON.stringify(l.before?.collector ?? null) !== JSON.stringify(l.after?.collector ?? null))
+			.map((l) => l.at)
+			.sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+	const plans: StackPlan[] = [];
+	for (const p of rows) {
+		plans.push({
+			has: p.has,
+			sheets: p.sheets,
+			giverKind: p.giver_kind,
+			giverName: p.giver_kind === 'own' ? null : p.giver_kind === 'spot' ? p.giver : await whoIs(p.giver),
+			assignedAt: p.assigned_at,
+			giverDay: p.giver_day,
+			deliverTo: p.deliver_to,
+			pickupAt: p.pickup_at,
+			collectorName: await whoIs(p.collector),
+			collectorSetAt: collectorSetAt(p.id),
+			collectOn: p.collect_on,
+			returnHow: p.return_how,
+			returnWhere: p.return_where,
+			keeperName: p.return_how === 'dropoff' ? keeperOf(p.return_where) : null
+		});
+	}
+
+	const sr = schema.shift_report;
+	const found = rows.length ? await scoped.select(sr, inArray(sr.booking_key, rows.map((p) => p.booking_key))) : [];
+	const reports: StackReport[] = [];
+	for (const r of found) {
+		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, r.shift_key));
+		const at = r.finished_at ?? r.started_at;
+		const member = r.return_how === 'handover' && r.return_who_key ? team.find((m) => m.id === r.return_who_key) : undefined;
+		reports.push({
+			bookingKey: r.booking_key,
+			shiftDate: shift?.date ?? '',
+			signatures: r.signatures,
+			reportDate: at ? todayIn(group?.zone ?? 'America/New_York', at) : null,
+			w2Skipped: r.w2_skipped,
+			returnHow: r.return_how,
+			returnWhere: r.return_where,
+			keeperName: r.return_how === 'dropoff' ? keeperOf(r.return_where) : null,
+			handoverName: member ? teamName(member) : null
+		});
+	}
+
+	const deliveredOn = stack.sheet_log_id ? isoDay(await knownCell(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on')) : null;
+	return { name: (await personName(stack.person_key)) ?? '', sheets: stack.sheets, plans, reports, deliveredOn };
+}
+
+/**
+ * Writes a stack's Sheet log cells from the records (W3): reads its facts,
+ * works out `stackCells`, and queues them through `queueSheetLog` with every
+ * guard. A cell the app wrote that is no longer planned goes back to blank
+ * through `clear`, so an Undo or a changed plan writes the earlier value or a
+ * blank (W11); a stack whose giver was dropped has all the app's cells cleared.
+ * Null when there is nothing to write. In the caller's transaction; the caller
+ * drains after it commits.
+ */
+export async function syncStack(t: Db, orgId: string, stackId: string): Promise<Awaited<ReturnType<typeof queueSheetLog>> | null> {
+	const st = schema.sheet_stack;
+	const [stack] = await forOrg(t, orgId).select(st, eq(st.id, stackId));
+	if (!stack) throw new Error('no such stack');
+	const cells: SheetLogCells = { ...(stackCells(await stackFacts(t, orgId, stack)) ?? {}) };
+	let clear = false;
+	if (stack.sheet_log_id) {
+		for (const h of SHEET_LOG_WRITES) {
+			if ((SHEET_LOG_ON as readonly string[]).includes(h) || h in cells) continue;
+			if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id, h))) {
+				cells[h] = '';
+				clear = true;
+			}
+		}
+	}
+	if (Object.keys(cells).length === 0) return null;
+	return queueSheetLog(t, orgId, stackId, cells, clear ? { clear } : {});
+}
+
+/**
+ * After a good synced read: writes each stack that waits for an open row
+ * (`stacksWaitingForRow`), one transaction each under the group's lock, so the
+ * writes go out once Dom stamps more rows. Answers how many took a row.
+ */
+export async function syncWaitingStacks(db: Db, orgId: string): Promise<number> {
+	let took = 0;
+	for (const s of await stacksWaitingForRow(db, orgId)) {
+		const r = await inGroup(db, orgId, (t) => syncStack(t, orgId, s.id));
+		if (r?.sheetId) took++;
+	}
+	return took;
+}
+
+// ---- The link check on a synced read (W5, PF3, PF8) ----
+
+/**
+ * The Sheet log rows with a write the read that began at `since` cannot show:
+ * not landed, or landed after it began (the `reapplyPending` rule). Held and
+ * given-up writes do not count.
+ */
+export async function sheetLogRowsInFlight(t: Db, orgId: string, since: Date): Promise<Set<string>> {
+	const sw = schema.sheet_write;
+	const rows = await forOrg(t, orgId).select(
+		sw,
+		and(eq(sw.tab, SHEET_LOG_TAB), isNull(sw.held_at), isNull(sw.given_up_at), or(isNull(sw.written_at), gte(sw.written_at, since)))
+	);
+	return new Set(rows.map((w) => w.sheet_id));
+}
+
+/**
+ * In a good synced read's transaction, after the rows are stored: each linked,
+ * open stack whose row is gone, or whose Circulator no longer names the stack's
+ * person (under the reader's `norm`), loses its link (`releaseLink`), and nothing
+ * more is written for it until "Link again". A stack whose row has a write the
+ * read cannot show yet is left alone, so a claim racing the read keeps its link
+ * (PF3). A stack whose row shows Picked up on is closed, untracked (PF8), so the
+ * person's next booking starts a new stack. Answers the stacks let go.
+ */
+export async function checkStackLinks(t: Db, orgId: string, at: Date): Promise<string[]> {
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return [];
+	const scoped = forOrg(t, orgId);
+	const st = schema.sheet_stack;
+	const linked = await scoped.select(st, and(isNotNull(st.sheet_log_id), isNull(st.closed_at)));
+	if (linked.length === 0) return [];
+	const flying = await sheetLogRowsInFlight(t, orgId, at);
+	const sr = schema.sheet_request;
+	const requests = await scoped.select(sr, isNotNull(sr.sheet_id));
+	const released: string[] = [];
+	for (const s of linked) {
+		const sheetId = s.sheet_log_id!;
+		if (flying.has(sheetId)) continue;
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, s.person_key));
+		const name = person?.name ?? '';
+		const mine = requests.find((r) => r.sheet_id === sheetId && r.person_key === s.person_key && names(r.volunteer, name));
+		if (!mine) {
+			await releaseLink(t, orgId, sheetId, at);
+			released.push(s.id);
+			continue;
+		}
+		const [back] = await scoped.select(schema.handoff, eq(schema.handoff.source_key, `${mine.source_key}:back`));
+		if (back) await scoped.update(st, { closed_at: at }, eq(st.id, s.id));
+	}
+	return released;
+}
+
+// ---- The workbook's giver and collector (S14, W11) ----
+
+/**
+ * Each person's open Sheet log row, as read: the row their open linked stack
+ * holds, else their newest row with no Picked up on and no Keeper received on.
+ */
+async function openRows(db: Db, orgId: string): Promise<Map<string, typeof schema.sheet_request.$inferSelect>> {
+	const scoped = forOrg(db, orgId);
+	const requests = (await scoped.select(schema.sheet_request)).sort((a, b) => b.source_row - a.source_row);
+	const done = new Set((await scoped.select(schema.handoff)).map((h) => h.source_key));
+	const st = schema.sheet_stack;
+	const stacks = await scoped.select(st, and(isNotNull(st.sheet_log_id), isNull(st.closed_at)));
+	const out = new Map<string, typeof schema.sheet_request.$inferSelect>();
+	for (const s of stacks) {
+		const r = requests.find((q) => q.sheet_id === s.sheet_log_id && q.person_key === s.person_key);
+		if (r && !out.has(s.person_key)) out.set(s.person_key, r);
+	}
+	for (const r of requests) {
+		if (out.has(r.person_key) || done.has(`${r.source_key}:back`) || done.has(`${r.source_key}:keeper`)) continue;
+		out.set(r.person_key, r);
+	}
+	return out;
+}
+
+/** The stacks that hold a Sheet log row and have a plan that names a giver, by row ID. */
+async function assignedRows(db: Db, orgId: string): Promise<Set<string>> {
+	const scoped = forOrg(db, orgId);
+	const st = schema.sheet_stack;
+	const sp = schema.sheet_plan;
+	const stacks = await scoped.select(st, isNotNull(st.sheet_log_id));
+	const plans = await scoped.select(sp, and(isNotNull(sp.assigned_at), isNotNull(sp.stack_id)));
+	const given = new Set(plans.filter((p) => p.giver_kind && p.giver_kind !== 'own').map((p) => p.stack_id));
+	return new Set(stacks.filter((s) => given.has(s.id)).map((s) => s.sheet_log_id!));
+}
+
+/**
+ * The giver the workbook names for each booking (S14): Who delivers on the
+ * person's open Sheet log row, else the booking's Shifts Deliverer. A Who
+ * delivers still holding the app's last value for a row whose stack has no plan
+ * naming a giver is not a giver (W11): a reverse still waiting to go out does
+ * not put the person back at stop 3.
+ */
+export async function workbookGivers(db: Db, orgId: string): Promise<Map<string, string>> {
+	const rows = await openRows(db, orgId);
+	const assigned = await assignedRows(db, orgId);
+	const fromRow = new Map<string, string>();
+	for (const [personKey, r] of rows) {
+		if (!filled(r.who_delivers)) continue;
+		if (r.sheet_id && !assigned.has(r.sheet_id)) {
+			const last = await lastAppValue(db, orgId, SHEET_LOG_TAB, r.sheet_id, 'Who delivers');
+			if (last !== null && same(r.who_delivers, last)) continue;
+		}
+		fromRow.set(personKey, r.who_delivers!.trim());
+	}
+	const out = new Map<string, string>();
+	for (const b of await forOrg(db, orgId).select(schema.booking)) {
+		const giver = fromRow.get(b.person_key) ?? (filled(b.deliverer) ? b.deliverer!.trim() : null);
+		if (giver) out.set(b.source_key, giver);
+	}
+	return out;
+}
+
+/** The collector the workbook names for each person: Who picks up on their open Sheet log row. */
+export async function workbookCollectors(db: Db, orgId: string): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	for (const [personKey, r] of await openRows(db, orgId)) if (filled(r.who_picks_up)) out.set(personKey, r.who_picks_up!.trim());
+	return out;
+}
+
+const DATE_HEADERS = new Set<string>(['Plan to deliver', 'Due back', 'Reported on']);
+
+/**
+ * The Sheet log cells of each linked stack that hold other words than the
+ * app's last value (W3, S14): "The Sheet log has other words for Rowan's
+ * stack: Who delivers reads Morgan, the app planned Alex." A date read as a
+ * serial shows as its ISO day. Circulator is the link check's, and the "on"
+ * columns are never planned, so neither is listed.
+ */
+export async function sheetLogDiffers(
+	db: Db,
+	orgId: string
+): Promise<{ stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[]> {
+	const st = schema.sheet_stack;
+	const stacks = (await forOrg(db, orgId).select(st, isNotNull(st.sheet_log_id))).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
+	const headers = SHEET_LOG_WRITES.filter((h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h));
+	const out: { stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[] = [];
+	for (const s of stacks) {
+		const known = await knownCells(db, orgId, SHEET_LOG_TAB, s.sheet_log_id!, headers);
+		for (const header of headers) {
+			const workbook = known[header] ?? '';
+			if (!filled(workbook)) continue;
+			const app = await lastAppValue(db, orgId, SHEET_LOG_TAB, s.sheet_log_id!, header);
+			if (app === null || same(workbook, app)) continue;
+			const shown = DATE_HEADERS.has(header) ? (isoDay(workbook) ?? workbook.trim()) : workbook.trim();
+			out.push({ stackId: s.id, personKey: s.person_key, header, app, workbook: shown });
+		}
+	}
+	return out;
 }

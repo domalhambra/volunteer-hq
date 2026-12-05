@@ -7,6 +7,7 @@ import type { ReadResult } from '../../workbook/read';
 import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { reapplyPending } from '../sync/outbox';
+import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -168,9 +169,11 @@ async function store(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
 		);
-		// The pre-stamped Sheet log rows, replaced whole; an ID on two rows is left out.
+		// The pre-stamped Sheet log rows, replaced whole; an ID on two rows is left
+		// out, and so is a row with an app write this read cannot show yet (PF3).
 		await scoped.delete(schema.sheet_log_open);
-		for (const o of openSheetLogRows(result)) await scoped.insert(schema.sheet_log_open, o);
+		const flying = await sheetLogRowsInFlight(t, orgId, now);
+		for (const o of openSheetLogRows(result)) if (!flying.has(o.sheet_id)) await scoped.insert(schema.sheet_log_open, o);
 		const [run] = await scoped.insert(schema.import_run, {
 			started_at: now,
 			ok: true,
@@ -214,8 +217,12 @@ async function store(
 			.update(schema.org)
 			.set({ last_matched_at: now, last_read_error: null })
 			.where(eq(schema.org.id, orgId));
-		// A synced group's writes the sheet does not show yet stay in the app.
-		if (writesWorkbook(group.mode)) await reapplyPending(t, orgId);
+		// A synced group's writes the sheet does not show yet stay in the app; then
+		// each stack's Sheet log row is checked against its person (W5).
+		if (writesWorkbook(group.mode)) {
+			await reapplyPending(t, orgId);
+			await checkStackLinks(t, orgId, now);
+		}
 		return { runId: run.id };
 	});
 }

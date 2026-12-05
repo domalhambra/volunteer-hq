@@ -16,6 +16,7 @@ import {
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
 import { newSheetId, stampIds } from '../sync/sheets';
+import { syncWaitingStacks } from '../sync/sheetLog';
 
 /** Failed runs are kept this long. A good run prunes every older run; a failed one prunes only failed ones. */
 const KEEP_FAILED_RUNS_MS = 7 * 86_400_000;
@@ -140,7 +141,8 @@ export async function runRead(
 
 /**
  * After a synced group's read: gives each row read without an ID a new one,
- * gives each open copy of a row its own, and counts the cells the read shows differently from what the app wrote. Pending
+ * gives each open copy of a row its own, writes each stack that waited for an
+ * open Sheet log row, and counts the cells the read shows differently from what the app wrote. Pending
  * writes were already put back inside the read's transaction. A failure here
  * never fails the read; the next read tries again. Logs counts only.
  */
@@ -175,6 +177,12 @@ async function afterSyncedRead(
 			console.error(`ids not stamped: group ${orgId}, ${error instanceof ServiceAccountConfigError ? 'not-configured' : 'failed'}`);
 			break;
 		}
+	}
+	try {
+		const took = await syncWaitingStacks(db, orgId);
+		if (took > 0) console.log(`sheet log rows taken: group ${orgId}, ${took}`);
+	} catch {
+		console.error(`sheet log rows not taken: group ${orgId}`);
 	}
 	try {
 		const differs = await parityProblems(db, orgId);

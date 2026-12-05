@@ -625,6 +625,17 @@ export const WRITE_PROBLEM_WORDS: Record<WriteProblem['kind'], string> = {
 /** A held write's words when two rows carry its ID (a copied row): which one is meant is not known. */
 export const HELD_DUPLICATE_WORDS = 'Held: two rows in the workbook have the same ID';
 
+/** A held Sheet log write's words when no row has its ID any more (Dennis deleted the row). */
+export const HELD_NO_ROW_WORDS = 'Held: the row is gone from the Sheet log';
+
+/** The words of a held or given-up write: a copied ID and a gone Sheet log row have their own. */
+function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: string }): string {
+	if (!w.held_at) return WRITE_PROBLEM_WORDS['not-written'];
+	if (w.last_error === 'duplicate') return HELD_DUPLICATE_WORDS;
+	if (w.last_error === 'no-row' && w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
+	return WRITE_PROBLEM_WORDS.held;
+}
+
 /** What the Problems screen lists about writes: given up, held, cells the last read shows differently, then stacks waiting for an open Sheet log row (W6). */
 export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem[]> {
 	const sw = schema.sheet_write;
@@ -632,8 +643,7 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	stuck.sort((a, b) => Number(Boolean(a.held_at)) - Number(Boolean(b.held_at)) || a.created_at.getTime() - b.created_at.getTime());
 	const out: WriteProblem[] = stuck.map((w) => {
 		const kind = w.held_at ? 'held' : 'not-written';
-		const words = kind === 'held' && w.last_error === 'duplicate' ? HELD_DUPLICATE_WORDS : WRITE_PROBLEM_WORDS[kind];
-		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, about: w.about, words };
+		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, about: w.about, words: stuckWords(w) };
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });

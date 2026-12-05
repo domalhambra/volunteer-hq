@@ -4,8 +4,23 @@ import type { Db } from '../../src/lib/server/db/client';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
-import { FREEZES, queueSheetLog, SHEET_LOG_ON, SHEET_LOG_WRITES, type SheetLogHeader } from '../../src/lib/server/sync/sheetLog';
+import { drainWrites, HELD_NO_ROW_WORDS, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
+import {
+	checkStackLinks,
+	FREEZES,
+	queueSheetLog,
+	SHEET_LOG_ON,
+	SHEET_LOG_WRITES,
+	sheetLogDiffers,
+	stackCells,
+	syncStack,
+	workbookCollectors,
+	workbookGivers,
+	type SheetLogHeader,
+	type StackFacts,
+	type StackPlan,
+	type StackReport
+} from '../../src/lib/server/sync/sheetLog';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
 import { seededGroup } from '../helpers/seed';
@@ -455,5 +470,391 @@ describe('logs', () => {
 		for (const value of ['Rowan', 'Morgan', 'Alex Sample', '12 Sample St NE', "'s stack"]) {
 			expect(said.join('\n')).not.toContain(value);
 		}
+	});
+});
+
+// ---- Task 4c: a stack's cells from the records, the link check, the workbook's giver ----
+
+const AT = new Date('2025-12-01T12:00:00Z');
+const plan = (p: Partial<StackPlan> = {}): StackPlan => ({
+	has: 'dropoff',
+	sheets: 40,
+	giverKind: 'runner',
+	giverName: 'Alex Sample',
+	assignedAt: AT,
+	giverDay: '2025-12-10',
+	deliverTo: '12 Sample St NE',
+	pickupAt: null,
+	collectorName: null,
+	collectorSetAt: null,
+	collectOn: null,
+	returnHow: null,
+	returnWhere: null,
+	keeperName: null,
+	...p
+});
+const report = (r: Partial<StackReport> = {}): StackReport => ({
+	bookingKey: 'row:made-up-1',
+	shiftDate: '2025-12-06',
+	signatures: 34,
+	reportDate: '2025-12-06',
+	w2Skipped: false,
+	returnHow: null,
+	returnWhere: null,
+	keeperName: null,
+	handoverName: null,
+	...r
+});
+const facts = (f: Partial<StackFacts> = {}): StackFacts => ({ name: 'Rowan Example', sheets: 40, plans: [plan()], reports: [], deliveredOn: null, ...f });
+
+describe('a stack\'s cells (W3, W8)', () => {
+	test('stack cells are written in the workbook\'s own words', () => {
+		expect(stackCells(facts())).toEqual({
+			Circulator: 'Rowan Example',
+			Sheets: '40',
+			'Plan to deliver': '2025-12-10',
+			'Who delivers': 'Alex Sample',
+			'Deliver to': '12 Sample St NE'
+		});
+		const pickup = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'spot', giverName: 'Office front desk', deliverTo: null, pickupAt: 'Office front desk' })] }));
+		expect(pickup).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'Office front desk' });
+		const dropoff = stackCells(facts({ plans: [plan({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] }));
+		expect(dropoff).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk', 'Petition Keeper': 'Dana Organizer' });
+	});
+
+	test('Due back is written only from a pickup day the organizer chose', () => {
+		const named = { returnHow: 'pickup' as const, returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: AT };
+		const none = stackCells(facts({ plans: [plan(named)] }))!;
+		expect('Due back' in none).toBe(false);
+		expect(none).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE' });
+		expect(stackCells(facts({ plans: [plan({ ...named, collectOn: '2025-12-20' })] }))).toMatchObject({ 'Due back': '2025-12-20' });
+	});
+
+	test('a stack of own sheets writes nothing', () => {
+		expect(stackCells(facts({ plans: [plan({ has: 'print', giverKind: 'own', giverName: null })] }))).toBeNull();
+	});
+
+	test('Signatures reported sums the stack\'s reports since Delivered on, and skips what W2 skipped', () => {
+		const cells = stackCells(
+			facts({
+				deliveredOn: '2025-12-05',
+				reports: [
+					report({ shiftDate: '2025-12-01', signatures: 7, reportDate: '2025-12-01' }),
+					report({ shiftDate: '2025-12-06', signatures: 34, reportDate: '2025-12-06' }),
+					report({ shiftDate: '2025-12-13', signatures: 20, reportDate: '2025-12-14' }),
+					report({ shiftDate: '2025-12-13', signatures: 12, reportDate: '2025-12-15', w2Skipped: true })
+				]
+			})
+		)!;
+		expect(cells['Signatures reported']).toBe('54');
+		expect(cells['Reported on']).toBe('2025-12-14');
+		expect('Signatures reported' in stackCells(facts())!).toBe(false);
+	});
+
+	test('stack cells wait for a named giver', () => {
+		expect(stackCells(facts({ plans: [plan({ giverKind: null, giverName: null, assignedAt: null })] }))).toBeNull();
+		expect(stackCells(facts({ plans: [plan({ assignedAt: null })] }))).toBeNull();
+		expect(stackCells(facts())).not.toBeNull();
+	});
+
+	test('a report naming a keeper or a member sets the collector cells over the sign-up plan', () => {
+		const signup = plan({ returnHow: 'pickup', returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: AT });
+		const handover = stackCells(facts({ plans: [signup], reports: [report({ returnHow: 'handover', handoverName: 'Dana Organizer' })] }))!;
+		expect(handover['Who picks up']).toBe('Dana Organizer');
+		expect('Pick up at' in handover).toBe(false);
+		const spot = stackCells(
+			facts({ plans: [signup], reports: [report({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] })
+		)!;
+		expect(spot).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk', 'Petition Keeper': 'Dana Organizer' });
+		// A report that names nobody leaves the sign-up plan's collector.
+		const nobody = stackCells(facts({ plans: [signup], reports: [report({ returnHow: 'pickup', returnWhere: '14 Sample St NE' })] }))!;
+		expect(nobody).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE' });
+	});
+
+	test('the newest plan\'s collector is Who picks up', () => {
+		const cells = stackCells(
+			facts({
+				plans: [
+					plan({ returnHow: 'pickup', returnWhere: '12 Sample St NE', collectorName: 'Casey Placeholder', collectorSetAt: new Date('2025-12-03T12:00:00Z') }),
+					plan({ returnHow: 'pickup', returnWhere: '12 Sample St NE', collectorName: 'Alex Sample', collectorSetAt: new Date('2025-12-02T12:00:00Z') })
+				]
+			})
+		)!;
+		expect(cells['Who picks up']).toBe('Casey Placeholder');
+	});
+});
+
+/** Adds a team member: the display name stands in for the email on the Sheet log. */
+async function teamMember(db: Db, orgId: string, email: string, name: string) {
+	await forOrg(db, orgId).insert(schema.member, { email, name, role: 'organizer' });
+}
+
+/** A plan for one of the stack's bookings, given by a member. */
+async function memberPlan(db: Db, orgId: string, stackId: string, personKey: string, extra: Record<string, unknown> = {}) {
+	const [p] = await forOrg(db, orgId).insert(schema.sheet_plan, {
+		booking_key: `row:made-up-${stackId}`,
+		person_key: personKey,
+		shift_key: 'shift:made-up',
+		has: 'dropoff',
+		sheets: 40,
+		deliver_to: '12 Sample St NE',
+		answered_at: AT,
+		answered_by: 'dana@example.org',
+		assigned_at: AT,
+		giver_kind: 'member',
+		giver: 'alex@example.org',
+		stack_id: stackId,
+		...extra
+	} as never);
+	return (p as { id: string }).id;
+}
+
+describe('syncStack', () => {
+	test('changing the plan rewrites the app\'s cells; dropping it blanks them', async () => {
+		const { db, orgId, scoped, stack, stackRow, keyOf, drain, readAt, cell, pending } = await logGroup();
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		const rowan = await stack('Rowan Example');
+		const planId = await memberPlan(db, orgId, rowan, await keyOf('Rowan Example'));
+		const first = await syncStack(db, orgId, rowan);
+		expect(first).toMatchObject({ sheetId: 'S0003', queued: ['Circulator', 'Sheets', 'Who delivers', 'Deliver to'] });
+		await drain(secs(1));
+		await readAt(secs(2));
+		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
+
+		await scoped.update(schema.sheet_plan, { deliver_to: '14 Sample St NE', giver_day: '2025-12-11' }, eq(schema.sheet_plan.id, planId));
+		expect((await syncStack(db, orgId, rowan))?.queued).toEqual(['Plan to deliver', 'Deliver to']);
+		await drain(secs(3));
+		await readAt(secs(4));
+		expect(cell('S0003', 'Deliver to')).toBe('14 Sample St NE');
+
+		// The giver is dropped (an Undo): every cell the app wrote goes back to blank, and the row is let go.
+		await scoped.update(schema.sheet_plan, { assigned_at: null, giver_kind: null, giver: null }, eq(schema.sheet_plan.id, planId));
+		const r = await syncStack(db, orgId, rowan);
+		expect(r?.queued.sort()).toEqual(['Circulator', 'Deliver to', 'Plan to deliver', 'Sheets', 'Who delivers']);
+		expect(Object.values((await pending())[0].cells).every((v) => v === '')).toBe(true);
+		expect((await stackRow(rowan)).sheet_log_id).toBeNull();
+		await drain(secs(5));
+		expect(cell('S0003', 'Circulator')).toBe('');
+		expect(cell('S0003', 'Who delivers')).toBe('');
+	});
+
+	test('a drop spot\'s keeper is written by display name, never an email', async () => {
+		const { db, orgId, stack, keyOf, pending } = await logGroup();
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		await teamMember(db, orgId, 'dana@example.org', 'Dana Organizer');
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		const rowan = await stack('Rowan Example');
+		await memberPlan(db, orgId, rowan, await keyOf('Rowan Example'), { return_how: 'dropoff', return_where: 'office front desk' });
+		await syncStack(db, orgId, rowan);
+		const [w] = await pending();
+		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample', 'Who picks up': 'Volunteer drops off', 'Pick up at': 'office front desk', 'Petition Keeper': 'Dana Organizer' });
+		expect(JSON.stringify(w.cells)).not.toContain('@');
+	});
+
+	test('a stack with no giver named takes no row', async () => {
+		const { db, orgId, stack, stackRow, keyOf, all } = await logGroup();
+		const morgan = await stack('Morgan Fixture', 30);
+		await memberPlan(db, orgId, morgan, await keyOf('Morgan Fixture'), { assigned_at: null, giver_kind: null, giver: null });
+		expect(await syncStack(db, orgId, morgan)).toBeNull();
+		expect((await stackRow(morgan)).sheet_log_id).toBeNull();
+		expect(await all()).toEqual([]);
+	});
+});
+
+describe('the link check on a synced read (W5)', () => {
+	test('a read that finds another Circulator on the linked row drops the link', async () => {
+		const { db, orgId, scoped, stack, stackRow, queue, drain, readAt, setCell, all } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		await queue(rowan, CLAIM);
+		await drain(secs(1));
+		await readAt(secs(2));
+		expect((await stackRow(rowan)).sheet_log_id).toBe('S0003');
+		// Dennis types Morgan into Rowan's row.
+		setCell('S0003', 'Circulator', 'Morgan Fixture');
+		await readAt(secs(3));
+		const s = await stackRow(rowan);
+		expect(s.sheet_log_id).toBeNull();
+		expect(s.unlinked_at).not.toBeNull();
+		const before = (await all()).length;
+		expect(await queue(rowan, { 'Who delivers': 'Alex Sample' })).toMatchObject({ skipped: [{ header: null, why: 'unlinked' }] });
+		expect(await all()).toHaveLength(before);
+		// The check answers the stacks it let go.
+		await scoped.update(schema.sheet_stack, { sheet_log_id: 'S0003', unlinked_at: null }, eq(schema.sheet_stack.id, rowan));
+		expect(await checkStackLinks(db, orgId, secs(4))).toEqual([rowan]);
+	});
+
+	test('a read that no longer finds the linked row drops the link', async () => {
+		const { g, stack, stackRow, queue, drain, readAt } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		await queue(rowan, CLAIM);
+		await drain(secs(1));
+		const h = g.wb[LOG][0] as string[];
+		g.wb[LOG] = g.wb[LOG].filter((r) => r[h.indexOf('ID')] !== 'S0003');
+		await readAt(secs(2));
+		const s = await stackRow(rowan);
+		expect(s.sheet_log_id).toBeNull();
+		expect(s.unlinked_at).not.toBeNull();
+	});
+
+	test('a claim racing a read keeps its link', async () => {
+		const { db, orgId, stack, stackRow, queue, readAt } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		await queue(rowan, CLAIM);
+		// The read shows the row with only its ID: the claim has not gone out.
+		await readAt(secs(1));
+		const s = await stackRow(rowan);
+		expect(s.sheet_log_id).toBe('S0003');
+		expect(s.unlinked_at).toBeNull();
+		const open = await forOrg(db, orgId).select(schema.sheet_log_open);
+		expect(open.map((o) => o.sheet_id)).toEqual(['S0004']);
+	});
+
+	test('a read that shows Picked up on closes the stack', async () => {
+		const { stack, stackRow, queue, drain, readAt, setCell } = await logGroup();
+		const morgan = await stack('Morgan Fixture', 30);
+		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await drain(secs(1));
+		setCell('S0002', 'Picked up on', 46002);
+		await readAt(secs(2));
+		const s = await stackRow(morgan);
+		expect(s.closed_at).not.toBeNull();
+		expect(s.unlinked_at).toBeNull();
+		// The next booking's stack starts on a new row.
+		const next = await stack('Morgan Fixture', 30);
+		expect((await queue(next, { Circulator: 'Morgan Fixture', Sheets: '30' })).sheetId).toBe('S0003');
+	});
+
+	test('a waiting stack claims a row once a read finds one', async () => {
+		const { db, orgId, g, stack, stackRow, queue, keyOf, drain, readAt, pending } = await logGroup();
+		await queue(await stack('Rowan Example'), CLAIM);
+		await queue(await stack('Rowan Example'), CLAIM);
+		const waiting = await stack('Rowan Example');
+		await assigned(db, orgId, waiting, await keyOf('Rowan Example'));
+		expect(await queue(waiting, CLAIM)).toMatchObject({ skipped: [{ why: 'no-open-row' }] });
+		await drain(secs(1));
+		// Dom stamps one more row.
+		const h = g.wb[LOG][0] as string[];
+		g.wb[LOG].push(h.map((x) => (x === 'ID' ? 'S0005' : null)));
+		await readAt(secs(2));
+		expect((await stackRow(waiting)).sheet_log_id).toBe('S0005');
+		const [w] = await pending();
+		expect(w).toMatchObject({ sheet_id: 'S0005', cells: { Circulator: 'Rowan Example', Sheets: '40' } });
+	});
+
+	test('a row typed in other case for the person links, its writes land, and the check keeps it', async () => {
+		const wb = sheetLogWorkbook();
+		const sh = wb[LOG][0] as string[];
+		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'rowan example' : x === 'Sheets' ? 40 : null)));
+		const { stack, stackRow, queue, drain, readAt, all, cell } = await logGroup('synced', wb);
+		const rowan = await stack('Rowan Example');
+		const r = await queue(rowan, { ...CLAIM, 'Deliver to': '12 Sample St NE' });
+		expect(r).toEqual({ sheetId: 'S0005', queued: ['Deliver to'], skipped: [] });
+		expect((await all())[0].expect?.Circulator).toBe('rowan example');
+		expect(await drain(secs(1))).toEqual({ written: 1, failed: 0 });
+		expect(cell('S0005', 'Deliver to')).toBe('12 Sample St NE');
+		await readAt(secs(2));
+		expect((await stackRow(rowan)).sheet_log_id).toBe('S0005');
+		expect((await stackRow(rowan)).unlinked_at).toBeNull();
+	});
+});
+
+describe('the link rules from the review of the writer', () => {
+	test('a row the keeper received is not an open stack', async () => {
+		const wb = sheetLogWorkbook();
+		const sh = wb[LOG][0] as string[];
+		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Rowan Example' : x === 'Keeper received on' ? 46003 : null)));
+		const { stack, queue } = await logGroup('synced', wb);
+		expect((await queue(await stack('Rowan Example'), CLAIM)).sheetId).toBe('S0003');
+	});
+
+	test('a claim for another name is refused', async () => {
+		const { stack, stackRow, queue, all } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		expect(await queue(rowan, { Circulator: 'Morgan Fixture', Sheets: '40' })).toEqual({
+			sheetId: null,
+			queued: [],
+			skipped: [{ header: null, why: 'no-circulator' }]
+		});
+		expect((await stackRow(rowan)).sheet_log_id).toBeNull();
+		expect(await all()).toEqual([]);
+	});
+
+	test('a clear on a stack with no row links nothing', async () => {
+		const { stack, stackRow, queue, all } = await logGroup();
+		const morgan = await stack('Morgan Fixture', 30);
+		expect(await queue(morgan, { 'Who delivers': '' }, { clear: true })).toEqual({ sheetId: null, queued: [], skipped: [] });
+		expect((await stackRow(morgan)).sheet_log_id).toBeNull();
+		expect(await all()).toEqual([]);
+	});
+
+	test('a Sheet log write held for a gone row has its own words', async () => {
+		const { db, orgId, stack, queue, drain } = await logGroup();
+		const morgan = await stack('Morgan Fixture', 30);
+		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await drain(secs(1), scripted([{ ok: false, why: 'no-row' }]));
+		const held = (await writeProblems(db, orgId)).filter((p) => p.kind === 'held');
+		expect(held.map((p) => p.words)).toEqual([HELD_NO_ROW_WORDS]);
+		expect(HELD_NO_ROW_WORDS).toBe('Held: the row is gone from the Sheet log');
+	});
+});
+
+describe('the workbook\'s giver and other words (S14, W11)', () => {
+	/** The made-up workbook with a Sheet log row for Blake, whose Who delivers Dennis typed. */
+	function blakeWorkbook() {
+		const wb = sheetLogWorkbook();
+		const sh = wb[LOG][0] as string[];
+		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Blake Sample' : x === 'Sheets' ? 20 : x === 'Who delivers' ? 'Casey Mock' : null)));
+		return wb;
+	}
+
+	test('the workbook giver: Who delivers on the open stack, else Deliverer', async () => {
+		const { db, orgId, scoped, keyOf } = await logGroup('synced', blakeWorkbook());
+		const bookings = await scoped.select(schema.booking);
+		const blake = await keyOf('Blake Sample');
+		const avery = await keyOf('Avery Example');
+		const averys = bookings.filter((b) => b.person_key === avery);
+		expect(averys.length).toBeGreaterThan(0);
+		await scoped.update(schema.booking, { deliverer: 'Finley Mock' }, eq(schema.booking.source_key, averys[0].source_key));
+		const givers = await workbookGivers(db, orgId);
+		const blakes = bookings.filter((b) => b.person_key === blake);
+		expect(blakes.length).toBeGreaterThan(0);
+		for (const b of blakes) expect(givers.get(b.source_key)).toBe('Casey Mock');
+		expect(givers.get(averys[0].source_key)).toBe('Finley Mock');
+		for (const b of averys.slice(1)) expect(givers.has(b.source_key)).toBe(false);
+		const collectors = await workbookCollectors(db, orgId);
+		expect(collectors.has(blake)).toBe(false);
+	});
+
+	test('a Who delivers still holding the app\'s value for an unassigned plan is not a giver', async () => {
+		const { db, orgId, scoped, stack, keyOf, drain, readAt } = await logGroup();
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		const blake = await keyOf('Blake Sample');
+		const s = await stack('Blake Sample');
+		const planId = await memberPlan(db, orgId, s, blake, { return_how: 'pickup', return_where: '12 Sample St NE', collector: 'alex@example.org' });
+		await syncStack(db, orgId, s);
+		await drain(secs(1));
+		await readAt(secs(2));
+		const bookings = (await scoped.select(schema.booking)).filter((b) => b.person_key === blake);
+		expect(bookings.length).toBeGreaterThan(0);
+		let givers = await workbookGivers(db, orgId);
+		for (const b of bookings) expect(givers.get(b.source_key)).toBe('Alex Sample');
+		expect((await workbookCollectors(db, orgId)).get(blake)).toBe('Alex Sample');
+		// Undone in the app; the reverse has not gone out yet.
+		await scoped.update(schema.sheet_plan, { assigned_at: null, giver_kind: null, giver: null }, eq(schema.sheet_plan.id, planId));
+		givers = await workbookGivers(db, orgId);
+		for (const b of bookings) expect(givers.has(b.source_key)).toBe(false);
+	});
+
+	test('other words: Dennis\'s value is listed with the app\'s', async () => {
+		const { db, orgId, stack, keyOf, drain, readAt, setCell } = await logGroup();
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		const blake = await keyOf('Blake Sample');
+		const s = await stack('Blake Sample');
+		await memberPlan(db, orgId, s, blake);
+		await syncStack(db, orgId, s);
+		await drain(secs(1));
+		setCell('S0003', 'Who delivers', 'Morgan Fixture');
+		await readAt(secs(2));
+		expect(await sheetLogDiffers(db, orgId)).toEqual([{ stackId: s, personKey: blake, header: 'Who delivers', app: 'Alex Sample', workbook: 'Morgan Fixture' }]);
 	});
 });
