@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { HANDOFF_KINDS, finishRun, inHandOn, logHandoff, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
+import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -456,6 +457,35 @@ describe('the Log a handoff page', () => {
 		expect(after.all).toBe(before.all);
 		// Signatures do not count as turned in: the sheets only changed hands.
 		expect(after.turnedIn).toBe(before.turnedIn);
+	});
+
+	test('a pass with signatures entered stores them on the giver row', async () => {
+		const [casey] = await db.select().from(schema.person).where(eq(schema.person.source_key, 'email:casey@example.org'));
+		const form = { person: 'Avery Example', personKey: AVERY, what: 'passed-on', date: '2025-12-05', sheets: '2', signatures: '12', other: casey.name ?? '' };
+		expect((await act('save', form)).thrown).toMatchObject({ status: 303 });
+		const rows = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'));
+		expect(rows.find((r) => r.person_key === AVERY)).toMatchObject({ what_happened: HANDOFF_KINDS['passed-on'], signatures: 12 });
+		expect(rows.find((r) => r.person_key === 'email:casey@example.org')?.signatures).toBeNull();
+	});
+
+	test('the exported Sheet log gives each person the same sheets out after a pass, and notes who it came from', async () => {
+		const outPer = async () => {
+			const lines = sheetLogLines(await db.select().from(schema.sheet_request), await db.select().from(schema.handoff));
+			const per = new Map<string, number>();
+			for (const l of lines) per.set(l.personKey, (per.get(l.personKey) ?? 0) + (l.deliveredOn ? (l.sheets ?? 0) : 0) - (l.pickedUpOn ? (l.sheets ?? 0) : 0));
+			return per;
+		};
+		const before = await outPer();
+		const [casey] = await db.select().from(schema.person).where(eq(schema.person.source_key, 'email:casey@example.org'));
+		const done = await logHandoff(db, orgId, 'o', { personKey: AVERY, date: '2025-12-05', kind: 'passed-on', other: '', sheets: 2, signatures: 12, where: null, toKey: 'email:casey@example.org' });
+		expect(done).not.toBeNull();
+		const after = await outPer();
+		expect(after.get(AVERY)).toBe(before.get(AVERY)! - 2);
+		expect(after.get('email:casey@example.org')).toBe((before.get('email:casey@example.org') ?? 0) + 2);
+		const lines = sheetLogLines(await db.select().from(schema.sheet_request), await db.select().from(schema.handoff));
+		expect(lines.find((l) => l.personKey === 'email:casey@example.org' && l.deliveredOn === '2025-12-05')?.notes).toBe('Passed from Avery Example');
+		// The pass sends no signatures to the workbook as turned in.
+		expect(lines.filter((l) => l.personKey === AVERY && l.whoPicksUp === casey.name).map((l) => l.signaturesCounted)).toEqual([null]);
 	});
 
 	test('passed-on needs a holder to pass to, from the list, and a count', async () => {

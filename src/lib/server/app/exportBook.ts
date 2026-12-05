@@ -253,14 +253,17 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 	const rest = handoffs.filter((h) => !used.has(h.source_key)).sort((a, b) => a.date.localeCompare(b.date));
 	for (const h of rest) {
 		const effect = handoffEffect(h.what_happened);
-		// A pass has no Sheet log column: the receiver's delivery row carries it.
-		if (effect === 'away') continue;
+		// A pass reads as a pickup from the giver, handed to the receiver, with no signatures counted. It joins a delivery of the same
+		// size; otherwise it is a row of its own, so the single Sheets column stays true for both people.
 		const fits = (l: SheetLogLine) =>
 			l.personKey === h.person_key &&
-			(effect === 'out' ? !l.deliveredOn && !l.pickedUpOn : effect === 'back' ? !!l.deliveredOn && !l.pickedUpOn : !!l.pickedUpOn && !l.keeperReceivedOn);
+			(effect === 'away'
+				? !!l.deliveredOn && !l.pickedUpOn && l.sheets === h.sheets
+				: effect === 'out' ? !l.deliveredOn && !l.pickedUpOn : effect === 'back' ? !!l.deliveredOn && !l.pickedUpOn : !!l.pickedUpOn && !l.keeperReceivedOn);
 		let line = lines.find(fits);
 		if (!line) lines.push((line = blank(h)));
-		if (effect === 'out') Object.assign(line, { deliveredOn: h.date, whoDelivers: h.handed_by_or_to, deliverTo: h.where_text ?? line.deliverTo, sheets: h.sheets ?? line.sheets });
+		if (effect === 'out') Object.assign(line, { deliveredOn: h.date, whoDelivers: h.handed_by_or_to, deliverTo: h.where_text ?? line.deliverTo, sheets: h.sheets ?? line.sheets, notes: line.notes ?? h.notes });
+		else if (effect === 'away') Object.assign(line, { pickedUpOn: h.date, whoPicksUp: h.handed_by_or_to, pickUpAt: h.where_text, signaturesCounted: null, sheets: h.sheets });
 		else if (effect === 'back') Object.assign(line, { pickedUpOn: h.date, whoPicksUp: h.handed_by_or_to, pickUpAt: h.where_text, signaturesCounted: h.signatures, sheets: line.sheets ?? h.sheets });
 		else Object.assign(line, { keeperReceivedOn: h.date, petitionKeeper: h.handed_by_or_to, signaturesVerified: h.signatures });
 	}

@@ -429,14 +429,15 @@ export async function logHandoff(
 			if (!to) return null;
 			const n = `${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}`;
 			const words = `Handoff logged for ${shortName(p.name)}: ${what}, ${n}, to ${shortName(to.name)}.`;
-			const base = { source_row: 0, date: h.date, where_text: h.where || null, signatures: null, sheets: h.sheets };
+			const base = { source_row: 0, date: h.date, where_text: h.where || null, signatures: null as number | null, sheets: h.sheets };
 			await insertTracked(t, orgId, { by, words: `Handoff logged for ${shortName(to.name)}: ${HANDOFF_KINDS['dropped-off']}, ${n}, from ${shortName(p.name)}.` }, 'handoff', {
 				...base,
 				source_key: `app:${randomUUID()}`,
 				person_key: to.source_key,
 				what_happened: HANDOFF_KINDS['dropped-off'],
 				volunteer: to.name,
-				handed_by_or_to: p.name
+				handed_by_or_to: p.name,
+				notes: `Passed from ${p.name}`
 			});
 			await insertTracked(t, orgId, { by, words }, 'handoff', {
 				...base,
@@ -444,7 +445,8 @@ export async function logHandoff(
 				person_key: h.personKey,
 				what_happened: what,
 				volunteer: p.name,
-				handed_by_or_to: to.name
+				handed_by_or_to: to.name,
+				signatures: h.signatures
 			});
 			// No single Undo: it would put back one side and leave the other. History lists both lines.
 			return { words: `Saved. ${words}`, change: undefined as string | undefined };
