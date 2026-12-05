@@ -12,7 +12,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const key = event.url.searchParams.get('shift') ?? '';
 	const today = todayIn(org.time_zone);
-	const found = await whoFits(getDb(), org.id, key, { today });
+	const found = await whoFits(getDb(), org.id, key, org.time_zone, { today });
 	if (!found) error(404, 'That shift is not on the schedule.');
 	const s = found.shift;
 	return {

@@ -10,7 +10,7 @@ export const load: PageServerLoad = async (event) => {
 	const today = todayIn(org.time_zone);
 	const asked = event.url.searchParams.get('week') ?? '';
 	const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today);
-	const plan = await weekPlan(getDb(), org.id, monday);
+	const plan = await weekPlan(getDb(), org.id, monday, org.time_zone);
 	const covered = plan.slots.filter((s) => s.shifts.length > 0 && s.open === 0).length;
 	const sentence =
 		plan.slots.length === 0

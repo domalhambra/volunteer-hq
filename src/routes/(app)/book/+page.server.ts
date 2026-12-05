@@ -21,8 +21,8 @@ export const load: PageServerLoad = async (event) => {
 	const placeKey = q.get('place') ?? '';
 	const shiftKey = q.get('shift') ?? '';
 	const moving = q.get('move') ?? '';
-	const person = personKey ? await personDetail(db, org.id, personKey) : null;
-	const fixedShift = shiftKey ? await describeShiftByKey(db, org.id, shiftKey) : null;
+	const person = personKey ? await personDetail(db, org.id, personKey, org.time_zone) : null;
+	const fixedShift = shiftKey ? await describeShiftByKey(db, org.id, shiftKey, org.time_zone) : null;
 
 	let people: { key: string; name: string; line: string }[] = [];
 	if (!person) {
@@ -36,7 +36,7 @@ export const load: PageServerLoad = async (event) => {
 	let places: { key: string; name: string; line: string }[] = [];
 	if (person && !fixedShift && !placeKey) {
 		const find = (q.get('wq') ?? '').trim().toLowerCase();
-		places = (await placesList(db, org.id, today))
+		places = (await placesList(db, org.id, today, org.time_zone))
 			.filter((p) => !find || p.name.toLowerCase().includes(find))
 			.map((p) => ({
 				key: p.key,
@@ -45,12 +45,12 @@ export const load: PageServerLoad = async (event) => {
 			}));
 	}
 	// Open spots in the next 4 weeks that suit the person, best fit first.
-	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, { days: 28, limit: 1000 }) : [];
+	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, org.time_zone, { days: 28, limit: 1000 }) : [];
 	const fitOf = new Map(fits.map((f) => [f.shiftKey, f]));
 	let shifts: Awaited<ReturnType<typeof shiftsBetween>> = [];
 	if (person && placeKey && !fixedShift) {
 		const now = new Date();
-		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true })).filter(
+		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true }, org.time_zone, now)).filter(
 			(s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now
 		);
 		// By fit: a spot that suits the person first, then the soonest.
@@ -67,7 +67,7 @@ export const load: PageServerLoad = async (event) => {
 		people,
 		places,
 		placeKey,
-		placeName: shifts[0]?.where.name ?? (placeKey ? (await placesList(db, org.id, today)).find((p) => p.key === placeKey)?.name ?? '' : ''),
+		placeName: shifts[0]?.where.name ?? (placeKey ? (await placesList(db, org.id, today, org.time_zone)).find((p) => p.key === placeKey)?.name ?? '' : ''),
 		shifts: shifts.map((s) => ({ ...s, reasons: fitOf.get(s.key)?.reasons ?? [] })),
 		fits: person && !placeKey ? fits.slice(0, 12) : [],
 		fixedShift,
@@ -117,7 +117,7 @@ export const actions: Actions = {
 					by: member.email
 				});
 		if (!done.ok) return fail(400, { error: done.why });
-		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey);
+		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey, org.time_zone);
 		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change);
 		redirect(303, `/schedule?day=${shift?.date ?? ''}`);
 	},

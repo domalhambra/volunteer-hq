@@ -8,5 +8,5 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const now = new Date();
 	const today = todayIn(org.time_zone, now);
-	return { today, ...openBoard(await fitContext(getDb(), org.id, today, now)) };
+	return { today, ...openBoard(await fitContext(getDb(), org.id, today, org.time_zone, now)) };
 };

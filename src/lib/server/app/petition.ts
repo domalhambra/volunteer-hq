@@ -128,7 +128,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const shifts = counted.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(counted.map((b) => b.shift_key))]))
 		: [];
-	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true });
+	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true }, group.time_zone);
 	const nameOfPlace = new Map(week.map((s) => [s.where.key, s.where.name]));
 	const placeRows = await scoped.select(schema.place);
 	const events = await scoped.select(schema.event);

@@ -17,7 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	const db = getDb();
 	const shiftKey = event.url.searchParams.get('shift') ?? '';
 	const personKey = event.url.searchParams.get('person') ?? '';
-	const [shift, found] = await Promise.all([describeShiftByKey(db, org.id, shiftKey), personDetail(db, org.id, personKey)]);
+	const [shift, found] = await Promise.all([describeShiftByKey(db, org.id, shiftKey, org.time_zone), personDetail(db, org.id, personKey, org.time_zone)]);
 	if (!shift || !found) error(404, 'That shift or person is not on your list.');
 	const moved = appEdits(org.mode);
 	const held = shift.people.find((p) => p.personKey === personKey && p.state === 'pencilled') ?? null;

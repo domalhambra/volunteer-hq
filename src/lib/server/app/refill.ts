@@ -33,13 +33,13 @@ export type Fits = { strong: Fit[]; could: Fit[]; other: Fit[] };
  * work, everyone else), each by score then name. A pencilled person comes first
  * in their group. In everyone else, a recent "Can't help now" comes last.
  */
-export async function whoFits(db: Db, orgId: string, shiftKey: string, opts: { today?: string; now?: Date } = {}) {
+export async function whoFits(db: Db, orgId: string, shiftKey: string, zone: string, opts: { today?: string; now?: Date } = {}) {
 	const now = opts.now ?? new Date();
 	const today = opts.today ?? now.toISOString().slice(0, 10);
 	const scoped = forOrg(db, orgId);
 	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey));
 	if (!s) return null;
-	const [view] = await describeShifts(db, orgId, [s], { seesPrivate: true });
+	const [view] = await describeShifts(db, orgId, [s], { seesPrivate: true }, zone, now);
 	if (!view) return null;
 	const [people, availability, bookings, shifts, labels, links, place, contacts] = await Promise.all([
 		scoped.select(schema.person, eq(schema.person.archived, false)),
@@ -181,13 +181,14 @@ export async function spotsFor(
 	orgId: string,
 	personKey: string,
 	today: string,
+	zone: string,
 	opts: { days?: number; limit?: number } = {}
 ): Promise<Spot[]> {
 	const scoped = forOrg(db, orgId);
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 	if (!p) return [];
 	const [shifts, availability, bookings, allShifts, labels, links, places, contacts] = await Promise.all([
-		shiftsBetween(db, orgId, today, addDays(today, opts.days ?? 14), { seesPrivate: true }),
+		shiftsBetween(db, orgId, today, addDays(today, opts.days ?? 14), { seesPrivate: true }, zone),
 		scoped.select(schema.availability, eq(schema.availability.person_key, personKey)),
 		scoped.select(schema.booking, eq(schema.booking.person_key, personKey)),
 		scoped.select(schema.shift),

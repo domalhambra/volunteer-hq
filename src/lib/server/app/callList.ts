@@ -33,10 +33,10 @@ type Fitter = {
  * the next 14 days, each person who could be asked, and which of those shifts
  * each person fits. One pass, one rule (`src/lib/schedule/fit.ts`).
  */
-export async function fitContext(db: Db, orgId: string, today: string, now: Date = new Date()) {
+export async function fitContext(db: Db, orgId: string, today: string, zone: string, now: Date = new Date()) {
 	const to = addDays(today, AHEAD_DAYS - 1);
 	const scoped = forOrg(db, orgId);
-	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true });
+	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true }, zone);
 	const open = shifts.filter((s) => s.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
 	const [rows, people, availability, priorities] = await Promise.all([
@@ -165,8 +165,8 @@ export function callRows(ctx: Awaited<ReturnType<typeof fitContext>>): CallRow[]
 	);
 }
 
-export async function callList(db: Db, orgId: string, today: string, now: Date = new Date()) {
-	return callRows(await fitContext(db, orgId, today, now));
+export async function callList(db: Db, orgId: string, today: string, zone: string, now: Date = new Date()) {
+	return callRows(await fitContext(db, orgId, today, zone, now));
 }
 
 /** One open shift on the board: how many could fill it, by how sure. */

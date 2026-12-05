@@ -8,7 +8,7 @@ import { appEdits } from '../../../lib/server/app/mode';
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const today = todayIn(org.time_zone);
-	const all = await placesList(getDb(), org.id, today);
+	const all = await placesList(getDb(), org.id, today, org.time_zone);
 	const q = (event.url.searchParams.get('q') ?? '').trim().toLowerCase();
 	return {
 		today,

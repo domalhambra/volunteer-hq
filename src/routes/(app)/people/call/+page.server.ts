@@ -12,7 +12,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const now = new Date();
 	const today = todayIn(org.time_zone, now);
-	const rows = await callList(getDb(), org.id, today, now);
+	const rows = await callList(getDb(), org.id, today, org.time_zone, now);
 	const counts = Object.fromEntries(TIERS.map((t) => [t, rows.filter((r) => r.tier === t).length]));
 	return {
 		today,

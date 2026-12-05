@@ -25,7 +25,7 @@ export async function needsFor(db: Db, group: Group, now: Date): Promise<{ items
 	const today = todayIn(group.time_zone, now);
 	const shifts = await shiftsBetween(db, group.id, addDays(today, -7), addDays(today, 8), {
 		seesPrivate: true
-	});
+	}, group.time_zone, now);
 	const snoozes = await forOrg(db, group.id).select(schema.snooze, gt(schema.snooze.until, now));
 	const extra = [...(group.petition_on ? await petitionNeeds(db, group, now) : []), ...(await fallbackNeeds(db, group, now))];
 	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra });
@@ -58,7 +58,7 @@ async function fallbackNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[
 	const booked = await forOrg(db, group.id).select(schema.booking, eq(schema.booking.source, 'fallback'));
 	if (!booked.some((b) => schema.HOLDS_SPOT.includes(b.state))) return [];
 	const today = todayIn(group.time_zone, now);
-	const shifts = await shiftsBetween(db, group.id, today, addDays(today, FALLBACK_DAYS), { seesPrivate: true });
+	const shifts = await shiftsBetween(db, group.id, today, addDays(today, FALLBACK_DAYS), { seesPrivate: true }, group.time_zone, now);
 	const items: NeedItem[] = [];
 	for (const s of shifts) {
 		const start = zonedInstant(s.date, s.start, group.time_zone);

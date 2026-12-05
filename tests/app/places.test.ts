@@ -36,7 +36,7 @@ describe('places', () => {
 	test("an event's page opens and lists its shifts", async () => {
 		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, area: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }], spots: 3, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
-		const detail = await placeDetail(db, orgId, done.key, TODAY);
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
 		expect(detail?.event?.source_key).toBe(done.key);
 		expect(detail?.shifts.length).toBe(1);
 	});
@@ -106,7 +106,7 @@ describe('places', () => {
 		expect(await setShiftSpots(db, orgId, 'o', first.source_key, 1)).toEqual({ error: '2 people are booked. Move someone first.' });
 		const ok = await setShiftSpots(db, orgId, 'o', first.source_key, 2);
 		expect(ok).toMatchObject({ words: expect.stringContaining('2 spots') });
-		const detail = await placeDetail(db, orgId, done.key, TODAY);
+		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
 		expect(detail?.shifts.find((s) => s.key === first.source_key)).toMatchObject({ booked: 2, spots: 2 });
 		expect(detail?.shifts.find((s) => s.key !== first.source_key)?.booked).toBe(0);
 	});

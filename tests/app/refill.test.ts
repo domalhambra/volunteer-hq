@@ -43,31 +43,31 @@ afterEach(() => vi.useRealTimers());
 describe('who cancelled, when, and why', () => {
 	test('opened: the latest cancelled booking on the shift', async () => {
 		await cancel('sick');
-		const found = await whoFits(db, orgId, PLAZA_FRI);
+		const found = await whoFits(db, orgId, PLAZA_FRI, 'America/New_York');
 		expect(found?.opened).toEqual({ who: 'Avery E.', when: CANCELLED_AT, why: 'sick' });
 	});
 
 	test('a swap is an open spot with no name, and a real cancel still names its person', async () => {
 		await cancel('moved house');
 		await db.update(schema.booking).set({ cancel_reason: 'swapped' }).where(and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, PLAZA_FRI)));
-		const found = await whoFits(db, orgId, PLAZA_FRI);
+		const found = await whoFits(db, orgId, PLAZA_FRI, 'America/New_York');
 		expect(found?.opened).toEqual({ who: null, when: CANCELLED_AT, why: null });
 		const data = (await refill.load(await eventFor(db, orgId, { path: `/refill?shift=${encodeURIComponent(PLAZA_FRI)}` }))) as { opened: string | null };
 		expect(data.opened).toBe('This spot opened yesterday at 5:20 pm.');
 		expect(data.opened).not.toContain('Avery');
 		// A real cancel on the same shift, earlier than the swap, is the one named.
 		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:other', source_row: 0, person_key: 'email:blake@example.org', shift_key: PLAZA_FRI, state: 'cancelled', answered_at: new Date('2025-12-04T20:00:00Z'), notes: 'sick' });
-		const both = await whoFits(db, orgId, PLAZA_FRI);
+		const both = await whoFits(db, orgId, PLAZA_FRI, 'America/New_York');
 		expect(both?.opened).toMatchObject({ who: 'Blake S.', why: 'sick' });
 	});
 
 	test('an empty note is no reason', async () => {
 		await cancel('  ');
-		expect((await whoFits(db, orgId, PLAZA_FRI))?.opened?.why).toBeNull();
+		expect((await whoFits(db, orgId, PLAZA_FRI, 'America/New_York'))?.opened?.why).toBeNull();
 	});
 
 	test('no cancelled booking: opened is null', async () => {
-		expect((await whoFits(db, orgId, PLAZA_FRI))?.opened).toBeNull();
+		expect((await whoFits(db, orgId, PLAZA_FRI, 'America/New_York'))?.opened).toBeNull();
 	});
 
 	test('the page leads with the sentence', async () => {
@@ -89,7 +89,7 @@ describe('who cancelled, when, and why', () => {
 describe('usual days', () => {
 	test('"Every day" on People fits a Friday spot, as on the Home tab', async () => {
 		await db.update(schema.person).set({ usual_days: 'Every day' }).where(eq(schema.person.source_key, AVERY));
-		const found = await whoFits(db, orgId, PLAZA_FRI);
+		const found = await whoFits(db, orgId, PLAZA_FRI, 'America/New_York');
 		expect([...found!.strong, ...found!.could, ...found!.other].find((f) => f.key === AVERY)?.reasons).toContain('Usually does Every day');
 	});
 });
@@ -111,7 +111,7 @@ async function addPerson(key: string, name: string, o: { days?: string[]; times?
 		});
 }
 const group = async (key: string, now = new Date()) => {
-	const f = (await whoFits(db, orgId, key, { today: '2025-12-05', now }))!;
+	const f = (await whoFits(db, orgId, key, 'America/New_York', { today: '2025-12-05', now }))!;
 	const names = (l: { name: string }[]) => l.map((x) => x.name);
 	return { strong: names(f.strong), could: names(f.could), other: names(f.other), found: f };
 };

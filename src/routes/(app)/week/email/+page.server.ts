@@ -17,7 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	const sunday = addDays(monday, 6);
 	const withPrivate = event.url.searchParams.get('private') === '1';
 	const extra = event.url.searchParams.get('line') ?? '';
-	const all = await shiftsBetween(db, org.id, monday, sunday, { seesPrivate: true });
+	const all = await shiftsBetween(db, org.id, monday, sunday, { seesPrivate: true }, org.time_zone);
 	const shifts = withPrivate ? all : all.filter((s) => !s.where.private);
 	const privateCount = new Set(all.filter((s) => s.where.private).map((s) => s.where.key)).size;
 	const recipients = await weekRecipients(db, org.id);

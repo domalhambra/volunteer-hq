@@ -26,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org, member } = organizer(event);
 	const key = event.params.key;
 	const db = getDb();
-	const found = await personDetail(db, org.id, key, member.email, org.time_zone);
+	const found = await personDetail(db, org.id, key, org.time_zone, member.email);
 	if (!found) error(404, 'That person is not on your list.');
 	// Only a new person gets this page; anyone else keeps the plain call and text.
 	if (!found.isNew) redirect(303, `/people/${encodeURIComponent(key)}`);

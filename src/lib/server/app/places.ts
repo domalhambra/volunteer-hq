@@ -62,7 +62,7 @@ export type PlaceCard = {
 };
 
 /** Places, then one-time events from today on, each with its next shift. */
-export async function placesList(db: Db, orgId: string, today: string): Promise<PlaceCard[]> {
+export async function placesList(db: Db, orgId: string, today: string, zone: string): Promise<PlaceCard[]> {
 	const scoped = forOrg(db, orgId);
 	const [places, events, rules, shifts] = await Promise.all([
 		scoped.select(schema.place, eq(schema.place.archived, false)),
@@ -70,7 +70,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 		scoped.select(schema.shift_rule),
 		scoped.select(schema.shift, gte(schema.shift.date, today))
 	]);
-	const views = await describeShifts(db, orgId, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, orgId, shifts, { seesPrivate: true }, zone);
 	const nextOf = (key: string) => views.find((v) => v.where.key === key) ?? null;
 	const cards: PlaceCard[] = places.map((p) => {
 		const mine = rules.filter((r) => r.place_key === p.source_key);
@@ -109,7 +109,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 }
 
 /** One place or event: the record, its rules, and its shifts for the next 28 days. */
-export async function placeDetail(db: Db, orgId: string, key: string, today: string) {
+export async function placeDetail(db: Db, orgId: string, key: string, today: string, zone: string) {
 	const scoped = forOrg(db, orgId);
 	const isEvent = key.startsWith('event:') || key.startsWith('app:event:');
 	const [place] = isEvent ? [] : await scoped.select(schema.place, eq(schema.place.source_key, key));
@@ -123,7 +123,7 @@ export async function placeDetail(db: Db, orgId: string, key: string, today: str
 		: await scoped.select(schema.shift, and(eq(schema.shift.place_key, key), gte(schema.shift.date, today)));
 	const views = await describeShifts(db, orgId, shifts.filter((s) => s.date <= addDays(today, AHEAD_DAYS)), {
 		seesPrivate: true
-	});
+	}, zone);
 	// `booked` is the people who hold a spot: the stepper never goes below it.
 	return {
 		place: place ?? null,

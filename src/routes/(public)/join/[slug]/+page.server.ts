@@ -61,7 +61,7 @@ async function tookSpots(db: Db, group: Group, keys: string[], now = new Date())
 		if (at >= since && STATE_WORD[b.state] && at >= (recent.get(b.shift_key)?.at ?? 0)) recent.set(b.shift_key, { state: b.state, at });
 	}
 	const rows = await scoped.select(tables.shift, inArray(tables.shift.source_key, [...recent.keys()]));
-	const views = await describeShifts(db, group.id, rows, { seesPrivate: false });
+	const views = await describeShifts(db, group.id, rows, { seesPrivate: false }, group.time_zone);
 	return views
 		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
 		.map((s) => ({

@@ -16,7 +16,7 @@ async function ask(token: string) {
 export const load: PageServerLoad = async (event) => {
 	const found = await ask(event.params.token);
 	if (!found) return await linkProblem(getDb(), event.params.token);
-	const shift = await describeShiftByKey(found.db, found.group.id, found.booking.shift_key);
+	const shift = await describeShiftByKey(found.db, found.group.id, found.booking.shift_key, found.group.time_zone);
 	if (!shift) error(404, 'That shift is not on the schedule any more.');
 	return {
 		group: found.group.name,

@@ -23,10 +23,10 @@ import { appEdits, canChange } from '../../../../lib/server/app/mode';
 export const load: PageServerLoad = async (event) => {
 	const { org, member } = organizer(event);
 	const key = event.params.key;
-	const found = await personDetail(getDb(), org.id, key, member.email, org.time_zone);
+	const found = await personDetail(getDb(), org.id, key, org.time_zone, member.email);
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
-	const spots = await spotsFor(getDb(), org.id, key, today);
+	const spots = await spotsFor(getDb(), org.id, key, today, org.time_zone);
 	const last = [found.person.last_contact, ...found.contacts.map((c) => c.at.toISOString().slice(0, 10))]
 		.filter((d): d is string => !!d)
 		.sort()

@@ -85,7 +85,7 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 	if (now >= zonedInstant(today, '17:00', group.time_zone)) dates.push(addDays(today, 2));
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, dates[0]), lte(schema.shift.date, dates.at(-1)!)));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	const keys = [...new Set(views.flatMap((v) => v.people.map((p) => p.personKey)))];
 	const people = keys.length ? await scoped.select(schema.person, inArray(schema.person.source_key, keys)) : [];
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
@@ -132,7 +132,7 @@ export async function bookingMessages(db: Db, group: Group, now: Date, origin: s
 	const bookings = (await scoped.select(schema.booking)).filter((b) => b.source !== 'workbook' || b.changed_by === 'organizer');
 	if (!bookings.length) return [];
 	const shifts = await scoped.select(schema.shift, gte(schema.shift.date, today));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	const viewOf = new Map(views.map((v) => [v.key, v]));
 	const people = await scoped.select(schema.person, inArray(schema.person.source_key, [...new Set(bookings.map((b) => b.person_key))]));
 	const personOf = new Map(people.map((p) => [p.source_key, p]));

@@ -13,7 +13,7 @@ const mondayFrom = (url: URL, zone: string) => {
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
 	const monday = mondayFrom(event.url, org.time_zone);
-	const plan = await weekPlan(getDb(), org.id, monday);
+	const plan = await weekPlan(getDb(), org.id, monday, org.time_zone);
 	const row = plan.row;
 	return {
 		monday,

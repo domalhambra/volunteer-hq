@@ -31,7 +31,7 @@ export const load: PageServerLoad = async (event) => {
 	const organizerView = m.role === 'organizer';
 	const shifts = await shiftsBetween(db, group.id, from, to, {
 		seesPrivate: organizerView || m.sees_private
-	});
+	}, group.time_zone);
 	// A viewer sees short names only (spec section 9).
 	const shown = organizerView
 		? shifts

@@ -54,7 +54,7 @@ export const load: PageServerLoad = async (event) => {
 		canAnswer: canChange(org.mode),
 		view: viewUrl(new URLSearchParams({ group, show, q })),
 		// Who to call: people who fit an open spot, not booked, not said no.
-		fitting: (await callList(getDb(), org.id, today, now)).filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no').length
+		fitting: (await callList(getDb(), org.id, today, org.time_zone, now)).filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no').length
 	};
 };
 

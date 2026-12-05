@@ -22,7 +22,7 @@ export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
-	const s = await describeShiftByKey(db, org.id, event.url.searchParams.get('shift') ?? '');
+	const s = await describeShiftByKey(db, org.id, event.url.searchParams.get('shift') ?? '', org.time_zone);
 	if (!s) error(404, 'That shift is not on the schedule.');
 	const queue = await afterQueue(db, org.id, org.time_zone, new Date());
 	const at = queue.findIndex((x) => x.key === s.key);
@@ -45,7 +45,7 @@ export const load: PageServerLoad = async (event) => {
 		next: await nextAfter(org, s.key),
 		people: s.people.map((p) => ({ key: p.bookingKey, name: p.name, attendance: p.attendance, plusOne: p.plusOne, signatures: p.signatures, ...sheetsOf(p.bookingKey) })),
 		note: row?.after_note ?? '',
-		total: `This shift: ${thisShift} ${thisShift === 1 ? 'signature' : 'signatures'}. ${day} so far: ${await signaturesOn(db, org.id, s.date)}.`,
+		total: `This shift: ${thisShift} ${thisShift === 1 ? 'signature' : 'signatures'}. ${day} so far: ${await signaturesOn(db, org.id, s.date, org.time_zone)}.`,
 		petition: group.petition_on
 	};
 };

@@ -23,7 +23,7 @@ export const load: PageServerLoad = async (event) => {
 		const found = await runForToken(db, org.id, runId);
 		if (!found) error(404, 'That plan is not on the list.');
 		const token = await runnerTokenFor(db, org.id, runId);
-		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key) : null;
+		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
 		const message = runnerRequest({
 			runId,
 			kind: found.run.kind,
@@ -42,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 	}
 	const kind = q.get('kind') === 'pickup' ? 'pickup' : 'delivery';
 	const personKey = q.get('person') ?? '';
-	const found = await personDetail(db, org.id, personKey);
+	const found = await personDetail(db, org.id, personKey, org.time_zone);
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
 	// A delivery answers the volunteer's latest open request: how many, and when they asked.

@@ -205,7 +205,7 @@ export function personLine(p: PersonRow, today: string): string {
 }
 
 /** One person's page: the record, their shifts, availability, answers, history, labels. */
-export async function personDetail(db: Db, orgId: string, key: string, viewerEmail = '', zone = 'UTC', now: Date = new Date()) {
+export async function personDetail(db: Db, orgId: string, key: string, zone: string, viewerEmail = '', now: Date = new Date()) {
 	const scoped = forOrg(db, orgId);
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, key));
 	if (!p) return null;
@@ -230,7 +230,7 @@ export async function personDetail(db: Db, orgId: string, key: string, viewerEma
 	const shifts = shiftKeys.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys))
 		: [];
-	const views = await describeShifts(db, orgId, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, orgId, shifts, { seesPrivate: true }, zone, now);
 	const onShifts = views
 		.flatMap((s) =>
 			[...s.people, ...s.gone]

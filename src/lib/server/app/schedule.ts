@@ -72,14 +72,16 @@ export async function shiftsBetween(
 	orgId: string,
 	from: string,
 	to: string,
-	seen: Seen
+	seen: Seen,
+	zone: string,
+	now: Date = new Date()
 ): Promise<ShiftView[]> {
 	const scoped = forOrg(db, orgId);
 	const shifts = await scoped.select(
 		schema.shift,
 		and(gte(schema.shift.date, from), lte(schema.shift.date, to))
 	);
-	return describeShifts(db, orgId, shifts, seen);
+	return describeShifts(db, orgId, shifts, seen, zone, now);
 }
 
 /** Puts names, places and people on shift rows. */
@@ -87,7 +89,9 @@ export async function describeShifts(
 	db: Db,
 	orgId: string,
 	shifts: (typeof schema.shift.$inferSelect)[],
-	seen: Seen
+	seen: Seen,
+	zone: string,
+	now: Date = new Date()
 ): Promise<ShiftView[]> {
 	if (shifts.length === 0) return [];
 	const scoped = forOrg(db, orgId);
@@ -104,19 +108,18 @@ export async function describeShifts(
 		? await scoped.select(schema.person, inArray(schema.person.source_key, personKeys))
 		: [];
 	// New clears at the first logged contact or first booking, the same rule People uses.
-	const [contacts, theirBookings, [group]] = personKeys.length
+	const [contacts, theirBookings] = personKeys.length
 		? await Promise.all([
 				scoped.select(schema.contact, inArray(schema.contact.person_key, personKeys)),
-				scoped.select(schema.booking, inArray(schema.booking.person_key, personKeys)),
-				db.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId))
+				scoped.select(schema.booking, inArray(schema.booking.person_key, personKeys))
 			])
-		: [[], [], []];
+		: [[], []];
 	const theirShiftKeys = [...new Set(theirBookings.map((b) => b.shift_key))];
 	const theirShifts = theirShiftKeys.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, theirShiftKeys))
 		: [];
 	const theirDate = new Map(theirShifts.map((x) => [x.source_key, x.date]));
-	const today = todayIn(group?.zone ?? 'America/New_York');
+	const today = todayIn(zone, now);
 	const contactCount = new Map<string, number>();
 	for (const c of contacts) contactCount.set(c.person_key, (contactCount.get(c.person_key) ?? 0) + 1);
 	const heldCount = new Map<string, number>();
@@ -223,8 +226,8 @@ export function rangeSentence(shifts: ShiftView[]): string {
 }
 
 /** One shift, described, or null. */
-export async function describeShiftByKey(db: Db, orgId: string, key: string): Promise<ShiftView | null> {
+export async function describeShiftByKey(db: Db, orgId: string, key: string, zone: string): Promise<ShiftView | null> {
 	const rows = await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, key));
-	const [view] = await describeShifts(db, orgId, rows, { seesPrivate: true });
+	const [view] = await describeShifts(db, orgId, rows, { seesPrivate: true }, zone);
 	return view ?? null;
 }

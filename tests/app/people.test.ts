@@ -457,10 +457,10 @@ describe('the person page', () => {
 	test('history names who logged each line', async () => {
 		await logContact(db, orgId, 'me@example.org', AVERY, 'talked');
 		await logContact(db, orgId, 'sam@example.org', AVERY, 'texted');
-		const h = (await personDetail(db, orgId, AVERY, 'me@example.org'))!.history;
+		const h = (await personDetail(db, orgId, AVERY, 'America/New_York', 'me@example.org'))!.history;
 		expect(h.filter((l) => l.by !== 'workbook').map((l) => l.by)).toEqual(['sam', 'you']);
 		await db.insert(schema.member).values({ org_id: orgId, email: 'sam@example.org', role: 'organizer', name: 'Sam R' });
-		expect((await personDetail(db, orgId, AVERY, 'me@example.org'))!.history[0].by).toBe('Sam R');
+		expect((await personDetail(db, orgId, AVERY, 'America/New_York', 'me@example.org'))!.history[0].by).toBe('Sam R');
 		await setMode('moved');
 		const text = flat(await html());
 		expect(text).toContain('logged by Sam R');
@@ -469,12 +469,12 @@ describe('the person page', () => {
 
 	test('the workbook last contact shows once, as from the workbook, and not when a logged line has that date', async () => {
 		await db.update(schema.person).set({ last_contact: '2025-12-01' }).where(eq(schema.person.source_key, AVERY));
-		let h = (await personDetail(db, orgId, AVERY, 'me@example.org'))!.history;
+		let h = (await personDetail(db, orgId, AVERY, 'America/New_York', 'me@example.org'))!.history;
 		expect(h).toEqual([{ date: '2025-12-01', words: 'Last contact', by: 'workbook' }]);
 		expect(flat(await html())).toContain('Dec 1 · Last contact · from the workbook');
 		await db.update(schema.person).set({ last_contact: NOW.toISOString().slice(0, 10) }).where(eq(schema.person.source_key, AVERY));
 		await logContact(db, orgId, 'me@example.org', AVERY, 'talked');
-		h = (await personDetail(db, orgId, AVERY, 'me@example.org'))!.history;
+		h = (await personDetail(db, orgId, AVERY, 'America/New_York', 'me@example.org'))!.history;
 		expect(h.map((l) => l.by)).toEqual(['you']);
 	});
 
@@ -498,11 +498,11 @@ describe('spots that fit', () => {
 		for (let i = 0; i < 7; i++) await shiftOn(`s:fri${i}`, '2025-12-05', `${String(8 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:00`);
 		await db.insert(schema.shift).values({ org_id: orgId, source_key: 's:market', source_row: 0, place_key: 'place:example market', date: NEXT_FRI, start_time: '09:00', end_time: '10:00', spots: 2 });
 		await shiftOn('s:sun', '2025-12-07', '09:00', '10:00');
-		const spots = await spotsFor(db, orgId, AVERY, TODAY);
+		const spots = await spotsFor(db, orgId, AVERY, TODAY, 'America/New_York');
 		expect(spots).toHaveLength(5);
 		expect(spots.map((s) => s.shiftKey)).not.toContain('s:sun');
 		expect(spots[0].reasons.join(' ')).toContain('Free Fri mornings');
-		const market = await spotsFor(db, orgId, AVERY, TODAY, { limit: 100 });
+		const market = await spotsFor(db, orgId, AVERY, TODAY, 'America/New_York', { limit: 100 });
 		const m = market.find((s) => s.shiftKey === 's:market')!;
 		expect(m.reasons).toEqual(['Usually does Thu, Fri', 'NW']);
 		expect(market.findIndex((s) => s.shiftKey === 's:market')).toBeGreaterThan(0);
@@ -512,7 +512,7 @@ describe('spots that fit', () => {
 	test('a full spot, or one the person holds, is left out', async () => {
 		await shiftOn('s:held', '2025-12-05', '09:00', '10:00');
 		await book('b:held', AVERY, 's:held', 'booked');
-		expect((await spotsFor(db, orgId, AVERY, TODAY)).map((s) => s.shiftKey)).toEqual([]);
+		expect((await spotsFor(db, orgId, AVERY, TODAY, 'America/New_York')).map((s) => s.shiftKey)).toEqual([]);
 	});
 
 	test('no fitting spot says so on the person page', async () => {

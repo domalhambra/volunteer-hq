@@ -123,7 +123,7 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now);
 	const events = await scoped.select(schema.event, gte(schema.event.date, today));
 	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
@@ -145,7 +145,7 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 export async function countFull(db: Db, group: Group, keys: string[], self: string): Promise<number> {
 	if (!keys.length) return 0;
 	const shifts = await forOrg(db, group.id).select(schema.shift, inArray(schema.shift.source_key, keys));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone);
 	return views.filter((s) => s.open <= 0 && !s.people.some((p) => p.personKey === self)).length;
 }
 
@@ -158,7 +158,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	if (!keys.length) return [];
 	const shifts = (await scoped.select(schema.shift, gte(schema.shift.date, today))).filter((s) => keys.includes(s.source_key));
 	// A volunteer booked onto a private event sees it on their own page (spec section 9).
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true });
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	return views
 		.flatMap((s) =>
 			[...s.people, ...s.gone]
