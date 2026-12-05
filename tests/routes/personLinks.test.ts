@@ -975,9 +975,58 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(stepOf(await rpost(other.token, other.key, 'went', { went: 'no' }))).toBe('blank');
 			const blank = text((await rview(other.token, other.key, 'blank')).body);
 			for (const w of ['Do you still have the blank sheets?', "Yes, I'll keep them for my next shift", "Yes, and I'll give them back", "No, I don't have any"]) expect(blank).toContain(w);
-			// The blank and back saves wait for Task 9a.
-			expect((await rpost(other.token, other.key, 'blank', { blank: 'keep' })).returned).toMatchObject({ status: 400, data: { error: 'Not ready yet.' } });
-			expect((await rpost(other.token, other.key, 'back', { way: 'unsure' })).returned).toMatchObject({ status: 400, data: { error: 'Not ready yet.' } });
+		});
+
+		test('back: a pickup with an address and a drop spot are saved and go to thanks', async () => {
+			await setup();
+			const { token, key } = await devon();
+			late();
+			await through(token, key);
+			// A pickup with the address and a time.
+			expect(stepOf(await rpost(token, key, 'place', { skip: '1' }))).toBe('back');
+			expect(stepOf(await rpost(token, key, 'back', { way: 'pickup', pickup_where: '9 Elm St', pickup_when: 'after 5' }))).toBe('thanks');
+			expect(await reportRow(key)).toMatchObject({ return_how: 'pickup', return_where: '9 Elm St', return_when: 'after 5' });
+			// Changing it to a drop spot, with its own time.
+			expect(stepOf(await rpost(token, key, 'back', { way: 'dropoff:Office front desk', dropoff_when_0: 'Monday' }))).toBe('thanks');
+			expect(await reportRow(key)).toMatchObject({ return_how: 'dropoff', return_where: 'Office front desk', return_when: 'Monday' });
+			expect((await rview(token, key, 'thanks')).data.step).toBe('thanks');
+		});
+
+		test('back: a refusal shows its words', async () => {
+			await setup();
+			const { token, key } = await devon();
+			late();
+			await through(token, key);
+			await db.update(schema.person).set({ home_address: null, unit: null }).where(eq(schema.person.source_key, DEVON));
+			const none = await rpost(token, key, 'back', { way: 'pickup' });
+			expect(none.returned).toMatchObject({ status: 400, data: { error: 'We need an address to come to.' } });
+			const missing = await rpost(token, key, 'back', {});
+			expect(missing.returned).toMatchObject({ status: 400, data: { error: 'Choose how the sheets get back.' } });
+			expect((await reportRow(key)).return_how).toBeNull();
+		});
+
+		test('blank: keep with a later booking, and give-back with a way back', async () => {
+			await setup();
+			const keep = await devonSecond();
+			await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h3', source_row: 4, person_key: 'email:casey@example.org', date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
+			await placePerson(db, orgId, 'America/New_York', { personKey: 'email:casey@example.org', shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+			late();
+			expect(stepOf(await rpost(keep.token, keep.key, 'went', { went: 'no' }))).toBe('blank');
+			expect(stepOf(await rpost(keep.token, keep.key, 'blank', { blank: 'keep' }))).toBe('thanks');
+			// It keeps the sheets for the person's next booking after this shift.
+			const kept = (await reportRow(keep.key)).return_where;
+			expect(kept).not.toBe(keep.key);
+			const [laterBooking] = await db.select().from(schema.booking).where(eq(schema.booking.source_key, kept!));
+			expect(laterBooking.person_key).toBe('email:casey@example.org');
+			expect(await reportRow(keep.key)).toMatchObject({ return_how: 'keep' });
+			// Give back with a way back posted along with it.
+			expect(stepOf(await rpost(keep.token, keep.key, 'blank', { blank: 'give-back', way: 'dropoff:Office front desk' }))).toBe('thanks');
+			expect(await reportRow(keep.key)).toMatchObject({ return_how: 'dropoff', return_where: 'Office front desk' });
+			// A refusal shows its words.
+			const bad = await rpost(keep.token, keep.key, 'blank', { blank: 'give-back', way: 'dropoff:Nowhere' });
+			expect(bad.returned).toMatchObject({ status: 400, data: { error: 'Choose where you will drop them.' } });
+			const nothing = await rpost(keep.token, keep.key, 'blank', {});
+			expect(nothing.returned).toMatchObject({ status: 400, data: { error: 'Choose one.' } });
 		});
 
 		test('the way back is preselected from the sheets plan', async () => {

@@ -7,7 +7,7 @@ import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { forOrg } from '../../../../../lib/server/db/scope';
 import { fromPersonLink, linkProblem, myShifts, openSpots } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
-import { holdsSheets, lockedWords, saveReport, type ReportValues } from '../../../../../lib/server/app/report';
+import { holdsSheets, lockedWords, saveBlank, saveReport, saveWayBack, type ReportValues, type WayBack } from '../../../../../lib/server/app/report';
 import { planFor } from '../../../../../lib/server/app/sheetPlan';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { spotsFor } from '../../../../../lib/server/app/refill';
@@ -26,10 +26,6 @@ const number = (v: FormDataEntryValue | null) => {
 };
 
 type Link = NonNullable<Awaited<ReturnType<typeof fromPersonLink>>>;
-
-/** The way back and blank steps wait for Task 9a's savers; until they land these answer that. */
-const saveWayBackStub = async (): Promise<{ ok: false; why: string }> => ({ ok: false, why: 'Not ready yet.' });
-const saveBlankStub = saveWayBackStub;
 
 /** This person's own booking that holds a spot, and its shift, or null. A mirror group has no report. */
 async function ownBooking(link: Link, key: string | null) {
@@ -189,6 +185,43 @@ async function save(event: Parameters<Actions[string]>[0], step: 'went' | 'count
 	redirect(303, to(event.params.token, key, done.next));
 }
 
+/** The way back as the form posts it: `way` is pickup, dropoff:<spot>, member:<id>, given, keep:<booking> or unsure. */
+function readWayBack(f: FormData, spots: { name: string }[]): WayBack | null {
+	const way = text(f.get('way'));
+	if (!way) return null;
+	const colon = way.indexOf(':');
+	const kind = colon < 0 ? way : way.slice(0, colon);
+	const rest = colon < 0 ? null : text(way.slice(colon + 1));
+	const none = { where: null, when: null, whoKey: null, laterBooking: null };
+	if (kind === 'pickup') return { ...none, how: 'pickup', where: text(f.get('pickup_where')), when: text(f.get('pickup_when')) };
+	if (kind === 'dropoff') {
+		const i = spots.findIndex((s) => s.name === rest);
+		return { ...none, how: 'dropoff', where: rest, when: i < 0 ? null : text(f.get(`dropoff_when_${i}`)) };
+	}
+	if (kind === 'member') return { ...none, how: 'handover', whoKey: rest };
+	if (kind === 'given') return { ...none, how: 'handover', where: text(f.get('given_name')) };
+	if (kind === 'keep') return { ...none, how: 'keep', laterBooking: rest };
+	if (kind === 'unsure') return { ...none, how: 'unsure' };
+	return { ...none, how: kind as WayBack['how'] };
+}
+
+/** Saves the back or blank step, then goes to the step the saver gives. */
+async function saveWay(event: Parameters<Actions[string]>[0], step: 'back' | 'blank') {
+	const { link, key } = await actionGround(event);
+	const form = await event.request.formData();
+	const by = `volunteer:${link.person.source_key}`;
+	const w = readWayBack(form, link.group.drop_spots);
+	const blank = form.get('blank');
+	const done =
+		step === 'back'
+			? w
+				? await saveWayBack(getDb(), link.group.id, by, key, w)
+				: { ok: false as const, why: 'Choose how the sheets get back.' }
+			: await saveBlank(getDb(), link.group.id, by, key, blank === 'keep' || blank === 'give-back' || blank === 'none' ? blank : ('' as 'none'), w ?? undefined);
+	if (!done.ok) return fail(400, { error: done.why });
+	redirect(303, to(event.params.token, key, done.next));
+}
+
 export const actions: Actions = {
 	went: (event) => save(event, 'went', (f) => ({ went: f.get('went') === 'yes' ? 'yes' : f.get('went') === 'no' ? 'no' : null })),
 	count: (event) => save(event, 'count', (f) => ({ signatures: number(f.get('signatures')), sheets: number(f.get('sheets')) })),
@@ -204,14 +237,6 @@ export const actions: Actions = {
 					}
 		),
 	places: (event) => save(event, 'places', (f) => ({ places: text(f.get('places')) })),
-	back: async (event) => {
-		await actionGround(event);
-		const done = await saveWayBackStub();
-		return fail(400, { error: done.why });
-	},
-	blank: async (event) => {
-		await actionGround(event);
-		const done = await saveBlankStub();
-		return fail(400, { error: done.why });
-	}
+	back: (event) => saveWay(event, 'back'),
+	blank: (event) => saveWay(event, 'blank')
 };
