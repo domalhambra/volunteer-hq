@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
+import { countFull, fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
@@ -86,11 +86,14 @@ export const actions: Actions = {
 			by: `volunteer:${person.source_key}`
 		});
 		if (!done.booked.length) return fail(400, { error: 'Those spots are not open any more.' });
-		const gone = posted.length - asked.length + done.gone;
+		// Full when booked: the ones left out for being full, and the ones that filled during the post.
+		const full = (await countFull(getDb(), group, posted.filter((k) => !open.has(k)), person.source_key)) + done.full;
+		const other = posted.length - asked.length + done.gone - full;
 		const n = done.booked.length;
 		const words = [
 			`You took ${n} ${n === 1 ? 'spot' : 'spots'}. They are on your list below.`,
-			gone ? `${gone} ${gone === 1 ? 'was' : 'were'} taken by someone else first.` : '',
+			full ? `${full} ${full === 1 ? 'was' : 'were'} taken by someone else first.` : '',
+			other > 0 ? `${other} of those spots ${other === 1 ? 'was' : 'were'} not open any more.` : '',
 			...done.skipped.map((s) => `${s.spot} was skipped: it is at the same time as ${s.with}.`)
 		];
 		redirect(303, back(event.params.token, words.filter(Boolean).join(' ')));

@@ -266,6 +266,8 @@ export type TakeResult = {
 	booked: string[];
 	/** Spots someone else filled first, or that started or are not on the schedule. */
 	gone: number;
+	/** Of those, the spots that were full when booked. The rest were held, started, missing or failed. */
+	full: number;
 	/** Spots left out because they sit at the same time as another: "<place>, <time>" and the place it clashes with. */
 	skipped: { spot: string; with: string }[];
 	/** Whether a swap released the old booking. */
@@ -297,7 +299,7 @@ export async function takeSpots(
 	const sent = { queued: false };
 	const result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
 		const scoped = forOrg(t, orgId);
-		const out: TakeResult = { booked: [], gone: 0, skipped: [], swapped: false };
+		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false };
 		// The booking to swap out: this person's own, holding a spot, in a group that does not write its workbook.
 		let old: Booking | null = null;
 		if (p.swap && !(await writes(t, orgId))) {
@@ -316,11 +318,15 @@ export async function takeSpots(
 			}
 			if (clash) {
 				out.gone += 1;
+				if (clash.kind === 'full') out.full += 1;
 				continue;
 			}
 			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: 'volunteer', by: p.by, now }, now, sent, old?.source_key);
 			if (placed.ok) out.booked.push(placed.shiftKey);
-			else out.gone += 1;
+			else {
+				out.gone += 1;
+				if (placed.why === NO_OPEN_ROW) out.full += 1;
+			}
 		}
 		if (old && out.booked.length) {
 			const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, old.shift_key));

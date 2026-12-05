@@ -173,6 +173,18 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_NEXT)).state).toBe('booked');
 	});
 
+	test('only full spots are taken by someone else first; any other failure gets the neutral sentence', async () => {
+		await addShift('shift:past', 'place:example market', '2025-12-01', '09:00', '12:00', 2);
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
+		// One full, one already started, one free.
+		const mixed = await take(token, { shift: [MARKET_NEXT, LIBRARY_NEXT, 'shift:past'] });
+		expect(doneOf(mixed)).toBe('You took 1 spot. They are on your list below. 1 was taken by someone else first. 1 of those spots was not open any more.');
+		// Only a started spot and a spot that is not on the schedule: neutral, never "taken".
+		const other = await take(token, { shift: [PLAZA_FRI, 'shift:past', 'shift:nowhere'] });
+		expect(doneOf(other)).toBe('You took 1 spot. They are on your list below. 2 of those spots were not open any more.');
+	});
+
 	test('none open books nothing and says so', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await take(token, { shift: [MARKET_THU] });
@@ -328,6 +340,59 @@ describe('a volunteer own link in a synced group', () => {
 		const cantData = await cant.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(old.source_key)}`, signedOut: true })) as never);
 		const cantBody = render(cantPage as never, { props: { data: cantData, form: null } as never }).body;
 		expect(text(cantBody)).not.toContain('I want another spot instead');
+	});
+});
+
+describe('a volunteer own link in a synced group: no confirm, no free-times panel', () => {
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
+		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
+		orgId = await seededGroup(db, wb);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		return () => vi.useRealTimers();
+	});
+
+	test('a booked shift within 48 hours shows no I\'ll be there, and there is no None of these work panel', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		await db.update(schema.booking).set({ state: 'booked' }).where(and(eq(schema.booking.person_key, BLAKE), eq(schema.booking.shift_key, MARKET_THU)));
+		const data = (await mine.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true })) as never)) as { mine: { shift: { key: string }; state: string; start: Date; canConfirm: boolean }[] };
+		const thu = data.mine.find((m) => m.shift.key === MARKET_THU)!;
+		// Booked, and under 48 hours away: it would show the key if the gate broke.
+		expect(thu.state).toBe('booked');
+		expect(thu.start.getTime() - Date.now()).toBeLessThan(48 * 3_600_000);
+		expect(thu.canConfirm).toBe(false);
+		const body = render(minePage as never, { props: { data, form: null } as never }).body;
+		expect(text(body)).not.toContain("I'll be there");
+		expect(text(body)).not.toContain('None of these work?');
+	});
+});
+
+describe('a mirror group has no own link to reach', () => {
+	beforeEach(async () => {
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db, makeWorkbook());
+	});
+
+	test('a live link is not found, and no action reads or writes', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		const before = JSON.stringify(await db.select().from(schema.booking).where(eq(schema.booking.org_id, orgId)));
+		const key = (await db.select().from(schema.booking).where(eq(schema.booking.person_key, BLAKE)))[0].source_key;
+		const ev = (path: string, form?: Record<string, string>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
+		const runs = [
+			async () => mine.load((await ev(`/v/${token}`)) as never),
+			async () => mine.actions.confirm((await ev(`/v/${token}`, { booking: key })) as never),
+			async () => mine.actions.take((await ev(`/v/${token}`, { shift: PLAZA_FRI, swap: key })) as never),
+			async () => cant.load((await ev(`/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never),
+			async () => cant.actions.cancel((await ev(`/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never)
+		];
+		for (const run of runs) expect((await outcome(async () => run())).thrown?.status).toBe(404);
+		expect(JSON.stringify(await db.select().from(schema.booking).where(eq(schema.booking.org_id, orgId)))).toBe(before);
 	});
 });
 

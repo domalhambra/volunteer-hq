@@ -141,6 +141,14 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 		.map((s) => publicShift(s));
 }
 
+/** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */
+export async function countFull(db: Db, group: Group, keys: string[], self: string): Promise<number> {
+	if (!keys.length) return 0;
+	const shifts = await forOrg(db, group.id).select(schema.shift, inArray(schema.shift.source_key, keys));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false });
+	return views.filter((s) => s.open <= 0 && !s.people.some((p) => p.personKey === self)).length;
+}
+
 /** A volunteer's own shifts from today on, with the booking key and state. */
 export async function myShifts(db: Db, group: Group, personKey: string, now: Date) {
 	const today = todayIn(group.time_zone, now);
