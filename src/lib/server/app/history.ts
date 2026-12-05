@@ -89,8 +89,15 @@ export async function logChange(
 	orgId: string,
 	line: { by: string; words: string; batch?: string; table: Tracked; key: string; before: Row | null; after: Row | null }
 ): Promise<string> {
+	// Lines of one batch get strictly increasing times, so Undo can put them back newest first.
+	let at = new Date();
+	if (line.batch) {
+		const prior = await forOrg(t, orgId).select(schema.change, eq(schema.change.batch, line.batch));
+		const last = Math.max(0, ...prior.map((l) => l.at.getTime()));
+		if (at.getTime() <= last) at = new Date(last + 1);
+	}
 	const [row] = await forOrg(t, orgId).insert(schema.change, {
-		at: new Date(),
+		at,
 		by: line.by,
 		words: line.words,
 		table_name: line.table,
@@ -159,13 +166,14 @@ export async function undo(db: Db, orgId: string, changeId: string, by: string):
 			const scoped = forOrg(t, orgId);
 			const [line] = await scoped.select(schema.change, eq(schema.change.id, changeId));
 			if (!line) return { ok: false, why: 'That change is not in the history.' } as UndoResult;
-			// Newest first; lines written in the same instant keep the reverse of the order they were read in.
+			if (line.undoes) return { ok: false, why: 'An Undo cannot itself be undone. Make the change again.' } as UndoResult;
+			// Newest first. logChange keeps `at` strictly increasing within a batch, so the order is exact.
 			const lines = line.batch
 				? (await scoped.select(schema.change, eq(schema.change.batch, line.batch)))
 						.filter((l) => !l.undoes)
-						.reverse()
 						.sort((a, b) => b.at.getTime() - a.at.getTime())
 				: [line];
+			if (lines.length === 0) return { ok: false, why: 'That change cannot be undone.' } as UndoResult;
 			const undoBatch = lines.length > 1 ? newBatch() : null;
 			for (const l of lines) {
 				const why = await whyNot(t, orgId, l);

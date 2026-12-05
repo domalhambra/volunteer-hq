@@ -202,6 +202,31 @@ describe('undo of a batch (PF9)', () => {
 		expect(lines.filter((l) => !l.undoes).every((l) => l.undone_at)).toBe(true);
 	});
 
+	test('an Undo line of a batch cannot itself be undone', async () => {
+		const batch = newBatch();
+		const saved = await inGroup(db, orgId, async (t) => {
+			const a = await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:1', AVERY));
+			await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:2', BLAKE));
+			return a;
+		});
+		await undo(db, orgId, saved.change, 'organizer@example.org');
+		const [undoLine] = (await db.select().from(schema.change)).filter((l) => l.undoes);
+		expect(await undo(db, orgId, undoLine.id, 'organizer@example.org')).toEqual({ ok: false, why: 'An Undo cannot itself be undone. Make the change again.' });
+		expect(await plans()).toHaveLength(0);
+	});
+
+	test('two lines on one record in one batch (insert, then update) are undone newest first', async () => {
+		const batch = newBatch();
+		const saved = await inGroup(db, orgId, async (t) => {
+			const a = await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:1', AVERY));
+			await updateTracked(t, orgId, who(batch), 'sheet_plan', String(a.row.id), { sheets: 20 });
+			return a;
+		});
+		expect((await plans())[0].sheets).toBe(20);
+		expect(await undo(db, orgId, saved.change, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect(await plans()).toHaveLength(0);
+	});
+
 	test('a batch with one record changed since is not undone at all', async () => {
 		const batch = newBatch();
 		const saved = await inGroup(db, orgId, async (t) => {
