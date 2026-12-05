@@ -106,7 +106,10 @@ export const actions: Actions = {
 		if (group.petition_on) {
 			const taken = await forOrg(getDb(), group.id).select(schema.booking, eq(schema.booking.person_key, person.source_key));
 			const keys = taken.filter((b) => done.booked.includes(b.shift_key) && HOLDS_SPOT.includes(b.state)).map((b) => b.source_key);
-			if (keys.length) redirect(303, `/v/${event.params.token}/sheets?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=has`);
+			if (keys.length) {
+				const missed = takeNotes(done.skipped, full, other).filter(Boolean).join(' ');
+				redirect(303, `/v/${event.params.token}/sheets?${keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&')}&step=has&took=1${missed ? `&note=${encodeURIComponent(missed)}` : ''}`);
+			}
 		}
 		const words = [
 			`You took ${n} ${n === 1 ? 'spot' : 'spots'}. They are on your list below.`,

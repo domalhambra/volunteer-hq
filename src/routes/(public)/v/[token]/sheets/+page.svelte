@@ -32,7 +32,8 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.step === 'has'}
-		<p class="paper card" role="status">{data.took}</p>
+		{#if data.took}<p class="paper card" role="status">{data.took}</p>{/if}
+		{#if data.missed}<p>{data.missed}</p>{/if}
 		<h1>Do you have petition sheets for {plural ? 'these shifts' : 'this shift'}?</h1>
 		{#if data.sheetsOnRecord}<p>Our record says you have {data.sheetsOnRecord} sheets.</p>{/if}
 		<form method="POST" action={`?/has&${data.bookingQs}`} class="keys">
@@ -88,7 +89,7 @@
 			{/if}
 			<div class="actions">
 				<Button variant="primary">Next</Button>
-				{#if data.has !== 'dropoff'}<Button variant="quiet" name="skip" value="1">Skip this</Button>{/if}
+				<Button variant="quiet" name="skip" value="1">Skip this</Button>
 			</div>
 		</form>
 	{:else}

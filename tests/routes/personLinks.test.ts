@@ -622,24 +622,32 @@ describe('the volunteer sheets screens after sign-up', () => {
 	test('taking spots with the petition on goes to the sheets question', async () => {
 		await setup();
 		const token = await personToken(db, orgId, DEVON);
-		const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [PLAZA_FRI, MARKET_NEXT] })) as never));
+		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
+		const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] })) as never));
 		expect(r.thrown).toMatchObject({ status: 303 });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}/sheets`);
 		const keys = [(await bookingOf(DEVON, PLAZA_FRI)).source_key, (await bookingOf(DEVON, MARKET_NEXT)).source_key];
 		expect(to.searchParams.getAll('booking').sort()).toEqual(keys.sort());
+		expect(to.searchParams.get('took')).toBe('1');
+		// What was not taken rides along to the question.
+		expect(to.searchParams.get('note') ?? '').toContain('taken by someone else');
 		// With the petition off the list is where it goes.
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-		const off = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [LIBRARY_NEXT] })) as never));
-		expect(locationOf(off).pathname).toBe(`/v/${token}`);
+		const casey = await personToken(db, orgId, 'email:casey@example.org');
+		const off = await outcome(async () => mine.actions.take((await ev(casey, `/v/${casey}`, { shift: [MARKET_NEXT] })) as never));
+		expect(locationOf(off).pathname).toBe(`/v/${casey}`);
 	});
 
 	test('the question offers the answers, printing only when allowed', async () => {
 		await setup();
 		const { token, key } = await devon();
-		const body = (await view(token, [key], 'has')).body;
+		const body = (await view(token, [key], 'has', '&took=1')).body;
 		const t = text(body);
 		expect(t).toContain('You took the spot.');
+		expect(text((await view(token, [key], 'has')).body)).not.toContain('You took');
+		expect(t).not.toContain('taken by someone else');
+		expect(text((await view(token, [key], 'has', `&took=1&note=${encodeURIComponent('1 was taken by someone else first.')}`)).body)).toContain('1 was taken by someone else first.');
 		expect(t).toContain('Do you have petition sheets for this shift?');
 		for (const w of ['Yes, I have sheets', "I'll print my own", "I'll pick some up", 'Please drop some off', 'Not sure yet']) expect(t).toContain(w);
 		expect(t).toContain('We keep a record of every sheet, so they all come back with their signatures.');
@@ -667,7 +675,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		const { token, key } = await devon();
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 		const key2 = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
-		const t = text((await view(token, [key, key2], 'has')).body);
+		const t = text((await view(token, [key, key2], 'has', '&took=1')).body);
 		expect(t).toContain('You took 2 spots. They are on your list.');
 		expect(t).toContain('Do you have petition sheets for these shifts?');
 	});
@@ -698,6 +706,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(pick).toContain('Wherever the organizer says');
 		expect(pick).toContain('A guess is fine.');
 		expect(await ask('have')).toContain('Skip this');
+		expect(await ask('dropoff')).toContain('Skip this');
 	});
 
 	test('a drop-off prefills the address on People and requires one', async () => {
@@ -709,9 +718,11 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(d.body).toMatch(/value="home"[^>]*checked|checked[^>]*value="home"/);
 		expect(text(d.body)).toContain('Somewhere else');
 		expect(text(d.body)).toContain('We drop them off before your shift.');
+		const skipped = await post(token, [key], 'details', 'details', { has: 'dropoff', skip: '1' }, '&has=dropoff');
+		expect(locationOf(skipped).searchParams.get('step')).toBe('back');
+		expect(await plan(key)).toMatchObject({ has: 'dropoff', deliver_to: null, sheets: null });
 		const nothing = await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'other', other: '  ', sheets: '30' }, '&has=dropoff');
 		expect(nothing.returned).toMatchObject({ status: 400, data: { error: 'We need an address to bring them to.' } });
-		expect(await plan(key)).toBeUndefined();
 		const ok = await post(token, [key], 'details', 'details', { has: 'dropoff', where: 'home', sheets: '30' }, '&has=dropoff');
 		expect(locationOf(ok).searchParams.get('step')).toBe('back');
 		expect(await plan(key)).toMatchObject({ has: 'dropoff', deliver_to: HOME, sheets: 30 });

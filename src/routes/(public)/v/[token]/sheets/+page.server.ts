@@ -69,6 +69,7 @@ export const load: PageServerLoad = async (event) => {
 	const home = homeOf(person);
 	const spots = group.drop_spots.map((s) => s.name);
 	const first = own.shifts[0];
+	const justTook = event.url.searchParams.get('took') === '1';
 	const days = own.shifts.map((m) => m.shift.date).sort();
 
 	// S3: the way back preselected from the answer (P3); the address a pickup would come to.
@@ -86,7 +87,9 @@ export const load: PageServerLoad = async (event) => {
 		has,
 		bookingQs: own.keys.map((k) => `booking=${encodeURIComponent(k)}`).join('&'),
 		several: own.keys.length > 1,
-		took: own.keys.length > 1 ? `You took ${own.keys.length} spots. They are on your list.` : `You took the spot. ${first.shift.where}, ${dateWords(first.shift.date)}, ${timeWords(first.shift.start, first.shift.end)}.`,
+		// Only right after a take (5.1); through Change the screen opens on the question.
+		took: !justTook ? null : own.keys.length > 1 ? `You took ${own.keys.length} spots. They are on your list.` : `You took the spot. ${first.shift.where}, ${dateWords(first.shift.date)}, ${timeWords(first.shift.start, first.shift.end)}.`,
+		missed: justTook ? (event.url.searchParams.get('note') ?? '').slice(0, 600) || null : null,
 		printOwn: group.print_own,
 		spots,
 		sheetsOnRecord: out > 0 ? out : null,
@@ -128,20 +131,21 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const has = HAS.find((h) => h === String(form.get('has') ?? '') && h !== 'unsure');
 		if (!has) return fail(400, { error: 'Choose one of the answers.' });
-		// Skip this keeps the answer and leaves the details out; a drop-off cannot be skipped, it needs an address.
-		const skip = has !== 'dropoff' && form.get('skip') !== null;
+		// Skip this keeps the answer and leaves the details out, a drop-off with no address yet; only Next needs one.
+		const skip = form.get('skip') !== null;
 		const typed = text(form.get('sheets'));
 		const sheets = skip || typed === null ? null : Number(typed);
 		const spots = link.group.drop_spots.map((s) => s.name);
 		const spot = text(form.get('pickup_at'));
 		const wantBy = text(form.get('want_by'));
-		const deliverTo = has === 'dropoff' ? (form.get('where') === 'home' ? homeOf(link.person) : text(form.get('other'))) : null;
+		const deliverTo = has === 'dropoff' && !skip ? (form.get('where') === 'home' ? homeOf(link.person) : text(form.get('other'))) : null;
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, {
 			has,
 			sheets: sheets as number | null,
 			deliverTo,
 			wantBy: wantBy && ISO_DAY.test(wantBy) ? wantBy : null,
-			pickupAt: !skip && has === 'pickup' && spot && spots.includes(spot) ? spot : null
+			pickupAt: !skip && has === 'pickup' && spot && spots.includes(spot) ? spot : null,
+			...(skip && has === 'dropoff' ? { addressLater: true as const } : {})
 		});
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, own.keys, 'back'));
