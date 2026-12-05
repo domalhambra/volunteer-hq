@@ -33,6 +33,20 @@ export function ruleWords(rules: Rule[]): string {
 		.join('; ');
 }
 
+/** One line per time, earliest first: the time, then its days ("Mon, Wed, Fri"). */
+export function ruleLines(rules: Rule[]): { time: string; days: string }[] {
+	const byTime = new Map<string, { start: string; end: string; days: Set<number> }>();
+	for (const r of rules) {
+		const k = `${r.start_time}-${r.end_time}`;
+		const line = byTime.get(k) ?? { start: r.start_time, end: r.end_time, days: new Set<number>() };
+		line.days.add(r.weekday);
+		byTime.set(k, line);
+	}
+	return [...byTime.values()]
+		.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
+		.map((l) => ({ time: timeWords(l.start, l.end), days: [...l.days].sort((a, b) => a - b).map((d) => WEEKDAYS[d - 1]).join(', ') }));
+}
+
 export type PlaceCard = {
 	key: string;
 	kind: 'place' | 'event';
@@ -41,6 +55,8 @@ export type PlaceCard = {
 	area: string | null;
 	private: boolean;
 	pattern: string;
+	/** The hours, one line per time. Empty when there are none to list; `pattern` then says why. */
+	lines: { time: string; days: string }[];
 	spots: number | null;
 	next: ShiftView | null;
 };
@@ -66,6 +82,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 			area: p.quadrant ?? p.area,
 			private: false,
 			pattern: ruleWords(mine) || (p.days ? `${p.days}` : 'No regular days yet'),
+			lines: ruleLines(mine),
 			spots: mine[0]?.spots ?? p.people_wanted,
 			next: nextOf(p.source_key)
 		};
@@ -80,6 +97,7 @@ export async function placesList(db: Db, orgId: string, today: string): Promise<
 			area: null,
 			private: e.private,
 			pattern: `${shortDateWords(e.date)}${e.start_time && e.end_time ? `, ${timeWords(e.start_time, e.end_time)}` : ''}`,
+			lines: e.start_time && e.end_time ? [{ time: timeWords(e.start_time, e.end_time), days: shortDateWords(e.date) }] : [],
 			spots: next?.spots ?? null,
 			next
 		};
@@ -106,7 +124,13 @@ export async function placeDetail(db: Db, orgId: string, key: string, today: str
 	const views = await describeShifts(db, orgId, shifts.filter((s) => s.date <= addDays(today, AHEAD_DAYS)), {
 		seesPrivate: true
 	});
-	return { place: place ?? null, event: event ?? null, rules, shifts: views };
+	// `booked` is the people who hold a spot: the stepper never goes below it.
+	return {
+		place: place ?? null,
+		event: event ?? null,
+		rules,
+		shifts: views.map((v) => ({ ...v, booked: v.people.length }))
+	};
 }
 
 /**
@@ -332,7 +356,7 @@ export async function setShiftSpots(db: Db, orgId: string, by: string, key: stri
 		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, key));
 		if (!s) return null;
 		const holding = (await heldCount(t, orgId, key));
-		if (spots < holding) return { error: `${holding} people are on this shift. Move someone first.` };
+		if (spots < holding) return { error: `${holding} ${holding === 1 ? 'person is' : 'people are'} booked. Move someone first.` };
 		if (spots < 1 || spots > 99) return { error: 'Pick from 1 to 99 spots.' };
 		const done = await updateTracked(t, orgId, { by, words: `Spots on that shift set to ${spots}.` }, 'shift', key, { spots });
 		return { words: `Saved. That shift has ${spots} ${spots === 1 ? 'spot' : 'spots'}.`, change: done?.change };

@@ -4,6 +4,7 @@
 	import PlaceForm from '../../../../lib/components/PlaceForm.svelte';
 	import Marks from '../../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { placeAnchor } from '../../../../lib/schedule/placeAnchor';
 	let { data, form }: PageProps = $props();
 	const name = $derived(data.place?.name ?? data.event?.event ?? 'This place');
 	const address = $derived(data.place?.address ?? data.event?.address ?? null);
@@ -20,10 +21,15 @@
 			<h1>{name}</h1>
 			{#if address}<p>{address}</p>{/if}
 			{#if data.event}
-				<p>One-time event, {dateWords(data.event.date)}{data.event.private ? '. Private: volunteers do not see it.' : ''}</p>
+				<p>One-time event{data.event.private ? '. Private: volunteers do not see it.' : ''}</p>
 				{#if data.event.notes}<p class="quiet">{data.event.notes}</p>{/if}
-			{:else if data.pattern}
-				<p>{data.pattern}</p>
+			{/if}
+			{#if data.lines.length}
+				<dl class="hours">
+					{#each data.lines as l (l.time + l.days)}<dt>{l.time}</dt><dd>{l.days}</dd>{/each}
+				</dl>
+			{:else if data.event}
+				<p>{dateWords(data.event.date)}</p>
 			{:else if data.place?.days}
 				<p>{data.place.days}</p>
 			{/if}
@@ -43,27 +49,42 @@
 	<section class="paper">
 		<div class="plate"><h2>{data.event ? 'Shifts' : 'The next 4 weeks'}</h2></div>
 		{#if data.shifts.length === 0}<p class="card quiet">No shifts yet.</p>{/if}
-		<ul class="list">
+		<ul class="rows">
 			{#each data.shifts as s (s.key)}
-				<li class="shift">
-					<div>
-						<a href={`/schedule?day=${s.date}`}><strong>{dateWords(s.date)}</strong></a>
-						<p>{timeWords(s.start, s.end)}</p>
+				{@const atFloor = s.spots <= s.booked}
+				<li>
+					<div class="main">
+						<p>
+							<a href={`/schedule?day=${s.date}#${placeAnchor(s.where.key)}`}><strong>{dateWords(s.date)}</strong></a>, {timeWords(s.start, s.end)}
+						</p>
 						<p class="quiet">{s.people.map((p) => p.short).join(', ') || 'Nobody yet'}</p>
+						{#if data.moved && atFloor && s.booked > 0}
+							<p class="hint">{s.booked} {s.booked === 1 ? 'person is' : 'people are'} booked. Move someone first.</p>
+						{/if}
 					</div>
-					<div class="row">
+					<div class="act">
 						<Marks
 							booked={s.people.filter((p) => p.state !== 'pencilled').length}
 							pencilled={s.people.filter((p) => p.state === 'pencilled').length}
 							open={s.open}
 						/>
 						{#if data.moved}
-							<form method="POST" action="?/spots" class="row">
-								<input type="hidden" name="shift" value={s.key} />
-								<label for={`sp-${s.key}`}>Spots</label>
-								<input id={`sp-${s.key}`} type="number" name="spots" min="1" max="99" value={s.spots} />
-								<Button variant="row">Save</Button>
-							</form>
+							<span class="spotstep">
+								Spots
+								<form method="POST" action="?/spots" class="inline">
+									<input type="hidden" name="shift" value={s.key} />
+									<input type="hidden" name="spots" value={s.spots - 1} />
+									<button type="submit" class="key key-row" disabled={s.spots - 1 < Math.max(1, s.booked)} aria-label={`One fewer spot, ${dateWords(s.date)}`}>&minus;</button>
+								</form>
+								<output>{s.spots}</output>
+								<form method="POST" action="?/spots" class="inline">
+									<input type="hidden" name="shift" value={s.key} />
+									<input type="hidden" name="spots" value={s.spots + 1} />
+									<button type="submit" class="key key-row" disabled={s.spots >= 99} aria-label={`One more spot, ${dateWords(s.date)}`}>+</button>
+								</form>
+							</span>
+						{:else}
+							<span>{s.spots} {s.spots === 1 ? 'spot' : 'spots'}</span>
 						{/if}
 					</div>
 				</li>
@@ -90,12 +111,3 @@
 		<p class="quiet">To change this place, change the workbook.</p>
 	{/if}
 </main>
-
-<style>
-	.shift {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--space-2) var(--gap-row);
-	}
-</style>

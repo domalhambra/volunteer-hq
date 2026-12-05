@@ -3,6 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { whenWords } from '../../../lib/schedule/dates';
+	import { placeAnchor } from '../../../lib/schedule/placeAnchor';
 	let { data }: PageProps = $props();
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 </script>
@@ -41,7 +42,13 @@
 					{#if p.kind === 'event'}<span class="quiet"> One-time event</span>{/if}
 					{#if p.private}<span class="pill gap">Private</span>{/if}
 					<p class="quiet">{[p.address, p.area].filter(Boolean).join(' · ')}{p.private ? ' · Volunteers do not see this one' : ''}</p>
-					<p>{p.pattern}</p>
+					{#if p.lines.length}
+						<dl class="hours">
+							{#each p.lines as l (l.time + l.days)}<dt>{l.time}</dt><dd>{l.days}</dd>{/each}
+						</dl>
+					{:else}
+						<p>{p.pattern}</p>
+					{/if}
 				</div>
 				<div>
 					{#if p.next}
@@ -51,12 +58,20 @@
 							open={p.next.open}
 						/>
 						<p>
-							{cap(whenWords(p.next.date, data.today))}: {p.next.open === 0
-								? 'full'
-								: `${p.next.open} ${p.next.open === 1 ? 'spot' : 'spots'} open`}
+							<a href={`/schedule?day=${p.next.date}#${placeAnchor(p.key)}`}
+								>{cap(whenWords(p.next.date, data.today))}: {p.next.open === 0
+									? 'full'
+									: `${p.next.open} ${p.next.open === 1 ? 'spot' : 'spots'} open`}</a
+							>
 						</p>
-					{:else}
+					{:else if data.moved && p.kind === 'place'}
+						<p class="quiet">
+							No shifts coming up. <a href={`/places/${encodeURIComponent(p.key)}?edit=1`}>Add days and times</a>
+						</p>
+					{:else if data.moved}
 						<p class="quiet">No shifts coming up</p>
+					{:else}
+						<p class="quiet">No shifts coming up. Add shifts in the workbook.</p>
 					{/if}
 				</div>
 			</li>
