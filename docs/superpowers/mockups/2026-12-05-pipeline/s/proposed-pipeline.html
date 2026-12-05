@@ -99,9 +99,10 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-from{display:inline-flex;align-items:center;gap:.5em;min-width:0}
 .pl-from b{color:var(--text-strong)}
 .pl-kind{color:var(--text-muted);font-size:var(--fs-label);font-weight:400}
-.pl-face{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:var(--fs-label);font-weight:700;border:2px solid var(--accent-fill);background:var(--azurite-wash);color:var(--link)}
+/* the people and places that move paper: graphite, apart from link blue and the state colors */
+.pl-face{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:var(--fs-label);font-weight:700;border:2px solid var(--section-800);background:var(--section-800);color:var(--on-fill)}
 .pl-face.org{border-radius:6px}
-.pl-face.me{border-style:dashed}
+.pl-face.me{border-style:dashed;background:var(--section-150);color:var(--section-800)}
 .pl-face.none{border:2px dashed var(--danger);background:var(--danger-wash);color:var(--danger)}
 .pl-nobody{color:var(--danger)}
 .pl-face.own{border-color:var(--success);background:var(--success-wash);color:var(--success)}
@@ -109,7 +110,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-steps{display:flex;gap:3px;list-style:none;margin:0 0 4px;padding:0}
 .pl-steps li{flex:1;padding-top:6px;border-top:5px solid var(--border);color:var(--text-muted);font-size:var(--fs-label);white-space:nowrap}
 .pl-steps li.done{border-top-color:var(--accent-fill);color:var(--text-strong);font-weight:700}
-.pl-rows3>li{grid-template-columns:13em 19em 1fr 15em}
+.pl-rows3>li{grid-template-columns:13em 19em 1fr auto}
 .pl-rows3 .pl-act{justify-content:flex-end}
 .pl-rows3 .key{white-space:nowrap}
 @media (max-width:60rem){.pl-rows3>li{grid-template-columns:1fr}}
