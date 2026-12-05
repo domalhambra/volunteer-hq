@@ -6,7 +6,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
-import { moveBookingKey } from './sheetPlan';
+import { moveBookingKey } from './bookingKey';
 import { inGroup, insertTracked, updateTracked } from './history';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';

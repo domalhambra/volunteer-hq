@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
-import { moveBookingKey } from '../app/sheetPlan';
+import { moveBookingKey } from '../app/bookingKey';
 import { reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 
