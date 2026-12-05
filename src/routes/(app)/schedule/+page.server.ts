@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { member, organizer } from '../../../lib/server/app/guard';
-import { needsFor, snoozeItem } from '../../../lib/server/app/needs';
+import { bringBack, needsFor, snoozeItem } from '../../../lib/server/app/needs';
 import { daySentence, rangeSentence, shiftsBetween } from '../../../lib/server/app/schedule';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { addDays, dateWords, mondayOf, todayIn, zonedInstant } from '../../../lib/schedule/dates';
@@ -63,7 +63,7 @@ export const load: PageServerLoad = async (event) => {
 		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(zoom === 28 ? shown.filter((s) => s.date >= today) : shown),
 		shifts: shown,
 		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
-		needs: organizerView ? await needsFor(db, group, now) : [],
+		needs: organizerView ? (await needsFor(db, group, now)).items : [],
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles: organizerView ? await todayBoard(db, group, now) : [],
 		organizer: organizerView,
@@ -77,13 +77,22 @@ const backTo = (form: FormData) => {
 };
 
 export const actions: Actions = {
-	/** "Not now": hides one item until tomorrow. */
+	/** "Set aside for today": hides one item until tomorrow. */
 	notnow: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
 		const item = String(form.get('item') ?? '');
 		if (!item) return fail(400, { error: 'Nothing to hide.' });
 		await snoozeItem(getDb(), org.id, item, notNowUntil(new Date(), org.time_zone));
+		redirect(303, backTo(form));
+	},
+	/** "Bring back": puts a set-aside item on the list again. It only deletes the app's own snooze row, so every mode may do it, like "Set aside for today". */
+	bringback: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		const item = String(form.get('item') ?? '');
+		if (!item) return fail(400, { error: 'Nothing to bring back.' });
+		await bringBack(getDb(), org.id, item);
 		redirect(303, backTo(form));
 	},
 	/** "Leave it open": hides an opened spot until its shift starts. */

@@ -59,7 +59,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/schedule/dates.ts` | Dates in the group's zone (`todayIn`, `zonedInstant`, `mondayOf`), and the words for dates, times, names and phones. | `tests/schedule/dates.test.ts` |
 | `src/lib/schedule/personWords.ts` | `personWords`: the words next to a name on the schedule ("Booked. Has not answered the reminder yet", "Asked Wednesday", "New. Picked this spot online"). | `tests/schedule/personWords.test.ts` |
 | `src/lib/schedule/month.ts` | `monthWeeks`: the 28-day calendar's four weeks from a Monday, one row per shift with its marks. | `tests/components/month.test.ts` |
-| `src/lib/schedule/needs.ts` | `needsYou`: the needs-you items from shifts, nearest first, less what "Not now" hides. | `tests/schedule/needs.test.ts` |
+| `src/lib/schedule/needs.ts` | `needsYou`: the needs-you items from shifts, nearest first, less what "Set aside for today" hides; `groupPetition` folds petition requests into one row each. | `tests/schedule/needs.test.ts` |
 | `src/lib/schedule/messages.ts` | Every message the app writes, as pure functions, and `gmailLink`. No answer link before the move. | `tests/schedule/messages.test.ts` |
 | `src/lib/schedule/csv.ts` | `parseCsv`, and `guessField`, which sets a contributions or donations column to Leave out. | `tests/schedule/csv.test.ts` |
 | `src/lib/server/app/schedule.ts` | `shiftsBetween` and `describeShifts`: shifts with their place or event and the people on them; the day and range sentences. | `tests/app/schedule.test.ts` |

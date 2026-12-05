@@ -3,28 +3,40 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
-import { needsYou, type NeedItem } from '../../schedule/needs';
+import { groupPetition, needsYou, notNowUntil, type NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
 import { petitionNeeds } from './petition';
 
 type Group = typeof schema.org.$inferSelect;
 
-/** The needs-you items for a group now: 7 days back to 8 days ahead, less what "Not now" hides. */
-export async function needsFor(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
+/**
+ * The needs-you items for a group now: 7 days back to 8 days ahead. `items` is
+ * what still needs the organizer, petition requests folded into one row each;
+ * `setAside` is what "Set aside for today" hides until midnight, with "Bring back".
+ * An opened spot left open (it hides until its shift) is in neither.
+ */
+export async function needsFor(db: Db, group: Group, now: Date): Promise<{ items: NeedItem[]; setAside: NeedItem[] }> {
 	const today = todayIn(group.time_zone, now);
 	const shifts = await shiftsBetween(db, group.id, addDays(today, -7), addDays(today, 8), {
 		seesPrivate: true
 	});
 	const snoozes = await forOrg(db, group.id).select(schema.snooze, gt(schema.snooze.until, now));
 	const extra = [...(group.petition_on ? await petitionNeeds(db, group, now) : []), ...(await fallbackNeeds(db, group, now))];
-	return needsYou({
-		shifts,
-		now,
-		zone: group.time_zone,
-		mode: group.mode,
-		snoozed: new Set(snoozes.map((s) => s.item)),
-		extra
-	});
+	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra });
+
+	// A folded petition row is set aside under its prefix, a single one under its own id.
+	const until = new Map(snoozes.map((s) => [s.item, s.until]));
+	const hiddenUntil = (i: NeedItem) => until.get(i.id) ?? (i.kind === 'petition' ? until.get(i.id.split(':')[0]) : undefined);
+	const aside = notNowUntil(now, group.time_zone).getTime();
+	const items: NeedItem[] = [];
+	const setAside: NeedItem[] = [];
+	for (const i of all) {
+		const u = hiddenUntil(i);
+		if (!u) items.push(i);
+		// "Leave it open" hides an opened spot until its shift starts: not a set-aside.
+		else if (i.kind !== 'opened' || u.getTime() === aside) setAside.push(i);
+	}
+	return { items: groupPetition(items), setAside: groupPetition(setAside) };
 }
 
 /** How far ahead a booking made without a link is flagged: past the 21 days the sign-up page offers. */
@@ -46,6 +58,7 @@ async function fallbackNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[
 		for (const p of s.people.filter((x) => x.source === 'fallback')) {
 			items.push({
 				id: `fallback:${p.bookingKey}`,
+				kind: 'fallback',
 				words: `Booked without their link: check it was them. ${p.short}, ${s.where.name} ${whenWords(s.date, today)}, ${timeWords(s.start, s.end)}.`,
 				actions: [{ label: `See ${p.short.split(' ')[0]}'s details`, href: `/people/${encodeURIComponent(p.personKey)}` }],
 				at: start
@@ -60,4 +73,9 @@ export async function snoozeItem(db: Db, orgId: string, item: string, until: Dat
 	const scoped = forOrg(db, orgId);
 	await scoped.delete(schema.snooze, eq(schema.snooze.item, item));
 	await scoped.insert(schema.snooze, { item, until });
+}
+
+/** Puts a set-aside item back on the list: deletes its snooze row. */
+export async function bringBack(db: Db, orgId: string, item: string) {
+	await forOrg(db, orgId).delete(schema.snooze, eq(schema.snooze.item, item));
 }

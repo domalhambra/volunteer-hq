@@ -8,7 +8,7 @@ You keep working in your Google workbook. The app reads it through the day and s
 
 1. Sign in at the app's address with your Google account.
 2. The app opens on **tomorrow**: who is going where, and what is still open.
-3. The amber box is **one thing that needs you**. Its button says what to do. "Not now" hides it until tomorrow.
+3. The amber box is **one thing that needs you**. Its button says what to do. "Set aside for today" in the row menu hides it until tomorrow.
 4. Use **1 day**, **7 days** and **28 days** to see more of the schedule.
 5. To change who goes where, change the workbook. The app shows it within 15 minutes, or at once if you open Settings, then "Workbook settings and counts", and pick "Check the workbook now".
 6. If a row in the workbook cannot be read, the top of the page says how many. The list tells you the tab and the row to fix.

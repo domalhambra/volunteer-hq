@@ -5,6 +5,19 @@ import { openUpdates, updatesFor } from '../../../lib/server/app/updates';
 import { dateWords } from '../../../lib/schedule/dates';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { appEdits } from '../../../lib/server/app/mode';
+import type { NeedItem, NeedKind } from '../../../lib/schedule/needs';
+
+/** The headings, in order. A petition group has no count: its rows are already folded. */
+const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
+	{ kind: 'answers', heading: 'Answers to record', counted: true },
+	{ kind: 'opened', heading: 'Open spots after a cancel', counted: true },
+	{ kind: 'petition', heading: 'Petition sheets', counted: false },
+	{ kind: 'after', heading: 'Say who showed up', counted: true },
+	{ kind: 'fallback', heading: 'Booked without their link', counted: true }
+];
+
+/** Each group shows this many rows, then "Show n more". */
+const SHOWN = 4;
 
 export const load: PageServerLoad = async (event) => {
 	const { member, org } = organizer(event);
@@ -12,14 +25,27 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
 	const since = await openUpdates(db, member.id, now);
-	const { needs, days } = await updatesFor(db, group, since, now);
+	const { needs, setAside, days } = await updatesFor(db, group, since, now);
 	const time = new Intl.DateTimeFormat('en-US', {
 		timeZone: group.time_zone,
 		hour: 'numeric',
 		minute: '2-digit'
 	});
+	const all = event.url.searchParams.get('all');
+	const groups = KINDS.map(({ kind, heading, counted }) => {
+		const rows: NeedItem[] = needs.filter((n) => n.kind === kind);
+		const open = all === kind;
+		return {
+			kind,
+			heading: counted ? `${heading} · ${rows.length}` : heading,
+			rows: open ? rows : rows.slice(0, SHOWN),
+			more: open ? 0 : Math.max(0, rows.length - SHOWN)
+		};
+	}).filter((g) => g.rows.length > 0);
 	return {
-		needs,
+		total: needs.length,
+		groups,
+		setAside,
 		moved: appEdits(group.mode),
 		days: days.map((d) => ({
 			date: d.date,

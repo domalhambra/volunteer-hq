@@ -134,7 +134,7 @@ describe('the fallback in a synced group (D13)', () => {
 
 		// Flagged on needs.
 		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		const needs = await needsFor(db, g, new Date());
+		const needs = (await needsFor(db, g, new Date())).items;
 		const item = needs.find((n) => n.id === `fallback:${b.source_key}`);
 		expect(item?.words).toContain('Booked without their link: check it was them.');
 	});

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import NeedMenu from '../../../lib/components/NeedMenu.svelte';
 	let { data }: PageProps = $props();
 </script>
 
@@ -14,37 +15,59 @@
 		What happened since your last visit, and anything that needs you.{data.moved ? ' You can undo any change.' : ''}
 	</p>
 
-	<h2 id="needs-heading">Needs you</h2>
+	<h2 id="needs-heading">Needs you · {data.total}</h2>
 	<section aria-labelledby="needs-heading">
-	{#each data.needs as item, i (item.id)}
-		<article class="needs">
-			<p class="count">{i + 1} of {data.needs.length}</p>
-			<p class="what">{item.words}</p>
-			<div class="row">
-				{#each item.actions as action (action.label)}
-					{#if 'href' in action}
-						<Button variant="action" href={action.href}>{action.label}</Button>
-					{:else}
-						<form method="POST" action={action.post}>
-							{#each Object.entries(action.fields) as [name, value] (name)}
-								<input type="hidden" {name} {value} />
+		{#each data.groups as group (group.kind)}
+			<h3>{group.heading}</h3>
+			<ul class="lines">
+				{#each group.rows as item (item.id)}
+					<li>
+						<p class="grow">{item.words}</p>
+						<div class="row">
+							{#each item.actions as action (action.label)}
+								{#if 'href' in action}
+									<Button variant="row" href={action.href}>{action.label}</Button>
+								{:else}
+									<form method="POST" action={action.post}>
+										{#each Object.entries(action.fields) as [name, value] (name)}
+											<input type="hidden" {name} {value} />
+										{/each}
+										<input type="hidden" name="back" value="/updates" />
+										<Button variant="row">{action.label}</Button>
+									</form>
+								{/if}
 							{/each}
-							<input type="hidden" name="back" value="/updates" />
-							<Button variant="action">{action.label}</Button>
-						</form>
-					{/if}
+							<NeedMenu {item} back="/updates" />
+						</div>
+					</li>
 				{/each}
-				<form method="POST" action="/schedule?/notnow">
-					<input type="hidden" name="item" value={item.id} />
-					<input type="hidden" name="back" value="/updates" />
-					<Button variant="row">Not now</Button>
-				</form>
-			</div>
-		</article>
-	{:else}
-		<p class="quiet">Nothing needs you right now.</p>
-	{/each}
+			</ul>
+			{#if group.more > 0}
+				<p><a href="/updates?all={group.kind}">Show {group.more} more</a></p>
+			{/if}
+		{:else}
+			<p class="quiet">Nothing needs you right now.</p>
+		{/each}
 	</section>
+
+	{#if data.setAside.length > 0}
+		<details class="fold">
+			<summary>Set aside for today · {data.setAside.length}</summary>
+			<p class="quiet">These come back on their own tomorrow.</p>
+			<ul class="lines">
+				{#each data.setAside as item (item.id)}
+					<li>
+						<p class="grow">{item.words}</p>
+						<form method="POST" action="/schedule?/bringback">
+							<input type="hidden" name="item" value={item.id} />
+							<input type="hidden" name="back" value="/updates" />
+							<Button variant="row">Bring back</Button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
 
 	<h2>What happened</h2>
 	{#if !data.moved}

@@ -261,6 +261,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const w of s.waiting.filter((w) => !w.delivery)) {
 		items.push({
 			id: `petition-deliver:${w.key}`,
+			kind: 'petition',
+			who: w.short,
 			words: `${w.short} asked for petition sheets${w.asked ? ` on ${shortDateWords(w.asked)}` : ''}. No delivery is planned.`,
 			actions: [moved ? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
 			at
@@ -269,6 +271,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const r of s.late) {
 		items.push({
 			id: `petition-late:${r.id}`,
+			kind: 'petition',
 			words: `The ${r.kind} planned for ${shortDateWords(r.date)} with ${r.runner} is not marked done.`,
 			actions: [{ label: 'See the plan', href: '/petition/sheets' }],
 			at
@@ -277,6 +280,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	for (const h of s.holders.filter((h) => (h.daysHeld ?? 0) > s.overdueDays && !h.pickup)) {
 		items.push({
 			id: `petition-held:${h.key}:${h.since}`,
+			kind: 'petition',
+			who: h.short,
 			words: `${h.short} has held ${h.sheetsOut} sheets for ${h.daysHeld} days. No pickup is planned.`,
 			actions: [moved ? { label: 'Plan a pickup', href: `/petition/plan?kind=pickup&person=${encodeURIComponent(h.key)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
 			at
