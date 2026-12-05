@@ -1,6 +1,6 @@
 # Screen review: changes to the organizer's screens
 
-_Status: designed 2026-12-04 with Dom, from Dom's comments on every screen of the local preview (made-up data). Not built. Plan: `docs/superpowers/plans/2026-12-04-screen-review-changes.md`. Mockups: `docs/superpowers/mockups/2026-12-04-screen-review/` (open `index.html`; static, made-up data; the numbered circles on each screen are the change numbers below)._
+_Status: designed 2026-12-04 with Dom, from Dom's comments on every screen of the local preview (made-up data). Built. Plan: `docs/superpowers/plans/2026-12-04-screen-review-changes.md`. Mockups: `docs/superpowers/mockups/2026-12-04-screen-review/` (open `index.html`; static, made-up data; the numbered circles on each screen are the change numbers below)._
 
 ## Why
 
