@@ -388,6 +388,22 @@ describe('export', () => {
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
 	});
 
+	test('a note and a contact from 9 pm in New York are dated that day, not the next', async () => {
+		// 9 pm Wednesday December 3 in New York is 02:00 on December 4 in UTC.
+		const at = new Date('2025-12-04T02:00:00Z');
+		await db.insert(schema.note).values({ org_id: orgId, person_key: 'email:avery@example.org', at, by: 'o@example.org', text: 'Late note' });
+		await db.insert(schema.contact).values({ org_id: orgId, person_key: 'email:avery@example.org', at, kind: 'talked', by: 'o@example.org' });
+		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
+		const people = book.getWorksheet('People')!;
+		const head = (people.getRow(1).values as unknown[]).slice(1);
+		const row = (people.getRows(2, people.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1)).find((r) => r.includes('Avery Example'))!;
+		expect(String(row[head.indexOf('Notes')])).toContain('2025-12-03: Late note');
+		expect(String(row[head.indexOf('Contact history')])).toContain('2025-12-03 talked');
+	});
+
 	test('the Sheet log puts a handoff logged in the app on the stack it belongs to', () => {
 		const base = { id: 'x', org_id: 'o', source_row: 0, sheet_id: null, archived: false, volunteer: null, home_quadrant: null, zip: null, notes: null } as const;
 		const req = (source_key: string, source_row: number, delivered: boolean) => ({

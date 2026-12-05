@@ -3,6 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { handoffEffect } from './petition';
+import { todayIn } from '../../schedule/dates';
 
 type Request = typeof schema.sheet_request.$inferSelect;
 type Handoff = typeof schema.handoff.$inferSelect;
@@ -22,7 +23,7 @@ function sheet(book: ExcelJS.Workbook, name: string, cols: Col[], rows: unknown[
  * Everything the group has, as one Excel file (spec section 13). Tabs use the
  * workbook's names, plus History. It holds phones and addresses.
  */
-export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
+export async function exportWorkbook(db: Db, orgId: string, zone: string): Promise<Buffer> {
 	const scoped = forOrg(db, orgId);
 	const [people, shifts, bookings, places, events, availability, priorities, requests, handoffs, changes, notes, contacts] =
 		await Promise.all([
@@ -58,7 +59,7 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<P>('Home address', (p) => p.home_address),
 		col<P>('ZIP', (p) => p.zip),
 		col<P>('DC resident', (p) => p.dc_resident),
-		col<P>('Notes', (p) => [p.notes, ...notes.filter((n) => n.person_key === p.source_key).map((n) => `${n.at.toISOString().slice(0, 10)}: ${n.text}`)].filter(Boolean).join('\n')),
+		col<P>('Notes', (p) => [p.notes, ...notes.filter((n) => n.person_key === p.source_key).map((n) => `${todayIn(zone, n.at)}: ${n.text}`)].filter(Boolean).join('\n')),
 		col<P>('Ward', (p) => p.ward),
 		col<P>('List year', (p) => p.list_year),
 		col<P>('VAN ID', (p) => p.van_id),
@@ -66,7 +67,7 @@ export async function exportWorkbook(db: Db, orgId: string): Promise<Buffer> {
 		col<P>('Drop-off instructions', (p) => p.drop_off_instructions),
 		col<P>('Usual days', (p) => p.usual_days),
 		col<P>('Usual times', (p) => p.usual_times),
-		col<P>('Contact history', (p) => contacts.filter((c) => c.person_key === p.source_key).map((c) => `${c.at.toISOString().slice(0, 10)} ${c.kind}`).join('; ')),
+		col<P>('Contact history', (p) => contacts.filter((c) => c.person_key === p.source_key).map((c) => `${todayIn(zone, c.at)} ${c.kind}`).join('; ')),
 		col<P>('Off the list', (p) => p.archived)
 	], people);
 	type B = typeof schema.booking.$inferSelect;
