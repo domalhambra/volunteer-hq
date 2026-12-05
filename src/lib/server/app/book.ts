@@ -179,7 +179,7 @@ async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): P
  * Sends what was queued, after the transaction committed, so the row lands right
  * away. A write that fails stays queued for the next try; the booking stands.
  */
-async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
+export async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
 	// Flag it for the minute check first, so a drain that never runs still gets sent.
 	await markPending(orgId);
 	try {

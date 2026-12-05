@@ -68,6 +68,18 @@ describe('petition', () => {
 		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(false);
 	});
 
+	test('a delivery with no runner reads "No runner yet", and still needs you', async () => {
+		const blake = 'email:blake@example.org';
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: blake, runner: null, date: '2025-12-10', sheets: 8 });
+		const s = await petitionState(db, await group(), NOW);
+		const w = s.waiting.find((x) => x.personKey === blake);
+		expect(w?.delivery).toMatchObject({ date: '2025-12-10', runner: 'No runner yet', open: true });
+		const items = await petitionNeeds(db, await group(), NOW);
+		const item = items.find((i) => i.id === `petition-runner:${w!.delivery!.id}`);
+		expect(item?.words).toBe('Blake S. needs petition sheets by Dec 10. The delivery has no runner yet.');
+		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(false);
+	});
+
 	test('a pickup marked done logs a handoff and adds to turned in', async () => {
 		const run = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: 'email:casey@example.org', runner: 'Blake Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
 		await finishRun(db, orgId, 'o', run!.id, { sheets: 5, signatures: 40, where: null }, '2025-12-09');

@@ -12,6 +12,12 @@ import { groupSettings } from './homeNumbers';
 
 type Group = typeof schema.org.$inferSelect;
 
+/** What a run with no runner reads as, while it waits for one (C4). */
+export const NO_RUNNER = 'No runner yet';
+
+/** A planned run as the petition screens show it: `open` while it waits for a runner. */
+const runShown = (run: typeof schema.sheet_run.$inferSelect) => ({ id: run.id, date: run.date, runner: run.runner ?? NO_RUNNER, open: !run.runner });
+
 /** The six handoff kinds and the words each writes in What happened: the workbook's own dropdown words. */
 export const HANDOFF_KINDS = {
 	'dropped-off': 'Blank sheets delivered',
@@ -87,7 +93,7 @@ export type Holder = {
 	daysHeld: number | null;
 	estimate: number | null;
 	estimateAsOf: string | null;
-	pickup: { id: string; date: string; runner: string | null } | null;
+	pickup: { id: string; date: string; runner: string; open: boolean } | null;
 	nextPickup: string | null;
 };
 
@@ -200,7 +206,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			daysHeld: since ? daysBetween(since, today) : null,
 			estimate,
 			estimateAsOf,
-			pickup: run ? { id: run.id, date: run.date, runner: run.runner } : null,
+			pickup: run ? runShown(run) : null,
 			nextPickup
 		});
 	}
@@ -219,7 +225,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 				asked: r.date_asked,
 				sheets: r.sheets_needed,
 				whoDelivers: r.who_delivers,
-				delivery: run ? { id: run.id, date: run.date, runner: run.runner } : null
+				delivery: run ? runShown(run) : null
 			};
 		});
 
@@ -269,6 +275,18 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 			who: w.short,
 			words: `${w.short} asked for petition sheets${w.asked ? ` on ${shortDateWords(w.asked)}` : ''}. No delivery is planned.`,
 			actions: [moved ? { label: 'Plan a delivery', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
+			at
+		});
+	}
+	// An open delivery run (C4) waits for a runner: the organizer still has to choose one.
+	for (const w of s.waiting.filter((w) => w.delivery?.open)) {
+		const run = w.delivery!;
+		items.push({
+			id: `petition-runner:${run.id}`,
+			kind: 'petition',
+			who: w.short,
+			words: `${w.short} needs petition sheets by ${shortDateWords(run.date)}. The delivery has no runner yet.`,
+			actions: [moved ? { label: 'Choose a runner', href: `/petition/plan?kind=delivery&person=${encodeURIComponent(w.personKey)}&fill=${run.id}` } : { label: 'See who has sheets', href: '/petition/sheets' }],
 			at
 		});
 	}
@@ -355,7 +373,7 @@ export async function finishRun(
 		if (!run || run.done_at) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
-		const who = run.runner ?? 'No runner yet';
+		const who = run.runner ?? NO_RUNNER;
 		const words = run.kind === 'delivery' ? `${who} delivered sheets to ${name}.` : `${who} picked up sheets from ${name}.`;
 		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', runId, {
 			done_at: new Date(),
@@ -390,7 +408,7 @@ export async function cancelRun(db: Db, orgId: string, by: string, runId: string
 		const { id: _id, ...rest } = run;
 		await forOrg(t, orgId).delete(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		const { logChange } = await import('./history');
-		const change = await logChange(t, orgId, { by, words: `${run.runner ?? 'No runner yet'} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
+		const change = await logChange(t, orgId, { by, words: `${run.runner ?? NO_RUNNER} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
 		return { words: `Saved. The ${run.kind} is off the plan.`, change };
 	});
 }

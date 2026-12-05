@@ -1,0 +1,293 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { undo } from '../../src/lib/server/app/history';
+import { petitionState } from '../../src/lib/server/app/petition';
+import { moveBookingKey, planFor, plansFor, saveReturn, saveSheetPlan, stackOf } from '../../src/lib/server/app/sheetPlan';
+import { sheetTag } from '../../src/lib/schedule/sheets';
+import { testDb } from '../helpers/db';
+import { seededGroup } from '../helpers/seed';
+import { sheetsHolding, shown } from '../helpers/fakeSheets';
+import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
+
+type Db = Awaited<ReturnType<typeof testDb>>;
+let db: Db;
+let orgId: string;
+
+const CASEY = 'email:casey@example.org';
+const BLAKE = 'email:blake@example.org';
+const AVERY = 'email:avery@example.org';
+const NOW = new Date('2025-12-02T15:00:00Z');
+const BY = 'dana@example.org';
+const DROP = { has: 'dropoff' as const, sheets: 40, deliverTo: '12 Sample St NE', wantBy: '2025-12-03', pickupAt: null };
+
+afterEach(() => vi.restoreAllMocks());
+
+async function group(mode: 'moved' | 'synced' | 'mirror' = 'moved', wb?: Parameters<typeof seededGroup>[1]) {
+	db = await testDb();
+	orgId = await seededGroup(db, wb);
+	await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+}
+
+const scoped = () => forOrg(db, orgId);
+
+/** The person's bookings that hold a spot, in shift order. */
+async function bookingsOf(personKey: string) {
+	const rows = await scoped().select(schema.booking, eq(schema.booking.person_key, personKey));
+	const shifts = await scoped().select(schema.shift);
+	const dateOf = (b: (typeof rows)[number]) => shifts.find((s) => s.source_key === b.shift_key)?.date ?? '';
+	return rows
+		.filter((b) => schema.HOLDS_SPOT.includes(b.state))
+		.sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
+		.map((b) => ({ key: b.source_key, date: dateOf(b) }));
+}
+
+const save = (keys: string[], a: Parameters<typeof saveSheetPlan>[4] = DROP, by = BY) => saveSheetPlan(db, orgId, by, keys, a, { now: NOW });
+const stacks = () => scoped().select(schema.sheet_stack);
+const requestsOf = (personKey: string) => scoped().select(schema.sheet_request, eq(schema.sheet_request.person_key, personKey));
+const runsOf = (personKey: string) => scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey));
+
+describe('saving a sheets plan (moved)', () => {
+	beforeEach(() => group('moved'));
+
+	test('one answer saves a plan on each booking taken together, on one stack', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		const r = await save([a.key, b.key]);
+		expect(r).toMatchObject({ ok: true });
+		const plans = await plansFor(db, orgId, CASEY);
+		expect(plans).toHaveLength(2);
+		expect((await stacks()).length).toBe(1);
+		const [stack] = await stacks();
+		expect(stack).toMatchObject({ person_key: CASEY, sheets: 40, closed_at: null });
+		expect(plans.map((p) => p.stack_id)).toEqual([stack.id, stack.id]);
+		expect(plans.every((p) => p.answered_by === BY && p.answered_at.getTime() === NOW.getTime())).toBe(true);
+		expect((await stackOf(db, orgId, b.key))?.id).toBe(stack.id);
+	});
+
+	test('a new booking for someone with an open stack joins it', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await save([b.key], { has: 'have', sheets: 10, deliverTo: null, wantBy: null, pickupAt: null });
+		expect((await stacks()).length).toBe(1);
+		expect((await planFor(db, orgId, b.key))?.stack_id).toBe((await planFor(db, orgId, a.key))?.stack_id);
+	});
+
+	test('a closed stack is not joined', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		const [first] = await stacks();
+		await scoped().update(schema.sheet_stack, { closed_at: NOW }, eq(schema.sheet_stack.id, first.id));
+		await save([b.key], { has: 'have', sheets: 10, deliverTo: null, wantBy: null, pickupAt: null });
+		expect((await stacks()).length).toBe(2);
+		expect((await planFor(db, orgId, b.key))?.stack_id).not.toBe(first.id);
+	});
+
+	test('a second answer replaces the first, with Undo', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const second = await save([a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		expect(second).toMatchObject({ ok: true });
+		let plans = await plansFor(db, orgId, CASEY);
+		expect(plans).toHaveLength(1);
+		expect(plans[0]).toMatchObject({ has: 'pickup', sheets: 30, pickup_at: 'office front desk' });
+		if (!second.ok) throw new Error('saved');
+		expect(await undo(db, orgId, second.change, BY)).toMatchObject({ ok: true });
+		plans = await plansFor(db, orgId, CASEY);
+		expect(plans).toHaveLength(1);
+		expect(plans[0]).toMatchObject({ has: 'have', sheets: 20, pickup_at: null });
+		// The pickup's waiting-list request went with it.
+		expect((await requestsOf(CASEY)).filter((r) => !r.delivered)).toEqual([]);
+	});
+
+	test('a drop-off needs an address', async () => {
+		const [a] = await bookingsOf(CASEY);
+		expect(await save([a.key], { ...DROP, deliverTo: '  ' })).toEqual({ ok: false, why: 'We need an address to bring them to.' });
+		expect(await plansFor(db, orgId, CASEY)).toEqual([]);
+	});
+
+	test('printing your own is refused unless the group allows it', async () => {
+		const [a] = await bookingsOf(CASEY);
+		const print = { has: 'print' as const, sheets: 15, deliverTo: null, wantBy: null, pickupAt: null };
+		const refused = await save([a.key], print);
+		expect(refused.ok).toBe(false);
+		expect(await plansFor(db, orgId, CASEY)).toEqual([]);
+		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
+		expect(await save([a.key], print)).toMatchObject({ ok: true });
+	});
+
+	test('a booking that holds no spot, or is another group\'s, is refused', async () => {
+		const moved = (await scoped().select(schema.booking, eq(schema.booking.person_key, AVERY))).find((b) => b.state === 'moved')!;
+		expect((await save([moved.source_key])).ok).toBe(false);
+		const other = await seededGroup(db, undefined, 'Other Made-up Group');
+		const [theirs] = await forOrg(db, other).select(schema.booking, eq(schema.booking.person_key, CASEY));
+		await forOrg(db, other).update(schema.booking, { source_key: 'app:theirs-only' }, eq(schema.booking.id, theirs.id));
+		expect((await save(['app:theirs-only'])).ok).toBe(false);
+		expect(await scoped().select(schema.sheet_plan)).toEqual([]);
+	});
+
+	test('the return default is filled in from how the sheets come', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE' });
+		await save([b.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		expect(await planFor(db, orgId, b.key)).toMatchObject({ return_how: 'dropoff', return_where: 'office front desk' });
+		// A way back already chosen is kept on a second answer.
+		await saveReturn(db, orgId, BY, [b.key], { how: 'handover', where: null });
+		await save([b.key], { has: 'pickup', sheets: 25, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		expect(await planFor(db, orgId, b.key)).toMatchObject({ return_how: 'handover', return_where: null });
+	});
+
+	test('the day wanted defaults to the shift day', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key], { ...DROP, wantBy: null });
+		expect((await planFor(db, orgId, a.key))?.want_by).toBe(a.date);
+	});
+
+	test('moved: a drop-off joins the waiting list once and makes one open delivery run', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key, b.key]);
+		const waiting = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(waiting).toHaveLength(1);
+		expect(waiting[0]).toMatchObject({ source_key: `app:plan:${CASEY}`, sheets_needed: 40, home_address: '12 Sample St NE', who_delivers: null });
+		const runs = await runsOf(CASEY);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({ kind: 'delivery', runner: null, runner_key: null, date: '2025-12-03', where_text: '12 Sample St NE', sheets: 40, done_at: null });
+		// A second answer adds neither.
+		await save([a.key, b.key], { ...DROP, sheets: 45 });
+		expect((await requestsOf(CASEY)).filter((r) => !r.delivered)).toHaveLength(1);
+		expect(await runsOf(CASEY)).toHaveLength(1);
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const s = await petitionState(db, g, NOW);
+		const w = s.waiting.find((x) => x.personKey === CASEY);
+		expect(w?.delivery).toMatchObject({ id: runs[0].id, date: '2025-12-03', runner: 'No runner yet', open: true });
+	});
+
+	test('moved: a pickup joins the waiting list as "Volunteer picks up", with no run', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		const [req] = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(req).toMatchObject({ sheets_needed: 30, home_address: 'office front desk', who_delivers: 'Volunteer picks up' });
+		expect(await runsOf(CASEY)).toEqual([]);
+	});
+
+	test('moved: an undelivered request from before the move is reused', async () => {
+		const [a] = await bookingsOf(BLAKE);
+		await save([a.key]);
+		const waiting = (await requestsOf(BLAKE)).filter((r) => !r.delivered);
+		expect(waiting.map((r) => r.source_key)).toEqual(['sheetlog:S0004']);
+	});
+
+	test('a matched person\'s drop-off with the address to come saves with no address', async () => {
+		const [a] = await bookingsOf(CASEY);
+		const r = await save([a.key], { ...DROP, deliverTo: null, addressLater: true }, `volunteer:${CASEY}`);
+		expect(r).toMatchObject({ ok: true });
+		const plan = (await planFor(db, orgId, a.key))!;
+		expect(plan.deliver_to).toBeNull();
+		expect(sheetTag({ plan, assigned: false, delivered: false, setupOnFile: null, hasAddress: !!plan.deliver_to, shiftDate: a.date, today: '2025-11-20' })).toEqual({
+			words: 'No address',
+			tone: 'act'
+		});
+	});
+
+	test('Undo of an answer on two bookings removes both plans and the new stack', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		const r = await save([a.key, b.key]);
+		if (!r.ok) throw new Error('saved');
+		const lines = await scoped().select(schema.change);
+		const batches = new Set(lines.filter((l) => l.table_name !== 'booking').map((l) => l.batch));
+		expect(batches.size).toBe(1);
+		expect([...batches][0]).not.toBeNull();
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		expect(await plansFor(db, orgId, CASEY)).toEqual([]);
+		expect(await stacks()).toEqual([]);
+		expect((await requestsOf(CASEY)).filter((x) => !x.delivered)).toEqual([]);
+		expect(await runsOf(CASEY)).toEqual([]);
+	});
+
+	test('no handoff is written by a plan', async () => {
+		const before = (await scoped().select(schema.handoff)).length;
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await save([b.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		expect((await scoped().select(schema.handoff)).length).toBe(before);
+	});
+});
+
+describe('the way back', () => {
+	beforeEach(() => group('moved'));
+
+	test('a pickup needs an address, from the answer or People', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const r = await saveReturn(db, orgId, BY, [a.key], { how: 'pickup', where: null });
+		expect(r).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ return_how: 'pickup', return_where: '300 Example St NE' });
+		await scoped().update(schema.person, { home_address: null, unit: null }, eq(schema.person.source_key, CASEY));
+		expect(await saveReturn(db, orgId, BY, [a.key], { how: 'pickup', where: ' ' })).toEqual({ ok: false, why: 'We need an address to come to.' });
+	});
+
+	test('one Undo reverses the way back on every booking', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key, b.key]);
+		const r = await saveReturn(db, orgId, BY, [a.key, b.key], { how: 'dropoff', where: 'office front desk' });
+		if (!r.ok) throw new Error('saved');
+		expect((await plansFor(db, orgId, CASEY)).map((p) => p.return_how)).toEqual(['dropoff', 'dropoff']);
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		expect((await plansFor(db, orgId, CASEY)).map((p) => p.return_how)).toEqual(['pickup', 'pickup']);
+	});
+});
+
+describe('modes', () => {
+	test('mirror refuses', async () => {
+		await group('mirror');
+		const [a] = await bookingsOf(CASEY);
+		expect((await save([a.key])).ok).toBe(false);
+		expect((await saveReturn(db, orgId, BY, [a.key], { how: 'later', where: null })).ok).toBe(false);
+		expect(await scoped().select(schema.sheet_plan)).toEqual([]);
+	});
+
+	test('synced: the answer alone writes nothing to the workbook', async () => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const wb = syncedWorkbook();
+		const sh = wb['Sheet log'][0] as string[];
+		// Casey has no Sheet log row of their own, so the stack claims the open row S0009.
+		wb['Sheet log'] = wb['Sheet log'].filter((r) => r[sh.indexOf('Circulator')] !== 'Casey Placeholder');
+		wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0009' : null)));
+		await group('synced', shown(wb, syncedCompute));
+		const g = sheetsHolding(wb, syncedCompute);
+		const [a] = await bookingsOf(CASEY);
+		const r = await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		expect(r).toMatchObject({ ok: true });
+		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		// No request and no run: a synced group's waiting list is the Sheet log.
+		expect((await requestsOf(CASEY)).filter((x) => x.source_key.startsWith('app:'))).toEqual([]);
+		expect(await runsOf(CASEY)).toEqual([]);
+		// Once a giver is named, the next save writes the stack: syncStack runs on every save.
+		const plan = (await planFor(db, orgId, a.key))!;
+		await scoped().update(
+			schema.sheet_plan,
+			{ assigned_at: NOW, giver_kind: 'runner', giver: 'Alex Sample' },
+			eq(schema.sheet_plan.id, plan.id)
+		);
+		const again = await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		expect(again).toMatchObject({ ok: true });
+		const writes = await scoped().select(schema.sheet_write);
+		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009']);
+		expect(writes[0].cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '40', 'Who delivers': 'Alex Sample', 'Deliver to': '12 Sample St NE' });
+	});
+});
+
+describe('moving a booking key', () => {
+	test('a plan and a report follow their booking', async () => {
+		await group('moved');
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await scoped().insert(schema.shift_report, { booking_key: a.key, person_key: CASEY, shift_key: 'shift:made-up', went: 'yes', answered_by: BY });
+		await moveBookingKey(db, orgId, a.key, 'row:made-up-new');
+		expect(await planFor(db, orgId, a.key)).toBeNull();
+		expect((await planFor(db, orgId, 'row:made-up-new'))?.person_key).toBe(CASEY);
+		const reports = await scoped().select(schema.shift_report);
+		expect(reports.map((x) => x.booking_key)).toEqual(['row:made-up-new']);
+	});
+});

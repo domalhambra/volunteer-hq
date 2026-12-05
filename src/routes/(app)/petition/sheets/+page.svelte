@@ -35,7 +35,9 @@
 		[h.area, h.zip, h.delivered ? `${h.delivered.by ? `${h.delivered.by} delivered` : 'Delivered'} ${shortDateWords(h.delivered.date)}` : null].filter(Boolean).join(' · ');
 	const pickupWords = (h: (typeof data.holders)[number]) =>
 		h.pickup
-			? `${h.pickup.runner} picks up ${day(h.pickup.date)}`
+			? h.pickup.open
+				? `Pickup ${day(h.pickup.date)}: ${h.pickup.runner}`
+				: `${h.pickup.runner} picks up ${day(h.pickup.date)}`
 			: h.nextPickup
 				? `Next pickup ${day(h.nextPickup)}`
 				: (h.daysHeld ?? 0) > 10
@@ -94,7 +96,7 @@
 					<div class="holder-name"><a href={`/people/${q(w.personKey)}`}><strong>{w.name}</strong></a></div>
 					<div><p>Asked for {w.sheets ?? 'some'} {w.sheets === 1 ? 'sheet' : 'sheets'}</p>{#if w.asked}<p class="quiet">On {day(w.asked)}</p>{/if}</div>
 					<div>
-						{#if w.delivery}<p>{w.delivery.runner} delivers {day(w.delivery.date)}</p>{:else}<p>Nobody is set to deliver them</p>{/if}
+						{#if w.delivery?.open}<p>Delivery {day(w.delivery.date)}: {w.delivery.runner}</p>{:else if w.delivery}<p>{w.delivery.runner} delivers {day(w.delivery.date)}</p>{:else}<p>Nobody is set to deliver them</p>{/if}
 						{#if w.whoDelivers && !w.delivery}<p class="quiet">The workbook says {w.whoDelivers} delivers</p>{/if}
 					</div>
 					<div></div>
@@ -185,7 +187,7 @@
 					<li class="row" id={`run-${r.id}`}>
 						<p class="grow">
 							<strong>{r.kind === 'delivery' ? 'Delivery to' : 'Pickup from'} {data.names[r.personKey] ?? 'someone'}</strong><br />
-							{r.runner}, {day(r.date)}{r.due ? ' · not marked done yet' : ''}
+							{r.runner ?? 'No runner yet'}, {day(r.date)}{r.due ? ' · not marked done yet' : ''}
 						</p>
 						{#if data.moved}
 							<form method="POST" action="?/done" class="inline">
