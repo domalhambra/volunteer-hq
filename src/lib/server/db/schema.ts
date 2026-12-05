@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
 	boolean,
 	date,
@@ -14,6 +15,15 @@ import {
 import type { TabCount } from '../../workbook/read';
 import type { Cell } from '../../workbook/shape';
 import type { ProblemKind } from '../../workbook/tabs/common';
+
+/** A place the group sets sheets aside; `taker` is the member's email who takes sheets there, or null. */
+export type DropSpot = { name: string; taker: string | null };
+export type SheetHas = 'have' | 'print' | 'pickup' | 'dropoff' | 'unsure';
+export type ReturnHow = 'pickup' | 'dropoff' | 'handover' | 'later';
+export type ReportReturn = 'pickup' | 'dropoff' | 'handover' | 'keep' | 'none' | 'unsure';
+export type GiverKind = 'runner' | 'spot' | 'member' | 'own';
+/** `cancelled`, `moved:<date>`, `not_come`, `replaced`. */
+export type RunFlag = 'cancelled' | 'not_come' | 'replaced' | `moved:${string}`;
 
 export const org = pgTable('org', {
 	id: uuid('id').primaryKey().defaultRandom(),
@@ -39,6 +49,12 @@ export const org = pgTable('org', {
 	contact_name: text('contact_name'),
 	contact_phone: text('contact_phone'),
 	contact_email: text('contact_email'),
+	// Places sheets are set aside, up to 5 (S10). Empty until the organizer names one.
+	drop_spots: jsonb('drop_spots').$type<DropSpot[]>().notNull().default([]),
+	// Whether volunteers print their own sheets.
+	print_own: boolean('print_own').notNull().default(false),
+	// When sync was last turned on.
+	sync_since: timestamp('sync_since', { withTimezone: true }),
 	// A drain of this group's writes runs until then. A drain takes it only when it
 	// is null or past, so two never run at once, and one stopped mid-run lets go when it ends.
 	drain_until: timestamp('drain_until', { withTimezone: true })
@@ -334,7 +350,9 @@ export const handoff = pgTable(
 		signatures: doublePrecision('signatures'),
 		// The Where column. Named so no query has to quote a reserved word.
 		where_text: text('where_text'),
-		notes: text('notes')
+		notes: text('notes'),
+		// Set on handoffs to or from a runner, which make the runner ledger (C3).
+		runner_key: text('runner_key')
 	},
 	(t) => [uniqueIndex('handoff_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -596,7 +614,11 @@ export const change = pgTable(
 		after: jsonb('after').$type<Record<string, unknown> | null>(),
 		undone_at: timestamp('undone_at', { withTimezone: true }),
 		// Set on the line an Undo wrote, pointing at the line it reversed.
-		undoes: uuid('undoes')
+		undoes: uuid('undoes'),
+		// Every tracked write of one save shares one batch; Undo reverses the whole batch (PF9).
+		batch: uuid('batch'),
+		// Set on an Undo line whose reverse Sheet log writes the guards refused (W11).
+		sheet_log_kept: boolean('sheet_log_kept').notNull().default(false)
 	},
 	(t) => [index('change_org_at_idx').on(t.org_id, t.at)]
 );
@@ -625,15 +647,126 @@ export const sheet_run = pgTable('sheet_run', {
 	kind: text('kind', { enum: ['delivery', 'pickup'] }).notNull(),
 	// The volunteer the sheets go to or come from.
 	person_key: text('person_key').notNull(),
-	runner: text('runner').notNull(),
+	// Null while a run waits for a runner (S10, S11).
+	runner: text('runner'),
 	runner_key: text('runner_key'),
 	date: date('date', { mode: 'string' }).notNull(),
 	where_text: text('where_text'),
 	sheets: integer('sheets'),
 	signatures: integer('signatures'),
 	done_at: timestamp('done_at', { withTimezone: true }),
-	runner_knows: boolean('runner_knows').notNull().default(false)
+	runner_knows: boolean('runner_knows').notNull().default(false),
+	// The count the runner typed on Done (G13).
+	taken: integer('taken'),
+	flag: text('flag').$type<RunFlag>()
 });
+
+/** The plan for the sheets of one booking: what the person has, who gives them, who collects them. */
+export const sheet_plan = pgTable(
+	'sheet_plan',
+	{
+		...own(),
+		booking_key: text('booking_key').notNull(),
+		person_key: text('person_key').notNull(),
+		shift_key: text('shift_key').notNull(),
+		has: text('has').$type<SheetHas>(),
+		// The guess; null when skipped.
+		sheets: integer('sheets'),
+		deliver_to: text('deliver_to'),
+		want_by: date('want_by', { mode: 'string' }),
+		pickup_at: text('pickup_at'),
+		return_how: text('return_how').$type<ReturnHow>(),
+		return_where: text('return_where'),
+		answered_at: timestamp('answered_at', { withTimezone: true }).notNull(),
+		// `volunteer:<person key>` or the member's email.
+		answered_by: text('answered_by').notNull(),
+		assigned_at: timestamp('assigned_at', { withTimezone: true }),
+		giver_kind: text('giver_kind').$type<GiverKind>(),
+		giver: text('giver'),
+		giver_day: date('giver_day', { mode: 'string' }),
+		assigned_by: text('assigned_by'),
+		stack_id: uuid('stack_id'),
+		collector: text('collector'),
+		collect_on: date('collect_on', { mode: 'string' })
+	},
+	(t) => [uniqueIndex('sheet_plan_org_booking_idx').on(t.org_id, t.booking_key)]
+);
+
+/** The after-event report of one booking. */
+export const shift_report = pgTable(
+	'shift_report',
+	{
+		...own(),
+		booking_key: text('booking_key').notNull(),
+		person_key: text('person_key').notNull(),
+		shift_key: text('shift_key').notNull(),
+		went: text('went', { enum: ['yes', 'no'] }).notNull(),
+		signatures: integer('signatures'),
+		sheets: integer('sheets'),
+		busy: text('busy', { enum: ['busy', 'some', 'quiet'] }),
+		go_back: text('go_back', { enum: ['yes', 'maybe', 'no'] }),
+		note: text('note'),
+		return_how: text('return_how').$type<ReportReturn>(),
+		return_where: text('return_where'),
+		return_who_key: text('return_who_key'),
+		return_when: text('return_when'),
+		places: text('places'),
+		started_at: timestamp('started_at', { withTimezone: true }),
+		finished_at: timestamp('finished_at', { withTimezone: true }),
+		answered_by: text('answered_by').notNull(),
+		// The count the organizer chose when the volunteer's and the runner's differ (G13).
+		count_final: integer('count_final'),
+		count_from: text('count_from', { enum: ['report', 'run', 'other'] }),
+		// Set when W2 skipped this report's count on With circulator, so Signatures reported leaves it out (W10).
+		w2_skipped: boolean('w2_skipped').notNull().default(false)
+	},
+	(t) => [uniqueIndex('shift_report_org_booking_idx').on(t.org_id, t.booking_key)]
+);
+
+/** One lot of paper with one person (W4). */
+export const sheet_stack = pgTable(
+	'sheet_stack',
+	{
+		...own(),
+		person_key: text('person_key').notNull(),
+		// The Sheet log row's ID once linked or claimed. Cleared when the row stops being this person's (W5).
+		sheet_log_id: text('sheet_log_id'),
+		sheets: integer('sheets'),
+		opened_at: timestamp('opened_at', { withTimezone: true }).notNull(),
+		closed_at: timestamp('closed_at', { withTimezone: true }),
+		// Set when the link is dropped or released (W5); the stack claims nothing until "Link again".
+		unlinked_at: timestamp('unlinked_at', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('sheet_stack_org_log_idx')
+			.on(t.org_id, t.sheet_log_id)
+			.where(sql`${t.sheet_log_id} is not null`)
+	]
+);
+
+/** A suggestion for who could run a run (G18). */
+export const run_suggestion = pgTable('run_suggestion', {
+	...own(),
+	run_id: uuid('run_id').notNull(),
+	by: text('by').notNull(),
+	person_key: text('person_key'),
+	name: text('name'),
+	phone: text('phone'),
+	note: text('note'),
+	created_at: timestamp('created_at', { withTimezone: true }).notNull(),
+	closed_at: timestamp('closed_at', { withTimezone: true })
+});
+
+/** Pre-stamped Sheet log rows with an ID and nothing else typed; replaced on each good synced read. */
+export const sheet_log_open = pgTable(
+	'sheet_log_open',
+	{
+		...own(),
+		sheet_id: text('sheet_id').notNull(),
+		row: integer('row').notNull()
+	},
+	(t) => [uniqueIndex('sheet_log_open_org_sheet_idx').on(t.org_id, t.sheet_id)]
+);
 
 // ---- Writes to the workbook (synced groups) ----
 

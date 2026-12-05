@@ -22,6 +22,8 @@ export const load: PageServerLoad = async (event) => {
 		// After saving: the words for the runner (screen 29).
 		const found = await runForToken(db, org.id, runId);
 		if (!found) error(404, 'That plan is not on the list.');
+		// A run still waiting for a runner has no words to give a runner yet (PF20).
+		if (!found.run.runner) redirect(303, '/petition/sheets');
 		const token = await runnerTokenFor(db, org.id, runId);
 		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
 		const message = runnerRequest({

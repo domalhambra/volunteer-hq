@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { answer, lapsePencils, movePerson, placePerson, takeSpots } from '../../src/lib/server/app/book';
-import { undo } from '../../src/lib/server/app/history';
+import { inGroup, insertTracked, newBatch, undo, updateTracked } from '../../src/lib/server/app/history';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 
@@ -160,6 +160,60 @@ describe('undo', () => {
 		if (!done.ok) throw new Error(done.why);
 		const other = await seededGroup(db, undefined, 'Other Group');
 		expect(await undo(db, other, done.change, 'o')).toEqual({ ok: false, why: 'That change is not in the history.' });
+	});
+});
+
+describe('undo of a batch (PF9)', () => {
+	const who = (batch?: string) => ({ by: 'organizer@example.org', words: 'Saved a sheet plan.', ...(batch ? { batch } : {}) });
+	const plan = (booking: string, person: string) => ({
+		booking_key: booking,
+		person_key: person,
+		shift_key: MARKET_THU,
+		has: 'have',
+		answered_at: NOW,
+		answered_by: 'organizer@example.org'
+	});
+	const plans = () => db.select().from(schema.sheet_plan);
+
+	test('a sheet plan saved with insertTracked is undone by its history line', async () => {
+		const saved = await inGroup(db, orgId, (t) => insertTracked(t, orgId, who(), 'sheet_plan', plan('b:1', AVERY)));
+		expect(await plans()).toHaveLength(1);
+		expect(await undo(db, orgId, saved.change, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect(await plans()).toHaveLength(0);
+	});
+
+	test('Undo of one line of a batch reverses every line of it, newest first', async () => {
+		const batch = newBatch();
+		const first = await inGroup(db, orgId, async (t) => {
+			const a = await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:1', AVERY));
+			await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:2', BLAKE));
+			return a;
+		});
+		expect(await plans()).toHaveLength(2);
+		// Undo from the older line: both go.
+		expect(await undo(db, orgId, first.change, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect(await plans()).toHaveLength(0);
+		const lines = await db.select().from(schema.change);
+		const undone = lines.filter((l) => l.undoes);
+		expect(undone).toHaveLength(2);
+		expect(undone[0].batch).toBeTruthy();
+		expect(undone[0].batch).toBe(undone[1].batch);
+		expect(undone[0].batch).not.toBe(batch);
+		expect(lines.filter((l) => !l.undoes).every((l) => l.undone_at)).toBe(true);
+	});
+
+	test('a batch with one record changed since is not undone at all', async () => {
+		const batch = newBatch();
+		const saved = await inGroup(db, orgId, async (t) => {
+			const a = await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:1', AVERY));
+			const b = await insertTracked(t, orgId, who(batch), 'sheet_plan', plan('b:2', BLAKE));
+			return { a, b };
+		});
+		await inGroup(db, orgId, (t) => updateTracked(t, orgId, who(), 'sheet_plan', String(saved.b.row.id), { sheets: 40 }));
+		const r = await undo(db, orgId, saved.a.change, 'organizer@example.org');
+		expect(r).toEqual({ ok: false, why: 'It has changed again since, so the app cannot put it back.' });
+		expect(await plans()).toHaveLength(2);
+		expect((await db.select().from(schema.change)).filter((l) => l.undoes)).toHaveLength(0);
 	});
 });
 

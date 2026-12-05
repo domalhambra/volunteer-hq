@@ -87,7 +87,7 @@ export type Holder = {
 	daysHeld: number | null;
 	estimate: number | null;
 	estimateAsOf: string | null;
-	pickup: { id: string; date: string; runner: string } | null;
+	pickup: { id: string; date: string; runner: string | null } | null;
 	nextPickup: string | null;
 };
 
@@ -276,7 +276,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 		items.push({
 			id: `petition-late:${r.id}`,
 			kind: 'petition',
-			words: `The ${r.kind} planned for ${shortDateWords(r.date)} with ${r.runner} is not marked done.`,
+			words: `The ${r.kind} planned for ${shortDateWords(r.date)}${r.runner ? ` with ${r.runner}` : ' (no runner yet)'} is not marked done.`,
 			actions: [{ label: 'See the plan', href: '/petition/sheets' }],
 			at
 		});
@@ -355,7 +355,8 @@ export async function finishRun(
 		if (!run || run.done_at) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
-		const words = run.kind === 'delivery' ? `${run.runner} delivered sheets to ${name}.` : `${run.runner} picked up sheets from ${name}.`;
+		const who = run.runner ?? 'No runner yet';
+		const words = run.kind === 'delivery' ? `${who} delivered sheets to ${name}.` : `${who} picked up sheets from ${name}.`;
 		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', runId, {
 			done_at: new Date(),
 			sheets: done.sheets ?? run.sheets,
@@ -389,7 +390,7 @@ export async function cancelRun(db: Db, orgId: string, by: string, runId: string
 		const { id: _id, ...rest } = run;
 		await forOrg(t, orgId).delete(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		const { logChange } = await import('./history');
-		const change = await logChange(t, orgId, { by, words: `${run.runner} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
+		const change = await logChange(t, orgId, { by, words: `${run.runner ?? 'No runner yet'} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
 		return { words: `Saved. The ${run.kind} is off the plan.`, change };
 	});
 }

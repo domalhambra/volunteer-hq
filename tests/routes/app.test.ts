@@ -181,6 +181,18 @@ describe('placing someone on /book by mode', () => {
 	});
 });
 
+describe('a run with no runner (PF20)', () => {
+	test('the plan page sends a run with no runner back to Who has sheets', async () => {
+		await moveOver(db, orgId, new Date());
+		const [run] = await db
+			.insert(schema.sheet_run)
+			.values({ org_id: orgId, kind: 'pickup', person_key: BLAKE, runner: null, date: '2025-12-03' })
+			.returning();
+		const r = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` })));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+});
+
 describe('after the move, the same actions work', () => {
 	beforeEach(async () => {
 		await moveOver(db, orgId, new Date());
@@ -410,7 +422,7 @@ describe('export', () => {
 			...base, source_key, source_row, person_key: 'p', date_asked: null, home_address: null, sheets_needed: 5, who_delivers: null, delivered, who_picks_up: null, next_pickup: null, signatures_on_hand: null, estimate_as_of: null
 		});
 		const hand = (source_key: string, date: string, what_happened: string, signatures: number | null = null) => ({
-			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null
+			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null, runner_key: null
 		});
 		const lines = sheetLogLines(
 			[req('sheetlog:S0001', 2, true), req('sheetlog:S0002', 3, false)],
