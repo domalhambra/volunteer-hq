@@ -95,8 +95,8 @@ git add -A && git commit -m "Sheet plans and shift reports: two tables, drop spo
 - Produces: `sheetsAssigned(input: { plan; sheetsOut: number; runPlanned: boolean }): boolean` (spec 10.2 rule 2).
 - Produces: `sheetsGaps(input: { sheets: number | null; deliverTo: string | null; phone: string | null; email: string | null; setupOnFile: boolean | null; synced: boolean }): string[]` (S2), each a sentence: `"No sheet count."`, `"No address to deliver to."`, `"No phone or email."`, `"Setup form not on file."`.
 - Produces: `reportNext(r: ReportLike | null, holdsSheets: boolean, petitionOn: boolean): 'went' | 'count' | 'place' | 'back' | 'done'` (spec 6.2 order; petition off skips count and back).
-- Produces: `returnPlanned(input: { how: ReportReturn | null; where: string | null; when: string | null; run: { runner: boolean; date: string | null } | null; synced: boolean; logRunner: boolean }): { planned: boolean; gap: string | null }` (spec 9.1): pickup needs an address, a time and a runner (moved: a run with a runner and a date; synced: the report's time and an open Sheet log row with Who picks up); drop-off needs a place and a time; handover needs a name (S7); `unsure` or null is never planned. `gap` is the stop 6 row's words: "Said pickup, no time set", "Pickup has no runner", "Said drop-off, no time set", "No way back yet", "No address".
-- Produces: constants `LATE = { notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, returnUnplannedDays: 1, returnOverdueDays: 1 }` (spec Q8).
+- Produces: `returnPlanned(input: { how: ReportReturn | null; where: string | null; when: string | null; run: { runner: boolean; date: string | null } | null; synced: boolean; logRunner: boolean }): { planned: boolean; gap: string | null; needsRunner: boolean }` (spec 9.1): a way back with a time is planned, and moves the person to stop 6. Pickup needs an address and a time (the report's time, or a planned run's date); drop-off needs a place and a time; handover needs a name (S7); `unsure` or null is never planned. A planned pickup still `needsRunner` until a run has one (moved) or an open Sheet log row has Who picks up (synced) (S9). `gap` is the stop 5 row's words when not planned ("Said pickup, no time set", "Said drop-off, no time set", "No way back yet", "No address"), or "Pickup has no runner" at stop 6.
+- Produces: constants `LATE = { notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noRunnerDays: 1, returnOverdueDays: 1 }` (spec Q8).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -112,9 +112,10 @@ test('Setup form not on file is red before any answer', …); // setupOnFile fal
 test('assigned by the record, a planned run, or the organizer', …);
 // sheetsOut 10 → true; runPlanned → true; assigned_at set → true; have with nothing → false
 test('a return is planned only with what a person needs to act on it', …);
-// pickup, address, when 'Sunday', run with runner → planned; same with no run → gap 'Pickup has no runner'
-// pickup, address, no when, no run → gap 'Said pickup, no time set'; dropoff 'Office front desk', when 'Monday' → planned
-// handover 'Casey' → planned (S7); unsure → gap 'No way back yet'; synced pickup with when and logRunner → planned
+// pickup, address, when 'Sunday', no run → planned, needsRunner true, gap 'Pickup has no runner'; with a run and runner → needsRunner false, gap null
+// pickup, address, no when, no run → not planned, gap 'Said pickup, no time set'; a planned run's date supplies the time → planned
+// dropoff 'Office front desk', when 'Thursday' → planned (the volunteer's answer alone reaches stop 6, never past it)
+// handover 'Casey' → planned (S7); unsure → gap 'No way back yet'; synced pickup with when, no logRunner → planned, needsRunner true
 test('the gaps name what Lea needs on record', …);
 // all null, synced → four sentences in order; moved ignores setupOnFile
 test('report steps skip the count and the way back when the petition is off', …);
@@ -591,7 +592,7 @@ test('the runner\'s count replaces the volunteer\'s', …);
 test('only a runner or an organizer writes a handoff or a Retriever', …); // Review Focus 2: across saveSheetPlan, saveReport, gotThem, finishRun
 test('/after is prefilled from the volunteer\'s report', …);
 test('report-missing appears 2 days after the shift; pickup-unplanned after 1 day', …);
-test('the collect row names what the way back lacks', …); // "Said pickup, no time set" until the volunteer or organizer adds a time; then "Pickup has no runner" until a run is planned
+test('the collect row names what the way back lacks', …); // "Said pickup, no time set" until the volunteer or organizer adds a time; then "Pickup has no runner" until a run has one
 test('mirror: the collect list has no keys', …);
 test('synced: rows say what to type on Shifts; no Got them, no Plan the pickup', …);
 test('moved: Got them and Plan the pickup are on the rows', …);
@@ -629,8 +630,8 @@ Cutting this phase leaves Phases A to C whole.
 - Test: tests/schedule/pipeline.test.ts, tests/app/pipeline.test.ts (new)
 
 **Interfaces:**
-- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Check in 2 days before' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'Volunteer at event', next: 'Their report' }, { n: 6, name: 'After action: Volunteer signature collection report', next: 'Plan how the sheets come back' }, { n: 7, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 8, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3, 7 and 8 drop), renumbered by position, with stop 4 named 'Volunteer committed' and stop 6 named 'After action report' (S8); the loop runs from the last stop back to 2.
-- Produces: `stopOf(p: PersonLine, today: string, now: Date): { stop: number | null; since: Date | null; late: string | null; tag: { words; tone }; key: { label; href?; post?; fields? } | null; alsoNeedsSheets: boolean }` from spec 10.2 rules 1 to 4, with stop 6 or 7 decided by `returnPlanned` (Task 2, spec 9.1), and the late rules from `LATE` (Task 2).
+- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Check in 2 days before' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
+- Produces: `stopOf(p: PersonLine, today: string, now: Date): { stop: number | null; since: Date | null; late: string | null; tag: { words; tone }; key: { label; href?; post?; fields? } | null; alsoNeedsSheets: boolean }` from spec 10.2 rules 1 to 4, with stop 5 or 6 decided by `returnPlanned` (Task 2, spec 9.1), and the late rules from `LATE` (Task 2).
 - Produces: `pipeline(db, group, now, scope: 'week' | 'everyone'): Promise<{ total: number; late: number; stops: { n; name; next; count; late }[]; people: Map<number, PipelineRow[]>; alsoAt2: PipelineRow[] }>`, rows soonest shift first. Keys follow the mode table in spec 10.4.
 
 - [ ] **Step 1: Write the failing tests**
@@ -642,14 +643,17 @@ test('a planned delivery with a runner and a date is assigned', …); // → 3
 test('Has sheets with nothing on record stays at 2 until the organizer\'s key', …);
 test('confirmed for the next shift is 4; started today with no report is 5', …);
 test('confirmed without sheets assigned stays at 2', …); // stop 4 needs both of D4's conditions
-test('a report in with signatures out and no plan for the way back is 6', …);
-test('a pickup reaches 7 only with an address, a time and a runner', …); // when added → still 6, gap 'Pickup has no runner'; run planned → 7
-test('a drop-off with a place and a time is 7; a handover to a named person is 7 at once', …);
-test('Undo of the pickup run moves the person back to 6', …);
-test('Got them or the run done moves the person to 8', …);
-test('got none or did not go goes straight to 8', …);
-test('booking again moves a person from 8 to 2', …);
-test('the late rules: 3 days uncalled, shift in 3 days with no sheets assigned, 2 days no report, 1 day with the way back unplanned, 1 day past the planned time', …);
+test('the shift and its report are one stop: 5 from the start of the shift until the report is in', …);
+test('a report in with signatures out and no time for the way back stays at 5', …); // tag 'Said pickup, no time set'
+test('the volunteer\'s answer "I\'ll drop them at the office Thursday" moves the person to 6, not past it', …);
+test('a pickup with an address and a time is 6 without a runner, and late there after 1 day', …); // tag 'Pickup has no runner'
+test('a handover to a named person is 6 at once', …);
+test('Undo of the time moves the person back to 5', …);
+test('Got them or the run done moves the person to 7', …);
+test('got none or did not go goes from 5 straight to 7', …);
+test('stops 3 and 4 stay apart: sheets assigned and not confirmed is 3', …);
+test('booking again moves a person from 7 to 2', …);
+test('the late rules: 3 days uncalled, shift in 3 days with no sheets assigned, 2 days no report, 1 day with no time for the way back, 1 day with no runner, 1 day past the planned time', …);
 test('Undo of Sheets are assigned moves the person back to 2', …);
 test('with the petition off the line has five stops', …);
 test('mirror rows carry no keys', …);
@@ -671,7 +675,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A && git commit -m "Pipeline: which of the eight stops each person is at, worked out from the records"
+git add -A && git commit -m "Pipeline: which of the seven stops each person is at, worked out from the records"
 ```
 
 ### Task 14: The Pipeline page, its tab, and one line on Today
@@ -682,7 +686,7 @@ git add -A && git commit -m "Pipeline: which of the eight stops each person is a
 - Test: tests/routes/pipeline.test.ts (new), `tests/app/today.test.ts`
 
 **Interfaces:**
-- Produces: `/pipeline?stop=<n>&scope=week|everyone`, `organizer` guard (a viewer gets 403). The page of spec 10.1 and the mockup: first line, the track of eight stop dropdowns in a well (each a `<details name="stops">` whose `<summary>` is the raised key; open: the people count, the sheets at the stop (G2), the three longest waits with the late ones in red and marked "late", "and <n> more", and the key "Open stop <n>" to `?stop=<n>`; the listed stop has `aria-current` and starts open), the dashed loop line, the open stop's rows (6, then "Show <n> more" as `?all=1`), the "Also needing sheets for a later shift" fold at stop 2, and the closing line with "Go to <n>, <name>".
+- Produces: `/pipeline?stop=<n>&scope=week|everyone`, `organizer` guard (a viewer gets 403). The page of spec 10.1 and the mockup: first line, the track of seven stop dropdowns in a well (each a `<details name="stops">` whose `<summary>` is the raised key; open: the people count, the sheets at the stop (G2), the three longest waits with the late ones in red and marked "late", "and <n> more", and the key "Open stop <n>: all <count> people" to `?stop=<n>` ("See all <count> below" on the listed stop); the listed stop has `aria-current` and starts open), the dashed loop line, the open stop's rows (6, then "Show <n> more" as `?all=1`), the "Also needing sheets for a later shift" fold at stop 2, and the closing line with "Go to <n>, <name>".
 - Produces: `StopDisc.svelte` props `{ n: number; name: string; sm?: boolean }`, accessible name "Stop 2, Volunteer assigned".
 - Produces: `todayBoard` returns `pipelineLate: number`; the panel's foot line "11 people have waited too long somewhere on the line. Open the pipeline", or "Everyone on the line is on time. Open the pipeline". No tile, band or order changes.
 
@@ -690,10 +694,10 @@ git add -A && git commit -m "Pipeline: which of the eight stops each person is a
 
 ```ts
 test('the Pipeline tab shows for organizers after Schedule', …);
-test('eight stops in order, each with its count, next step and late count', …);
-test('each stop is a dropdown, one open at a time, working without JavaScript', …); // eight <details> sharing one name; the listed stop open
-test('an open stop shows its people, its sheets, the three longest waits and and N more', …); // late waits carry the word "late"; stop 6 shows signatures out, stop 2 sheets asked for
-test('the loop line runs from 8 back to 2', …); // "From 8, back to 2: 5 people to book again."
+test('seven stops in order, each with its count, next step and late count', …);
+test('each stop is a dropdown, one open at a time, working without JavaScript', …); // seven <details> sharing one name; the listed stop open
+test('an open stop shows its people, its sheets, the three longest waits and and N more', …); // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
+test('the loop line runs from 7 back to 2', …); // "From 7, back to 2: 5 people to book again."
 test('the open stop 2 heading reads Volunteer assigned: 9 people have a spot and no sheets assigned yet', …);
 test('the open stop is pressed in and lists people soonest shift first', …);
 test('a stop row has one key that moves the person on', …); // stop 2 drop-off → "Plan the drop-off"
@@ -720,7 +724,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -A && git commit -m "Pipeline page: eight stops, who waits at each, one key to move them on"
+git add -A && git commit -m "Pipeline page: seven stops, who waits at each, one key to move them on"
 ```
 
 ### Task 15: The same marker across the site
@@ -731,7 +735,7 @@ git add -A && git commit -m "Pipeline page: eight stops, who waits at each, one 
 - Test: `tests/routes/app.test.ts`, `tests/components/controls.test.ts`
 
 **Interfaces:**
-- Produces: People rows: `StopDisc` beside the name, then the stop's tag and its key as a row key. Person page: `StopStrip` (eight bars, five with the petition off; done filled, current taller) and "<n> <name>. Next: <next>." with "See the pipeline".
+- Produces: People rows: `StopDisc` beside the name, then the stop's tag and its key as a row key. Person page: `StopStrip` (seven bars, five with the petition off; done filled, current taller) and "<n> <name>. Next: <next>." with "See the pipeline".
 - Produces: `Flash.next?: { n: number; name: string; words: string; href: string }`; `stopMove(db, group, personKey, before)` returns the words "Rowan moved to 3 Sheets assigned to volunteer. Next stop: 14 waiting for a check-in." or "Rowan is still at 2 Volunteer assigned: no runner yet."; the flash shows them with the key "Go to <n>".
 - Produces: `NextStop.svelte` props `{ n; name; count; href }`, one quiet line at the foot of each job screen.
 
@@ -739,7 +743,7 @@ git add -A && git commit -m "Pipeline page: eight stops, who waits at each, one 
 
 ```ts
 test('People shows the stop disc beside each name on the line, and none for people off it', …);
-test('the person page shows the strip and the next step', …); // eight bars; "2 Volunteer assigned. Next: assign sheets."
+test('the person page shows the strip and the next step', …); // seven bars; "2 Volunteer assigned. Next: assign sheets."
 test('the schedule row shows the sheet tag after the status word', …); // already from Task 7; here with the disc
 test('a save that moves a person names the move and offers Go to 3', …);
 test('a save that does not move a person says where they still are', …);
