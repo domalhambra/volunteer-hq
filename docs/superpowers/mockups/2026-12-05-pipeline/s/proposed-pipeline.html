@@ -94,6 +94,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-said.none{background:var(--limonite-wash);color:var(--limonite-ink)}
 .pl-said.stop{background:var(--danger-wash);color:var(--danger)}
 .pl-wait{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-src{color:var(--text-muted);font-size:var(--fs-label)}
 .pl-wait.late{color:var(--danger);font-weight:700}
 /* how many sheets a person needs: a small stack of paper, the number large, the kind in words. One quiet colored edge per kind; red stays for late only */
 .pl-need{display:inline-flex;align-items:center;gap:.45em;padding:.15em .6em .15em .5em;background:var(--paper);border:1px solid var(--paper-edge);border-left:4px solid var(--accent-fill);border-radius:6px;flex-wrap:wrap;max-width:100%;vertical-align:middle}
@@ -204,13 +205,13 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
  <div><p><span class="pl-said none">No answer yet</span></p><p class="pl-wait">Booked by phone, 1 day ago</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Ask Robin about sheets</a></div></li>
 <li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
- <div><p><span class="pl-said drop">Needs a drop-off</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">needed, we drop them off</span></span></p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
+ <div><p><span class="pl-said drop">Needs a drop-off</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">needed, we drop them off</span></span></p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-src">Rowan chose &ldquo;Please drop some off&rdquo; when signing up, Mon Dec 7</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
  <div class="pl-act"><a class="key key-primary" href="#plan-drop">Plan the drop-off</a></div></li>
 <li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div>
- <div><p><span class="pl-said none">Says they have sheets</span></p><p><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">their guess, not on the record</span></span></p><p class="pl-wait">Said so on sign-up, 2 days ago</p></div>
+ <div><p><span class="pl-said none">Says they have sheets</span></p><p><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">their guess, not on the record</span></span></p><p class="pl-src">Avery chose &ldquo;Yes, I have sheets&rdquo; when signing up, Mon Dec 7</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Yes, Avery has 20</a></div></li>
 <li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div>
- <div><p><span class="pl-said pick">Will pick up</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">needed, they pick them up</span></span></p><p class="quiet">From the office, Friday after 5</p><p class="pl-wait">1 day here</p></div>
+ <div><p><span class="pl-said pick">Will pick up</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">needed, they pick them up</span></span></p><p class="quiet">From the office, Friday after 5</p><p class="pl-src">Jules chose &ldquo;I&rsquo;ll pick some up&rdquo; when signing up, Tue Dec 8</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Sheets are ready for Jules</a></div></li>
 <li><div class="pl-who"><p><a href="#">Sky Placeholder</a></p><p class="quiet">Tue Dec 15, 4 pm · Example Street Fair</p></div>
  <div><p><span class="pl-said stop">Setup form not on file</span></p><p class="quiet">No sheets go out until it is.</p><p class="pl-wait">2 days here</p></div>
