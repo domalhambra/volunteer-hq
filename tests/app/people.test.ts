@@ -478,6 +478,31 @@ describe('the person page', () => {
 		expect(h.map((l) => l.by)).toEqual(['you']);
 	});
 
+	test('a call logged at 9 pm local shows that day, not the next UTC day', async () => {
+		// 9 pm on December 1 in New York is 02:00 UTC on December 2.
+		await db.update(schema.person).set({ last_contact: null }).where(eq(schema.person.source_key, AVERY));
+		await db.insert(schema.contact).values({ org_id: orgId, person_key: AVERY, at: new Date('2025-12-02T02:00:00Z'), kind: 'talked', by: 'me@example.org' });
+		const h = (await personDetail(db, orgId, AVERY, 'America/New_York', 'me@example.org'))!.history;
+		expect(h.map((l) => l.date)).toEqual(['2025-12-01']);
+		expect(flat(await html())).toContain('Dec 1 · We talked');
+		// The "You last talked" line on the page reads the same day.
+		const event = await eventFor(db, orgId, { path: '/people/x', params: { key: AVERY } });
+		expect(((await personRoute.load(event as never)) as { lastWords: string }).lastWords).toContain('Dec 1');
+	});
+
+	test('with 15 logged lines and a workbook line, History shows the 12 newest and still the workbook line', async () => {
+		await db.update(schema.person).set({ last_contact: '2025-10-01' }).where(eq(schema.person.source_key, AVERY));
+		for (let i = 0; i < 15; i++)
+			await db.insert(schema.contact).values({ org_id: orgId, person_key: AVERY, at: new Date(Date.UTC(2025, 10, 1 + i, 15)), kind: 'texted', by: 'me@example.org' });
+		const text = flat(await html());
+		const lines = text.match(/(Nov|Oct) \d+ · [A-Za-z ]+ · (logged by \w+|from the workbook)/g) ?? [];
+		expect(lines).toHaveLength(13);
+		expect(lines[0]).toContain('Nov 15');
+		expect(lines[11]).toContain('Nov 4');
+		expect(lines[12]).toBe('Oct 1 · Last contact · from the workbook');
+		expect(text).not.toContain('Nov 3 ·');
+	});
+
 	test('the New tag follows the same rule as People', async () => {
 		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, AVERY));
 		await db.update(schema.booking).set({ state: 'pencilled' }).where(eq(schema.booking.org_id, orgId));

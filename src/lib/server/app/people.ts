@@ -250,7 +250,7 @@ export async function personDetail(db: Db, orgId: string, key: string, zone: str
 	const logged = contacts
 		.map((c, i) => ({ c, i }))
 		.sort((a, b) => b.c.at.getTime() - a.c.at.getTime() || b.i - a.i)
-		.map(({ c }) => ({ date: c.at.toISOString().slice(0, 10), words: CONTACT_KINDS[c.kind as keyof typeof CONTACT_KINDS] ?? c.kind, by: who(c.by) }));
+		.map(({ c }) => ({ date: todayIn(zone, c.at), words: CONTACT_KINDS[c.kind as keyof typeof CONTACT_KINDS] ?? c.kind, by: who(c.by) }));
 	const history: { date: string; words: string; by: 'you' | string | 'workbook' }[] = [...logged];
 	if (p.last_contact && !logged.some((l) => l.date === p.last_contact)) history.push({ date: p.last_contact, words: 'Last contact', by: 'workbook' });
 	return {

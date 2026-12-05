@@ -27,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
 	const spots = await spotsFor(getDb(), org.id, key, today, org.time_zone);
-	const last = [found.person.last_contact, ...found.contacts.map((c) => c.at.toISOString().slice(0, 10))]
+	const last = [found.person.last_contact, ...found.contacts.map((c) => todayIn(org.time_zone, c.at))]
 		.filter((d): d is string => !!d)
 		.sort()
 		.pop();

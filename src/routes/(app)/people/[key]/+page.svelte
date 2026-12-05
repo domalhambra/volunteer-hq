@@ -113,8 +113,9 @@
 					{/if}
 					{#if data.history.length}
 						<h3>History</h3>
+						<!-- The 12 newest logged lines, then the workbook's line, which a long log must not push out. -->
 						<ul>
-							{#each data.history.slice(0, 12) as h (h.date + h.words + h.by)}
+							{#each [...data.history.filter((x) => x.by !== 'workbook').slice(0, 12), ...data.history.filter((x) => x.by === 'workbook')] as h, i (`${h.words}|${h.date}|${i}`)}
 								<li>{shortDateWords(h.date)} · {h.words} · {h.by === 'workbook' ? 'from the workbook' : h.by === 'you' ? 'logged by you' : `logged by ${h.by}`}</li>
 							{/each}
 						</ul>
