@@ -685,7 +685,7 @@ Cutting this phase leaves Phases A to C whole.
 - Test: tests/schedule/pipeline.test.ts, tests/app/pipeline.test.ts (new)
 
 **Interfaces:**
-- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Sheets in hand, then check in' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
+- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign someone to give them sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Sheets in hand, then check in' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
 - Produces: `stopOf(p: PersonLine, today: string, now: Date): { stop: number | null; since: Date | null; late: string | null; tag: { words; tone }; key: { label; href?; post?; fields? } | null; alsoNeedsSheets: boolean }` from spec 10.2 rules 1 to 4, with stop 5 or 6 decided by `returnPlanned` (Task 2, spec 9.1), and the late rules from `LATE` (Task 2).
 - Produces: `pipeline(db, group, now, scope: 'week' | 'everyone'): Promise<{ total: number; late: number; stops: { n; name; next; count; late }[]; people: Map<number, PipelineRow[]>; alsoAt2: PipelineRow[] }>`, rows with a shift at that week's priority place first (`schema.priority`, as `callList.ts` reads it), then soonest shift (spec G3). Keys follow the mode table in spec 10.4.
 
@@ -806,7 +806,7 @@ git add -A && git commit -m "Pipeline page: seven stops, who waits at each, one 
 
 ```ts
 test('People shows the stop disc beside each name on the line, and none for people off it', …);
-test('the person page shows the strip and the next step', …); // seven bars; "2 Volunteer assigned. Next: assign sheets."
+test('the person page shows the strip and the next step', …); // seven bars; "2 Volunteer assigned. Next: assign someone to give them sheets."
 test('the schedule row shows the sheet tag after the status word', …); // already from Task 7; here with the disc
 test('a save that moves a person names the move and offers Go to 3', …);
 test('a save that does not move a person says where they still are', …);
