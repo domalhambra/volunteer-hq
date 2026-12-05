@@ -96,7 +96,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-wait{color:var(--text-muted);font-size:var(--fs-label)}
 .pl-wait.late{color:var(--danger);font-weight:700}
 /* how many sheets a person needs: a small stack of paper, the number large, the kind in words. One quiet colored edge per kind; red stays for late only */
-.pl-need{display:inline-flex;align-items:center;gap:.45em;padding:.15em .6em .15em .5em;background:var(--paper);border:1px solid var(--paper-edge);border-left:4px solid var(--accent-fill);border-radius:6px;white-space:nowrap;vertical-align:middle}
+.pl-need{display:inline-flex;align-items:center;gap:.45em;padding:.15em .6em .15em .5em;background:var(--paper);border:1px solid var(--paper-edge);border-left:4px solid var(--accent-fill);border-radius:6px;flex-wrap:wrap;max-width:100%;vertical-align:middle}
 .pl-need.said{border-left-color:var(--limonite-fill)}
 .pl-need b{font-size:24px;line-height:1;color:var(--text-strong)}
 .pl-need .pl-need-what{color:var(--text-muted);font-size:var(--fs-label)}
@@ -122,6 +122,20 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-form legend{font-weight:700;padding:0}
 .pl-form .pl-filled{background:var(--azurite-wash);border-radius:4px;padding:0 .3em}
 .pl-form input[type=text],.pl-form input[type=number]{min-height:var(--control-min);font:inherit;padding:0 var(--space-2);border:1px solid var(--control-edge);border-radius:6px;max-width:12em}
+.pl-quad{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:min(16rem,100%);margin:var(--space-2) 0;padding:3px;background:var(--paper-edge);border-radius:6px}
+.pl-q{position:relative;min-height:3.4rem;display:flex;flex-wrap:wrap;align-content:flex-end;gap:4px;padding:var(--space-1) var(--space-2);background:var(--surface)}
+.pl-q.here{background:var(--azurite-wash)}
+.pl-q-n{position:absolute;top:2px;left:6px;font-size:var(--fs-label);color:var(--text-muted);font-weight:700}
+.pl-pin{font-size:var(--fs-label);font-weight:700;color:var(--link)}
+.pl-pin::before{content:"\25C6";margin-right:.25em}
+.pl-dot{display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;background:var(--paper);border:1px solid var(--text-muted);font-size:var(--fs-label);font-weight:700}
+.pl-runner{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-2);align-items:center;min-height:var(--control-min);padding:var(--space-2);border:1px solid var(--paper-edge);border-radius:6px;margin-top:var(--space-1);font-weight:400}
+.pl-runner input{width:20px;height:20px;margin:0;grid-row:1 / span 3}
+.pl-runner.near{border-left:4px solid var(--accent-fill)}
+.pl-r-name{font-weight:700}
+.pl-area{display:inline-block;justify-self:start;padding:0 .45em;border-radius:6px;background:var(--surface);border:1px solid var(--paper-edge);font-size:var(--fs-label);font-weight:700}
+.pl-area.near{background:var(--azurite-wash);color:var(--link);border-color:transparent}
+.pl-r-load{color:var(--text-muted);font-size:var(--fs-label)}
 .pl-frame>h3{margin:0 0 var(--space-2);font-size:var(--fs-body)}
 .pl-frame .pl-where{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
 .pl-mini{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);
@@ -218,9 +232,18 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <h4>Plan a delivery to Rowan</h4>
 <p><span class="pl-filled">12 Sample St NE</span> · Ring the side door</p>
 <p>Asked for <span class="pl-filled">40 sheets</span> on sign-up, Mon Dec 7. Shift Sat Dec 12, so <span class="pl-filled">by Thursday</span>.</p>
-<fieldset><legend>Who goes?</legend>
-<label class="choice"><input type="radio" name="pl-r" checked>Alex Sample · covers that part of town</label>
-<label class="choice"><input type="radio" name="pl-r">Morgan Fixture</label></fieldset>
+<fieldset class="pl-runners"><legend>Who goes?</legend>
+<p class="quiet">People marked "Can deliver and pick up petition sheets" on their page. Nearest to Rowan first.</p>
+<div class="pl-quad" role="img" aria-label="Map of the four parts of town. Rowan is in NE, with Alex. Morgan is in SE. Jordan is in NW. Nobody is in SW, across town.">
+<div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">J</span></div>
+<div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">Rowan</span><span class="pl-dot">A</span></div>
+<div class="pl-q"><span class="pl-q-n">SW</span></div>
+<div class="pl-q"><span class="pl-q-n">SE</span><span class="pl-dot">M</span></div>
+</div>
+<label class="pl-runner near"><input type="radio" name="pl-r" checked><span class="pl-r-name">Alex Sample</span><span class="pl-area near">NE · same part of town</span><span class="pl-r-load">Has 60 blank sheets · 1 run this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-r"><span class="pl-r-name">Morgan Fixture</span><span class="pl-area">SE · next part over</span><span class="pl-r-load">Has 25 blank sheets · 3 runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-r"><span class="pl-r-name">Jordan Stub</span><span class="pl-area">NW · next part over</span><span class="pl-r-load">No sheets in hand · no runs this week</span></label>
+</fieldset>
 <p><label for="pl-other">Someone else (write a name)</label><br><input id="pl-other" type="text"></p>
 <fieldset><legend>When?</legend>
 <label class="choice"><input type="radio" name="pl-d">Today, Wed Dec 9</label>
@@ -232,7 +255,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <label class="choice"><input type="radio" name="pl-h">Yes, already told them. Just save</label></fieldset>
 <p><a class="key key-primary" href="#">Save</a></p>
 </form>
-<p class="pl-why">Save writes the run, and then the message for Alex to send ("Drop 40 sheets at 12 Sample St NE on Thursday"). Rowan moves to stop 3. In a synced group the key is replaced by the words to type in the Sheet log.</p></div>
+<p class="pl-why">Save writes the run, and then the message to send Alex ("Drop 40 sheets at 12 Sample St NE on Thursday"). Rowan moves to stop 3. In a synced group the key is replaced by the words to type in the Sheet log.</p></div>
 <div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
 <p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>

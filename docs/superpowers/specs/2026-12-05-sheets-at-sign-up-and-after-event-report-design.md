@@ -578,6 +578,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G2 | Each stop dropdown names its own paper, as the mockup does: sheets needed, assigned, out, in the field, to collect, back. | 10.1 |
 | G3 | The open stop lists shifts at a priority place first, then the soonest shift (Dom). | 10.1 |
 | G4 | Where a person needs sheets (stop 2), the count shows as a sheet badge: a small stack of paper, the number large, the kind in words ("40 sheets to drop off"), with one quiet colored edge (azurite to arrange, limonite for a count the volunteer gave that nobody has put on the record). Red stays for late only (Dom). | 10.1 |
+| G5 | "Plan the drop-off" and "Plan the pickup" open the plan form with "Who goes?" as a small map of the four parts of town (the volunteer's part shaded, each runner a dot) above the runners, nearest first: same part, then next part over, then across town. Each runner row shows their part of town, blank sheets in hand and runs this week. Runners are the people marked "Can deliver and pick up petition sheets"; their part is People's home quadrant (Dom). | 10.1 |
 | S7 | A handover to a named person moves to stop 6 at once. | 9.1 |
 | S9 | A pickup reaches stop 6 with an address and a time; the runner is stop 6's first job, late after 1 day. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |
