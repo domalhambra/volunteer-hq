@@ -249,7 +249,7 @@ git add -A && git commit -m "Sync: cells on a booking's own Shifts row, never ov
 **Interfaces:**
 - Produces: `saveSheetPlan(db, orgId, by: string, bookingKeys: string[], a: { has: SheetHas; sheets: number | null; deliverTo: string | null; pickupAt: string | null }): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }>`. One `sheet_plan` per booking (insert or update), `answered_at` now. Refuses `dropoff` with a blank `deliverTo` ("We need an address to bring them to."), `print` when `org.print_own` is false, a booking not holding a spot, and a mirror group. Sets the return default (`returnDefault`) when the plan has no return yet. In a moved group, `pickup` and `dropoff` add or update one `sheet_request` keyed `app:plan:<person key>` (sheets_needed, home_address from deliver_to, who_delivers "Volunteer picks up" for pickup), so the existing waiting list and `petitionNeeds` see it. In a synced group, queues 'Sheets plan' through `queueOwnRow` with `sheetLine`.
 - Produces: `saveReturn(db, orgId, by, bookingKeys, r: { how: ReturnHow; where: string | null })`. Refuses `pickup` with no where and no address on People. Synced: queues 'Return plan' with `returnLine`.
-- Produces: `markAssigned(db, orgId, by, bookingKey)` sets `assigned_at`, `assigned_by`; history "Sheets are assigned for Finley."
+- Produces: `markAssigned(db, orgId, by, bookingKey, giver: { kind: 'spot' | 'member' | 'own'; who: string | null; day: string | null })` sets `assigned_at`, `assigned_by`, `giver_kind`, `giver` (spec G8; a runner is named by planning the run); refuses a missing giver; history "Sample Tenants Union hands Jules the sheets."
 - Produces: `plansFor(db, orgId, personKey): Promise<SheetPlanRow[]>`.
 - Consumes: `queueOwnRow` (Task 4), `returnDefault`, `sheetLine`, `returnLine` (Task 2).
 
@@ -675,7 +675,7 @@ Cutting this phase leaves Phases A to C whole.
 - Test: tests/schedule/pipeline.test.ts, tests/app/pipeline.test.ts (new)
 
 **Interfaces:**
-- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Check in 2 days before' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
+- Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Sheets in hand, then check in' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
 - Produces: `stopOf(p: PersonLine, today: string, now: Date): { stop: number | null; since: Date | null; late: string | null; tag: { words; tone }; key: { label; href?; post?; fields? } | null; alsoNeedsSheets: boolean }` from spec 10.2 rules 1 to 4, with stop 5 or 6 decided by `returnPlanned` (Task 2, spec 9.1), and the late rules from `LATE` (Task 2).
 - Produces: `pipeline(db, group, now, scope: 'week' | 'everyone'): Promise<{ total: number; late: number; stops: { n; name; next; count; late }[]; people: Map<number, PipelineRow[]>; alsoAt2: PipelineRow[] }>`, rows with a shift at that week's priority place first (`schema.priority`, as `callList.ts` reads it), then soonest shift (spec G3). Keys follow the mode table in spec 10.4.
 
@@ -696,10 +696,13 @@ test('a handover to a named person is 6 at once', …);
 test('Undo of the time moves the person back to 5', …);
 test('Got them or the run done moves the person to 7', …);
 test('got none or did not go goes from 5 straight to 7', …);
-test('stops 3 and 4 stay apart: sheets assigned and not confirmed is 3', …);
+test('stops 3 and 4 stay apart: a giver named and not confirmed is 3', …);
+test('a giver named and confirmed but not in hand stays at 3; in hand and confirmed is 4', …); // spec G8
+test('no key moves a person to 3 without a giver', …); // markAssigned with no giver refuses
+test('stop 3 rows carry the giver and the step: Assigned, On the way, In hand', …); // runner said yes → On the way; handoff logged → In hand; a run day passed a day ago with no handoff → late "Late: due <day>, not marked delivered"
 test('booking again moves a person from 7 to 2', …);
 test('the late rules: 3 days uncalled, shift in 3 days with no sheets assigned, 2 days no report, 1 day with no time for the way back, 1 day with no runner, 1 day past the planned time', …);
-test('Undo of Sheets are assigned moves the person back to 2', …);
+test('Undo of naming the giver moves the person back to 2', …);
 test('with the petition off the line has five stops', …);
 test('mirror rows carry no keys', …);
 test('synced rows carry app-only keys and words to type for workbook edits', …);
