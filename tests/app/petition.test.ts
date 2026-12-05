@@ -11,6 +11,9 @@ import { makeWorkbook } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import type { Cell } from '../../src/lib/workbook/shape';
 import { eventFor, outcome } from '../helpers/event';
+import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { undo } from '../../src/lib/server/app/history';
+import { forOrg } from '../../src/lib/server/db/scope';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -650,5 +653,60 @@ describe('Plan a run', () => {
 		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(BLAKE)}` }))) as { asked: string | null; sheets: number | null };
 		expect(data.asked).toBeNull();
 		expect(data.sheets).toBeNull();
+	});
+});
+
+describe('a drop-off planned from its open run (G8, PF13)', () => {
+	const CASEY = 'email:casey@example.org';
+	const ALEX = 'email:alex@example.org';
+	const DROP = { has: 'dropoff' as const, sheets: 40, deliverTo: '12 Sample St NE', wantBy: '2025-12-10', pickupAt: null };
+
+	async function openRun() {
+		await forOrg(db, orgId).insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		const bookings = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((b) => schema.HOLDS_SPOT.includes(b.state));
+		const r = await saveSheetPlan(db, orgId, 'o', bookings.map((b) => b.source_key), DROP, { now: NOW });
+		expect(r.ok).toBe(true);
+		const [run] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, CASEY));
+		return run;
+	}
+
+	test('moved: planning the drop-off fills the open run', async () => {
+		const run = await openRun();
+		const r = await outcome(async () =>
+			planRoute.actions.default(
+				await eventFor(db, orgId, {
+					path: `/petition/plan?fill=${run.id}`,
+					form: { kind: 'delivery', person: CASEY, runner: ALEX, date: '2025-12-11', sheets: '40', how: 'knows', runId: run.id }
+				})
+			)
+		);
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const runs = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, CASEY));
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({ id: run.id, runner: 'Alex Sample', runner_key: ALEX, date: '2025-12-11' });
+		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
+		expect(plans.length).toBe(2);
+		expect(plans.map((p) => [p.giver_kind, p.giver, p.giver_day])).toEqual([
+			['runner', ALEX, '2025-12-11'],
+			['runner', ALEX, '2025-12-11']
+		]);
+	});
+
+	test('one Undo empties the run and clears the giver', async () => {
+		const run = await openRun();
+		const done = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: CASEY, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id });
+		expect(done?.id).toBe(run.id);
+		expect(await undo(db, orgId, done!.change, 'o')).toMatchObject({ ok: true });
+		const [back] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, run.id));
+		expect(back).toMatchObject({ runner: null, runner_key: null, date: '2025-12-10' });
+		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
+		expect(plans.every((p) => p.giver_kind === null && p.assigned_at === null)).toBe(true);
+	});
+
+	test('a run that is not the person\'s open run is refused', async () => {
+		const run = await openRun();
+		await forOrg(db, orgId).update(schema.sheet_run, { runner: 'Blake Sample' }, eq(schema.sheet_run.id, run.id));
+		expect(await planRun(db, orgId, 'o', { kind: 'delivery', personKey: CASEY, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id })).toBeNull();
+		expect(await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id })).toBeNull();
 	});
 });

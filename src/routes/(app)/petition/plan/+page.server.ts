@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
 import { personDetail } from '../../../../lib/server/app/people';
-import { planRun, runForToken, runners } from '../../../../lib/server/app/petition';
+import { isRunId, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
 import { runnerTokenFor } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
@@ -42,8 +42,12 @@ export const load: PageServerLoad = async (event) => {
 		const sent = await sentMarks(db, org.id, org.time_zone);
 		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null };
 	}
-	const kind = q.get('kind') === 'pickup' ? 'pickup' : 'delivery';
-	const personKey = q.get('person') ?? '';
+	// `fill=` is an open run waiting for a runner (PF13): the form comes prefilled from it, and the save fills it.
+	const fillId = q.get('fill');
+	const open = fillId && isRunId(fillId) ? await runForToken(db, org.id, fillId) : null;
+	if (fillId && (!open || open.run.runner || open.run.done_at)) error(404, 'That plan is not on the list.');
+	const kind = open ? open.run.kind : q.get('kind') === 'pickup' ? 'pickup' : 'delivery';
+	const personKey = open ? open.run.person_key : (q.get('person') ?? '');
 	const found = await personDetail(db, org.id, personKey, org.time_zone);
 	if (!found) error(404, 'That person is not on your list.');
 	const today = todayIn(org.time_zone);
@@ -54,7 +58,7 @@ export const load: PageServerLoad = async (event) => {
 					.filter((r) => !r.delivered)
 					.sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0]
 			: undefined;
-	const sheets = request?.sheets_needed ?? null;
+	const sheets = open?.run.sheets ?? request?.sheets_needed ?? null;
 	const askedWhen = (d: string) => {
 		const ago = daysBetween(d, today);
 		return ago === 0 ? 'today' : ago === 1 ? 'yesterday' : ago > 1 && ago < 7 ? `on ${weekdayWords(d)}` : `on ${shortDateWords(d)}`;
@@ -72,7 +76,10 @@ export const load: PageServerLoad = async (event) => {
 		address: [found.person.home_address, found.person.unit].filter(Boolean).join(', '),
 		dropOff: found.person.drop_off_instructions,
 		runners: await runners(db, org.id, personKey),
-		dates: [today, addDays(today, 1), addDays(today, 2)]
+		dates: [...new Set([today, addDays(today, 1), addDays(today, 2), ...(open ? [open.run.date] : [])])].sort(),
+		date: open?.run.date ?? addDays(today, 1),
+		where: open?.run.where_text ?? null,
+		runId: open?.run.id ?? null
 	};
 };
 
@@ -92,6 +99,7 @@ export const actions: Actions = {
 		if (!date) return fail(400, { error: 'Pick the day.' });
 		const sheets = count(form.get('sheets'));
 		const knows = form.get('how') === 'knows';
+		const runId = String(form.get('runId') ?? '').trim();
 		const done = await planRun(getDb(), org.id, member.email, {
 			kind,
 			personKey,
@@ -100,9 +108,10 @@ export const actions: Actions = {
 			date,
 			where: String(form.get('where') ?? '').trim() || null,
 			sheets,
-			runnerKnows: knows
+			runnerKnows: knows,
+			...(runId ? { runId } : {})
 		});
-		if (!done) return fail(404, { error: 'That person is not on your list.' });
+		if (!done) return fail(404, { error: runId ? 'That plan is not on the list.' : 'That person is not on your list.' });
 		flash(event.cookies, done.words, done.change);
 		if (knows) redirect(303, '/petition/sheets');
 		redirect(303, `/petition/plan?run=${done.id}`);

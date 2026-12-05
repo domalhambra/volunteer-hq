@@ -64,6 +64,7 @@ import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
 import petitionPage from '../../src/routes/(app)/petition/+page.svelte';
 import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
 import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
+import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
 import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
 import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
@@ -190,6 +191,27 @@ describe('a run with no runner (PF20)', () => {
 			.returning();
 		const r = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` })));
 		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+
+	test('fill= opens the plan form prefilled from the open run; run= still shows the words for the runner', async () => {
+		await moveOver(db, orgId, new Date());
+		const [run] = await db
+			.insert(schema.sheet_run)
+			.values({ org_id: orgId, kind: 'delivery', person_key: BLAKE, runner: null, date: '2025-12-20', where_text: '12 Sample St NE', sheets: 40 })
+			.returning();
+		const data = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` }))) as Record<string, unknown>;
+		expect(data).toMatchObject({ stage: 'plan', kind: 'delivery', personKey: BLAKE, runId: run.id, date: '2025-12-20', where: '12 Sample St NE', sheets: 40 });
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(new RegExp(`<input type="hidden" name="runId" value="${run.id}"`));
+		expect(body).toMatch(/<input type="radio" name="date" value="2025-12-20" checked/);
+		expect(body).toMatch(/<input id="where"[^>]*value="12 Sample St NE"/);
+		// Another group's run, or one that already has a runner, is not opened.
+		await db.update(schema.sheet_run).set({ runner: 'Alex Sample' }).where(eq(schema.sheet_run.id, run.id));
+		const filled = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` })));
+		expect(filled.thrown?.status).toBe(404);
+		// run= keeps its meaning: the words for the runner after a save.
+		const words = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` }))) as { stage: string };
+		expect(words.stage).toBe('words');
 	});
 });
 

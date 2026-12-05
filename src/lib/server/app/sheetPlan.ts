@@ -1,13 +1,14 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
-import { HOLDS_SPOT, type ReturnHow, type SheetHas } from '../db/schema';
+import { HOLDS_SPOT, type GiverKind, type ReturnHow, type SheetHas } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
+import { insertHandoff } from './petition';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, writesWorkbook, type Mode } from './mode';
 
@@ -302,6 +303,158 @@ export async function saveReturn(
 		if (await syncStacks(t, orgId, group.mode, plans.map((p) => p.stack_id))) sent.queued = true;
 		if (!first) throw new Error('a way back wrote no history line');
 		return { ok: true, words: `Saved. ${words}`, change: first };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/** Who gets the volunteer the sheets (G8): a runner's person key, a drop spot's name, a member's email, or null for their own. */
+export type Giver = { kind: GiverKind; who: string | null; day: string | null };
+
+const GIVER_KINDS: readonly GiverKind[] = ['runner', 'spot', 'member', 'own'];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const firstOf = (p: Person) => (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
+/** What the team calls a member, as Settings does. */
+const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
+
+/**
+ * In the caller's transaction: checks the giver and names it on each plan
+ * given (G8), one tracked line per plan in the save's batch (PF9). A runner
+ * must be a person marked "Can deliver and pick up petition sheets"; a drop
+ * spot one of the group's; a member one of the team. Answers the first line
+ * and the history words, or a refusal.
+ */
+async function nameGiver(
+	t: Db,
+	orgId: string,
+	who: { by: string; batch: string },
+	group: typeof schema.org.$inferSelect,
+	person: Person,
+	plans: SheetPlanRow[],
+	giver: Giver,
+	now: Date
+): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }> {
+	const first = firstOf(person);
+	const none = { ok: false as const, why: `Choose who gets ${first} the sheets.` };
+	if (!GIVER_KINDS.includes(giver.kind)) return none;
+	const day = text(giver.day);
+	if (day && !ISO_DAY.test(day)) return { ok: false, why: 'Pick the day.' };
+	const scoped = forOrg(t, orgId);
+	let stored: string | null = null;
+	let name: string | null = null;
+	if (giver.kind !== 'own') {
+		stored = text(giver.who);
+		if (!stored) return none;
+		if (giver.kind === 'runner') {
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, stored));
+			if (!r || !r.can_run_sheets || r.archived || r.source_key === person.source_key) {
+				return { ok: false, why: 'That person is not marked "Can deliver and pick up petition sheets".' };
+			}
+			name = r.name?.trim() || shortName(r.name);
+		} else if (giver.kind === 'spot') {
+			const spot = group.drop_spots.find((s) => s.name.trim().toLowerCase() === stored!.toLowerCase());
+			if (!spot) return { ok: false, why: 'That drop spot is not on your list.' };
+			stored = name = spot.name;
+		} else {
+			const [m] = await scoped.select(schema.member, eq(schema.member.email, stored.toLowerCase()));
+			if (!m) return { ok: false, why: 'That member is not on your team.' };
+			stored = m.email;
+			name = memberName(m);
+		}
+	}
+	const words =
+		giver.kind === 'own'
+			? plans.some((p) => p.has === 'print')
+				? `${first} prints their own sheets.`
+				: `${first} has their own sheets.`
+			: `${name} hands ${first} the sheets.`;
+	let change: string | null = null;
+	for (const p of plans) {
+		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', p.id, {
+			assigned_at: now,
+			assigned_by: who.by,
+			giver_kind: giver.kind,
+			giver: stored,
+			giver_day: day
+		});
+		if (upd) change ??= upd.change;
+	}
+	if (!change) throw new Error('naming a giver wrote no history line');
+	return { ok: true, words, change };
+}
+
+/** The plans on a plan's stack, the plan itself when it has none. */
+async function stackPlans(t: Db, orgId: string, plan: SheetPlanRow): Promise<SheetPlanRow[]> {
+	if (!plan.stack_id) return [plan];
+	return forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, plan.stack_id));
+}
+
+/**
+ * Names who gets the volunteer the sheets (G8), the key that moves a person
+ * from stop 2 to stop 3: a runner, a drop spot, a member at the shift, or
+ * their own sheets. Sets the giver on every plan of the booking's stack in one
+ * batch, so one Undo clears it on each (PF9). Refuses mirror and a missing
+ * giver. In a synced group the stack's Sheet log cells are written
+ * (`syncStack`): a runner's person key names Who delivers with no run, and a
+ * giver `own` writes no row (W9).
+ */
+export async function markAssigned(db: Db, orgId: string, by: string, bookingKey: string, giver: Giver, opts: Options = {}): Promise<PlanResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
+		const found = await bookingsFor(t, orgId, [bookingKey]);
+		if (!found.ok) return found;
+		const { group, bookings, person } = found;
+		const [plan] = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookings[0].source_key));
+		if (!plan) return { ok: false, why: 'Answer the sheets question first.' };
+		const named = await nameGiver(t, orgId, { by, batch: newBatch() }, group, person, await stackPlans(t, orgId, plan), giver, now);
+		if (!named.ok) return named;
+		if (await syncStacks(t, orgId, group.mode, [plan.stack_id])) sent.queued = true;
+		return { ok: true, words: `Saved. ${named.words}`, change: named.change };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/**
+ * "Yes, Avery has 20" and "Yes, Quinn prints their own": the organizer
+ * confirms the volunteer's own sheets. The plans on the person's open stack
+ * get giver `own` (G8). In a moved group, a person who said they have sheets
+ * also gets one Blank sheets delivered handoff (other "Already had them", the
+ * count), so the sheets are on the record (P1); it shares the save's batch, so
+ * one Undo reverses both. In a synced group it stays in the app (W9).
+ */
+export async function confirmOwn(db: Db, orgId: string, by: string, personKey: string, count: number, opts: Options = {}): Promise<PlanResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
+		// `org` has no org_id, so it is read by its id.
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || group.mode === 'mirror') return { ok: false, why: 'Change it in the workbook.' };
+		if (!Number.isInteger(count) || count < 0) return { ok: false, why: 'Type a number of sheets.' };
+		const scoped = forOrg(t, orgId);
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+		if (!person) return { ok: false, why: 'That person is not on your list.' };
+		const stack = await openStack(t, orgId, person.source_key);
+		const plans = stack ? await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id)) : [];
+		if (plans.length === 0) return { ok: false, why: 'Answer the sheets question first.' };
+		const who = { by, batch: newBatch() };
+		const named = await nameGiver(t, orgId, who, group, person, plans, { kind: 'own', who: null, day: null }, now);
+		if (!named.ok) return named;
+		let words = named.words;
+		if (appEdits(group.mode) && plans.some((p) => p.has === 'have')) {
+			words = `${firstOf(person)} has ${count} ${count === 1 ? 'sheet' : 'sheets'} of their own.`;
+			await insertHandoff(t, orgId, { ...who, words: `Handoff logged for ${shortName(person.name)}: Blank sheets delivered, ${count} ${count === 1 ? 'sheet' : 'sheets'}.` }, person, {
+				date: todayIn(group.time_zone, now),
+				kind: 'dropped-off',
+				other: 'Already had them',
+				sheets: count,
+				signatures: null,
+				where: null
+			});
+		}
+		if (await syncStacks(t, orgId, group.mode, [stack!.id])) sent.queued = true;
+		return { ok: true, words: `Saved. ${words}`, change: named.change };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;

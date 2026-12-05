@@ -5,7 +5,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
 import { petitionState } from '../../src/lib/server/app/petition';
 import { moveBookingKey } from '../../src/lib/server/app/bookingKey';
-import { planFor, plansFor, saveReturn, saveSheetPlan, stackOf } from '../../src/lib/server/app/sheetPlan';
+import { confirmOwn, markAssigned, planFor, plansFor, saveReturn, saveSheetPlan, stackOf } from '../../src/lib/server/app/sheetPlan';
 import { sheetTag } from '../../src/lib/schedule/sheets';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -363,5 +363,141 @@ describe('moving a booking key', () => {
 		expect((await planFor(db, orgId, 'row:made-up-new'))?.person_key).toBe(CASEY);
 		const reports = await scoped().select(schema.shift_report);
 		expect(reports.map((x) => x.booking_key)).toEqual(['row:made-up-new']);
+	});
+});
+
+const ALEX = 'email:alex@example.org';
+const SPOT = 'Sample Tenants Union';
+const DAY = '2026-12-10';
+
+/** Alex Sample, marked "Can deliver and pick up petition sheets", and the partner group as a drop spot. */
+async function runnerAndSpot() {
+	await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+	await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: null }], print_own: true }).where(eq(schema.org.id, orgId));
+}
+
+/** A synced group where Casey has no Sheet log row, so the stack claims the open row S0009. */
+async function syncedCasey() {
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	const wb = syncedWorkbook();
+	const sh = wb['Sheet log'][0] as string[];
+	wb['Sheet log'] = wb['Sheet log'].filter((r) => r[sh.indexOf('Circulator')] !== 'Casey Placeholder');
+	wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0009' : null)));
+	await group('synced', shown(wb, syncedCompute));
+	await runnerAndSpot();
+	return sheetsHolding(wb, syncedCompute);
+}
+
+describe('naming the giver (G8)', () => {
+	const assign = (key: string, giver: Parameters<typeof markAssigned>[4], g?: ReturnType<typeof sheetsHolding>) =>
+		markAssigned(db, orgId, BY, key, giver, { now: NOW, writer: g?.writer });
+
+	test('every key to stop 3 names a giver', async () => {
+		await group('moved');
+		await runnerAndSpot();
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key]);
+		expect(await assign(a.key, { kind: 'spot', who: null, day: DAY })).toEqual({ ok: false, why: 'Choose who gets Casey the sheets.' });
+		expect(await assign(a.key, { kind: 'member', who: '  ', day: null })).toEqual({ ok: false, why: 'Choose who gets Casey the sheets.' });
+		// A runner key of someone not marked to run sheets is refused.
+		expect((await assign(a.key, { kind: 'runner', who: BLAKE, day: DAY })).ok).toBe(false);
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null, giver: null });
+	});
+
+	test('mirror refuses', async () => {
+		await group('mirror');
+		const [a] = await bookingsOf(CASEY);
+		expect(await assign(a.key, { kind: 'own', who: null, day: null })).toEqual({ ok: false, why: 'Change it in the workbook.' });
+	});
+
+	test('synced: naming a drop spot starts the stack on the Sheet log', async () => {
+		const g = await syncedCasey();
+		const [a] = await bookingsOf(CASEY);
+		await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		const r = await assign(a.key, { kind: 'spot', who: SPOT, day: DAY }, g);
+		expect(r).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'spot', giver: SPOT, giver_day: DAY, assigned_by: BY });
+		const lines = await scoped().select(schema.change);
+		expect(lines.some((l) => l.words === 'Sample Tenants Union hands Casey the sheets.')).toBe(true);
+		const writes = await scoped().select(schema.sheet_write);
+		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009']);
+		expect(writes[0].cells).toMatchObject({
+			Circulator: 'Casey Placeholder',
+			Sheets: '40',
+			'Plan to deliver': DAY,
+			'Who delivers': SPOT,
+			'Deliver to': '12 Sample St NE'
+		});
+	});
+
+	test("synced: a runner's person key is a giver with no run", async () => {
+		const g = await syncedCasey();
+		const [a] = await bookingsOf(CASEY);
+		await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		expect(await assign(a.key, { kind: 'runner', who: ALEX, day: DAY }, g)).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'runner', giver: ALEX });
+		const [w] = await scoped().select(schema.sheet_write);
+		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample' });
+		expect(await scoped().select(schema.sheet_run)).toEqual([]);
+	});
+
+	test('synced: Sheets are ready for Jules writes Volunteer picks up and the place', async () => {
+		const g = await syncedCasey();
+		const [a] = await bookingsOf(CASEY);
+		await saveSheetPlan(db, orgId, BY, [a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' }, { now: NOW, writer: g.writer });
+		expect(await assign(a.key, { kind: 'spot', who: SPOT, day: DAY }, g)).toMatchObject({ ok: true });
+		const [w] = await scoped().select(schema.sheet_write);
+		expect(w.cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '30', 'Who delivers': 'Volunteer picks up', 'Deliver to': 'office front desk' });
+	});
+
+	test('synced: Yes, Quinn prints their own sets the giver own and writes nothing', async () => {
+		const g = await syncedCasey();
+		const [a] = await bookingsOf(CASEY);
+		await saveSheetPlan(db, orgId, BY, [a.key], { has: 'print', sheets: 15, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW, writer: g.writer });
+		const before = (await scoped().select(schema.handoff)).length;
+		const r = await confirmOwn(db, orgId, BY, CASEY, 15, { now: NOW, writer: g.writer });
+		expect(r).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'own', giver: null, assigned_by: BY });
+		expect((await planFor(db, orgId, a.key))?.assigned_at).not.toBeNull();
+		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		expect((await scoped().select(schema.handoff)).length).toBe(before);
+	});
+
+	test('moved: Yes, Avery has 20 writes one Blank sheets delivered handoff, with Undo', async () => {
+		await group('moved');
+		const [a] = await bookingsOf(AVERY);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const before = await scoped().select(schema.handoff);
+		const r = await confirmOwn(db, orgId, BY, AVERY, 20, { now: NOW });
+		expect(r).toMatchObject({ ok: true });
+		const added = (await scoped().select(schema.handoff)).filter((h) => !before.some((b) => b.id === h.id));
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({ person_key: AVERY, what_happened: 'Blank sheets delivered', handed_by_or_to: 'Already had them', sheets: 20, signatures: null });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'own', giver: null });
+		if (!r.ok) throw new Error('saved');
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		expect((await scoped().select(schema.handoff)).length).toBe(before.length);
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null });
+	});
+
+	test('Undo of naming the giver clears it', async () => {
+		await group('moved');
+		await runnerAndSpot();
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key, b.key]);
+		const r = await assign(a.key, { kind: 'spot', who: SPOT, day: DAY });
+		if (!r.ok) throw new Error('saved');
+		expect((await plansFor(db, orgId, CASEY)).map((p) => p.giver_kind)).toEqual(['spot', 'spot']);
+		const lines = await scoped().select(schema.change);
+		const batch = lines.find((l) => l.id === r.change)!.batch;
+		expect(batch).not.toBeNull();
+		expect(lines.filter((l) => l.batch === batch && l.table_name === 'sheet_plan')).toHaveLength(2);
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		const plans = await plansFor(db, orgId, CASEY);
+		expect(plans.map((p) => [p.giver_kind, p.giver, p.assigned_at, p.giver_day])).toEqual([
+			[null, null, null, null],
+			[null, null, null, null]
+		]);
 	});
 });

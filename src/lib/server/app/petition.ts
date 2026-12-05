@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
 import { shiftsBetween } from './schedule';
-import { inGroup, insertTracked, updateTracked } from './history';
+import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 
@@ -333,28 +333,80 @@ export async function runners(db: Db, orgId: string, forPerson: string) {
 		.sort((a, b) => Number(b.covers) - Number(a.covers) || a.name.localeCompare(b.name));
 }
 
-/** Plans a delivery or pickup. The sheets and counts change only when it is marked done. */
+/** A run id as the database stores it; anything else names no run. */
+export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+/**
+ * Plans a delivery or pickup. The sheets and counts change only when it is
+ * marked done. With `runId`, the person's open run (no runner yet, not done)
+ * takes the runner, runner key and date instead of a new run being added, and
+ * the plans on the person's open stack name the runner as their giver (G8),
+ * all in one batch so one Undo reverses both (PF9). Null when the person or
+ * that open run is not there.
+ */
 export async function planRun(
 	db: Db,
 	orgId: string,
 	by: string,
-	run: { kind: 'delivery' | 'pickup'; personKey: string; runner: string; runnerKey: string | null; date: string; where: string | null; sheets: number | null; runnerKnows: boolean }
+	run: {
+		kind: 'delivery' | 'pickup';
+		personKey: string;
+		runner: string;
+		runnerKey: string | null;
+		date: string;
+		where: string | null;
+		sheets: number | null;
+		runnerKnows: boolean;
+		runId?: string;
+	}
 ) {
 	return inGroup(db, orgId, async (t) => {
-		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, run.personKey));
+		const scoped = forOrg(t, orgId);
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.personKey));
 		if (!p) return null;
 		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
-		const { row, change } = await insertTracked(t, orgId, { by, words }, 'sheet_run', {
-			kind: run.kind,
-			person_key: run.personKey,
+		if (run.runId === undefined) {
+			const { row, change } = await insertTracked(t, orgId, { by, words }, 'sheet_run', {
+				kind: run.kind,
+				person_key: run.personKey,
+				runner: run.runner,
+				runner_key: run.runnerKey,
+				date: run.date,
+				where_text: run.where,
+				sheets: run.sheets,
+				runner_knows: run.runnerKnows
+			});
+			return { id: String(row.id), words: `Saved. ${words}`, change };
+		}
+
+		if (!isRunId(run.runId)) return null;
+		const [open] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, run.runId));
+		if (!open || open.person_key !== run.personKey || open.kind !== run.kind || open.runner || open.done_at) return null;
+		const who = { by, batch: newBatch() };
+		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
 			runner_key: run.runnerKey,
 			date: run.date,
-			where_text: run.where,
-			sheets: run.sheets,
+			where_text: run.where ?? open.where_text,
+			sheets: run.sheets ?? open.sheets,
 			runner_knows: run.runnerKnows
 		});
-		return { id: String(row.id), words: `Saved. ${words}`, change };
+		const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, run.personKey), isNull(schema.sheet_stack.closed_at)));
+		const plans = stacks.length
+			? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id)))
+			: [];
+		const now = new Date();
+		const first = (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
+		for (const plan of plans) {
+			await updateTracked(t, orgId, { ...who, words: `${run.runner} hands ${first} the sheets.` }, 'sheet_plan', plan.id, {
+				assigned_at: now,
+				assigned_by: by,
+				giver_kind: 'runner',
+				giver: run.runnerKey ?? run.runner,
+				giver_day: run.date
+			});
+		}
+		return { id: open.id, words: `Saved. ${words}`, change: filled!.change };
 	});
 }
 
@@ -472,20 +524,36 @@ export async function logHandoff(
 		}
 		const sheets = h.sheets !== null ? `, ${h.sheets} ${h.sheets === 1 ? 'sheet' : 'sheets'}` : '';
 		const words = `Handoff logged for ${shortName(p.name)}: ${what}${sheets}.`;
-		const { change } = await insertTracked(t, orgId, { by, words }, 'handoff', {
-			source_key: `app:${randomUUID()}`,
-			source_row: 0,
-			person_key: h.personKey,
-			date: h.date,
-			what_happened: what,
-			volunteer: p.name,
-			handed_by_or_to: h.other || null,
-			sheets: h.sheets,
-			signatures: h.signatures,
-			where_text: h.where
-		});
+		const change = await insertHandoff(t, orgId, { by, words }, p, h);
 		return { words: `Saved. ${words}`, change };
 	});
+}
+
+/**
+ * Logs one handoff row for a person, in the caller's transaction, with its
+ * history line: a handoff logged by hand, or "Yes, Avery has 20", which logs
+ * the blank sheets the person already had, in that save's batch (PF9).
+ */
+export async function insertHandoff(
+	t: Db,
+	orgId: string,
+	who: { by: string; words: string; batch?: string },
+	p: typeof schema.person.$inferSelect,
+	h: { date: string; kind: HandoffKind; other: string; sheets: number | null; signatures: number | null; where: string | null }
+): Promise<string> {
+	const { change } = await insertTracked(t, orgId, who, 'handoff', {
+		source_key: `app:${randomUUID()}`,
+		source_row: 0,
+		person_key: p.source_key,
+		date: h.date,
+		what_happened: HANDOFF_KINDS[h.kind],
+		volunteer: p.name,
+		handed_by_or_to: h.other || null,
+		sheets: h.sheets,
+		signatures: h.signatures,
+		where_text: h.where
+	});
+	return change;
 }
 
 /** "Record a check": how many were checked, how many were good. */
