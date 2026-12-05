@@ -66,6 +66,16 @@ describe('each priority with its days, times and counts', () => {
 describe('the week page', () => {
 	const pageText = async () => text(render(weekPage as never, { props: { data: await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` })), form: null } as never }).body);
 
+	test('a free person shows the area alone, with no "Will go to"', async () => {
+		await db.delete(schema.booking);
+		await db.update(schema.availability).set({ areas_theyd_go_to: 'NW' });
+		const t = await pageText();
+		expect(t).toContain('Free this week and not placed yet');
+		expect(t).not.toContain('Will go to');
+		expect(t).toMatch(/Avery Example NW · Asked/);
+		expect(t).toContain('Free Thu and Fri mornings');
+	});
+
 	test('nobody asked at all: nobody is waiting on an answer', async () => {
 		await db.update(schema.availability).set({ asked_on: null });
 		expect(await pageText()).toContain('Nobody is waiting on an answer this week.');

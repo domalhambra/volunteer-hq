@@ -63,13 +63,13 @@
 				<li>
 					<div class="grow">
 						<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>
-						<p class="quiet">{[f.areas ? `Will go to ${f.areas}` : null, f.askedOn ? `Asked ${f.askedOn}` : null].filter(Boolean).join(' · ')}</p>
+						<p class="quiet">{[f.areas ? f.areas : null, f.askedOn ? `Asked ${f.askedOn}` : null].filter(Boolean).join(' · ')}</p>
 					</div>
 					<div class="grow">
 						<span class="days" role="img" aria-label={f.freeWords}>
 							{#each letters as l, i (i)}<span class:on={f.days[i]} title={dayNames[i]}>{l}</span>{/each}
 						</span>
-						<p>{f.freeWords}{f.times ? `, ${f.times}` : ''}</p>
+						<p>{f.freeWords}{f.times ? ` ${f.times.toLowerCase()}` : ''}</p>
 						<p class="quiet">{f.fits ? `Fits ${f.fits.words}` : 'No priority fits those days'}</p>
 					</div>
 					{#if data.moved}

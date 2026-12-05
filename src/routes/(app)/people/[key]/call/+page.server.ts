@@ -55,8 +55,8 @@ export const load: PageServerLoad = async (event) => {
 		moved: canChange(org.mode),
 		script: `Hi ${first}, this is ${organizerName} with ${org.name}. ${signedUp ? `You signed up to help on ${shortDateWords(signedUp)}. Thanks for that. ` : 'Thanks for signing up to help. '}Do you have a minute to find a time that suits you?`,
 		told: [
-			freeDays.length ? `Free ${freeDays.map((d) => d.slice(0, 3)).join(', ')}${week?.times_they_can_do ? `, ${week.times_they_can_do}` : ''}` : null,
-			areas.length ? `Will go to ${areas.join(', ')}` : null,
+			freeDays.length ? `Free ${freeDays.map((d) => d.slice(0, 3)).join(', ')}${week?.times_they_can_do ? ` ${week.times_they_can_do.toLowerCase()}` : ''}` : null,
+			areas.length ? areas.join(', ') : null,
 			goodToKnow.length ? goodToKnow.join(', ') : null
 		].filter((x): x is string => !!x),
 		text: `Hi ${first}, it's ${organizerName} with ${org.name}. Thanks for signing up. Could you help on a ${when}${areas.length ? ` in ${areas[0]}` : ''}? Reply with a day that works.`,

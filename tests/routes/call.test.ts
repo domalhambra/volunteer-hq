@@ -53,7 +53,9 @@ describe('the call page', () => {
 		expect(t).toContain("One tap writes down today's date on Avery's history.");
 		expect(t).toContain('Copy the text');
 		expect(t).toContain('I texted');
-		expect(t).toContain('What Avery told the group: Free Thu, Fri, Mornings');
+		expect(t).toContain('What Avery told the group: Free Thu, Fri mornings');
+		expect(t).not.toContain('Will go to');
+		expect(t).not.toContain('Told you');
 	});
 
 	test('posting Said yes logs a talk and goes to the booking screen', async () => {
