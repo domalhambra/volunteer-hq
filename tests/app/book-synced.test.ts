@@ -9,14 +9,14 @@ import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites, parityProblems, queueWrite, writeProblems } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
-import { parseTimeRange } from '../../src/lib/workbook/cells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
+import { makeWorkbook } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { asTyped, sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
+import { asTyped, sheetsHolding, shown } from '../helpers/fakeSheets';
+import { syncedCompute as compute, syncedWorkbook as synced } from '../helpers/syncedWorkbook';
 import { token } from '../mirror/google';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -31,52 +31,6 @@ const MARKET_THU = 'shift:place:example market:2025-12-04:09:00-12:00';
 const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
 /** Friday 7 to 8 am at Test Plaza: one open row, one spot. */
 const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
-
-/**
- * The made-up workbook in the live Shifts layout: Date, Start, End, then Time
- * and Spots as formulas on every row (filled down past the typed rows), an ID on
- * every typed row, and three open rows on Friday. People has the Setup form column,
- * on file for Avery, Blake and Casey.
- */
-function synced(): Workbook {
-	const base = withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']);
-	const old = base['Shifts'];
-	const oldHeaders = old[0] as string[];
-	const rest = TABS.shifts.headers.filter((h) => !['Date', 'Time', 'Location', 'Spots'].includes(h));
-	const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', ...rest, 'ID'];
-	const row = (r: Record<string, Cell>) => headers.map((h) => r[h] ?? null);
-	const typed = old.slice(1).map((r, i) => {
-		const was = Object.fromEntries(oldHeaders.map((h, c) => [h, r[c]]));
-		const time = parseTimeRange(was.Time);
-		if (!time.ok) throw new Error('fixture time');
-		const of = /of\s*(\d+)/.exec(String(was.Spots))![1];
-		return row({ ...was, Start: clockCell(time.start), End: clockCell(time.end), Time: '=TIME', Spots: `=SPOTS(${of})`, ID: `id${i + 2}` });
-	});
-	const blank = Array.from({ length: 20 }, () => row({ Time: '=TIME', Spots: '=SPOTS(1)' }));
-	return {
-		...base,
-		Shifts: [
-			headers,
-			...typed,
-			row({ Date: 45996, Start: '4pm', End: '6pm', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(2)', ID: 'open1' }),
-			row({ Date: 45996, Start: '4pm', End: '6pm', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(2)', ID: 'open3' }),
-			row({ Date: 45996, Start: '7am', End: '8am', Time: '=TIME', Location: 'Test Plaza', Spots: '=SPOTS(1)', ID: 'open2' }),
-			...blank
-		]
-	};
-}
-
-/** The live formulas, as the fake works them out: Time joins Start and End; Spots counts the shift's people. */
-const compute: Compute = (_tab, formula, row, grid) => {
-	const h = grid[0] as string[];
-	const at = (r: Cell[], name: string) => String(r[h.indexOf(name)] ?? '');
-	if (formula === '=TIME') return at(row, 'Start') && at(row, 'End') ? `${at(row, 'Start')}–${at(row, 'End')}` : '';
-	const of = /=SPOTS\((\d+)\)/.exec(formula)![1];
-	if (!at(row, 'Date')) return '';
-	const same = (r: Cell[]) => ['Date', 'Start', 'End', 'Location'].every((k) => at(r, k) === at(row, k));
-	const people = grid.slice(1).filter((r) => same(r) && at(r, 'Volunteer') && !['Cancelled', 'Moved'].includes(at(r, 'Status'))).length;
-	return `${people} of ${of}`;
-};
 
 /** A writer whose answers are scripted; every call is recorded. */
 function scripted(answer: WriteResult = { ok: true }) {

@@ -13,7 +13,7 @@ import { ID_HEADER } from '../../workbook/shape';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
 import { markPending } from '../sync/watch';
 import { newSheetId, type Cells } from '../sync/sheets';
-import { clockCell, dateCell } from '../sync/shiftCells';
+import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -103,9 +103,6 @@ export const NO_OPEN_ROW = 'This shift is full. Every spot is taken.';
 
 /** States whose Shifts row the app cleared: its spot reads open again. */
 const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
-
-/** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
-const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;
 
 /**
  * A synced shift's free rows on Shifts, in the order a booking takes them: the

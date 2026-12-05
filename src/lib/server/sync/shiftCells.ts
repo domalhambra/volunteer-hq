@@ -1,3 +1,5 @@
+import type * as schema from '../db/schema';
+
 /**
  * How the app writes a Shifts row's Date, Start and End, so the reader reads back
  * the same shift. The date goes in as typed (USER_ENTERED); Start and End go in
@@ -23,3 +25,9 @@ export function clockCell(hhmm: string): string {
 	const hour = h % 12 === 0 ? 12 : h % 12;
 	return `${hour}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`;
 }
+
+type Booking = typeof schema.booking.$inferSelect;
+
+/** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
+export const rowIdOf = (b: Pick<Booking, 'sheet_id' | 'source_key'>): string | null =>
+	b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;

@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
 	appendRow,
 	newSheetId,
+	same,
 	stampIds,
 	workbookChangedAt,
 	writeRow
@@ -112,6 +113,19 @@ describe('writeRow', () => {
 		const g = fake({ Shifts: [dated, [45996 as unknown as string, 'a', '']] });
 		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-05' } })).toEqual({ ok: true });
 		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-06' } })).toEqual({ ok: false, why: 'changed' });
+	});
+
+	test('same: the one rule for a cell and the value the app wrote', () => {
+		expect(same('Avery Example', ' Avery Example ')).toBe(true);
+		expect(same(34, '34')).toBe(true);
+		expect(same('34.0', '34')).toBe(true);
+		expect(same('', '0')).toBe(false);
+		expect(same(null, '')).toBe(true);
+		// A date the app wrote reads back as its serial, as a number or as the text of one.
+		expect(same(46366, '2026-12-10')).toBe(true);
+		expect(same('46366', '2026-12-10')).toBe(true);
+		expect(same(46367, '2026-12-10')).toBe(false);
+		expect(same('Friday', '2026-12-10')).toBe(false);
 	});
 
 	test('a Google error answers google-error and a hung call answers timeout', async () => {

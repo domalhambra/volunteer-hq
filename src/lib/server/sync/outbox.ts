@@ -6,10 +6,12 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
-import { parseDate } from '../../workbook/cells';
 import { ID_HEADER } from '../../workbook/shape';
 import { dateWords, timeWords } from '../../schedule/dates';
-import { appendRow, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { appendRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { rowIdOf } from './shiftCells';
+
+export { same };
 
 /** Give up after this many failed tries. */
 export const MAX_TRIES = 5;
@@ -40,7 +42,12 @@ const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as key
 async function groupOf(db: Db, orgId: string) {
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await db
-		.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id, lastMatchedAt: schema.org.last_matched_at })
+		.select({
+			mode: schema.org.mode,
+			workbookId: schema.org.workbook_id,
+			lastMatchedAt: schema.org.last_matched_at,
+			syncSince: schema.org.sync_since
+		})
 		.from(schema.org)
 		.where(eq(schema.org.id, orgId));
 	return group;
@@ -56,14 +63,12 @@ const IDENTITY: Record<string, readonly string[]> = { Shifts: ['Date', 'Location
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
 /**
- * The identity cells of one row as the app last saw them: the last good read's
- * copy of the row, then each cell the app wrote or queued for it since that
- * read began, oldest first. Held and given-up writes never landed, so they are
- * left out. A cell known from neither is not checked.
+ * Cells of one row as the app last knew them: the last good read's copy of the
+ * row, then each cell the app wrote or queued for it since that read began,
+ * landed or pending, oldest first. Held and given-up writes never landed, so
+ * they are left out. A cell known from neither is left out too.
  */
-async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): Promise<Cells> {
-	const headers = IDENTITY[tab];
-	if (!headers) return {};
+async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
 	const scoped = forOrg(t, orgId);
 	const out: Cells = {};
 	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
@@ -98,6 +103,51 @@ async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): P
 	return out;
 }
 
+/** The identity cells of one row as the app last saw them (`knownCells`). A cell known from neither is not checked. */
+async function identityOf(t: Db, orgId: string, tab: string, sheetId: string): Promise<Cells> {
+	const headers = IDENTITY[tab];
+	return headers ? knownCells(t, orgId, tab, sheetId, headers) : {};
+}
+
+/**
+ * One cell as the app last knew it (W7): the last good read's value, then each
+ * write for that cell since that read began that is not held or given up,
+ * landed or pending, oldest first. So a second change queued while the first is
+ * in a drain's call expects the first's value. Blank when known from neither.
+ */
+export async function knownCell(t: Db, orgId: string, tab: string, sheetId: string, header: string): Promise<string> {
+	return (await knownCells(t, orgId, tab, sheetId, [header]))[header] ?? '';
+}
+
+/**
+ * The newest value the app wrote or queued for one cell: landed and pending
+ * writes count; held and given-up writes do not, nor writes made before sync
+ * was last turned on (`org.sync_since`, 5.7). Null when there is none.
+ */
+export async function lastAppValue(t: Db, orgId: string, tab: string, sheetId: string, header: string): Promise<string | null> {
+	const group = await groupOf(t, orgId);
+	const sw = schema.sheet_write;
+	const mine = await forOrg(t, orgId).select(
+		sw,
+		and(
+			eq(sw.tab, tab),
+			eq(sw.sheet_id, sheetId),
+			isNull(sw.held_at),
+			isNull(sw.given_up_at),
+			group?.syncSince ? gte(sw.created_at, group.syncSince) : undefined
+		)
+	);
+	const newest = mine.filter((w) => header in w.cells).sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
+	return newest ? newest.cells[header] : null;
+}
+
+/** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
+async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
+	const table = tableFor(tab);
+	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, recordKey)) : [];
+	return row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
+}
+
 /**
  * A booking in words, for the Problems line of a write that did not land: the
  * person's name, the place or event, the date and the times. Null when the
@@ -120,20 +170,20 @@ async function bookingAbout(t: Db, orgId: string, record: Record<string, unknown
  * for a group that does not write its workbook. Keeps the app's copy of the
  * record as it is now, so a read that lands before the write keeps it. An update
  * also expects the row's identity cells as the app last saw them (`identityOf`);
- * the caller's own `expect` wins where both name a cell. The caller drains after
- * its transaction commits.
+ * the caller's own `expect` wins where both name a cell. `about` says whose the
+ * write is, for Problems ("Rowan's stack, 40 sheets"); without it, a booking's
+ * write is named by its person and shift. Kept in the database, never logged.
+ * The caller drains after its transaction commits.
  */
 export async function queueWrite(
 	t: Db,
 	orgId: string,
-	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells }
+	w: { tab: string; sheetId: string; kind: 'update' | 'append'; cells: Cells; recordKey: string; expect?: Cells; about?: string }
 ): Promise<void> {
 	const group = await groupOf(t, orgId);
 	if (!group || !writesWorkbook(group.mode)) return;
-	const table = tableFor(w.tab);
-	const [row] = table ? await forOrg(t, orgId).select(table, eq(table.source_key, w.recordKey)) : [];
-	const record = row ? (Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'org_id')) as Record<string, unknown>) : null;
-	const about = record && table === schema.booking ? await bookingAbout(t, orgId, record) : null;
+	const record = await recordOf(t, orgId, w.tab, w.recordKey);
+	const about = w.about ?? (record && tableFor(w.tab) === schema.booking ? await bookingAbout(t, orgId, record) : null);
 	const expect = w.kind === 'update' ? { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...(w.expect ?? {}) } : (w.expect ?? {});
 	await forOrg(t, orgId).insert(schema.sheet_write, {
 		tab: w.tab,
@@ -147,6 +197,98 @@ export async function queueWrite(
 		created_at: new Date(),
 		next_try_at: null
 	});
+}
+
+/**
+ * Folds a change into the newest pending write for its row, while no drain has
+ * tried it (W7): one conditional update, so a write a drain has taken is never
+ * changed under it. The cells merge, the new value winning a header both hold;
+ * the expect stays the old write's, plus the new expect for headers the old
+ * write neither writes nor expects, since the old write still lands first
+ * (PF4). The app's copy of the record is taken again. Answers whether it
+ * replaced; false when there is no such write, and the caller queues a new one.
+ * Callers hold the group (`inGroup`), so two replaces never race.
+ */
+export async function replaceUntried(t: Db, orgId: string, w: { tab: string; sheetId: string; cells: Cells; expect: Cells }): Promise<boolean> {
+	const group = await groupOf(t, orgId);
+	if (!group || !writesWorkbook(group.mode)) return false;
+	const sw = schema.sheet_write;
+	const mine = await forOrg(t, orgId).select(sw, and(eq(sw.tab, w.tab), eq(sw.sheet_id, w.sheetId), pending()));
+	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
+	if (!old || old.kind !== 'update') return false;
+	const touched = new Set([...Object.keys(old.cells), ...Object.keys(old.expect ?? {})]);
+	const added = Object.entries(w.expect).filter(([h]) => !touched.has(h));
+	const expect = { ...(old.expect ?? {}), ...Object.fromEntries(added) };
+	const done = await t
+		.update(sw)
+		.set({
+			cells: { ...old.cells, ...w.cells },
+			expect: Object.keys(expect).length > 0 ? expect : null,
+			record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record
+		})
+		.where(
+			and(
+				eq(sw.org_id, orgId),
+				eq(sw.id, old.id),
+				pending(),
+				isNull(sw.next_try_at),
+				eq(sw.tries, 0)
+			)
+		)
+		.returning({ id: sw.id });
+	return done.length > 0;
+}
+
+/** Why `queueOwnRow` wrote nothing to a cell. */
+export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'typed-by-hand' | 'retrieved' };
+
+const filled = (v: string | null) => (v ?? '').trim() !== '';
+
+/**
+ * Queues cells on a booking's own Shifts row, found by its ID (W2): With
+ * circulator. Nothing for a group that does not write its workbook, for a
+ * booking with no row ID, or once custody has moved (a Retriever, In field hands
+ * or Validated on the row: a later count would be counted twice on Home). A
+ * cell is skipped when it holds a value that is not the app's last (Dennis
+ * typed it); otherwise it is written expecting the cell as the app last knew it
+ * (`knownCell`), replacing an untried write for the row (`replaceUntried`) or
+ * queued as a new update. In the caller's transaction; the caller drains after
+ * it commits.
+ */
+export async function queueOwnRow(
+	t: Db,
+	orgId: string,
+	bookingKey: string,
+	cells: { 'With circulator': string }
+): Promise<{ queued: string[]; skipped: OwnRowSkip[] }> {
+	const headers = Object.keys(cells);
+	const none = (why: OwnRowSkip['why']) => ({ queued: [], skipped: headers.map((header) => ({ header, why })) });
+	const group = await groupOf(t, orgId);
+	if (!group || !writesWorkbook(group.mode)) return none('not-synced');
+	const [b] = await forOrg(t, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const sheetId = b ? rowIdOf(b) : null;
+	if (!b || !sheetId) return none('no-row-id');
+	if (filled(b.retriever) || b.in_field_hands !== null || b.validated !== null) return none('retrieved');
+
+	const send: Cells = {};
+	const expect: Cells = {};
+	const skipped: OwnRowSkip[] = [];
+	for (const [header, value] of Object.entries(cells)) {
+		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
+		const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
+		if (known.trim() !== '' && (last === null || !same(known, last))) {
+			skipped.push({ header, why: 'typed-by-hand' });
+			continue;
+		}
+		send[header] = value;
+		expect[header] = known;
+	}
+	const queued = Object.keys(send);
+	if (queued.length === 0) return { queued, skipped };
+	if (!(await replaceUntried(t, orgId, { tab: 'Shifts', sheetId, cells: send, expect }))) {
+		await queueWrite(t, orgId, { tab: 'Shifts', sheetId, kind: 'update', cells: send, expect, recordKey: bookingKey });
+	}
+	return { queued, skipped };
 }
 
 const pending = () =>
@@ -216,19 +358,22 @@ async function drainLeased(
 	for (const w of list.slice(0, MAX_PER_DRAIN)) {
 		// Take the write: only one drain moves its next try on. Saved before the
 		// call, so a run stopped mid-call leaves it leased until the lease ends.
+		// The cells sent are the ones taken: an untried write replaced since the
+		// list was read (`replaceUntried`) goes out as replaced.
 		const taken = await db
 			.update(sw)
 			.set({ next_try_at: new Date(now.getTime() + LEASE_MS) })
 			.where(and(eq(sw.org_id, orgId), eq(sw.id, w.id), due))
-			.returning({ id: sw.id });
+			.returning({ id: sw.id, cells: sw.cells, expect: sw.expect });
 		if (taken.length === 0) continue;
+		const [{ cells, expect }] = taken;
 
 		let result: WriteResult;
 		try {
 			// A retry: an earlier try failed, or was taken and never recorded (`w` was
 			// selected before this drain took it, so a first try has no next_try_at).
 			const retried = w.tries > 0 || w.next_try_at !== null;
-			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, w.cells, w.expect && Object.keys(w.expect).length ? { when: w.expect } : {}) : await writer.writeRow(workbookId, w.tab, w.sheet_id, w.cells, { ...(w.expect ? { expect: w.expect } : {}), ...(retried ? { retried } : {}) });
+			result = w.kind === 'append' ? await writer.appendRow(workbookId, w.tab, w.sheet_id, cells, expect && Object.keys(expect).length ? { when: expect } : {}) : await writer.writeRow(workbookId, w.tab, w.sheet_id, cells, { ...(expect ? { expect } : {}), ...(retried ? { retried } : {}) });
 		} catch (error) {
 			if (!(error instanceof ServiceAccountConfigError)) throw error;
 			// Not a try: the app has no Google key. Leave every write as it was.
@@ -328,22 +473,6 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 const KEPT = (table: TabTable) => schema.KEPT_ON_READ[getTableName(table)] ?? [];
 
 const textOf = (v: unknown) => String(v ?? '').trim();
-/**
- * A cell matches what was written when its text matches, or both read as the
- * same number, or a date written as `2026-12-10` reads as that day's serial
- * (Sheets stores a typed date as a serial number).
- */
-function same(cell: unknown, written: string): boolean {
-	const a = textOf(cell);
-	const b = written.trim();
-	if (a === b) return true;
-	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && typeof cell === 'number') {
-		const day = parseDate(cell);
-		return day.ok && day.iso === b;
-	}
-	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
-}
-
 /** The column of a header on a read tab: an exact match first, then equal under `norm`. */
 function columnOf(columns: Record<string, number>, header: string): number | undefined {
 	if (header in columns) return columns[header];
