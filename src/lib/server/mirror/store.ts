@@ -4,6 +4,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
+import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { reapplyPending } from '../sync/outbox';
 
@@ -167,6 +168,9 @@ async function store(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
 		);
+		// The pre-stamped Sheet log rows, replaced whole; an ID on two rows is left out.
+		await scoped.delete(schema.sheet_log_open);
+		for (const o of openSheetLogRows(result)) await scoped.insert(schema.sheet_log_open, o);
 		const [run] = await scoped.insert(schema.import_run, {
 			started_at: now,
 			ok: true,
@@ -214,6 +218,23 @@ async function store(
 		if (writesWorkbook(group.mode)) await reapplyPending(t, orgId);
 		return { runId: run.id };
 	});
+}
+
+/** Open Sheet log rows whose ID is on no other Sheet log row, stamped or not. */
+function openSheetLogRows(result: ReadOk): { sheet_id: string; row: number }[] {
+	const idCol = result.columns[TABS.sheetLog.name]?.[ID_HEADER];
+	const seen = new Map<string, number>();
+	const bump = (id: string) => seen.set(id, (seen.get(id) ?? 0) + 1);
+	for (const o of result.openSheetLogIds) bump(o.sheetId);
+	if (idCol !== undefined) {
+		for (const o of result.originals) {
+			const id = o.tab === TABS.sheetLog.name ? String(o.cells[idCol] ?? '').trim() : '';
+			if (id) bump(id);
+		}
+	}
+	return result.openSheetLogIds
+		.filter((o) => seen.get(o.sheetId) === 1)
+		.map((o) => ({ sheet_id: o.sheetId, row: o.row }));
 }
 
 type BookingRow = { source_key: string; source_row: number; person_key: string; shift_key: string };

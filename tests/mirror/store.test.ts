@@ -266,6 +266,37 @@ describe('applyRead', () => {
 		expect(after.id).toBe(before.id);
 	});
 
+	test('a good read replaces the open Sheet log rows', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const base = makeWorkbook();
+		const open = (ids: string[]) => ({
+			...base,
+			'Sheet log': [
+				...base['Sheet log'],
+				...ids.map((id) => base['Sheet log'][0].map((h) => (h === 'ID' ? id : null)))
+			]
+		});
+		await applyRead(db, a, read(open(['S0005', 'S0006'])), NOW);
+		const rows = () =>
+			forOrg(db, a).select(schema.sheet_log_open).then((r) => r.map((x) => [x.sheet_id, x.row]).sort());
+		expect(await rows()).toEqual([['S0005', 6], ['S0006', 7]]);
+		await applyRead(db, a, read(open(['S0006'])), LATER);
+		expect(await rows()).toEqual([['S0006', 6]]);
+	});
+
+	test('an open Sheet log ID that appears twice is left out', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const base = makeWorkbook();
+		const blank = (id: string) => base['Sheet log'][0].map((h) => (h === 'ID' ? id : null));
+		// S0007 twice open; S0001 is also a real stack's ID, copied onto an empty row.
+		const wb = { ...base, 'Sheet log': [...base['Sheet log'], blank('S0007'), blank('S0007'), blank('S0001'), blank('S0008')] };
+		await applyRead(db, a, read(wb), NOW);
+		const kept = await forOrg(db, a).select(schema.sheet_log_open);
+		expect(kept.map((x) => x.sheet_id)).toEqual(['S0008']);
+	});
+
 	test('a row deleted from the workbook is gone after the next read', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
