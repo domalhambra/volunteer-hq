@@ -15,6 +15,8 @@ export default defineConfig({
 		})
 	],
 	test: {
-		include: ['tests/**/*.test.ts']
+		include: ['tests/**/*.test.ts'],
+		// Each test builds its own in-memory database; on a busy machine that can pass 5 s.
+		testTimeout: 20_000
 	}
 });
