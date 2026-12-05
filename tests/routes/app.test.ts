@@ -480,6 +480,46 @@ describe('settings', () => {
 		expect(body).not.toMatch(/person/i);
 	});
 
+	test('an organizer sets their own name and another member\'s, in every mode', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		const [other] = await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer' }).returning();
+		const nameOf = async (id: string) => (await db.select().from(schema.member).where(eq(schema.member.id, id)))[0].name;
+		for (const mode of ['mirror', 'synced', 'moved'] as const) {
+			await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+			const mineDone = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: me.id, name: ` Jordan ${mode} ` }, memberId: me.id })));
+			expect(mineDone.thrown).toMatchObject({ status: 303, location: '/settings' });
+			expect(await nameOf(me.id)).toBe(`Jordan ${mode}`);
+			const theirs = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: other.id, name: 'Sam Example' }, memberId: me.id })));
+			expect(theirs.thrown?.status).toBe(303);
+			expect(await nameOf(other.id)).toBe('Sam Example');
+		}
+		// Empty clears it, so the email shows again.
+		await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: other.id, name: '  ' }, memberId: me.id })));
+		expect(await nameOf(other.id)).toBeNull();
+	});
+
+	test('a name cannot be set on a member of another group, or by a viewer', async () => {
+		const [other] = await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer' }).returning();
+		const viewer = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { role: 'viewer', form: { id: other.id, name: 'Nope' } })));
+		expect(viewer.thrown?.status).toBe(403);
+		const gone = await outcome(async () => settings.actions.rename(await eventFor(db, orgId, { form: { id: '00000000-0000-4000-8000-000000000000', name: 'Nope' } })));
+		expect(gone.returned).toMatchObject({ status: 400 });
+		expect((await db.select().from(schema.member).where(eq(schema.member.id, other.id)))[0].name).toBeNull();
+	});
+
+	test('each team row has a name form: Your name on your own row, Their name on the others, with a Save key', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'viewer', name: 'Sam Example' });
+		const body = await page(me.id);
+		expect(body.match(/action="\?\/rename"/g)).toHaveLength(2);
+		expect(body).toMatch(/<label[^>]*>Your name<\/label>/);
+		expect((body.match(/<label[^>]*>Their name<\/label>/g) ?? []).length).toBe(2);
+		expect(body).toContain('value="Sam Example"');
+		const forms = [...body.matchAll(/<form[^>]*action="\?\/rename"[\s\S]*?<\/form>/g)].map((m) => m[0]);
+		expect(forms).toHaveLength(2);
+		for (const f of forms) expect(f.replace(/<[^>]*>/g, ' ')).toMatch(/\bSave\b/);
+	});
+
 	test('the only organizer has no Remove button and says why', async () => {
 		await db.insert(schema.member).values({ org_id: orgId, email: 'only@example.org', role: 'organizer' });
 		const body = await page();
@@ -519,7 +559,7 @@ describe('settings', () => {
 	test('Settings saves How volunteers reach you and refuses an email with no @', async () => {
 		expect(await page()).toContain('How volunteers reach you');
 		const bad = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: 'Jordan Example', phone: '(202) 555-0100', email: 'organizer.example.org' } })));
-		expect(bad.returned).toMatchObject({ status: 400, data: { error: 'That email does not look right' } });
+		expect(bad.returned).toMatchObject({ status: 400, data: { error: 'That email does not look right.' } });
 		const twice = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { email: 'a@b@example.org' } })));
 		expect(twice.returned).toMatchObject({ status: 400 });
 		const ok = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: ' Jordan Example ', phone: '(202) 555-0100', email: 'organizer@example.org' } })));

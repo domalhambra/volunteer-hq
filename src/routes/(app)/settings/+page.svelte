@@ -23,6 +23,12 @@
 							<strong>{m.name?.trim() || m.email}</strong>{m.name?.trim() ? ` · ${m.email}` : ''} · {m.role === 'organizer' ? 'Organizer' : 'Viewer'}{m.isYou ? ' (you)' : ''}
 							{#if !m.canRemove}<br /><span class="quiet">The only organizer. Add another before you can remove this one.</span>{/if}
 						</span>
+						<form method="POST" action="?/rename" class="rename">
+							<input type="hidden" name="id" value={m.id} />
+							<label for={`name-${m.id}`}>{m.isYou ? 'Your name' : 'Their name'}</label>
+							<input id={`name-${m.id}`} type="text" name="name" value={m.name ?? ''} autocomplete={m.isYou ? 'name' : 'off'} />
+							<Button variant="row">Save</Button>
+						</form>
 						{#if m.role === 'viewer'}
 							<form method="POST" action="?/private">
 								<input type="hidden" name="id" value={m.id} /><input type="hidden" name="on" value={m.sees_private ? '0' : '1'} />
@@ -178,3 +184,14 @@
 		</div>
 	</section>
 </main>
+
+<style>
+	/* The name form sits on its own line under the row's words, label above its field, key beside it. */
+	.rename {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+		flex-basis: 100%;
+	}
+</style>

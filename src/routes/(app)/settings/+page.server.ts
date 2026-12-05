@@ -13,6 +13,7 @@ import {
 	moveBack,
 	removeMember,
 	setGoal,
+	setMemberName,
 	setSeesPrivate,
 	turnOffSync,
 	turnOnSync,
@@ -90,6 +91,14 @@ export const actions: Actions = {
 		flash(event.cookies, 'Saved. That address can no longer sign in.');
 		redirect(303, back);
 	},
+	// A name on the team: the call script and the history show it. Open to any member's row, in every mode (it is the team, not the schedule).
+	rename: async (event) => {
+		const { org } = organizer(event);
+		const form = await event.request.formData();
+		if (!(await setMemberName(getDb(), org.id, String(form.get('id') ?? ''), String(form.get('name') ?? '')))) return fail(400, { error: 'That member is not on the team.' });
+		flash(event.cookies, 'Saved. The name is changed.');
+		redirect(303, back);
+	},
 	private: async (event) => {
 		const { org } = organizer(event);
 		const form = await event.request.formData();
@@ -134,7 +143,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const get = (k: string, max: number) => String(form.get(k) ?? '').trim().slice(0, max);
 		const [name, phone, email] = [get('name', 120), get('phone', 40), get('email', 200)];
-		if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(400, { error: 'That email does not look right' });
+		if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(400, { error: 'That email does not look right.' });
 		await updateGroup(getDb(), org.id, { contact_name: name || null, contact_phone: phone || null, contact_email: email || null });
 		flash(event.cookies, 'Saved. Volunteers see this when their link is turned off.');
 		redirect(303, back);

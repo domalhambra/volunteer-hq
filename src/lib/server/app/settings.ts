@@ -44,6 +44,14 @@ export async function removeMember(db: Db, orgId: string, id: string) {
 	});
 }
 
+/** Sets or clears a member's name (blank shows the email again). False when that member is not on this team. */
+export async function setMemberName(db: Db, orgId: string, id: string, name: string): Promise<boolean> {
+	const scoped = forOrg(db, orgId);
+	if (!(await scoped.select(schema.member, eq(schema.member.id, id))).length) return false;
+	await scoped.update(schema.member, { name: name.trim().slice(0, 120) || null }, eq(schema.member.id, id));
+	return true;
+}
+
 export async function setSeesPrivate(db: Db, orgId: string, id: string, on: boolean) {
 	await forOrg(db, orgId).update(schema.member, { sees_private: on }, and(eq(schema.member.id, id), eq(schema.member.role, 'viewer')));
 }
