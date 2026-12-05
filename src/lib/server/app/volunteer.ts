@@ -303,7 +303,8 @@ export async function linkProblem(db: Db, token: string): Promise<LinkOff> {
 	const words = `Hi ${first || 'there'}, my Volunteer HQ link for ${group.name} says it is turned off. Could you send me a new one? Thanks.`;
 	const phone = (group.contact_phone ?? '').trim();
 	const digits = phone.replace(/\D/g, '');
-	const tel = `tel:${digits.length === 10 ? '+1' : '+'}${digits}`;
+	// A country code only for a number that is plainly a US one; any other length is dialled as typed.
+	const tel = `tel:${digits.length === 10 ? '+1' : digits.length === 11 && digits.startsWith('1') ? '+' : ''}${digits}`;
 	const email = (group.contact_email ?? '').trim();
 	return {
 		off: true,

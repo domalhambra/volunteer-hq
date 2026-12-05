@@ -1,9 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { findByPhoneOrEmail, groupForJoin, matchOrAdd, mayBook, openSpots, storeAnswers } from '../../../../lib/server/app/volunteer';
+import { countFull, findByPhoneOrEmail, groupForJoin, matchOrAdd, mayBook, openSpots, storeAnswers } from '../../../../lib/server/app/volunteer';
 import { inGroup } from '../../../../lib/server/app/history';
-import { placePerson } from '../../../../lib/server/app/book';
+import { placePerson, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { firstOf, rememberSignup, takeSignup } from '../../../../lib/server/app/signupNote';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import type { Db } from '../../../../lib/server/db/client';
 import type * as schema from '../../../../lib/server/db/schema';
@@ -83,12 +84,14 @@ export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(db, event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
 	// A synced group: find yourself by phone or email first (D13). No spots before that.
-	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, missed: 0, first: '', took: [] };
+	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, notes: [], first: '', took: [] };
 	const now = new Date();
 	const open = await openSpots(db, group, now, 14);
 	const query = parseSpotQuery(event.url.searchParams);
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
 	const done = event.url.searchParams.get('done');
+	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
+	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [] };
 	return {
 		fallback: false,
 		group: group.name,
@@ -98,8 +101,8 @@ export const load: PageServerLoad = async (event) => {
 		total,
 		query,
 		done,
-		missed: Number(event.url.searchParams.get('missed') ?? 0),
-		first: (event.url.searchParams.get('n') ?? '').trim().split(/\s+/)[0].slice(0, 40),
+		notes: said.notes,
+		first: said.first,
 		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
@@ -135,22 +138,17 @@ export const actions: Actions = {
 			await storeAnswers(t, group.id, person.source_key, 'Sign-up page', { name, email, phone }, answers, today);
 			return person;
 		});
-		const open = new Set((await openSpots(db, group, new Date(), 14)).map((s) => s.key));
-		const took: string[] = [];
-		let missed = 0;
-		for (const key of picked) {
-			if (!open.has(key)) {
-				missed++;
-				continue;
-			}
-			const done = await placePerson(db, group.id, group.time_zone, { personKey: person.source_key, shiftKey: key, source: 'signup', by: `volunteer:${person.source_key}` });
-			if (done.ok) took.push(key);
-			else missed++;
-		}
-		// Only what they typed and the shifts they took go in the address, so the next page can say it back.
-		const back = new URLSearchParams({ done: String(took.length), missed: String(missed) });
-		for (const key of took) back.append('s', key);
-		back.set('n', name.split(/\s+/)[0]);
+		// One transaction under the group's lock, the own link's way: overlaps skip, full spots lose, the rest are gone.
+		const asked = [...new Set(picked)];
+		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
+		const offered = asked.filter((k) => open.has(k));
+		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, by: `volunteer:${person.source_key}`, source: 'signup' });
+		const full = (await countFull(db, group, asked.filter((k) => !open.has(k)), person.source_key)) + done.full;
+		const other = asked.length - offered.length + done.gone - full;
+		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
+		const back = new URLSearchParams({ done: String(done.booked.length) });
+		for (const key of done.booked) back.append('s', key);
+		rememberSignup(event.cookies, { first: firstOf(name), notes: takeNotes(done.skipped, full, other) });
 		redirect(303, `/join/${event.params.slug}?${back}`);
 	}
 };

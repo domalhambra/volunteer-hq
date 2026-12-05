@@ -4,6 +4,7 @@ import { getDb } from '../../../../lib/server/db/client';
 import { fromPersonLink, groupBySlug, matchOrAdd, myShifts, nextMonday, openSpots, saveFree } from '../../../../lib/server/app/volunteer';
 import { inGroup } from '../../../../lib/server/app/history';
 import { addDays, dateWords, timeWords, todayIn, weekday } from '../../../../lib/schedule/dates';
+import { firstOf, rememberSignup, takeSignup } from '../../../../lib/server/app/signupNote';
 import { timesFit } from '../../../../lib/schedule/fit';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
 import type { Db } from '../../../../lib/server/db/client';
@@ -26,8 +27,6 @@ async function knownFrom(db: Db, group: Group, from: string | null) {
 	const found = await fromPersonLink(db, from);
 	return found && found.group.id === group.id ? { token: from, person: found.person } : null;
 }
-
-const firstOf = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) ?? '';
 
 /** What was sent, read back from the address it redirected to. Only what the volunteer typed. */
 function told(params: URLSearchParams) {
@@ -73,7 +72,7 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		...base,
 		done: {
-			first: base.first ?? firstOf(event.url.searchParams.get('n')),
+			first: base.first ?? takeSignup(event.cookies).first,
 			days: said.days.map((d) => DAY_NAMES[d - 1]),
 			times: said.times,
 			areas: said.areas,
@@ -109,7 +108,7 @@ export const actions: Actions = {
 		if (times.length) back.set('time', times.join(','));
 		if (areas.length) back.set('area', areas.join(','));
 		if (known) back.set('from', known.token);
-		else if (name) back.set('n', firstOf(name));
+		else if (name) rememberSignup(event.cookies, { first: firstOf(name), notes: [] });
 		redirect(303, `/free/${event.params.slug}?${back}`);
 	}
 };

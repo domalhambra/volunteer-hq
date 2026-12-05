@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
-import { answer, takeSpots } from '../../../../lib/server/app/book';
+import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
 
@@ -75,6 +75,7 @@ export const actions: Actions = {
 		const { group, person } = await who(event.params.token);
 		const form = await event.request.formData();
 		const posted = [...new Set(form.getAll('shift').map(String).filter(Boolean))];
+		if (!posted.length) return fail(400, { error: 'Check at least one spot first.' });
 		// Each posted spot must still be one this person could take.
 		const open = new Set((await openSpots(getDb(), group, new Date(), 14, person.source_key)).map((s) => s.key));
 		const asked = posted.filter((k) => open.has(k));
@@ -92,9 +93,7 @@ export const actions: Actions = {
 		const n = done.booked.length;
 		const words = [
 			`You took ${n} ${n === 1 ? 'spot' : 'spots'}. They are on your list below.`,
-			full ? `${full} ${full === 1 ? 'was' : 'were'} taken by someone else first.` : '',
-			other > 0 ? `${other} of those spots ${other === 1 ? 'was' : 'were'} not open any more.` : '',
-			...done.skipped.map((s) => `${s.spot} was skipped: it is at the same time as ${s.with}.`)
+			...takeNotes(done.skipped, full, other)
 		];
 		redirect(303, back(event.params.token, words.filter(Boolean).join(' ')));
 	}

@@ -274,6 +274,18 @@ export type TakeResult = {
 	swapped: boolean;
 };
 
+/**
+ * The sentences that tell a volunteer what a take did not book, shared by the own link and the sign-up page.
+ * `full` spots were taken by someone else first; `other` were not open any more; each overlap names the spot and its clash.
+ */
+export function takeNotes(skipped: TakeResult['skipped'], full: number, other: number): string[] {
+	return [
+		full ? `${full} ${full === 1 ? 'was' : 'were'} taken by someone else first.` : '',
+		other > 0 ? `${other} of those spots ${other === 1 ? 'was' : 'were'} not open any more.` : '',
+		...skipped.map((s) => `${s.spot} was skipped: it is at the same time as ${s.with}.`)
+	].filter(Boolean);
+}
+
 /** "Example Market, 9 am to noon": the place and the time, for a message to the volunteer. */
 async function placeAndTime(t: Db, orgId: string, s: Shift) {
 	return `${(await locationName(t, orgId, s)) ?? 'That spot'}, ${timeWords(s.start_time, s.end_time)}`;
@@ -293,7 +305,7 @@ export async function takeSpots(
 	db: Db,
 	orgId: string,
 	zone: string,
-	p: { personKey: string; shiftKeys: string[]; swap?: string | null; by: string; now?: Date; writer?: Writer }
+	p: { personKey: string; shiftKeys: string[]; swap?: string | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
 ): Promise<TakeResult> {
 	const now = p.now ?? new Date();
 	const sent = { queued: false };
@@ -304,7 +316,11 @@ export async function takeSpots(
 		let old: Booking | null = null;
 		if (p.swap && !(await writes(t, orgId))) {
 			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, p.swap));
-			if (b && b.person_key === p.personKey && HOLDS_SPOT.includes(b.state)) old = b;
+			if (b && b.person_key === p.personKey && HOLDS_SPOT.includes(b.state)) {
+				// Only a spot still ahead can be swapped out.
+				const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+				if (os && zonedInstant(os.date, os.start_time, zone) > now) old = b;
+			}
 		}
 		const shifts = (await scoped.select(schema.shift, inArray(schema.shift.source_key, p.shiftKeys.length ? p.shiftKeys : ['']))).sort(
 			(a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.source_key.localeCompare(b.source_key)
@@ -321,7 +337,7 @@ export async function takeSpots(
 				if (clash.kind === 'full') out.full += 1;
 				continue;
 			}
-			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: 'volunteer', by: p.by, now }, now, sent, old?.source_key);
+			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now }, now, sent, old?.source_key);
 			if (placed.ok) out.booked.push(placed.shiftKey);
 			else {
 				out.gone += 1;
@@ -434,7 +450,7 @@ export async function answer(
 				words = `${name} can't make it to ${at}. The spot is open.`;
 				break;
 			case 'putback':
-				Object.assign(next, { state: 'booked' });
+				Object.assign(next, { state: 'booked', cancel_reason: null });
 				words = `${name} is back on ${at}.`;
 				break;
 			case 'remove':

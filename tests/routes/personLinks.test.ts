@@ -185,6 +185,12 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(doneOf(other)).toBe('You took 1 spot. They are on your list below. 2 of those spots were not open any more.');
 	});
 
+	test('pressing the take key with nothing checked says to check a spot first', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const r = await take(token, {});
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Check at least one spot first.' } });
+	});
+
 	test('none open books nothing and says so', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await take(token, { shift: [MARKET_THU] });
@@ -422,6 +428,15 @@ describe('links that are turned off, and When are you free', () => {
 	};
 	const contact = (c: Record<string, string | null>) => db.update(schema.org).set(c).where(eq(schema.org.id, orgId));
 
+	test('a saved phone that is not ten digits is not given a country code', async () => {
+		await contact({ contact_name: 'Jordan Example', contact_phone: '555-0100' });
+		const { body } = await offPage(await off());
+		expect(body).toContain('href="tel:5550100"');
+		expect(body).not.toContain('tel:+');
+		await contact({ contact_phone: '1 (202) 555-0100' });
+		expect((await offPage(await off())).body).toContain('href="tel:+12025550100"');
+	});
+
 	test('a turned-off own link shows the group, Call, Text and Email keys with the saved contact', async () => {
 		await contact({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100', contact_email: 'organizer@example.org' });
 		const { data, body } = await offPage(await off());
@@ -482,13 +497,19 @@ describe('links that are turned off, and When are you free', () => {
 		expect(r.thrown?.status).toBe(404);
 	});
 
+	// The cookies the last send set: the next page load carries them, as the browser does.
+	let carried: unknown = null;
 	const send = async (form: Record<string, string | string[]>) => {
-		const r = await outcome(async () => free.actions.default((await ev(`/free/${slug}`, { params: { slug }, form })) as never));
+		const e = (await ev(`/free/${slug}`, { params: { slug }, form })) as unknown as { cookies: unknown };
+		carried = e.cookies;
+		const r = await outcome(async () => free.actions.default(e as never));
 		return (r.thrown as { status: number; location: string }).location;
 	};
 	const freePageAt = async (location: string) => {
 		const url = new URL(location, 'http://localhost');
-		const data = await free.load((await eventFor(db, orgId, { params: { slug }, path: `${url.pathname}${url.search}`, signedOut: true })) as never);
+		const next = (await eventFor(db, orgId, { params: { slug }, path: `${url.pathname}${url.search}`, signedOut: true })) as unknown as { cookies: unknown };
+		next.cookies = carried;
+		const data = await free.load(next as never);
 		return { data, body: render(freePage as never, { props: { data, form: null } as never }).body };
 	};
 

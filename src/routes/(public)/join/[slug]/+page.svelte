@@ -54,7 +54,8 @@
 		{/if}
 	{:else if data.done !== null}
 		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
-		{#if data.missed}<p class="attention">{data.missed} {data.missed === 1 ? 'spot was' : 'spots were'} taken before you. Pick another from the sign-up page, or the organizer will find you one.</p>{/if}
+		{#each data.notes as n (n)}<p class="attention">{n}</p>{/each}
+		{#if data.notes.length}<p class="quiet">Pick another from the sign-up page, or the organizer will find you one.</p>{/if}
 		{#if data.took.length}
 			<section class="paper panel">
 				<div class="plate"><h2>Your spots</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'spot' : 'spots'}</span></div>

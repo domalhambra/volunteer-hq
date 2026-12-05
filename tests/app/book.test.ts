@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { answer, lapsePencils, movePerson, placePerson } from '../../src/lib/server/app/book';
+import { answer, lapsePencils, movePerson, placePerson, takeSpots } from '../../src/lib/server/app/book';
 import { undo } from '../../src/lib/server/app/history';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -160,5 +160,36 @@ describe('undo', () => {
 		if (!done.ok) throw new Error(done.why);
 		const other = await seededGroup(db, undefined, 'Other Group');
 		expect(await undo(db, other, done.change, 'o')).toEqual({ ok: false, why: 'That change is not in the history.' });
+	});
+});
+
+describe('put back and swap', () => {
+	test('putting a swapped booking back clears the swapped reason', async () => {
+		await place(DEVON, PLAZA_FRI);
+		const key = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		await db.update(schema.booking).set({ state: 'cancelled', cancel_reason: 'swapped' }).where(eq(schema.booking.source_key, key));
+		const done = await answer(db, orgId, ZONE, key, 'putback', { by: 'organizer@example.org', as: 'organizer' }, NOW);
+		expect(done.ok).toBe(true);
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toMatchObject({ state: 'booked', cancel_reason: null });
+	});
+
+	test('a swap of a booking whose shift is already past is refused: the old booking stays', async () => {
+		await addShift('shift:new', '2025-12-06', '09:00', '10:00', 2);
+		await addShift('shift:past', '2025-12-01', '09:00', '12:00', 2);
+		await place(DEVON, PLAZA_FRI).then(() => undefined);
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'app:past', sheet_id: 'x', source_row: 0, person_key: DEVON, shift_key: 'shift:past', state: 'booked', plus_one: false, source: 'organizer', changed_by: 'organizer' });
+		const done = await takeSpots(db, orgId, ZONE, { personKey: DEVON, shiftKeys: ['shift:new'], swap: 'app:past', by: 'volunteer:x', now: NOW });
+		expect(done.booked).toEqual(['shift:new']);
+		expect(done.swapped).toBe(false);
+		expect((await bookingOf(DEVON, 'shift:past')).state).toBe('booked');
+	});
+
+	test('a swap of a booking still ahead releases it when something new is booked', async () => {
+		await addShift('shift:new', '2025-12-06', '09:00', '10:00', 2);
+		await place(DEVON, PLAZA_FRI);
+		const key = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
+		const done = await takeSpots(db, orgId, ZONE, { personKey: DEVON, shiftKeys: ['shift:new'], swap: key, by: 'volunteer:x', now: NOW });
+		expect(done.swapped).toBe(true);
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
 	});
 });

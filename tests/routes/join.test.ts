@@ -6,7 +6,8 @@ import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { eventFor, outcome } from '../helpers/event';
+import { eventFor, jar, outcome } from '../helpers/event';
+import { placePerson } from '../../src/lib/server/app/book';
 import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -47,8 +48,13 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const post = async (form: Record<string, string | string[]>) =>
-	outcome(async () => join.actions.default(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })));
+/** The cookies the last sign-up post set: the next page load carries them, as the browser does. */
+let carried: ReturnType<typeof jar> | null = null;
+const post = async (form: Record<string, string | string[]>) => {
+	const e = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })) as unknown as { cookies: ReturnType<typeof jar> };
+	carried = e.cookies;
+	return outcome(async () => join.actions.default(e as never));
+};
 const returned = <T>(r: Awaited<ReturnType<typeof post>>) => ((r.returned as { data?: T })?.data ?? r.returned) as T;
 const html = (data: unknown, form: unknown) => render(joinPage as never, { props: { data, form } as never }).body;
 const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
@@ -286,7 +292,9 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
 		const loc = (r.thrown as { location: string }).location;
 		const url = new URL(loc, 'http://localhost');
-		const data = await join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `${url.pathname}${url.search}`, signedOut: true }));
+		const next = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `${url.pathname}${url.search}`, signedOut: true })) as unknown as { cookies: unknown };
+		next.cookies = carried;
+		const data = await join.load(next as never);
 		const body = html(data, null);
 		const t = text(body);
 		expect(t).toContain("You're in, Rowan");
@@ -367,5 +375,93 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		const after = await db.select().from(schema.booking).where(eq(schema.booking.person_key, AVERY));
 		for (const b of before) expect(after.find((a) => a.source_key === b.source_key)).toMatchObject({ state: b.state });
 		expect(after.length).toBe(before.length + 1);
+	});
+});
+
+describe('the sign-up page: filters without a name, more days, overlaps and the first name', () => {
+	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+	const loadAt = async (query = '') => join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}${query}`, signedOut: true }));
+	const CLASH = 'shift:clash-fri';
+	const addClash = () =>
+		db.insert(schema.shift).values({ org_id: orgId, source_key: CLASH, source_row: 0, place_key: 'place:example market', date: '2025-12-05', start_time: '12:00', end_time: '15:00', spots: 3 });
+
+	test('every filter key skips the browser checks, so a filter works before a name is typed', async () => {
+		await move();
+		const body = html(await loadAt('?when=3d'), null);
+		const keys = body.match(/<button[^>]*name="filter"[^>]*>/g)!;
+		expect(keys.length).toBeGreaterThanOrEqual(11);
+		for (const k of keys) expect(k, k).toContain('formnovalidate');
+	});
+
+	test('a filter post with no name and half an email is handled as a filter', async () => {
+		await move();
+		const r = await post({ name: '', email: 'half@', when: '2w', tod: 'any', part: '', filter: 'tod:am' });
+		expect(r.thrown).toBeUndefined();
+		expect(returned<{ filtered: boolean; query: { tod: string } }>(r)).toMatchObject({ filtered: true, query: { tod: 'am' } });
+		expect((await db.select().from(schema.person)).find((p) => p.email === 'half@')).toBeUndefined();
+	});
+
+	test('Show more days is a submit key of the form, not a link, and posting it keeps the typed fields and checked spots', async () => {
+		await move();
+		const body = html(await loadAt('?when=3d'), null);
+		expect(body).not.toMatch(/<a[^>]*>\s*Show more days/);
+		const more = body.match(/<button[^>]*>(?:<!---->)?\s*Show more days\s*(?:<!---->)?<\/button>/)![0];
+		expect(more).toContain('name="filter"');
+		expect(more).toContain('value="when:week"');
+		expect(more).toContain('formnovalidate');
+		expect(more).toContain('form="join-form"');
+		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest'], when: '3d', tod: 'any', part: '' };
+		const r = returned<{ name: string; email: string; query: { when: string }; picked: string[]; areas: string[] }>(await post({ ...typed, shift: PLAZA_FRI, filter: 'when:week' }));
+		expect(r).toMatchObject({ name: typed.name, email: typed.email, query: { when: 'week' }, picked: [PLAZA_FRI], areas: ['Northwest'] });
+		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
+	});
+
+	const note = (r: Awaited<ReturnType<typeof post>>, e: { cookies: ReturnType<typeof jar> }) => ({ location: (r.thrown as { location: string }).location, e });
+	const signedUp = async (form: Record<string, string | string[]>) => {
+		const e = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r = await outcome(async () => join.actions.default(e as never));
+		return note(r, e);
+	};
+	const landing = async (s: { location: string; e: { cookies: ReturnType<typeof jar> } }) => {
+		const url = new URL(s.location, 'http://localhost');
+		const l = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `${url.pathname}${url.search}`, signedOut: true })) as unknown as { cookies: ReturnType<typeof jar> };
+		l.cookies = s.e.cookies;
+		return (await join.load(l as never)) as { notes: string[]; first: string };
+	};
+
+	test('two checked spots at the same time: one booked, the other said to be skipped for the clash', async () => {
+		await move();
+		await addClash();
+		const s = await signedUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: [PLAZA_FRI, CLASH] });
+		const mine = await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'));
+		expect(mine.map((b) => b.shift_key)).toEqual([PLAZA_FRI]);
+		const data = await landing(s);
+		expect(data.notes).toEqual(['Example Market, noon to 3 pm was skipped: it is at the same time as Test Plaza.']);
+		const t = text(html(data, null));
+		expect(t).toContain('was skipped: it is at the same time as Test Plaza.');
+		expect(t).not.toContain('taken before you');
+	});
+
+	test('a full spot is said to be taken by someone else first, and any other refusal gets the neutral sentence', async () => {
+		await move();
+		const full = 'shift:one-spot';
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: full, source_row: 0, place_key: 'place:test plaza', date: '2025-12-06', start_time: '09:00', end_time: '10:00', spots: 1 });
+		await placePerson(db, orgId, 'America/New_York', { personKey: AVERY, shiftKey: full, source: 'organizer', by: 'x' });
+		const s = await signedUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: [PLAZA_FRI, full, 'shift:nowhere'] });
+		const data = await landing(s);
+		expect(data.notes.join(' ')).toContain('1 was taken by someone else first.');
+		expect(data.notes.join(' ')).toContain('1 of those spots was not open any more.');
+	});
+
+	test('the first name never goes in the address, and the next page still greets by it', async () => {
+		await move();
+		const s = await signedUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		expect(s.location).not.toContain('Rowan');
+		expect(s.location).not.toMatch(/[?&]n=/);
+		const data = await landing(s);
+		expect(data.first).toBe('Rowan');
+		expect(text(html(data, null))).toContain("You're in, Rowan");
+		// Read once: a second look has no name.
+		expect(((await landing(s)) as { first: string }).first).toBe('');
 	});
 });

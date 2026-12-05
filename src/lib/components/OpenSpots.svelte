@@ -84,7 +84,7 @@
 			<strong>{s.where}</strong>
 			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
-			{#if clash}<span class="why">Same time as one of your shifts</span>{/if}
+			{#if clash}<span class="why">A spot at the same time as one of yours can't be checked.</span>{/if}
 		</label>
 		<label class="key key-row take" aria-disabled={clash ? 'true' : undefined}>
 			{#if clash}
@@ -120,7 +120,13 @@
 		</div>
 		<p class="quiet count">
 			Showing {spots.length} of {total} open spots.
-			{#if wider}<a href={link({ when: wider })}>Show more days</a>{/if}
+			{#if wider}
+				{#if formId}
+					<Button variant="row" form={formId} formnovalidate name="filter" value={`when:${wider}`}>Show more days</Button>
+				{:else}
+					<a href={link({ when: wider })}>Show more days</a>
+				{/if}
+			{/if}
 		</p>
 
 		<form method="POST" {action} id={formId}>
@@ -242,7 +248,6 @@
 	}
 	.why {
 		color: var(--limonite-ink);
-		font-size: var(--fs-label);
 	}
 	/* The button stays in view while the list scrolls. */
 	.signup {
