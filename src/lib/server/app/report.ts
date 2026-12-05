@@ -12,7 +12,7 @@ import { syncStack } from '../sync/sheetLog';
 import { flush } from './book';
 import { inGroup, logChange } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
-import { handoffEffect, sheetsOutFrom } from './petition';
+import { handoffEffect, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { publicShift, type PublicShift } from './volunteer';
