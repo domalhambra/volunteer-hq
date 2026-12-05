@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
-import { eventFor, outcome } from '../helpers/event';
+import { eventFor, jar, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -420,6 +420,34 @@ describe('settings', () => {
 		const r = await outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })));
 		expect(r.returned).toMatchObject({ status: 400 });
 		expect(r.returned).toMatchObject({ data: { error: 'The group needs at least one organizer.' } });
+	});
+
+	test('two removals at once leave one organizer', async () => {
+		const [a, b] = await db.insert(schema.member).values([
+			{ org_id: orgId, email: 'a@example.org', role: 'organizer' },
+			{ org_id: orgId, email: 'b@example.org', role: 'organizer' }
+		]).returning();
+		const runs = await Promise.all([a, b].map((m) => outcome(async () => settings.actions.remove(await eventFor(db, orgId, { form: { id: m.id } })))));
+		const left = (await db.select().from(schema.member).where(eq(schema.member.org_id, orgId))).filter((m) => m.role === 'organizer');
+		expect(left).toHaveLength(1);
+		expect(runs.filter((r) => (r.returned as { data?: { error?: string } } | undefined)?.data?.error === 'The group needs at least one organizer.')).toHaveLength(1);
+	});
+
+	test('removing yourself goes straight to sign-in, with no Saved message', async () => {
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'me@example.org', role: 'organizer' }).returning();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'organizer' });
+		const event = (await eventFor(db, orgId, { form: { id: me.id }, memberId: me.id })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r = await outcome(async () => settings.actions.remove(event as never));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/sign-in' });
+		expect([...event.cookies.store.keys()]).toEqual([]);
+		expect(await db.select().from(schema.member).where(eq(schema.member.id, me.id))).toEqual([]);
+		// Removing someone else still flashes Saved and returns to Settings.
+		const other = (await db.select().from(schema.member).where(eq(schema.member.email, 'other@example.org')))[0];
+		await db.insert(schema.member).values({ org_id: orgId, email: 'third@example.org', role: 'organizer' });
+		const ev2 = (await eventFor(db, orgId, { form: { id: other.id }, memberId: 'someone-else' })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r2 = await outcome(async () => settings.actions.remove(ev2 as never));
+		expect(r2.thrown).toMatchObject({ status: 303, location: '/settings' });
+		expect(ev2.cookies.store.size).toBe(1);
 	});
 
 	const page = async (memberId?: string) => {

@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { SESSION_COOKIE } from '../../../lib/server/auth/session';
 import { getDb } from '../../../lib/server/db/client';
 import { groupSettings } from '../../../lib/server/app/homeNumbers';
 import { flash, organizer } from '../../../lib/server/app/guard';
@@ -77,9 +78,15 @@ export const actions: Actions = {
 		redirect(303, back);
 	},
 	remove: async (event) => {
-		const { org } = organizer(event);
-		const problem = await removeMember(getDb(), org.id, String((await event.request.formData()).get('id') ?? ''));
+		const { org, member } = organizer(event);
+		const id = String((await event.request.formData()).get('id') ?? '');
+		const problem = await removeMember(getDb(), org.id, id);
 		if (problem) return fail(400, { error: problem });
+		// Removing yourself ends your session: straight to sign-in, with no Saved message to flash first.
+		if (id === member.id) {
+			event.cookies.delete(SESSION_COOKIE, { path: '/' });
+			redirect(303, '/sign-in');
+		}
 		flash(event.cookies, 'Saved. That address can no longer sign in.');
 		redirect(303, back);
 	},

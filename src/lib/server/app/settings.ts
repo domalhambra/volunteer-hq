@@ -5,7 +5,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
-import { lockGroup, logChange } from './history';
+import { inGroup, lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
 import { hasPendingWrites } from '../sync/outbox';
@@ -25,17 +25,23 @@ export async function addMember(db: Db, orgId: string, email: string, role: 'org
 	return null;
 }
 
-/** Removes a member and their sessions. The last organizer stays. */
+/**
+ * Removes a member and their sessions. The last organizer stays. The count and
+ * the delete are one transaction under the group's lock, so two removals at once
+ * cannot both pass the count.
+ */
 export async function removeMember(db: Db, orgId: string, id: string) {
-	const scoped = forOrg(db, orgId);
-	const all = await scoped.select(schema.member);
-	const target = all.find((m) => m.id === id);
-	if (!target) return 'That member is not on the team.';
-	if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
-		return 'The group needs at least one organizer.';
-	await scoped.delete(schema.session, eq(schema.session.member_id, id));
-	await scoped.delete(schema.member, eq(schema.member.id, id));
-	return null;
+	return inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const all = await scoped.select(schema.member);
+		const target = all.find((m) => m.id === id);
+		if (!target) return 'That member is not on the team.';
+		if (target.role === 'organizer' && all.filter((m) => m.role === 'organizer').length === 1)
+			return 'The group needs at least one organizer.';
+		await scoped.delete(schema.session, eq(schema.session.member_id, id));
+		await scoped.delete(schema.member, eq(schema.member.id, id));
+		return null;
+	});
 }
 
 export async function setSeesPrivate(db: Db, orgId: string, id: string, on: boolean) {
