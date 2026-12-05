@@ -237,6 +237,21 @@ describe('the page', () => {
 		expect(t).not.toContain('Show 1 more');
 	});
 
+	test('a pencilled person on the shift reads tentative, never pencilled in', async () => {
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:lane', source_row: 0, person_key: 'p:lane', shift_key: SAT_8AM, state: 'pencilled', source: 'organizer' });
+		const { data, t } = await draw('moved');
+		expect((data as { state: string }).state).toBe('Lane M. is tentative.');
+		expect(t).not.toContain('pencilled');
+	});
+
+	test('New is the New tag, not a pill', async () => {
+		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, 'p:lane'));
+		await db.delete(schema.contact).where(eq(schema.contact.person_key, 'p:lane'));
+		const html = render(refillPage as never, { props: { data: (await draw('moved')).data, form: null } as never }).body;
+		expect(html).toMatch(/<span class="tag new[^"]*"[^>]*>New<\/span>/);
+		expect(html).not.toContain('pill');
+	});
+
 	test('the buttons read Ask and Book, and Leave this spot open is in a fold', async () => {
 		const { t } = await draw('moved');
 		expect(t).toContain('Ask Lane');

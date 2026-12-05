@@ -17,7 +17,7 @@
 		<div>
 			<p>
 				<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>
-				{#if f.isNew}<span class="pill gap">New</span>{/if}
+				{#if f.isNew}<span class="tag new">New</span>{/if}
 				{f.reasons.filter((r) => !(f.isNew && r.startsWith('New.'))).join(' · ')}
 				{#if f.labels.length}<span class="quiet">· {f.labels.join(', ')}</span>{/if}
 			</p>

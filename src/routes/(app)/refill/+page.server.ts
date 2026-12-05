@@ -20,7 +20,7 @@ export const load: PageServerLoad = async (event) => {
 		key,
 		heading: `Fill ${s.open} ${s.open === 1 ? 'spot' : 'spots'} at ${s.where.name}`,
 		when: `${whenWords(s.date, today)}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}.${found.area ? ` ${found.area}.` : ''}`,
-		state: s.people.length ? `${s.people.map((p) => `${p.short} is ${p.state === 'pencilled' ? 'pencilled in' : p.state}`).join('. ')}.` : 'Nobody else is on this shift.',
+		state: s.people.length ? `${s.people.map((p) => `${p.short} is ${p.state === 'pencilled' ? 'tentative' : p.state}`).join('. ')}.` : 'Nobody else is on this shift.',
 		moved: appEdits(org.mode),
 		/** Book and the answers: a synced group's answers go into its workbook. */
 		canAnswer: canChange(org.mode),

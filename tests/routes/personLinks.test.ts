@@ -539,6 +539,11 @@ describe('links that are turned off, and When are you free', () => {
 		expect(keys).toContain(MARKET_NEXT);
 		expect(keys).not.toContain(LIBRARY_NEXT);
 		expect(text(own.body)).toContain('Want to pick now?');
+		// Its own panel, after What happens next, not a paragraph inside it.
+		const panels = [...own.body.matchAll(/<section class="paper panel">[\s\S]*?<\/section>/g)].map((m) => m[0]);
+		const pick = panels.find((p) => p.includes('<h2>Want to pick now?</h2>'));
+		expect(pick).toBeTruthy();
+		expect(panels.find((p) => p.includes('<h2>What happens next</h2>'))).not.toContain('Want to pick now?');
 		expect(own.body).toContain(`action="/v/${token}?/take"`);
 		expect(own.body).toContain('Take this spot');
 		// The same days from the public page, signed as the same person's email: nothing to take.

@@ -36,8 +36,11 @@
 				<li><strong>You answer that message</strong> to say yes. Then the spot is yours.</li>
 				<li><strong>Two days before:</strong> a message asks if you are still coming.</li>
 			</ol>
-			{#if data.from && done.fits.length}
-				<p class="pad">Want to pick now? These open spots fit what you told us:</p>
+		</section>
+		{#if data.from && done.fits.length}
+			<section class="paper panel">
+				<div class="plate"><h2>Want to pick now?</h2></div>
+				<p class="pad">These open spots fit what you told us:</p>
 				<ul class="spots">
 					{#each done.fits as s (s.key)}
 						<li>
@@ -49,8 +52,8 @@
 						</li>
 					{/each}
 				</ul>
-			{/if}
-		</section>
+			</section>
+		{/if}
 	{:else}
 		<h1>When are you free?</h1>
 		<p>For {data.range}.</p>
