@@ -5,10 +5,12 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
 import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
 import { petitionState } from '../../src/lib/server/app/petition';
-import { holdsSheets, reportDue, saveReport } from '../../src/lib/server/app/report';
+import { holdsSheets, reportDue, saveBlank, saveReport, saveWayBack, type WayBack } from '../../src/lib/server/app/report';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
+import { returnPlanned } from '../../src/lib/schedule/custody';
+import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import type { Cell } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -376,5 +378,216 @@ describe('saving a report (synced)', () => {
 		expect(stack.closed_at).toEqual(FRI);
 		expect(await writesTo('id4')).toEqual([]);
 		expect((await scoped().select(schema.sheet_write)).some((w) => 'Status' in w.cells)).toBe(false);
+	});
+});
+
+// ---- The way back and the blank sheets (Task 9a) ----
+
+const DANA_ORGANIZER = 'Dana Organizer';
+const back = (w: Partial<WayBack>, key = BOOKING) =>
+	saveWayBack(db, orgId, BY, key, { how: 'unsure', where: null, when: null, whoKey: null, laterBooking: null, ...w }, { now: NOW });
+const blankStep = (a: Parameters<typeof saveBlank>[4], w?: WayBack, key = BOOKING) => saveBlank(db, orgId, BY, key, a, w, { now: NOW });
+
+/** Finley went, counted 34 and skipped the place: the way back is next. */
+async function counted() {
+	await step('went', { went: 'yes' });
+	await step('count', { signatures: 34 });
+	expect(await step('place')).toEqual({ ok: true, next: 'back' });
+}
+
+const planned = (r: Awaited<ReturnType<typeof reportOf>>, memberId: string) =>
+	returnPlanned({
+		how: r.return_how,
+		where: r.return_where,
+		when: r.return_when,
+		keptForDay: null,
+		run: null,
+		spotTaker: null,
+		collector: r.return_where,
+		handoverToMember: r.return_how === 'handover' && r.return_who_key === memberId,
+		workbookCollector: null
+	}).planned;
+
+describe('the way back (moved)', () => {
+	test('a pickup way back needs an address', async () => {
+		await moved();
+		await scoped().update(schema.person, { home_address: null }, eq(schema.person.source_key, FINLEY));
+		await counted();
+		expect(await back({ how: 'pickup' })).toEqual({ ok: false, why: 'We need an address to come to.' });
+		expect((await reportOf()).return_how).toBeNull();
+		expect(await back({ how: 'pickup', where: ' 5 Example Ave ' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '5 Example Ave' });
+
+		// With an address on People, a pickup with no address takes it.
+		await moved();
+		await counted();
+		expect(await back({ how: 'pickup', when: 'after 5 pm' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' });
+	}, 20_000);
+
+	test('a member chosen from the list is a collector at once; a typed name is not', async () => {
+		await moved();
+		const [m] = await scoped().insert(schema.member, { email: DANA, name: DANA_ORGANIZER, role: 'organizer' });
+		await counted();
+		expect(await back({ how: 'handover', whoKey: m.id })).toEqual({ ok: true, next: 'thanks' });
+		const toMember = await reportOf();
+		expect(toMember).toMatchObject({ return_how: 'handover', return_who_key: m.id, return_where: DANA_ORGANIZER });
+		expect(planned(toMember, m.id)).toBe(true);
+
+		expect(await back({ how: 'handover', where: 'Casey Placeholder' })).toEqual({ ok: true, next: 'thanks' });
+		const typed = await reportOf();
+		expect(typed).toMatchObject({ return_how: 'handover', return_who_key: null, return_where: 'Casey Placeholder' });
+		expect(planned(typed, m.id)).toBe(false);
+
+		// A key that is nobody's is refused; a handover names someone.
+		expect(await back({ how: 'handover', whoKey: 'not-a-member' })).toEqual({ ok: false, why: 'Choose who has them.' });
+		expect(await back({ how: 'handover' })).toEqual({ ok: false, why: 'Type who has them.' });
+	});
+
+	test('keep for a later shift needs a later booking', async () => {
+		await moved();
+		await finleyShift('app:b-early', '2025-12-01');
+		await counted();
+		const later = 'Choose a later shift of yours.';
+		expect(await back({ how: 'keep' })).toEqual({ ok: false, why: later });
+		expect(await back({ how: 'keep', laterBooking: 'app:b-early' })).toEqual({ ok: false, why: later });
+		await finleyShift('app:b-tue', '2025-12-09');
+		await scoped().insert(schema.booking, { source_key: 'app:avery-tue', source_row: 0, person_key: 'email:avery@example.org', shift_key: 'app:b-tue-shift', state: 'booked' });
+		expect(await back({ how: 'keep', laterBooking: 'app:avery-tue' })).toEqual({ ok: false, why: later });
+		expect(await back({ how: 'keep', laterBooking: 'app:b-tue' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'keep', return_where: 'app:b-tue', return_who_key: null });
+	});
+
+	test('moved: a pickup way back makes one open pickup run', async () => {
+		await moved();
+		await counted();
+		await back({ how: 'pickup', when: 'after 5 pm' });
+		await back({ how: 'pickup', when: 'Sunday morning' });
+		const runs = await scoped().select(schema.sheet_run);
+		expect(runs).toHaveLength(1);
+		// Dated the report's day; the organizer sets the real day when naming the runner (PF15).
+		expect(runs[0]).toMatchObject({ kind: 'pickup', person_key: FINLEY, runner: null, date: SAT, where_text: '12 Sample St NE, Sunday morning', done_at: null });
+		// Another way back makes no run.
+		await moved();
+		await counted();
+		await back({ how: 'unsure' });
+		expect(await scoped().select(schema.sheet_run)).toEqual([]);
+	}, 20_000);
+
+	test('the last step of a report finishes it, whichever step that is', async () => {
+		await moved();
+		await counted();
+		expect((await reportOf()).finished_at).toBeNull();
+		expect(await scoped().select(schema.change)).toEqual([]);
+		await back({ how: 'pickup' });
+		expect((await reportOf()).finished_at).toEqual(NOW);
+		expect((await bookingOf()).after_done).toBe(true);
+		expect((await scoped().select(schema.change)).map((l) => l.words)).toEqual(['Finley reported 34 signatures from Sample Farmers Market.']);
+		// A change after the finish writes no second line.
+		await back({ how: 'unsure' });
+		expect(await scoped().select(schema.change)).toHaveLength(1);
+
+		// The blank sheets question last.
+		await moved();
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		const before = (await scoped().select(schema.change)).length;
+		expect(await step('went', { went: 'no' })).toEqual({ ok: true, next: 'blank' });
+		expect(await blankStep('keep')).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'keep', finished_at: NOW });
+		expect((await bookingOf()).after_done).toBe(true);
+		const after = await scoped().select(schema.change);
+		expect(after).toHaveLength(before + 1);
+		expect(after.some((l) => l.words === 'Finley reported not going to Sample Farmers Market.')).toBe(true);
+	}, 20_000);
+
+	test('got none and giving the blank sheets back makes a blank return', async () => {
+		await moved();
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		const handoffs = (await scoped().select(schema.handoff)).length;
+		await step('went', { went: 'yes' });
+		await step('none');
+		expect(await step('place')).toEqual({ ok: true, next: 'blank' });
+		// "Yes, and I'll give them back" leads to the way-back rows.
+		expect(await blankStep('give-back')).toEqual({ ok: true, next: 'back' });
+		expect(await reportOf()).toMatchObject({ return_how: null, finished_at: null });
+		expect(await back({ how: 'pickup', when: 'Monday' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ signatures: 0, return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'Monday', finished_at: NOW });
+		// A volunteer's word is never a handoff (P1).
+		expect((await scoped().select(schema.handoff)).length).toBe(handoffs);
+
+		// Or with the way back in the same post.
+		await moved();
+		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		await step('went', { went: 'no' });
+		const w: WayBack = { how: 'pickup', where: null, when: 'Monday', whoKey: null, laterBooking: null };
+		expect(await blankStep('give-back', w)).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE', finished_at: NOW });
+	}, 20_000);
+
+	test('says none while the record shows 40 out raises the mismatch', async () => {
+		await moved();
+		await scoped().insert(schema.handoff, { source_key: 'app:h-out', source_row: 0, person_key: FINLEY, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 40 });
+		expect(await holdsSheets(db, orgId, FINLEY)).toBe(true);
+		expect(await step('went', { went: 'no' })).toEqual({ ok: true, next: 'blank' });
+		expect(await blankStep('none')).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'none', return_where: null, finished_at: NOW });
+		// The record still shows 40 out: the volunteer's word changes no handoff (P1), so the two disagree.
+		const handoffs = await scoped().select(schema.handoff, eq(schema.handoff.person_key, FINLEY));
+		expect(handoffs).toHaveLength(1);
+		expect(sheetsOutFrom(handoffs)).toBe(40);
+		expect(await holdsSheets(db, orgId, FINLEY)).toBe(true);
+	});
+
+	test('the blank sheets question is for a report with no signatures', async () => {
+		await moved();
+		await counted();
+		expect(await blankStep('none')).toEqual({ ok: false, why: 'Tell us how the signed sheets get back.' });
+		expect((await reportOf()).return_how).toBeNull();
+	});
+
+	test('the way back is refused before the first answer, for another volunteer and once custody moved', async () => {
+		await moved();
+		expect(await back({ how: 'unsure' })).toEqual({ ok: false, why: 'Answer the first question first.' });
+		await scoped().insert(schema.booking, { source_key: 'app:avery-sat', source_row: 0, person_key: 'email:avery@example.org', shift_key: SHIFT, state: 'booked' });
+		expect(await back({ how: 'unsure' }, 'app:avery-sat')).toEqual({ ok: false, why: 'That shift is not yours.' });
+		expect(await blankStep('none', undefined, 'app:avery-sat')).toEqual({ ok: false, why: 'That shift is not yours.' });
+		await counted();
+		await scoped().update(schema.booking, { retriever: 'Alex Sample' }, eq(schema.booking.source_key, BOOKING));
+		expect(await back({ how: 'unsure' })).toEqual({ ok: false, why: 'Picked up. Thank you.' });
+		await scoped().update(schema.booking, { retriever: null, state: 'cancelled' }, eq(schema.booking.source_key, BOOKING));
+		expect(await back({ how: 'unsure' })).toEqual({ ok: false, why: 'That shift is not one of the bookings on your list.' });
+	});
+});
+
+describe('the way back (synced)', () => {
+	const caseyBack = (w: WayBack, g: ReturnType<typeof sheetsHolding>) =>
+		saveWayBack(db, orgId, `volunteer:${CASEY}`, CASEY_THU, w, { now: FRI, writer: g.writer });
+
+	test('synced: a drop spot with a keeper writes the collector cells with no press', async () => {
+		const { g } = await synced();
+		await scoped().insert(schema.member, { email: DANA, name: DANA_ORGANIZER, role: 'organizer' });
+		await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: DANA }] }).where(eq(schema.org.id, orgId));
+		await caseyStep('went', { went: 'yes' }, g);
+		await caseyStep('count', { signatures: 34 }, g);
+		await caseyStep('place', {}, g);
+		const w: WayBack = { how: 'dropoff', where: SPOT.toLowerCase(), when: 'Friday', whoKey: null, laterBooking: null };
+		expect(await caseyBack(w, g)).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf(CASEY_THU)).toMatchObject({ return_how: 'dropoff', return_where: SPOT, return_when: 'Friday' });
+		const log = g.wb['Sheet log'];
+		const h = log[0] as string[];
+		const row = log.find((r) => r[h.indexOf('ID')] === 'S0009')!;
+		expect(row[h.indexOf('Who picks up')]).toBe('Volunteer drops off');
+		expect(row[h.indexOf('Pick up at')]).toBe(SPOT);
+		expect(row[h.indexOf('Petition Keeper')]).toBe(DANA_ORGANIZER);
+		// No run in a synced group: the workbook holds the plan.
+		expect(await scoped().select(schema.sheet_run)).toEqual([]);
+	});
+
+	test("synced: a drop spot is one of the group's", async () => {
+		const { g } = await synced();
+		await caseyStep('went', { went: 'yes' }, g);
+		await caseyStep('count', { signatures: 34 }, g);
+		const w: WayBack = { how: 'dropoff', where: 'Somewhere Else', when: null, whoKey: null, laterBooking: null };
+		expect(await caseyBack(w, g)).toEqual({ ok: false, why: 'Choose where you will drop them.' });
 	});
 });
