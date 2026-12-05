@@ -83,6 +83,22 @@ describe('petition', () => {
 		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(false);
 	});
 
+	test("a report's count is read when the booking's own cell is blank (R7)", async () => {
+		const before = await petitionState(db, await group(), NOW);
+		// Casey's Thursday booking has no Signatures cell; a report of 34 counts there.
+		const casey = (await forOrg(db, orgId).select(schema.booking)).find((b) => b.person_key === 'email:casey@example.org' && b.signatures === null)!;
+		const report = { booking_key: casey.source_key, person_key: casey.person_key, shift_key: casey.shift_key, went: 'yes' as const, answered_by: 'volunteer:x' };
+		await forOrg(db, orgId).insert(schema.shift_report, { ...report, signatures: 34 });
+		let s = await petitionState(db, await group(), NOW);
+		expect(s.numbers.collected).toBe(before.numbers.collected + 34);
+		expect(s.byPlace.reduce((n, p) => n + p.shifts, 0)).toBe(before.byPlace.reduce((n, p) => n + p.shifts, 0) + 1);
+		// A booking's own cell wins over its report.
+		const avery = (await forOrg(db, orgId).select(schema.booking)).find((b) => b.signatures === 12)!;
+		await forOrg(db, orgId).insert(schema.shift_report, { ...report, booking_key: avery.source_key, shift_key: avery.shift_key, signatures: 99 });
+		s = await petitionState(db, await group(), NOW);
+		expect(s.numbers.collected).toBe(before.numbers.collected + 34);
+	});
+
 	test('a pickup marked done logs a handoff and adds to turned in', async () => {
 		const run = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: 'email:casey@example.org', runner: 'Blake Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
 		await finishRun(db, orgId, 'o', run!.id, { sheets: 5, signatures: 40, where: null }, '2025-12-09');

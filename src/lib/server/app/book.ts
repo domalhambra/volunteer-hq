@@ -3,7 +3,7 @@ import { shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
-import { HOLDS_SPOT, type BookingState } from '../db/schema';
+import { CLEARED, HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
 import { moveBookingKey } from './bookingKey';
@@ -101,9 +101,6 @@ async function locationName(t: Db, orgId: string, s: Shift): Promise<string | nu
 
 /** A synced shift with no open row on Shifts: the organizer adds a row for each spot. */
 export const NO_OPEN_ROW = 'This shift is full. Every spot is taken.';
-
-/** States whose Shifts row the app cleared: its spot reads open again. */
-const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
 
 /**
  * A synced shift's free rows on Shifts, in the order a booking takes them: the

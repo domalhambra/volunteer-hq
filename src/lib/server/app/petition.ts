@@ -5,6 +5,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
 import type { NeedItem } from '../../schedule/needs';
+import { signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
 import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
@@ -71,15 +72,19 @@ export type Holder = {
 export async function petitionState(db: Db, group: Group, now: Date) {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
-	const [goalRows, batches, handoffs, requests, runs, bookings, people] = await Promise.all([
+	const [goalRows, batches, handoffs, requests, runs, bookingRows, people, reports] = await Promise.all([
 		scoped.select(schema.goal),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.handoff),
 		scoped.select(schema.sheet_request),
 		scoped.select(schema.sheet_run),
 		scoped.select(schema.booking),
-		scoped.select(schema.person)
+		scoped.select(schema.person),
+		scoped.select(schema.shift_report)
 	]);
+	// R7: a booking's count is its own cell, else its report's (a synced read blanks the booking's).
+	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
+	const bookings = bookingRows.map((b) => ({ ...b, signatures: signaturesOf(b, reportOf.get(b.source_key) ?? null) }));
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const goal = goalRows[0] ?? null;
 	// Days a stack can be out before it needs you: Home's setting while the workbook is read, else the app's (10 by default).

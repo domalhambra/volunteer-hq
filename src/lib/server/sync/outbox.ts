@@ -241,14 +241,15 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 }
 
 /** Why `queueOwnRow` wrote nothing to a cell. */
-export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'typed-by-hand' | 'retrieved' };
+export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cleared' | 'typed-by-hand' | 'retrieved' };
 
 const filled = (v: string | null) => (v ?? '').trim() !== '';
 
 /**
  * Queues cells on a booking's own Shifts row, found by its ID (W2): With
  * circulator. Nothing for a group that does not write its workbook, for a
- * booking with no row ID, or once custody has moved (a Retriever, In field hands
+ * booking with no row ID, for a booking the app cleared (a no or a lapse: its
+ * row reads open again and may be another person's next), or once custody has moved (a Retriever, In field hands
  * or Validated on the row: a later count would be counted twice on Home). A
  * cell is skipped when it holds a value that is not the app's last (Dennis
  * typed it); otherwise it is written expecting the cell as the app last knew it
@@ -269,6 +270,7 @@ export async function queueOwnRow(
 	const [b] = await forOrg(t, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	const sheetId = b ? rowIdOf(b) : null;
 	if (!b || !sheetId) return none('no-row-id');
+	if (schema.CLEARED.includes(b.state)) return none('cleared');
 	if (filled(b.retriever) || b.in_field_hands !== null || b.validated !== null) return none('retrieved');
 
 	const send: Cells = {};

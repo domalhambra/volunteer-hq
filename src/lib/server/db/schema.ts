@@ -123,6 +123,8 @@ const STATUS = [
 export type BookingState = (typeof STATUS)[number];
 /** The states that hold a spot. */
 export const HOLDS_SPOT: readonly BookingState[] = ['pencilled', 'booked', 'confirmed'];
+/** States whose Shifts row the app cleared (a no or a lapse): its spot reads open again. */
+export const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
 
 /** The columns every mirrored table starts with. */
 const mirrored = () => ({

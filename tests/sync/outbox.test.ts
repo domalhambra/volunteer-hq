@@ -637,6 +637,15 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(cell('id2', CIRC)).toBe(46367);
 	});
 
+	test('nothing is queued for a booking the app cleared (a no or a lapse)', async () => {
+		const { db, orgId, own } = await syncedGroup();
+		for (const state of ['declined', 'lapsed'] as const) {
+			await forOrg(db, orgId).update(schema.booking, { state }, eq(schema.booking.source_key, AVERY_ROW));
+			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'cleared' }] });
+		}
+		expect(await writes(db, orgId)).toEqual([]);
+	});
+
 	test('nothing is queued once Retriever, In field hands or Validated is filled', async () => {
 		const { db, orgId, setCell, readAt, own } = await syncedGroup();
 		let at = 1;
