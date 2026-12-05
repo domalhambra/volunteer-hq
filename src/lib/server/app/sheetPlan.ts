@@ -8,7 +8,7 @@ import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
-import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, writesWorkbook, type Mode } from './mode';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
@@ -125,6 +125,16 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			});
 			stack = made.row as StackRow;
 			note(made.change);
+		} else if (stack.sheets !== a.sheets && !stack.sheet_log_id) {
+			// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4).
+			const onStack = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+			const keys = new Set(bookings.map((b) => b.source_key));
+			if (onStack.length > 0 && onStack.every((p) => keys.has(p.booking_key))) {
+				const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
+					sheets: a.sheets
+				});
+				if (upd) note(upd.change);
+			}
 		}
 
 		const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, bookings.map((b) => b.shift_key)));
@@ -165,6 +175,49 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			}
 		}
 
+		const date = [...wanted].sort()[0] ?? today;
+		if (appEdits(group.mode)) {
+			const requests = await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, person.source_key));
+			const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key));
+			// Only the app's own waiting-list request and a run still waiting for a runner follow a re-answer.
+			const ownRequests = requests.filter((r) => !r.delivered && r.source_key.startsWith('app:plan:'));
+			const openRuns = runs.filter((r) => r.kind === 'delivery' && !r.done_at && !r.runner);
+			// Another booking's plan that still needs the paper keeps the request or the run.
+			const keys = new Set(bookings.map((b) => b.source_key));
+			const others = (await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, person.source_key))).filter((p) => !keys.has(p.booking_key));
+			const keepRun = others.some((p) => p.has === 'dropoff');
+			const keepRequest = others.some((p) => p.has === 'dropoff' || p.has === 'pickup');
+			const changed = (row: Record<string, unknown>, set: Record<string, unknown>) => Object.entries(set).some(([k, v]) => row[k] !== v);
+			if (a.has === 'pickup' || a.has === 'dropoff') {
+				const set = {
+					home_address: a.has === 'dropoff' ? deliverTo : pickupAt,
+					sheets_needed: a.sheets,
+					who_delivers: a.has === 'pickup' ? VOLUNTEER_PICKS_UP : null
+				};
+				for (const r of ownRequests.filter((r) => changed(r, set))) {
+					const upd = await updateTracked(t, orgId, { ...who, words: `${short}'s request for sheets is changed.` }, 'sheet_request', r.source_key, set);
+					if (upd) note(upd.change);
+				}
+			} else if (!keepRequest) {
+				for (const r of ownRequests) {
+					const gone = await deleteTracked(t, orgId, { ...who, words: `${short} is off the list waiting for sheets.` }, 'sheet_request', r.source_key);
+					if (gone) note(gone);
+				}
+			}
+			if (a.has === 'dropoff') {
+				const set = { where_text: deliverTo, sheets: a.sheets, date };
+				for (const r of openRuns.filter((r) => changed(r, set))) {
+					const upd = await updateTracked(t, orgId, { ...who, words: `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.` }, 'sheet_run', r.id, set);
+					if (upd) note(upd.change);
+				}
+			} else if (!keepRun) {
+				for (const r of openRuns) {
+					const gone = await deleteTracked(t, orgId, { ...who, words: `The drop-off for ${short} is off the plan.` }, 'sheet_run', r.id);
+					if (gone) note(gone);
+				}
+			}
+		}
+
 		if (appEdits(group.mode) && (a.has === 'pickup' || a.has === 'dropoff')) {
 			const requests = await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, person.source_key));
 			if (!requests.some((r) => !r.delivered)) {
@@ -188,7 +241,6 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			}
 			if (a.has === 'dropoff') {
 				const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key));
-				const date = wanted.sort()[0] ?? today;
 				if (!runs.some((r) => r.kind === 'delivery' && !r.done_at)) {
 					const made = await insertTracked(t, orgId, { ...who, words: `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.` }, 'sheet_run', {
 						kind: 'delivery',
@@ -206,7 +258,9 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 		}
 
 		if (await syncStacks(t, orgId, group.mode, [stack.id])) sent.queued = true;
-		return { ok: true, words: `Saved. ${words}`, change: first! };
+		// Every save writes at least one plan line (an identical save too), so Undo always has a line.
+		if (!first) throw new Error('a sheets answer wrote no history line');
+		return { ok: true, words: `Saved. ${words}`, change: first };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;
@@ -246,7 +300,8 @@ export async function saveReturn(
 			if (upd) first ??= upd.change;
 		}
 		if (await syncStacks(t, orgId, group.mode, plans.map((p) => p.stack_id))) sent.queued = true;
-		return { ok: true, words: `Saved. ${words}`, change: first! };
+		if (!first) throw new Error('a way back wrote no history line');
+		return { ok: true, words: `Saved. ${words}`, change: first };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;

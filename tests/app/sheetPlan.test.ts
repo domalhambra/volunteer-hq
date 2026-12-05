@@ -163,6 +163,77 @@ describe('saving a sheets plan (moved)', () => {
 		expect(w?.delivery).toMatchObject({ id: runs[0].id, date: '2025-12-03', runner: 'No runner yet', open: true });
 	});
 
+	test('moved: a re-answer updates the waiting-list request and the open run', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key, b.key]);
+		await save([a.key, b.key], { ...DROP, sheets: 45, deliverTo: '14 Sample St NE', wantBy: '2025-12-04' });
+		const [req] = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(req).toMatchObject({ sheets_needed: 45, home_address: '14 Sample St NE' });
+		const [run] = await runsOf(CASEY);
+		expect(run).toMatchObject({ sheets: 45, where_text: '14 Sample St NE', date: '2025-12-04', runner: null });
+		expect(await runsOf(CASEY)).toHaveLength(1);
+	});
+
+	test('moved: a drop-off that becomes "have" takes the open run and the request off, with Undo', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key]);
+		const r = await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		expect(await runsOf(CASEY)).toEqual([]);
+		expect((await requestsOf(CASEY)).filter((x) => !x.delivered)).toEqual([]);
+		if (!r.ok) throw new Error('saved');
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		expect(await runsOf(CASEY)).toHaveLength(1);
+		expect((await requestsOf(CASEY)).filter((x) => !x.delivered)).toHaveLength(1);
+	});
+
+	test('moved: another booking answered "have" keeps the drop-off for the first', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await save([b.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		expect(await runsOf(CASEY)).toHaveLength(1);
+		expect((await requestsOf(CASEY)).filter((x) => !x.delivered)).toHaveLength(1);
+	});
+
+	test('moved: a run with a runner and a request from the workbook are left alone', async () => {
+		const [a] = await bookingsOf(BLAKE);
+		await save([a.key]);
+		const [run] = await runsOf(BLAKE);
+		await scoped().update(schema.sheet_run, { runner: 'Alex Sample' }, eq(schema.sheet_run.id, run.id));
+		const before = (await requestsOf(BLAKE)).find((x) => x.source_key === 'sheetlog:S0004');
+		await save([a.key], { ...DROP, sheets: 45, deliverTo: '14 Sample St NE' });
+		expect((await runsOf(BLAKE))[0]).toMatchObject({ runner: 'Alex Sample', sheets: 40, where_text: '12 Sample St NE' });
+		expect((await requestsOf(BLAKE)).find((x) => x.source_key === 'sheetlog:S0004')).toEqual(before);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		expect(await runsOf(BLAKE)).toHaveLength(1);
+		expect((await requestsOf(BLAKE)).find((x) => x.source_key === 'sheetlog:S0004')).toEqual(before);
+	});
+
+	test('a re-answer on the same bookings sets the stack\'s count; another booking joining keeps it', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		const r = await save([a.key], { ...DROP, sheets: 45 });
+		expect((await stacks())[0].sheets).toBe(45);
+		await save([b.key], { ...DROP, sheets: 10 });
+		expect((await stacks())[0].sheets).toBe(45);
+		if (!r.ok) throw new Error('saved');
+		// The count's change is in the answer's batch.
+		const lines = await scoped().select(schema.change);
+		const line = lines.find((l) => l.id === r.change)!;
+		expect(lines.some((l) => l.table_name === 'sheet_stack' && l.batch === line.batch)).toBe(true);
+	});
+
+	test('an identical re-save saves, and its Undo leaves the answer', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key]);
+		const r = await save([a.key]);
+		expect(r).toMatchObject({ ok: true });
+		if (!r.ok) throw new Error('saved');
+		expect(typeof r.change).toBe('string');
+		expect(await undo(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ has: 'dropoff', sheets: 40 });
+		expect(await runsOf(CASEY)).toHaveLength(1);
+	});
+
 	test('moved: a pickup joins the waiting list as "Volunteer picks up", with no run', async () => {
 		const [a] = await bookingsOf(CASEY);
 		await save([a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
@@ -263,6 +334,9 @@ describe('modes', () => {
 		// No request and no run: a synced group's waiting list is the Sheet log.
 		expect((await requestsOf(CASEY)).filter((x) => x.source_key.startsWith('app:'))).toEqual([]);
 		expect(await runsOf(CASEY)).toEqual([]);
+		// A re-answer on the same booking changes the count before a giver is named.
+		await saveSheetPlan(db, orgId, BY, [a.key], { ...DROP, sheets: 45 }, { now: NOW, writer: g.writer });
+		expect(await scoped().select(schema.sheet_write)).toEqual([]);
 		// Once a giver is named, the next save writes the stack: syncStack runs on every save.
 		const plan = (await planFor(db, orgId, a.key))!;
 		await scoped().update(
@@ -270,11 +344,10 @@ describe('modes', () => {
 			{ assigned_at: NOW, giver_kind: 'runner', giver: 'Alex Sample' },
 			eq(schema.sheet_plan.id, plan.id)
 		);
-		const again = await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
-		expect(again).toMatchObject({ ok: true });
+		await saveSheetPlan(db, orgId, BY, [a.key], { ...DROP, sheets: 45 }, { now: NOW, writer: g.writer });
 		const writes = await scoped().select(schema.sheet_write);
 		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009']);
-		expect(writes[0].cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '40', 'Who delivers': 'Alex Sample', 'Deliver to': '12 Sample St NE' });
+		expect(writes[0].cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '45', 'Who delivers': 'Alex Sample', 'Deliver to': '12 Sample St NE' });
 	});
 });
 
