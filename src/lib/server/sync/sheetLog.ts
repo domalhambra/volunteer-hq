@@ -232,7 +232,11 @@ export async function queueSheetLog(
 	return { sheetId, queued, skipped };
 }
 
-/** Whether every cell of the row but its ID and Status (a formula) is blank as the app knows it, its queued clears counted. */
+/**
+ * Whether every cell of the row but its ID and Status (a formula) is blank as
+ * the app knows it, its queued clears counted. Status is an optional header, so
+ * it is never among `TABS.sheetLog.headers`.
+ */
 async function holdsNothingElse(t: Db, orgId: string, sheetId: string): Promise<boolean> {
 	const headers = TABS.sheetLog.headers.filter((h) => h !== ID_HEADER);
 	const known = await knownCells(t, orgId, SHEET_LOG_TAB, sheetId, headers);
@@ -543,8 +547,9 @@ export async function sheetLogRowsInFlight(t: Db, orgId: string, since: Date): P
  * person (under the reader's `norm`), loses its link (`releaseLink`), and nothing
  * more is written for it until "Link again". A stack whose row has a write the
  * read cannot show yet is left alone, so a claim racing the read keeps its link
- * (PF3). A stack whose row shows Picked up on is closed, untracked (PF8), so the
- * person's next booking starts a new stack. Answers the stacks let go.
+ * (PF3). A stack whose row shows Picked up on or Keeper received on is closed,
+ * untracked (PF8), so the person's next booking starts a new stack. Answers the
+ * stacks let go.
  */
 export async function checkStackLinks(t: Db, orgId: string, at: Date): Promise<string[]> {
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
@@ -568,8 +573,7 @@ export async function checkStackLinks(t: Db, orgId: string, at: Date): Promise<s
 			released.push(s.id);
 			continue;
 		}
-		const [back] = await scoped.select(schema.handoff, eq(schema.handoff.source_key, `${mine.source_key}:back`));
-		if (back) await scoped.update(st, { closed_at: at }, eq(st.id, s.id));
+		if (await finished(t, orgId, mine.source_key)) await scoped.update(st, { closed_at: at }, eq(st.id, s.id));
 	}
 	return released;
 }

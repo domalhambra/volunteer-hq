@@ -25,7 +25,7 @@ import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
 import { seededGroup } from '../helpers/seed';
 import { testDb } from '../helpers/db';
-import { sheetsHolding, shown } from '../helpers/fakeSheets';
+import { sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
 import { syncedCompute, syncedWorkbook } from '../helpers/syncedWorkbook';
 import { token } from '../mirror/google';
 
@@ -66,13 +66,13 @@ function scripted(answers: WriteResult[]) {
 	};
 }
 
-async function logGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced', wb = sheetLogWorkbook()) {
+async function logGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced', wb = sheetLogWorkbook(), compute: Compute = syncedCompute) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const db = await testDb();
-	const orgId = await seededGroup(db, shown(wb, syncedCompute));
+	const orgId = await seededGroup(db, shown(wb, compute));
 	await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
-	const g = sheetsHolding(wb, syncedCompute);
+	const g = sheetsHolding(wb, compute);
 	const scoped = forOrg(db, orgId);
 	const keyOf = async (name: string) => (await scoped.select(schema.person, eq(schema.person.name, name)))[0].source_key;
 	const stack = async (name: string, sheets = 40) => {
@@ -331,6 +331,26 @@ describe('guarded Sheet log writes', () => {
 		await readAt(secs(4));
 		const open = await forOrg(db, orgId).select(schema.sheet_log_open);
 		expect(open.map((o) => o.sheet_id).sort()).toEqual(['S0003', 'S0004']);
+	});
+
+	test('a clear frees a row whose Status holds a formula', async () => {
+		const wb = sheetLogWorkbook();
+		const sh = wb[LOG][0] as string[];
+		for (const r of wb[LOG].slice(3)) r[sh.indexOf('Status')] = '=STATUS';
+		const { db, orgId, g, stack, stackRow, queue, drain, readAt } = await logGroup('synced', wb, (tab, f, row, grid) =>
+			f === '=STATUS' ? 'Open' : syncedCompute(tab, f, row, grid)
+		);
+		const rowan = await stack('Rowan Example');
+		await queue(rowan, { ...CLAIM, 'Who delivers': 'Alex Sample' });
+		await drain(secs(1));
+		await readAt(secs(2));
+		await queue(rowan, { Circulator: '', Sheets: '', 'Who delivers': '' }, { clear: true });
+		expect((await stackRow(rowan)).sheet_log_id).toBeNull();
+		await drain(secs(3));
+		await readAt(secs(4));
+		const open = await forOrg(db, orgId).select(schema.sheet_log_open);
+		expect(open.map((o) => o.sheet_id).sort()).toEqual(['S0003', 'S0004']);
+		expect(g.overwritten).toEqual([]);
 	});
 
 	test('a pending untried write for the row is replaced, a taken one is not', async () => {
@@ -722,6 +742,18 @@ describe('the link check on a synced read (W5)', () => {
 		// The next booking's stack starts on a new row.
 		const next = await stack('Morgan Fixture', 30);
 		expect((await queue(next, { Circulator: 'Morgan Fixture', Sheets: '30' })).sheetId).toBe('S0003');
+	});
+
+	test('a read that shows Keeper received on closes the stack', async () => {
+		const { stack, stackRow, queue, drain, readAt, setCell } = await logGroup();
+		const morgan = await stack('Morgan Fixture', 30);
+		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		await drain(secs(1));
+		setCell('S0002', 'Keeper received on', 46002);
+		await readAt(secs(2));
+		const s = await stackRow(morgan);
+		expect(s.closed_at).not.toBeNull();
+		expect(s.unlinked_at).toBeNull();
 	});
 
 	test('a waiting stack claims a row once a read finds one', async () => {
