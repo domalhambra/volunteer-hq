@@ -576,6 +576,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G1 | One color for every stop disc; state stays in the tag. | 10.3 |
 | G2 | Each stop dropdown names its own paper, as the mockup does: sheets needed, assigned, out, in the field, to collect, back. | 10.1 |
 | G3 | The open stop lists shifts at a priority place first, then the soonest shift (Dom). | 10.1 |
+| G4 | Where a person needs sheets (stop 2), the count shows as a sheet badge: a small stack of paper, the number large, the kind in words ("40 sheets to drop off"), with one quiet colored edge (azurite to arrange, malachite on hand). Red stays for late only (Dom). | 10.1 |
 | S7 | A handover to a named person moves to stop 6 at once. | 9.1 |
 | S9 | A pickup reaches stop 6 with an address and a time; the runner is stop 6's first job, late after 1 day. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |
