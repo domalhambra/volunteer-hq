@@ -1,12 +1,18 @@
 import ExcelJS from 'exceljs';
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { handoffEffect } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
+import { isLiveRun } from '../../schedule/custody';
+import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
+import { appEdits } from './mode';
 
 type Request = typeof schema.sheet_request.$inferSelect;
 type Handoff = typeof schema.handoff.$inferSelect;
+type Stack = typeof schema.sheet_stack.$inferSelect;
+type Run = typeof schema.sheet_run.$inferSelect;
 
 type Col = [header: string, value: (row: never) => unknown];
 const col = <T>(header: string, value: (row: T) => unknown): Col => [header, value as (row: never) => unknown];
@@ -25,7 +31,7 @@ function sheet(book: ExcelJS.Workbook, name: string, cols: Col[], rows: unknown[
  */
 export async function exportWorkbook(db: Db, orgId: string, zone: string): Promise<Buffer> {
 	const scoped = forOrg(db, orgId);
-	const [people, shifts, bookings, places, events, availability, priorities, requests, handoffs, changes, notes, contacts] =
+	const [people, shifts, bookings, places, events, availability, priorities, requests, handoffs, changes, notes, contacts, stacks, runs] =
 		await Promise.all([
 			scoped.select(schema.person),
 			scoped.select(schema.shift),
@@ -38,7 +44,9 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 			scoped.select(schema.handoff),
 			scoped.select(schema.change),
 			scoped.select(schema.note),
-			scoped.select(schema.contact)
+			scoped.select(schema.contact),
+			scoped.select(schema.sheet_stack),
+			scoped.select(schema.sheet_run)
 		]);
 	const nameOf = new Map(people.map((p) => [p.source_key, p.name ?? p.email ?? '']));
 	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
@@ -126,6 +134,11 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<R>('Place or event 4', (r) => r.place_or_event_4),
 		col<R>('Notes', (r) => r.notes)
 	], priorities);
+	const lines = sheetLogLines(requests, handoffs);
+	// A moved group's plans are the record (W13); a mirror or synced group's Sheet log cells are what the workbook read (S14).
+	// `org` has no org_id, so it is read by its id.
+	const [group] = await db.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (group && appEdits(group.mode)) await planLines(lines, stacks, runs, (s) => stackFacts(db, orgId, s), (key) => nameOf.get(key) ?? null);
 	type G = SheetLogLine;
 	sheet(book, 'Sheet log', [
 		col<G>('ID', (l) => l.id),
@@ -133,8 +146,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<G>('Status', () => null),
 		col<G>('Circulator', (l) => nameOf.get(l.personKey) ?? l.circulator),
 		col<G>('Sheets', (l) => l.sheets),
-		// Plan to deliver is not kept; a planned delivery lives in the app's plan.
-		col<G>('Plan to deliver', () => null),
+		col<G>('Plan to deliver', (l) => l.planToDeliver),
 		col<G>('Delivered on', (l) => l.deliveredOn),
 		col<G>('Who delivers', (l) => l.whoDelivers),
 		col<G>('Deliver to', (l) => l.deliverTo),
@@ -149,7 +161,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<G>('Keeper received on', (l) => l.keeperReceivedOn),
 		col<G>('Signatures verified', (l) => l.signaturesVerified),
 		col<G>('Notes', (l) => l.notes)
-	], sheetLogLines(requests, handoffs));
+	], lines);
 	type C = typeof schema.change.$inferSelect;
 	sheet(book, 'Change history', [
 		col<C>('When', (c) => c.at.toISOString()),
@@ -166,6 +178,7 @@ export type SheetLogLine = {
 	personKey: string;
 	circulator: string | null;
 	sheets: number | null;
+	planToDeliver: string | null;
 	deliveredOn: string | null;
 	whoDelivers: string | null;
 	deliverTo: string | null;
@@ -215,6 +228,7 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 				personKey: r.person_key,
 				circulator: r.volunteer,
 				sheets: r.sheets_needed,
+				planToDeliver: null,
 				deliveredOn: out?.date ?? null,
 				whoDelivers: r.who_delivers,
 				deliverTo: r.home_address,
@@ -236,6 +250,7 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 		personKey: h.person_key,
 		circulator: h.volunteer,
 		sheets: h.sheets,
+		planToDeliver: null,
 		deliveredOn: null,
 		whoDelivers: null,
 		deliverTo: null,
@@ -269,4 +284,155 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 		else Object.assign(line, { keeperReceivedOn: h.date, petitionKeeper: h.handed_by_or_to, signaturesVerified: h.signatures });
 	}
 	return lines;
+}
+
+// ---- Stacks and runs on the Sheet log (5.7, W13) ----
+
+/** The Sheet log columns the export takes from `stackCells`, so W8's words live in one function. */
+const PLANNED = {
+	'Plan to deliver': 'planToDeliver',
+	'Who delivers': 'whoDelivers',
+	'Deliver to': 'deliverTo',
+	'Who picks up': 'whoPicksUp',
+	'Pick up at': 'pickUpAt',
+	'Signatures reported': 'signaturesReported',
+	'Reported on': 'reportedOn'
+} as const satisfies Partial<Record<SheetLogHeader, keyof SheetLogLine>>;
+
+const NO_PLAN: StackPlan = {
+	has: null,
+	sheets: null,
+	giverKind: null,
+	giverName: null,
+	assignedAt: null,
+	giverDay: null,
+	deliverTo: null,
+	pickupAt: null,
+	collectorName: null,
+	collectorSetAt: null,
+	collectOn: null,
+	returnHow: null,
+	returnWhere: null,
+	keeperName: null
+};
+
+const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
+
+/**
+ * A run's place among a stack's plans: after every plan the organizer or a
+ * volunteer saved (those carry real times), and among runs by their day. So a
+ * run fills in only what no plan names.
+ */
+const runRank = (day: string) => new Date(Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000));
+
+/** A planned run as a plan `stackCells` reads: a delivery names its runner as the giver, a pickup as the collector. */
+function runPlan(r: Run): StackPlan {
+	const at = runRank(r.date);
+	if (r.kind === 'delivery') {
+		return { ...NO_PLAN, has: 'dropoff', sheets: r.sheets, giverKind: 'runner', giverName: r.runner, assignedAt: at, giverDay: r.date, deliverTo: r.where_text };
+	}
+	return { ...NO_PLAN, collectorName: r.runner, collectorSetAt: at, collectOn: r.date, returnHow: 'pickup', returnWhere: r.where_text };
+}
+
+/**
+ * The row as read, as the oldest giver of all: a stack or run on a row read
+ * from the workbook keeps that row's delivery cells unless a plan or run says
+ * otherwise, and a pickup alone still reaches the row.
+ */
+function asRead(l: SheetLogLine): StackPlan | null {
+	if (!filled(l.whoDelivers) && !l.deliveredOn) return null;
+	const pickup = l.whoDelivers?.trim() === 'Volunteer picks up';
+	return {
+		...NO_PLAN,
+		has: pickup ? 'pickup' : null,
+		giverKind: 'runner',
+		giverName: pickup ? null : l.whoDelivers,
+		assignedAt: new Date(0),
+		giverDay: l.planToDeliver,
+		deliverTo: pickup ? null : l.deliverTo,
+		pickupAt: pickup ? l.deliverTo : null
+	};
+}
+
+/**
+ * Writes each stack and live run into the Sheet log lines (5.7, W13): Plan to
+ * deliver, Who delivers, Deliver to, Who picks up, Pick up at, Signatures
+ * reported and Reported on, from `stackCells`. A run joins its person's open
+ * stack, else the newest; a run with no stack is a unit of its own. A stack
+ * goes on the row its Sheet log ID names; any other unit on the person's
+ * newest row not yet picked up that no stack holds, an app-made row first,
+ * else on a new row when it has cells (a stack whose giver is only the
+ * person's own sheets has none, W9). A cancelled or replaced run is skipped.
+ */
+async function planLines(
+	lines: SheetLogLine[],
+	stacks: Stack[],
+	runs: Run[],
+	factsOf: (s: Stack) => Promise<StackFacts>,
+	nameOf: (personKey: string) => string | null
+): Promise<void> {
+	type Unit = { personKey: string; sheetLogId: string | null; facts: StackFacts | null; runs: Run[] };
+	const ordered = [...stacks].sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
+	const units: Unit[] = ordered.map((s) => ({ personKey: s.person_key, sheetLogId: s.sheet_log_id, facts: null, runs: [] }));
+	const byStack = new Map(ordered.map((s, i) => [s.id, units[i]]));
+	for (const r of runs.filter(isLiveRun).sort((a, b) => a.date.localeCompare(b.date))) {
+		const own = ordered.filter((s) => s.person_key === r.person_key);
+		const home = own.filter((s) => !s.closed_at).at(-1) ?? own.at(-1);
+		if (home) byStack.get(home.id)!.runs.push(r);
+		else units.push({ personKey: r.person_key, sheetLogId: null, facts: null, runs: [r] });
+	}
+	for (const [i, s] of ordered.entries()) units[i].facts = await factsOf(s);
+
+	const held = new Set(stacks.map((s) => s.sheet_log_id).filter(Boolean));
+	const taken = new Set<SheetLogLine>();
+	for (const u of units) {
+		let line = u.sheetLogId ? lines.find((l) => l.id === u.sheetLogId && !taken.has(l)) : undefined;
+		if (!line) {
+			const open = lines.filter((l) => l.personKey === u.personKey && !taken.has(l) && !l.pickedUpOn && !(l.id && held.has(l.id)));
+			line = open.filter((l) => l.id === null).at(-1) ?? open.at(-1);
+		}
+		const facts: StackFacts = u.facts ?? {
+			name: nameOf(u.personKey) ?? '',
+			sheets: u.runs.find((r) => r.sheets !== null)?.sheets ?? null,
+			plans: [],
+			reports: [],
+			deliveredOn: null
+		};
+		const read = line ? asRead(line) : null;
+		const plans = [...facts.plans, ...u.runs.map(runPlan), ...(read ? [read] : [])];
+		const cells = stackCells({ ...facts, plans, deliveredOn: line?.deliveredOn ?? null });
+		if (!cells) continue;
+		if (!line) {
+			if (!Object.keys(PLANNED).some((h) => h in cells)) continue;
+			line = {
+				id: null,
+				personKey: u.personKey,
+				circulator: cells.Circulator ?? facts.name,
+				sheets: cells.Sheets !== undefined ? Number(cells.Sheets) : null,
+				planToDeliver: null,
+				deliveredOn: null,
+				whoDelivers: null,
+				deliverTo: null,
+				dueBack: null,
+				pickedUpOn: null,
+				whoPicksUp: null,
+				pickUpAt: null,
+				signaturesReported: null,
+				reportedOn: null,
+				signaturesCounted: null,
+				petitionKeeper: null,
+				keeperReceivedOn: null,
+				signaturesVerified: null,
+				notes: null
+			};
+			lines.push(line);
+		}
+		taken.add(line);
+		const set = line as Record<keyof SheetLogLine, unknown>;
+		for (const [header, field] of Object.entries(PLANNED) as [keyof typeof PLANNED, (typeof PLANNED)[keyof typeof PLANNED]][]) {
+			const v = cells[header];
+			if (v === undefined) continue;
+			set[field] = field === 'signaturesReported' ? Number(v) : v;
+		}
+	}
 }

@@ -396,7 +396,7 @@ function isoDay(v: string): string | null {
 }
 
 /** Reads a stack's facts from the records: its person, plans with their names, its bookings' reports and the known Delivered on. */
-async function stackFacts(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect): Promise<StackFacts> {
+export async function stackFacts(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect): Promise<StackFacts> {
 	const scoped = forOrg(t, orgId);
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await t

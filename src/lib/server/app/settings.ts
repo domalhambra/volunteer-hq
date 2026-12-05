@@ -134,17 +134,43 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		await rulesFromWorkbook(t, orgId, today);
 		await extendShifts(t, orgId, today);
 		await goalFromHome(t, orgId);
+		await foldRequests(t, orgId, now);
 		return true;
 	});
+}
+
+/**
+ * At the move (5.7, W13): each Sheet log request read before it that is not
+ * delivered becomes the person's stack, linked to its row by the row's ID, so
+ * a later sheets answer joins that stack and the waiting list gets no second
+ * `app:plan:` request for the same paper. A row another stack already holds
+ * is left alone. System state, like the move's shifts: no history line.
+ */
+async function foldRequests(t: Db, orgId: string, now: Date) {
+	const scoped = forOrg(t, orgId);
+	const requests = (await scoped.select(schema.sheet_request)).filter((r) => r.source_key.startsWith('sheetlog:') && !r.delivered);
+	const held = new Set((await scoped.select(schema.sheet_stack)).map((s) => s.sheet_log_id).filter(Boolean));
+	for (const r of requests.sort((a, b) => a.source_row - b.source_row)) {
+		if (r.sheet_id && held.has(r.sheet_id)) continue;
+		await scoped.insert(schema.sheet_stack, {
+			person_key: r.person_key,
+			sheet_log_id: r.sheet_id,
+			sheets: r.sheets_needed === null ? null : Math.round(r.sheets_needed),
+			opened_at: now
+		});
+		if (r.sheet_id) held.add(r.sheet_id);
+	}
 }
 
 /**
  * Two-way sync: the app is the place to make changes, and each change is also
  * written to the workbook, which is still read. Needs a connected workbook.
  * Shifts are not made ahead here; the workbook's shifts are the ones used.
- * Written to history like the move over. Returns null, or the reason it did not.
+ * Sets `sync_since`, so a value the app wrote before is no longer the app's
+ * until a new write lands (5.7, W13). Written to history like the move over.
+ * Returns null, or the reason it did not.
  */
-export async function turnOnSync(db: Db, orgId: string, by: string) {
+export async function turnOnSync(db: Db, orgId: string, by: string, now: Date = new Date()) {
 	const reason = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
@@ -154,7 +180,7 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 		if (group.mode !== 'mirror') return 'This is for a group that still uses the workbook.';
 		if (!group.workbook_id) return 'Connect the workbook first.';
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
-		await t.update(schema.org).set({ mode: 'synced', slug }).where(eq(schema.org.id, orgId));
+		await t.update(schema.org).set({ mode: 'synced', slug, sync_since: now }).where(eq(schema.org.id, orgId));
 		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
@@ -165,8 +191,10 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 
 /**
  * Back to reading the workbook only. Written to history. Refused while a write is
- * still being sent; held and given-up writes do not stop it. Returns null, or the
- * reason it did not.
+ * still being sent; held and given-up writes do not stop it, and stay on
+ * Problems. Plans, reports and stacks stay, read only; each stack keeps its
+ * Sheet log link, unused until sync is on again (5.7, W13). Returns null, or
+ * the reason it did not.
  */
 export async function turnOffSync(db: Db, orgId: string, by: string) {
 	const reason = await db.transaction(async (tx) => {

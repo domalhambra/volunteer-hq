@@ -32,7 +32,7 @@ import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
 import * as plan from '../../src/routes/(app)/petition/plan/+page.server';
 import * as giver from '../../src/routes/(app)/petition/giver/+page.server';
 import giverPage from '../../src/routes/(app)/petition/giver/+page.svelte';
-import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { forOrg } from '../../src/lib/server/db/scope';
 import * as handoff from '../../src/routes/(app)/petition/handoff/+page.server';
 import * as importPage from '../../src/routes/(app)/import/+page.server';
@@ -469,6 +469,61 @@ describe('export', () => {
 		// A pickup no stack fits starts a row of its own.
 		const alone = sheetLogLines([], [hand('app:9', '2025-12-06', 'Filled sheets picked up', 3)]);
 		expect(alone).toMatchObject([{ id: null, deliveredOn: null, pickedUpOn: '2025-12-06', signaturesCounted: 3 }]);
+	});
+
+	test('the export writes each stack\'s planned and reported cells', async () => {
+		const SPOT = 'Office front desk';
+		await moveOver(db, orgId, new Date());
+		await forOrg(db, orgId).insert(schema.member, { email: 'dana@example.org', name: 'Dana Organizer', role: 'organizer' });
+		await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		const booking = await bookingOf(BLAKE, MARKET_THU);
+		expect((await saveSheetPlan(db, orgId, 'o', [booking.source_key], { has: 'pickup', sheets: 8, deliverTo: null, wantBy: null, pickupAt: SPOT })).ok).toBe(true);
+		expect((await markAssigned(db, orgId, 'o', booking.source_key, { kind: 'spot', who: SPOT, day: '2026-12-10' })).ok).toBe(true);
+		await forOrg(db, orgId).insert(schema.shift_report, {
+			booking_key: booking.source_key, person_key: BLAKE, shift_key: booking.shift_key, went: 'yes', signatures: 12,
+			finished_at: new Date('2025-12-04T22:00:00Z'), answered_by: `volunteer:${BLAKE}`
+		});
+		// A run planned for Devon, who has no stack: a row of its own. A cancelled run writes nothing.
+		const run = { kind: 'delivery' as const, person_key: DEVON, runner: 'Made-up Runner', runner_key: null, sheets: 5, runner_knows: true };
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, date: '2025-12-09', where_text: '1 Sample Ave NE' });
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, date: '2025-12-08', where_text: 'Called off St', flag: 'cancelled' });
+
+		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		const cells = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on'];
+		const pick = (r: Record<string, unknown>) => Object.fromEntries(cells.map((h) => [h, r[h]]));
+		// Blake's stack is the folded S0004 row: the plan and the report replace what the workbook read.
+		expect(pick(rows.find((r) => r.ID === 'S0004')!)).toEqual({
+			Circulator: 'Blake Sample',
+			Sheets: 8,
+			'Plan to deliver': '2026-12-10',
+			'Who delivers': 'Volunteer picks up',
+			'Deliver to': SPOT,
+			'Who picks up': 'Volunteer drops off',
+			'Pick up at': SPOT,
+			'Signatures reported': 12,
+			'Reported on': '2025-12-04'
+		});
+		const [devon] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, DEVON));
+		const devonRows = rows.filter((r) => r.Circulator === devon.name);
+		expect(devonRows.map(pick)).toEqual([
+			{ Circulator: devon.name, Sheets: 5, 'Plan to deliver': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Deliver to': '1 Sample Ave NE', 'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': '' }
+		]);
+		// Rows read from the workbook with no stack keep what was read.
+		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' });
+		// A synced or mirror group's Sheet log cells are what the workbook read.
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const again = new ExcelJS.Workbook();
+		await again.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+		const synced = again.getWorksheet('Sheet log')!;
+		expect(synced.rowCount).toBe(log.rowCount - 1);
+		const s4 = (synced.getRows(2, synced.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1)).find((r) => r[0] === 'S0004')!;
+		expect(s4[head.indexOf('Plan to deliver')] ?? '').toBe('');
 	});
 
 	test('a viewer cannot take the export', async () => {
