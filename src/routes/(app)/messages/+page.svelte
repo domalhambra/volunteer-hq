@@ -21,8 +21,8 @@
 			<h1>Messages to send</h1>
 		</div>
 		<div class="tools">
-			<Button variant="action" href="/week/email">Email the week</Button>
-			<Button variant="action" href="/people/ask-free">Ask who is free</Button>
+			<Button variant="action" href="/week/email">Write the week's email</Button>
+			<Button variant="action" href="/people/ask-free">Write an ask-who-is-free email</Button>
 		</div>
 	</div>
 	<p class="quiet">
