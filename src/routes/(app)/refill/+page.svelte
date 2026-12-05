@@ -58,7 +58,7 @@
 	<h1>{data.heading}</h1>
 	<p class="lead">{data.when}</p>
 	<p class="quiet">{[data.opened, data.state].filter(Boolean).join(' ')}</p>
-	<p class="quiet">Ask writes a message to send.{#if data.canAnswer} Book puts them on the shift because they already said yes.{/if}</p>
+	<p class="quiet">Ask writes a message to send.{#if data.canAnswer}{' '}Book puts them on the shift because they already said yes.{/if}</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	<section class="paper">

@@ -4,6 +4,6 @@
 </script>
 
 <details class="menu">
-	<summary class="key">{label}</summary>
+	<summary class="key key-row">{label}</summary>
 	<div>{@render children()}</div>
 </details>

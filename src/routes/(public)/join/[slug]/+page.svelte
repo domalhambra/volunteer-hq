@@ -5,6 +5,10 @@
 	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
 	let { data, form }: PageProps = $props();
 	const problem = $derived(form && 'error' in form ? form.error : null);
+	// After a filter key the page comes back from the form's answer: the typed details, the filter, and its spots.
+	const back = $derived(form?.filtered ? form : null);
+	const spots = $derived((back?.spots as typeof data.spots | undefined) ?? data.spots);
+	const typed = $derived(form && 'name' in form ? form : null);
 </script>
 
 <svelte:head>
@@ -85,18 +89,20 @@
 		<section class="paper panel">
 			<div class="plate"><h2>About you</h2></div>
 			<div class="fields">
-				<div class="field"><label for="name">Your name</label><input id="name" type="text" name="name" form="join-form" autocomplete="name" value={form?.name ?? ''} required /></div>
-				<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" form="join-form" autocomplete="email" value={form?.email ?? ''} /></div>
-				<div class="field"><label for="phone">Phone (you can leave this empty)</label><input id="phone" type="tel" name="phone" form="join-form" autocomplete="tel" value={form?.phone ?? ''} /></div>
+				<!-- First submit key in the page, so Enter in a field signs up; the filter keys come after it. -->
+				<button type="submit" form="join-form" class="sr" tabindex="-1" aria-hidden="true">Sign me up</button>
+				<div class="field"><label for="name">Your name</label><input id="name" type="text" name="name" form="join-form" autocomplete="name" value={typed?.name ?? ''} required /></div>
+				<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" form="join-form" autocomplete="email" value={typed?.email ?? ''} /></div>
+				<div class="field"><label for="phone">Phone (you can leave this empty)</label><input id="phone" type="tel" name="phone" form="join-form" autocomplete="tel" value={typed?.phone ?? ''} /></div>
 				<fieldset class="field">
 					<legend>Parts of town you would go to</legend>
-					{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" form="join-form" value={a} />{a}</label>{/each}
+					{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" form="join-form" value={a} checked={back?.areas?.includes(a) ?? false} />{a}</label>{/each}
 				</fieldset>
-				<div class="field full"><label for="note">Anything the organizer should know? (you can skip this)</label><textarea id="note" name="note" form="join-form" rows="2"></textarea></div>
+				<div class="field full"><label for="note">Anything the organizer should know? (you can skip this)</label><textarea id="note" name="note" form="join-form" rows="2">{back?.note ?? ''}</textarea></div>
 				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" form="join-form" tabindex="-1" autocomplete="off" /></div>
 			</div>
 		</section>
-		<OpenSpots spots={data.spots} total={data.total} held={[]} query={{ ...data.query, swap: null }} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} picked={back?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
 		{#if !data.spots.length}
 			<p><Button variant="primary" form="join-form">Sign me up</Button></p>
 		{/if}

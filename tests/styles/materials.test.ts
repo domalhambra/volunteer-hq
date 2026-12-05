@@ -53,6 +53,20 @@ describe('every control looks pressable (change 38)', () => {
 		expect(raised.filter((x) => /\.tag/.test(x) && !/^a\.tag/.test(x))).toEqual([]);
 	});
 
+	it('a summary that is a key sinks while its menu is open (it is raised through .key-row)', () => {
+		expect(bodyOf('details[open] > summary.key')).toContain('var(--inset-key)');
+	});
+
+	it('the summary strip wraps on a phone', () => {
+		expect(css).toMatch(/@media \(max-width: 767px\) \{\s*nav\.strip \{ flex-wrap: wrap; \}/);
+	});
+
+	it('every raised rule of change 38 has its flat fallback (canon rule 7)', () => {
+		const fallback = css.match(/@media \(prefers-contrast: more\)[^{]*\{([\s\S]*?)\n\}/)![1];
+		for (const sel of ['details > summary:not(.key)', 'details > summary.key', 'a.tag[class*="state-"]', 'a.cell[class*="state-"]', 'nav.strip', 'nav.strip > a']) expect(fallback, sel).toContain(sel);
+		expect(fallback).toContain('box-shadow: none !important');
+	});
+
 	it('a link in a heading is underlined', () => {
 		expect(has('h3 a:not(.key)')).toBe(true);
 		expect(bodyOf('h2 a:not(.key)')).toContain('text-decoration: underline');

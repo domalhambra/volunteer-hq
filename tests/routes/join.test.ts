@@ -47,7 +47,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const post = async (form: Record<string, string>) =>
+const post = async (form: Record<string, string | string[]>) =>
 	outcome(async () => join.actions.default(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })));
 const returned = <T>(r: Awaited<ReturnType<typeof post>>) => ((r.returned as { data?: T })?.data ?? r.returned) as T;
 const html = (data: unknown, form: unknown) => render(joinPage as never, { props: { data, form } as never }).body;
@@ -202,6 +202,46 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		expect(eve.spots.length).toBeLessThan(data.spots.length);
 		expect(eve.total).toBe(data.total);
 		noKeys(body);
+	});
+
+	test('a filter key submits the form: what was typed stays, the filter applies, and nothing typed goes in the address', async () => {
+		await move();
+		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest', 'Southeast'], when: '2w', tod: 'any', part: '' };
+		const r = await post({ ...typed, filter: 'tod:pm' });
+		expect(r.thrown).toBeUndefined();
+		const got = returned<{ name: string; email: string; phone: string; note: string; areas: string[]; query: { when: string; tod: string; part: string | null }; spots: { start: string }[]; total: number }>(r);
+		expect(got).toMatchObject({ name: typed.name, email: typed.email, phone: typed.phone, note: typed.note, areas: typed.area, query: { when: '2w', tod: 'pm', part: null } });
+		const all = (await loadAt('?when=2w')) as { spots: unknown[]; total: number };
+		// The one open spot is a morning one: Afternoons shows none of it, and Mornings shows it.
+		expect(all.spots.length).toBeGreaterThan(0);
+		expect(got.spots).toEqual([]);
+		expect(got.total).toBe(all.total);
+		const am = returned<{ spots: { key: string }[]; picked: string[] }>(await post({ ...typed, filter: 'tod:am', shift: PLAZA_FRI }));
+		expect(am.spots.map((x) => x.key)).toContain(PLAZA_FRI);
+		expect(am.picked).toEqual([PLAZA_FRI]);
+		// Nobody was added and nothing was booked: a filter only re-draws the page.
+		expect((await db.select().from(schema.person).where(eq(schema.person.email, typed.email))).length).toBe(0);
+		// The page that comes back has the fields filled and the filter chosen.
+		const data = await loadAt('?when=2w');
+		const body = html({ ...(data as object), spots: got.spots, total: got.total, query: { ...got.query, swap: null } }, { ...got, filtered: true });
+		expect(body).toContain('value="Rowan Placeholder"');
+		expect(body).toContain('value="rowan@example.org"');
+		expect(body).toContain('value="2025550142"');
+		expect(body).toMatch(/<input[^>]*name="area"[^>]*value="Northwest"[^>]*checked|<input[^>]*checked[^>]*name="area"[^>]*value="Northwest"/);
+		expect(body).toContain('Weekends are best');
+		expect(body).toMatch(/<button[^>]*aria-current="true"[^>]*value="tod:pm"|<button[^>]*value="tod:pm"[^>]*aria-current="true"/);
+	});
+
+	test('the filter keys are buttons in the sign-up form, not links, and Enter in a field still signs up', async () => {
+		await move();
+		const body = html(await loadAt('?when=2w'), null);
+		expect(body.match(/<button[^>]*name="filter"/g)!.length).toBeGreaterThanOrEqual(11);
+		expect(body).not.toMatch(/<a[^>]*href="\?when=/);
+		expect(body).not.toMatch(/<a[^>]*href="\?[^"]*tod=/);
+		expect(body.match(/<form /g)).toHaveLength(1);
+		// The first submit key in the page is the sign-up key, so Enter in a field is a sign-up, not a filter.
+		const firstSubmit = body.match(/<button[^>]*type="submit"[^>]*>/)![0];
+		expect(firstSubmit).not.toContain('name="filter"');
 	});
 
 	test('with no open spots the page still has one Sign me up key', async () => {

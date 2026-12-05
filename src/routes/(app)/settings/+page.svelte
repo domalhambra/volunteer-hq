@@ -42,7 +42,7 @@
 			<form method="POST" action="?/add" class="stack">
 				<label for="email">Their email: the Google account they will sign in with</label>
 				<input id="email" type="email" name="email" />
-				<label for="name">Their name (you can leave this empty)</label>
+				<label for="name">Their name</label>
 				<input id="name" type="text" name="name" />
 				<p class="quiet">Shown on call history and the call script. Leave blank to show the email.</p>
 				<fieldset>

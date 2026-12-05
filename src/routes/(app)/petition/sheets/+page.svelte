@@ -70,7 +70,7 @@
 		</p>
 		{#if data.moved}
 			<Button variant="primary" href="/petition/handoff"
-				><svg class="plus" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
+				><svg class="glyph" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
 			>
 		{/if}
 	</div>
@@ -241,6 +241,7 @@
 	.tight { gap: var(--space-2); }
 	.over { color: var(--limonite-ink); font-weight: 700; }
 	.filters { display: flex; flex-wrap: wrap; gap: var(--gap-item); align-items: center; }
+	.glyph { width: 1em; height: 1em; flex: none; }
 	.find { flex: 1 1 14rem; max-width: 20rem; }
 	.find input { width: 100%; }
 	@media (max-width: 999px) {

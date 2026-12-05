@@ -6,7 +6,7 @@
 </script>
 
 <details class="menu">
-	<summary class="key" aria-label="More for this item">&hellip;</summary>
+	<summary class="key key-row" aria-label="More for this item">&hellip;</summary>
 	<div>
 		{#if item.details}
 			<Button variant="row" href={item.details.href}>{item.details.label}</Button>

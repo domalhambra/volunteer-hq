@@ -290,7 +290,7 @@ describe('the sheets page', () => {
 		const rows = body.split(/<li class="h[^"]*">/).slice(1);
 		expect(rows).toHaveLength(2);
 		for (const r of rows) {
-			expect(r).toMatch(/<details class="menu"><summary class="key">More<\/summary>/);
+			expect(r).toMatch(/<details class="menu"><summary class="key key-row">More<\/summary>/);
 			expect(r).toContain('href="/petition/handoff?person=email%3A');
 		}
 		const [devon, grace] = rows;

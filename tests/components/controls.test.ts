@@ -38,7 +38,7 @@ describe('Button', () => {
 describe('Menu', () => {
 	it('is a details element with a one-line summary', () => {
 		const { body } = render(Menu, { props: { label: 'After a call', children: text('x') } });
-		expect(body).toMatch(/<details class="menu">\s*<summary class="key">After a call<\/summary>/);
+		expect(body).toMatch(/<details class="menu">\s*<summary class="key key-row">After a call<\/summary>/);
 	});
 });
 

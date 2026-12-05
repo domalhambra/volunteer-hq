@@ -123,6 +123,7 @@
 	.spot {
 		display: flex;
 		flex-direction: column;
+		align-items: flex-start;
 		gap: var(--space-1);
 		min-width: 0;
 	}
@@ -132,6 +133,7 @@
 		border-radius: var(--radius-key);
 		font-weight: 700;
 		text-decoration: none;
+		white-space: normal;
 	}
 	a.tag:hover {
 		text-decoration: underline;

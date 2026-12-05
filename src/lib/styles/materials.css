@@ -265,6 +265,8 @@ label.field { display: flex; flex-direction: column; gap: var(--space-1); }
   .bar, .plate, .key-action, .key-row, .key-quiet, .bank > * { background-color: var(--surface-raised) !important; }
   .bank { background: var(--bg); }
   .key-primary { box-shadow: none; }
+  details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"], nav.strip, nav.strip > a { background-image: none !important; box-shadow: none !important; }
+  details > summary:not(.key), details > summary.key, a.tag[class*="state-"], a.cell[class*="state-"] { background-color: var(--surface-raised) !important; }
 }
 
 /* 6. Page parts shared by the organizer's forms and lists ------------------- */
@@ -289,7 +291,7 @@ fieldset > legend { flex-basis: 100%; }
 /* A choice is a radio or checkbox with its words, 36px tall at the least. */
 .choice { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); }
 .choice input { width: 20px; height: 20px; margin: 0; flex: none; }
-input[type="tel"], input[type="email"], input[type="time"], select {
+input[type="tel"], input[type="email"], input[type="url"], input[type="time"], select {
   font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
   background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); max-width: 100%; min-width: 0;
@@ -427,6 +429,8 @@ details > summary:not(.key)::after {
 details[open] > summary:not(.key)::after { transform: translateY(.1em) rotate(-135deg); }
 details > summary:not(.key):hover { background-image: var(--metal-hover); text-decoration: underline; text-decoration-color: var(--link); }
 details > summary:not(.key):active, details[open] > summary:not(.key) { background: var(--sunk); box-shadow: var(--inset-key); }
+/* A summary that is a key (Menu, NeedMenu, Change) is raised metal through .key-row and stays sunk while its menu is open. */
+details[open] > summary.key { background: var(--sunk); box-shadow: var(--inset-key); }
 
 a.tag[class*="state-"], a.cell[class*="state-"] {
   border: 1px solid var(--control-edge);
@@ -439,5 +443,10 @@ nav.strip > a { border-right: 1px solid var(--control-edge); box-shadow: var(--b
 nav.strip > a:last-child { border-right: 0; }
 nav.strip > a:hover { text-decoration: underline; }
 nav.strip > a:active { box-shadow: var(--inset-key); }
+/* On a phone the strip wraps: each part keeps its words on as many lines as it needs. */
+@media (max-width: 767px) {
+  nav.strip { flex-wrap: wrap; }
+  nav.strip > a, nav.strip > span { flex: 1 1 auto; white-space: normal; text-align: center; min-height: var(--control-min); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+}
 
 h2 a:not(.key), h3 a:not(.key) { text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }

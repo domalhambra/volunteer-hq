@@ -17,6 +17,7 @@
 		query,
 		action,
 		formId,
+		picked = [],
 		title = 'Open spots',
 		hint = 'Check every spot you can do'
 	}: {
@@ -27,6 +28,8 @@
 		action: string;
 		/** Gives the form an id, so fields elsewhere on the page can join it with their `form` attribute (the sign-up page). */
 		formId?: string;
+		/** With `formId`: the filters are submit keys of that form (so typed fields stay), and these spots start checked. */
+		picked?: string[];
 		title?: string;
 		hint?: string;
 	} = $props();
@@ -52,6 +55,11 @@
 		if (query.swap) p.set('swap', query.swap);
 		return `?${p}#open-spots`;
 	};
+
+	// A filter as the value its submit key posts: the one setting it changes.
+	const setting = (over: Partial<SpotQuery>) => Object.entries(over).map(([k, v]) => `${k}:${v ?? ''}`)[0];
+	const bank = (items: { label: string; over: Partial<SpotQuery>; current: boolean }[]) =>
+		items.map((i) => ({ href: link(i.over), value: setting(i.over), label: i.label, current: i.current }));
 
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
@@ -82,7 +90,7 @@
 			{#if clash}
 				<input type="checkbox" id={`spot-${index(s)}`} disabled />
 			{:else}
-				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} />
+				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} />
 			{/if}
 			Take this spot
 		</label>
@@ -95,17 +103,18 @@
 		<div class="filters">
 			<div class="filter">
 				<span class="label">When</span>
-				<SwitchBank label="When" items={WHENS.map(([v, label]) => ({ href: link({ when: v }), label, current: query.when === v }))} />
+				<SwitchBank label="When" form={formId} items={bank(WHENS.map(([v, label]) => ({ label, over: { when: v }, current: query.when === v })))} />
 			</div>
 			<div class="filter">
 				<span class="label">Time of day</span>
-				<SwitchBank label="Time of day" items={TIMES.map(([v, label]) => ({ href: link({ tod: v }), label, current: query.tod === v }))} />
+				<SwitchBank label="Time of day" form={formId} items={bank(TIMES.map(([v, label]) => ({ label, over: { tod: v }, current: query.tod === v })))} />
 			</div>
 			<div class="filter">
 				<span class="label">Part of town</span>
 				<SwitchBank
 					label="Part of town"
-					items={[{ href: link({ part: null }), label: 'All', current: !query.part }, ...PARTS.map((p) => ({ href: link({ part: p }), label: p, current: query.part === p }))]}
+					form={formId}
+					items={bank([{ label: 'All', over: { part: null }, current: !query.part }, ...PARTS.map((p) => ({ label: p, over: { part: p }, current: query.part === p }))])}
 				/>
 			</div>
 		</div>
@@ -115,6 +124,11 @@
 		</p>
 
 		<form method="POST" {action} id={formId}>
+			{#if formId}
+				<input type="hidden" name="when" value={query.when} />
+				<input type="hidden" name="tod" value={query.tod} />
+				<input type="hidden" name="part" value={query.part ?? ''} />
+			{/if}
 			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
 			{#if spots.length === 0}
 				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>
@@ -228,9 +242,6 @@
 	.why {
 		color: var(--limonite-ink);
 		font-size: var(--fs-label);
-	}
-	.later summary {
-		padding: 0;
 	}
 	/* The button stays in view while the list scrolls. */
 	.signup {

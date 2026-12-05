@@ -118,6 +118,9 @@ export const actions: Actions = {
 		const phone = String(form.get('phone') ?? '').trim().slice(0, 40) || null;
 		const areas = form.getAll('area').map(String).filter((a) => AREAS.includes(a));
 		const note = String(form.get('note') ?? '').trim().slice(0, 1000);
+		// A filter key is a submit key in this form: it sends back what was typed with the new filter, and books nothing.
+		// (SvelteKit does not mix a default action with named ones, so the key is a field of the default action.)
+		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
 		if (!name) return fail(400, { error: 'Write your name.', name, email, phone });
 		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone });
@@ -151,6 +154,32 @@ export const actions: Actions = {
 		redirect(303, `/join/${event.params.slug}?${back}`);
 	}
 };
+
+/**
+ * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
+ * open spots and the spots already checked that are still shown. Nothing is stored and nothing goes in the address.
+ */
+async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string }) {
+	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
+	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
+	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
+	const query = parseSpotQuery(current);
+	const now = new Date();
+	const { shown, total } = spotFilter(await openSpots(db, group, now, 14), query, todayIn(group.time_zone, now));
+	const shownKeys = new Set(shown.map((s) => s.key));
+	return {
+		filtered: true as const,
+		name: typed.name,
+		email: typed.email ?? '',
+		phone: typed.phone ?? '',
+		areas: typed.areas,
+		note: typed.note,
+		query,
+		spots: shown,
+		total,
+		picked: form.getAll('shift').map(String).filter((k) => shownKeys.has(k))
+	};
+}
 
 /**
  * A synced group's sign-up page (D13): what someone typed finds a person already
