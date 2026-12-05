@@ -14,6 +14,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		name: 'Avery Example',
 		short: 'Avery E.',
 		state: 'booked',
+		cancelReason: null,
 		plusOne: false,
 		askedAt: null,
 		attendance: null,

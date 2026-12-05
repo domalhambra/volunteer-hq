@@ -32,6 +32,7 @@ const booked = (n: number, state: 'booked' | 'pencilled' | 'confirmed' = 'booked
 		name: `Person ${i}`,
 		short: `Person ${i}`,
 		state,
+		cancelReason: null,
 		plusOne: false,
 		askedAt: null,
 		attendance: null,
