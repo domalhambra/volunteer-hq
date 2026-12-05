@@ -632,7 +632,7 @@ Cutting this phase leaves Phases A to C whole.
 **Interfaces:**
 - Produces: `STOPS` (spec 10.1): `[{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' }, { n: 2, name: 'Volunteer assigned', next: 'Assign sheets' }, { n: 3, name: 'Sheets assigned to volunteer', next: 'Check in 2 days before' }, { n: 4, name: 'Volunteer committed and with sheets', next: 'The shift' }, { n: 5, name: 'After action: Volunteer signature collection report', next: 'Their report, then how the sheets come back' }, { n: 6, name: 'Sheet return planned', next: 'Collect the sheets' }, { n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }]`; `stopsFor(petitionOn)` gives the five-stop line when off (stops 3 and 6 drop), renumbered by position, with 'Volunteer committed', 'After action report' and 'Report in' (S8); the loop runs from the last stop back to 2.
 - Produces: `stopOf(p: PersonLine, today: string, now: Date): { stop: number | null; since: Date | null; late: string | null; tag: { words; tone }; key: { label; href?; post?; fields? } | null; alsoNeedsSheets: boolean }` from spec 10.2 rules 1 to 4, with stop 5 or 6 decided by `returnPlanned` (Task 2, spec 9.1), and the late rules from `LATE` (Task 2).
-- Produces: `pipeline(db, group, now, scope: 'week' | 'everyone'): Promise<{ total: number; late: number; stops: { n; name; next; count; late }[]; people: Map<number, PipelineRow[]>; alsoAt2: PipelineRow[] }>`, rows soonest shift first. Keys follow the mode table in spec 10.4.
+- Produces: `pipeline(db, group, now, scope: 'week' | 'everyone'): Promise<{ total: number; late: number; stops: { n; name; next; count; late }[]; people: Map<number, PipelineRow[]>; alsoAt2: PipelineRow[] }>`, rows with a shift at that week's priority place first (`schema.priority`, as `callList.ts` reads it), then soonest shift (spec G3). Keys follow the mode table in spec 10.4.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -699,7 +699,7 @@ test('each stop is a dropdown, one open at a time, working without JavaScript', 
 test('an open stop shows its people, its sheets, the three longest waits and and N more', …); // late waits carry the word "late"; stop 5 shows sheets in the field and signatures reported, stop 6 sheets to collect, stop 2 sheets needed
 test('the loop line runs from 7 back to 2', …); // "From 7, back to 2: 5 people to book again."
 test('the open stop 2 heading reads Volunteer assigned: 9 people have a spot and no sheets assigned yet', …);
-test('the open stop is pressed in and lists people soonest shift first', …);
+test('the open stop is pressed in and lists priority-place shifts first, then soonest shift', …);
 test('a stop row has one key that moves the person on', …); // stop 2 drop-off → "Plan the drop-off"
 test('mirror: no keys, each row says Change it in the workbook', …);
 test('synced: Sheets are assigned posts; Plan the drop-off is words to type', …);

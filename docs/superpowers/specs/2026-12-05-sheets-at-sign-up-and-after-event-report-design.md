@@ -410,7 +410,7 @@ A new page `/pipeline`, its own tab after Schedule, organizers only. It matches 
   - one key, "Open stop <n>: all <count> people", to `?stop=<n>`, which lists the whole stop below the track; on the stop already listed it reads "See all <count> below".
 
   The stop listed below the track is pressed in (`aria-current`) and its dropdown starts open. On a phone the track stacks into a list of the same dropdowns. Under the track, a dashed loop from 7 back to 2: "From 7, back to 2: 5 people to book again. Someone who books again starts over at Volunteer assigned."
-- **The open stop** (`?stop=2`, default the stop with the most waiting too long, else 2): after its disc, "Volunteer assigned: 9 people have a spot and no sheets assigned yet", then "Soonest shift first. What each person told us is in color. One key moves them to Sheets assigned to volunteer." One row per person: the name (link to the person page), the shift, what they told us as a colored tag with its detail, how long they have been here (red when too long), and one key. Show 6, then "Show <n> more".
+- **The open stop** (`?stop=2`, default the stop with the most waiting too long, else 2): after its disc, "Volunteer assigned: 9 people have a spot and no sheets assigned yet", then "Shifts at a priority place (★) first, then the soonest shift. What each person told us is in color. One key moves them to Sheets assigned to volunteer." One row per person: the name (link to the person page), the shift, what they told us as a colored tag with its detail, how long they have been here (red when too long), and one key. Show 6, then "Show <n> more". **Decision G3 (Dom, 2026-12-05).** Rows are in this order: shifts at a place the week's priorities mark (the ★ the Week page and Call list use) first, then the soonest shift. Why: a priority place is where sheets matter most that week.
 - **A closing line:** "When a row is done, that person moves to 3 Sheets assigned to volunteer. 14 people are there, waiting for the check-in two days before their shift." with the key "Go to 3, Sheets assigned to volunteer".
 
 | Stop | Who is here | Next | Waited too long (red) | Rows: tag and key |
@@ -575,6 +575,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | C1 | In a moved group, receipt moves the count to In field hands and fills the Retriever. | 9 |
 | G1 | One color for every stop disc; state stays in the tag. | 10.3 |
 | G2 | Each stop dropdown names its own paper, as the mockup does: sheets needed, assigned, out, in the field, to collect, back. | 10.1 |
+| G3 | The open stop lists shifts at a priority place first, then the soonest shift (Dom). | 10.1 |
 | S7 | A handover to a named person moves to stop 6 at once. | 9.1 |
 | S9 | A pickup reaches stop 6 with an address and a time; the runner is stop 6's first job, late after 1 day. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |
