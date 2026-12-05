@@ -5,11 +5,12 @@ import { openUpdates, updatesFor } from '../../../lib/server/app/updates';
 import { dateWords } from '../../../lib/schedule/dates';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { appEdits } from '../../../lib/server/app/mode';
-import type { NeedItem, NeedKind } from '../../../lib/schedule/needs';
+import { ARRANGE_HEADING, type NeedItem, type NeedKind } from '../../../lib/schedule/needs';
 
 /** The headings, in order. A petition group has no count: its rows are already folded. */
 const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
 	{ kind: 'answers', heading: 'Answers to record', counted: true },
+	{ kind: 'sheets', heading: ARRANGE_HEADING, counted: true },
 	{ kind: 'opened', heading: 'Open spots after a cancel', counted: true },
 	{ kind: 'petition', heading: 'Petition sheets', counted: false },
 	{ kind: 'after', heading: 'Say who showed up', counted: true },

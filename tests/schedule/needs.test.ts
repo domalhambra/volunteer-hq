@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift, ShiftView } from '../../src/lib/server/app/schedule';
-import { groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
+import { ARRANGE_HEADING, groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
 
 const ZONE = 'America/New_York';
 
@@ -170,7 +170,24 @@ describe('needs you', () => {
 		expect(needKind('petition-held:k:2025-11-01')).toBe('petition');
 		expect(needKind('after:s1')).toBe('after');
 		expect(needKind('fallback:b1')).toBe('fallback');
+		expect(needKind('sheets-none:b1')).toBe('sheets');
+		expect(needKind('sheets-unlogged:email:avery@example.org')).toBe('sheets');
 		expect(run([pencilled], '2025-12-03T15:00:00Z')[0].kind).toBe('answers');
+	});
+
+	test('sheets to arrange are never folded, and keep their red mark', () => {
+		const at = new Date('2025-12-04T14:00:00Z');
+		const items: NeedItem[] = ['b1', 'b2', 'b3'].map((b) => ({ id: `sheets-none:${b}`, kind: 'sheets', who: 'Robin', words: 'x', actions: [], at, late: b === 'b1' }));
+		const out = groupPetition(items);
+		expect(out.map((i) => [i.id, i.late])).toEqual([
+			['sheets-none:b1', true],
+			['sheets-none:b2', false],
+			['sheets-none:b3', false]
+		]);
+	});
+
+	test('the window is named one way', () => {
+		expect(ARRANGE_HEADING).toBe('Sheets to arrange (next 7 days)');
 	});
 
 	test('nearest shift first, and Not now hides an item', () => {

@@ -1,15 +1,20 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, zonedInstant } from '../../schedule/dates';
-import type { NeedItem } from '../../schedule/needs';
+import { HOLDS_SPOT, type SheetHas } from '../db/schema';
+import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, weekdayWords, zonedInstant } from '../../schedule/dates';
+import type { NeedAction, NeedItem } from '../../schedule/needs';
 import { isLiveRun, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
 import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
+import { LATE, sheetsAssigned } from '../../schedule/custody';
+import { returnLine, sheetTag, sheetsGaps, type Tone } from '../../schedule/sheets';
+import { workbookGivers } from '../sync/sheetLog';
+import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
-import { appEdits } from './mode';
+import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
 
 type Group = typeof schema.org.$inferSelect;
@@ -70,11 +75,190 @@ export type Holder = {
 	nextPickup: string | null;
 };
 
+/**
+ * A booking in the next `LATE.arrangeDays` days whose sheets nobody is getting
+ * the volunteer yet (stop 2, 8.3): pencilled included (S17), soonest first.
+ */
+export type ArrangeRow = {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	/** "Monday at Example Market". */
+	shift: string;
+	/** The shift's start, for nearest first. */
+	at: Date;
+	/** The sheets answer, null with none. */
+	has: SheetHas | null;
+	/** The count the volunteer gave. */
+	sheets: number | null;
+	/** The person's delivery run still waiting for a runner (C4), for "Plan the drop-off". */
+	openRun: string | null;
+	tag: { words: string; tone: Tone };
+	/** The way back, or null: "No return plan yet" in amber, never a block (S2). */
+	returnLine: string | null;
+	/** What the record lacks before a delivery is planned (S2); only for a drop-off. */
+	gaps: string[];
+	/** The shift is within `LATE.sheetsSoonDays`: the row is red. */
+	late: boolean;
+	/** Synced: "Rowan Example, Dec 7", the Circulator and day of the app's write on the Sheet log (G24). */
+	wrote: string | null;
+};
+
+const filledText = (v: string | null | undefined) => (v ?? '').trim() !== '';
+const firstName = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
+const homeOf = (p: { home_address: string | null; unit: string | null } | undefined) =>
+	[p?.home_address, p?.unit].filter(filledText).join(', ') || null;
+
+/** S2: one gap from `sheetsGaps`, as the words that name it for a person. */
+function gapWords(gap: string, first: string): string {
+	if (gap === 'No sheet count.') return `${first} has no sheet count`;
+	if (gap === 'No address to deliver to.') return `${first} has no address on file`;
+	if (gap === 'No phone or email.') return `${first} has no phone or email on file`;
+	return `${first}'s Setup form is not on file`;
+}
+
+/** "Not yet: Rowan has no address on file. Add it, or ask Rowan." */
+export const notYet = (gap: string, first: string) => `Not yet: ${gapWords(gap, first)}. Add it, or ask ${first}.`;
+
+/**
+ * The key that moves a row to stop 3 (5.4), for `from` to come back to. None
+ * in mirror. "Yes, Avery has 20" posts to the giver page's `own` action.
+ */
+export function arrangeKey(r: ArrangeRow, mode: Mode, from: string): NeedAction | null {
+	if (!canChange(mode)) return null;
+	const first = firstName(r.name);
+	const q = encodeURIComponent;
+	const back = `from=${q(from)}`;
+	const giver = (label: string) => ({ label, href: `/petition/giver?booking=${q(r.bookingKey)}&${back}` });
+	if (r.has === 'have' || r.has === 'print') {
+		// Own sheets need a count: with none, the organizer answers for them first.
+		if (r.sheets === null || r.sheets < 1) return answerFor(r, from);
+		const label = r.has === 'have' ? `Yes, ${first} has ${r.sheets}` : `Yes, ${first} prints their own`;
+		return { label, post: '/petition/giver?/own', fields: { person: r.personKey, count: String(r.sheets), from } };
+	}
+	if (r.has === 'pickup') return giver(appEdits(mode) ? `Choose who hands ${first} the sheets` : `Sheets are ready for ${first}`);
+	if (r.has === 'dropoff') {
+		if (!appEdits(mode)) return giver('Sheets are assigned');
+		// `fill=` is the open run (PF13); `run=` stays the words for the runner.
+		return {
+			label: 'Plan the drop-off',
+			href: r.openRun ? `/petition/plan?fill=${q(r.openRun)}` : `/petition/plan?kind=delivery&person=${q(r.personKey)}`
+		};
+	}
+	return { label: `Ask ${first} about sheets`, href: `/messages?only=${q(`sheets:${r.bookingKey}`)}&${back}` };
+}
+
+/** "Answer for Robin": the sheets question as a job page (8.2). */
+export const answerFor = (r: Pick<ArrangeRow, 'bookingKey' | 'personKey' | 'name'>, from: string): NeedAction => ({
+	label: `Answer for ${firstName(r.name)}`,
+	href: `/people/${encodeURIComponent(r.personKey)}/sheets?booking=${encodeURIComponent(r.bookingKey)}&from=${encodeURIComponent(from)}`
+});
+
+/**
+ * S2: a person who holds sheets while the record lacks a way to reach them:
+ * "Gave sheets with no address on file", or null. The handoff was saved; the
+ * record shows the gap in red on the person page.
+ */
+export async function gaveWithGap(db: Db, orgId: string, personKey: string): Promise<string | null> {
+	const scoped = forOrg(db, orgId);
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	if (!p) return null;
+	const out = sheetsOutFrom(await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey)));
+	if (out <= 0) return null;
+	if (!homeOf(p)) return 'Gave sheets with no address on file';
+	if (!filledText(p.phone) && !filledText(p.email)) return 'Gave sheets with no phone or email on file';
+	return null;
+}
+
+/**
+ * Stop 2 for the window ahead (8.3): each booking holding a spot on a shift
+ * that has not started, in the next `LATE.arrangeDays` days, whose sheets are
+ * not assigned (`sheetsAssigned`, the rule the tags use). Soonest first.
+ */
+async function arrangeRows(
+	db: Db,
+	group: Group,
+	now: Date,
+	today: string,
+	r: {
+		ahead: Awaited<ReturnType<typeof shiftsBetween>>;
+		plans: (typeof schema.sheet_plan.$inferSelect)[];
+		handoffs: (typeof schema.handoff.$inferSelect)[];
+		runs: (typeof schema.sheet_run.$inferSelect)[];
+		personOf: Map<string, typeof schema.person.$inferSelect>;
+	}
+): Promise<ArrangeRow[]> {
+	const last = addDays(today, LATE.arrangeDays);
+	const shifts = r.ahead.filter((s) => s.date <= last && zonedInstant(s.date, s.start, group.time_zone) > now);
+	if (!shifts.some((s) => s.people.length > 0)) return [];
+	// The workbook names a giver only in a group that still reads it (S14).
+	const givers = keepsReading(group.mode) ? await workbookGivers(db, group.id) : new Map<string, string>();
+	const synced = writesWorkbook(group.mode);
+	const rows: ArrangeRow[] = [];
+	for (const s of shifts) {
+		for (const p of s.people) {
+			const plan = r.plans.find((x) => x.booking_key === p.bookingKey) ?? null;
+			const person = r.personOf.get(p.personKey);
+			const theirRuns = r.runs.filter((x) => x.person_key === p.personKey);
+			const sheetsOut = sheetsOutFrom(r.handoffs.filter((h) => h.person_key === p.personKey));
+			const assigned = sheetsAssigned({
+				giverKind: plan?.giver_kind ?? null,
+				assignedAt: plan?.assigned_at ?? null,
+				runPlanned: theirRuns.some((x) => x.kind === 'delivery' && !x.done_at && filledText(x.runner)),
+				workbookGiver: givers.get(p.bookingKey) ?? null,
+				sheetsOut
+			});
+			if (assigned) continue;
+			const home = homeOf(person);
+			const deliverTo = plan?.deliver_to ?? home;
+			rows.push({
+				bookingKey: p.bookingKey,
+				personKey: p.personKey,
+				name: person?.name ?? p.name,
+				shift: `${weekdayWords(s.date)} at ${s.where.name}`,
+				at: zonedInstant(s.date, s.start, group.time_zone),
+				has: plan?.has ?? null,
+				sheets: plan?.sheets ?? null,
+				openRun: theirRuns.find((x) => x.kind === 'delivery' && !x.done_at && !x.runner)?.id ?? null,
+				tag: sheetTag({
+					plan,
+					assigned: false,
+					delivered: theirRuns.some((x) => x.kind === 'delivery' && x.done_at),
+					setupOnFile: synced ? !!person?.setup_on_file : null,
+					hasAddress: !!deliverTo,
+					shiftDate: s.date,
+					today
+				}),
+				returnLine: plan ? returnLine(plan.return_how, plan.return_where) : null,
+				gaps:
+					plan?.has === 'dropoff'
+						? sheetsGaps({ sheets: plan.sheets, deliverTo, phone: person?.phone ?? null, email: person?.email ?? null, setupOnFile: person?.setup_on_file ?? null, synced })
+						: [],
+				late: daysBetween(today, s.date) <= LATE.sheetsSoonDays,
+				wrote: synced && plan?.stack_id ? await appWrote(db, group, plan.stack_id) : null
+			});
+		}
+	}
+	return rows.sort((a, b) => a.at.getTime() - b.at.getTime() || a.name.localeCompare(b.name));
+}
+
+/** G24: the Circulator and day of the app's newest write on a stack's Sheet log row, "Rowan Example, Dec 7", or null. */
+async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
+	const sw = schema.sheet_write;
+	const mine = (await forOrg(db, group.id).select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${stackId}`), isNull(sw.held_at), isNull(sw.given_up_at))))
+		.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+	const w = mine[0];
+	if (!w) return null;
+	const circulator = mine.map((x) => x.cells.Circulator).find(filledText) ?? (await knownCell(db, group.id, SHEET_LOG_TAB, w.sheet_id, 'Circulator'));
+	if (!filledText(circulator)) return null;
+	return `${circulator.trim()}, ${shortDateWords(todayIn(group.time_zone, w.written_at ?? w.created_at))}`;
+}
+
 /** Everything the petition screens read, in one pass. */
 export async function petitionState(db: Db, group: Group, now: Date) {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
-	const [goalRows, batches, handoffs, requests, runs, bookingRows, people, reports] = await Promise.all([
+	const [goalRows, batches, handoffs, requests, runs, bookingRows, people, reports, plans] = await Promise.all([
 		scoped.select(schema.goal),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.handoff),
@@ -82,7 +266,8 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		scoped.select(schema.sheet_run),
 		scoped.select(schema.booking),
 		scoped.select(schema.person),
-		scoped.select(schema.shift_report)
+		scoped.select(schema.shift_report),
+		scoped.select(schema.sheet_plan)
 	]);
 	// R7: a booking's count is its own cell, else its report's (a synced read blanks the booking's).
 	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
@@ -111,7 +296,9 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const shifts = counted.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(counted.map((b) => b.shift_key))]))
 		: [];
-	const week = await shiftsBetween(db, group.id, today, addDays(today, 6), { seesPrivate: true }, group.time_zone);
+	// One read covers the week ahead and the window for sheets to arrange.
+	const ahead = await shiftsBetween(db, group.id, today, addDays(today, Math.max(6, LATE.arrangeDays)), { seesPrivate: true }, group.time_zone, now);
+	const week = ahead.filter((s) => s.date <= addDays(today, 6));
 	const nameOfPlace = new Map(week.map((s) => [s.where.key, s.where.name]));
 	const placeRows = await scoped.select(schema.place);
 	const events = await scoped.select(schema.event);
@@ -189,6 +376,18 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	}
 	holders.sort((a, b) => (b.daysHeld ?? 0) - (a.daysHeld ?? 0));
 
+	const toArrange = await arrangeRows(db, group, now, today, { ahead, plans, handoffs, runs, personOf });
+
+	// G20: a person with a shift ahead gets sheets-none in place of petition-deliver.
+	const futureShifts = new Set((await scoped.select(schema.shift, gte(schema.shift.date, today))).map((s) => s.source_key));
+	const booked = new Set(bookings.filter((b) => HOLDS_SPOT.includes(b.state) && futureShifts.has(b.shift_key)).map((b) => b.person_key));
+	// Synced: a waiting Sheet log request whose Who delivers or Plan to deliver is filled is planned (G20).
+	const synced = writesWorkbook(group.mode);
+	const plannedOnSheet = async (r: (typeof requests)[number]) =>
+		synced && (filledText(r.who_delivers) || (!!r.sheet_id && filledText(await knownCell(db, group.id, SHEET_LOG_TAB, r.sheet_id, 'Plan to deliver'))));
+	const waitingPlanned = new Map<string, boolean>();
+	for (const r of requests.filter((r) => !r.delivered)) waitingPlanned.set(r.source_key, await plannedOnSheet(r));
+
 	const waiting = requests
 		.filter((r) => !r.delivered)
 		.map((r) => {
@@ -202,7 +401,11 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 				asked: r.date_asked,
 				sheets: r.sheets_needed,
 				whoDelivers: r.who_delivers,
-				delivery: run ? runShown(run) : null
+				delivery: run ? runShown(run) : null,
+				/** A shift ahead: sheets-none names the job instead (G20). */
+				booked: booked.has(r.person_key),
+				/** Synced: the Sheet log already plans it (G20). */
+				plannedOnSheet: waitingPlanned.get(r.source_key) ?? false
 			};
 		});
 
@@ -230,6 +433,9 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 			.sort((a, b) => b.average - a.average),
 		holders,
 		waiting,
+		toArrange,
+		/** People with a sheets answer and no way back yet (S2: amber, never a block). */
+		noReturn: [...new Set(plans.filter((p) => p.has !== null && p.has !== 'unsure' && p.return_how === null).map((p) => p.person_key))],
 		runs: runs.filter(openRun).sort((a, b) => a.date.localeCompare(b.date)),
 		late: runs.filter((r) => openRun(r) && r.date < today)
 	};
@@ -245,7 +451,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	const at = zonedInstant(s.today, '12:00', group.time_zone);
 	const items: NeedItem[] = [];
 	const moved = appEdits(group.mode);
-	for (const w of s.waiting.filter((w) => !w.delivery)) {
+	items.push(...arrangeNeeds(s.toArrange, group.mode));
+	for (const w of s.waiting.filter((w) => !w.delivery && !w.booked && !w.plannedOnSheet)) {
 		items.push({
 			id: `petition-deliver:${w.key}`,
 			kind: 'petition',
@@ -289,6 +496,50 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 	return items;
 }
 
+/**
+ * Updates' "Sheets to arrange (next 7 days)" items (8.4), one per job (G20):
+ * `sheets-unlogged:<person>` for a person who says they have sheets the
+ * record does not show, `sheets-none:<booking>` for every other row. Red
+ * within `LATE.sheetsSoonDays`. Never a handoff (P1): the key asks first.
+ */
+export function arrangeNeeds(rows: ArrangeRow[], mode: Mode, from = '/updates'): NeedItem[] {
+	const items: NeedItem[] = [];
+	const unlogged = new Set<string>();
+	const workbook = canChange(mode) ? '' : ' Change it in the workbook.';
+	for (const r of rows) {
+		const first = firstName(r.name);
+		const details = { label: `See ${first}'s details`, href: `/people/${encodeURIComponent(r.personKey)}` };
+		if (r.has === 'have') {
+			if (unlogged.has(r.personKey)) continue;
+			unlogged.add(r.personKey);
+			const about = r.sheets === null ? 'sheets' : `about ${r.sheets} ${r.sheets === 1 ? 'sheet' : 'sheets'}`;
+			const key = arrangeKey(r, mode, from);
+			items.push({
+				id: `sheets-unlogged:${r.personKey}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first} says they have ${about}. None are on the record.${workbook}`,
+				actions: [...(key ? [key] : []), details],
+				at: r.at,
+				late: r.late
+			});
+			continue;
+		}
+		const key = arrangeKey(r, mode, from);
+		items.push({
+			id: `sheets-none:${r.bookingKey}`,
+			kind: 'sheets',
+			who: first,
+			words: `${first} has no sheets assigned for ${r.shift}.${workbook}`,
+			// An answered row leads with the key that moves it on; an unanswered one asks first.
+			actions: key ? [key, answerFor(r, from)] : [details],
+			at: r.at,
+			late: r.late
+		});
+	}
+	return items;
+}
+
 /** People who can deliver and pick up, those covering the volunteer's part of town first. */
 export async function runners(db: Db, orgId: string, forPerson: string) {
 	const scoped = forOrg(db, orgId);
@@ -319,7 +570,9 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * takes the runner, runner key and date instead of a new run being added, and
  * the plans on the person's open stack name the runner as their giver (G8),
  * all in one batch so one Undo reverses both (PF9). Null when the person or
- * that open run is not there.
+ * that open run is not there. A delivery is refused while the record lacks a
+ * count, an address, a phone or email, or (synced) the Setup form (S2),
+ * naming the first gap; a missing way back never blocks it.
  */
 export async function planRun(
 	db: Db,
@@ -341,8 +594,18 @@ export async function planRun(
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.personKey));
 		if (!p) return null;
+		let open: typeof schema.sheet_run.$inferSelect | undefined;
+		if (run.runId !== undefined) {
+			if (!isRunId(run.runId)) return null;
+			[open] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, run.runId));
+			if (!open || open.person_key !== run.personKey || open.kind !== run.kind || open.runner || !openRun(open)) return null;
+		}
+		if (run.kind === 'delivery') {
+			const gap = await deliveryGap(t, orgId, p, run.sheets ?? open?.sheets ?? null, run.where ?? open?.where_text ?? null);
+			if (gap) return { ok: false as const, why: notYet(gap, firstName(p.name)) };
+		}
 		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
-		if (run.runId === undefined) {
+		if (!open) {
 			const { row, change } = await insertTracked(t, orgId, { by, words }, 'sheet_run', {
 				kind: run.kind,
 				person_key: run.personKey,
@@ -353,12 +616,9 @@ export async function planRun(
 				sheets: run.sheets,
 				runner_knows: run.runnerKnows
 			});
-			return { id: String(row.id), words: `Saved. ${words}`, change };
+			return { ok: true as const, id: String(row.id), words: `Saved. ${words}`, change };
 		}
 
-		if (!isRunId(run.runId)) return null;
-		const [open] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, run.runId));
-		if (!open || open.person_key !== run.personKey || open.kind !== run.kind || open.runner || !openRun(open)) return null;
 		const who = { by, batch: newBatch() };
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
@@ -383,8 +643,33 @@ export async function planRun(
 				giver_day: run.date
 			});
 		}
-		return { id: open.id, words: `Saved. ${words}`, change: filled!.change };
+		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
 	});
+}
+
+/**
+ * S2: the first thing the record lacks before a delivery to `p` is planned,
+ * or null. The count is the run's, else the waiting request's, else the plan's;
+ * the address the run's, else the request's, the plan's or People's.
+ */
+async function deliveryGap(t: Db, orgId: string, p: typeof schema.person.$inferSelect, sheets: number | null, where: string | null): Promise<string | null> {
+	const scoped = forOrg(t, orgId);
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	const request = (await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, p.source_key)))
+		.filter((r) => !r.delivered)
+		.sort((a, b) => (b.date_asked ?? '').localeCompare(a.date_asked ?? ''))[0];
+	const plan = (await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, p.source_key)))
+		.filter((x) => x.has === 'dropoff')
+		.sort((a, b) => b.answered_at.getTime() - a.answered_at.getTime())[0];
+	const [gap] = sheetsGaps({
+		sheets: sheets ?? request?.sheets_needed ?? plan?.sheets ?? null,
+		deliverTo: [where, request?.home_address, plan?.deliver_to, homeOf(p)].find(filledText) ?? null,
+		phone: p.phone,
+		email: p.email,
+		setupOnFile: p.setup_on_file,
+		synced: !!group && writesWorkbook(group.mode)
+	});
+	return gap ?? null;
 }
 
 /** Marks a planned run done: the handoff log gets its line, and a delivery marks the request delivered. */

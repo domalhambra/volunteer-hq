@@ -6,6 +6,7 @@
 	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
+	import SheetTag from '../../../../lib/components/SheetTag.svelte';
 	let { data, form }: PageProps = $props();
 
 	const LIMIT = 10;
@@ -79,6 +80,42 @@
 	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet log tab in the workbook.</p>{/if}
 
 	<NeedsCard items={data.needs} />
+
+	{#if data.arrange.length}
+		<section class="group" aria-labelledby="arrange-h">
+			<h2 id="arrange-h">{data.arrangeHeading} · {data.arrange.length}</h2>
+			{#if !data.moved && !data.synced}<p class="quiet">Change it in the workbook.</p>{/if}
+			<ul class="paper list" aria-label={data.arrangeHeading}>
+				{#each data.arrange as r (r.bookingKey)}
+					<li class="arrange">
+						<div>
+							<a href={`/people/${q(r.personKey)}`}><strong>{r.name}</strong></a>
+							<p class:late={r.late}>{r.shift}</p>
+						</div>
+						<div>
+							<p><SheetTag words={r.tag.words} tone={r.tag.tone} /></p>
+							{#if r.returnLine}<p class="quiet">{r.returnLine}</p>{:else if r.has && r.has !== 'unsure'}<p class="ask">No return plan yet</p>{/if}
+							{#each r.gaps as g (g)}<p class="late">{g}</p>{/each}
+							{#if r.wrote}
+								<p class="quiet">The app wrote this on the Sheet log: {r.wrote}</p>
+								<p class="quiet">When the sheets reach {r.first}, type Delivered on on {r.first}'s Sheet log row.</p>
+							{/if}
+						</div>
+						{#if r.key}
+							{#if 'href' in r.key}
+								<Button variant="row" href={r.key.href}>{r.key.label}</Button>
+							{:else}
+								<form method="POST" action={r.key.post}>
+									{#each Object.entries(r.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+									<Button variant="row">{r.key.label}</Button>
+								</form>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<div class="filters">
 		<SwitchBank label="Which people to show" items={filters} />
@@ -188,6 +225,7 @@
 						<p class="grow">
 							<strong>{r.kind === 'delivery' ? 'Delivery to' : 'Pickup from'} {data.names[r.personKey] ?? 'someone'}</strong><br />
 							{r.runner ?? 'No runner yet'}, {day(r.date)}{r.due ? ' · not marked done yet' : ''}
+							{#if r.noReturn}<br /><span class="ask">No return plan yet</span>{/if}
 						</p>
 						{#if data.moved}
 							<form method="POST" action="?/done" class="inline">
@@ -261,6 +299,24 @@
 	}
 	.danger {
 		color: var(--danger);
+	}
+	.arrange {
+		display: grid;
+		grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+		gap: var(--space-2) var(--gap-row);
+		align-items: center;
+	}
+	.late {
+		color: var(--danger);
+		font-weight: 700;
+	}
+	.ask {
+		color: var(--limonite-ink);
+	}
+	@media (max-width: 999px) {
+		.arrange {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	@media (max-width: 999px) {
 		.out {

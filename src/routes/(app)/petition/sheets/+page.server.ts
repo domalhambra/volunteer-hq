@@ -2,11 +2,12 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { arrangeKey, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { ARRANGE_HEADING } from '../../../../lib/schedule/needs';
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
-import { appEdits } from '../../../../lib/server/app/mode';
+import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { stillOut } from '../../../../lib/server/app/homeNumbers';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
@@ -43,11 +44,30 @@ export const load: PageServerLoad = async (event) => {
 			week: s.holders.filter(pickupThisWeek).length
 		},
 		sheetsOut: s.holders.reduce((n, h) => n + h.sheetsOut, 0),
-		needs: group.petition_on ? petitionNeedsFrom(s, group) : [],
+		// Sheets to arrange is its own section here, so its items stay off the card.
+		needs: group.petition_on ? petitionNeedsFrom(s, group).filter((i) => i.kind === 'petition') : [],
+		arrangeHeading: ARRANGE_HEADING,
+		arrange: group.petition_on
+			? s.toArrange.map((r) => {
+					const { at: _at, ...row } = r;
+					return { ...row, first: r.name.trim().split(/\s+/)[0], key: arrangeKey(r, group.mode, '/petition/sheets') };
+				})
+			: [],
+		synced: writesWorkbook(group.mode),
 		holders: show === 'asked' ? [] : holders,
 		waiting: show === 'asked' ? s.waiting.filter((w) => named(w.name)) : [],
-		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, due: r.date < s.today })),
-		names: Object.fromEntries([...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
+		runs: s.runs.map((r) => ({
+			id: r.id,
+			kind: r.kind,
+			date: r.date,
+			runner: r.runner,
+			personKey: r.person_key,
+			sheets: r.sheets,
+			due: r.date < s.today,
+			// S2: a delivery goes ahead without a way back, shown in amber.
+			noReturn: r.kind === 'delivery' && s.noReturn.includes(r.person_key)
+		})),
+		names: Object.fromEntries([...s.toArrange.map((r) => [r.personKey, r.name]), ...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
 		moved: appEdits(group.mode),
 		overdueDays: s.overdueDays,
 		// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b).

@@ -126,6 +126,7 @@
 			<section class="paper">
 				<div class="plate"><h2>Shifts</h2><span class="label">{upcoming.length} coming up</span></div>
 				<div class="card">
+					{#if data.gaveWithGap}<p class="gap">{data.gaveWithGap}</p>{/if}
 					{#if upcoming.length === 0}<p class="quiet">No shifts coming up.</p>{/if}
 					{#each upcoming as { shift, booking } (booking.bookingKey)}
 						<div class="shiftrow">
@@ -404,6 +405,10 @@
 </main>
 
 <style>
+	.gap {
+		color: var(--danger);
+		font-weight: 700;
+	}
 	.cols {
 		display: grid;
 		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

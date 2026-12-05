@@ -18,6 +18,7 @@ import { personToken, replacePersonToken } from '../../../../lib/server/app/toke
 import { addDays, daysBetween, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
 import { spotsFor } from '../../../../lib/server/app/refill';
 import { appEdits, canChange } from '../../../../lib/server/app/mode';
+import { gaveWithGap } from '../../../../lib/server/app/petition';
 
 
 export const load: PageServerLoad = async (event) => {
@@ -46,6 +47,8 @@ export const load: PageServerLoad = async (event) => {
 		spots,
 		links,
 		petitionOn: org.petition_on,
+		// S2: a handoff given with a gap in the record shows that gap in red.
+		gaveWithGap: org.petition_on ? await gaveWithGap(getDb(), org.id, key) : null,
 		fields: Object.entries(PERSON_FIELDS).map(([k, label]) => ({
 			key: k,
 			label,

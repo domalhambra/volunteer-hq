@@ -22,6 +22,11 @@ import * as handoffRoute from '../../src/routes/(app)/petition/handoff/+page.ser
 import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
 import * as planRoute from '../../src/routes/(app)/petition/plan/+page.server';
 import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
+import * as sheetsRoute from '../../src/routes/(app)/petition/sheets/+page.server';
+import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
+import * as giverRoute from '../../src/routes/(app)/petition/giver/+page.server';
+import * as personRoute from '../../src/routes/(app)/people/[key]/+page.server';
+import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -101,7 +106,8 @@ describe('petition', () => {
 
 	test('a pickup marked done logs a handoff and adds to turned in', async () => {
 		const run = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: 'email:casey@example.org', runner: 'Blake Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
-		await finishRun(db, orgId, 'o', run!.id, { sheets: 5, signatures: 40, where: null }, '2025-12-09');
+		if (!run?.ok) throw new Error('the run was not planned');
+		await finishRun(db, orgId, 'o', run.id, { sheets: 5, signatures: 40, where: null }, '2025-12-09');
 		const s = await petitionState(db, await group(), NOW);
 		expect(s.numbers.turnedIn).toBe(71);
 		expect(s.holders.find((h) => h.key === 'email:casey@example.org')).toBeUndefined();
@@ -111,7 +117,8 @@ describe('petition', () => {
 
 	test('a delivery marked done logs the workbook words for sheets out', async () => {
 		const run = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Avery Example', runnerKey: null, date: '2025-12-10', where: null, sheets: 8, runnerKnows: true });
-		await finishRun(db, orgId, 'o', run!.id, { sheets: 8, signatures: null, where: null }, '2025-12-10');
+		if (!run?.ok) throw new Error('the run was not planned');
+		await finishRun(db, orgId, 'o', run.id, { sheets: 8, signatures: null, where: null }, '2025-12-10');
 		const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-10');
 		expect(logged.map((h) => h.what_happened)).toEqual(['Blank sheets delivered']);
 	});
@@ -711,8 +718,9 @@ describe('a drop-off planned from its open run (G8, PF13)', () => {
 	test('one Undo empties the run and clears the giver', async () => {
 		const run = await openRun();
 		const done = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: CASEY, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id });
-		expect(done?.id).toBe(run.id);
-		expect(await undo(db, orgId, done!.change, 'o')).toMatchObject({ ok: true });
+		if (!done?.ok) throw new Error('the run was not planned');
+		expect(done.id).toBe(run.id);
+		expect(await undo(db, orgId, done.change, 'o')).toMatchObject({ ok: true });
 		const [back] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, run.id));
 		expect(back).toMatchObject({ runner: null, runner_key: null, date: '2025-12-10' });
 		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
@@ -724,5 +732,153 @@ describe('a drop-off planned from its open run (G8, PF13)', () => {
 		await forOrg(db, orgId).update(schema.sheet_run, { runner: 'Blake Sample' }, eq(schema.sheet_run.id, run.id));
 		expect(await planRun(db, orgId, 'o', { kind: 'delivery', personKey: CASEY, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id })).toBeNull();
 		expect(await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-11', where: null, sheets: 40, runnerKnows: false, runId: run.id })).toBeNull();
+	});
+});
+
+describe('sheets to arrange, the delivery gate, and Updates (8.3, 8.4, S2, G20)', () => {
+	// NOW is Monday, December 8, 10 am in New York.
+	const ROBIN = 'email:robin@example.org';
+	const BLAKE = 'email:blake@example.org';
+	const MARKET = 'place:example market';
+
+	async function addRobin(over: Partial<typeof schema.person.$inferInsert> = {}) {
+		await forOrg(db, orgId).insert(schema.person, { source_key: ROBIN, source_row: 0, name: 'Robin Example', phone: '202-555-0199', ...over });
+	}
+
+	/** A booking on a morning shift at Example Market, the shift made when it is not there yet. */
+	async function booking(personKey: string, date: string, state: 'pencilled' | 'booked' | 'confirmed' = 'booked') {
+		const shiftKey = `shift:${MARKET}:${date}:09:00-12:00`;
+		const scoped = forOrg(db, orgId);
+		if ((await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey))).length === 0)
+			await scoped.insert(schema.shift, { source_key: shiftKey, source_row: 0, date, start_time: '09:00', end_time: '12:00', spots: 3, place_key: MARKET });
+		const key = `booking:${personKey}:${date}`;
+		await scoped.insert(schema.booking, { source_key: key, source_row: 0, person_key: personKey, shift_key: shiftKey, state });
+		return key;
+	}
+
+	test('sheets to arrange lists the next 7 days, pencilled included, soonest first, red within 3', async () => {
+		await addRobin();
+		const fri = await booking(ROBIN, '2025-12-12', 'pencilled');
+		const tue = await booking(ROBIN, '2025-12-09');
+		const mon = await booking(ROBIN, '2025-12-15', 'confirmed');
+		await booking(ROBIN, '2025-12-16');
+		// Blake's Wednesday shift has a giver named, so it is arranged.
+		const wed = await booking(BLAKE, '2025-12-10');
+		await saveSheetPlan(db, orgId, 'o', [wed], { has: 'pickup', sheets: 10, deliverTo: null, wantBy: null, pickupAt: 'Office front desk' }, { now: NOW });
+		await forOrg(db, orgId).update(schema.sheet_plan, { giver_kind: 'member', giver: 'dana@example.org', assigned_at: NOW }, eq(schema.sheet_plan.booking_key, wed));
+
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.toArrange.map((r) => [r.bookingKey, r.late])).toEqual([
+			[tue, true],
+			[fri, false],
+			[mon, false]
+		]);
+		expect(s.toArrange[0]).toMatchObject({ personKey: ROBIN, name: 'Robin Example', shift: 'Tuesday at Example Market', tag: { words: 'Shift soon, no sheets', tone: 'act' }, returnLine: null, gaps: [] });
+		expect(s.toArrange[1].tag).toEqual({ words: 'No sheets assigned', tone: 'ask' });
+	});
+
+	test('planning a delivery with no address is refused and says what is missing', async () => {
+		await addRobin();
+		const r = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-10', where: null, sheets: 20, runnerKnows: true });
+		expect(r).toEqual({ ok: false, why: 'Not yet: Robin has no address on file. Add it, or ask Robin.' });
+		expect(await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, ROBIN))).toEqual([]);
+		// The count comes first, then the phone or email.
+		const none = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-10', where: '12 Sample St NE', sheets: null, runnerKnows: true });
+		expect(none).toEqual({ ok: false, why: 'Not yet: Robin has no sheet count. Add it, or ask Robin.' });
+		await forOrg(db, orgId).update(schema.person, { phone: null }, eq(schema.person.source_key, ROBIN));
+		const reach = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-10', where: '12 Sample St NE', sheets: 20, runnerKnows: true });
+		expect(reach).toEqual({ ok: false, why: 'Not yet: Robin has no phone or email on file. Add it, or ask Robin.' });
+		// A pickup is never gated.
+		expect(await planRun(db, orgId, 'o', { kind: 'pickup', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-10', where: null, sheets: null, runnerKnows: true })).toMatchObject({ ok: true });
+	});
+
+	test('the plan form shows the refusal', async () => {
+		await addRobin();
+		const r = await outcome(async () =>
+			planRoute.actions.default(await eventFor(db, orgId, { form: { kind: 'delivery', person: ROBIN, other: 'Alex Sample', date: '2025-12-10', sheets: '20', how: 'knows' } }))
+		);
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Not yet: Robin has no address on file. Add it, or ask Robin.' } });
+	});
+
+	test('logging a handoff with no address is saved and flagged on the person page', async () => {
+		await addRobin();
+		const done = await logHandoff(db, orgId, 'o', { personKey: ROBIN, date: '2025-12-08', kind: 'dropped-off', other: 'Alex Sample', sheets: 10, signatures: null, where: null });
+		expect(done).toMatchObject({ words: 'Saved. Handoff logged for Robin E.: Blank sheets delivered, 10 sheets.' });
+		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, ROBIN))).toHaveLength(1);
+		const path = `/people/${encodeURIComponent(ROBIN)}`;
+		const data = await personRoute.load(await eventFor(db, orgId, { path, params: { key: ROBIN } }));
+		expect(data).toMatchObject({ gaveWithGap: 'Gave sheets with no address on file' });
+		const body = render(personPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('Gave sheets with no address on file');
+		// With the address on file, the flag goes.
+		await forOrg(db, orgId).update(schema.person, { home_address: '12 Sample St NE' }, eq(schema.person.source_key, ROBIN));
+		expect(await personRoute.load(await eventFor(db, orgId, { path, params: { key: ROBIN } }))).toMatchObject({ gaveWithGap: null });
+	});
+
+	test('a missing return plan does not block a delivery', async () => {
+		await addRobin({ home_address: '12 Sample St NE' });
+		const tue = await booking(ROBIN, '2025-12-09');
+		await saveSheetPlan(db, orgId, 'o', [tue], { has: 'dropoff', sheets: 20, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null }, { now: NOW });
+		await forOrg(db, orgId).update(schema.sheet_plan, { return_how: null, return_where: null }, eq(schema.sheet_plan.booking_key, tue));
+		const s = await petitionState(db, await group(), NOW);
+		expect(s.toArrange[0]).toMatchObject({ bookingKey: tue, returnLine: null, gaps: [] });
+		const sheetsBody = async () =>
+			render(sheetsPage as never, { props: { data: await sheetsRoute.load(await eventFor(db, orgId, { path: '/petition/sheets' })), form: null } as never }).body;
+		expect(await sheetsBody()).toContain('No return plan yet');
+		const [run] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, ROBIN));
+		const done = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: ROBIN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 20, runnerKnows: true, runId: run.id });
+		expect(done).toMatchObject({ ok: true, id: run.id });
+		// The delivery shows it in amber.
+		expect(await sheetsBody()).toMatch(/Alex Sample, Tue, Dec 9[\s\S]*?No return plan yet/);
+	});
+
+	test('sheets-none replaces petition-deliver for a person with a booking', async () => {
+		// Blake asked for sheets (the Sheet log's waiting row); a moved group plans it in the app.
+		let items = await petitionNeeds(db, await group(), NOW);
+		expect(items.some((i) => i.id.startsWith('petition-deliver:') && i.who === 'Blake S.')).toBe(true);
+		const wed = await booking(BLAKE, '2025-12-10');
+		items = await petitionNeeds(db, await group(), NOW);
+		expect(items.some((i) => i.id.startsWith('petition-deliver:'))).toBe(false);
+		const none = items.find((i) => i.id === `sheets-none:${wed}`);
+		expect(none).toMatchObject({ kind: 'sheets', words: 'Blake has no sheets assigned for Wednesday at Example Market.', late: true });
+		expect(none!.actions.map((a) => a.label)).toEqual(['Ask Blake about sheets', 'Answer for Blake']);
+		expect(none!.actions[0]).toMatchObject({ href: `/messages?only=${encodeURIComponent(`sheets:${wed}`)}&from=%2Fupdates` });
+		expect(none!.actions[1]).toMatchObject({ href: `/people/${encodeURIComponent(BLAKE)}/sheets?booking=${encodeURIComponent(wed)}&from=%2Fupdates` });
+	});
+
+	test('synced: a waiting Sheet log request with Who delivers filled is planned', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const blakeAsked = (items: { id: string; who?: string }[]) => items.some((i) => i.id.startsWith('petition-deliver:') && i.who === 'Blake S.');
+		// Blake's waiting row names Who delivers.
+		expect(blakeAsked(await petitionNeeds(db, await group(), NOW))).toBe(false);
+		// With Who delivers empty, its Plan to deliver (read from the Sheet log) still plans it.
+		await db.update(schema.sheet_request).set({ who_delivers: null }).where(eq(schema.sheet_request.person_key, BLAKE));
+		expect(blakeAsked(await petitionNeeds(db, await group(), NOW))).toBe(false);
+		// A waiting request with neither still needs you.
+		await addRobin();
+		await forOrg(db, orgId).insert(schema.sheet_request, { source_key: 'app:robin', source_row: 0, person_key: ROBIN, volunteer: 'Robin Example', delivered: false, sheets_needed: 10 });
+		expect((await petitionNeeds(db, await group(), NOW)).some((i) => i.id === 'petition-deliver:app:robin')).toBe(true);
+		// A moved group does not read the Sheet log's words as a plan.
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		await db.update(schema.sheet_request).set({ who_delivers: 'Alex Sample' }).where(eq(schema.sheet_request.person_key, BLAKE));
+		expect(blakeAsked(await petitionNeeds(db, await group(), NOW))).toBe(true);
+	});
+
+	test('a Has sheets claim with none on record is an Updates item, never a handoff', async () => {
+		await addRobin({ home_address: '12 Sample St NE' });
+		const tue = await booking(ROBIN, '2025-12-09');
+		const fri = await booking(ROBIN, '2025-12-12');
+		await saveSheetPlan(db, orgId, 'o', [tue, fri], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		const items = (await petitionNeeds(db, await group(), NOW)).filter((i) => i.kind === 'sheets');
+		expect(items.map((i) => i.id)).toEqual([`sheets-unlogged:${ROBIN}`]);
+		expect(items[0].words).toBe('Robin says they have about 20 sheets. None are on the record.');
+		expect(items[0].actions.map((a) => a.label)).toEqual(['Yes, Robin has 20', "See Robin's details"]);
+		expect(items[0].actions[0]).toMatchObject({ post: '/petition/giver?/own', fields: { person: ROBIN, count: '20', from: '/updates' } });
+		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, ROBIN))).toEqual([]);
+		// Only the organizer's press puts the sheets on the record (5.4, P1).
+		const r = await outcome(async () => giverRoute.actions.own(await eventFor(db, orgId, { form: { person: ROBIN, count: '20', from: '/updates', back: '/updates' } })));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, ROBIN))).toHaveLength(1);
+		expect((await petitionNeeds(db, await group(), NOW)).filter((i) => i.kind === 'sheets')).toEqual([]);
 	});
 });

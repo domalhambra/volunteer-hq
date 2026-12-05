@@ -112,6 +112,7 @@ export const actions: Actions = {
 			...(runId ? { runId } : {})
 		});
 		if (!done) return fail(404, { error: runId ? 'That plan is not on the list.' : 'That person is not on your list.' });
+		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words, done.change);
 		if (knows) redirect(303, '/petition/sheets');
 		redirect(303, `/petition/plan?run=${done.id}`);
