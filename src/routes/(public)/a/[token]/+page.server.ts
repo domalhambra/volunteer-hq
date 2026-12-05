@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromAskLink, markTokenUsed } from '../../../../lib/server/app/volunteer';
+import { fromAskLink, linkProblem, markTokenUsed } from '../../../../lib/server/app/volunteer';
 import { describeShiftByKey } from '../../../../lib/server/app/schedule';
 import { answer } from '../../../../lib/server/app/book';
 import { dateWords, timeWords } from '../../../../lib/schedule/dates';
@@ -15,7 +15,7 @@ async function ask(token: string) {
 /** Opening the link changes nothing (Review Focus 4). Only a button does. */
 export const load: PageServerLoad = async (event) => {
 	const found = await ask(event.params.token);
-	if (!found) error(404, 'This link is not working. Reply to your organizer instead.');
+	if (!found) return await linkProblem(getDb(), event.params.token);
 	const shift = await describeShiftByKey(found.db, found.group.id, found.booking.shift_key);
 	if (!shift) error(404, 'That shift is not on the schedule any more.');
 	return {

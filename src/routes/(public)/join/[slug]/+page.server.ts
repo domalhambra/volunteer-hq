@@ -8,6 +8,11 @@ import { writesWorkbook } from '../../../../lib/server/app/mode';
 import type { Db } from '../../../../lib/server/db/client';
 import type * as schema from '../../../../lib/server/db/schema';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
+import { describeShifts } from '../../../../lib/server/app/schedule';
+import { forOrg } from '../../../../lib/server/db/scope';
+import { inArray } from 'drizzle-orm';
+import * as tables from '../../../../lib/server/db/schema';
 
 type Group = typeof schema.org.$inferSelect;
 const FULL = 'This shift is full. Every spot is taken.';
@@ -29,19 +34,39 @@ const spotWords = async (db: Db, group: Group) =>
 		open: s.open
 	}));
 
+/** The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full. */
+async function tookSpots(db: Db, group: Group, keys: string[]) {
+	if (!keys.length) return [];
+	const rows = await forOrg(db, group.id).select(tables.shift, inArray(tables.shift.source_key, keys));
+	const views = await describeShifts(db, group.id, rows, { seesPrivate: false });
+	return views
+		.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+		.map((s) => ({ key: s.key, where: s.where.name, address: s.where.address, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, filled: s.people.length, spots: s.spots }));
+}
+
 export const load: PageServerLoad = async (event) => {
-	const group = await groupForJoin(getDb(), event.params.slug);
+	const db = getDb();
+	const group = await groupForJoin(db, event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
 	// A synced group: find yourself by phone or email first (D13). No spots before that.
-	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, areas: [], spots: [], done: null, missed: 0 };
-	const spots = await openSpots(getDb(), group, new Date(), 21);
+	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, missed: 0, first: '', took: [] };
+	const now = new Date();
+	const open = await openSpots(db, group, now, 14);
+	const query = parseSpotQuery(event.url.searchParams);
+	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
+	const done = event.url.searchParams.get('done');
 	return {
 		fallback: false,
 		group: group.name,
+		setupUrl: null,
 		areas: AREAS,
-		spots: spots.map((s) => ({ key: s.key, where: s.where, address: s.address, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open })),
-		done: event.url.searchParams.get('done'),
-		missed: Number(event.url.searchParams.get('missed') ?? 0)
+		spots: shown,
+		total,
+		query,
+		done,
+		missed: Number(event.url.searchParams.get('missed') ?? 0),
+		first: (event.url.searchParams.get('n') ?? '').trim().split(/\s+/)[0].slice(0, 40),
+		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
 
@@ -73,8 +98,8 @@ export const actions: Actions = {
 			await storeAnswers(t, group.id, person.source_key, 'Sign-up page', { name, email, phone }, answers, today);
 			return person;
 		});
-		const open = new Set((await openSpots(db, group, new Date(), 21)).map((s) => s.key));
-		let booked = 0;
+		const open = new Set((await openSpots(db, group, new Date(), 14)).map((s) => s.key));
+		const took: string[] = [];
 		let missed = 0;
 		for (const key of picked) {
 			if (!open.has(key)) {
@@ -82,10 +107,14 @@ export const actions: Actions = {
 				continue;
 			}
 			const done = await placePerson(db, group.id, group.time_zone, { personKey: person.source_key, shiftKey: key, source: 'signup', by: `volunteer:${person.source_key}` });
-			if (done.ok) booked++;
+			if (done.ok) took.push(key);
 			else missed++;
 		}
-		redirect(303, `/join/${event.params.slug}?done=${booked}&missed=${missed}`);
+		// Only what they typed and the shifts they took go in the address, so the next page can say it back.
+		const back = new URLSearchParams({ done: String(took.length), missed: String(missed) });
+		for (const key of took) back.append('s', key);
+		back.set('n', name.split(/\s+/)[0]);
+		redirect(303, `/join/${event.params.slug}?${back}`);
 	}
 };
 

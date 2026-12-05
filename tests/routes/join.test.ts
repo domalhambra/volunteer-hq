@@ -161,3 +161,88 @@ describe('the fallback in a synced group (D13)', () => {
 		expect(r.thrown?.status).toBe(404);
 	});
 });
+
+const text = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const noKeys = (body: string) => expect(text(body)).not.toMatch(/Coming|another spot instead/);
+
+describe('the sign-up page says who it is for, lists spots, and says what happens next', () => {
+	const loadAt = async (query = '') => join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}${query}`, signedOut: true }));
+	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+
+	test('before the move over, the sign-up note links the Setup form', async () => {
+		const body = html(await loadAt(), null);
+		expect(text(body)).toContain('Before the move over, this page is only for people the group already has');
+		expect(body).toMatch(new RegExp(`<a href="${SETUP}"[^>]*>Setup form</a>`));
+	});
+
+	test('with no Setup form link, the note has no link', async () => {
+		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
+		const body = html(await loadAt(), null);
+		expect(text(body)).toContain('New people go to the Setup form.');
+		expect(body).not.toContain(SETUP);
+	});
+
+	test('the sign-up page lists spots with the same filters and count', async () => {
+		await move();
+		const data = (await loadAt('?when=2w')) as { spots: { key: string }[]; total: number };
+		const body = html(data, null);
+		expect(text(body)).toContain('Pick spots');
+		expect(text(body)).toContain('You can skip this');
+		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Mornings', 'Afternoons', 'Evenings', 'Part of town']) expect(text(body)).toContain(w);
+		expect(text(body)).toContain(`Showing ${data.spots.length} of ${data.total} open spots`);
+		expect(data.spots.map((s) => s.key)).toContain(PLAZA_FRI);
+		// One form carries the About you fields and the spots, with one primary key.
+		expect(body.match(/<form /g)).toHaveLength(1);
+		expect(body).toContain('id="join-form"');
+		expect(body).toContain('name="shift"');
+		expect(body).toContain('form="join-form"');
+		expect(primaries(body)).toBe(1);
+		// A filter narrows the list and the count follows.
+		const eve = (await loadAt('?when=2w&tod=eve')) as { spots: unknown[]; total: number };
+		expect(eve.spots.length).toBeLessThan(data.spots.length);
+		expect(eve.total).toBe(data.total);
+		noKeys(body);
+	});
+
+	test('with no open spots the page still has one Sign me up key', async () => {
+		await move();
+		const body = html({ ...((await loadAt('?tod=eve&when=3d')) as object), spots: [], total: 0 }, null);
+		expect(text(body)).toContain('Sign me up');
+		expect(primaries(body)).toBe(1);
+	});
+
+	test('after signing up, each spot shows its details and four next steps', async () => {
+		await move();
+		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		const loc = (r.thrown as { location: string }).location;
+		const url = new URL(loc, 'http://localhost');
+		const data = await join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `${url.pathname}${url.search}`, signedOut: true }));
+		const body = html(data, null);
+		const t = text(body);
+		expect(t).toContain("You're in, Rowan");
+		expect(t).toContain('Your spots 1 spot');
+		expect(t).toContain('Test Plaza');
+		expect(t).toContain('Tentative');
+		expect(t).toMatch(/\d+ of \d+ spots filled/);
+		expect(t).toContain('What happens next');
+		const steps = body.match(/<ol class="steps[^"]*">([\s\S]*?)<\/ol>/)![1];
+		expect(steps.match(/<li>/g)).toHaveLength(4);
+		for (const w of ['Today or tomorrow:', 'Two days before each spot:', 'Before your first spot:', 'Plans change?']) expect(steps).toContain(w);
+		// What is in the address names no one but the first name they typed.
+		expect(loc).not.toContain('rowan@');
+		noKeys(body);
+	});
+
+	test('a synced group shows no Coming and no swap, and a posted swap is ignored', async () => {
+		noKeys(html(await loadAt(), null));
+		const found = returned<{ step: string; spots: unknown[] }>(await post({ who: '202-555-0101' }));
+		noKeys(html({ group: 'Made-up Group', fallback: true, spots: [], areas: [], done: null, missed: 0 }, found));
+		// Avery holds a booking; a swap naming it changes nothing about it.
+		const before = await db.select().from(schema.booking).where(eq(schema.booking.person_key, AVERY));
+		const r = await post({ who: '202-555-0101', shift: PLAZA_FRI, swap: before[0]?.source_key ?? 'x' });
+		expect(returned<{ booked: unknown }>(r).booked).toBeTruthy();
+		const after = await db.select().from(schema.booking).where(eq(schema.booking.person_key, AVERY));
+		for (const b of before) expect(after.find((a) => a.source_key === b.source_key)).toMatchObject({ state: b.state });
+		expect(after.length).toBe(before.length + 1);
+	});
+});

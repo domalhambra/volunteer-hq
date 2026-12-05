@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromPersonLink, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
+import { fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
@@ -11,12 +11,15 @@ const HOURS_48 = 48 * 3_600_000;
 
 async function who(token: string) {
 	const found = await fromPersonLink(getDb(), token);
-	if (!found) error(404, 'This link is not working. Ask your organizer for a new one.');
+	if (!found) error(404, 'We could not find this link. Check that it was copied whole, or ask the person who sent it.');
 	return found;
 }
 
 export const load: PageServerLoad = async (event) => {
-	const { group, person } = await who(event.params.token);
+	// A link the organizer turned off shows the way back; one the app never made is a plain 404.
+	const link = await fromPersonLink(getDb(), event.params.token);
+	if (!link) return await linkProblem(getDb(), event.params.token);
+	const { group, person } = link;
 	const now = new Date();
 	const mine = await myShifts(getDb(), group, person.source_key, now);
 	const open = await openSpots(getDb(), group, now, 14, person.source_key);

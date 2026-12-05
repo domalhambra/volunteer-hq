@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
 	let { data, form }: PageProps = $props();
 	const problem = $derived(form && 'error' in form ? form.error : null);
@@ -35,6 +36,9 @@
 			</form>
 		{:else}
 			<h1>Pick a shift</h1>
+			<p class="note">
+				Before the move over, this page is only for people the group already has: it asks for a phone or email and books a Tentative spot. New people go to the {#if data.setupUrl}<a href={data.setupUrl}>Setup form</a>{:else}Setup form{/if}.
+			</p>
 			<p>If you have the link your organizer sent you, use that. Here you can book one shift.</p>
 			{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 			<form method="POST" class="stack">
@@ -45,56 +49,127 @@
 			</form>
 		{/if}
 	{:else if data.done !== null}
-		<h1>You're in</h1>
-		<p class="paper card">
-			{Number(data.done) > 0
-				? `You picked ${data.done} ${data.done === '1' ? 'spot' : 'spots'}. Thank you.`
-				: 'Thank you. The organizer has your details.'}
-		</p>
-		{#if data.missed}<p class="attention">{data.missed} {data.missed === 1 ? 'spot was' : 'spots were'} taken before you. Pick another below, or the organizer will find you one.</p>{/if}
-		<p>The organizer will email you a link to your own page, where you can see your shifts and say if plans change.</p>
-		<p><a href={`?`}>Sign up someone else</a></p>
+		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
+		{#if data.missed}<p class="attention">{data.missed} {data.missed === 1 ? 'spot was' : 'spots were'} taken before you. Pick another from the sign-up page, or the organizer will find you one.</p>{/if}
+		{#if data.took.length}
+			<section class="paper panel">
+				<div class="plate"><h2>Your spots</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'spot' : 'spots'}</span></div>
+				<ul class="shifts">
+					{#each data.took as t (t.key)}
+						<li>
+							<div class="head"><strong>{t.where}</strong><span class="state">Tentative</span></div>
+							<p>{t.words}</p>
+							<p class="quiet">
+								{#if t.address}{t.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(t.address)}`}>Open in maps</a> · {/if}{t.filled} of {t.spots} spots filled
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{:else}
+			<p class="paper card">Thank you. The organizer has your details and will be in touch about spots.</p>
+		{/if}
+		<section class="paper panel">
+			<div class="plate"><h2>What happens next</h2></div>
+			<ol class="steps">
+				<li><strong>Today or tomorrow:</strong> your organizer sends you a link to your own page. Keep it: it shows your spots and lets you change them.</li>
+				<li><strong>Two days before each spot:</strong> a message asks if you are still coming. Answer from the link in it, and the spot is Confirmed.</li>
+				<li><strong>Before your first spot:</strong> your organizer gets petition sheets to you and tells you where to meet.</li>
+				<li><strong>Plans change?</strong> Use your link to say you can't make it, so someone else can take the spot.</li>
+			</ol>
+		</section>
+		<p><a href="?">Sign up someone else</a></p>
 	{:else}
 		<h1>Sign up to volunteer</h1>
 		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-		<form method="POST" class="stack">
-			<h2>About you</h2>
-			<label for="name">Your name</label>
-			<input id="name" type="text" name="name" autocomplete="name" value={form?.name ?? ''} required />
-			<label for="email">Email</label>
-			<input id="email" type="email" name="email" autocomplete="email" value={form?.email ?? ''} />
-			<label for="phone">Phone (you can leave this empty)</label>
-			<input id="phone" type="tel" name="phone" autocomplete="tel" value={form?.phone ?? ''} />
-			<fieldset>
-				<legend>Parts of town you would go to</legend>
-				{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" value={a} />{a}</label>{/each}
-			</fieldset>
-			<label for="note">Anything the organizer should know? (you can skip this)</label>
-			<textarea id="note" name="note" rows="2"></textarea>
-			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
-
-			<h2>Pick spots (you can skip this)</h2>
-			{#each data.spots as s (s.key)}
-				<label class="choice spot">
-					<input type="checkbox" name="shift" value={s.key} />
-					<span><strong>{s.where}</strong><br />{s.words}{#if s.address}<br /><span class="quiet">{s.address}</span>{/if}</span>
-				</label>
-			{:else}
-				<p class="quiet">No open spots right now. Sign up anyway, and the organizer will be in touch.</p>
-			{/each}
-			<p><Button variant="primary">Sign me up</Button></p>
-		</form>
+		<section class="paper panel">
+			<div class="plate"><h2>About you</h2></div>
+			<div class="fields">
+				<div class="field"><label for="name">Your name</label><input id="name" type="text" name="name" form="join-form" autocomplete="name" value={form?.name ?? ''} required /></div>
+				<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" form="join-form" autocomplete="email" value={form?.email ?? ''} /></div>
+				<div class="field"><label for="phone">Phone (you can leave this empty)</label><input id="phone" type="tel" name="phone" form="join-form" autocomplete="tel" value={form?.phone ?? ''} /></div>
+				<fieldset class="field">
+					<legend>Parts of town you would go to</legend>
+					{#each data.areas as a (a)}<label class="choice"><input type="checkbox" name="area" form="join-form" value={a} />{a}</label>{/each}
+				</fieldset>
+				<div class="field full"><label for="note">Anything the organizer should know? (you can skip this)</label><textarea id="note" name="note" form="join-form" rows="2"></textarea></div>
+				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" form="join-form" tabindex="-1" autocomplete="off" /></div>
+			</div>
+		</section>
+		<OpenSpots spots={data.spots} total={data.total} held={[]} query={{ ...data.query, swap: null }} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		{#if !data.spots.length}
+			<p><Button variant="primary" form="join-form">Sign me up</Button></p>
+		{/if}
 	{/if}
 </main>
 
 <style>
-	.spot {
-		min-height: var(--control-h);
-		padding-top: var(--space-2);
-		padding-bottom: var(--space-2);
-		align-items: flex-start;
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap-row);
 	}
-	.spot input {
-		margin-top: var(--space-1);
+	h1,
+	p {
+		margin: 0;
+	}
+	.note {
+		padding: var(--space-2) var(--space-3);
+		border-left: 6px solid var(--limonite-fill);
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+	}
+	.note a {
+		color: inherit;
+		text-decoration: underline;
+	}
+	.fields {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: var(--gap-item);
+		padding: var(--pad-card);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: 0;
+		min-width: 0;
+	}
+	@media (min-width: 768px) {
+		.fields {
+			grid-template-columns: 1fr 1fr;
+		}
+		.full {
+			grid-column: 1 / -1;
+		}
+	}
+	.shifts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.shifts li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.shifts li:first-child {
+		border-top: 0;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--space-1) var(--gap-item);
+	}
+	.steps {
+		margin: 0;
+		padding: var(--pad-card) var(--pad-card) var(--pad-card) calc(var(--pad-card) + var(--space-4));
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 </style>

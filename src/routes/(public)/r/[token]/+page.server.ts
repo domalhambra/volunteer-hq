@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { fromRunnerLink } from '../../../../lib/server/app/volunteer';
+import { fromRunnerLink, linkProblem } from '../../../../lib/server/app/volunteer';
 import { cancelRun, finishRun, runForToken } from '../../../../lib/server/app/petition';
 import { dateWords, todayIn } from '../../../../lib/schedule/dates';
 
@@ -15,7 +15,7 @@ async function load_(token: string) {
 /** Opening the link changes nothing (Review Focus 4). */
 export const load: PageServerLoad = async (event) => {
 	const found = await load_(event.params.token);
-	if (!found) error(404, 'This link is not working. Reply to your organizer instead.');
+	if (!found) return await linkProblem(getDb(), event.params.token);
 	return {
 		group: found.group.name,
 		kind: found.run.kind,

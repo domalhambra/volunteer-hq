@@ -1,14 +1,18 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head>
-	<title>Can you take this spot? | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : 'Can you take this spot?'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
+{#if data.off}
+	<TurnedOff off={data} />
+{:else}
 <main class="wrap">
 	<p class="quiet">{data.group}</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
@@ -31,3 +35,4 @@
 		<p>Thank you anyway. Your organizer will be in touch.</p>
 	{/if}
 </main>
+{/if}

@@ -82,3 +82,16 @@ export async function runnerTokenFor(db: Db, orgId: string, runId: string): Prom
 	);
 	return row?.token ?? answerToken(db, orgId, 'runner', { runId });
 }
+
+/**
+ * The group of a link that was turned off (its `revoked_at` is set), or null for
+ * a token the app never made. The lookup is not scoped by group, for the same
+ * reason `findToken` is not: the token is all a volunteer has.
+ */
+export async function turnedOff(db: Db, token: string) {
+	if (!/^[A-Za-z0-9_-]{40,}$/.test(token)) return null;
+	const [row] = await db.select().from(schema.token).where(eq(schema.token.token, token));
+	if (!row || !row.revoked_at) return null;
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
+	return group ? { group } : null;
+}

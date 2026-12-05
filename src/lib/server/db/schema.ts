@@ -35,6 +35,10 @@ export const org = pgTable('org', {
 	slug: text('slug').unique(),
 	// The Setup form's address. A synced group sends a volunteer it cannot find there.
 	setup_form_url: text('setup_form_url'),
+	// How a volunteer reaches the organizer when their link is turned off. Each optional.
+	contact_name: text('contact_name'),
+	contact_phone: text('contact_phone'),
+	contact_email: text('contact_email'),
 	// A drain of this group's writes runs until then. A drain takes it only when it
 	// is null or past, so two never run at once, and one stopped mid-run lets go when it ends.
 	drain_until: timestamp('drain_until', { withTimezone: true })

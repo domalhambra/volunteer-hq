@@ -1,15 +1,19 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
 	import Button from '../../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
-	const q = $derived(`booking=${encodeURIComponent(data.booking)}`);
+	const q = $derived(data.off ? '' : `booking=${encodeURIComponent(data.booking)}`);
 </script>
 
 <svelte:head>
-	<title>Can't make it | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : "Can't make it"} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
+{#if data.off}
+	<TurnedOff off={data} />
+{:else}
 <main class="wrap">
 	<p><a href={`/v/${data.token}`}>Back to your shifts</a></p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
@@ -44,3 +48,4 @@
 		</form>
 	{/if}
 </main>
+{/if}

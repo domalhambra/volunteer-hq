@@ -15,8 +15,21 @@
 		total,
 		held,
 		query,
-		action
-	}: { spots: OpenSpot[]; total: number; held: { start: Date; end: Date }[]; query: SpotQuery & { swap?: string | null }; action: string } = $props();
+		action,
+		formId,
+		title = 'Open spots',
+		hint = 'Check every spot you can do'
+	}: {
+		spots: OpenSpot[];
+		total: number;
+		held: { start: Date; end: Date }[];
+		query: SpotQuery & { swap?: string | null };
+		action: string;
+		/** Gives the form an id, so fields elsewhere on the page can join it with their `form` attribute (the sign-up page). */
+		formId?: string;
+		title?: string;
+		hint?: string;
+	} = $props();
 
 	const SHOWN_DAYS = 4;
 	const PARTS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
@@ -77,7 +90,7 @@
 {/snippet}
 
 <section class="paper panel" id="open-spots">
-	<div class="plate"><h2>Open spots</h2><span class="label">Check every spot you can do</span></div>
+	<div class="plate"><h2>{title}</h2><span class="label">{hint}</span></div>
 	<div class="pad">
 		<div class="filters">
 			<div class="filter">
@@ -101,7 +114,7 @@
 			{#if wider}<a href={link({ when: wider })}>Show more days</a>{/if}
 		</p>
 
-		<form method="POST" {action}>
+		<form method="POST" {action} id={formId}>
 			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
 			{#if spots.length === 0}
 				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>

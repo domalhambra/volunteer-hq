@@ -1,21 +1,25 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	let { data, form }: PageProps = $props();
-	const live = $derived(data.mine.filter((m) => m.state !== 'cancelled').length);
-	const swapping = $derived(data.mine.find((m) => m.bookingKey === data.swap));
+	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
+	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
 	const stateWord: Record<string, string> = { confirmed: 'Coming', booked: 'Booked', pencilled: 'Waiting for your answer', cancelled: "Can't make it" };
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
-	const swapHref = (key: string) => `/v/${data.token}?swap=${encodeURIComponent(key)}#open-spots`;
+	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
 </script>
 
 <svelte:head>
-	<title>Your shifts | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : 'Your shifts'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
+{#if data.off}
+	<TurnedOff off={data} />
+{:else}
 <main class="wrap">
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
@@ -76,10 +80,11 @@
 	{#if data.slug}
 		<section class="paper panel">
 			<div class="plate"><h2>None of these work?</h2></div>
-			<p class="pad"><a href={`/free/${data.slug}`}>Tell us when you are free</a> and your organizer will match you to spots.</p>
+			<p class="pad"><a href={`/free/${data.slug}?from=${data.token}`}>Tell us when you are free</a> and your organizer will match you to spots.</p>
 		</section>
 	{/if}
 </main>
+{/if}
 
 <style>
 	main {

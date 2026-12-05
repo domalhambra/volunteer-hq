@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import CopyBlock from '../../../lib/components/CopyBlock.svelte';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -75,7 +76,6 @@
 					{/if}
 					<h3>Volunteers without their link</h3>
 					<p>Anyone can find themself by phone or email and book one shift, which shows up on your list to check. Someone not on People goes to the Setup form.</p>
-					<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
 					<form method="POST" action="?/setupform" class="stack">
 						<label for="setup">The Setup form's address</label>
 						<input id="setup" type="url" name="url" value={data.group.setupFormUrl ?? ''} placeholder="https://" />
@@ -97,13 +97,40 @@
 					<p><Button variant="primary" href="/settings/move">Get ready to move over</Button></p>
 				{/if}
 			{/if}
-			{#if data.group.publicPages && data.group.slug}
-				<h3>Your public pages</h3>
-				<p>Sign-up page for new volunteers:</p>
-				<pre class="window copy">{data.origin}/join/{data.group.slug}</pre>
-				<p>"When are you free" page:</p>
-				<pre class="window copy">{data.origin}/free/{data.group.slug}</pre>
-			{/if}
+		</div>
+	</section>
+
+	{#if data.group.slug && (data.group.publicPages || data.group.mode === 'synced')}
+		<section class="paper">
+			<div class="plate"><h2>Links to share</h2></div>
+			<div class="card stack">
+				<div class="stack">
+					<p>{data.group.publicPages ? 'For new volunteers. It signs them up and lets them pick spots.' : 'For volunteers who lost their link. They find themselves by phone or email and book one spot. Someone not on People goes to the Setup form.'}</p>
+					<CopyBlock label="Sign-up page link" text={`${data.origin}/join/${data.group.slug}`} />
+				</div>
+				{#if data.group.publicPages}
+					<div class="stack">
+						<p>For volunteers who have no spot that works. They say which days they are free, and you match them to spots.</p>
+						<CopyBlock label="When are you free link" text={`${data.origin}/free/${data.group.slug}`} />
+					</div>
+				{/if}
+			</div>
+		</section>
+	{/if}
+
+	<section class="paper">
+		<div class="plate"><h2>How volunteers reach you</h2></div>
+		<div class="card">
+			<p class="quiet">Shown on a volunteer's page when their link is turned off, so they can ask for a new one. Leave a box empty to hide it.</p>
+			<form method="POST" action="?/reach" class="stack">
+				<label for="cname">Your name, as volunteers know you</label>
+				<input id="cname" type="text" name="name" autocomplete="off" value={data.group.contact.name} />
+				<label for="cphone">Phone for calls and texts</label>
+				<input id="cphone" type="tel" name="phone" autocomplete="off" value={data.group.contact.phone} />
+				<label for="cemail">Email</label>
+				<input id="cemail" type="email" name="email" autocomplete="off" value={data.group.contact.email} />
+				<p><Button variant="action">Save</Button></p>
+			</form>
 		</div>
 	</section>
 

@@ -321,7 +321,7 @@ describe('volunteer links (Review Focus 4)', () => {
 		const placed = await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		expect(placed.ok).toBe(true);
 		const token = await personToken(db, orgId, DEVON);
-		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}` }))) as { spots: { key: string }[] };
+		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}?when=2w` }))) as { spots: { key: string }[] };
 		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?when=2w` }))) as { spots: { key: string }[] };
 		// Blake now holds a spot on the plaza shift, which still has one open.
 		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
@@ -450,6 +450,43 @@ describe('settings', () => {
 		await db.insert(schema.member).values({ org_id: orgId, email: 'other@example.org', role: 'organizer' });
 		const words = removeWords(await page(me.id));
 		expect(words.sort()).toEqual(['Remove', 'Remove me (signs you out)']);
+	});
+
+	test('Settings lists the sign-up and When are you free links to copy', async () => {
+		await moveOver(db, orgId, new Date());
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const body = await page();
+		expect(body).toContain('Links to share');
+		expect(body).toContain(`http://localhost:3000/join/${g.slug}`.replace('localhost:3000', 'localhost'));
+		expect(body).toContain(`/free/${g.slug}`);
+		expect(body).toContain('Copy the sign-up page link');
+		expect(body).toContain('Copy the when are you free link');
+		expect(body).toContain('For new volunteers');
+	});
+
+	test('Settings refuses a Setup form link that is not https', async () => {
+		const r = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'http://forms.example.org/setup' } })));
+		expect(r.returned).toMatchObject({ status: 400 });
+		const ok = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'https://forms.example.org/setup' } })));
+		expect(ok.thrown?.status).toBe(303);
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0].setup_form_url).toBe('https://forms.example.org/setup');
+	});
+
+	test('Settings saves How volunteers reach you and refuses an email with no @', async () => {
+		expect(await page()).toContain('How volunteers reach you');
+		const bad = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: 'Jordan Example', phone: '(202) 555-0100', email: 'organizer.example.org' } })));
+		expect(bad.returned).toMatchObject({ status: 400, data: { error: 'That email does not look right' } });
+		const twice = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { email: 'a@b@example.org' } })));
+		expect(twice.returned).toMatchObject({ status: 400 });
+		const ok = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: ' Jordan Example ', phone: '(202) 555-0100', email: 'organizer@example.org' } })));
+		expect(ok.thrown?.status).toBe(303);
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(g).toMatchObject({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100', contact_email: 'organizer@example.org' });
+		const body = await page();
+		expect(body).toContain('value="Jordan Example"');
+		// Empty saves null.
+		await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: '', phone: '', email: '' } })));
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0]).toMatchObject({ contact_name: null, contact_phone: null, contact_email: null });
 	});
 
 	test('a name given on the add form is stored', async () => {

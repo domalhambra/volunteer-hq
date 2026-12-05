@@ -8,7 +8,7 @@ import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workb
 import { render } from 'svelte/server';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
-import { personToken } from '../../src/lib/server/app/tokens';
+import { personToken, replacePersonToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -16,6 +16,9 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import { actions as personActions, load as personLoad } from '../../src/routes/(app)/people/[key]/+page.server';
 import { load as linkMessageLoad } from '../../src/routes/(app)/messages/link/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
+import * as free from '../../src/routes/(public)/free/[slug]/+page.server';
+import freePage from '../../src/routes/(public)/free/[slug]/+page.svelte';
+import * as ask from '../../src/routes/(public)/a/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
@@ -247,7 +250,7 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 	test('the page ends with Tell us when you are free', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const body = await page(token);
-		expect(body).toContain(`href="/free/${slug}"`);
+		expect(body).toContain(`href="/free/${slug}?from=${token}"`);
 		expect(text(body)).toContain('None of these work?');
 		expect(body.lastIndexOf('Tell us when you are free')).toBeGreaterThan(body.indexOf('open-spots'));
 	});
@@ -311,5 +314,149 @@ describe('a volunteer own link in a synced group', () => {
 		const cantData = await cant.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}/cant?booking=${encodeURIComponent(old.source_key)}`, signedOut: true })) as never);
 		const cantBody = render(cantPage as never, { props: { data: cantData, form: null } as never }).body;
 		expect(text(cantBody)).not.toContain('I want another spot instead');
+	});
+});
+
+describe('links that are turned off, and When are you free', () => {
+	let slug: string;
+	const NOBODY = 'x'.repeat(43);
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db, makeWorkbook());
+		await moveOver(db, orgId, new Date());
+		slug = (await org()).slug!;
+		return () => vi.useRealTimers();
+	});
+	const ev = (path: string, opts: { token?: string; form?: Record<string, string | string[]>; params?: Record<string, string> } = {}) =>
+		eventFor(db, orgId, { params: opts.params ?? { token: opts.token ?? '' }, path, form: opts.form, signedOut: true });
+	const off = async () => {
+		const old = await personToken(db, orgId, BLAKE);
+		await replacePersonToken(db, orgId, BLAKE);
+		return old;
+	};
+	const offPage = async (token: string) => {
+		const data = await mine.load((await ev(`/v/${token}`, { token })) as never);
+		return { data, body: render(minePage as never, { props: { data, form: null } as never }).body };
+	};
+	const contact = (c: Record<string, string | null>) => db.update(schema.org).set(c).where(eq(schema.org.id, orgId));
+
+	test('a turned-off own link shows the group, Call, Text and Email keys with the saved contact', async () => {
+		await contact({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100', contact_email: 'organizer@example.org' });
+		const { data, body } = await offPage(await off());
+		expect(data).toMatchObject({ off: true });
+		expect(text(body)).toContain('This link is turned off');
+		expect(text(body)).toContain('Your shifts have not changed.');
+		expect(text(body)).toContain('Ask Jordan for a new link');
+		expect(body).toContain('href="tel:+12025550100"');
+		expect(body).toContain('href="sms:+12025550100?&amp;body=Hi%20Jordan%2C%20my%20Volunteer%20HQ%20link%20for');
+		expect(body).toContain('href="mailto:organizer@example.org?subject=');
+		for (const k of ['Call Jordan', 'Text Jordan', 'Email Jordan']) expect(text(body)).toContain(k);
+		expect((body.match(/class="key key-primary"/g) ?? []).length).toBe(1);
+		// A moved group can send them on to both public pages.
+		expect(body).toContain(`href="/join/${slug}"`);
+		expect(body).toContain(`href="/free/${slug}"`);
+		// Nothing about their shifts or anyone else.
+		for (const w of ['Hi Blake', 'Casey', 'Avery']) expect(body).not.toContain(w);
+	});
+
+	test('before the move over, a turned-off link offers the sign-up page alone', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const { body } = await offPage(await off());
+		expect(body).toContain(`href="/join/${slug}"`);
+		expect(body).not.toContain('/free/');
+	});
+
+	test('a turned-off link with no contact saved says Ask your organizer for a new link', async () => {
+		const { body } = await offPage(await off());
+		expect(text(body)).toContain('Ask your organizer for a new link');
+		expect(body).not.toContain('tel:');
+		expect(body).not.toContain('mailto:');
+	});
+
+	test('an unknown link says We could not find this link and shows no contact', async () => {
+		await contact({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100' });
+		for (const run of [async () => mine.load((await ev(`/v/${NOBODY}`, { token: NOBODY })) as never), async () => ask.load((await ev(`/a/${NOBODY}`, { token: NOBODY })) as never)]) {
+			const r = await outcome(async () => run());
+			expect(r.thrown?.status).toBe(404);
+			expect(r.thrown?.body?.message).toContain('We could not find this link');
+			expect(JSON.stringify(r.thrown)).not.toContain('Jordan');
+		}
+	});
+
+	test('a turned-off link keeps its other pages off too', async () => {
+		await contact({ contact_name: 'Jordan Example' });
+		const old = await off();
+		const data = await cant.load((await ev(`/v/${old}/cant?booking=x`, { token: old })) as never);
+		expect(data).toMatchObject({ off: true, who: 'Jordan' });
+		// Its buttons still do nothing.
+		const r = await outcome(async () => mine.actions.take((await ev(`/v/${old}`, { token: old, form: { shift: PLAZA_FRI } })) as never));
+		expect(r.thrown?.status).toBe(404);
+	});
+
+	const send = async (form: Record<string, string | string[]>) => {
+		const r = await outcome(async () => free.actions.default((await ev(`/free/${slug}`, { params: { slug }, form })) as never));
+		return (r.thrown as { status: number; location: string }).location;
+	};
+	const freePageAt = async (location: string) => {
+		const url = new URL(location, 'http://localhost');
+		const data = await free.load((await eventFor(db, orgId, { params: { slug }, path: `${url.pathname}${url.search}`, signedOut: true })) as never);
+		return { data, body: render(freePage as never, { props: { data, form: null } as never }).body };
+	};
+
+	test('after sending free times, the page repeats them and gives the date of the next step', async () => {
+		const where = await send({ email: 'fresh@example.org', name: 'Fresh Example', day: ['1', '3'], time: 'Mornings', area: ['Southeast', 'Southwest'] });
+		const { body } = await freePageAt(where);
+		const t = text(body);
+		expect(t).toContain('Thank you, Fresh');
+		expect(t).toContain('What you told us');
+		expect(t).toContain('Monday, December 8 to Sunday, December 14');
+		expect(t).toContain('Monday, Wednesday');
+		expect(t).toContain('Mornings');
+		expect(t).toContain('Southeast, Southwest');
+		expect(t).toContain('By Saturday, December 6:');
+		expect(t).toContain('Change my answers');
+		// No tokens and no spots to take for someone the page does not know.
+		expect(t).not.toContain('Take this spot');
+	});
+
+	test('after sending free times from an own link, spots that fit show; from the public link they do not', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const where = await send({ from: token, day: '4', time: 'Mornings' });
+		expect(where).toContain(`from=${token}`);
+		const own = await freePageAt(where);
+		const keys = (own.data as { done: { fits: { key: string }[] } }).done.fits.map((f) => f.key);
+		// Thursday morning fits; Thursday evening does not.
+		expect(keys).toContain(MARKET_NEXT);
+		expect(keys).not.toContain(LIBRARY_NEXT);
+		expect(text(own.body)).toContain('Want to pick now?');
+		expect(own.body).toContain(`action="/v/${token}?/take"`);
+		expect(own.body).toContain('Take this spot');
+		// The same days from the public page, signed as the same person's email: nothing to take.
+		const pub = await freePageAt(await send({ email: 'devon@example.org', day: '4', time: 'Mornings' }));
+		expect(text(pub.body)).not.toContain('Take this spot');
+		expect((pub.data as { done: { fits: unknown[] } }).done.fits).toEqual([]);
+		// A name typed on the own link's page is not needed: the saved person is the one who answered.
+		const [a] = await db.select().from(schema.availability).where(eq(schema.availability.person_key, DEVON));
+		expect(a).toMatchObject({ thu: true, times_they_can_do: 'Mornings' });
+	});
+
+	test('a spot at the same time as one they hold is not offered', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: 'shift:clash-next', source_row: 0, place_key: 'place:test plaza', date: '2025-12-11', start_time: '19:00', end_time: '21:00', spots: 3 });
+		const own = await freePageAt(await send({ from: token, day: '4', time: 'Evenings' }));
+		expect((own.data as { done: { fits: { key: string }[] } }).done.fits.map((f) => f.key)).not.toContain('shift:clash-next');
+	});
+
+	test('the own link page and the free page show no Coming and no swap, and a synced group has no free page', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await freePageAt(await send({ from: token, day: '4' }));
+		expect(text(body)).not.toMatch(/Coming|another spot instead/);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const r = await outcome(async () => free.load((await ev(`/free/${slug}`, { params: { slug } })) as never));
+		expect(r.thrown?.status).toBe(404);
 	});
 });
