@@ -439,6 +439,11 @@ describe('the way back (moved)', () => {
 		expect(typed).toMatchObject({ return_how: 'handover', return_who_key: null, return_where: 'Casey Placeholder' });
 		expect(planned(typed, m.id)).toBe(false);
 
+		// A person on People with no name: the raw key is never shown as the name.
+		await scoped().insert(schema.person, { source_key: 'email:nameless@example.org', source_row: 0, name: null });
+		expect(await back({ how: 'handover', whoKey: 'email:nameless@example.org' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_who_key: 'email:nameless@example.org', return_where: null });
+
 		// A key that is nobody's is refused; a handover names someone.
 		expect(await back({ how: 'handover', whoKey: 'not-a-member' })).toEqual({ ok: false, why: 'Choose who has them.' });
 		expect(await back({ how: 'handover' })).toEqual({ ok: false, why: 'Type who has them.' });
@@ -456,6 +461,16 @@ describe('the way back (moved)', () => {
 		expect(await back({ how: 'keep', laterBooking: 'app:avery-tue' })).toEqual({ ok: false, why: later });
 		expect(await back({ how: 'keep', laterBooking: 'app:b-tue' })).toEqual({ ok: true, next: 'thanks' });
 		expect(await reportOf()).toMatchObject({ return_how: 'keep', return_where: 'app:b-tue', return_who_key: null });
+
+		// A shift later the same day counts; one earlier the same day does not.
+		await finleyShift('app:b-morning', SAT, '08:00', '09:00');
+		expect(await back({ how: 'keep', laterBooking: 'app:b-morning' })).toEqual({ ok: false, why: later });
+		await finleyShift('app:b-evening', SAT, '16:00', '18:00');
+		expect(await back({ how: 'keep', laterBooking: 'app:b-evening' })).toEqual({ ok: true, next: 'thanks' });
+		expect((await reportOf()).return_where).toBe('app:b-evening');
+		// A booking with no shift row is not later.
+		await scoped().insert(schema.booking, { source_key: 'app:b-noshift', source_row: 0, person_key: FINLEY, shift_key: 'app:no-such-shift', state: 'booked' });
+		expect(await back({ how: 'keep', laterBooking: 'app:b-noshift' })).toEqual({ ok: false, why: later });
 	});
 
 	test('moved: a pickup way back makes one open pickup run', async () => {
@@ -473,6 +488,21 @@ describe('the way back (moved)', () => {
 		await back({ how: 'unsure' });
 		expect(await scoped().select(schema.sheet_run)).toEqual([]);
 	}, 20_000);
+
+	test('changing the way back from pickup leaves no live open run', async () => {
+		await moved();
+		await counted();
+		await back({ how: 'pickup', when: 'after 5 pm' });
+		expect(await back({ how: 'unsure' })).toMatchObject({ ok: true });
+		const live = (await scoped().select(schema.sheet_run)).filter((r) => r.runner === null && r.done_at === null && r.flag === null);
+		expect(live).toEqual([]);
+		// Flagged as a cancelled run is, not deleted (S11).
+		expect((await scoped().select(schema.sheet_run)).map((r) => r.flag)).toEqual(['cancelled']);
+		// A pickup again makes a new live run.
+		await back({ how: 'pickup', when: 'Sunday' });
+		const runs = await scoped().select(schema.sheet_run);
+		expect(runs.filter((r) => r.flag === null).map((r) => r.where_text)).toEqual(['12 Sample St NE, Sunday']);
+	});
 
 	test('the last step of a report finishes it, whichever step that is', async () => {
 		await moved();
@@ -519,6 +549,9 @@ describe('the way back (moved)', () => {
 		await moved();
 		await saveSheetPlan(db, orgId, DANA, [BOOKING], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
 		await step('went', { went: 'no' });
+		// Giving them back is not keeping them.
+		const kept: WayBack = { how: 'keep', where: null, when: null, whoKey: null, laterBooking: null };
+		expect(await blankStep('give-back', kept)).toEqual({ ok: false, why: 'Choose how the sheets get back.' });
 		const w: WayBack = { how: 'pickup', where: null, when: 'Monday', whoKey: null, laterBooking: null };
 		expect(await blankStep('give-back', w)).toEqual({ ok: true, next: 'thanks' });
 		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: '12 Sample St NE', finished_at: NOW });

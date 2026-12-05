@@ -311,19 +311,30 @@ const homeOf = (p: { home_address: string | null; unit: string | null } | undefi
 /** What the team calls a member, as Settings does. */
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 
-/** The person's next booking after this shift that holds a spot, or the one named when it is such a booking. */
+/** A shift's day and start, so a later shift on the same day sorts after an earlier one. */
+const startOf = (s: Shift) => `${s.date} ${s.start_time ?? ''}`;
+
+/**
+ * The person's next booking after this shift that holds a spot, or the one
+ * named when it is such a booking. A shift later the same day counts; with no
+ * shift row on either side, no booking counts as later.
+ */
 async function laterBookingOf(t: Db, orgId: string, booking: Booking, shift: Shift | undefined, named: string | null): Promise<string | null> {
+	if (!shift) return null;
 	const scoped = forOrg(t, orgId);
 	const mine = (await scoped.select(schema.booking, eq(schema.booking.person_key, booking.person_key))).filter(
 		(b) => HOLDS_SPOT.includes(b.state) && b.source_key !== booking.source_key && (named === null || b.source_key === named)
 	);
 	if (mine.length === 0) return null;
 	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, mine.map((b) => b.shift_key)));
-	const since = shift?.date ?? '';
+	const since = startOf(shift);
 	const later = mine
-		.map((b) => ({ key: b.source_key, date: shifts.find((s) => s.source_key === b.shift_key)?.date ?? '' }))
-		.filter((b) => b.date > since)
-		.sort((x, y) => x.date.localeCompare(y.date));
+		.flatMap((b) => {
+			const s = shifts.find((x) => x.source_key === b.shift_key);
+			return s ? [{ key: b.source_key, at: startOf(s) }] : [];
+		})
+		.filter((b) => b.at > since)
+		.sort((x, y) => x.at.localeCompare(y.at));
 	return later[0]?.key ?? null;
 }
 
@@ -358,7 +369,8 @@ async function wayBackRow(t: Db, group: Group, booking: Booking, shift: Shift | 
 			const [person] = member ? [] : await scoped.select(schema.person, eq(schema.person.source_key, who));
 			if (!member && !person) return no('Choose who has them.');
 			row.return_who_key = who;
-			row.return_where = member ? memberName(member) : (text(person!.name) ?? who);
+			// The name as People has it, never the raw key.
+			row.return_where = member ? memberName(member) : text(person!.name);
 		} else {
 			row.return_where = text(w.where);
 			if (!row.return_where) return no('Type who has them.');
@@ -385,12 +397,19 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	const scoped = forOrg(t, group.id);
 	const sr = schema.shift_report;
 	await scoped.update(sr, { ...row, answered_by: by }, eq(sr.booking_key, booking.source_key));
-	if (appEdits(group.mode) && row.return_how === 'pickup') {
+	if (appEdits(group.mode)) {
 		const run = schema.sheet_run;
-		const words = [row.return_where, row.return_when].filter(Boolean).join(', ');
-		const open = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.runner), isNull(run.done_at))))[0];
-		if (open) await scoped.update(run, { where_text: words }, eq(run.id, open.id));
-		else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: todayIn(group.time_zone, now), where_text: words });
+		// The person's live open pickup: no runner, not done, not flagged. Only a report makes one (C4).
+		const live = and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.runner), isNull(run.done_at), isNull(run.flag));
+		if (row.return_how === 'pickup') {
+			const words = [row.return_where, row.return_when].filter(Boolean).join(', ');
+			const open = (await scoped.select(run, live))[0];
+			if (open) await scoped.update(run, { where_text: words }, eq(run.id, open.id));
+			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: todayIn(group.time_zone, now), where_text: words });
+		} else {
+			// Another way back calls the pickup off, flagged as a cancelled run is, not deleted (S11).
+			await scoped.update(run, { flag: 'cancelled' }, live);
+		}
 	}
 	if (!writesWorkbook(group.mode)) return false;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
@@ -456,6 +475,8 @@ export async function saveBlank(
 		if (a === 'keep') row = { ...nothing, return_how: 'keep', return_where: await laterBookingOf(t, orgId, booking, shift, null) };
 		else if (a === 'none') row = { ...nothing, return_how: 'none' };
 		else if (w) {
+			// Giving them back is not keeping them: that is its own answer.
+			if (w.how === 'keep') return { ok: false, why: 'Choose how the sheets get back.' };
 			const way = await wayBackRow(t, group, booking, shift, w);
 			if (!way.ok) return way;
 			row = way.row;
