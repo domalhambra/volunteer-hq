@@ -22,6 +22,7 @@ import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 import { carriedBadges } from '../../../../lib/schedule/sheetBadge';
+import { nearTag } from '../../../../lib/schedule/nearWords';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -186,7 +187,8 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 			sheets: n.sheets,
 			near: n.near,
 			/** "NE · near you", "NW · next part over", "SW · across town" (M14). */
-			tag: n.part ? `${n.part} · ${n.near === 'same' ? 'near you' : n.near === 'next' ? 'next part over' : 'across town'}` : null,
+			// The run's words often end in the part already ("14 Example St NW"), so the tag does not say it twice.
+			tag: n.part ? nearTag(n.words, n.part, n.near) : null,
 			forShift: n.forShift ? `For a shift ${formatDay(n.forShift)}` : null,
 			// M14: warn when the runner's sheets not yet promised to their own runs are fewer than this run asks.
 			stock: n.kind === 'delivery' ? nearStock(runs, carried.blank, n.sheets, keeper?.first ?? null) : null,
@@ -365,3 +367,4 @@ export const actions: Actions = {
 		redirect(303, back(event.params.token, words.filter(Boolean).join(' ')));
 	}
 };
+

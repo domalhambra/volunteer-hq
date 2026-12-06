@@ -958,6 +958,17 @@ describe('the organizer pages use the three controls', () => {
 		['after', () => html(afterPage, async () => after.load(await ev(`/after?shift=${q(MARKET_THU)}`)))]
 	];
 
+	test('the book page keeps the way back on Change, so a booking after Change still returns to the Pipeline', async () => {
+		await moveOver(db, orgId, new Date());
+		const from = '/pipeline?stop=7&all=1';
+		const body = await html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}&shift=${q(PLAZA_FRI)}&from=${q(from)}`)));
+		const change = [...body.matchAll(/<a[^>]*href="([^"]*)"[^>]*>(?:\s|<!--[^>]*-->)*Change(?:\s|<!--[^>]*-->)*<\/a>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+		expect(change).toHaveLength(1);
+		const url = new URL(change[0], 'http://x');
+		expect(url.searchParams.get('shift')).toBe(PLAZA_FRI);
+		expect(url.searchParams.get('from')).toBe(from);
+	});
+
 	for (const moved of [false, true]) {
 		test.each(PAGES)(`${moved ? 'moved' : 'mirror'}: %s has at most one key-primary`, async (_name, run) => {
 			if (moved) await moveOver(db, orgId, new Date());

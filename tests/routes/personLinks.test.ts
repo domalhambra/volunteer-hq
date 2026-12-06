@@ -1551,11 +1551,11 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		await scoped.insert(schema.sheet_run, { kind: 'delivery', person_key: BLAKE, runner: null, date: '2025-12-05', sheets: 25 });
 		const words = text((await page(CASEY)).body);
 		const near = words.slice(words.indexOf('Sheets to move near you'));
-		expect(near).toContain('Fri Dec 5 · Drop off blank sheets, Mock Ave NE NE · near you');
+		expect(near).toContain('Fri Dec 5 · Drop off blank sheets, Mock Ave NE · near you');
 		expect(near).toContain('For a shift Sat Dec 6 · 25 sheets');
 		// 60 on the record, 40 promised to Avery: 20 left for 25 asked.
 		expect(near).toContain("Needs 25. After Avery's drop you have 20. Get 5 more from Dana first.");
-		expect(near).toMatch(/Pick up signed sheets, Fixture Rd SW SW · (next part over|across town)/);
+		expect(near).toMatch(/Pick up signed sheets, Fixture Rd SW · (next part over|across town)/);
 	});
 
 	test('M15: Recommend someone else preselects the nearest runner, and Send is filled only while it is open', async () => {

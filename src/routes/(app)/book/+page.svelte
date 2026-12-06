@@ -13,6 +13,14 @@
 		for (const [k, v] of Object.entries(extra)) p.set(k, v);
 		return `/book?${p.toString()}`;
 	};
+	/** Change who: the same shift, or a fresh start, and the way back to where the job began. */
+	const changeHref = $derived.by(() => {
+		const p = new URLSearchParams();
+		if (data.fixedShift) p.set('shift', data.fixedShift.key);
+		if (data.from) p.set('from', data.from);
+		const qs = p.toString();
+		return qs ? `/book?${qs}` : '/book';
+	});
 	const first = $derived(data.person?.name.split(' ')[0] ?? '');
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 </script>
@@ -58,7 +66,7 @@
 					<br /><span class="quiet">Good to know: {[data.person.usual, ...data.person.labels].filter(Boolean).join(' · ')}</span>
 				{/if}
 			</p>
-			{#if !data.moving}<Button variant="row" href={data.fixedShift ? `/book?shift=${encodeURIComponent(data.fixedShift.key)}` : '/book'}>Change</Button>{/if}
+			{#if !data.moving}<Button variant="row" href={changeHref}>Change</Button>{/if}
 		</section>
 
 		{#if data.fixedShift}
