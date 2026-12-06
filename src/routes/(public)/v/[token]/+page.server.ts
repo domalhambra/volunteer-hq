@@ -10,7 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, keeperWords, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
@@ -230,7 +230,7 @@ export const actions: Actions = {
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
 		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
-		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to the Petition Keeper.`));
+		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to ${keeperWords(await petitionKeeper(getDb(), group.id))}.`));
 	},
 	fromstock: async (event) => {
 		const { group, person, form } = await runnerPost(event);

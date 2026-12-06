@@ -1453,6 +1453,8 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		expect(body).toContain("Alex's 5 is right");
 		expect(body).toContain("Finley's 6 is right");
 		expect(body).toContain('A different number');
+		// P6: before a choice, the card says what totals use.
+		expect(body).toContain('Until you choose, totals use the lower count, 5.');
 
 		// "A different number": How many sheets came back?
 		const countPath = `/petition/count?booking=${q(FINLEY_THU)}&from=${q(path)}`;
@@ -1470,8 +1472,9 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		expect(chose.thrown).toMatchObject({ status: 303, location: path });
 		expect(await report()).toMatchObject({ count_final: 5, count_from: 'run' });
 		body = await page(key);
-		expect(body).toContain('5 sheets, chosen');
-		expect(body).toContain('chosen by you Dec 2.');
+		expect(body).toContain("Alex's count, chosen by you Dec 2,");
+		expect(body).not.toContain('chosen chosen');
+		expect(body).not.toMatch(/sheets, chosen<\/span> chosen/);
 		expect(body).toContain('Finley reported 6.');
 		expect(body).toContain('action="/changes?/undo"');
 		expect(body).not.toContain("Alex's 5 is right");
