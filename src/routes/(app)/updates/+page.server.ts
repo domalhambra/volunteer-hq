@@ -34,7 +34,7 @@ export const load: PageServerLoad = async (event) => {
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
-	const since = await openUpdates(db, member.id, now);
+	const since = await openUpdates(db, org.id, member.id, now);
 	const { needs, setAside, days } = await updatesFor(db, group, since, now, member.email);
 	const time = new Intl.DateTimeFormat('en-US', {
 		timeZone: group.time_zone,

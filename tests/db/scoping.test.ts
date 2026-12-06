@@ -31,6 +31,19 @@ describe('group scoping', () => {
 		expect(await forOrg(db, b).select(person)).toHaveLength(1);
 	});
 
+	test('updateReturning changes and answers only the group\'s own rows', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		await forOrg(db, a).insert(person, { name: 'One', source_key: 'k1', source_row: 2 });
+		await forOrg(db, b).insert(person, { name: 'One', source_key: 'k1', source_row: 2 });
+		const changed = await forOrg(db, a).updateReturning(person, { name: 'Two' }, eq(person.source_key, 'k1'));
+		expect(changed.map((r) => r.name)).toEqual(['Two']);
+		expect((await forOrg(db, b).select(person))[0].name).toBe('One');
+		expect(await forOrg(db, b).updateReturning(person, { name: 'Three' }, eq(person.source_key, 'nope'))).toEqual([]);
+		await expect(forOrg(db, a).updateReturning(person, { org_id: b } as never)).rejects.toThrow();
+	});
+
 	test('the same source_key twice in one group is refused', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');

@@ -220,23 +220,15 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const touched = new Set([...Object.keys(old.cells), ...Object.keys(old.expect ?? {})]);
 	const added = Object.entries(w.expect).filter(([h]) => !touched.has(h));
 	const expect = { ...(old.expect ?? {}), ...Object.fromEntries(added) };
-	const done = await t
-		.update(sw)
-		.set({
+	const done = await forOrg(t, orgId).updateReturning(
+		sw,
+		{
 			cells: { ...old.cells, ...w.cells },
 			expect: Object.keys(expect).length > 0 ? expect : null,
 			record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record
-		})
-		.where(
-			and(
-				eq(sw.org_id, orgId),
-				eq(sw.id, old.id),
-				pending(),
-				isNull(sw.next_try_at),
-				eq(sw.tries, 0)
-			)
-		)
-		.returning({ id: sw.id });
+		},
+		and(eq(sw.id, old.id), pending(), isNull(sw.next_try_at), eq(sw.tries, 0))
+	);
 	return done.length > 0;
 }
 
@@ -421,11 +413,7 @@ async function drainLeased(
 		// call, so a run stopped mid-call leaves it leased until the lease ends.
 		// The cells sent are the ones taken: an untried write replaced since the
 		// list was read (`replaceUntried`) goes out as replaced.
-		const taken = await db
-			.update(sw)
-			.set({ next_try_at: new Date(now.getTime() + LEASE_MS) })
-			.where(and(eq(sw.org_id, orgId), eq(sw.id, w.id), due))
-			.returning({ id: sw.id, cells: sw.cells, expect: sw.expect });
+		const taken = await forOrg(db, orgId).updateReturning(sw, { next_try_at: new Date(now.getTime() + LEASE_MS) }, and(eq(sw.id, w.id), due));
 		if (taken.length === 0) continue;
 		const [{ cells, expect }] = taken;
 
@@ -693,11 +681,11 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 export async function dismissWrite(db: Db, orgId: string, writeId: string, at: Date = new Date()): Promise<boolean> {
 	if (!/^[0-9a-f-]{36}$/i.test(writeId)) return false;
 	const sw = schema.sheet_write;
-	const done = await db
-		.update(sw)
-		.set({ dismissed_at: at })
-		.where(and(eq(sw.org_id, orgId), eq(sw.id, writeId), isNull(sw.dismissed_at), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at))))
-		.returning({ id: sw.id });
+	const done = await forOrg(db, orgId).updateReturning(
+		sw,
+		{ dismissed_at: at },
+		and(eq(sw.id, writeId), isNull(sw.dismissed_at), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at)))
+	);
 	return done.length > 0;
 }
 
