@@ -42,6 +42,8 @@ const JOB_PATHS = [
 	/^\/people\/ask-free(\?|$)/,
 	/^\/people\/[^/?#]+\/call(\?|#|$)/,
 	/^\/messages\/link(\?|$)/,
+	// G15, G23: write the check-in or the report ask; the one message returns to `from`.
+	/^\/messages\?(.*&)?only=/,
 	/^\/petition\/plan(\?|$)/,
 	/^\/petition\/handoff(\?|$)/,
 	/^\/petition\/count(\?|$)/,
@@ -56,7 +58,9 @@ export function isJobPath(href: string): boolean {
 
 /** The job's address with the way back on it: `from` is the screen and row it opened from. */
 export function withFrom(href: string, from: string): string {
-	const [path, hash] = href.split('#');
+	const [raw, hash] = href.split('#');
+	// A key built elsewhere may carry its own from; this screen's wins.
+	const path = raw.replace(/([?&])from=[^&]*(&|$)/, (_m, a: string, b: string) => (b ? a : '')).replace(/[?&]$/, '');
 	const sep = path.includes('?') ? '&' : '?';
 	return `${path}${sep}from=${encodeURIComponent(from)}${hash === undefined ? '' : `#${hash}`}`;
 }
@@ -115,3 +119,21 @@ export function submitKind(e: { defaultPrevented: boolean }, method: string, ope
 	if (e.defaultPrevented || !open) return 'skip';
 	return method.toLowerCase() === 'post' ? 'post' : 'get';
 }
+
+/**
+ * Inside an open job, whether a link or a finder's address loads in the dialog
+ * (a job page on this site) or is left to the browser as a normal navigation.
+ */
+export function staysInDialog(href: string, origin: string): boolean {
+	try {
+		const u = new URL(href, origin);
+		return u.origin === origin && isJobPath(`${u.pathname}${u.search}`);
+	} catch {
+		return false;
+	}
+}
+
+/** What to do when a job page did not load into the dialog: go there as a normal page, never swallow the press. */
+export const loadOrGo = async (load: () => Promise<boolean>, go: () => void) => {
+	if (!(await load())) go();
+};
