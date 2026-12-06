@@ -38,11 +38,15 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
-/** Organizers only, and never for a group that has moved over. */
-async function guard(event: Parameters<typeof requireMember>[0]) {
+/**
+ * Organizers only, and never for a group that has moved over. A synced group may
+ * check its workbook now, since it is still read on schedule, but may not connect
+ * another workbook or stop reading this one.
+ */
+async function guard(event: Parameters<typeof requireMember>[0], allowSynced = false) {
 	const { org } = requireMember(event, 'organizer');
 	const group = await readGroup(getDb(), org.id);
-	if (group.mode === 'synced') error(403, 'Stop writing to the workbook first.');
+	if (group.mode === 'synced' && !allowSynced) error(403, 'Stop writing to the workbook first.');
 	if (!keepsReading(group.mode)) error(403, 'This group has moved over, so the workbook is no longer read.');
 	return { org, group };
 }
@@ -65,7 +69,7 @@ export const actions: Actions = {
 	},
 
 	check: async (event) => {
-		const { org } = await guard(event);
+		const { org } = await guard(event, true);
 		await runRead(getDb(), org.id, new Date(), fetch, { timeoutMs: INTERACTIVE_TIMEOUT_MS });
 		return { checked: true };
 	},
