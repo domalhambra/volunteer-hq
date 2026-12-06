@@ -1228,6 +1228,23 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect(inHandOn([], [{ date: '2025-12-01', what_happened: 'Filled sheets turned in', signatures: 34 }], '2025-12-08')).toBe(34);
 	});
 
+	test("the two ledgers: a runner's delivery and own shift count for the volunteer, and a receipt brings them back (PF11)", async () => {
+		await reported();
+		// Dana puts 60 blank sheets in Alex's stock: a stock row, never Alex's own sheets out.
+		await scoped().insert(schema.handoff, { source_key: 'app:alex-stock', source_row: 0, person_key: ALEX, date: '2025-12-05', what_happened: 'Blank sheets delivered', sheets: 60, runner_key: ALEX });
+		expect((await ledgers(ALEX)).out).toBe(0);
+		// Alex works Saturday too, with 15 sheets from stock: those are Alex's own.
+		const ALEX_SAT = 'app:booking-alex-sat';
+		await scoped().insert(schema.booking, { source_key: ALEX_SAT, source_row: 0, person_key: ALEX, shift_key: SHIFT, state: 'booked', with_circulator: 20 });
+		await scoped().insert(schema.handoff, { source_key: 'app:alex-own', source_row: 0, person_key: ALEX, date: '2025-12-05', what_happened: 'Own shift, from stock', sheets: 15, runner_key: ALEX });
+		expect((await ledgers(ALEX)).out).toBe(15);
+		// The organizer's receipt brings back Alex's own 15, not the stock.
+		await receiveSigned(db, orgId, DANA, [ALEX_SAT], null);
+		expect((await handoffsOf(ALEX)).find((h) => h.what_happened === 'Filled sheets dropped off')).toMatchObject({ sheets: 15, signatures: 20 });
+		expect((await ledgers(ALEX)).out).toBe(0);
+		expect(sheetsOutFrom(await handoffsOf(ALEX))).toBe(0);
+	});
+
 	test('a receipt closes the stack; the next booking starts a new one', async () => {
 		await reported();
 		const first = await stackOf(FIN_SAT);

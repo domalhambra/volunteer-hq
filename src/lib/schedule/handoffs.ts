@@ -35,6 +35,48 @@ const effect = handoffEffect;
 export const isDrop = (what: string | null) => effect(what) === 'out';
 export const isPick = (what: string | null) => effect(what) === 'back';
 
-/** Sheets out per volunteer from their handoffs: drop-offs less sheets back. */
-export const sheetsOutFrom = (rows: { what_happened: string | null; sheets: number | null }[]) =>
-	rows.reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) || effect(h.what_happened) === 'away' ? -(h.sheets ?? 0) : 0), 0);
+/** A handoff as the two ledgers read it (C3, PF11). The keys are optional so a bare count of words still reads. */
+type Row = { what_happened: string | null; sheets: number | null; person_key?: string; runner_key?: string | null };
+
+const OWN_FROM_STOCK = 'own shift, from stock';
+const words = (h: Row) => (h.what_happened ?? '').trim().toLowerCase();
+
+/**
+ * A runner's stock row: the runner is both the person and the runner, so the
+ * sheets move in or out of the runner's stock. "Own shift, from stock" is the
+ * one such row that also counts on the runner's own ledger (C3).
+ */
+export const isStockRow = (h: Row) => !!h.runner_key && h.runner_key === h.person_key && words(h) !== OWN_FROM_STOCK;
+
+/** The volunteer ledger: each row on its `person_key`, a runner's stock rows left out (PF11). */
+export const ownRows = <T extends Row>(rows: T[]): T[] => rows.filter((h) => !isStockRow(h));
+
+/**
+ * Sheets out per volunteer from their handoffs: drop-offs less sheets back. A
+ * runner's stock is never a volunteer's sheets out (C3), so a delivery from a
+ * runner counts here on the volunteer it went to.
+ */
+export const sheetsOutFrom = (rows: Row[]) =>
+	ownRows(rows).reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) || effect(h.what_happened) === 'away' ? -(h.sheets ?? 0) : 0), 0);
+
+/**
+ * The runner ledger (C3, PF11): blank sheets into the runner's stock less
+ * blank sheets out of it. In: the runner's stock rows that put sheets out.
+ * Out: their stock rows that bring sheets back or pass them on, "Own shift,
+ * from stock", and every delivery the runner made to someone else (a row on
+ * that person with the runner's key). Signed sheets never count here.
+ */
+export function runnerStock(rows: Row[], runnerKey: string): number {
+	let n = 0;
+	for (const h of rows) {
+		if (h.runner_key !== runnerKey) continue;
+		const sheets = h.sheets ?? 0;
+		const e = effect(h.what_happened);
+		if (h.person_key === runnerKey) {
+			if (words(h) === OWN_FROM_STOCK) n -= sheets;
+			else if (e === 'out') n += sheets;
+			else if (e === 'back' || e === 'away') n -= sheets;
+		} else if (e === 'out') n -= sheets;
+	}
+	return n;
+}
