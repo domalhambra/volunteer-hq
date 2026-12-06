@@ -147,7 +147,7 @@ export async function runnerChoices(
 	if (own) words.push(`${pin} is in ${own.part}${own.dots.length ? `, with ${joinAnd(own.dots.map((d) => d.name))}` : ''}.`);
 	else words.push(`${pin} has no part of town on file.`);
 	// The other parts in the list's order, nearest first, then the empty ones.
-	const seen = new Set(own ? [own.part] : []);
+	const seen = new Set<string>(own ? [own.part] : []);
 	for (const r of list) {
 		if (!r.part || seen.has(r.part)) continue;
 		seen.add(r.part);
