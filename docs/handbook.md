@@ -129,7 +129,7 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 ### The Pipeline
 
 - **Pipeline** (the tab after Schedule, organizers only) follows each volunteer from sign-up until the campaign has their signatures, in seven stops: 1 Volunteer signed up, 2 Volunteer assigned, 3 Sheets assigned to volunteer, 4 Volunteer committed and with sheets, 5 After action: Volunteer signature collection report, 6 Sheet return planned, 7 Signatures collected by campaign. With the petition off there are five.
-- Each stop opens to show how many people are there, the paper at that stop, what to fix before the next step, and the three longest waits. Red means someone has waited too long, with "late" in words.
+- Each stop opens to show how many people are there, the paper at that stop, what to fix before the next step, and the three longest waits. Red means someone has waited too long, with "late" in words. The stop key itself says why in red, with how many: "5 not called in 3 days".
 - **Open stop <n>** lists everyone there below the track, shifts at a priority place first, then the soonest. Each row has one key, the job that moves the person on. Job keys open over the page; Close or Back returns to the same row.
 - **This week** and **Everyone** set whether stop 1 holds only recent sign-ups.
 - The same numbered disc shows beside a person's name on People and the person's page, and each job screen ends with the stop its job moves people to.

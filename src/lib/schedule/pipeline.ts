@@ -511,3 +511,24 @@ export function setupFormJob(o: { first: string; personKey: string; formLink: bo
 	if (!o.hasContact) return { words: `Send ${o.first} the Setup form`, href, note: `${why} No phone or email yet: copy the message and get it to ${o.first} however you can.` };
 	return { words: `Send ${o.first} the Setup form`, href, note: why };
 }
+
+/**
+ * The short reason a late row counts under on its stop key (D2, Dom 2026-12-06):
+ * "5 not called in 3 days", not "5 waited too long". Rows whose words differ
+ * only by a day or a number share one reason. Pure.
+ */
+export function lateReason(late: string): string {
+	if (/^Handoff day passed/.test(late)) return 'handoff overdue';
+	if (late === 'No report yet') return `no report after ${LATE.noReportDays} days`;
+	if (/^Kept for /.test(late)) return 'kept for a later shift';
+	if (/^Out \d+ days$/.test(late)) return 'sheets out too long';
+	if (late === 'The planned day passed') return 'planned day passed';
+	return late.charAt(0).toLowerCase() + late.slice(1);
+}
+
+/** A stop's late rows as reasons with counts, the most first, then in the order met. */
+export function lateReasons(lates: readonly (string | null)[]): { n: number; words: string }[] {
+	const out = new Map<string, number>();
+	for (const l of lates) if (l) out.set(lateReason(l), (out.get(lateReason(l)) ?? 0) + 1);
+	return [...out].map(([words, n]) => ({ n, words })).sort((a, b) => b.n - a.n);
+}

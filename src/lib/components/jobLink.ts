@@ -137,3 +137,15 @@ export function staysInDialog(href: string, origin: string): boolean {
 export const loadOrGo = async (load: () => Promise<boolean>, go: () => void) => {
 	if (!(await load())) go();
 };
+
+/**
+ * Listens for job clicks before SvelteKit's router does (D7). The router
+ * handles a link click on the app's root element and navigates, which a
+ * listener on the document in the bubble phase only hears after the page has
+ * gone. Listening in the capture phase lets a job key open over the page; any
+ * other click goes on to the router unchanged. Returns the cleanup.
+ */
+export function listenForJobs(doc: Pick<Document, 'addEventListener' | 'removeEventListener'>, onclick: (e: MouseEvent) => void): () => void {
+	doc.addEventListener('click', onclick, true);
+	return () => doc.removeEventListener('click', onclick, true);
+}

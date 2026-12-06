@@ -10,7 +10,7 @@
 	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
-	import { afterSave, focusTarget, getFormUrl, isJobLink, loadOrGo, pageFileFor, staysInDialog, submitKind } from './jobLink';
+	import { afterSave, focusTarget, getFormUrl, isJobLink, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from './jobLink';
 	import { tick } from 'svelte';
 
 	/**
@@ -26,7 +26,8 @@
 	 */
 	let { open = null }: { open?: OpenJob | null } = $props();
 
-	const pages = import.meta.glob('/src/routes/(app)/**/+page.svelte');
+	// The parentheses are escaped: unescaped, `(app)` is a glob group and matches no folder (D7).
+	const pages = import.meta.glob('/src/routes/\\(app\\)/**/+page.svelte');
 	let job = $state<OpenJob | null>(null);
 	let refused = $state<string | null>(null);
 	/** The job page's own form result, so a two-step page keeps its step (C1). */
@@ -134,7 +135,7 @@
 	}
 
 	onMount(() => {
-		document.addEventListener('click', onclick);
+		const unlisten = listenForJobs(document, onclick);
 		// Back closes the job: the shallow entry is gone from the page state.
 		const back = () => {
 			if (job && !(page.state as { job?: string }).job) {
@@ -145,7 +146,7 @@
 		window.addEventListener('popstate', back);
 		if (open) dialog?.showModal();
 		return () => {
-			document.removeEventListener('click', onclick);
+			unlisten();
 			window.removeEventListener('popstate', back);
 		};
 	});
