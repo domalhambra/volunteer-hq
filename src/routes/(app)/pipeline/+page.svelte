@@ -7,7 +7,8 @@
 	import StopDisc from '#lib/components/StopDisc.svelte';
 	import SheetTag from '#lib/components/SheetTag.svelte';
 	import SheetBadge from '#lib/components/SheetBadge.svelte';
-	import type { PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
+	import { LATE } from '../../../lib/schedule/custody';
+	import type { GiverChip, PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
 
 	let { data }: PageProps = $props();
 
@@ -17,6 +18,8 @@
 	const nextStop = $derived(data.stops.find((s) => s.n === data.stop + 1) ?? null);
 	const last = $derived(data.stops[data.stops.length - 1]);
 	const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
+	/** B8: "all 9 people", but "the 1 person". */
+	const allOf = (n: number) => (n === 1 ? 'the 1 person' : `all ${n} people`);
 
 	/** The open stop's heading, after its name. */
 	const HEADS: Record<string, (n: number) => string> = {
@@ -92,6 +95,14 @@
 	{/if}
 {/snippet}
 
+{#snippet face(g: GiverChip)}
+	<span class="from">
+		<span class="face {g.kind}" aria-hidden="true">{g.initials}</span>
+		<b class:nobody={g.kind === 'none'}>{g.name}</b>
+		{#if g.what}<span class="kind">{g.what}</span>{/if}
+	</span>
+{/snippet}
+
 {#snippet chip(r: PipelineRow)}
 	{#if r.giver}
 		<span class="from">
@@ -116,10 +127,12 @@
 	</p>
 
 	<div class="line well">
+		<!-- W1: every dropdown starts closed; only a key someone opens shows its panel. A new stop draws them closed again. -->
+		{#key data.stop}
 		<ol class="track" style:--stops={data.stops.length}>
 			{#each data.stops as s (s.n)}
 				<li>
-					<details class="drop" name="stops" open={s.n === data.stop}>
+					<details class="drop" name="stops">
 						<summary class="station" aria-current={s.n === data.stop ? 'step' : undefined}>
 							<StopDisc n={s.n} name={s.name} />
 							<span class="n">{s.count}</span>
@@ -129,11 +142,12 @@
 							<span class="more">Who is here</span>
 						</summary>
 						<div class="panel">
-							<p><strong>{people(s.count)}</strong></p>
+							<p><strong>{people(s.count)}</strong>{#if s.split}: {s.split}{/if}</p>
 							{#if s.sheets}<p class="sheets">{s.sheets}</p>{/if}
 							{#if s.fix}
 								<p class="fix">
-									{s.fix.words}
+									<strong>{s.fix.head}</strong>
+									<span>{s.fix.why}</span>
 									<a href={`/pipeline?stop=${s.n}&fix=1${scopeQ}`}>Show the {s.fix.n}</a>
 								</p>
 							{/if}
@@ -142,9 +156,17 @@
 									{#each s.longest as r (r.personKey + (r.bookingKey ?? ''))}
 										<li>
 											<a href={r.href}>{r.name}</a>
-											{#if r.need}<SheetBadge badge={r.need} />{/if}
-											{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
-											<span class="wait" class:late={!!r.late}>{r.waited}{r.late ? ', late' : ''}</span>
+											{#if r.peek}
+												{#if r.peek.chip && r.peek.chipFirst}{@render face(r.peek.chip)}{/if}
+												{#if r.peek.what}<span class="quiet">{r.peek.what}</span>{/if}
+												{#if r.peek.chip && !r.peek.chipFirst}{@render face(r.peek.chip)}{/if}
+												{#if r.peek.where}<span class="shift" title={r.place}>{r.peek.where}</span>{/if}
+												{#if r.peek.why}<span class="wait" class:late={r.peek.red}>{r.peek.why}</span>{/if}
+											{:else}
+												{#if r.need}<SheetBadge badge={r.need} />{/if}
+												{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
+												<span class="wait" class:late={!!r.late}>{r.waited}{r.late ? ', late' : ''}</span>
+											{/if}
 											{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
 											{#if r.peekKey && r.key}{@render rowKey(r.key)}{/if}
 										</li>
@@ -152,16 +174,23 @@
 								</ul>
 								{#if s.count > s.longest.length}<p class="quiet">and {s.count - s.longest.length} more</p>{/if}
 							{/if}
+							{#if s.n === last.n}
+								<p class="quiet">
+									Booking a new shift takes a person off this list and back to 2, {data.stops[1].name}. Anyone not booked again within {LATE.STOP7_DAYS} days
+									leaves the line.
+								</p>
+							{/if}
 							{#if s.n === data.stop}
-								<a class="key key-row" href="#stop-list">See all {s.count} below</a>
+								<a class="key key-row" href="#stop-list">{s.count === 1 ? 'See the 1 person below' : `See all ${s.count} below`}</a>
 							{:else}
-								<a class="key key-row" href={stopHref(s.n)}>Open stop {s.n}: all {s.count} people</a>
+								<a class="key key-row" href={stopHref(s.n)}>Open stop {s.n}: {allOf(s.count)}</a>
 							{/if}
 						</div>
 					</details>
 				</li>
 			{/each}
 		</ol>
+		{/key}
 		<p class="loop" style:--stops={data.stops.length}>
 			<span class="arrow" aria-hidden="true">↺</span>
 			<span>From {last.n}, back to 2: <a href={stopHref(last.n)}>{people(data.loop)} to book again</a>. Someone who books again starts over at Volunteer assigned.</span>
@@ -338,6 +367,17 @@
 		box-shadow: var(--inset-key);
 		border-color: var(--accent-fill);
 	}
+	/* W2: an open key stays raised, ringed in azurite; only the current stop is sunk, so one key looks pressed. */
+	.drop[open] > .station {
+		background-color: var(--metal-lo);
+		background-image: var(--metal);
+		border-color: var(--accent-fill);
+		box-shadow: 0 0 0 2px var(--accent-fill), var(--bevel-hi-control), var(--drop-control);
+	}
+	.drop[open] > .station[aria-current] {
+		background: var(--sunk);
+		box-shadow: 0 0 0 2px var(--accent-fill), var(--inset-key);
+	}
 	.station[aria-current] .name {
 		color: var(--link);
 	}
@@ -416,11 +456,19 @@
 		font-weight: 700;
 		color: var(--text-strong);
 	}
+	/* M1: the heading, the reasons and Show the N, each on its own line. */
 	.fix {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-1);
 		padding: var(--space-1) var(--space-2);
 		background: var(--limonite-wash);
 		color: var(--limonite-ink);
 		border-radius: 6px;
+	}
+	.fix a {
+		font-weight: 700;
 	}
 	.gap {
 		display: inline-block;
@@ -457,6 +505,10 @@
 		color: var(--text-muted);
 	}
 	/* W6: the loop runs under the line from stop 2 to the last stop, with the arrow and a link to the last stop. */
+	/* M2: a late reason is red; .wait above would otherwise turn it grey. */
+	.wait.late {
+		color: var(--danger);
+	}
 	.loop {
 		display: flex;
 		align-items: center;

@@ -95,8 +95,30 @@ export type PipelineRow = {
 	key: RowKey | null;
 	/** G10: the key names who moves the paper, so the dropdown carries it too. */
 	peekKey: boolean;
+	/** The row as the stop key's dropdown shows it (stops 1, 3, 5, 6); null keeps the plain row. */
+	peek: PeekRow | null;
 	/** Mirror: "Change it in the workbook."; synced: words to type (G24). */
 	note: string | null;
+};
+
+/**
+ * One row in a stop key's dropdown, to the mockup (parity.md M2 to M5): the
+ * badge of who moves the paper, a quiet line of what and when, and the reason
+ * in red when the row is late.
+ */
+export type PeekRow = {
+	chip: GiverChip | null;
+	/** The shift line, where the mockup shows it (stop 3). */
+	where: string | null;
+	/** "signed up Mon Nov 30", "Reported. Asked for a pickup Tue Dec 8, 12 sheets", "Alex picks up Wed Dec 9, 6 sheets". */
+	what: string | null;
+	/** "Not called, 5 days", "Late: due Tue Dec 8, not delivered, 30 sheets". */
+	why: string | null;
+	red: boolean;
+	/** Stop 5: the report is still owed. */
+	owes: boolean;
+	/** The badge comes before the what line (stops 3 and 6), after it at stop 5, as the mockup has them. */
+	chipFirst: boolean;
 };
 
 export type PipelineStop = {
@@ -108,7 +130,10 @@ export type PipelineStop = {
 	/** D2: the late rows by reason, "5 not called in 3 days". */
 	lateWhy: { n: number; words: string }[];
 	sheets: string | null;
-	fix: { words: string; n: number } | null;
+	/** M1: the bold heading, the reasons under it, and Show the N. */
+	fix: { head: string; why: string; n: number } | null;
+	/** M5: what follows the count in the dropdown, "6 owe a report, 7 have reported, and…". */
+	split: string | null;
 	longest: PipelineRow[];
 };
 
@@ -168,8 +193,8 @@ const GAP_COUNT: Record<string, [string, string]> = {
 const FIX_LEAD: Partial<Record<StopId, string>> = { signup: 'To fix before you call', assigned: 'To fix before sheets go out', return: 'To fix before the pickup' };
 const FIX_LEAD_NO_PETITION: Partial<Record<StopId, string>> = { signup: 'To fix before you call', assigned: 'To fix before the check-in' };
 
-/** "To fix before you call: 3 records. 2 have no phone or email. 1 has no part of town." */
-export function fixWords(n: number, rows: PipelineRow[], petitionOn = true): { words: string; n: number } | null {
+/** "To fix before you call: 3 records", then "2 have no phone or email. 1 has no part of town." */
+export function fixWords(n: number, rows: PipelineRow[], petitionOn = true): { head: string; why: string; n: number } | null {
 	const id = stopId(n, petitionOn);
 	const lead = id ? (petitionOn ? FIX_LEAD : FIX_LEAD_NO_PETITION)[id] : undefined;
 	const gapped = rows.filter((r) => r.gaps.length > 0);
@@ -178,8 +203,31 @@ export function fixWords(n: number, rows: PipelineRow[], petitionOn = true): { w
 		.map((g) => [g, gapped.filter((r) => r.gaps.includes(g)).length] as const)
 		.filter(([, c]) => c > 0)
 		.map(([g, c]) => `${c} ${GAP_COUNT[g][c === 1 ? 0 : 1]}.`);
-	const records = gapped.length === 1 ? '1 record.' : `${gapped.length} records.`;
-	return { words: `${lead}: ${records} ${parts.join(' ')}`, n: gapped.length };
+	const records = gapped.length === 1 ? '1 record' : `${gapped.length} records`;
+	return { head: `${lead}: ${records}`, why: parts.join(' '), n: gapped.length };
+}
+
+/**
+ * The dropdown's three rows: the longest waits. At stop 5, with both kinds
+ * there, the longest report owed and then the longest waits for a collector,
+ * so the "?" rows and their key show (M5).
+ */
+export function peekRows(rows: PipelineRow[]): PipelineRow[] {
+	const byWait = [...rows].sort((x, y) => (x.since?.getTime() ?? Infinity) - (y.since?.getTime() ?? Infinity));
+	const owe = byWait.filter((r) => r.peek?.owes);
+	const done = byWait.filter((r) => r.peek && !r.peek.owes);
+	if (!owe.length || !done.length) return byWait.slice(0, 3);
+	return [owe[0], ...done.slice(0, 2), ...owe.slice(1)].slice(0, 3);
+}
+
+/** M5: stop 5 split into the reports owed and the reported with no way back. */
+export function splitWords(rows: PipelineRow[]): string | null {
+	const owe = rows.filter((r) => r.peek?.owes).length;
+	const done = rows.length - owe;
+	const parts: string[] = [];
+	if (owe) parts.push(`${owe} ${owe === 1 ? 'owes' : 'owe'} a report`);
+	if (done) parts.push(`${done} ${done === 1 ? 'has' : 'have'} reported, and their sheets still need someone to take them`);
+	return parts.length ? parts.join(', ') : null;
 }
 
 /** Each table once (P4: nothing stored), then `stopOf` per person. */
@@ -473,6 +521,80 @@ function collectorAt(ix: Ix, line: PersonLine, b: LineBooking): GiverChip {
 	return { kind: 'none', initials: '?', name: 'No runner yet', what: '' };
 }
 
+const lowerFirst = (w: string) => w.charAt(0).toLowerCase() + w.slice(1);
+const isIsoDay = (s: string | null | undefined): s is string => s != null && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const sheetCount = (n: number | null | undefined) => (n ? `, ${n === 1 ? '1 sheet' : `${n} sheets`}` : '');
+
+/** The dropdown's row for stops 1, 3, 5 and 6, to the mockup (M2 to M5). Other stops keep the plain row. */
+function peekFor(
+	id: StopId | null,
+	o: {
+		line: PersonLine;
+		b: LineBooking | null;
+		plan: typeof schema.sheet_plan.$inferSelect | undefined;
+		run: typeof schema.sheet_run.$inferSelect | undefined;
+		report: typeof schema.shift_report.$inferSelect | undefined;
+		res: StopResult;
+		giver: GiverChip | null;
+		shift: string | null;
+		place: string | null;
+		waited: string;
+		petitionOn: boolean;
+		zone: string;
+	}
+): PeekRow | null {
+	const { line, b, plan, run, report, res, waited } = o;
+	const late = !!res.late;
+	const base = { chip: null, where: null, red: late, owes: false, chipFirst: true };
+	if (id === 'signup') {
+		const what = line.signedUpAt ? `signed up ${dayShort(todayIn(o.zone, line.signedUpAt))}` : null;
+		const wait = waited === 'today' ? null : waited;
+		const why = line.isNew && !line.contacted ? (wait ? `Not called, ${wait}` : 'Not called yet') : wait ? `No spot yet, ${wait}` : 'No spot yet';
+		return { ...base, what, why };
+	}
+	if (!b) return null;
+	if (id === 'sheets') {
+		const own = plan?.giver_kind === 'own';
+		const sheets = sheetCount(plan?.sheets ?? run?.sheets);
+		const due = plan?.giver_day ?? run?.date ?? null;
+		let why: string;
+		if (late) why = `Late: due ${dayShort(due ?? b.date)}, not delivered${sheets}`;
+		else if (own) why = `Nobody needs to bring them${sheets}`;
+		else if (line.sheetsOut > 0) why = `In hand${sheetCount(line.sheetsOut)}`;
+		else if (plan?.giver_kind === 'spot' && plan.giver_day) why = `Pickup ${dayShort(plan.giver_day)}${sheets}`;
+		else if (plan?.giver_kind === 'member') why = `At the shift${sheets}`;
+		else if (run) why = `Drop ${dayShort(run.date)}${sheets}`;
+		else why = sheets ? sheets.slice(2) : `Here ${waited}`;
+		return { ...base, chip: o.giver, where: o.shift, what: null, why };
+	}
+	if (id === 'report') {
+		// The same test as the row's key: no report, no With circulator, no After done.
+		if (!b.report && b.withCirculator === null && !b.afterDone) {
+			const out = plan?.sheets ?? (line.sheetsOut > 0 ? line.sheetsOut : null);
+			const what = `Shift ${dayShort(b.date)}${o.place ? ` · ${o.place}` : ''}${o.petitionOn ? sheetCount(out) : ''}`;
+			return { ...base, owes: true, what, why: waited === 'today' || !waited ? 'No report yet' : `No report, ${waited}` };
+		}
+		if (!o.petitionOn) return null;
+		const how = b.report?.returnHow ?? null;
+		const when = b.report?.returnWhen ?? null;
+		const sheets = sheetCount(report?.sheets ?? plan?.sheets);
+		let way: string;
+		if (how === 'pickup') {
+			const on = run?.date ?? (isIsoDay(when) ? when : null);
+			const text = when && !isIsoDay(when) ? when : null;
+			way = `Asked for a pickup${on ? ` ${dayShort(on)}` : ''}${text ? ` ${text}` : ''}`;
+		} else way = res.tag.words;
+		const gap = res.tag.words;
+		const chip = o.giver?.kind === 'none' ? { ...o.giver, name: 'Nobody to pick up yet' } : o.giver;
+		return { ...base, chipFirst: false, chip, what: `Reported. ${way}${sheets}`, why: late ? `Late: ${lowerFirst(gap).replace(/ yet$/, '')}${waited && waited !== 'today' ? ` after ${waited}` : ''}` : how === 'pickup' && gap !== chip?.name ? gap : null };
+	}
+	if (id === 'return') {
+		const sheets = sheetCount(report?.sheets ?? run?.sheets ?? plan?.sheets);
+		return { ...base, chip: o.giver, what: `${res.tag.words}${sheets}`, why: late && res.late ? `Late: ${lowerFirst(res.late)}` : null };
+	}
+	return null;
+}
+
 /** One key per row, by stop and mode (10.1, 10.4). Mirror has none. Keyed by what the stop is (I1). */
 function keyFor(
 	id: StopId,
@@ -581,6 +703,18 @@ function gapsFor(id: StopId | null, p: typeof schema.person.$inferSelect, plan: 
 	return out;
 }
 
+/**
+ * A booking's signatures as Home's total counts them (decision 5.1): the three
+ * stages added, With circulator, In field hands and Validated. A booking with no
+ * stage typed yet counts its report's signatures.
+ */
+export function bookingSignatures(b: Pick<LineBooking, 'withCirculator' | 'inFieldHands' | 'validated' | 'report'> | undefined): number {
+	if (!b) return 0;
+	const staged = b.withCirculator !== null || b.inFieldHands !== null || b.validated !== null;
+	if (staged) return (b.withCirculator ?? 0) + (b.inFieldHands ?? 0) + (b.validated ?? 0);
+	return b.report?.signatures ?? 0;
+}
+
 /** G2: each stop's own paper. */
 function sheetsWords(
 	n: number,
@@ -623,13 +757,12 @@ function sheetsWords(
 			return parts.length ? `Sheets to collect: ${parts.join(', ')}.` : 'Sheets to collect: none.';
 		}
 		case 7: {
-			const sigs = rows.reduce((s, r) => {
-				const b = bookingOf(r);
-				return s + (b?.inFieldHands ?? b?.validated ?? b?.report?.signatures ?? b?.withCirculator ?? 0);
-			}, 0);
-			// Sheets counted back in, never the blank sheets planned.
+			const sigs = rows.reduce((s, r) => s + bookingSignatures(bookingOf(r)), 0);
+			// Sheets counted back in, never the blank sheets planned. Organizers seldom log a receipt,
+			// so "0 sheets back" would mislead: the sheets part shows only when some were counted.
 			const back = rows.reduce((s, r) => s + ctx.back(r), 0);
-			return `${sheets(back)} back, ${sigs} signatures in.`;
+			const words = `${sigs} ${sigs === 1 ? 'signature' : 'signatures'} in.`;
+			return back > 0 ? `${sheets(back)} back, ${words}` : words;
 		}
 		default:
 			return null;
@@ -784,6 +917,20 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			need: id === 'assigned' && group.petition_on ? needBadge(plan?.has ?? null, plan?.sheets ?? null) : (line3?.need ?? null),
 			key: k.key,
 			peekKey: k.peek,
+			peek: peekFor(id, {
+				line,
+				b,
+				plan,
+				run,
+				report: bookingKey ? ix.reportOf.get(bookingKey) : undefined,
+				res,
+				giver,
+				shift: s ? `${dayShort(s.date)} · ${place ?? 'Somewhere'}` : null,
+				place,
+				waited: waitedWords(res.since, now, group.time_zone),
+				petitionOn: group.petition_on,
+				zone: group.time_zone
+			}),
 			note: k.note
 		};
 	};
@@ -832,7 +979,8 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			lateWhy: lateReasons([...rows.map((r) => r.late), ...(s.n === 2 ? alsoAt2.map((r) => r.late) : [])]),
 			sheets: group.petition_on ? sheetsWords(s.n, rows, { lines, plans, back: backOf }) : null,
 			fix: fixWords(s.n, rows, group.petition_on),
-			longest: [...rows].sort((x, y) => (x.since?.getTime() ?? Infinity) - (y.since?.getTime() ?? Infinity)).slice(0, 3)
+			split: group.petition_on && stopId(s.n, true) === 'report' ? splitWords(rows) : null,
+			longest: peekRows(rows)
 		};
 	});
 	const last = stops[stops.length - 1].n;

@@ -87,7 +87,8 @@ describe('the Pipeline page', () => {
 	test('seven stops in order, each a dropdown, one open at a time, without script', async () => {
 		const body = await page('/pipeline');
 		expect(body.match(/<details[^>]*name="stops"/g)).toHaveLength(7);
-		expect(body.match(/<details[^>]*name="stops"[^>]*open/g)).toHaveLength(1);
+		// W1: all closed on arrival; the shared name keeps one open at a time.
+		expect(body.match(/<details[^>]*name="stops"[^>]*open/g)).toBeNull();
 		const at = [1, 2, 3, 4, 5, 6, 7].map((n) => body.indexOf(`aria-label="Stop ${n},`));
 		expect(at).toEqual([...at].sort((a, b) => a - b));
 		expect(body).toContain('aria-label="Stop 2, Volunteer assigned"');
@@ -102,13 +103,14 @@ describe('the Pipeline page', () => {
 		const panel = panelOf(await page('/pipeline?stop=1'), 1);
 		expect(panel).toContain('5 people');
 		expect(panel).toContain('Sheets: none out yet.');
-		expect(panel).toContain('To fix before you call: 2 records. 1 has no phone or email. 1 has no part of town.');
+		expect(panel).toContain('To fix before you call: 2 records</strong>');
+		expect(panel).toContain('1 has no phone or email. 1 has no part of town.');
 		expect(panel).toContain('Show the 2');
 		expect(panel.indexOf('Rowan Example')).toBeLessThan(panel.indexOf('Avery Sample'));
 		expect(panel).toContain('Finley Mock');
 		expect(panel).not.toContain('Dana Organizer');
 		expect(panel).toContain('and 2 more');
-		expect(panel).toMatch(/9 days, late/);
+		expect(panel).toMatch(/Not called, 9 days/);
 		expect(panel).toContain('See all 5 below');
 	});
 

@@ -70,6 +70,7 @@ Each section names the file to edit, the test that judges it, and the check that
 - A job key opens over the page only with `data-job`; the rule is `isJobLink` in `src/lib/components/jobLink.ts`.
 - The sheet badge (paper icon, large number, one colored edge) is `src/lib/components/SheetBadge.svelte`; its words for stop 2 and What you're carrying are in `src/lib/schedule/sheetBadge.ts`, tested in `tests/schedule/sheetBadge.test.ts`. No word may say behind, late or short.
 - The tests are `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts`, `tests/routes/pipeline.test.ts`, `tests/routes/stopMarker.test.ts` and `tests/routes/jobLinks.test.ts`.
+- The stop key dropdowns (the panel under each key, and which key looks pressed) are tested in `tests/routes/pipelineDropdowns.test.ts`; each dropdown row's words are `peekFor` in `src/lib/server/app/pipeline.ts`.
 - Check the page and a job dialog at 390 px: Escape closes the dialog and focus stays inside it.
 
 ## Change a booking rule
