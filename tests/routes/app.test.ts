@@ -229,6 +229,11 @@ describe('a run with no runner (PF20)', () => {
 		// run= keeps its meaning: the words for the runner after a save.
 		const words = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` }))) as { stage: string };
 		expect(words.stage).toBe('words');
+		// G22: the words carry the runner's own link, not a per-run one.
+		await db.update(schema.sheet_run).set({ runner_key: DEVON }).where(eq(schema.sheet_run.id, run.id));
+		const own = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` }))) as { message: { body: string } };
+		expect(own.message.body).toContain(`/v/${await personToken(db, orgId, DEVON)}`);
+		expect(own.message.body).not.toContain('/r/');
 	});
 });
 

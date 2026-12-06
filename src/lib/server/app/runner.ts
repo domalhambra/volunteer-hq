@@ -618,3 +618,15 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 	}
 	return items;
 }
+
+/**
+ * G21: the one filled key on the own link, in the order of harm: a report due,
+ * then "I got them" for a delivery due today or past, then Done on the next
+ * run due, then the open spots. Every other key is outlined.
+ */
+export function primaryKey(i: { reportDue: boolean; deliveryDue: boolean; runDue: boolean }): 'report' | 'got-them' | 'done' | 'spots' {
+	if (i.reportDue) return 'report';
+	if (i.deliveryDue) return 'got-them';
+	if (i.runDue) return 'done';
+	return 'spots';
+}

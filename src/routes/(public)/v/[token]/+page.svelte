@@ -156,7 +156,7 @@
 								{/if}
 								<div class="buttons">
 									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
-									<Button variant="row">Done</Button>
+									<Button variant={run.primary ? 'primary' : 'row'}>Done</Button>
 									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
 								</div>
 							</form>

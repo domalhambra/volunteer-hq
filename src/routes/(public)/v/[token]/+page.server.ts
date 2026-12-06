@@ -10,7 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
@@ -53,12 +53,14 @@ export const load: PageServerLoad = async (event) => {
 	const runner = runsSheets(group, person) ? await runnerView(group, person.source_key, person.home_quadrant, today) : null;
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
-	// G21: with no report due, "I got them" for a delivery due today or past leads the page.
-	const gotFirst = due ? null : (sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null);
+	// G21: one filled key: a report due, then "I got them" due today or past, then Done on the next run due, then the open spots.
+	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
+	const runDue = runner?.runs.find((r) => r.date <= today)?.id ?? null;
+	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: !!runDue });
 	return {
-		runner,
-		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: x.id === gotFirst })),
-		spotsPrimary: !due && !gotFirst,
+		runner: runner ? { ...runner, runs: runner.runs.map((r) => ({ ...r, primary: key === 'done' && r.id === runDue })) } : null,
+		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
+		spotsPrimary: key === 'spots',
 		group: group.name,
 		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
 		petitionOn: group.petition_on,
@@ -118,6 +120,7 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 		runs: runs.map((r, i) => ({
 			id: r.id,
 			kind: r.kind,
+			date: r.date,
 			title:
 				r.kind === 'delivery'
 					? `Drop off ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} to ${r.name}`

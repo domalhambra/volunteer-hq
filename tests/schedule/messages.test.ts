@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
 const SHIFT = { where: 'Example Market', address: '100 Example St NW', date: '2025-12-04', start: '09:00', end: '12:00' };
@@ -136,5 +136,13 @@ describe('the report, sheets and Setup form messages', () => {
 		const m = setupFormAsk({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: 'https://example.org/setup', group: 'Made-up Group' });
 		expect(m).toMatchObject({ about: 'setup:p1', kind: 'setup', to: ['avery@example.org'], bcc: false, toName: 'Avery' });
 		expect(m.body).toContain('https://example.org/setup');
+	});
+});
+
+describe('the runner message (G22)', () => {
+	test("the runner message carries the runner's own link", () => {
+		const m = runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Alex Sample', email: 'alex@example.org', volunteer: 'Rowan Example', address: '14 Sample St NE', where: null, date: '2025-12-10', sheets: 40, group: 'Made-up Group', link: 'https://example.org/v/own-token' });
+		expect(m.body).toContain('Your runs are on your own page, with Done for when it is done: https://example.org/v/own-token');
+		expect(m.body).not.toContain('/r/');
 	});
 });

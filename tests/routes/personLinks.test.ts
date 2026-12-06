@@ -8,7 +8,9 @@ import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workb
 import { render } from 'svelte/server';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
-import { personToken, replacePersonToken } from '../../src/lib/server/app/tokens';
+import { personToken, replacePersonToken, runnerTokenFor } from '../../src/lib/server/app/tokens';
+import * as oldRunner from '../../src/routes/(public)/r/[token]/+page.server';
+import { primaryKey } from '../../src/lib/server/app/runner';
 import { placePerson } from '../../src/lib/server/app/book';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -1287,6 +1289,39 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		const words = text((await page(CASEY)).body);
 		expect(words).toContain('This run is off. Keep the 40 sheets for another run.');
 		expect(words).toContain('0 to do');
+	});
+
+	test('a report due leads, then I got them, then Done, then the open spots', async () => {
+		expect(primaryKey({ reportDue: true, deliveryDue: true, runDue: true })).toBe('report');
+		expect(primaryKey({ reportDue: false, deliveryDue: true, runDue: true })).toBe('got-them');
+		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: true })).toBe('done');
+		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: false })).toBe('spots');
+		await setup();
+		// Casey's run is Thursday: nothing due, so the open spots lead.
+		let body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length ?? 0).toBeLessThanOrEqual(1);
+		expect(body).not.toMatch(/key-primary"><!---->Done</);
+		// The run is due today: Done leads, and only Done.
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->Done</);
+		// Casey is also waiting on sheets due today: I got them leads over Done.
+		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: CASEY, runner: 'Devon Testwell', runner_key: DEVON, date: '2025-12-02', sheets: 20 });
+		body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->I got them</);
+	});
+
+	test("the old runner link goes to the runner's own link", async () => {
+		await setup();
+		const token = await runnerTokenFor(db, orgId, averyRun);
+		const r = await outcome(async () => oldRunner.load((await ev(token, `/r/${token}`)) as never));
+		expect(r.thrown).toMatchObject({ status: 303, location: `/v/${await personToken(db, orgId, CASEY)}` });
+		expect('actions' in oldRunner).toBe(false);
+		// A run with no runner's key keeps the link problem.
+		const open = await runnerTokenFor(db, orgId, devonRun);
+		expect((await outcome(async () => oldRunner.load((await ev(open, `/r/${open}`)) as never))).thrown).toMatchObject({ status: 404 });
 	});
 
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
