@@ -127,6 +127,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 			});
 		}
 	}
+	if (writesWorkbook(group.mode)) items.push(...countsDiffer(group, ended, bookings, reports));
 	if (!group.petition_on) return { items, afterShifts, reported };
 
 	const moved = appEdits(group.mode);
@@ -164,7 +165,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 		} else if (o.way?.how === 'pickup' && !pickupPlanned(o) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays) {
 			const plan: NeedAction[] = moved
 				? [{ label: 'Plan the pickup', href: planPickupHref(o) }]
-				: [];
+				: [{ label: 'Name who picks up', href: `/petition/collector?booking=${q(o.bookingKey)}&from=${from}` }];
 			items.push({
 				id: `pickup-unplanned:${o.bookingKey}`,
 				kind: 'collect',
@@ -215,6 +216,41 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 		});
 	}
 	return { items, afterShifts, reported };
+}
+
+/**
+ * W2's `count-differs:<booking>` (synced): the volunteer's count on the report
+ * and another number in With circulator on the booking's own Shifts row, which
+ * the app then never writes over. "Two counts for Finley on Saturday: 30 in
+ * the workbook, 34 from Finley." Only while custody has not moved: once a
+ * Retriever, In field hands or Validated is filled, the count is Dennis's.
+ */
+function countsDiffer(
+	group: Group,
+	ended: Awaited<ReturnType<typeof shiftsBetween>>,
+	bookings: (typeof schema.booking.$inferSelect)[],
+	reports: (typeof schema.shift_report.$inferSelect)[]
+): NeedItem[] {
+	const items: NeedItem[] = [];
+	const workbook = workbookLink(group.workbook_id) ?? '/updates';
+	for (const s of ended) {
+		for (const p of s.people) {
+			const b = bookings.find((x) => x.source_key === p.bookingKey);
+			const r = reports.find((x) => x.booking_key === p.bookingKey);
+			if (!b || !r || r.signatures === null || b.with_circulator === null || b.with_circulator === r.signatures) continue;
+			if (!schema.HOLDS_SPOT.includes(b.state) || (b.retriever ?? '').trim() !== '' || b.in_field_hands !== null || b.validated !== null) continue;
+			const first = firstWord(p.name);
+			items.push({
+				id: `count-differs:${p.bookingKey}`,
+				kind: 'collect',
+				who: first,
+				words: `Two counts for ${first} on ${weekdayWords(s.date)}: ${b.with_circulator} in the workbook, ${r.signatures} from ${first}.`,
+				actions: [{ label: 'See it on the workbook', href: workbook }],
+				at: zonedInstant(s.date, s.start, group.time_zone)
+			});
+		}
+	}
+	return items;
 }
 
 /** How far ahead a booking made without a link is flagged: past the 21 days the sign-up page offers. */
