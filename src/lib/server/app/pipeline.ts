@@ -4,7 +4,7 @@
  * (G9), the row's one key by mode (10.4), in priority-place-then-soonest order
  * (G3). Each table is read once.
  */
-import { and, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, like, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
@@ -21,6 +21,7 @@ import { arrangeKey, firstName, TURNED_IN, type ArrangeRow } from './petition';
 import { memberName } from './settings';
 import { weekRow } from './week';
 import { recommendedFor } from './runner';
+import type { NeedItem } from '../../schedule/needs';
 
 type Group = typeof schema.org.$inferSelect;
 export type Scope = 'week' | 'everyone';
@@ -74,6 +75,8 @@ export type PipelineRow = {
 	recommends: string | null;
 	/** The row's own run: the delivery at stop 3 or an open one at 2, the pickup at 5 or 6. */
 	runId: string | null;
+	/** G9: own sheets on the record, "20 blank sheets, on the record", in place of a giver. */
+	ownBadge: string | null;
 	key: RowKey | null;
 	/** G10: the key names who moves the paper, so the dropdown carries it too. */
 	peekKey: boolean;
@@ -171,7 +174,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const reads = keepsReading(group.mode);
 	// One person's rows only (the stop before a save), else everyone's.
 	const theirs = (col: Parameters<typeof eq>[0]): SQL | undefined => (only ? eq(col, only) : undefined);
-	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, allLines, weeks, settings] =
+	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, allLines, weeks, asks, settings] =
 		await Promise.all([
 			scoped.select(schema.person, theirs(schema.person.source_key)),
 			scoped.select(schema.booking, theirs(schema.booking.person_key)),
@@ -191,6 +194,8 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 			scoped.select(schema.member),
 			only ? Promise.resolve([] as (typeof schema.change.$inferSelect)[]) : scoped.select(schema.change, inArray(schema.change.table_name, LINE_TABLES)),
 			scoped.select(schema.availability, theirs(schema.availability.person_key)),
+			// The report asks marked sent (10.1 stop 5: "Ask sent Sunday").
+			scoped.select(schema.message_sent, like(schema.message_sent.about, 'report:%')),
 			groupSettings(db, group)
 		]);
 	// One person's history lines: only their own records' (the stop before a save).
@@ -205,7 +210,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const [givers, collectors] = reads
 		? await Promise.all([workbookGivers(db, group.id, pre), workbookCollectors(db, group.id, pre)])
 		: [new Map<string, string>(), new Map<string, string>()];
-	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, weeks, givers, collectors, settings };
+	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, weeks, asks, givers, collectors, settings };
 }
 
 type All = Awaited<ReturnType<typeof readAll>>;
@@ -258,7 +263,13 @@ function indexes(a: All, group: Group) {
 		starred.set(monday, new Set(keys));
 	}
 	const runById = new Map(a.runs.map((r) => [r.id, r]));
-	return { shiftOf, placeName, planOf, reportOf, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, starred };
+	const askedAt = new Map<string, Date>();
+	for (const m of a.asks) {
+		const key = m.about.slice('report:'.length);
+		const cur = askedAt.get(key);
+		if (!cur || m.at > cur) askedAt.set(key, m.at);
+	}
+	return { shiftOf, placeName, planOf, reportOf, askedAt, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, starred };
 }
 
 type Ix = ReturnType<typeof indexes>;
@@ -318,6 +329,7 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 			inFieldHands: b.in_field_hands,
 			validated: b.validated,
 			retriever: b.retriever,
+			reportAskedOn: ix.askedAt.has(b.source_key) ? todayIn(zone, ix.askedAt.get(b.source_key)!) : null,
 			...logDates(a, ix, b, s.date),
 			keeperReceipt: theirHandoffs.some((h) => h.what_happened === TURNED_IN && h.date >= s.date),
 			receiptAt: receipt ? new Date(`${receipt.date}T12:00:00Z`) : null,
@@ -490,6 +502,13 @@ function keyFor(
 		if (line.sheetsOut > 0) return { key: checkIn, peek: false, note: null };
 		if (synced) return { key: null, peek: false, note: `When the sheets reach ${first}, type Delivered on on ${first}'s Sheet log row.` };
 		if (!moved) return { key: null, peek: false, note: null };
+		// S16: a member hands the sheets over at the shift.
+		if (plan?.giver_kind === 'member') {
+			const m = plan.giver ? (ix.memberByEmail.get(plan.giver.toLowerCase()) ?? ix.memberById.get(plan.giver)) : undefined;
+			const fields: Record<string, string> = { personKey: line.key, what: 'dropped-off', date: today, other: m ? memberName(m) : (plan.giver ?? '') };
+			if (plan.sheets) fields.sheets = String(plan.sheets);
+			return { key: press('Handed over', '/petition/handoff?/save', fields, from), peek: false, note: null };
+		}
 		if (run && !run.done_at) return { key: press('Delivered', '/petition/sheets?/done', { run: run.id }, from), peek: false, note: null };
 		// G15: one press logs the drop-off.
 		const fields: Record<string, string> = { personKey: line.key, what: 'dropped-off', date: today };
@@ -498,11 +517,19 @@ function keyFor(
 	}
 	if (id === 'committed') return { key: look('See the day', `/schedule?day=${b.date}`, from), peek: false, note: null };
 	if (id === 'report') {
-		if (!b.report && b.withCirculator === null && !b.afterDone) return { key: job(`Enter ${first}'s report`, `/people/${q(line.key)}/report?booking=${q(b.key)}`, from), peek: false, note: null };
+		if (!b.report && b.withCirculator === null && !b.afterDone) {
+			// 10.1: first the ask, then the report once it was asked.
+			if (!b.reportAskedOn) return { key: job('Write the report ask', `/messages?only=${q(`report:${b.key}`)}`, from), peek: false, note: null };
+			return { key: job(`Enter ${first}'s report`, `/people/${q(line.key)}/report?booking=${q(b.key)}`, from), peek: false, note: null };
+		}
 		if (!group.petition_on) return { key: null, peek: false, note: null };
 		const how = b.report?.returnHow;
-		const label = how === 'dropoff' ? 'Choose who receives them' : /no time/i.test(res.tag.words) ? 'Add the time' : 'Choose who picks up';
-		return { key: job(label, `/petition/collector?booking=${q(b.key)}`, from), peek: label === 'Choose who picks up', note: null };
+		const collector = `/petition/collector?booking=${q(b.key)}`;
+		// The time has its own form on the collector page (homeNumbers does the same).
+		if (how !== 'dropoff' && /no time/i.test(res.tag.words)) return { key: job('Add the time', `${collector}&job=time`, from), peek: false, note: null };
+		// 10.4: synced names the key as the page does.
+		const label = how === 'dropoff' ? 'Choose who receives them' : synced ? 'Name who picks up' : 'Choose who picks up';
+		return { key: job(label, collector, from), peek: how !== 'dropoff', note: null };
 	}
 	if (id === 'return') {
 		if (moved) return { key: press('Got them', '/petition/sheets?/received', { bookings: JSON.stringify([b.key]) }, from), peek: false, note: null };
@@ -624,10 +651,12 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 		const star = s ? (ix.starred.get(mondayOf(s.date))?.has(s.place_key ?? s.event_key ?? '') ?? false) : false;
 		const id = stopId(n, group.petition_on);
 		const k = id ? keyFor(id, from, group.mode, line, b, plan, ix, res, group, today) : { key: null, peek: false, note: null };
-		const giver = !b ? null : id === 'sheets' ? giverAt3(ix, line, b, plan) : id === 'return' || (id === 'report' && group.petition_on && b.report) ? collectorAt(ix, line, b) : null;
+		// G9: own sheets have no giver chip and no steps; the green tag and badge say it.
+		const own = id === 'sheets' && plan?.giver_kind === 'own';
+		const giver = !b || own ? null : id === 'sheets' ? giverAt3(ix, line, b, plan) : id === 'return' || (id === 'report' && group.petition_on && b.report) ? collectorAt(ix, line, b) : null;
 		// The row's own run, by the bounds `stopOf` reads (I2).
-		const own = !b ? null : id === 'sheets' ? deliveryFor(b, line) : id === 'report' || id === 'return' ? pickupFor(b, line) : null;
-		const run = own?.id ? ix.runById.get(own.id) : undefined;
+		const ownRun = !b ? null : id === 'sheets' ? deliveryFor(b, line) : id === 'report' || id === 'return' ? pickupFor(b, line) : null;
+		const run = ownRun?.id ? ix.runById.get(ownRun.id) : undefined;
 		const waiting = id === 'assigned' ? (ix.runsOf.get(line.key) ?? []).find((r) => r.kind === 'delivery' && !r.done_at && !r.runner && r.flag !== 'cancelled' && r.flag !== 'replaced') : undefined;
 		const onTheWay = id === 'sheets' && (!!run?.runner_knows || (plan?.giver_kind === 'spot' && !!plan.giver_day));
 		const inHand = id === 'sheets' && line.sheetsOut > 0;
@@ -641,8 +670,8 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			place,
 			star,
 			at: b?.start ?? null,
-			tag: res.tag,
-			detail: id === 'sheets' && plan?.sheets ? `${plan.sheets} sheets${plan.giver_day ? `, ${dayShort(plan.giver_day)}` : run ? `, drop ${dayShort(run.date)}` : ''}` : null,
+			tag: own ? { words: 'Has their own sheets', tone: 'ready' } : res.tag,
+			detail: !own && id === 'sheets' && plan?.sheets ? `${plan.sheets} sheets${plan.giver_day ? `, ${dayShort(plan.giver_day)}` : run ? `, drop ${dayShort(run.date)}` : ''}` : null,
 			told: id === 'assigned' && group.petition_on ? toldWords(ix, line.name, line.key, plan, group.time_zone) : null,
 			since: res.since,
 			waited: waitedWords(res.since, now),
@@ -650,7 +679,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			gaps: gapsFor(id, p, plan, b, synced, group.petition_on),
 			giver,
 			steps:
-				id === 'sheets' && plan?.giver_kind !== 'own'
+				id === 'sheets' && !own
 					? [
 							{ label: 'Assigned', done: true },
 							{ label: 'On the way', done: onTheWay || inHand },
@@ -660,6 +689,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			setAside: id === 'sheets' && plan?.giver_kind === 'spot' && plan.giver_day ? `Set aside at the desk ${dayWords(plan.giver_day).split(' ')[0]}` : null,
 			recommends: null,
 			runId: run?.id ?? waiting?.id ?? null,
+			ownBadge: own ? `${Math.max(line.sheetsOut, plan?.sheets ?? 0)} blank sheets, on the record` : null,
 			key: k.key,
 			peekKey: k.peek,
 			note: k.note
@@ -824,4 +854,19 @@ export async function bookingPerson(db: Db, orgId: string, bookingKey: string): 
 	if (!bookingKey) return null;
 	const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	return b?.person_key ?? null;
+}
+
+
+/** The person a need is about, from its keys: a /people/<key> link, a person= address, or a person field (10.3). */
+export function needPerson(item: NeedItem): string | null {
+	const hrefs = [item.details?.href, ...item.actions.map((a) => ('href' in a ? a.href : undefined))].filter((h): h is string => !!h);
+	for (const h of hrefs) {
+		const u = new URL(h, 'http://x.invalid');
+		const m = u.pathname.match(/^\/people\/([^/]+)/);
+		if (m && !['new', 'call', 'ask-free'].includes(m[1])) return decodeURIComponent(m[1]);
+		const p = u.searchParams.get('person');
+		if (p) return p;
+	}
+	for (const a of item.actions) if ('fields' in a && a.fields.person) return a.fields.person;
+	return null;
 }

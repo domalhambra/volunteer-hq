@@ -10,7 +10,8 @@
 	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
-	import { afterSave, isJobLink, pageFileFor } from './jobLink';
+	import { afterSave, focusTarget, getFormUrl, isJobLink, pageFileFor, submitKind } from './jobLink';
+	import { tick } from 'svelte';
 
 	/**
 	 * Jobs open over the page (G15, G23). Mounted once by the layout. A click on
@@ -49,9 +50,12 @@
 
 	/** The page under the dialog, where a finished job lands when it names no other. */
 	let under = '';
+	/** The row the job opened from, so focus returns there after a save. */
+	let rowId: string | null = null;
 
 	async function openJob(a: HTMLAnchorElement) {
 		under = location.href;
+		rowId = a.closest('[id]')?.id ?? null;
 		if (!(await load(a.href, (a.textContent ?? '').trim(), true))) return goto(new URL(a.href, location.origin).href);
 		dialog?.showModal();
 	}
@@ -61,9 +65,10 @@
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		const a = (e.target as Element | null)?.closest?.('a');
 		if (!a || !isJobLink(a, location.origin)) return;
-		if (job) return; // a link inside an open job is that page's own link
 		e.preventDefault();
-		void openJob(a);
+		// A job key inside an open job loads in the dialog too.
+		if (job) void load(a.href, job.title, false);
+		else void openJob(a);
 	}
 
 	/** Closing by Close, Escape or the backdrop steps back past the shallow entry. */
@@ -76,11 +81,17 @@
 	}
 
 	async function onsubmit(e: SubmitEvent) {
-		// A page's own enhance has handled it (G23).
-		if (e.defaultPrevented || !job) return;
 		const form = e.target as HTMLFormElement;
-		if (form.method.toLowerCase() !== 'post') return;
+		// A page's own enhance has handled it (G23).
+		const kind = submitKind(e, form.method, !!job);
+		if (kind === 'skip' || !job) return;
 		e.preventDefault();
+		if (kind === 'get') {
+			// A finder (GET) inside the job loads its answer in the dialog.
+			const fields = [...new FormData(form, e.submitter as HTMLButtonElement | null).entries()];
+			await load(getFormUrl(form.getAttribute('action') ? form.action : job.href, fields, location.origin), job.title, false);
+			return;
+		}
 		const submitter = e.submitter as HTMLButtonElement | null;
 		const action = submitter?.hasAttribute('formaction') ? submitter.formAction : form.action;
 		const res = await fetch(action, {
@@ -106,6 +117,13 @@
 		jobForm = null;
 		dialog?.close();
 		await goto(next.href, { replaceState: true, invalidateAll: true });
+		// Focus returns to the row the job opened from, else the page heading.
+		await tick();
+		const el = focusTarget(document, rowId);
+		if (el) {
+			if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+			el.focus();
+		}
 	}
 
 	onMount(() => {

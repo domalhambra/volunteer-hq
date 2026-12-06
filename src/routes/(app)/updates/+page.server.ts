@@ -12,6 +12,8 @@ import { dateWords } from '../../../lib/schedule/dates';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { appEdits, writesWorkbook } from '../../../lib/server/app/mode';
 import { ARRANGE_HEADING, type NeedItem, type NeedKind } from '../../../lib/schedule/needs';
+import { needPerson, personStops } from '../../../lib/server/app/pipeline';
+
 
 /** The headings, in order. A petition group has no count: its rows are already folded. */
 const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
@@ -53,9 +55,18 @@ export const load: PageServerLoad = async (event) => {
 			more: open ? 0 : Math.max(0, rows.length - SHOWN)
 		};
 	}).filter((g) => g.rows.length > 0);
+	// 10.3: the stop disc on each row about one person.
+	const marks = (await personStops(db, group, now)).of;
+	const stops = Object.fromEntries(
+		groups.flatMap((g) => g.rows).flatMap((item) => {
+			const s = marks.get(needPerson(item) ?? '');
+			return s ? [[item.id, { n: s.n, name: s.name }]] : [];
+		})
+	) as Record<string, { n: number; name: string }>;
 	return {
 		total: needs.length,
 		groups,
+		stops,
 		setAside,
 		moved: appEdits(group.mode),
 		days: days.map((d) => ({

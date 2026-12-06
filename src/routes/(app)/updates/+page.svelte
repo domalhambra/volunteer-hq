@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import NeedMenu from '../../../lib/components/NeedMenu.svelte';
+	import StopDisc from '../../../lib/components/StopDisc.svelte';
 	import { jobAction } from '../../../lib/components/jobLink';
 	let { data }: PageProps = $props();
 </script>
@@ -23,7 +24,10 @@
 			<ul class="lines">
 				{#each group.rows as item (item.id)}
 					<li>
-						<p class="grow" class:late={item.late}>{item.words}</p>
+						<p class="grow" class:late={item.late}>
+							{#if data.stops[item.id]}<StopDisc n={data.stops[item.id].n} name={data.stops[item.id].name} sm />{/if}
+							{item.words}
+						</p>
 						<div class="row">
 							{#each item.actions as action (action.label)}
 								{#if 'href' in action}

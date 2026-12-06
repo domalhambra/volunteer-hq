@@ -137,7 +137,7 @@
 		{#if data.rows.length}
 			<ul class="rows paper">
 				{#each data.rows as r (r.personKey + (r.bookingKey ?? ''))}
-					<li>
+					<li id={`row-${r.personKey}-${r.bookingKey ?? 'none'}`}>
 						<div class="who">
 							<a href={r.href}>{r.name}</a>
 							{#if r.shift}<span class="shift" title={r.place}>{r.star ? '★ ' : ''}{r.shift}</span>{/if}
@@ -153,6 +153,7 @@
 									{#each r.steps as st (st.label)}<li class:done={st.done}>{st.label}</li>{/each}
 								</ol>
 							{/if}
+							{#if r.ownBadge}<span class="own-badge">{r.ownBadge}</span><span>Nobody needs to bring them</span>{/if}
 							{#if r.setAside}<span>{r.setAside}</span>{/if}
 							{#if r.recommends}<span class="quiet">{r.recommends}</span>{/if}
 							{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
@@ -271,7 +272,7 @@
 		overflow-wrap: anywhere;
 	}
 	.station .next {
-		font-size: var(--fs-label);
+		font-size: var(--fs-body);
 		color: var(--text-muted);
 		line-height: var(--lh-tight);
 	}
@@ -280,7 +281,7 @@
 		font-weight: 700;
 	}
 	.station .late {
-		font-size: var(--fs-label);
+		font-size: var(--fs-body);
 	}
 	.station .late::before {
 		content: '';
@@ -448,6 +449,13 @@
 		border-color: var(--success);
 		background: var(--success-wash);
 		color: var(--success);
+	}
+	.own-badge {
+		padding: 0 var(--space-1);
+		border: 2px solid var(--success);
+		border-radius: var(--radius);
+		color: var(--success);
+		font-weight: 700;
 	}
 	.steps {
 		display: flex;

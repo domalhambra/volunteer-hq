@@ -186,7 +186,7 @@ describe('after any job, the note names the move (10.3, I10)', () => {
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		const reported = await run(report.actions.default as never, { path: '/people/x/report', params: { key: ROWAN }, form: { booking: b.source_key, went: 'yes', signatures: '20', sheets: '4' } });
 		expect(reported.next?.n).toBe(5);
-		expect(reported.next?.words).toMatch(/^Rowan (moved to|is still at) 5 /);
+		expect(reported.next?.words).toBe('Rowan is still at 5 After action: Volunteer signature collection report: no pickup planned yet.');
 		const named = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'name:', typed: 'Morgan Fixture', where: '12 Sample St NE', day: '2025-12-08' } });
 		expect(named.next).toMatchObject({ n: 6 });
 		expect(named.next?.words).toMatch(/^Rowan moved to 6 Sheet return planned\./);

@@ -3,8 +3,7 @@ import { render } from 'svelte/server';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
 
-import { readFileSync } from 'node:fs';
-import { afterSave, isJobLink, pageFileFor } from '../../src/lib/components/jobLink';
+import { afterSave, focusTarget, getFormUrl, isJobLink, pageFileFor, submitKind } from '../../src/lib/components/jobLink';
 import JobDialog from '../../src/lib/components/JobDialog.svelte';
 import NewPerson from '../../src/routes/(app)/people/new/+page.svelte';
 
@@ -72,10 +71,19 @@ describe('a save inside the dialog (C1)', () => {
 		expect(afterSave({ type: 'redirect', location: '/pipeline?stop=2' }, plan, UNDER, ORIGIN)).toEqual({ kind: 'leave', href: '/pipeline?stop=2' });
 		expect(afterSave({ type: 'redirect', location: '/people/p1' }, '/people/new?from=%2Fpeople', UNDER, ORIGIN)).toEqual({ kind: 'leave', href: '/people/p1' });
 	});
-	test("the dialog lets a page's own enhance run, and passes the form result to the page", () => {
-		const src = readFileSync('src/lib/components/JobDialog.svelte', 'utf8');
-		expect(src).toMatch(/if \(e\.defaultPrevented \|\| !job\) return;/);
-		expect(src).toContain('form={jobForm}');
-		expect(src).not.toContain('form={null}');
+	test("a page's own enhance runs first; GET loads in the dialog; POST saves", () => {
+		expect(submitKind({ defaultPrevented: true }, 'post', true)).toBe('skip');
+		expect(submitKind({ defaultPrevented: false }, 'post', false)).toBe('skip');
+		expect(submitKind({ defaultPrevented: false }, 'POST', true)).toBe('post');
+		expect(submitKind({ defaultPrevented: false }, 'get', true)).toBe('get');
+		expect(getFormUrl('http://localhost/book?old=1', [['q', 'Rowan'], ['from', '/pipeline?stop=1']], ORIGIN)).toBe('/book?q=Rowan&from=%2Fpipeline%3Fstop%3D1');
+	});
+	test('after a save, focus goes to the row it opened from, else the page heading', () => {
+		const row = { id: 'row-1' } as HTMLElement;
+		const h1 = { id: '' } as HTMLElement;
+		const doc = { getElementById: (id: string) => (id === 'row-1' ? row : null), querySelector: (q: string) => (q === 'main h1' ? h1 : null) };
+		expect(focusTarget(doc as never, 'row-1')).toBe(row);
+		expect(focusTarget(doc as never, 'row-gone')).toBe(h1);
+		expect(focusTarget(doc as never, null)).toBe(h1);
 	});
 });

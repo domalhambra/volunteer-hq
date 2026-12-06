@@ -107,6 +107,8 @@ export type LineBooking = {
 	inFieldHands: number | null;
 	validated: number | null;
 	retriever: string | null;
+	/** The day (ISO, in the group's zone) the report ask for this booking was marked sent, if ever. */
+	reportAskedOn?: string | null;
 	/** The Sheet log row of this booking's stack. */
 	pickedUpOn: string | null;
 	keeperReceivedOn: string | null;
@@ -297,6 +299,13 @@ function wayBack(p: PersonLine, b: LineBooking, seen: Set<string> = new Set()): 
 	return { planned, gap: null, run, since: timeAtStop(6, b, run), tag };
 }
 
+/** 10.1 stop 5: "Ask sent Sunday" or "Not asked yet"; mirror asks nothing, so it reads "No report yet". */
+function askTag(b: LineBooking, asks: boolean, late: string | null): { words: string; tone: Tone } {
+	const tone: Tone = late ? 'act' : 'ask';
+	if (!asks) return { words: 'No report yet', tone };
+	return { words: b.reportAskedOn ? `Ask sent ${weekdayWords(b.reportAskedOn)}` : 'Not asked yet', tone };
+}
+
 /** Rule 1 for one started shift whose signatures are not back. */
 function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): Out {
 	const asks = p.mode !== 'mirror';
@@ -310,7 +319,7 @@ function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): O
 	});
 	if (!isIn) {
 		const late = asks && daysSince(now, b.end) >= LATE.noReportDays ? 'No report yet' : null;
-		return { stop: 5, b, since: timeAtStop(5, b, null), late, tag: { words: 'No report yet', tone: late ? 'act' : 'ask' } };
+		return { stop: 5, b, since: timeAtStop(5, b, null), late, tag: askTag(b, asks, late) };
 	}
 	const w = wayBack(p, b);
 	if (!w.planned) {
@@ -407,7 +416,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 		);
 		if (open) {
 			const late = asks && daysSince(now, open.end) >= LATE.noReportDays ? 'No report yet' : null;
-			return result(4, open.start, late, { words: 'No report yet', tone: late ? 'act' : 'ask' }, null, open.key);
+			return result(4, open.start, late, askTag(open, asks, late), null, open.key);
 		}
 	}
 
