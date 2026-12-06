@@ -293,6 +293,12 @@ export async function saveSheetSettings(
 	const spots = s.spots.map((x) => ({ name: x.name.trim(), taker: x.taker?.trim().toLowerCase() || null })).filter((x) => x.name);
 	if (spots.length > MAX_DROP_SPOTS) return { ok: false, why: 'Up to 5 places.' };
 	if (spots.some((x) => x.name.length > MAX_SPOT_NAME)) return { ok: false, why: 'Keep each place to 120 characters.' };
+	// One name, one spot: a second with the same name (any case) would never have its keeper named.
+	const twice = spots.find((x, i) => spots.findIndex((y) => y.name.toLowerCase() === x.name.toLowerCase()) !== i);
+	if (twice) {
+		const first = spots.find((y) => y.name.toLowerCase() === twice.name.toLowerCase())!;
+		return { ok: false, why: `Two places are both called ${first.name}. Give each its own name.` };
+	}
 	return db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
