@@ -145,4 +145,21 @@ describe('the runner message (G22)', () => {
 		expect(m.body).toContain('Your runs are on your own page, with Done for when it is done: https://example.org/v/own-token');
 		expect(m.body).not.toContain('/r/');
 	});
+
+	test('B5: the address shows once when the run is at the volunteer\'s home', () => {
+		const run = { runId: 'r1', kind: 'delivery' as const, runner: 'Alex Sample', email: null, volunteer: 'Rowan Example', date: '2025-12-10', sheets: 40, group: 'Made-up Group' };
+		const same = runnerRequest({ ...run, address: '14 Sample St NE', where: '14 Sample St NE' });
+		expect(same.body.split('14 Sample St NE').length - 1).toBe(1);
+		// The run's words past the address stay; the address is not said again.
+		const more = runnerRequest({ ...run, address: '14 Sample St NE', where: '14 sample st ne, after 5 pm' });
+		expect(more.body).toContain('14 sample st ne, after 5 pm');
+		expect(more.body).not.toContain('\n14 Sample St NE\n');
+		// A home address with its unit keeps the unit.
+		const unit = runnerRequest({ ...run, address: '14 Sample St NE, Apt 2', where: '14 Sample St NE' });
+		expect(unit.body).toContain('14 Sample St NE, Apt 2');
+		expect(unit.body.split('14 Sample St NE').length - 1).toBe(1);
+		// A different place keeps both.
+		const other = runnerRequest({ ...run, address: '14 Sample St NE', where: 'Front desk, Sample Library' });
+		expect(other.body).toContain('Front desk, Sample Library\n14 Sample St NE');
+	});
 });

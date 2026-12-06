@@ -128,5 +128,5 @@ Seeded by `seedFinalCheckCases` in `src/lib/server/devCrowd.ts`, so nothing is s
 - **Stop 7, book again (b18a1ca7).** Ivo's signatures came back five days ago and Ivo said it was worth going back: "Find Ivo a spot". `/pipeline?stop=7&all=1`.
 
 Seen in the preview on 2026-12-06, with two findings for Dom:
-- **B4.** "Yes, Hollis has 20" returns a server error: `/petition/giver` has a default action and a named one (`own`), which SvelteKit refuses. Every "Yes, ... has N" and "Yes, ... prints their own" key fails the same way.
-- **B5.** The drop-off message prints the address twice ("14 Sample St NW 14 Sample St NW") when the run's place is the person's home address, which is what a drop-off answer writes.
+- **B4.** "Yes, Hollis has 20" returns a server error: `/petition/giver` has a default action and a named one (`own`), which SvelteKit refuses. Every "Yes, ... has N" and "Yes, ... prints their own" key fails the same way. Fixed 2026-12-06: the page's actions are all named (`assign` and `own`), its form posts to `assign`, and a test fails on any page that mixes a default action with named ones (`tests/routes/namedActions.test.ts`).
+- **B5.** The drop-off message prints the address twice ("14 Sample St NW 14 Sample St NW") when the run's place is the person's home address, which is what a drop-off answer writes. Fixed 2026-12-06: when the run's place and the address hold one another, the message says the longer once (`runnerRequest` in `src/lib/schedule/messages.ts`).

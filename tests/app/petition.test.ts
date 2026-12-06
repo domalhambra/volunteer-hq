@@ -1011,7 +1011,7 @@ describe('Task 8 fix round 1', () => {
 		await saveSheetPlan(db, orgId, 'o', [tue], { has: 'pickup', sheets: 20, deliverTo: null, wantBy: null, pickupAt: 'Office front desk' }, { now: NOW });
 		const path = `/petition/giver?booking=${encodeURIComponent(tue)}`;
 		expect(await giverRoute.load(await eventFor(db, orgId, { path }))).toMatchObject({ title: 'Sheets are ready for Robin', runners: [] });
-		const r = await outcome(async () => giverRoute.actions.default(await eventFor(db, orgId, { path, form: { booking: tue, giver: `runner:${ALEX}`, day: '2025-12-09' } })));
+		const r = await outcome(async () => giverRoute.actions.assign(await eventFor(db, orgId, { path, form: { booking: tue, giver: `runner:${ALEX}`, day: '2025-12-09' } })));
 		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Choose a drop spot or a member.' } });
 		// A drop-off still offers the runner.
 		await saveSheetPlan(db, orgId, 'o', [tue], drop, { now: NOW });
