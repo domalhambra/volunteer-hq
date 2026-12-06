@@ -803,16 +803,23 @@ export async function closeSuggestion(db: Db, orgId: string, by: string, id: str
 	});
 }
 
-/** The open recommendations for a run, for the Pipeline row (G18): "Alex recommends Morgan". */
+/**
+ * The open recommendations for a run, for the Pipeline row (G18): "Alex
+ * recommends Morgan". Only while the run is open with no runner, as the
+ * Updates item (`suggestionNeeds`): once anyone is named, by the plan form or
+ * "Make Morgan the runner", the note has nothing left to ask.
+ */
 export async function recommendedFor(
 	db: Db,
 	orgId: string,
 	runId: string,
 	/** Rows a caller already read (the Pipeline), so nothing is read again. */
-	pre?: { suggestions: Suggestion[]; people: Map<string, Person> }
+	pre?: { suggestions: Suggestion[]; people: Map<string, Person>; runs: (typeof schema.sheet_run.$inferSelect)[] }
 ): Promise<{ id: string; personKey: string | null; by: string; name: string; words: string }[]> {
 	if (!isRunId(runId)) return [];
 	const scoped = forOrg(db, orgId);
+	const [run] = pre ? pre.runs.filter((r) => r.id === runId) : await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	if (!run || run.runner || !openRun(run)) return [];
 	const mine = pre ? pre.suggestions.filter((x) => x.run_id === runId) : await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.run_id, runId));
 	const open = mine.filter((x) => !x.closed_at).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];

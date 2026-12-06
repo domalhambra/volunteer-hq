@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { pipeline } from '../../src/lib/server/app/pipeline';
+import { planRun } from '../../src/lib/server/app/petition';
 import { makeOrg, testDb } from '../helpers/db';
 
 // Made-up people only. "Now" is Thu Dec 10 2026, 1 pm in New York.
@@ -155,6 +156,23 @@ describe('the Pipeline rows', () => {
 		await db.insert(schema.run_suggestion).values({ org_id: orgId, run_id: run.id, by: 'alex', person_key: 'morgan', created_at: new Date('2026-12-09T15:00:00Z') });
 		const pl = await pipeline(db, await group(), NOW, 'week');
 		expect(pl.people.get(2)![0].recommends).toBe('Alex recommends Morgan');
+	});
+
+	test('the recommendation note clears once a runner is named on the run (B2)', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('pj', 'Rowan Example');
+		await person('alex', 'Alex Sample', { can_run_sheets: true });
+		await person('morgan', 'Morgan Fixture', { can_run_sheets: true });
+		await booking('bj', 'pj', 's16');
+		await plan('bj', 'pj', 's16', { has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' });
+		const [run] = await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: 'pj', date: '2026-12-15', sheets: 40 }).returning();
+		await db.insert(schema.run_suggestion).values({ org_id: orgId, run_id: run.id, by: 'morgan', person_key: 'alex', created_at: new Date('2026-12-09T15:00:00Z') });
+		// The organizer names Alex through the plan form, not through "Make Alex the runner": the recommendation stays open.
+		expect(await planRun(db, orgId, 'dana@example.org', { kind: 'delivery', personKey: 'pj', runner: 'Alex Sample', runnerKey: 'alex', date: '2026-12-15', where: null, sheets: null, runnerKnows: false, runId: run.id })).toMatchObject({ ok: true });
+		const pl = await pipeline(db, await group(), NOW, 'week');
+		const row = pl.people.get(3)!.find((r) => r.name === 'Rowan Example')!;
+		expect(row.giver).toMatchObject({ kind: 'person', name: 'Alex Sample' });
+		expect(row.recommends).toBeNull();
 	});
 
 	test('mirror rows carry no keys; synced rows carry the keys that write the Sheet log', async () => {

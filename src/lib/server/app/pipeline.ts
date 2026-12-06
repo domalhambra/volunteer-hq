@@ -630,7 +630,7 @@ export async function pipeline(db: Db, group: Group, now: Date, scope: Scope): P
 	const a = await readAll(db, group, now);
 	const pl = build(a, group, now, scope);
 	// G18: the row's own run's recommendations, from the rows already read.
-	const pre = { suggestions: a.suggestions, people: new Map(a.people.map((p) => [p.source_key, p])) };
+	const pre = { suggestions: a.suggestions, people: new Map(a.people.map((p) => [p.source_key, p])), runs: a.runs };
 	const rows = [...[...pl.people.values()].flat(), ...pl.alsoAt2].filter((r) => r.runId);
 	for (const r of rows) r.recommends = (await recommendedFor(db, group.id, r.runId!, pre))[0]?.words ?? null;
 	return pl;

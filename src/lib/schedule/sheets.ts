@@ -109,6 +109,8 @@ export function sheetTag(i: {
 	}
 	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
 	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
+	// A drop-off with its giver named is no longer a need: the words stop 3 uses for it (10.1).
+	if (plan.has === 'dropoff' && i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	return plan.has === 'pickup'
 		? { words: 'Will pick up', tone: 'set' }
 		: { words: 'Needs a drop-off', tone: 'set' };

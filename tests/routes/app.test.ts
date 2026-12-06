@@ -1450,6 +1450,7 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		const counts = (await load(key)).sheetsPanel.counts;
 		expect(counts).toEqual([expect.objectContaining({ reported: '6 sheets, Finley reported, 140 signatures', taken: '5 sheets, Alex picked up', chosen: null })]);
 		let body = await page(key);
+		expect(body).toContain('Until you choose, totals use the lower count, 5.');
 		expect(body).toContain("Alex's 5 is right");
 		expect(body).toContain("Finley's 6 is right");
 		expect(body).toContain('A different number');
@@ -1470,8 +1471,10 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		expect(chose.thrown).toMatchObject({ status: 303, location: path });
 		expect(await report()).toMatchObject({ count_final: 5, count_from: 'run' });
 		body = await page(key);
-		expect(body).toContain('5 sheets, chosen');
-		expect(body).toContain('chosen by you Dec 2.');
+		// The mockup's line (P6): whose count, who chose, the weekday, date and time; no doubled word.
+		expect(body).toContain("Alex's count, chosen by you Tue Dec 2, 10 am.");
+		expect(body).not.toContain('chosen chosen');
+		expect(body).not.toContain('Until you choose');
 		expect(body).toContain('Finley reported 6.');
 		expect(body).toContain('action="/changes?/undo"');
 		expect(body).not.toContain("Alex's 5 is right");

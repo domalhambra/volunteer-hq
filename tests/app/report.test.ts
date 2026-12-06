@@ -8,6 +8,7 @@ import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
 import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, type Collector, type WayBack } from '../../src/lib/server/app/report';
 import { enterReport } from '../../src/lib/server/app/reportEntry';
+import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
@@ -860,5 +861,20 @@ describe('naming the collector', () => {
 		// A runner fills the run; no receipt (P1).
 		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, FINLEY))).toEqual([]);
 		expect((await bookingOf()).retriever).toBeFalsy();
+	});
+
+	test('moved: a saved collector is a planned return, so the person moves from stop 5 to 6 (S10)', async () => {
+		await moved();
+		await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		await counted();
+		await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' });
+		const g = await group();
+		const before = await stopNow(db, g, FINLEY, NOW);
+		expect(before).toBe(5);
+		const done = await nameCollector(db, orgId, DANA, BOOKING, { who: ALEX, whoKind: 'runner', where: null, day: '2025-12-07', when: null }, { now: NOW });
+		expect(done).toMatchObject({ ok: true });
+		expect(await stopNow(db, g, FINLEY, NOW)).toBe(6);
+		const move = await stopMove(db, g, FINLEY, before, NOW);
+		expect(move?.words).toMatch(/^Finley moved to 6 Sheet return planned\./);
 	});
 });
