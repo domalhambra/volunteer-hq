@@ -8,14 +8,17 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, shortDateWords, shortName, todayIn } from '../../schedule/dates';
+import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, nameRunnerGiver, openRun } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRun } from './petition';
 import { partOfTown } from './volunteer';
+import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
+import type { NeedItem } from '../../schedule/needs';
+import { reportedSheets, sheetCounts } from './sheetCounts';
 
 export { runnerStock };
 
@@ -75,6 +78,8 @@ export type NearRun = {
 	area: string;
 	near: 'same' | 'next' | 'across';
 	sheets: number | null;
+	/** G18: the group's other runners, nearest the run first, for "Recommend someone else". */
+	runners: { key: string; name: string }[];
 };
 
 /**
@@ -104,7 +109,11 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				street,
 				area,
 				near: nearness(home, p?.home_quadrant),
-				sheets: r.sheets
+				sheets: r.sheets,
+				runners: people
+					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
+					.sort((a, b) => ORDER[nearness(p?.home_quadrant, a.home_quadrant)] - ORDER[nearness(p?.home_quadrant, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
+					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
 			};
 		})
 		.sort((a, b) => ORDER[a.near] - ORDER[b.near] || a.date.localeCompare(b.date));
@@ -147,7 +156,7 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const name = person.name ?? 'A runner';
 		const words = `${name} took ${runWords(run, p)}.`;
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
-		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true });
+		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, ...(run.flag === 'dropped' ? { flag: null } : {}) });
 		if (p) await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };
 	});
@@ -187,10 +196,12 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
+		// `dropped` keeps the red Updates item up until someone takes the run (S11).
 		const upd = await updateTracked(t, orgId, { ...who, words: `${found.person.name ?? 'The runner'} can't do ${runWords(run, p)}. It needs a runner again.` }, 'sheet_run', run.id, {
 			runner: null,
 			runner_key: null,
-			runner_knows: false
+			runner_knows: false,
+			flag: 'dropped'
 		});
 		const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, run.person_key), isNull(schema.sheet_stack.closed_at)));
 		const plans = stacks.length ? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id))) : [];
@@ -338,15 +349,20 @@ export type MyRun = {
 	address: string | null;
 	note: string | null;
 	sheets: number | null;
+	/** On a pickup: the sheet count the volunteer reported, the prefill for Done (G13). */
+	reported: number | null;
 	knows: boolean;
+	/** A line about a flag on the run: "Rowan says the sheets haven't come." (G14) or "Rowan moved to Sat Dec 12." (S11). */
+	line: string | null;
 };
 
 /** Your runs: the live runs still to do whose runner is this person, soonest first. */
 export async function myRuns(db: Db, orgId: string, personKey: string): Promise<MyRun[]> {
 	const scoped = forOrg(db, orgId);
 	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey)), scoped.select(schema.person)]);
-	return runs
-		.filter(openRun)
+	const open = runs.filter(openRun);
+	const reported = new Map(await Promise.all(open.map(async (r) => [r.id, await reportedSheets(db, orgId, r)] as const)));
+	return open
 		.sort((a, b) => a.date.localeCompare(b.date))
 		.map((r) => {
 			const p = people.find((x) => x.source_key === r.person_key);
@@ -363,7 +379,448 @@ export async function myRuns(db: Db, orgId: string, personKey: string): Promise<
 				address,
 				note: note || null,
 				sheets: r.sheets,
-				knows: r.runner_knows
+				reported: reported.get(r.id) ?? null,
+				knows: r.runner_knows,
+				line: runLine(r, firstName(p?.name))
 			};
 		});
+}
+
+/** The runner's line on a flagged run (G14, S11), or null. */
+function runLine(r: Run, first: string): string | null {
+	if (r.flag === 'not_come') return `${first} says the sheets haven't come. Your organizer knows.`;
+	const to = movedTo(r.flag);
+	return to ? `${first} moved to ${formatDay(to)}. Your organizer may change this run.` : null;
+}
+
+const sheetsWord = (n: number | null) => (n === null ? 'sheets' : `${n} ${n === 1 ? 'sheet' : 'sheets'}`);
+
+/**
+ * Deliveries of this runner's that are off the plan, still ahead (S11): "Rowan
+ * cancelled. Keep the 40 sheets for another run." when the shift the delivery
+ * served was cancelled, else that the run is off. No keys.
+ */
+export async function calledOff(db: Db, orgId: string, personKey: string, today: string): Promise<{ id: string; title: string; when: string; line: string }[]> {
+	const scoped = forOrg(db, orgId);
+	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey))).filter(
+		(r) => r.kind === 'delivery' && !r.done_at && r.flag === 'cancelled' && r.date >= today
+	);
+	const out = [];
+	for (const r of runs.sort((a, b) => a.date.localeCompare(b.date))) {
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
+		const first = firstName(p?.name);
+		const keep = `Keep the ${sheetsWord(r.sheets)} for another run.`;
+		out.push({
+			id: r.id,
+			title: `Drop off ${sheetsWord(r.sheets)} to ${p?.name ?? 'Someone'}`,
+			when: formatDay(r.date),
+			line: (await cancelledByBooking(db, orgId, r, today)) ? `${first} cancelled. ${keep}` : `This run is off. ${keep}`
+		});
+	}
+	return out;
+}
+
+/** Whether the shift a delivery served was cancelled: of the person's bookings held or cancelled, the one it served is cancelled. */
+async function cancelledByBooking(t: Db, orgId: string, r: Run, today: string): Promise<boolean> {
+	const days = await bookingsWithDays(t, orgId, r.person_key);
+	return servedBy(r, days, today, [...HOLDS_SPOT, 'cancelled'])?.state === 'cancelled';
+}
+
+/** A delivery to this volunteer still to do, with a runner named, or null. */
+async function myDelivery(t: Db, orgId: string, personKey: string, runId: string) {
+	if (!isRunId(runId)) return null;
+	const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	return run && run.person_key === personKey && run.kind === 'delivery' && !!run.runner && openRun(run) ? run : null;
+}
+
+/** The volunteer's own link may say what came: a moved group with the petition on. */
+async function volunteerIn(t: Db, orgId: string, personKey: string) {
+	const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !appEdits(group.mode) || !group.petition_on) return null;
+	const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, personKey));
+	return p ? { group, person: p } : null;
+}
+
+const NOT_YOUR_SHEETS = 'Those sheets are not on your list any more.';
+
+/**
+ * "I got them" (G14, C2): the one who received says so (P1). Logs Blank
+ * sheets delivered and closes the run through `logDelivered` (PF28), the same
+ * helper the runner's Done uses, in one batch with Undo.
+ */
+export async function gotBlank(db: Db, orgId: string, personKey: string, runId: string): Promise<Saved | null> {
+	return inGroup(db, orgId, async (t) => {
+		if (!(await volunteerIn(t, orgId, personKey))) return null;
+		const run = await myDelivery(t, orgId, personKey, runId);
+		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
+		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, newBatch());
+		return { ok: true as const, words: 'Thank you. Your sheets are on the record.', change };
+	});
+}
+
+/**
+ * "They haven't come" (G14): from the run's date on, flags the run
+ * `not_come`. No sheets move (nobody received any). Updates shows
+ * `run-not-come` at once.
+ */
+export async function notCome(db: Db, orgId: string, personKey: string, runId: string, today: string): Promise<Saved | null> {
+	return inGroup(db, orgId, async (t) => {
+		const found = await volunteerIn(t, orgId, personKey);
+		if (!found) return null;
+		const run = await myDelivery(t, orgId, personKey, runId);
+		if (!run || run.flag === 'not_come') return { ok: false as const, why: NOT_YOUR_SHEETS };
+		if (run.date > today) return { ok: false as const, why: `The sheets are due ${formatDay(run.date)}. Tell us then if they have not come.` };
+		const words = `${shortName(found.person.name)} says the ${sheetsWord(run.sheets)} from ${run.runner} haven't come.`;
+		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: 'not_come' });
+		return { ok: true as const, words: 'Thanks, we told your organizer.', change: upd!.change };
+	});
+}
+
+/** "They came after all" (G14): clears `not_come`, so "I got them" shows again. */
+export async function cameAfterAll(db: Db, orgId: string, personKey: string, runId: string): Promise<Saved | null> {
+	return inGroup(db, orgId, async (t) => {
+		const found = await volunteerIn(t, orgId, personKey);
+		if (!found) return null;
+		const run = await myDelivery(t, orgId, personKey, runId);
+		if (!run || run.flag !== 'not_come') return { ok: false as const, why: NOT_YOUR_SHEETS };
+		const words = `${shortName(found.person.name)} says the sheets from ${run.runner} came after all.`;
+		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: null });
+		return { ok: true as const, words: 'Good. Press I got them when you have them in hand.', change: upd!.change };
+	});
+}
+
+export type YourSheets = {
+	id: string;
+	/** "Saturday": the day of the shift the sheets are for. */
+	day: string;
+	/** The runner's first name, for the giver chip. */
+	giver: string;
+	initials: string;
+	/** "40 sheets, Thu Dec 10 to 12 Sample St NE". */
+	badge: string;
+	/** "They haven't come" shows from the run's date on. */
+	canSayNotCome: boolean;
+	notCome: boolean;
+	/** Due today or past: "I got them" may lead the page (G21). */
+	due: boolean;
+};
+
+/**
+ * Your sheets (G14): each delivery to the volunteer with a runner named, still
+ * to do, soonest first, for the shift it serves.
+ */
+export async function yourSheets(db: Db, orgId: string, personKey: string, today: string): Promise<YourSheets[]> {
+	const scoped = forOrg(db, orgId);
+	const [runs, [p], days] = await Promise.all([
+		scoped.select(schema.sheet_run, and(eq(schema.sheet_run.person_key, personKey), eq(schema.sheet_run.kind, 'delivery'))),
+		scoped.select(schema.person, eq(schema.person.source_key, personKey)),
+		bookingsWithDays(db, orgId, personKey)
+	]);
+	return runs
+		.filter((r) => !!r.runner && openRun(r))
+		.sort((a, b) => a.date.localeCompare(b.date))
+		.map((r) => {
+			const served = servedBy(r, days, today, HOLDS_SPOT);
+			const day = served ? days.find((x) => x.b.source_key === served.source_key)!.date : r.date;
+			const to = runAddress(r, p);
+			const giver = firstName(r.runner);
+			return {
+				id: r.id,
+				day: weekdayWords(day),
+				giver,
+				initials: (r.runner ?? '')
+					.trim()
+					.split(/\s+/)
+					.map((w) => w[0] ?? '')
+					.join('')
+					.slice(0, 2)
+					.toUpperCase(),
+				badge: `${sheetsWord(r.sheets)}, ${formatDay(r.date)}${to ? ` to ${to}` : ''}`,
+				canSayNotCome: r.date <= today,
+				notCome: r.flag === 'not_come',
+				due: r.date <= today
+			};
+		});
+}
+
+const q = encodeURIComponent;
+
+/**
+ * Updates items for runs whose plans changed (moved groups, G14, S11), red:
+ * `run-not-come:<run>` once the volunteer says the sheets have not come, or
+ * the day after a delivery's date with no press from either side;
+ * `run-dropped:<run>` while a run its runner gave back waits for another;
+ * `run-flagged:<run>` for a delivery whose shift was cancelled (until its day
+ * passes) or moved; `run-flagged:request:<request>` for a cancel whose
+ * drop-off request has no run (PF27). Kind `sheets`.
+ */
+export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, now: Date): Promise<NeedItem[]> {
+	if (!appEdits(group.mode) || !group.petition_on) return [];
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const [runs, people, requests] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person), scoped.select(schema.sheet_request)]);
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const at = zonedInstant(today, '12:00', group.time_zone);
+	const items: NeedItem[] = [];
+	const plan = (personKey: string) => ({ label: 'Choose who drops them off', href: `/petition/plan?kind=delivery&person=${q(personKey)}` });
+	const call = (r: Run) => ({ label: `Call ${firstName(r.runner)}`, href: r.runner_key ? `/people/${q(r.runner_key)}` : '/petition/sheets' });
+	for (const r of runs) {
+		const p = personOf.get(r.person_key);
+		const first = firstName(p?.name);
+		if (notComeDue(r, today)) {
+			items.push({
+				id: `run-not-come:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first}'s ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} was due ${formatDay(r.date)}.`,
+				actions: [call(r), plan(r.person_key)],
+				at,
+				late: true
+			});
+		} else if (r.flag === 'dropped' && !r.runner && openRun(r)) {
+			items.push({
+				id: `run-dropped:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `The runner can't do the ${r.kind} ${r.kind === 'delivery' ? 'to' : 'from'} ${first} on ${formatDay(r.date)}. It is open for another runner.`,
+				actions: [{ label: 'Choose a runner', href: `/petition/plan?fill=${q(r.id)}` }],
+				at,
+				late: true
+			});
+		} else if (r.kind === 'delivery' && !r.done_at && movedTo(r.flag)) {
+			items.push({
+				id: `run-flagged:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first} moved to ${formatDay(movedTo(r.flag)!)}. The ${sheetsWord(r.sheets)} ${r.runner ? `${firstName(r.runner)} brings` : 'planned'} for ${formatDay(r.date)} may need a new day.`,
+				actions: [plan(r.person_key), ...(r.runner ? [call(r)] : [])],
+				at,
+				late: true
+			});
+		} else if (r.kind === 'delivery' && !r.done_at && r.flag === 'cancelled' && r.runner && r.date >= today && (await cancelledByBooking(db, group.id, r, today))) {
+			items.push({
+				id: `run-flagged:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first} cancelled. ${firstName(r.runner)}'s delivery of ${sheetsWord(r.sheets)} for ${formatDay(r.date)} is off. ${firstName(r.runner)} keeps the sheets for another run.`,
+				actions: [call(r)],
+				at,
+				late: true
+			});
+		}
+	}
+	// PF27: a cancel whose drop-off is still on the waiting list with no run for it.
+	for (const req of requests.filter((x) => !x.delivered)) {
+		const theirs = runs.filter((r) => r.person_key === req.person_key && r.kind === 'delivery' && !r.done_at);
+		if (theirs.some((r) => openRun(r) || (r.flag === 'cancelled' && !!r.runner))) continue;
+		const days = await bookingsWithDays(db, group.id, req.person_key);
+		if (days.some((x) => HOLDS_SPOT.includes(x.b.state) && x.date >= today)) continue;
+		if (!days.some((x) => x.b.state === 'cancelled' && x.date >= (req.date_asked ?? ''))) continue;
+		const first = firstName(personOf.get(req.person_key)?.name ?? req.volunteer);
+		items.push({
+			id: `run-flagged:request:${req.source_key}`,
+			kind: 'sheets',
+			who: first,
+			words: `${first} cancelled. A drop-off is still waiting.`,
+			actions: [{ label: 'See who has sheets', href: '/petition/sheets?show=asked' }],
+			at,
+			late: true
+		});
+	}
+	// G18: a runner's recommendation, until the organizer decides.
+	items.push(...(await suggestionNeeds(db, group.id, at)));
+	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
+	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
+		const fields = { booking: c.bookingKey };
+		items.push({
+			id: `sheet-counts-differ:${c.bookingKey}`,
+			kind: 'collect',
+			who: c.first,
+			words: `Two sheet counts for ${c.first}: ${c.reported} reported, ${c.taken} picked up by ${c.runner}.`,
+			actions: [
+				{ label: `${c.runner}'s ${c.taken} is right`, post: '/petition/count?/choose', fields: { ...fields, from: 'run' } },
+				{ label: `${c.first}'s ${c.reported} is right`, post: '/petition/count?/choose', fields: { ...fields, from: 'report' } },
+				{ label: 'A different number', href: `/petition/count?booking=${q(c.bookingKey)}` }
+			],
+			at,
+			late: false
+		});
+	}
+	return items;
+}
+
+/**
+ * G21: the one filled key on the own link, in the order of harm: a report due,
+ * then "I got them" for a delivery due today or past, then Done on the next
+ * run due, then the open spots. Every other key is outlined.
+ */
+export function primaryKey(i: { reportDue: boolean; deliveryDue: boolean; runDue: boolean }): 'report' | 'got-them' | 'done' | 'spots' {
+	if (i.reportDue) return 'report';
+	if (i.deliveryDue) return 'got-them';
+	if (i.runDue) return 'done';
+	return 'spots';
+}
+
+type Suggestion = typeof schema.run_suggestion.$inferSelect;
+
+/** "Morgan" for a runner in the group, the write-in's first name otherwise. */
+const suggestedFirst = (sg: Suggestion, people: Map<string, Person>) => firstName(sg.person_key ? people.get(sg.person_key)?.name : sg.name);
+
+/**
+ * "Recommend someone else" (G18): a runner on their own link names another
+ * runner in the group, or writes someone in with a name, a phone if known, and
+ * a note, for a live run with no runner. One `run_suggestion` row: it asks
+ * nobody and books nobody; the organizer decides. Moved only; null for a run
+ * that is not open, or a person who is not a runner here.
+ */
+export async function recommend(
+	db: Db,
+	orgId: string,
+	byPersonKey: string,
+	runId: string,
+	who: { personKey: string } | { name: string; phone: string | null },
+	note: string | null
+): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const found = await runnerIn(t, orgId, byPersonKey);
+		if (!found) return null;
+		if (!found.person.can_run_sheets) return { ok: false as const, why: NOT_A_RUNNER };
+		const scoped = forOrg(t, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || run.runner || !openRun(run)) return { ok: false as const, why: TAKEN_FIRST };
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		let named: string;
+		const row = { run_id: run.id, by: byPersonKey, note: note?.trim() || null, created_at: new Date() };
+		let fields: Partial<Suggestion>;
+		if ('personKey' in who) {
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, who.personKey));
+			if (!r || r.archived || !r.can_run_sheets || r.source_key === run.person_key) return { ok: false as const, why: 'Choose a runner from the list.' };
+			named = r.name ?? 'a runner';
+			fields = { person_key: r.source_key };
+		} else {
+			const name = who.name.trim();
+			if (!name) return { ok: false as const, why: 'Write their name.' };
+			named = name;
+			fields = { name, phone: who.phone?.trim() || null };
+		}
+		const words = `${found.person.name ?? 'A runner'} recommends ${named} for ${runWords(run, p)}.`;
+		const { change } = await insertTracked(t, orgId, { by: `volunteer:${byPersonKey}`, words }, 'run_suggestion', { ...row, ...fields });
+		return { ok: true as const, words: `Sent to your organizer. Nobody is asked until your organizer decides.`, change };
+	});
+}
+
+/**
+ * The organizer decides on a recommendation (G18). `made-runner` fills the
+ * run's runner as Choose who picks up (or drops them off) would (`planRun` on
+ * the open run), `added` adds a write-in as a person, `not-now` only closes
+ * it. Each sets `closed_at` in the same batch as its change, so one Undo
+ * reverses both. Null when the suggestion is gone or already closed; a run
+ * someone took meanwhile is refused.
+ */
+export async function closeSuggestion(db: Db, orgId: string, by: string, id: string, how: 'made-runner' | 'added' | 'not-now'): Promise<Saved | null> {
+	if (!isRunId(id)) return null;
+	const [sg] = await forOrg(db, orgId).select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
+	if (!sg || sg.closed_at) return null;
+	let first: { words: string; change: string } | null = null;
+	if (how === 'made-runner') {
+		if (!sg.person_key) return { ok: false, why: 'Add them as a person first.' };
+		const scoped = forOrg(db, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
+		const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
+		if (!run || !r) return null;
+		const made = await planRun(db, orgId, by, {
+			kind: run.kind,
+			personKey: run.person_key,
+			runner: r.name ?? 'A runner',
+			runnerKey: r.source_key,
+			date: run.date,
+			where: null,
+			sheets: null,
+			runnerKnows: false,
+			runId: run.id
+		});
+		if (!made) return { ok: false, why: TAKEN_FIRST };
+		if (!made.ok) return made;
+		first = { words: made.words, change: made.change };
+	} else if (how === 'added' && !sg.name) return { ok: false, why: 'They are already a person in the group.' };
+	return inGroup(db, orgId, async (t) => {
+		// The close joins the batch of the runner it follows, so Undo reverses both.
+		const batch = (first && (await forOrg(t, orgId).select(schema.change, eq(schema.change.id, first.change)))[0]?.batch) || newBatch();
+		if (how === 'added') {
+			// A write-in becomes a person only here, as Add a person would add them.
+			const name = sg.name!.trim();
+			const { change } = await insertTracked(t, orgId, { by, batch, words: `Added ${name}.` }, 'person', {
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				name,
+				phone: sg.phone?.trim() || null,
+				source_tab: 'App',
+				is_new: true
+			});
+			first = { words: `Saved. Added ${name}.`, change };
+		}
+		const upd = await updateTracked(t, orgId, { by, batch, words: how === 'not-now' ? 'The recommendation is closed: not now.' : 'The recommendation is closed.' }, 'run_suggestion', sg.id, { closed_at: new Date() });
+		return { ok: true as const, words: first?.words ?? 'Saved. The recommendation is closed.', change: first?.change ?? upd!.change };
+	});
+}
+
+/** The open recommendations for a run, for the Pipeline row (G18): "Alex recommends Morgan". */
+export async function recommendedFor(db: Db, orgId: string, runId: string): Promise<{ id: string; personKey: string | null; by: string; name: string; words: string }[]> {
+	if (!isRunId(runId)) return [];
+	const scoped = forOrg(db, orgId);
+	const open = (await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.run_id, runId))).filter((x) => !x.closed_at).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	if (open.length === 0) return [];
+	const people = new Map((await scoped.select(schema.person)).map((p) => [p.source_key, p]));
+	return open.map((sg) => {
+		const by = firstName(people.get(sg.by)?.name);
+		const name = suggestedFirst(sg, people);
+		return { id: sg.id, personKey: sg.person_key, by, name, words: `${by} recommends ${name}` };
+	});
+}
+
+/**
+ * G18: one Updates item per open recommendation on a run still open with no
+ * runner. "Alex recommends Morgan Fixture for Jordan's pickup." with "Make
+ * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
+ * and "Call Sam"; "Not now" closes it.
+ */
+async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedItem[]> {
+	const scoped = forOrg(db, orgId);
+	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	if (open.length === 0) return [];
+	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, inArray(schema.sheet_run.id, open.map((x) => x.run_id))), scoped.select(schema.person)]);
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const items: NeedItem[] = [];
+	for (const sg of open) {
+		const run = runs.find((r) => r.id === sg.run_id);
+		if (!run || run.runner || !openRun(run)) continue;
+		const by = firstName(personOf.get(sg.by)?.name);
+		const forWhom = firstName(personOf.get(run.person_key)?.name);
+		const named = sg.person_key ? (personOf.get(sg.person_key)?.name ?? 'someone') : (sg.name ?? 'someone');
+		const first = suggestedFirst(sg, personOf);
+		const fields = { suggestion: sg.id };
+		const phone = sg.person_key ? personOf.get(sg.person_key)?.phone : sg.phone;
+		const call = sg.person_key
+			? { label: `Call ${first}`, href: `/people/${q(sg.person_key)}` }
+			: phone
+				? { label: `Call ${first}`, href: `tel:${phone.replace(/[^\d+]/g, '')}` }
+				: null;
+		items.push({
+			id: `run-suggested:${sg.id}`,
+			kind: 'sheets',
+			who: forWhom,
+			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
+			actions: [
+				sg.person_key
+					? { label: `Make ${first} the runner`, post: '/updates?/suggestion', fields: { ...fields, how: 'made-runner' } }
+					: { label: `Add ${first} as a person`, post: '/updates?/suggestion', fields: { ...fields, how: 'added' } },
+				...(call ? [call] : []),
+				{ label: 'Not now', post: '/updates?/suggestion', fields: { ...fields, how: 'not-now' } }
+			],
+			at,
+			late: false
+		});
+	}
+	return items;
 }

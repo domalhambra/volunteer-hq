@@ -245,6 +245,36 @@
 							{/if}
 						</p>
 						{#if sp.says}<p>{sp.says}</p>{/if}
+						{#each sp.counts as c (c.bookingKey)}
+							{#if c.chosen}
+								<div class="countline">
+									<p><span class="badge">{c.chosen.badge}</span> {c.chosen.words} {c.chosen.other}</p>
+									{#if c.chosen.undo && data.moved}
+										<form method="POST" action="/changes?/undo">
+											<input type="hidden" name="change" value={c.chosen.undo} />
+											<Button variant="row">Undo</Button>
+										</form>
+									{/if}
+								</div>
+							{:else}
+								<div class="countline">
+									<p><span class="badge">{c.reported}</span> <span class="badge">{c.taken}</span></p>
+									{#if data.moved}
+										<div class="row">
+											{#each [['run', c.keys.run], ['report', c.keys.report]] as [from, label] (from)}
+												<form method="POST" action="/petition/count?/choose">
+													<input type="hidden" name="booking" value={c.bookingKey} />
+													<input type="hidden" name="from" value={from} />
+													<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
+													<Button variant="row">{label}</Button>
+												</form>
+											{/each}
+											<Button variant="row" href={c.keys.other}>A different number</Button>
+										</div>
+									{/if}
+								</div>
+							{/if}
+						{/each}
 						{#if data.gaveWithGap}<p class="gap">{data.gaveWithGap}</p>{/if}
 						{#each sp.diffs as d (d)}<p class="ask">{d}</p>{/each}
 						{#if sp.lastReport}
@@ -501,6 +531,20 @@
 </main>
 
 <style>
+	/* G13: a sheet count as a badge, as on the volunteer's own link. */
+	.badge {
+		display: inline-block;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	.countline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+	}
 	.gap {
 		color: var(--danger);
 		font-weight: 700;

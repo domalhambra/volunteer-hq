@@ -84,6 +84,35 @@
 		<p class="paper card">You have no shifts coming up.</p>
 	{/if}
 
+	{#if data.sheetsComing.length}
+		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
+		<section class="paper panel">
+			<div class={plate}><h2>Your sheets</h2></div>
+			<ul class="shifts">
+				{#each data.sheetsComing as c (c.id)}
+					<li>
+						<strong>Your sheets for {c.day}</strong>
+						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
+						<span class="badge">{c.badge}</span>
+						{#if c.notCome}
+							<p>Thanks, we told your organizer.</p>
+							<form method="POST" action="?/came" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant="quiet">They came after all</Button>
+							</form>
+						{:else}
+							<form method="POST" action="?/gotblank" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#if data.runner}
 		{@const r = data.runner}
 		<section class="paper panel">
@@ -109,12 +138,13 @@
 							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
 							{#if run.note}<p class="quiet">{run.note}</p>{/if}
 							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
+							{#if run.line}<p class="attention">{run.line}</p>{/if}
 							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
 							<form method="POST" action="?/rundone" class="done">
 								<input type="hidden" name="run" value={run.id} />
 								<div class="field">
 									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
-									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : ''} />
+									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
 									<span class="quiet">A guess is fine.</span>
 								</div>
 								{#if run.kind === 'pickup'}
@@ -126,7 +156,7 @@
 								{/if}
 								<div class="buttons">
 									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
-									<Button variant="row">Done</Button>
+									<Button variant={run.primary ? 'primary' : 'row'}>Done</Button>
 									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
 								</div>
 							</form>
@@ -135,6 +165,17 @@
 				</ul>
 			{:else}
 				<p class="pad">No runs for you right now. Take one from the list below.</p>
+			{/if}
+			{#if r.off.length}
+				<ul class="shifts">
+					{#each r.off as o (o.id)}
+						<li>
+							<strong>{o.title}</strong>
+							<p>{o.when}</p>
+							<p class="attention">{o.line}</p>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 
@@ -154,10 +195,39 @@
 						<li>
 							<strong>{n.words}</strong>
 							<p>{n.when}{#if n.sheets !== null} · {n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
-							<form method="POST" action="?/takerun" class="buttons">
-								<input type="hidden" name="run" value={n.id} />
-								<Button variant="row">I'll take it</Button>
-							</form>
+							<div class="buttons">
+								<form method="POST" action="?/takerun">
+									<input type="hidden" name="run" value={n.id} />
+									<Button variant="row">I'll take it</Button>
+								</form>
+								<details class="recommend">
+									<summary class="key key-row">Recommend someone else</summary>
+									<form method="POST" action="?/recommend" class="pop">
+										<input type="hidden" name="run" value={n.id} />
+										<fieldset>
+											<legend>Who could do it? Nearest first.</legend>
+											{#each n.runners as x (x.key)}
+												<label class="choice"><input type="radio" name="who" value={x.key} required /> {x.name}</label>
+											{/each}
+											<label class="choice"><input type="radio" name="who" value="other" required /> Someone else</label>
+										</fieldset>
+										<div class="field">
+											<label for={`rec-name-${n.id}`}>Their name, for someone else</label>
+											<input id={`rec-name-${n.id}`} name="name" autocomplete="off" />
+										</div>
+										<div class="field">
+											<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
+											<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
+										</div>
+										<div class="field">
+											<label for={`rec-note-${n.id}`}>A note for your organizer</label>
+											<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
+										</div>
+										<p class="quiet">Nobody is asked. Your organizer decides.</p>
+										<Button variant="row">Send to your organizer</Button>
+									</form>
+								</details>
+							</div>
 						</li>
 					{/each}
 				</ul>
@@ -181,7 +251,7 @@
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={!data.report} />
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={data.spotsPrimary} />
 	{/if}
 
 	{#if data.slug}
@@ -246,6 +316,22 @@
 	section:has(.band) {
 		margin-top: var(--gap-group);
 	}
+	/* G18: the pop-up opens under its key, no script. */
+	.recommend .pop {
+		display: grid;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+		padding: var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 36px;
+	}
 	.badge {
 		align-self: flex-start;
 		padding: var(--space-1) var(--space-2);
@@ -256,6 +342,22 @@
 	/* Signed sheets: a graphite edge. */
 	.badge.signed {
 		border-left: 4px solid var(--section-800);
+	}
+	/* The giver chip (G9): a graphite disc with initials, the name in bold, what they are in small words. */
+	.giver {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.disc {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 50%;
+		background: var(--section-800);
+		color: var(--surface-raised);
 	}
 	.stockline {
 		align-self: flex-start;

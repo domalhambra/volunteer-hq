@@ -368,7 +368,8 @@ export function runnerRequest(o: {
 		[o.where, o.address].filter(Boolean).join('\n') || 'Ask me for the address.',
 		''
 	];
-	if (o.link) lines.push(`When it is done, tap here: ${o.link}`, '');
+	// G22: the runner's own link holds this run, with Done for when it is done.
+	if (o.link) lines.push(`Your runs are on your own page, with Done for when it is done: ${o.link}`, '');
 	else lines.push('Reply to tell me when it is done.', '');
 	lines.push(sign(o.group));
 	return {

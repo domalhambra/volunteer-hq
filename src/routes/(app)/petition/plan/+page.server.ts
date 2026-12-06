@@ -5,7 +5,7 @@ import { changer, flash } from '../../../../lib/server/app/guard';
 import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { personDetail } from '../../../../lib/server/app/people';
 import { isRunId, openRun, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
-import { runnerTokenFor } from '../../../../lib/server/app/tokens';
+import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
 import { count, dateField } from '../../../../lib/server/app/forms';
@@ -28,7 +28,8 @@ export const load: PageServerLoad = async (event) => {
 		if (!found) error(404, 'That plan is not on the list.');
 		// A run still waiting for a runner has no words to give a runner yet (PF20).
 		if (!found.run.runner) redirect(303, '/petition/sheets');
-		const token = await runnerTokenFor(db, org.id, runId);
+		// G22: the runner message carries the runner's own link, which holds this run.
+		const own = found.run.runner_key ? `${event.url.origin}/v/${await personToken(db, org.id, found.run.runner_key)}` : null;
 		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
 		const message = runnerRequest({
 			runId,
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 			date: found.run.date,
 			sheets: found.run.sheets,
 			group: org.name,
-			link: `${event.url.origin}/r/${token}`
+			link: own
 		});
 		const sent = await sentMarks(db, org.id, org.time_zone);
 		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null, from: safeBack(q.get('from'), BACK) };

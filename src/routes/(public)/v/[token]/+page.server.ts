@@ -10,7 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { cantDo, carrying, formatDay, fromStock, gotItIllGo, keeperLine, myRuns, petitionKeeper, openRunsNear, stockAfter, takeRun } from '../../../../lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
@@ -51,8 +51,16 @@ export const load: PageServerLoad = async (event) => {
 	// G21: a report due leads the page; the first one, oldest first.
 	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
 	const runner = runsSheets(group, person) ? await runnerView(group, person.source_key, person.home_quadrant, today) : null;
+	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
+	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
+	// G21: one filled key: a report due, then "I got them" due today or past, then Done on the next run due, then the open spots.
+	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
+	const runDue = runner?.runs.find((r) => r.date <= today)?.id ?? null;
+	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: !!runDue });
 	return {
-		runner,
+		runner: runner ? { ...runner, runs: runner.runs.map((r) => ({ ...r, primary: key === 'done' && r.id === runDue })) } : null,
+		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
+		spotsPrimary: key === 'spots',
 		group: group.name,
 		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
 		petitionOn: group.petition_on,
@@ -90,11 +98,12 @@ const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 
 /** What you're carrying, Your runs and Sheets to move near you (9.2). */
 async function runnerView(group: Group, personKey: string, quadrant: string | null, today: string) {
 	const db = getDb();
-	const [carried, runs, near, keeper] = await Promise.all([
+	const [carried, runs, near, keeper, off] = await Promise.all([
 		carrying(db, group.id, personKey),
 		myRuns(db, group.id, personKey),
 		openRunsNear(db, group.id, personKey, today),
-		petitionKeeper(db, group.id)
+		petitionKeeper(db, group.id),
+		calledOff(db, group.id, personKey, today)
 	]);
 	const spot = keeper?.spot ?? null;
 	// G12: the shortfall names the Petition Keeper, whatever the runner carries.
@@ -111,6 +120,7 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 		runs: runs.map((r, i) => ({
 			id: r.id,
 			kind: r.kind,
+			date: r.date,
 			title:
 				r.kind === 'delivery'
 					? `Drop off ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} to ${r.name}`
@@ -119,13 +129,17 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 			address: r.address,
 			note: r.note,
 			sheets: r.sheets,
+			reported: r.reported,
 			knows: r.knows,
+			line: r.line,
 			stock: lines[i]
 		})),
+		/** Deliveries called off (S11): a line, no keys. */
+		off,
 		home,
 		/** The four parts of town, with how many open runs are in each (the map). */
 		parts: ['Northwest', 'Northeast', 'Southwest', 'Southeast'].map((part) => ({ part, mine: part === home, open: near.filter((n) => n.area === part).length })),
-		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near }))
+		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near, runners: n.runners }))
 	};
 }
 
@@ -136,6 +150,14 @@ async function runnerPost(event: Parameters<Actions[string]>[0]) {
 	if (!person.can_run_sheets) error(403, 'Only people who deliver and pick up sheets can do this.');
 	const form = await event.request.formData();
 	return { group, person, form, run: String(form.get('run') ?? '') };
+}
+
+/** A volunteer's Your sheets action (G14): the person and the run posted. 404 outside a moved group with the petition on. */
+async function volunteerPost(event: Parameters<Actions[string]>[0]) {
+	const { group, person } = await who(event.params.token);
+	if (!appEdits(group.mode) || !group.petition_on) error(404, 'Not found');
+	const form = await event.request.formData();
+	return { group, person, run: String(form.get('run') ?? '') };
 }
 
 /** A count field: blank is null, anything else a whole number 0 or more, or undefined when it is not one. */
@@ -159,6 +181,18 @@ export const actions: Actions = {
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, `${done.words} It is under Your runs.`));
 	},
+	/** "Recommend someone else" (G18): to the organizer only; it asks and books nobody. */
+	recommend: async (event) => {
+		const { group, person, form, run } = await runnerPost(event);
+		const pick = String(form.get('who') ?? '');
+		const note = String(form.get('note') ?? '');
+		const who = pick && pick !== 'other' ? { personKey: pick } : { name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? '') || null };
+		if (!pick) return fail(400, { error: 'Choose a runner, or write someone in.' });
+		const done = await recommend(getDb(), group.id, person.source_key, run, who, note);
+		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, done.words));
+	},
 	going: async (event) => {
 		const { group, person, run } = await runnerPost(event);
 		const done = await gotItIllGo(getDb(), group.id, person.source_key, run);
@@ -179,7 +213,7 @@ export const actions: Actions = {
 		const signatures = countOf(form.get('signatures'));
 		if (sheets === undefined || signatures === undefined) return fail(400, { error: 'Write each count as a number, or leave it blank.' });
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
-		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null }, todayIn(group.time_zone), { runnerKey: person.source_key });
+		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
 		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to the Petition Keeper.`));
 	},
@@ -188,6 +222,27 @@ export const actions: Actions = {
 		const sheets = countOf(form.get('sheets'));
 		const done = await fromStock(getDb(), group.id, person.source_key, String(form.get('booking') ?? ''), sheets ?? 0);
 		if (!done?.ok) return fail(400, { error: done?.why ?? 'That shift is not yours.' });
+		redirect(303, back(event.params.token, done.words));
+	},
+	gotblank: async (event) => {
+		const { group, person, run } = await volunteerPost(event);
+		const done = await gotBlank(getDb(), group.id, person.source_key, run);
+		if (!done) error(404, 'Not found');
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, done.words));
+	},
+	notcome: async (event) => {
+		const { group, person, run } = await volunteerPost(event);
+		const done = await notCome(getDb(), group.id, person.source_key, run, todayIn(group.time_zone));
+		if (!done) error(404, 'Not found');
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, done.words));
+	},
+	came: async (event) => {
+		const { group, person, run } = await volunteerPost(event);
+		const done = await cameAfterAll(getDb(), group.id, person.source_key, run);
+		if (!done) error(404, 'Not found');
+		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, done.words));
 	},
 	confirm: async (event) => {
