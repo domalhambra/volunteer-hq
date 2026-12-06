@@ -28,6 +28,8 @@ export type PersonRow = {
 	placedThisWeek: boolean;
 	everWorked: boolean;
 	canRunSheets: boolean;
+	/** The Setup form is on file (synced groups gate booking on it, D12). */
+	setupOnFile: boolean;
 	area: string | null;
 	usualDaysLine: string | null;
 	/** Every booking tomorrow, in start order. `answered` is true once the person is Coming. */
@@ -100,6 +102,7 @@ export async function peopleList(db: Db, orgId: string, zone: string, today: str
 			return {
 				key: p.source_key,
 				name: p.name ?? p.email ?? p.phone ?? 'No name',
+				setupOnFile: p.setup_on_file,
 				phone: p.phone,
 				email: p.email,
 				status: p.status,

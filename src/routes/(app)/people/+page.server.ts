@@ -5,7 +5,8 @@ import { changer, flash, organizer } from '../../../lib/server/app/guard';
 import { contactFirst, groupLabels, peopleList, personLine, tomorrowGroups } from '../../../lib/server/app/people';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server/app/personEdit';
 import { todayIn } from '../../../lib/schedule/dates';
-import { appEdits, canChange } from '../../../lib/server/app/mode';
+import { appEdits, canChange, writesWorkbook } from '../../../lib/server/app/mode';
+import { setupFormJob } from '../../../lib/schedule/pipeline';
 import { callList } from '../../../lib/server/app/callList';
 import { personStops } from '../../../lib/server/app/pipeline';
 
@@ -39,7 +40,14 @@ export const load: PageServerLoad = async (event) => {
 	);
 	// The stop marker (Task 15): each person's stop and its tag, no new key.
 	const marks = (await personStops(getDb(), org, now)).of;
-	const rows = shown.map((p) => ({ ...p, line: personLine(p, today), stop: marks.get(p.key) ?? null }));
+	// Synced: nobody is booked before the Setup form is on file (D12), so the row's job is the form.
+	const gated = writesWorkbook(org.mode);
+	const rows = shown.map((p) => ({
+		...p,
+		line: personLine(p, today),
+		stop: marks.get(p.key) ?? null,
+		setup: gated && !p.setupOnFile ? setupFormJob({ first: p.name.split(' ')[0], personKey: p.key, formLink: !!org.setup_form_url, hasContact: !!(p.phone || p.email) }) : null
+	}));
 	// The not-confirmed people are split by shift; everyone else follows in one list.
 	const byShift = show === 'contact' ? tomorrowGroups(rows) : [];
 	const waiting = new Set(byShift.flatMap((g) => g.people.map((p) => p.key)));
