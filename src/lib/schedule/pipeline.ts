@@ -12,30 +12,30 @@ import type {
 	SheetHas
 } from '../server/db/schema';
 import type { Mode } from '../server/app/mode';
-import { LATE, inHand, isLiveRun, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
+import { LATE, inHand, isLiveRun, outFor, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
 import { daysBetween, dayWords, shortDateWords, weekdayWords } from './dates';
 import { sheetTag, type Tone } from './sheets';
 
 export type Stop = { n: number; name: string; next: string };
 
-/** The seven stops, as Dom settled them on 2026-12-05 (10.1). */
+/** The seven stops, as Dom settled them on 2026-12-05 (10.1). Each next line is lowercase, as Dom wrote the threads (D1): it follows "Next: ". */
 export const STOPS: readonly Stop[] = [
-	{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' },
-	{ n: 2, name: 'Volunteer assigned', next: 'Assign someone to give them sheets' },
-	{ n: 3, name: 'Sheets assigned to volunteer', next: 'Volunteers have sheets, last check-in confirmation before they are fully committed' },
-	{ n: 4, name: 'Volunteer committed and with sheets', next: "They're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
-	{ n: 5, name: 'After action: Volunteer signature collection report', next: 'We need to have a final confirmation of how the sheets are coming back to the campaign' },
-	{ n: 6, name: 'Sheet return planned', next: 'Confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
-	{ n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }
+	{ n: 1, name: 'Volunteer signed up', next: 'give them a spot' },
+	{ n: 2, name: 'Volunteer assigned', next: 'assign someone to give them sheets' },
+	{ n: 3, name: 'Sheets assigned to volunteer', next: 'volunteers have sheets, last check-in confirmation before they are fully committed' },
+	{ n: 4, name: 'Volunteer committed and with sheets', next: "they're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
+	{ n: 5, name: 'After action: Volunteer signature collection report', next: 'we need to have a final confirmation of how the sheets are coming back to the campaign' },
+	{ n: 6, name: 'Sheet return planned', next: 'confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
+	{ n: 7, name: 'Signatures collected by campaign', next: 'book them again' }
 ];
 
 /** S8: with the petition off, stops 3 and 6 drop and the rest are numbered by position. */
 const STOPS_NO_PETITION: readonly Stop[] = [
-	{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' },
-	{ n: 2, name: 'Volunteer assigned', next: 'Check in' },
-	{ n: 3, name: 'Volunteer committed', next: "They're going to the shift; we need their after-shift report" },
-	{ n: 4, name: 'After action report', next: 'Their report' },
-	{ n: 5, name: 'Report in', next: 'Book them again' }
+	{ n: 1, name: 'Volunteer signed up', next: 'give them a spot' },
+	{ n: 2, name: 'Volunteer assigned', next: 'check in' },
+	{ n: 3, name: 'Volunteer committed', next: "they're going to the shift; we need their after-shift report" },
+	{ n: 4, name: 'After action report', next: 'their report' },
+	{ n: 5, name: 'Report in', next: 'book them again' }
 ];
 
 /** The line for the group. The loop runs from the last stop back to 2. */
@@ -54,6 +54,8 @@ export type LineRun = {
 	plannedAt: Date | null;
 	/** The run's id, so a caller can find its row again. */
 	id?: string;
+	/** A pickup's booking, the shift whose signatures it collects (Dom, 2026-12-06). Null or absent on rows made before the link. */
+	bookingKey?: string | null;
 };
 
 /** The booking's `sheet_plan`. */
@@ -69,6 +71,8 @@ export type LinePlan = {
 	returnWhere: string | null;
 	collector: string | null;
 	collectOn: string | null;
+	/** A delivery is logged on or after the answer (`droppedSince`, B13). Absent reads as none. */
+	droppedSince?: boolean;
 };
 
 /** The booking's `shift_report`, with what the caller resolved from it. */
@@ -183,16 +187,20 @@ export function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
 }
 
 /**
- * The pickup run for a started shift: on or after its day and before the next
- * shift held, one with a runner first, so a later shift's run is never this
- * shift's way back or receipt.
+ * The pickup run for a started shift, one with a runner first. A pickup names
+ * its booking when it is made (Dom, 2026-12-06), so a pickup dated after a
+ * later shift still belongs to the shift it was made for. Rows made before the
+ * link have none: for those only, the old date rule stands as a read fallback
+ * (on or after the shift's day and before the next shift held), and it never
+ * takes a run linked to another booking.
  */
 export function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
+	const order = (x: LineRun, y: LineRun) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date);
+	const live = p.runs.filter((r) => r.kind === 'pickup' && isLiveRun(r));
+	const linked = live.filter((r) => r.bookingKey === b.key).sort(order);
+	if (linked.length > 0) return linked[0];
 	const next = heldDates(p).filter((d) => d > b.date).sort()[0] ?? null;
-	const rs = p.runs
-		.filter((r) => r.kind === 'pickup' && isLiveRun(r) && r.date >= b.date && (next === null || r.date < next))
-		.sort((x, y) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date));
-	return rs[0] ?? null;
+	return live.filter((r) => !r.bookingKey && r.date >= b.date && (next === null || r.date < next)).sort(order)[0] ?? null;
 }
 
 /**
@@ -350,17 +358,19 @@ function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): O
 function ahead(p: PersonLine, n: LineBooking) {
 	const plan = n.plan;
 	const run = deliveryFor(n, p);
+	// B13: sheets still out from an earlier shift do not meet a drop-off or pickup asked for this one.
+	const out = outFor(p.sheetsOut, plan?.has, plan?.droppedSince ?? false);
 	const assigned =
 		sheetsAssigned({
 			giverKind: plan?.giverKind ?? null,
 			assignedAt: plan?.assignedAt ?? null,
 			runPlanned: run !== null,
 			workbookGiver: n.workbookGiver,
-			sheetsOut: p.sheetsOut
+			sheetsOut: out
 		}) || filled(n.deliveredOn);
 	const held =
 		inHand({
-			sheetsOut: p.sheetsOut,
+			sheetsOut: out,
 			giverKind: plan?.giverKind ?? null,
 			assignedAt: plan?.assignedAt ?? null,
 			memberAtShift: plan?.giverKind === 'member',

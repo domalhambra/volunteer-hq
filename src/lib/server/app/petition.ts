@@ -8,7 +8,7 @@ import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, we
 import type { NeedAction, NeedItem } from '../../schedule/needs';
 import { isLiveRun, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
-import { isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { droppedSince, isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { LATE } from '../../schedule/custody';
 import { bookingSheets } from '../../schedule/bookingSheets';
 import { returnLine, sheetsGaps, type Tone } from '../../schedule/sheets';
@@ -20,6 +20,7 @@ import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './
 import { groupSettings } from './homeNumbers';
 import { bookingsWithDays, notComeDue, replaceFlagged } from './runFlags';
 import { sheetsBack } from './sheetCounts';
+import { pickupLink } from './pickupLink';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -221,6 +222,7 @@ async function arrangeRows(
 				plan,
 				runs: theirRuns,
 				sheetsOut: sheetsOutFrom(r.handoffs.filter((h) => h.person_key === p.personKey)),
+				droppedSince: !!plan && droppedSince(r.handoffs.filter((h) => h.person_key === p.personKey), todayIn(group.time_zone, plan.answered_at)),
 				workbookGiver: givers.get(p.bookingKey) ?? null,
 				readsWorkbook: reads,
 				setupOnFile: synced ? !!person?.setup_on_file : null,
@@ -660,7 +662,9 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 				date: run.date,
 				where_text: run.where,
 				sheets: run.sheets,
-				runner_knows: run.runnerKnows
+				runner_knows: run.runnerKnows,
+				// A new pickup names its shift and drop-off (Dom, 2026-12-06): the person's shift by the pickup's day.
+				...(run.kind === 'pickup' ? await pickupLink(t, orgId, run.personKey, null, run.date) : {})
 			});
 			// G14: a new giver closes the delivery that did not come (or was moved) as replaced.
 			if (run.kind === 'delivery') await replaceFlagged(t, orgId, { by, batch }, run.personKey, String(row.id));

@@ -12,6 +12,7 @@ import { appEdits } from '../../../../lib/server/app/mode';
 import { count, dateField } from '../../../../lib/server/app/forms';
 import { safeBack } from '../../../../lib/server/safeBack';
 import { readGroup } from '../../../../lib/server/mirror/screens';
+import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { weekdayWords } from '../../../../lib/schedule/dates';
 
 const BACK = '/petition/sheets';
@@ -66,8 +67,10 @@ function giverFrom(raw: string, day: string | null): Giver | null {
 	return { kind, who: raw.slice(at + 1), day };
 }
 
+/** Named only: SvelteKit refuses a page that mixes `default` with named actions (B4). */
 export const actions: Actions = {
-	default: async (event) => {
+	/** The form on this page: who gets the volunteer the sheets, and which day. */
+	assign: async (event) => {
 		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const booking = String(form.get('booking') ?? '');
@@ -87,10 +90,13 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const back = safeBack(form.get('from') ?? form.get('back'), BACK);
 		const n = count(form.get('count'));
-		const done = await confirmOwn(getDb(), org.id, member.email, String(form.get('person') ?? ''), n);
+		const person = String(form.get('person') ?? '');
+		const before = person ? await stopNow(getDb(), org, person) : null;
+		const done = await confirmOwn(getDb(), org.id, member.email, person, n);
 		// The key posts from a list, so a refusal goes back there with its words.
 		if (!done.ok) flash(event.cookies, done.why);
-		else flash(event.cookies, done.words, done.change);
+		// W7: the one press names where the person went, as every other save does.
+		else flash(event.cookies, done.words, done.change, person ? await stopMove(getDb(), org, person, before) : null);
 		redirect(303, back);
 	}
 };

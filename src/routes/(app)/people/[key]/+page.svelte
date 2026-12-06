@@ -72,7 +72,7 @@
 					<p>
 						<StopDisc n={data.stop.n} name={data.stop.name} sm />
 						{data.stop.n}
-						{data.stop.name}. Next: {data.stop.next.charAt(0).toLowerCase()}{data.stop.next.slice(1)}.
+						{data.stop.name}. Next: {data.stop.next}.
 						<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>
 					</p>
 				</div>
@@ -259,7 +259,7 @@
 							{:else}
 								<div class="countline">
 									<p><span class="badge">{c.reported}</span> <span class="badge">{c.taken}</span></p>
-									<p class="quiet">{c.until}</p>
+									<p class="quiet">{c.lower}</p>
 									{#if data.moved}
 										<div class="row">
 											{#each [['run', c.keys.run], ['report', c.keys.report]] as [from, label] (from)}

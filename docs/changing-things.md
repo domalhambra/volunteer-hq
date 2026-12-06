@@ -67,8 +67,11 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - Which stop a person is at: `stopOf` in `src/lib/schedule/pipeline.ts` (pure). The rows, keys and counts: `src/lib/server/app/pipeline.ts`. The page: `src/routes/(app)/pipeline/`. The marker on other screens: `StopDisc.svelte`, `StopStrip.svelte` and `NextStop.svelte` in `src/lib/components/`.
 - A stop is derived from records and never stored. The late rules are `LATE` in `src/lib/schedule/custody.ts`.
-- A job key opens over the page only with `data-job`; the rule is `isJobLink` in `src/lib/components/jobLink.ts`.
+- A job key opens over the page only with `data-job`; the rule is `isJobLink` in `src/lib/components/jobLink.ts`. Inside an open job, any link to a job page loads in the pop-up (`jobClick`), and the pop-up hides the page's own Back link and heading.
+- The runner list (Who goes?) on the plan form and on Choose who picks up is one component, `src/lib/components/RunnerPicker.svelte`, fed by `runnerChoices` in `src/lib/server/app/planForm.ts`.
+- The sheet badge (paper icon, large number, one colored edge) is `src/lib/components/SheetBadge.svelte`; its words for stop 2 and What you're carrying are in `src/lib/schedule/sheetBadge.ts`, tested in `tests/schedule/sheetBadge.test.ts`. No word may say behind, late or short.
 - The tests are `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts`, `tests/routes/pipeline.test.ts`, `tests/routes/stopMarker.test.ts` and `tests/routes/jobLinks.test.ts`.
+- The stop key dropdowns (the panel under each key, and which key looks pressed) are tested in `tests/routes/pipelineDropdowns.test.ts`; each dropdown row's words are `peekFor` in `src/lib/server/app/pipeline.ts`.
 - Check the page and a job dialog at 390 px: Escape closes the dialog and focus stays inside it.
 
 ## Change a booking rule
@@ -92,6 +95,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - The numbers are `src/lib/server/app/homeNumbers.ts`; the stages `src/lib/server/app/stages.ts`; the tab's parser `src/lib/workbook/tabs/homeData.ts`.
 - The total must equal the Home tab's: the three stages on every Shifts row plus the counts typed on Home. A starting point counts in no week.
+- The Petition page's headline and the Today panel's signature line share one rule, `headlineOf` in `src/lib/server/app/homeNumbers.ts`: Home's total whenever Home has a count, else the handoffs (decision 5.1). The line is `signatureLine` in `src/lib/server/app/today.ts`.
 - The Home data tab is optional. A workbook without it reads as before; a block whose headers are missing reads empty.
 - The tests are `tests/app/homeNumbers.test.ts` and `tests/workbook/homeData.test.ts`.
 

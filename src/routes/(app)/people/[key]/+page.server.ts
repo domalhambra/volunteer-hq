@@ -30,7 +30,7 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
-import { isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { reportLine, returnLine } from '../../../../lib/schedule/sheets';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { chosenLine, sheetCounts } from '../../../../lib/server/app/sheetCounts';
@@ -68,6 +68,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			plan,
 			runs,
 			sheetsOut: out,
+			droppedSince: !!plan && droppedSince(handoffs, todayIn(org.time_zone, plan.answered_at)),
 			workbookGiver: givers.get(booking.bookingKey) ?? null,
 			readsWorkbook: reads,
 			setupOnFile: writesWorkbook(org.mode) ? !!person.setup_on_file : null,
@@ -153,8 +154,8 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			bookingKey: c.bookingKey,
 			reported: `${c.reported} ${c.reported === 1 ? 'sheet' : 'sheets'}, ${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`,
 			taken: `${c.taken} ${c.taken === 1 ? 'sheet' : 'sheets'}, ${c.runner} picked up`,
-			/** P6: what totals use until a count is chosen (G13). */
-			until: `Until you choose, totals use the lower count, ${Math.min(c.reported, c.taken)}.`,
+			// Before a choice, the totals take the lower count (G13); the mockup says so under the badges.
+			lower: `Until you choose, totals use the lower count, ${c.counts}.`,
 			keys: {
 				run: `${c.runner}'s ${c.taken} is right`,
 				report: `${c.first}'s ${c.reported} is right`,

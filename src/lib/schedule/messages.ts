@@ -4,7 +4,7 @@
  * message to more than one volunteer puts the addresses in Bcc. In mirror mode
  * no message carries an answer link; `link` is passed only after the move.
  */
-import { dateWords, shortDateWords, timeWords, weekdayWords } from './dates';import type { PlanLike } from './sheets';
+import { dateWords, daysBetween, shortDateWords, timeWords, weekdayWords } from './dates';import type { PlanLike } from './sheets';
 
 export type Message = {
 	/** Identifies the message for "I sent it". */
@@ -259,6 +259,14 @@ export function yourLink(o: { personKey: string; name: string; email: string | n
 	};
 }
 
+/** B16: "today" only for today's shift; "on Thursday" within the week past; else "on Dec 4". */
+function shiftDayWords(date: string, today: string): string {
+	const ago = daysBetween(date, today);
+	if (ago === 0) return 'today';
+	if (ago > 0 && ago < 7) return `on ${weekdayWords(date)}`;
+	return `on ${shortDateWords(date)}`;
+}
+
 /**
  * "How did it go?" (spec 7): one per volunteer per shift, never in Bcc, since
  * each carries its own link. `link` is the volunteer's own address, or null in
@@ -272,11 +280,13 @@ export function howDidItGo(o: {
 	shift: ShiftFacts;
 	group: string;
 	link: string | null;
+	/** The group's today; the shift's own day when left out. */
+	today?: string;
 }): Message {
 	const ask = o.link
 		? `How did it go? Your signature collection report takes a minute. Tell us here: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
 		: 'How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.';
-	const lines = [`Hi ${first(o.name)}. Thank you for going to ${o.shift.where} today.`, '', ask];
+	const lines = [`Hi ${first(o.name)}. Thank you for going to ${o.shift.where} ${shiftDayWords(o.shift.date, o.today ?? o.shift.date)}.`, '', ask];
 	if (o.link) lines.push('', "We'll ask about how many signatures you got and how the signed sheets get back to us.");
 	lines.push('', sign(o.group));
 	return {
@@ -348,6 +358,18 @@ export const smsLink = (phone: string, body: string) =>
 	`sms:${phone.replace(/\D/g, '')}?&body=${encodeURIComponent(body)}`;
 
 /** A delivery or pickup request to one runner: one volunteer's address, one errand (spec section 9). */
+/**
+ * The run's place and the volunteer's address, each said once (B5): when one
+ * holds the other (a drop-off at home, or home with its unit), only the longer.
+ */
+function placeLines(where: string | null, address: string | null): string {
+	const w = (where ?? '').trim();
+	const a = (address ?? '').trim();
+	const key = (s: string) => s.toLowerCase().replace(/\s+/g, ' ');
+	if (w && a && (key(w).startsWith(key(a)) || key(a).startsWith(key(w)))) return w.length >= a.length ? w : a;
+	return [w, a].filter(Boolean).join('\n');
+}
+
 export function runnerRequest(o: {
 	runId: string;
 	kind: 'delivery' | 'pickup';
@@ -365,7 +387,7 @@ export function runnerRequest(o: {
 	const lines = [
 		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,
 		'',
-		[o.where, o.address].filter(Boolean).join('\n') || 'Ask me for the address.',
+		placeLines(o.where, o.address) || 'Ask me for the address.',
 		''
 	];
 	// G22: the runner's own link holds this run, with Done for when it is done.

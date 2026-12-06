@@ -3,7 +3,7 @@
  * no clock. No record holds a time of day, so no line here names one.
  */
 import type { ReportReturn, ReturnHow, SheetHas } from '../server/db/schema';
-import { daysBetween, shortDateWords, weekdayWords } from './dates';
+import { daysBetween, shortDateWords, weekdayWords, whenPhrase } from './dates';
 
 export type PlanLike = {
 	has: SheetHas | null;
@@ -36,6 +36,20 @@ export function sheetLine(plan: PlanLike | null, _today: string): string {
 	if (plan.deliver_to) parts.push(plan.deliver_to);
 	if (plan.want_by) parts.push(`by ${weekdayWords(plan.want_by)}`);
 	return parts.join(', ');
+}
+
+/**
+ * B15: the volunteer's own shift card, by the B2 rule. Once a runner is named
+ * for a drop-off it no longer reads as a need: "Dell brings 40, Thu Dec 10".
+ * Once the sheets asked for have come, a drop-off or pickup reads as in hand:
+ * "40 in hand". Anything else is `sheetLine`.
+ */
+export function cardSheetLine(plan: PlanLike | null, today: string, o: { giver: string | null; on: string | null; inHand: boolean }): string {
+	if (plan && (plan.has === 'dropoff' || plan.has === 'pickup')) {
+		if (o.inHand) return plan.sheets === null ? 'in hand' : `${plan.sheets} in hand`;
+		if (plan.has === 'dropoff' && o.giver) return `${o.giver} brings ${plan.sheets === null ? 'them' : plan.sheets}${o.on ? `, ${o.on}` : ''}`;
+	}
+	return sheetLine(plan, today);
 }
 
 /** "After: pick up from 12 Sample St NE". Null when there is nothing to say. */
@@ -111,6 +125,8 @@ export function sheetTag(i: {
 	if (i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
 	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
+	// A drop-off with its giver named is no longer a need: the words stop 3 uses for it (10.1).
+	if (plan.has === 'dropoff' && i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	return plan.has === 'pickup'
 		? { words: 'Will pick up', tone: 'set' }
 		: { words: 'Needs a drop-off', tone: 'set' };
@@ -250,7 +266,7 @@ export function wayBackPart(
 ): string | null {
 	const blank = r.went === 'no' || r.signatures === 0;
 	const where = r.return_where?.trim() || null;
-	const when = r.return_when?.trim() || null;
+	const when = r.return_when?.trim() ? whenPhrase(r.return_when) : null;
 	switch (r.return_how) {
 		case 'pickup':
 			return [`pick up from ${where ?? 'an address not given yet'}`, when].filter(Boolean).join(' ');

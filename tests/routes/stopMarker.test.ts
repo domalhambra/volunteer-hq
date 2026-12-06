@@ -201,31 +201,13 @@ describe('after any job, the note names the move (10.3, I10)', () => {
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		const reported = await run(report.actions.default as never, { path: '/people/x/report', params: { key: ROWAN }, form: { booking: b.source_key, went: 'yes', signatures: '20', sheets: '4' } });
 		expect(reported.next?.n).toBe(5);
-		expect(reported.next?.words).toBe('Rowan is still at 5 After action: Volunteer signature collection report: no pickup planned yet.');
+		expect(reported.next?.words).toBe('Rowan is still at 5 After action: Volunteer signature collection report: no way back yet.');
 		const named = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'name:', typed: 'Morgan Fixture', where: '12 Sample St NE', day: '2025-12-08' } });
 		expect(named.next).toMatchObject({ n: 6 });
 		expect(named.next?.words).toMatch(/^Rowan moved to 6 Sheet return planned\./);
 		const got = await run(sheets.actions.received as never, { path: '/petition/sheets', form: { bookings: JSON.stringify([b.source_key]) } });
 		expect(got.next).toMatchObject({ n: 7 });
 		expect(got.next?.words).toMatch(/^Rowan moved to 7 Signatures collected by campaign\./);
-	});
-
-	test('a pickup after the next shift says it counts for that shift, not "no pickup planned" (B1)', async () => {
-		await db.insert(schema.person).values({ org_id: orgId, source_key: 'email:alex@example.org', source_row: 902, name: 'Alex Sample', can_run_sheets: true });
-		await run(book.actions.book as never, { path: '/book', form: { person: ROWAN, shift: THU, how: 'book' } });
-		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.person_key, ROWAN)));
-		const NEXT = 'shift:place:test plaza:2025-12-09:09:00-12:00';
-		await db.insert(schema.shift).values({ org_id: orgId, source_key: NEXT, source_row: 0, place_key: 'place:test plaza', date: '2025-12-09', start_time: '09:00', end_time: '12:00', spots: 3 });
-		await run(book.actions.book as never, { path: '/book', form: { person: ROWAN, shift: NEXT, how: 'book' } });
-		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
-		await run(report.actions.default as never, { path: '/people/x/report', params: { key: ROWAN }, form: { booking: b.source_key, went: 'yes', signatures: '20', sheets: '4', way: 'pickup', pickup_where: '12 Sample St NE', pickup_when: 'after 5' } });
-		const named = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'runner:email:alex@example.org', where: '12 Sample St NE', day: '2025-12-10' } });
-		expect(named.next?.n).toBe(5);
-		expect(named.next?.words).toMatch(/counts for that shift/);
-		expect(named.next?.words).not.toContain('no pickup planned');
-		// A pickup before the next shift moves Rowan on as before.
-		const before = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'runner:email:alex@example.org', where: '12 Sample St NE', day: '2025-12-08' } });
-		expect(before.next?.n).toBe(6);
 	});
 
 	test('naming who picks up on one shift, while a later shift holds them at 5, says which shift (B1)', async () => {

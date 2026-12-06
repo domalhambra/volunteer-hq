@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { cancelRun, finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { keeperWords, keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
+import { keeperWho, keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -224,7 +224,7 @@ describe("What you're carrying and the stock line (G11, G12)", () => {
 			{ id: 'b', words: null, short: false },
 			{ id: 'c', words: "Needs 25. After Rowan's drop you have 20. Get 5 more from Dana first.", short: true }
 		]);
-		expect(stockAfter([runs[0]], 30, null)[0]).toEqual({ id: 'a', words: 'Needs 40. You have 30. Get 10 more from your organizer first.', short: true });
+		expect(stockAfter([runs[0]], 30, null)[0]).toEqual({ id: 'a', words: 'Needs 40. You have 30. Get 10 more from the Petition Keeper first.', short: true });
 		// A shortfall carries on: the next run never reads a count below zero.
 		expect(stockAfter([runs[0], { ...runs[2], first: 'Avery' }], 30, 'Dana')[1].words).toBe("Needs 25. After Rowan's drop you have 0. Get 25 more from Dana first.");
 	});
@@ -308,12 +308,14 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: false });
 		expect((await yourSheets(db, orgId, ROWAN, TODAY))[0].canSayNotCome).toBe(false);
 		await scoped().update(schema.sheet_run, { date: TODAY }, eq(schema.sheet_run.id, tomorrow));
-		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: true, words: 'Thanks, we told your organizer.' });
+		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: true, words: 'Thanks, we told your organizer. Alex was due Mon Dec 8. Someone will be in touch before your shift.' });
 		expect((await runOf(tomorrow)).flag).toBe('not_come');
 		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN))).toEqual([]);
 		const item = (await updates()).find((i) => i.id === `run-not-come:${tomorrow}`);
 		expect(item).toMatchObject({ kind: 'sheets', late: true, words: "Rowan's 40 sheets haven't come. Alex was due Mon Dec 8." });
 		expect(item?.actions.map((a) => a.label)).toEqual(['Call Alex', 'Choose who drops them off']);
+		// B6: the item is about Rowan, not the runner its first key calls.
+		expect(item?.person).toBe(ROWAN);
 		// The runner sees a line on the run.
 		expect((await myRuns(db, orgId, ALEX))[0].line).toBe("Rowan says the sheets haven't come. Your organizer knows.");
 	});
@@ -491,7 +493,7 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		const [pair] = await sheetCounts(db, orgId, FINLEY);
 		expect(await chosenLine(db, orgId, pair, DANA, 'America/New_York')).toEqual({
 			badge: '6 sheets',
-			words: expect.stringMatching(/^Finley's count, chosen by you Dec 8, \d{1,2}(:\d\d)? (am|pm)\.$/),
+			words: "Finley's count, chosen by you Mon Dec 8, 10 am.",
 			other: 'Alex picked up 5.',
 			undo: chose!.change
 		});
@@ -598,7 +600,7 @@ describe('Recommend someone else (G18)', () => {
 		// The pop-up's rows: part of town against the run's, and the runs named for them this week.
 		await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: ROWAN, runner: 'Morgan Fixture', runner_key: MORGAN, date: '2025-12-10' });
 		expect((await openRunsNear(db, orgId, ALEX, TODAY)).find((n) => n.runId === run)?.runners).toEqual([
-			{ key: MORGAN, name: 'Morgan Fixture', area: 'NW · next part over', load: 'Runs sheets · 1 run this week' }
+			{ key: MORGAN, name: 'Morgan Fixture', area: 'NW · next part over', runs: 1 }
 		]);
 		expect(await recommend(db, orgId, ROWAN, run, { personKey: MORGAN }, null)).toMatchObject({ ok: false });
 		expect(await recommend(db, orgId, ALEX, run, { personKey: ROWAN }, null)).toMatchObject({ ok: false });
@@ -608,6 +610,7 @@ describe('Recommend someone else (G18)', () => {
 		const [item] = await items();
 		expect(item.words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup, tomorrow after 5 pm. "Morgan is close by."');
 		expect(item.actions.map((a) => a.label)).toEqual(['Make Morgan the runner', 'Call Morgan', 'Not now']);
+		expect(item.person).toBe(JORDAN);
 		expect((await recommendedFor(db, orgId, run)).map((r) => r.words)).toEqual(['Alex recommends Morgan']);
 	});
 
@@ -815,8 +818,8 @@ describe('red team: Done checks the mode under the lock (7)', () => {
 
 describe('B3: who signed sheets go to reads the same everywhere', () => {
 	test('the Petition Keeper by name when there is one, else your organizer', () => {
-		expect(keeperWords({ first: 'Dana' })).toBe('Dana, the Petition Keeper');
-		expect(keeperWords(null)).toBe('your organizer');
+		expect(keeperWho('Dana')).toBe('Dana, the Petition Keeper');
+		expect(keeperWho(null)).toBe('the Petition Keeper');
 	});
 });
 

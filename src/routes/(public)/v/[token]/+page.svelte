@@ -4,7 +4,8 @@
 	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
-	import { onMount, tick } from 'svelte';
+	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
+	import RecommendPop from '../../../../lib/components/RecommendPop.svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
@@ -13,31 +14,7 @@
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
 	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
-	const plate = $derived(!data.off && data.runner ? 'plate band' : 'plate');
-
-	/** One open run on Sheets to move near you, as the page has it. */
-	type NearRow = { id: string; words: string; whenFull: string; runners: { key: string; name: string; area: string | null; load: string }[] };
-	// G18: with script, "Recommend someone else" opens a modal dialog; without, a details under the key.
-	let js = $state(false);
-	onMount(() => (js = true));
-	let recDialog = $state<HTMLDialogElement>();
-	let recRun = $state<NearRow | null>(null);
-	let recWho = $state('');
-	let recOpener: HTMLElement | null = null;
-	async function openRecommend(n: NearRow, opener: HTMLElement) {
-		recOpener = opener;
-		recRun = n;
-		recWho = n.runners[0]?.key ?? 'other';
-		await tick();
-		// showModal moves focus to the first control inside; Escape closes it.
-		recDialog?.showModal();
-	}
-	/** Closed by Close, Escape or the backdrop: focus goes back to the key that opened it. */
-	function recommendClosed() {
-		recRun = null;
-		recOpener?.focus();
-		recOpener = null;
-	}
+	const plate = $derived(!data.off && (data.runner || data.sheetsComing.length) ? 'plate band' : 'plate');
 </script>
 
 <svelte:head>
@@ -57,7 +34,141 @@
 	{#if data.report}
 		<section class="paper panel">
 			<div class="plate"><h2>{data.report.question}</h2></div>
-			<div class="pad"><Button variant="primary" href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+			<div class="pad"><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+		</section>
+	{/if}
+
+	<!-- P5 (thread 6f8b42c5): one link, more sections; a runner's come first, as the mockup orders them. -->
+	{#if data.runner}
+		{@const r = data.runner}
+		<section class="paper panel">
+			<div class="plate band"><h2>What you're carrying</h2></div>
+			<div class="carry">
+				{#if r.carry.length}
+					<p class="badges">{#each r.carry as b, i (i)}<SheetBadge badge={b} />{/each}</p>
+				{/if}
+				{#if r.blankWords}<p>{r.blankWords}</p>{/if}
+				{#each r.signedLines as line, i (i)}<p class="carry-note">{line}</p>{/each}
+			</div>
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Your runs</h2><span class="label">{r.runs.length} to do</span></div>
+			{#if r.runs.length}
+				<ul class="shifts">
+					{#each r.runs as run (run.id)}
+						<li>
+							<strong>{run.title}</strong>
+							<p>{run.when}{#if run.address}{' · '}{run.address}{' · '}<a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
+							{#if run.note}<p class="quiet">{run.note}</p>{/if}
+							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
+							{#if run.line}<p class="attention">{run.line}</p>{/if}
+							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
+							<form method="POST" action="?/rundone" class="done">
+								<input type="hidden" name="run" value={run.id} />
+								<div class="field">
+									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
+									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
+									<span class="quiet">A guess is fine.</span>
+								</div>
+								{#if run.kind === 'pickup'}
+									<div class="field">
+										<label for={`signatures-${run.id}`}>About how many signatures are on them?</label>
+										<input id={`signatures-${run.id}`} type="number" inputmode="numeric" min="0" name="signatures" />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+								{/if}
+								<div class="buttons">
+									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
+									<Button variant={run.primary ? 'primary' : 'row'}>{run.kind === 'delivery' ? 'Done: I delivered them' : 'Done: I have them'}</Button>
+									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
+								</div>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">No runs for you right now. Take one from the list below.</p>
+			{/if}
+			{#if r.off.length}
+				<ul class="shifts">
+					{#each r.off as o (o.id)}
+						<li>
+							<strong>{o.title}</strong>
+							<p>{o.when}</p>
+							<p class="attention">{o.line}</p>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
+			<div class="pad map-wrap">
+				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
+				<ul class="map" aria-label="Runs waiting in each part of town">
+					{#each r.parts as p (p.part)}
+						<li class:mine={p.mine}><strong>{p.part}</strong><span>{p.open} waiting</span></li>
+					{/each}
+				</ul>
+			</div>
+			{#if r.near.length}
+				<ul class="shifts">
+					{#each r.near as n (n.id)}
+						<li>
+							<p><strong>{n.when}</strong>{' · '}{n.words}{#if n.tag}{' '}<span class="area" class:near={n.near === 'same'}>{n.tag}</span>{/if}</p>
+							<p class="quiet">{#if n.forShift}{n.forShift}{/if}{#if n.forShift && n.sheets !== null}{' · '}{/if}{#if n.sheets !== null}{n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
+							{#if n.stock}<p class="stockline short">{n.stock}</p>{/if}
+							<div class="buttons">
+								<form method="POST" action="?/takerun">
+									<input type="hidden" name="run" value={n.id} />
+									<Button variant="row">I'll take it</Button>
+								</form>
+								<RecommendPop run={n} open={data.recommend === n.id} error={data.recommend === n.id ? (form?.error ?? null) : null} />
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">Nothing is waiting for a runner right now.</p>
+			{/if}
+		</section>
+	{/if}
+
+	{#if data.sheetsComing.length}
+		<!-- G14, M16: who brings the volunteer's sheets, above the shifts, as the mockup has it. -->
+		<section class="paper panel" id="your-sheets">
+			{#each data.sheetsComing as c, i (c.id)}
+				<div class="plate band" class:later={i > 0}><h2>Your sheets for {c.day}</h2></div>
+				<div class="sheets-for" id={`sheets-${c.id}`}>
+					<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><span><strong>{c.giver}</strong> <span class="quiet">brings them</span></span></span>
+					{#if c.sheets !== null}
+						<SheetBadge badge={{ n: c.sheets, unit: c.sheets === 1 ? 'sheet' : 'sheets', what: c.what, tone: 'need' }} />
+					{:else}
+						<p>{c.badge}</p>
+					{/if}
+					{#if c.notCome}
+						<p role="status">{c.thanks}</p>
+						<form method="POST" action="?/came" class="buttons">
+							<input type="hidden" name="run" value={c.id} />
+							<Button variant="quiet">They came after all</Button>
+						</form>
+					{:else}
+						<form method="POST" action="?/gotblank" class="buttons">
+							<input type="hidden" name="run" value={c.id} />
+							<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+						</form>
+						{#if c.canSayNotCome}
+							<!-- M16 (Dom, 2026-12-06): a text link, as the mockup has it; a plain form keeps it working without script. -->
+							<form method="POST" action="?/notcome">
+								<input type="hidden" name="run" value={c.id} />
+								<button class="textlink">They haven't come</button>
+							</form>
+						{/if}
+					{/if}
+				</div>
+			{/each}
 		</section>
 	{/if}
 
@@ -123,151 +234,6 @@
 		<p class="paper card">You have no shifts coming up.</p>
 	{/if}
 
-	{#if data.sheetsComing.length}
-		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
-		<section class="paper panel">
-			<div class={plate}><h2>Your sheets</h2></div>
-			<ul class="shifts">
-				{#each data.sheetsComing as c (c.id)}
-					<li>
-						<strong>Your sheets for {c.day}</strong>
-						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
-						<span class="badge">{c.badge}</span>
-						{#if c.notCome}
-							<p>Thanks, we told your organizer.</p>
-							<form method="POST" action="?/came" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant="quiet">They came after all</Button>
-							</form>
-						{:else}
-							<form method="POST" action="?/gotblank" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
-								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
-							</form>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	{#if data.runner}
-		{@const r = data.runner}
-		<section class="paper panel">
-			<div class="plate band"><h2>What you're carrying</h2></div>
-			<ul class="shifts">
-				<li><span class="badge">{r.blankWords}</span></li>
-				{#each r.signed as s, i (i)}
-					<li>
-						<span class="badge signed">{s.words}</span>
-						<p>{s.line}</p>
-					</li>
-				{/each}
-			</ul>
-		</section>
-
-		<section class="paper panel">
-			<div class="plate band"><h2>Your runs</h2><span class="label">{r.runs.length} to do</span></div>
-			{#if r.runs.length}
-				<ul class="shifts">
-					{#each r.runs as run (run.id)}
-						<li>
-							<strong>{run.title}</strong>
-							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
-							{#if run.note}<p class="quiet">{run.note}</p>{/if}
-							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
-							{#if run.line}<p class="attention">{run.line}</p>{/if}
-							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
-							<form method="POST" action="?/rundone" class="done">
-								<input type="hidden" name="run" value={run.id} />
-								<div class="field">
-									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
-									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
-									<span class="quiet">A guess is fine.</span>
-								</div>
-								{#if run.kind === 'pickup'}
-									<div class="field">
-										<label for={`signatures-${run.id}`}>About how many signatures are on them?</label>
-										<input id={`signatures-${run.id}`} type="number" inputmode="numeric" min="0" name="signatures" />
-										<span class="quiet">A guess is fine.</span>
-									</div>
-								{/if}
-								<div class="buttons">
-									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
-									<Button variant={run.primary ? 'primary' : 'row'}>Done</Button>
-									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
-								</div>
-							</form>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="pad">No runs for you right now. Take one from the list below.</p>
-			{/if}
-			{#if r.off.length}
-				<ul class="shifts">
-					{#each r.off as o (o.id)}
-						<li>
-							<strong>{o.title}</strong>
-							<p>{o.when}</p>
-							<p class="attention">{o.line}</p>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section class="paper panel">
-			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
-			<div class="pad map-wrap">
-				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
-				<ul class="map" aria-label="Runs waiting in each part of town">
-					{#each r.parts as p (p.part)}
-						<li class:mine={p.mine}><strong>{p.part}</strong><span>{p.open} waiting</span></li>
-					{/each}
-				</ul>
-			</div>
-			{#if r.near.length}
-				<ul class="shifts">
-					{#each r.near as n (n.id)}
-						<li>
-							<strong>{n.words}</strong>
-							<p>{n.when}{#if n.sheets !== null} · {n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
-							<div class="buttons">
-								<form method="POST" action="?/takerun">
-									<input type="hidden" name="run" value={n.id} />
-									<Button variant="row">I'll take it</Button>
-								</form>
-								{#if js}
-									<button type="button" class="key key-row" aria-haspopup="dialog" onclick={(e) => openRecommend(n, e.currentTarget)}>Recommend someone else</button>
-								{:else}
-									<!-- Without script the same form opens under its key. -->
-									<details class="recommend">
-										<summary class="key key-row">Recommend someone else</summary>
-										{@render recommendForm(n, false)}
-									</details>
-								{/if}
-							</div>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="pad">Nothing is waiting for a runner right now.</p>
-			{/if}
-		</section>
-		<!-- G18: "Recommend someone else" as a pop-up over the runner's page. -->
-		<dialog class="rec" aria-labelledby="rec-title" bind:this={recDialog} onclose={recommendClosed} onclick={(e) => e.target === recDialog && recDialog?.close()}>
-			{#if recRun}
-				<header class="rec-head">
-					<h2 id="rec-title">Recommend someone else</h2>
-					<button type="button" class="key key-row" onclick={() => recDialog?.close()}>Close</button>
-				</header>
-				{@render recommendForm(recRun, true)}
-			{/if}
-		</dialog>
-	{/if}
-
 	{#if data.setupNeeded}
 		<section class="paper panel" id="open-spots">
 			<div class="plate"><h2>Open spots</h2></div>
@@ -303,46 +269,6 @@
 	{/if}
 </main>
 {/if}
-
-{#snippet recommendForm(n: NearRow, inDialog: boolean)}
-	<form method="POST" action="?/recommend" class="pop">
-		<input type="hidden" name="run" value={n.id} />
-		<p><strong>{n.words}</strong> · {n.whenFull}</p>
-		<fieldset>
-			<legend>Who would you recommend?</legend>
-			{#each n.runners as x (x.key)}
-				<label class="runner">
-					<input type="radio" name="who" value={x.key} required checked={inDialog && recWho === x.key} onchange={() => (recWho = x.key)} />
-					<span class="r-name">{x.name}</span>
-					{#if x.area}<span class="r-area">{x.area}</span>{/if}
-					<span class="r-load">{x.load}</span>
-				</label>
-			{/each}
-			<label class="runner">
-				<input type="radio" name="who" value="other" required checked={inDialog && recWho === 'other'} onchange={() => (recWho = 'other')} />
-				<span class="r-name">Someone else</span>
-				<span class="r-load">Write in who</span>
-			</label>
-		</fieldset>
-		{#if !inDialog || recWho === 'other'}
-			<div class="field">
-				<label for={`rec-name-${n.id}`}>Their name</label>
-				<input id={`rec-name-${n.id}`} name="name" autocomplete="off" placeholder={inDialog ? undefined : 'Only for someone else'} required={inDialog} />
-			</div>
-		{/if}
-		<div class="field">
-			<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
-			<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
-		</div>
-		<div class="field">
-			<label for={`rec-note-${n.id}`}>Anything your organizer should know</label>
-			<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
-		</div>
-		<!-- G21: the page under keeps its one filled key; the pop-up's own is filled. -->
-		<div class="buttons"><Button variant={inDialog ? 'primary' : 'row'}>Send to your organizer</Button></div>
-		<p class="quiet">Nobody is asked yet. Your organizer decides who to contact.</p>
-	</form>
-{/snippet}
 
 <style>
 	main {
@@ -404,99 +330,28 @@
 	section:has(.band) {
 		margin-top: var(--gap-group);
 	}
-	/* G18: the pop-up. Without script it opens under its key. */
-	.pop {
-		display: grid;
+	.choice {
+		display: flex;
+		align-items: center;
 		gap: var(--space-2);
+		min-height: 36px;
 	}
-	.pop fieldset {
-		display: grid;
-		gap: var(--space-1);
-		margin: 0;
-		padding: 0;
-		border: 0;
+	/* P10: What you're carrying, each stack a sheet badge with the number large. */
+	.carry {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
 	}
-	.pop legend {
-		padding: 0 0 var(--space-1);
-		font-weight: 700;
-	}
-	.recommend .pop {
-		margin-top: var(--space-2);
-		padding: var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
-	}
-	.runner {
+	.badges {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1) var(--space-2);
-		min-height: 36px;
-		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
-	}
-	.r-name {
-		font-weight: 700;
-	}
-	.r-area,
-	.r-load {
-		color: var(--text-muted);
-	}
-	.r-load {
-		flex-basis: 100%;
-		padding-left: calc(var(--space-4) + var(--space-3));
-	}
-	dialog.rec {
-		width: min(36rem, calc(100vw - 2 * var(--space-3)));
-		max-height: calc(100vh - 2 * var(--space-4));
-		padding: 0;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--surface);
-		color: var(--text);
-	}
-	dialog.rec::backdrop {
-		background: var(--section-800);
-		opacity: 0.5;
-	}
-	dialog.rec .pop {
-		padding: var(--space-3);
-	}
-	.rec-head {
-		display: flex;
-		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		background: var(--surface-raised);
-		border-bottom: 1px solid var(--border);
 	}
-	.rec-head h2 {
-		flex: 1;
-		margin: 0;
-	}
-	@media (max-width: 40rem) {
-		dialog.rec {
-			width: 100vw;
-			max-width: 100vw;
-			height: 100vh;
-			max-height: 100vh;
-			margin: 0;
-			border-radius: 0;
-		}
-	}
-	.badge {
-		align-self: flex-start;
+	.carry-note {
 		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
-	}
-	/* Signed sheets: a graphite edge. */
-	.badge.signed {
-		border-left: 4px solid var(--section-800);
+		background: var(--azurite-wash);
+		border-radius: var(--radius);
 	}
 	/* The giver chip (G9): a graphite disc with initials, the name in bold, what they are in small words. */
 	.giver {
@@ -513,6 +368,40 @@
 		border-radius: 50%;
 		background: var(--section-800);
 		color: var(--surface-raised);
+	}
+	.textlink {
+		align-self: flex-start;
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.sheets-for {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+	}
+	.later {
+		border-top: 1px solid var(--rule);
+	}
+	/* M14: the run's part of town against the runner's, as the plan form's tag. */
+	.area {
+		display: inline-block;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--paper-edge);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		font-size: var(--fs-label);
+		font-weight: 700;
+	}
+	.area.near {
+		background: var(--success-wash);
+		color: var(--success);
 	}
 	.stockline {
 		align-self: flex-start;

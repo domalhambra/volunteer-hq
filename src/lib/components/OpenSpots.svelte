@@ -91,9 +91,9 @@
 		</label>
 		<label class="key key-row take" aria-disabled={clash ? 'true' : undefined}>
 			{#if clash}
-				<input type="checkbox" id={`spot-${index(s)}`} disabled />
+				<input type="checkbox" id={`spot-${index(s)}`} disabled aria-label={`Can't take this spot: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
 			{:else}
-				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} />
+				<input type="checkbox" id={`spot-${index(s)}`} name="shift" value={s.key} checked={picked.includes(s.key)} aria-label={`Take this spot: ${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`} />
 			{/if}
 			Take this spot
 		</label>

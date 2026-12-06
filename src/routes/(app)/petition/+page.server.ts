@@ -6,7 +6,7 @@ import { petitionNeedsFrom, petitionState, recordCheck } from '../../../lib/serv
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateField } from '../../../lib/server/app/forms';
 import { appEdits } from '../../../lib/server/app/mode';
-import { homeNumbers } from '../../../lib/server/app/homeNumbers';
+import { headlineOf, homeNumbers } from '../../../lib/server/app/homeNumbers';
 import { addDays, weekday } from '../../../lib/schedule/dates';
 
 export const load: PageServerLoad = async (event) => {
@@ -15,9 +15,10 @@ export const load: PageServerLoad = async (event) => {
 	const s = await petitionState(getDb(), group, new Date());
 	const organizerView = m.role === 'organizer';
 	const home = await homeNumbers(getDb(), group, new Date());
-	// Home's count is the truth (Dom, 2026-12-04) whenever there is one: counts on Shifts or typed on Home.
-	const useHome = home.total > 0 || home.hasHomeData;
-	const goalOf = useHome && home.settings.goal ? { signatures: home.settings.goal, byDate: home.settings.deadline } : s.goal && s.goal.signatures > 0 ? { signatures: s.goal.signatures, byDate: s.goal.by_date } : null;
+	// Home's count is the truth (Dom, 2026-12-04) whenever there is one; the Today panel reads the same rule.
+	const headline = headlineOf(home, s.goal, s.numbers.inHand);
+	const useHome = headline.fromHome;
+	const goalOf = headline.goal;
 	// The pace held: the last full week and this week so far, per day.
 	const [prev, now] = [home.weeks.at(-2)?.total ?? 0, home.weeks.at(-1)?.total ?? 0];
 	const held = Math.round((prev + now) / (7 + weekday(home.today)));
@@ -39,7 +40,7 @@ export const load: PageServerLoad = async (event) => {
 			: null,
 		numbers: s.numbers,
 		/** The headline and the gauge: Home's three stages, else the handoffs and checks. */
-		headline: useHome ? home.total : s.numbers.inHand,
+		headline: headline.total,
 		gauge: useHome
 			? { validated: home.stages.validated, turnedIn: home.stages.inFieldHands, withVolunteers: home.stages.withCirculator }
 			: { validated: s.numbers.validated, turnedIn: Math.max(0, s.numbers.turnedIn - s.numbers.checked), withVolunteers: s.numbers.estimate },

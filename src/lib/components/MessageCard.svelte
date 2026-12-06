@@ -8,8 +8,17 @@
 		title,
 		sent = null,
 		back = '',
-		dismissable = false
-	}: { message: Message; title: string; sent?: string | null; back?: string; dismissable?: boolean } = $props();
+		dismissable = false,
+		before = null
+	}: {
+		message: Message;
+		title: string;
+		sent?: string | null;
+		back?: string;
+		dismissable?: boolean;
+		/** P4: the volunteer's stop before a plan was saved, so I sent it names the move as Just save does. */
+		before?: string | null;
+	} = $props();
 	const address = $derived(message.to.join(', '));
 	const firstLine = $derived(message.body.split('\n').find((l) => l.trim() !== '') ?? '');
 </script>
@@ -27,6 +36,7 @@
 				<input type="hidden" name="kind" value={message.kind} />
 				<input type="hidden" name="person" value={message.personKey ?? ''} />
 				<input type="hidden" name="back" value={back} />
+				{#if before !== null}<input type="hidden" name="before" value={before} />{/if}
 				<Button variant="row">I sent it</Button>
 			</form>
 			{#if dismissable}

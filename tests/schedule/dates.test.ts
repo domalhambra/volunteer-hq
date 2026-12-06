@@ -7,6 +7,7 @@ import {
 	shortName,
 	timeWords,
 	todayIn,
+	whenPhrase,
 	weekday,
 	zonedInstant
 } from '../../src/lib/schedule/dates';
@@ -61,5 +62,14 @@ describe('words', () => {
 		expect(shortName('  Avery  ')).toBe('Avery');
 		expect(shortName('Mary Ann de Example')).toBe('Mary E.');
 		expect(shortName(null)).toBe('Someone');
+	});
+});
+
+describe('whenPhrase (B9)', () => {
+	test('a bare ISO date reads as the app\'s date words; any other text stays as typed', () => {
+		expect(whenPhrase('2026-12-07')).toBe('on Mon Dec 7');
+		expect(whenPhrase(' 2026-12-08 ')).toBe('on Tue Dec 8');
+		expect(whenPhrase('after 5 pm')).toBe('after 5 pm');
+		expect(whenPhrase('Saturday, 2026-12-07')).toBe('Saturday, 2026-12-07');
 	});
 });

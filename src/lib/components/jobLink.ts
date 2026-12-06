@@ -109,9 +109,12 @@ export function getFormUrl(action: string, fields: [string, FormDataEntryValue][
 	return `${u.pathname}${u.search}`;
 }
 
-/** Where focus goes after a job closes: the row it opened from, by id, else the page heading. */
+/**
+ * Where focus goes after a job closes: the row it opened from, by id; else the
+ * line that says where that row went (`#saved`, W7); else the page heading.
+ */
 export function focusTarget(doc: Pick<Document, 'getElementById' | 'querySelector'>, rowId: string | null): HTMLElement | null {
-	return ((rowId ? doc.getElementById(rowId) : null) ?? doc.querySelector('main h1')) as HTMLElement | null;
+	return ((rowId ? doc.getElementById(rowId) : null) ?? doc.getElementById('saved') ?? doc.querySelector('main h1')) as HTMLElement | null;
 }
 
 /** What the dialog does with a submit (G23): a page's own enhance or no open job skips it; GET loads; POST saves. */
@@ -131,6 +134,27 @@ export function staysInDialog(href: string, origin: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * What a link click does (G23, B7): outside a job, a marked job link opens one
+ * (`open`). Inside the open job, a link to a job page loads in the dialog
+ * whether marked or not (`load`): picking a spot on "Find Ivo a spot" is a plain
+ * link to `/book`, and must not move the page under the dialog. A new tab, a
+ * phone link or any other page is left to the browser (`pass`).
+ */
+export function jobClick(a: { href: string; target: string; dataset: { job?: string } }, origin: string, inJob: boolean): 'open' | 'load' | 'pass' {
+	if (!inJob) return isJobLink(a, origin) ? 'open' : 'pass';
+	if (a.target || /^(tel|sms|mailto):/i.test(a.href.trim())) return 'pass';
+	return staysInDialog(a.href, origin) ? 'load' : 'pass';
+}
+
+/** Holds the tab title when a job opens; the returned function puts it back when the job closes (B11). */
+export function holdTitle(doc: { title: string }): () => void {
+	const title = doc.title;
+	return () => {
+		doc.title = title;
+	};
 }
 
 /** What to do when a job page did not load into the dialog: go there as a normal page, never swallow the press. */

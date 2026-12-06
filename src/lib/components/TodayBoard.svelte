@@ -1,12 +1,12 @@
 <script lang="ts">
-	import type { Tile } from '../server/app/today';
+	import type { SignatureLine, Tile } from '../server/app/today';
 
 	/**
 	 * The Today panel: a title plate, then one band per urgency, most urgent first.
 	 * A band's numbers sit in a well, each a metal key. Jobs at zero fold into one
 	 * quiet line at the bottom.
 	 */
-	let { tiles, late = null }: { tiles: Tile[]; late?: number | null } = $props();
+	let { tiles, late = null, signatures = null }: { tiles: Tile[]; late?: number | null; signatures?: SignatureLine | null } = $props();
 	const BANDS = [
 		{ state: 'act', name: 'Needs you today' },
 		{ state: 'ready', name: 'Ready to fill' },
@@ -44,8 +44,18 @@
 			{#each idle as t, i (t.key)}{i ? ' · ' : ' '}<a href={t.href}>{count(t.n)} {t.words}</a>{/each}
 		</p>
 	{/if}
+	{#if signatures}
+		<!-- The total against the goal, the Petition page's count (decision 5.1). Plain words: never behind, late or short. -->
+		<p class="idle foot">
+			{#if signatures.goal}<strong>{count(signatures.total)}</strong> of {count(signatures.goal.signatures)} signatures so far.{:else}<strong
+					>{count(signatures.total)}</strong
+				>
+				{signatures.total === 1 ? 'signature' : 'signatures'} so far. No goal is set yet.{/if}
+			<a href={signatures.href}>Open the petition</a>
+		</p>
+	{/if}
 	{#if late !== null}
-		<p class="idle pipeline-foot">
+		<p class="idle foot pipeline-foot">
 			{#if late > 0}{late === 1 ? '1 person has' : `${late} people have`} waited too long somewhere on the line.{:else}Everyone on the line is on time.{/if}
 			<a href="/pipeline">Open the pipeline</a>
 		</p>
@@ -135,7 +145,7 @@
 		margin: 0;
 		padding: var(--space-3) var(--space-4);
 	}
-	.pipeline-foot {
+	.foot {
 		border-top: 1px solid var(--rule);
 	}
 	@media (max-width: 40rem) {

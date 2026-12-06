@@ -135,6 +135,32 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 	};
 }
 
+/** The petition's headline count and its goal, as the Petition page shows them. */
+export type Headline = { total: number; goal: { signatures: number; byDate: string | null } | null; fromHome: boolean };
+
+/** Home's count is the truth whenever there is one: counts on Shifts or typed on Home (Dom, 2026-12-04, decision 5.1). */
+export const fromHome = (home: { total: number; hasHomeData: boolean }) => home.total > 0 || home.hasHomeData;
+
+/**
+ * One rule for the Petition page and the Today panel: Home's total and goal
+ * when Home has a count, else the handoff count (`petitionState`'s in hand).
+ * A goal of no signatures is no goal: every ratio divides by it.
+ */
+export function headlineOf(
+	home: { total: number; hasHomeData: boolean; settings: { goal: number | null; deadline: string | null } },
+	goalRow: { signatures: number; by_date: string | null } | null,
+	handoffsInHand: number | null
+): Headline {
+	const useHome = fromHome(home);
+	const goal =
+		useHome && home.settings.goal
+			? { signatures: home.settings.goal, byDate: home.settings.deadline }
+			: goalRow && goalRow.signatures > 0
+				? { signatures: goalRow.signatures, byDate: goalRow.by_date }
+				: null;
+	return { total: useHome ? home.total : (handoffsInHand ?? 0), goal, fromHome: useHome };
+}
+
 const bookingTotal = (b: typeof schema.booking.$inferSelect) => (b.with_circulator ?? 0) + (b.in_field_hands ?? 0) + (b.validated ?? 0);
 
 /** A report's way back as the collect list reads it (9): where, when and who, each when it applies. */

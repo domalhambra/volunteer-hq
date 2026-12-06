@@ -118,6 +118,14 @@ describe('the report, sheets and Setup form messages', () => {
 		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
 	});
 
+	test('the report ask says today only for today\'s shift; otherwise the shift\'s day (B16)', () => {
+		expect(howDidItGo({ ...base, link, today: '2025-12-04' }).body).toContain('Thank you for going to Example Market today.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-05' }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-12' }).body).toContain('Thank you for going to Example Market on Dec 4.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).not.toContain('today');
+	});
+
 	test('in mirror the report message asks for a reply and carries no link', () => {
 		const m = howDidItGo({ ...base, link: null });
 		expect(m.body).toContain('How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.');
@@ -144,5 +152,22 @@ describe('the runner message (G22)', () => {
 		const m = runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Alex Sample', email: 'alex@example.org', volunteer: 'Rowan Example', address: '14 Sample St NE', where: null, date: '2025-12-10', sheets: 40, group: 'Made-up Group', link: 'https://example.org/v/own-token' });
 		expect(m.body).toContain('Your runs are on your own page, with Done for when it is done: https://example.org/v/own-token');
 		expect(m.body).not.toContain('/r/');
+	});
+
+	test('B5: the address shows once when the run is at the volunteer\'s home', () => {
+		const run = { runId: 'r1', kind: 'delivery' as const, runner: 'Alex Sample', email: null, volunteer: 'Rowan Example', date: '2025-12-10', sheets: 40, group: 'Made-up Group' };
+		const same = runnerRequest({ ...run, address: '14 Sample St NE', where: '14 Sample St NE' });
+		expect(same.body.split('14 Sample St NE').length - 1).toBe(1);
+		// The run's words past the address stay; the address is not said again.
+		const more = runnerRequest({ ...run, address: '14 Sample St NE', where: '14 sample st ne, after 5 pm' });
+		expect(more.body).toContain('14 sample st ne, after 5 pm');
+		expect(more.body).not.toContain('\n14 Sample St NE\n');
+		// A home address with its unit keeps the unit.
+		const unit = runnerRequest({ ...run, address: '14 Sample St NE, Apt 2', where: '14 Sample St NE' });
+		expect(unit.body).toContain('14 Sample St NE, Apt 2');
+		expect(unit.body.split('14 Sample St NE').length - 1).toBe(1);
+		// A different place keeps both.
+		const other = runnerRequest({ ...run, address: '14 Sample St NE', where: 'Front desk, Sample Library' });
+		expect(other.body).toContain('Front desk, Sample Library\n14 Sample St NE');
 	});
 });

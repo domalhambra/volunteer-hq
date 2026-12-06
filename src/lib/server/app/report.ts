@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
+import { pickupLink } from './pickupLink';
 import { shiftEnd } from '../../workbook/cells';
 import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
@@ -105,7 +106,10 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 	// A runner's stock coming back is not a receipt of their own signatures (C3, PF11).
 	const received = ownRows(handoffs).filter((h) => h.date >= since && handoffEffect(h.what_happened) === 'back').sort((x, y) => x.date.localeCompare(y.date))[0];
 	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key));
-	const done = runs.filter((r) => r.kind === 'pickup' && r.done_at !== null && r.date >= since).sort((x, y) => x.date.localeCompare(y.date))[0];
+	// A pickup linked to another booking is that booking's (Dom, 2026-12-06); an unlinked old row keeps the date rule.
+	const done = runs
+		.filter((r) => r.kind === 'pickup' && r.done_at !== null && (r.booking_key ? r.booking_key === b.source_key : r.date >= since))
+		.sort((x, y) => x.date.localeCompare(y.date))[0];
 	const locked = reportLocked({
 		retriever: b.retriever,
 		inFieldHands: b.in_field_hands,
@@ -452,13 +456,23 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	await scoped.update(sr, { ...row, answered_by: by }, eq(sr.booking_key, booking.source_key));
 	if (appEdits(group.mode)) {
 		const run = schema.sheet_run;
-		// The person's live open pickup: no runner, not done, not flagged. Only a report makes one (C4).
-		const live = and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.runner), isNull(run.done_at), isNull(run.flag));
+		// This booking's live open pickup: no runner, not done, not flagged; or an old one with no booking yet. Only a report makes one (C4).
+		const live = and(
+			eq(run.person_key, booking.person_key),
+			eq(run.kind, 'pickup'),
+			isNull(run.runner),
+			isNull(run.done_at),
+			isNull(run.flag),
+			or(eq(run.booking_key, booking.source_key), isNull(run.booking_key))
+		);
 		if (row.return_how === 'pickup') {
 			const words = [row.return_where, row.return_when].filter(Boolean).join(', ');
 			const open = (await scoped.select(run, live))[0];
-			if (open) await scoped.update(run, { where_text: words }, eq(run.id, open.id));
-			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: todayIn(group.time_zone, now), where_text: words });
+			const today = todayIn(group.time_zone, now);
+			// The pickup names this booking and its drop-off (Dom, 2026-12-06).
+			const link = open?.booking_key ? {} : await pickupLink(t, group.id, booking.person_key, booking.source_key, today);
+			if (open) await scoped.update(run, { where_text: words, ...link }, eq(run.id, open.id));
+			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: today, where_text: words, ...link });
 		} else {
 			// Another way back calls the pickup off, flagged as a cancelled run is, not deleted (S11).
 			await scoped.update(run, { flag: 'cancelled' }, live);
@@ -638,12 +652,14 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 		if (runFill) {
 			const run = schema.sheet_run;
 			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.done_at))))
-				.filter((r) => isLiveRun(r) && !r.runner)
-				.sort((a, b) => a.date.localeCompare(b.date))[0];
+				.filter((r) => isLiveRun(r) && !r.runner && (!r.booking_key || r.booking_key === bookingKey))
+				.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey) || a.date.localeCompare(b.date))[0];
 			const date = day ?? live?.date ?? todayIn(group.time_zone, now);
 			const at = where ?? live?.where_text ?? ([report?.return_where, report?.return_when].filter(Boolean).join(', ') || null);
 			const runWords = `Pickup planned: ${name} to ${short} on ${shortDateWords(date)}.`;
-			const set = { runner: name, runner_key: runnerKey, date, where_text: at };
+			// The pickup names this booking and its drop-off (Dom, 2026-12-06).
+			const link = live?.booking_key ? {} : await pickupLink(t, orgId, booking.person_key, bookingKey, todayIn(group.time_zone, now));
+			const set = { runner: name, runner_key: runnerKey, date, where_text: at, ...link };
 			if (live) {
 				if (live.runner_key !== runnerKey) await revokeRunnerTokens(t, orgId, live.id);
 				note((await updateTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', live.id, set))?.change);

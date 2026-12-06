@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -1237,11 +1237,11 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 	const danaId = async () => (await db.select().from(schema.member).where(eq(schema.member.email, DANA)))[0].id;
 	const RUNNER = ["What you're carrying", 'Your runs', 'Sheets to move near you'];
 
-	test('the sections come in order, each with a banded heading', async () => {
+	test('the sections come in the mockup order, runner sections before Your shifts, each with a banded heading (P5)', async () => {
 		await setup();
 		const { body } = await page(CASEY);
 		const words = text(body);
-		const at = ['Your shifts', ...RUNNER].map((h) => words.indexOf(h));
+		const at = [...RUNNER, 'Your shifts'].map((h) => words.indexOf(h));
 		expect(at.every((n) => n >= 0)).toBe(true);
 		expect([...at].sort((a, b) => a - b)).toEqual(at);
 		expect(body.match(/class="plate band\b/g)?.length).toBe(4);
@@ -1252,7 +1252,7 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		let words = text((await page(AVERY)).body);
 		expect(words).toContain('Your sheets for Thursday');
 		expect(words).toContain('Casey');
-		expect(words).toContain('40 sheets, Thu Dec 4 to 100 Example St NW');
+		expect(words).toContain('40 sheets Thu Dec 4 to 100 Example St NW');
 		expect(words).toContain('I got them');
 		expect(words).not.toContain("They haven't come");
 		// A day early: refused.
@@ -1302,12 +1302,12 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		// Casey's next run is Thursday: Done on it leads, whatever its date (G21, M2).
 		let body = (await page(CASEY)).body;
 		expect(body.match(/key-primary/g)?.length).toBe(1);
-		expect(body).toMatch(/key-primary"><!---->Done</);
+		expect(body).toMatch(/key-primary"><!---->Done: I delivered them</);
 		// The run is due today: Done leads, and only Done.
 		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
 		body = (await page(CASEY)).body;
 		expect(body.match(/key-primary/g)?.length).toBe(1);
-		expect(body).toMatch(/key-primary"><!---->Done</);
+		expect(body).toMatch(/key-primary"><!---->Done: I delivered them</);
 		// Casey is also waiting on sheets due today: I got them leads over Done.
 		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: CASEY, runner: 'Devon Testwell', runner_key: DEVON, date: '2025-12-02', sheets: 20 });
 		body = (await page(CASEY)).body;
@@ -1377,9 +1377,15 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
 		await setup();
-		const words = text((await page(CASEY)).body);
-		expect(words).toContain('60 blank sheets');
-		expect(words).toContain('10 signed sheets, from Blake, picked up Mon');
+		const { body } = await page(CASEY);
+		const words = text(body);
+		expect(words).toContain('60 blank sheets on the record');
+		expect(words).toContain('10 signed sheets from Blake, picked up Mon');
+		// P10: a large number with a paper icon, not a small tag; signed sheets on a graphite edge.
+		const carry = body.slice(body.indexOf("What you're carrying"), body.indexOf('Your runs'));
+		expect(carry).toMatch(/<span class="need( svelte-[a-z0-9]+)?">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>60<\/b>/);
+		expect(carry).toMatch(/<span class="need signed[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>10<\/b>/);
+		expect(carry).not.toMatch(/class="badge[ "]/);
 		expect(words).toContain('Bring the 10 signed sheets to Dana, the Petition Keeper, by Thu Dec 11. Dana is at the campaign office. They count as back when Dana says they arrived.');
 	});
 
@@ -1435,17 +1441,23 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(near).toContain('Recommend someone else');
 		expect(near).toContain('Someone else');
 		expect(near).toContain('Send to your organizer');
-		// Without script the form opens under its key; with script the key opens the dialog.
-		expect(body).toContain('<details class="recommend');
-		expect(body).toMatch(/<dialog class="rec[ "]/);
-		expect(near).toContain('Who would you recommend?');
-		expect(near).toContain('Pick up signed sheets, Fixture Rd SW · Today, Tue Dec 2');
-		expect(near).toContain('Runs sheets · no runs this week');
-		expect(near).toContain('Write in who');
-		expect(near).toContain('Their phone, if you know it');
-		expect(near).toContain('Anything your organizer should know');
-		expect(near).toContain('Nobody is asked yet. Your organizer decides who to contact.');
+		// A pop-up (7e9db8ca): the key is a plain link that opens its dialog; closed until asked for.
+		expect(body).not.toContain('<details class="recommend');
+		expect(body).toMatch(new RegExp(`<a class="key key-row" href="\\?recommend=${devonRun}#recommend-${devonRun}"[^>]*>Recommend someone else</a>`));
+		expect(body).toMatch(new RegExp(`<dialog class="pop[^"]*" id="recommend-${devonRun}" aria-labelledby="recommend-${devonRun}-title">`));
 		expect(body).toMatch(/name="who" value="email:avery@example\.org"/);
+		// Each runner with their part of town against the run and their runs this week.
+		const pop = text(body.slice(body.indexOf(`id="recommend-${devonRun}"`)));
+		expect(pop).toContain('Who would you recommend?');
+		expect(pop).toMatch(/Avery Example NW · (same part of town|next part over|across town) Runs sheets · no runs this week/);
+		expect(pop).toContain('Someone else Write in who');
+		// Its address opens it, with no script.
+		const token = await personToken(db, orgId, CASEY);
+		const opened = await mine.load((await ev(token, `/v/${token}?recommend=${devonRun}`)) as never);
+		const shown = render(minePage as never, { props: { data: opened, form: { error: 'Choose a runner, or write someone in.' } } as never }).body;
+		expect(shown).toMatch(new RegExp(`<dialog class="pop[^"]*" id="recommend-${devonRun}" aria-labelledby="recommend-${devonRun}-title" open`));
+		expect(text(shown.slice(shown.indexOf(`id="recommend-${devonRun}"`)))).toContain('Choose a runner, or write someone in.');
+		expect(shown).toContain(`action="?recommend=${devonRun}&amp;/recommend"`);
 		// Casey is not listed to Casey.
 		expect(body).not.toMatch(/name="who" value="email:casey@example\.org"/);
 		const sent = await post(CASEY, 'recommend', { run: devonRun, who: AVERY, note: 'Lives nearby' });
@@ -1552,6 +1564,121 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(text((await page(CASEY)).body)).toContain('Use sheets from my stock');
 		expect((await post(CASEY, 'fromstock', { booking: booking.source_key, sheets: '15' })).thrown).toMatchObject({ status: 303 });
 		expect(text((await page(CASEY)).body)).toContain('45 blank sheets');
+	});
+
+	test('M13: run rows say Today and Tomorrow where true; B10: the separator keeps its spaces', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ date: '2025-12-03' }).where(eq(schema.sheet_run.id, averyRun));
+		const words = text((await page(CASEY)).body);
+		const runs = words.slice(words.indexOf('Your runs'), words.indexOf('Sheets to move near you'));
+		expect(runs).toContain('Tomorrow, Wed Dec 3 · 100 Example St NW, 2B · Open in maps');
+		const near = words.slice(words.indexOf('Sheets to move near you'));
+		expect(near).toContain('Today, Tue Dec 2 · Pick up signed sheets, Fixture Rd SW');
+		expect(words).not.toMatch(/\S· /);
+	});
+
+	test('M14: Sheets to move show the part of town against the runner, the shift, and a stock warning', async () => {
+		await setup();
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.shift, { source_key: 's-blake', source_row: 900, date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 4 });
+		await scoped.insert(schema.booking, { source_key: 'b-blake', source_row: 900, person_key: BLAKE, shift_key: 's-blake', state: 'booked' });
+		await db.update(schema.person).set({ home_quadrant: 'NE', home_address: '5 Mock Ave NE' }).where(eq(schema.person.source_key, BLAKE));
+		await scoped.insert(schema.sheet_run, { kind: 'delivery', person_key: BLAKE, runner: null, date: '2025-12-05', sheets: 25 });
+		const words = text((await page(CASEY)).body);
+		const near = words.slice(words.indexOf('Sheets to move near you'));
+		expect(near).toContain('Fri Dec 5 · Drop off blank sheets, Mock Ave NE · near you');
+		expect(near).toContain('For a shift Sat Dec 6 · 25 sheets');
+		// 60 on the record, 40 promised to Avery: 20 left for 25 asked.
+		expect(near).toContain("Needs 25. After Avery's drop you have 20. Get 5 more from Dana first.");
+		expect(near).toMatch(/Pick up signed sheets, Fixture Rd SW · (next part over|across town)/);
+	});
+
+	test('M15: Recommend someone else preselects the nearest runner, and Send is filled only while it is open', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		const closed = (await page(CASEY)).body;
+		// The first runner listed is the one chosen.
+		expect(closed.match(/<input[^>]*name="who"[^>]*>/)?.[0]).toMatch(/value="email:avery@example\.org" required="" checked=""/);
+		expect(closed.match(/key-primary/g)?.length).toBe(1);
+		expect(closed).toMatch(/key-primary"><!---->Done: I delivered them</);
+		const token = await personToken(db, orgId, CASEY);
+		const data = await mine.load((await ev(token, `/v/${token}?recommend=${devonRun}`)) as never);
+		const open = render(minePage as never, { props: { data, form: null } as never }).body;
+		expect(open.match(/key-primary/g)?.length).toBe(1);
+		expect(open).toMatch(/key-primary"><!---->Send to your organizer</);
+		// B14: the write-in fields take the app's text input styling.
+		expect(open).toMatch(new RegExp(`id="recommend-${devonRun}-name" name="name" type="text"`));
+		expect(open).toMatch(new RegExp(`id="recommend-${devonRun}-note" name="note" type="text"`));
+	});
+
+	test('M16: Your sheets sits above Your shifts, banded, with the giver line and the sheet badge', async () => {
+		await setup();
+		const { body } = await page(AVERY);
+		const words = text(body);
+		expect(words.indexOf('Your sheets for Thursday')).toBeGreaterThan(-1);
+		expect(words.indexOf('Your sheets for Thursday')).toBeLessThan(words.indexOf('Your shifts'));
+		expect(body).toMatch(/class="plate band[^"]*"><h2[^>]*>Your sheets for Thursday<\/h2>/);
+		expect(words).toContain('Casey brings them');
+		expect(body).toMatch(/<span class="need[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>40<\/b>/);
+	});
+
+	test("M17: after They haven't come, one thank-you with the giver and the day, and the page returns to that row", async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		const sent = await post(AVERY, 'notcome', { run: averyRun });
+		const token = await personToken(db, orgId, AVERY);
+		expect(sent.thrown).toMatchObject({ status: 303, location: `/v/${token}#sheets-${averyRun}` });
+		const words = text((await page(AVERY)).body);
+		const thanks = 'Thanks, we told your organizer. Casey was due Tue Dec 2. Someone will be in touch before your shift.';
+		expect(words).toContain(thanks);
+		expect(words.split('Thanks, we told your organizer').length).toBe(2);
+	});
+
+	test('B15: the shift card stops saying Needs a drop-off once a runner is named, and reads in hand after I got them', async () => {
+		await setup();
+		const [b] = (await db.select().from(schema.booking).where(eq(schema.booking.person_key, AVERY))).filter((x) => schema.HOLDS_SPOT.includes(x.state));
+		const { saveSheetPlan } = await import('../../src/lib/server/app/sheetPlan');
+		expect((await saveSheetPlan(db, orgId, `volunteer:${AVERY}`, [b.source_key], { has: 'dropoff', sheets: 40, deliverTo: '100 Example St NW', wantBy: null, pickupAt: null })).ok).toBe(true);
+		// The plan made its own open run; Casey's run is the one with a runner.
+		await db.delete(schema.sheet_run).where(and(eq(schema.sheet_run.person_key, AVERY), isNull(schema.sheet_run.runner)));
+		let words = text((await page(AVERY)).body);
+		const card = () => words.slice(words.indexOf('Your shifts'));
+		expect(card()).not.toContain('Needs a drop-off');
+		expect(card()).toContain('Sheets: Casey brings 40, Thu Dec 4');
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		words = text((await page(AVERY)).body);
+		expect(card()).toContain('Sheets: 40 in hand');
+	});
+
+	test('the Updates item for sheets that have not come names the shift', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		await post(AVERY, 'notcome', { run: averyRun });
+		const { runNeeds } = await import('../../src/lib/server/app/runner');
+		const items = await runNeeds(db, await org(), new Date());
+		const item = items.find((i) => i.id === `run-not-come:${averyRun}`)!;
+		expect(item.words).toMatch(/^Avery's 40 sheets haven't come\. Casey was due Tue Dec 2\. Avery's shift is \w{3} \w{3} \d+\.$/);
+	});
+
+	test('B3: Done on a pickup and the carrying note name the same Petition Keeper; M16: They haven\'t come is a text link', async () => {
+		await setup();
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		let words = text((await page(CASEY)).body);
+		expect(words).toContain('Done: I have them');
+		const done = await post(CASEY, 'rundone', { run: devonRun, sheets: '5', signatures: '' });
+		expect(decodeURIComponent((done.thrown as { location: string }).location)).toContain('Thank you. Bring the signed sheets to Dana, the Petition Keeper.');
+		words = text((await page(CASEY)).body);
+		expect(words).toContain('Bring the 5 signed sheets to Dana, the Petition Keeper');
+		expect(words).not.toContain('your organizer by');
+		// With no keeper on file, both say the Petition Keeper.
+		await db.update(schema.org).set({ drop_spots: [] }).where(eq(schema.org.id, orgId));
+		words = text((await page(CASEY)).body);
+		expect(words).toContain('Bring the 5 signed sheets to the Petition Keeper by');
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		const body = (await page(AVERY)).body;
+		expect(body).toMatch(/<button class="textlink[^"]*">They haven't come<\/button>/);
+		expect(body.match(/key-primary/g)?.length).toBe(1);
 	});
 
 	test('synced and mirror own links show no runner sections', async () => {

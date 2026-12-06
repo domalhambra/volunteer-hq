@@ -435,6 +435,19 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | The booking offer's "Not this time" is not built: the saved note goes away on its own. | The note is a one-shot toast with no state to dismiss. | One mockup key missing; listed in the parity file. |
 | A Pipeline stop key names why people are late, with a count per reason, not "N waited too long". | Dom, 2026-12-06, parity D2: the reason says what to do; the bare count made the organizer open the stop to find out. | A new late reason shows as its own line until `lateReason` groups it with its kind. |
 | Job keys are heard in the click's capture phase, and the dialog's page list escapes `(app)` in its glob. | Parity D7, 2026-12-06: SvelteKit's router took every job click first, and an unescaped `(app)` is a glob group that matched no file, so every job opened as a full page. | A page's own click handler on a job key now runs after the dialog's. None exists today. |
+
+## 2026-12-06, a pickup names its shift and drop-off
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A pickup run stores `booking_key` (the shift whose signatures it collects) and `closes_run` (the drop-off that brought that shift its sheets, null when the volunteer had their own or collected them), set when the pickup is made: the report's way back, Choose who picks up, and the plan form. `pickupFor`, the report lock and the two sheet counts read the link. Rows made before it keep the old date rule as a read fallback; a one-time backfill in `scripts/migrate.mjs` links each old pickup with exactly one fitting shift and leaves the rest. | Dom, 2026-12-06, parity B1: "A pickup should be associated with an initial drop off of sheets, so we don't have this wrong attachment issue." The date rule gave a pickup dated after a later shift to that later shift. | A plan-form pickup with no open pickup takes the person's latest past shift whose report asked for one; a pickup meant for an older shift then needs its report's way back saved first. |
+| After a save that leaves a person at stop 5, the line names the row's own reason ("not asked yet", "nobody to pick up yet"), not always "no pickup planned yet". Other stops keep their fixed words. | Dom, 2026-12-06, parity B1: one shift's report can be in while another shift keeps the person at 5, and the fixed words then named the wrong gap. | The words follow the Pipeline row's tag; a new tag shows in the line as it is. |
+
+## 2026-12-06, the Petition Keeper is a person
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Petition Keeper is a person (Dom, 2026-12-06). On a runner's link the Done line after a pickup, the carrying note and the stock line name that person: "Dana, the Petition Keeper" where a keeper is on file, "the Petition Keeper" otherwise, never "your organizer". The spec's G17 says so. | Thread a6b23bd7 and parity B3: the Done line said the Petition Keeper while the carrying note on the same page said your organizer. | A group with no keeper on file reads "the Petition Keeper" with no name until a drop spot's taker is set in Settings. |
 | People's "Setup form on file" counts Yes, Staff and "Staff, not needed" as on file, in any case and with spaces trimmed (Dom, 2026-12-06). | The real workbook marks staff "Staff, not needed", and the check read only Yes or Staff, so three staff rows could not book. | Any other wording still reads as not on file, so the check stays closed. |
 | The own link's sheets button reads "Do you have sheets for this shift?" before an answer, in place of "Tell us about sheets" (Dom, 2026-12-06). | "Tell us about sheets" did not say what it opens; the new words match the question on the next screen. "Your next shift" was considered and dropped: the button sits under every booked shift. | None known. |
 

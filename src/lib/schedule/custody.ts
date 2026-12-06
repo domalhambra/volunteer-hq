@@ -3,7 +3,7 @@
  * planned, whether a report is in, whether signatures are back. Pure: no
  * database, no clock. Dates are ISO text.
  */
-import type { GiverKind, ReportReturn } from '../server/db/schema';
+import type { GiverKind, ReportReturn, SheetHas } from '../server/db/schema';
 
 /** The late rules and windows, in days (Q8, Q13, Q29). */
 export const LATE = {
@@ -19,13 +19,24 @@ export const LATE = {
 	signupWindowDays: 30,
 	/** Stop 3: the handoff day passed a day ago (PF28). */
 	deliveredLateDays: 1,
-	STOP7_DAYS: 30
+	/** Stop 7 holds a person this long from reaching it, then they leave the line (Dom, 2026-12-06: the mockup's 14). */
+	STOP7_DAYS: 14
 } as const;
 
 const filled = (s: string | null | undefined): boolean => s != null && s.trim() !== '';
 
 /** A run still on the plan: not called off (S11) and not replaced by a new giver. Done or not is the caller's question. */
 export const isLiveRun = (r: { flag: string | null }): boolean => r.flag !== 'cancelled' && r.flag !== 'cancelled-kept' && r.flag !== 'replaced';
+
+/**
+ * B13: the sheets out that count for a shift ahead. A plan that asks for new
+ * paper (a drop-off, or a pickup at a spot) is met only by sheets delivered on
+ * or after its answer (`droppedSince`), so sheets still out from an earlier
+ * shift neither assign nor deliver the new one.
+ */
+export function outFor(sheetsOut: number, has: SheetHas | null | undefined, droppedSince: boolean): number {
+	return (has === 'dropoff' || has === 'pickup') && !droppedSince ? 0 : sheetsOut;
+}
 
 /** Rule 2 (S14): a giver is named. `sheetsOut` is the volunteer ledger only; runner stock never counts (C3). */
 export function sheetsAssigned(i: {

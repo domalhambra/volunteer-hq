@@ -5,6 +5,7 @@ import {
 	STOPS,
 	lateReason,
 	lateReasons,
+	pickupFor,
 	stopOf,
 	stopsFor,
 	timeAtStop,
@@ -62,6 +63,8 @@ function plan(o: Partial<LinePlan> = {}): LinePlan {
 		returnWhere: null,
 		collector: null,
 		collectOn: null,
+		// The sheets out in these cases came for this plan.
+		droppedSince: true,
 		...o
 	};
 }
@@ -112,15 +115,19 @@ const stop = (p: PersonLine, n: Date = now, t: string = today) => stopOf(p, t, n
 describe('STOPS', () => {
 	test('the seven stops carry their names and next steps', () => {
 		expect(STOPS).toEqual([
-			{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' },
-			{ n: 2, name: 'Volunteer assigned', next: 'Assign someone to give them sheets' },
-			{ n: 3, name: 'Sheets assigned to volunteer', next: 'Volunteers have sheets, last check-in confirmation before they are fully committed' },
-			{ n: 4, name: 'Volunteer committed and with sheets', next: "They're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
-			{ n: 5, name: 'After action: Volunteer signature collection report', next: 'We need to have a final confirmation of how the sheets are coming back to the campaign' },
-			{ n: 6, name: 'Sheet return planned', next: 'Confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
-			{ n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }
+			{ n: 1, name: 'Volunteer signed up', next: 'give them a spot' },
+			{ n: 2, name: 'Volunteer assigned', next: 'assign someone to give them sheets' },
+			{ n: 3, name: 'Sheets assigned to volunteer', next: 'volunteers have sheets, last check-in confirmation before they are fully committed' },
+			{ n: 4, name: 'Volunteer committed and with sheets', next: "they're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
+			{ n: 5, name: 'After action: Volunteer signature collection report', next: 'we need to have a final confirmation of how the sheets are coming back to the campaign' },
+			{ n: 6, name: 'Sheet return planned', next: 'confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
+			{ n: 7, name: 'Signatures collected by campaign', next: 'book them again' }
 		]);
 		expect(stopsFor(true)).toEqual(STOPS);
+	});
+
+	test('every next line starts in lowercase, as Dom wrote the threads (D1)', () => {
+		for (const s of [...stopsFor(true), ...stopsFor(false)]) expect(s.next.charAt(0), s.next).toBe(s.next.charAt(0).toLowerCase());
 	});
 });
 
@@ -284,6 +291,17 @@ describe('stopOf', () => {
 		expect(stopOf(p, shift, during).stop).toBe(5);
 	});
 
+	test('B13: sheets still out from an earlier shift do not meet a drop-off asked for the next one', () => {
+		const asked = plan({ has: 'dropoff', droppedSince: false });
+		const p = person({ sheetsOut: 6, bookings: [booking(ahead(7), { state: 'confirmed', plan: asked })] });
+		expect(stopOf(p, today, now).stop).toBe(2);
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: plan({ has: 'pickup', droppedSince: false }) })] }), today, now).stop).toBe(2);
+		// Delivered on or after the answer: in hand.
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: { ...asked, droppedSince: true } })] }), today, now).stop).toBe(4);
+		// "I have sheets" is met by the sheets already out.
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: plan({ has: 'have', droppedSince: false }) })] }), today, now).stop).toBe(4);
+	});
+
 	test('Pickup ready shows at stop 4 for a sign-up plan with a collector', () => {
 		const p = person({
 			sheetsOut: 20,
@@ -352,9 +370,13 @@ describe('stopOf', () => {
 		expect(worth.tag.words).toBe('Worth going back: Yes');
 	});
 
-	test('stop 7 holds people for 30 days, then they leave the line', () => {
+	test('stop 7 holds people for 14 days, then they leave the line (B12, M6)', () => {
 		const back = (days: number) =>
 			person({ bookings: [booking(ago(days + 2), { retriever: 'Dana Organizer', receiptAt: at(ago(days)) })] });
+		expect(stop(back(13))).toBe(7);
+		// "Here 15 days" and "Here 17 days" were still listed under the old 30.
+		expect(stop(back(15))).toBeNull();
+		expect(stop(back(17))).toBeNull();
 		expect(stop(back(LATE.STOP7_DAYS - 1))).toBe(7);
 		expect(stopOf(back(LATE.STOP7_DAYS - 1), today, now).since).toEqual(at(ago(LATE.STOP7_DAYS - 1)));
 		expect(stop(back(LATE.STOP7_DAYS + 1))).toBeNull();
@@ -425,9 +447,9 @@ describe('stopOf', () => {
 			[4, 'After action report'],
 			[5, 'Report in']
 		]);
-		expect(off[1].next).toBe('Check in');
-		expect(off[3].next).toBe('Their report');
-		expect(off[4].next).toBe('Book them again');
+		expect(off[1].next).toBe('check in');
+		expect(off[3].next).toBe('their report');
+		expect(off[4].next).toBe('book them again');
 		const p = (b: LineBooking[]) => stop(person({ petitionOn: false, bookings: b }));
 		expect(p([booking(ahead(7))])).toBe(2);
 		expect(p([booking(ahead(7), { state: 'confirmed' })])).toBe(3);
@@ -443,6 +465,40 @@ describe('stopOf', () => {
 		expect(r).toMatchObject({ stop: 2, since: found });
 		const answered = at(ago(2));
 		expect(stopOf(person({ bookings: [booking(ahead(7), { firstSeen: found, plan: plan({ answeredAt: answered }) })] }), today, now).since).toEqual(answered);
+	});
+});
+
+describe('pickupFor: a pickup names its shift (Dom, 2026-12-06)', () => {
+	// Two past shifts, Thursday and Saturday; a pickup made from Thursday's report, dated after Saturday.
+	const thu = () => booking(ago(7), { report: report({ returnHow: 'pickup', returnWhere: '12 Sample St NE', returnWhen: 'after 5 pm' }) });
+	const sat = () => booking(ago(5));
+
+	test("Blake's case: a pickup linked to Thursday is Thursday's, though dated after Saturday", () => {
+		const t = thu();
+		const s = sat();
+		const r = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample', bookingKey: t.key });
+		const p = person({ bookings: [t, s], runs: [r] });
+		expect(pickupFor(t, p)).toBe(r);
+		expect(pickupFor(s, p)).toBeNull();
+	});
+
+	test('a linked pickup is never taken by the date rule for another shift', () => {
+		const t = thu();
+		const s = sat();
+		const r = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample', bookingKey: t.key });
+		// Saturday's own pickup window holds the linked run's day; it still is not Saturday's.
+		expect(pickupFor(s, person({ bookings: [t, s], runs: [r] }))).toBeNull();
+	});
+
+	test('an old row with no link keeps the date rule, as a read fallback only', () => {
+		const t = thu();
+		const s = sat();
+		const old = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample' });
+		const p = person({ bookings: [t, s], runs: [old] });
+		expect(pickupFor(t, p)).toBeNull();
+		expect(pickupFor(s, p)).toBe(old);
+		const between = run({ kind: 'pickup', date: ago(6), runner: 'Alex Sample' });
+		expect(pickupFor(t, person({ bookings: [t, s], runs: [between] }))).toBe(between);
 	});
 });
 
