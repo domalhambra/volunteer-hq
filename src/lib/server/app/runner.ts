@@ -15,7 +15,7 @@ import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRun } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
@@ -717,6 +717,7 @@ export async function recommend(
 		let fields: Partial<Suggestion>;
 		if ('personKey' in who) {
 			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, who.personKey));
+			if (r?.source_key === byPersonKey) return { ok: false as const, why: "To do it yourself, press I'll take it." };
 			if (!r || r.archived || !r.can_run_sheets || r.source_key === run.person_key) return { ok: false as const, why: 'Choose a runner from the list.' };
 			named = r.name ?? 'a runner';
 			fields = { person_key: r.source_key };
@@ -742,36 +743,27 @@ export async function recommend(
  */
 export async function closeSuggestion(db: Db, orgId: string, by: string, id: string, how: 'made-runner' | 'added' | 'not-now'): Promise<Saved | null> {
 	if (!isRunId(id)) return null;
-	const [sg] = await forOrg(db, orgId).select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
-	if (!sg || sg.closed_at) return null;
-	let first: { words: string; change: string } | null = null;
-	if (how === 'made-runner') {
-		if (!sg.person_key) return { ok: false, why: 'Add them as a person first.' };
-		const scoped = forOrg(db, orgId);
-		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
-		const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
-		if (!run || !r) return null;
-		const made = await planRun(db, orgId, by, {
-			kind: run.kind,
-			personKey: run.person_key,
-			runner: r.name ?? 'A runner',
-			runnerKey: r.source_key,
-			date: run.date,
-			where: null,
-			sheets: null,
-			runnerKnows: false,
-			runId: run.id
-		});
-		if (!made) return { ok: false, why: TAKEN_FIRST };
-		if (!made.ok) return made;
-		first = { words: made.words, change: made.change };
-	} else if (how === 'added' && !sg.name) return { ok: false, why: 'They are already a person in the group.' };
+	// One transaction under the group's lock: Not now and Make the runner cannot both win (I3).
 	return inGroup(db, orgId, async (t) => {
-		// The close joins the batch of the runner it follows, so Undo reverses both.
-		const batch = (first && (await forOrg(t, orgId).select(schema.change, eq(schema.change.id, first.change)))[0]?.batch) || newBatch();
-		if (how === 'added') {
+		const scoped = forOrg(t, orgId);
+		const [sg] = await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
+		if (!sg || sg.closed_at) return null;
+		const batch = newBatch();
+		let first: { words: string; change: string } | null = null;
+		if (how === 'made-runner') {
+			if (!sg.person_key) return { ok: false as const, why: 'Add them as a person first.' };
+			const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
+			if (!run) return null;
+			if (!r || r.archived || !r.can_run_sheets) return { ok: false as const, why: `${firstName(r?.name)} does not deliver and pick up sheets any more.` };
+			const made = await planRunIn(t, orgId, by, { kind: run.kind, personKey: run.person_key, runner: r.name ?? 'A runner', runnerKey: r.source_key, date: run.date, where: null, sheets: null, runnerKnows: false, runId: run.id }, batch);
+			if (!made) return { ok: false as const, why: TAKEN_FIRST };
+			if (!made.ok) return made;
+			first = { words: made.words, change: made.change };
+		} else if (how === 'added') {
+			if (!sg.name) return { ok: false as const, why: 'They are already a person in the group.' };
 			// A write-in becomes a person only here, as Add a person would add them.
-			const name = sg.name!.trim();
+			const name = sg.name.trim();
 			const { change } = await insertTracked(t, orgId, { by, batch, words: `Added ${name}.` }, 'person', {
 				source_key: `app:${randomUUID()}`,
 				source_row: 0,

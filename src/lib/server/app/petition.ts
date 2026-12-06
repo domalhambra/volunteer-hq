@@ -602,23 +602,25 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * count, an address, a phone or email, or (synced) the Setup form (S2),
  * naming the first gap; a missing way back never blocks it.
  */
-export async function planRun(
-	db: Db,
-	orgId: string,
-	by: string,
-	run: {
-		kind: 'delivery' | 'pickup';
-		personKey: string;
-		runner: string;
-		runnerKey: string | null;
-		date: string;
-		where: string | null;
-		sheets: number | null;
-		runnerKnows: boolean;
-		runId?: string;
-	}
-) {
-	return inGroup(db, orgId, async (t) => {
+type PlannedRun = {
+	kind: 'delivery' | 'pickup';
+	personKey: string;
+	runner: string;
+	runnerKey: string | null;
+	date: string;
+	where: string | null;
+	sheets: number | null;
+	runnerKnows: boolean;
+	runId?: string;
+};
+
+export async function planRun(db: Db, orgId: string, by: string, run: PlannedRun) {
+	return inGroup(db, orgId, (t) => planRunIn(t, orgId, by, run));
+}
+
+/** `planRun` inside the caller's transaction (under its lock), with the caller's `batch` when given, so one Undo reverses both. */
+export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRun, batch: string = newBatch()) {
+	{
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.personKey));
 		if (!p) return null;
@@ -634,7 +636,6 @@ export async function planRun(
 		}
 		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
 		if (!open) {
-			const batch = newBatch();
 			const { row, change } = await insertTracked(t, orgId, { by, batch, words }, 'sheet_run', {
 				kind: run.kind,
 				person_key: run.personKey,
@@ -650,7 +651,7 @@ export async function planRun(
 			return { ok: true as const, id: String(row.id), words: `Saved. ${words}`, change };
 		}
 
-		const who = { by, batch: newBatch() };
+		const who = { by, batch };
 		await revokeRunnerTokens(t, orgId, open.id);
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
@@ -664,7 +665,7 @@ export async function planRun(
 		});
 		await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
-	});
+	}
 }
 
 /**

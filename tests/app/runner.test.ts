@@ -537,6 +537,30 @@ describe('Recommend someone else (G18)', () => {
 		expect(await items()).toHaveLength(1);
 	});
 
+	test('Make Morgan the runner and Not now cannot both win; one is refused (I3)', async () => {
+		const run = await open();
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		const both = await Promise.all([closeSuggestion(db, orgId, DANA, sg.id, 'not-now'), closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')]);
+		expect(both.filter((x) => x?.ok)).toHaveLength(1);
+		expect(both.filter((x) => x === null)).toHaveLength(1);
+		// Not now went first: the run still has no runner.
+		expect((await runOf(run)).runner).toBeNull();
+	});
+
+	test('Make Morgan the runner is refused once Morgan no longer runs sheets; nobody recommends themselves', async () => {
+		const run = await open();
+		expect(await recommend(db, orgId, ALEX, run, { personKey: ALEX }, null)).toMatchObject({ ok: false });
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		await scoped().update(schema.person, { can_run_sheets: false }, eq(schema.person.source_key, MORGAN));
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });
+		await scoped().update(schema.person, { can_run_sheets: true, archived: true }, eq(schema.person.source_key, MORGAN));
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });
+		expect((await runOf(run)).runner).toBeNull();
+		expect((await scoped().select(schema.run_suggestion))[0].closed_at).toBeNull();
+	});
+
 	test('a write-in is not a person until the organizer adds them', async () => {
 		const run = await open();
 		const before = (await scoped().select(schema.person)).length;
