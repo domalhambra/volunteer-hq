@@ -45,13 +45,16 @@ export type SheetCounts = {
 };
 
 /**
- * The report a pickup run collected: of the person's reports with a pickup
- * way back and a sheet count, the one for the latest shift on or before the
- * run's day, else the latest. Null with none.
+ * The report a pickup run collected: the report of the booking the run names.
+ * For a run made before the link, of the person's reports with a pickup way
+ * back and a sheet count, the one for the latest shift on or before the run's
+ * day, else the latest. Null with none.
  */
 async function reportFor(t: Db, orgId: string, run: Run, reports: Report[]): Promise<Report | null> {
 	const mine = reports.filter((r) => r.person_key === run.person_key && r.return_how === 'pickup' && r.sheets !== null);
 	if (mine.length === 0) return null;
+	// A pickup names its booking (Dom, 2026-12-06); the date rule below is only for rows made before the link.
+	if (run.booking_key) return mine.find((r) => r.booking_key === run.booking_key) ?? null;
 	const dateOf = new Map((await bookingsWithDays(t, orgId, run.person_key)).map((x) => [x.b.source_key, x.date]));
 	const dated = mine.map((r) => ({ r, date: dateOf.get(r.booking_key) ?? '' })).sort((a, b) => b.date.localeCompare(a.date));
 	return (dated.find((x) => x.date <= run.date) ?? dated[0]).r;

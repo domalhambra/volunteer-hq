@@ -54,6 +54,8 @@ export type LineRun = {
 	plannedAt: Date | null;
 	/** The run's id, so a caller can find its row again. */
 	id?: string;
+	/** A pickup's booking, the shift whose signatures it collects (Dom, 2026-12-06). Null or absent on rows made before the link. */
+	bookingKey?: string | null;
 };
 
 /** The booking's `sheet_plan`. */
@@ -183,16 +185,20 @@ export function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
 }
 
 /**
- * The pickup run for a started shift: on or after its day and before the next
- * shift held, one with a runner first, so a later shift's run is never this
- * shift's way back or receipt.
+ * The pickup run for a started shift, one with a runner first. A pickup names
+ * its booking when it is made (Dom, 2026-12-06), so a pickup dated after a
+ * later shift still belongs to the shift it was made for. Rows made before the
+ * link have none: for those only, the old date rule stands as a read fallback
+ * (on or after the shift's day and before the next shift held), and it never
+ * takes a run linked to another booking.
  */
 export function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
+	const order = (x: LineRun, y: LineRun) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date);
+	const live = p.runs.filter((r) => r.kind === 'pickup' && isLiveRun(r));
+	const linked = live.filter((r) => r.bookingKey === b.key).sort(order);
+	if (linked.length > 0) return linked[0];
 	const next = heldDates(p).filter((d) => d > b.date).sort()[0] ?? null;
-	const rs = p.runs
-		.filter((r) => r.kind === 'pickup' && isLiveRun(r) && r.date >= b.date && (next === null || r.date < next))
-		.sort((x, y) => Number(filled(y.runner)) - Number(filled(x.runner)) || x.date.localeCompare(y.date));
-	return rs[0] ?? null;
+	return live.filter((r) => !r.bookingKey && r.date >= b.date && (next === null || r.date < next)).sort(order)[0] ?? null;
 }
 
 /**

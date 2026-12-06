@@ -5,6 +5,7 @@ import {
 	STOPS,
 	lateReason,
 	lateReasons,
+	pickupFor,
 	stopOf,
 	stopsFor,
 	timeAtStop,
@@ -443,6 +444,40 @@ describe('stopOf', () => {
 		expect(r).toMatchObject({ stop: 2, since: found });
 		const answered = at(ago(2));
 		expect(stopOf(person({ bookings: [booking(ahead(7), { firstSeen: found, plan: plan({ answeredAt: answered }) })] }), today, now).since).toEqual(answered);
+	});
+});
+
+describe('pickupFor: a pickup names its shift (Dom, 2026-12-06)', () => {
+	// Two past shifts, Thursday and Saturday; a pickup made from Thursday's report, dated after Saturday.
+	const thu = () => booking(ago(7), { report: report({ returnHow: 'pickup', returnWhere: '12 Sample St NE', returnWhen: 'after 5 pm' }) });
+	const sat = () => booking(ago(5));
+
+	test("Blake's case: a pickup linked to Thursday is Thursday's, though dated after Saturday", () => {
+		const t = thu();
+		const s = sat();
+		const r = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample', bookingKey: t.key });
+		const p = person({ bookings: [t, s], runs: [r] });
+		expect(pickupFor(t, p)).toBe(r);
+		expect(pickupFor(s, p)).toBeNull();
+	});
+
+	test('a linked pickup is never taken by the date rule for another shift', () => {
+		const t = thu();
+		const s = sat();
+		const r = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample', bookingKey: t.key });
+		// Saturday's own pickup window holds the linked run's day; it still is not Saturday's.
+		expect(pickupFor(s, person({ bookings: [t, s], runs: [r] }))).toBeNull();
+	});
+
+	test('an old row with no link keeps the date rule, as a read fallback only', () => {
+		const t = thu();
+		const s = sat();
+		const old = run({ kind: 'pickup', date: ago(4), runner: 'Alex Sample' });
+		const p = person({ bookings: [t, s], runs: [old] });
+		expect(pickupFor(t, p)).toBeNull();
+		expect(pickupFor(s, p)).toBe(old);
+		const between = run({ kind: 'pickup', date: ago(6), runner: 'Alex Sample' });
+		expect(pickupFor(t, person({ bookings: [t, s], runs: [between] }))).toBe(between);
 	});
 });
 

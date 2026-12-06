@@ -405,6 +405,7 @@ stored nowhere. This is the one exception to rule 1.
 - The progress page follows the dataviz rules used for the mockup: one headline number, a unit grid, a pace line, a forecast, ranked bars, a table view of every chart, and no meaning carried by color alone.
 - A person can be marked "Can deliver and pick up petition sheets". Those people are the runners offered on screen 28. People who cover the volunteer's part of town come first. The app measures no distances.
 - A delivery or pickup is a plan first. The sheets and counts change only when it is marked done, by the runner from the link in the message or by the organizer.
+- A pickup is tied, when it is made, to the drop-off that brought the sheets, and to the shift whose report asked for it (or, with no drop-off, that shift alone), so it never attaches to the wrong shift by its date (Dom, 2026-12-06). Pickups made before this keep the old date rule until a one-time backfill links them.
 - "Left at a drop spot" asks which spot, where exactly, and when.
 - DC resident (Y, N, ?) is a field on the person, shown when the add-on is on.
 
