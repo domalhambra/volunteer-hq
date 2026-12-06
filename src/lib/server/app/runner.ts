@@ -84,6 +84,10 @@ export type NearRun = {
 	street: string;
 	area: string;
 	near: 'same' | 'next' | 'across';
+	/** M14: "NE", the run's part of town in letters, or null. */
+	part: string | null;
+	/** M14: a delivery's shift day (ISO), the shift it serves; null for a pickup or none found. */
+	forShift: string | null;
 	sheets: number | null;
 	/** G18: the group's other runners, nearest the run first, for "Recommend someone else", with their part of town against the run and their runs this week. */
 	runners: { key: string; name: string; area: string; runs: number }[];
@@ -99,8 +103,11 @@ export type NearRun = {
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
 	const scoped = forOrg(db, orgId);
-	const [all, people] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person)]);
+	const [all, people, bookings, shifts] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person), scoped.select(schema.booking), scoped.select(schema.shift)]);
 	const runs = all.filter((r) => !r.runner);
+	// M14: each person's held bookings with their days, for the shift a delivery serves.
+	const dayOf = new Map(shifts.map((x) => [x.source_key, x.date]));
+	const daysOf = (key: string) => bookings.filter((b) => b.person_key === key && dayOf.has(b.shift_key)).map((b) => ({ b, date: dayOf.get(b.shift_key)! }));
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const home = personOf.get(personKey)?.home_quadrant ?? null;
 	// Runs this week, Monday to Sunday, for each runner a recommendation could name.
@@ -116,6 +123,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 			const where = quadrantOf(street) ?? p?.home_quadrant ?? null;
 			const area = partOfTown(where) ?? '';
 			const what = r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
+			const served = r.kind === 'delivery' ? servedBy(r, daysOf(r.person_key), today, HOLDS_SPOT) : null;
 			return {
 				runId: r.id,
 				kind: r.kind,
@@ -124,6 +132,8 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				street,
 				area,
 				near: nearness(home, where),
+				part: partLetters(where),
+				forShift: served ? dayOf.get(served.shift_key)! : null,
 				sheets: r.sheets,
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
@@ -306,7 +316,7 @@ export function stockAfter(runs: { id: string; kind: 'delivery' | 'pickup'; firs
 		const shown = Math.max(0, left);
 		const have = after ? `After ${after}'s drop you have ${shown}.` : `You have ${shown}.`;
 		const short = r.sheets > left;
-		const more = short ? ` Get ${r.sheets - Math.max(0, left)} more from ${keeper ?? 'your organizer'} first.` : '';
+		const more = short ? ` Get ${r.sheets - Math.max(0, left)} more from ${keeper ?? 'the Petition Keeper'} first.` : '';
 		const line = { id: r.id, words: `Needs ${r.sheets}. ${have}${more}`, short };
 		left -= r.sheets;
 		after = r.first;
@@ -314,10 +324,14 @@ export function stockAfter(runs: { id: string; kind: 'delivery' | 'pickup'; firs
 	});
 }
 
+/** B3: who signed sheets go to, in one sentence's words: "Dana, the Petition Keeper", else "the Petition Keeper". */
+export const keeperWho = (keeper: string | null) => (keeper ? `${keeper}, the Petition Keeper` : 'the Petition Keeper');
+
 /** The keeper line on signed sheets (G11): "Bring the 10 signed sheets to Dana, the Petition Keeper, by Fri Dec 11. ..." */
 export function keeperLine(s: { sheets: number; due: string; keeper: string | null }, spot: string | null): string {
 	const n = `${s.sheets} signed ${s.sheets === 1 ? 'sheet' : 'sheets'}`;
-	if (!s.keeper) return `Bring the ${n} to your organizer by ${formatDay(s.due)}. They count as back when your organizer says they arrived.`;
+	// B3: the Petition Keeper is a person (Dom, 2026-12-06): named where on file, never "your organizer".
+	if (!s.keeper) return `Bring the ${n} to the Petition Keeper by ${formatDay(s.due)}. They count as back when the Petition Keeper says they arrived.`;
 	const at = spot ? ` ${s.keeper} is at ${placeWords(spot)}.` : '';
 	return `Bring the ${n} to ${s.keeper}, the Petition Keeper, by ${formatDay(s.due)}.${at} They count as back when ${s.keeper} says they arrived.`;
 }
@@ -509,8 +523,14 @@ export async function notCome(db: Db, orgId: string, personKey: string, runId: s
 		if (run.date > today) return { ok: false as const, why: `The sheets are due ${formatDay(run.date)}. Tell us then if they have not come.` };
 		const words = `${shortName(found.person.name)} says the ${sheetsWord(run.sheets)} from ${run.runner} haven't come.`;
 		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: 'not_come' });
-		return { ok: true as const, words: 'Thanks, we told your organizer.', change: upd!.change };
+		return { ok: true as const, words: notComeThanks(run), change: upd!.change };
 	});
+}
+
+/** M17: the one thank-you after "They haven't come", with the giver and the day they were due. */
+function notComeThanks(r: Pick<Run, 'runner' | 'date'>): string {
+	const who = r.runner ? `${firstName(r.runner)} was due ${formatDay(r.date)}. ` : '';
+	return `Thanks, we told your organizer. ${who}Someone will be in touch before your shift.`;
 }
 
 /** "They came after all" (G14): clears `not_come`, so "I got them" shows again. */
@@ -535,6 +555,13 @@ export type YourSheets = {
 	initials: string;
 	/** "40 sheets, Thu Dec 10 to 12 Sample St NE". */
 	badge: string;
+	/** The booking the sheets are for (B15), or null. */
+	bookingKey: string | null;
+	sheets: number | null;
+	/** "Thu Dec 10 to 12 Sample St NE", under the count on the badge (M16). */
+	what: string;
+	/** "Thanks, we told your organizer. Dell was due Thu Dec 10. ..." once they said the sheets have not come (M17). */
+	thanks: string;
 	/** "They haven't come" shows from the run's date on. */
 	canSayNotCome: boolean;
 	notCome: boolean;
@@ -562,8 +589,13 @@ export async function yourSheets(db: Db, orgId: string, personKey: string, today
 			const day = served ? days.find((x) => x.b.source_key === served.source_key)!.date : r.date;
 			const to = runAddress(r, p);
 			const giver = r.runner ? firstName(r.runner) : 'Not named yet';
+			const what = `${formatDay(r.date)}${to ? ` to ${to}` : ''}`;
 			return {
 				id: r.id,
+				bookingKey: served?.source_key ?? null,
+				sheets: r.sheets,
+				what,
+				thanks: notComeThanks(r),
 				day: weekdayWords(day),
 				giver,
 				initials: (r.runner ?? '')
@@ -573,7 +605,7 @@ export async function yourSheets(db: Db, orgId: string, personKey: string, today
 					.join('')
 					.slice(0, 2)
 					.toUpperCase(),
-				badge: `${sheetsWord(r.sheets)}, ${formatDay(r.date)}${to ? ` to ${to}` : ''}`,
+				badge: `${sheetsWord(r.sheets)}, ${what}`,
 				canSayNotCome: r.date <= today,
 				notCome: r.flag === 'not_come',
 				due: r.date <= today
@@ -623,12 +655,14 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				late: true
 			});
 		} else if (notComeDue(r, today)) {
+			const served = servedBy(r, await bookingsWithDays(db, group.id, r.person_key), today, HOLDS_SPOT);
+			const shiftDay = served ? (await scoped.select(schema.shift, eq(schema.shift.source_key, served.shift_key)))[0]?.date : undefined;
 			items.push({
 				id: `run-not-come:${r.id}`,
 				kind: 'sheets',
 				who: first,
 				person: r.person_key,
-				words: `${first}'s ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} was due ${formatDay(r.date)}.`,
+				words: `${first}'s ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} was due ${formatDay(r.date)}.${shiftDay ? ` ${first}'s shift is ${formatDay(shiftDay)}.` : ''}`,
 				actions: [call(r), plan(r.person_key)],
 				at,
 				late: true

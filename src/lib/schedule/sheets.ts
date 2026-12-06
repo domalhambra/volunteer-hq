@@ -38,6 +38,20 @@ export function sheetLine(plan: PlanLike | null, _today: string): string {
 	return parts.join(', ');
 }
 
+/**
+ * B15: the volunteer's own shift card, by the B2 rule. Once a runner is named
+ * for a drop-off it no longer reads as a need: "Dell brings 40, Thu Dec 10".
+ * Once the sheets asked for have come, a drop-off or pickup reads as in hand:
+ * "40 in hand". Anything else is `sheetLine`.
+ */
+export function cardSheetLine(plan: PlanLike | null, today: string, o: { giver: string | null; on: string | null; inHand: boolean }): string {
+	if (plan && (plan.has === 'dropoff' || plan.has === 'pickup')) {
+		if (o.inHand) return plan.sheets === null ? 'in hand' : `${plan.sheets} in hand`;
+		if (plan.has === 'dropoff' && o.giver) return `${o.giver} brings ${plan.sheets === null ? 'them' : plan.sheets}${o.on ? `, ${o.on}` : ''}`;
+	}
+	return sheetLine(plan, today);
+}
+
 /** "After: pick up from 12 Sample St NE". Null when there is nothing to say. */
 export function returnLine(
 	how: ReturnHow | ReportReturn | null,

@@ -63,6 +63,8 @@ function plan(o: Partial<LinePlan> = {}): LinePlan {
 		returnWhere: null,
 		collector: null,
 		collectOn: null,
+		// The sheets out in these cases came for this plan.
+		droppedSince: true,
 		...o
 	};
 }
@@ -287,6 +289,17 @@ describe('stopOf', () => {
 		expect(stop(p)).toBe(3);
 		const during = new Date(`${shift}T11:00:00Z`);
 		expect(stopOf(p, shift, during).stop).toBe(5);
+	});
+
+	test('B13: sheets still out from an earlier shift do not meet a drop-off asked for the next one', () => {
+		const asked = plan({ has: 'dropoff', droppedSince: false });
+		const p = person({ sheetsOut: 6, bookings: [booking(ahead(7), { state: 'confirmed', plan: asked })] });
+		expect(stopOf(p, today, now).stop).toBe(2);
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: plan({ has: 'pickup', droppedSince: false }) })] }), today, now).stop).toBe(2);
+		// Delivered on or after the answer: in hand.
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: { ...asked, droppedSince: true } })] }), today, now).stop).toBe(4);
+		// "I have sheets" is met by the sheets already out.
+		expect(stopOf(person({ ...p, bookings: [booking(ahead(7), { state: 'confirmed', plan: plan({ has: 'have', droppedSince: false }) })] }), today, now).stop).toBe(4);
 	});
 
 	test('Pickup ready shows at stop 4 for a sign-up plan with a collector', () => {

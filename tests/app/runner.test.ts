@@ -224,7 +224,7 @@ describe("What you're carrying and the stock line (G11, G12)", () => {
 			{ id: 'b', words: null, short: false },
 			{ id: 'c', words: "Needs 25. After Rowan's drop you have 20. Get 5 more from Dana first.", short: true }
 		]);
-		expect(stockAfter([runs[0]], 30, null)[0]).toEqual({ id: 'a', words: 'Needs 40. You have 30. Get 10 more from your organizer first.', short: true });
+		expect(stockAfter([runs[0]], 30, null)[0]).toEqual({ id: 'a', words: 'Needs 40. You have 30. Get 10 more from the Petition Keeper first.', short: true });
 		// A shortfall carries on: the next run never reads a count below zero.
 		expect(stockAfter([runs[0], { ...runs[2], first: 'Avery' }], 30, 'Dana')[1].words).toBe("Needs 25. After Rowan's drop you have 0. Get 25 more from Dana first.");
 	});
@@ -308,7 +308,7 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: false });
 		expect((await yourSheets(db, orgId, ROWAN, TODAY))[0].canSayNotCome).toBe(false);
 		await scoped().update(schema.sheet_run, { date: TODAY }, eq(schema.sheet_run.id, tomorrow));
-		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: true, words: 'Thanks, we told your organizer.' });
+		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: true, words: 'Thanks, we told your organizer. Alex was due Mon Dec 8. Someone will be in touch before your shift.' });
 		expect((await runOf(tomorrow)).flag).toBe('not_come');
 		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN))).toEqual([]);
 		const item = (await updates()).find((i) => i.id === `run-not-come:${tomorrow}`);

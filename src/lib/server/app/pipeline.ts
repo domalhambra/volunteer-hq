@@ -9,9 +9,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { LATE } from '../../schedule/custody';
+import { LATE, outFor } from '../../schedule/custody';
 import { addDays, daysBetween, dayWords, mondayOf, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
-import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { droppedSince, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { deliveryFor, lateReasons, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
 import { handoffBadge, needBadge, ownBadge, type Handoff, type SheetBadge } from '../../schedule/sheetBadge';
@@ -340,8 +340,10 @@ function indexes(a: All, group: Group) {
 type Ix = ReturnType<typeof indexes>;
 
 /** The Sheet log dates of a booking's stack (S13): its own row when linked, else the person's request nearest the shift. */
-function logDates(a: All, ix: Ix, b: typeof schema.booking.$inferSelect, date: string) {
+function logDates(a: All, ix: Ix, b: typeof schema.booking.$inferSelect, date: string, zone: string) {
 	const plan = ix.planOf.get(b.source_key);
+	// B13: a plan that asks for new paper is delivered only on or after its answer, not by an earlier shift's Delivered on.
+	const asked = plan && (plan.has === 'dropoff' || plan.has === 'pickup') ? todayIn(zone, plan.answered_at) : null;
 	const stack = plan?.stack_id ? ix.stackById.get(plan.stack_id) : undefined;
 	let req = stack?.sheet_log_id ? a.requests.find((r) => r.sheet_id === stack.sheet_log_id) : undefined;
 	if (!req) {
@@ -355,7 +357,7 @@ function logDates(a: All, ix: Ix, b: typeof schema.booking.$inferSelect, date: s
 	const keeper = on('keeper');
 	const out = on('out');
 	return {
-		deliveredOn: out && out <= date ? out : null,
+		deliveredOn: out && out <= date && (!asked || out >= asked) ? out : null,
 		pickedUpOn: back && back >= date ? back : null,
 		keeperReceivedOn: keeper && keeper >= date ? keeper : null
 	};
@@ -395,7 +397,7 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 			validated: b.validated,
 			retriever: b.retriever,
 			reportAskedOn: ix.askedAt.has(b.source_key) ? todayIn(zone, ix.askedAt.get(b.source_key)!) : null,
-			...logDates(a, ix, b, s.date),
+			...logDates(a, ix, b, s.date, zone),
 			keeperReceipt: theirHandoffs.some((h) => h.what_happened === TURNED_IN && h.date >= s.date),
 			receiptAt: receipt ? new Date(`${receipt.date}T12:00:00Z`) : null,
 			workbookGiver: a.givers.get(b.source_key) ?? null,
@@ -410,7 +412,8 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 						returnHow: plan.return_how,
 						returnWhere: plan.return_where,
 						collector: plan.collector,
-						collectOn: plan.collect_on
+						collectOn: plan.collect_on,
+						droppedSince: droppedSince(theirHandoffs, todayIn(zone, plan.answered_at))
 					}
 				: null,
 			report: r
@@ -474,10 +477,10 @@ function toldWords(ix: Ix, name: string, personKey: string, plan: typeof schema.
 		// Where the answer was last given: a sign-up that day, else their own link.
 		const atSignup = (ix.signupsOf.get(personKey) ?? []).some((x) => x.submitted_on === day);
 		const where = atSignup ? 'when signing up' : 'on their own link';
-		return `${first} chose "${said}" ${where}, ${when}`;
+		return `${first} chose “${said}” ${where}, ${when}`;
 	}
 	const m = ix.memberByEmail.get(plan.answered_by.toLowerCase());
-	return `"${said}", on the phone with ${m ? memberName(m) : plan.answered_by.split('@')[0]}, ${when}`;
+	return `“${said}”, on the phone with ${m ? memberName(m) : plan.answered_by.split('@')[0]}, ${when}`;
 }
 
 /** G9: who gives the sheets at stop 3. */
@@ -645,7 +648,7 @@ function keyFor(
 		const run = found?.id ? ix.runById.get(found.id) : undefined;
 		// 10.4: Ask and the check-in work in synced too; only the delivery itself is typed in the workbook.
 		if (res.late && run?.runner_key) return { key: job(`Ask ${firstName(run.runner)} about it`, `/people/${q(run.runner_key)}/call`, from), peek: false, note: null };
-		if (line.sheetsOut > 0) return { key: checkIn, peek: false, note: null };
+		if (outFor(line.sheetsOut, b.plan?.has, b.plan?.droppedSince ?? false) > 0) return { key: checkIn, peek: false, note: null };
 		if (synced) return { key: null, peek: false, note: `When the sheets reach ${first}, type Delivered on on ${first}'s Sheet log row.` };
 		if (!moved) return { key: null, peek: false, note: null };
 		// S16: a member hands the sheets over at the shift.
@@ -880,7 +883,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 		const run = ownRun?.id ? ix.runById.get(ownRun.id) : undefined;
 		const waiting = id === 'assigned' ? (ix.runsOf.get(line.key) ?? []).find((r) => r.kind === 'delivery' && !r.done_at && !r.runner && r.flag !== 'cancelled' && r.flag !== 'replaced') : undefined;
 		const onTheWay = id === 'sheets' && (!!run?.runner_knows || (plan?.giver_kind === 'spot' && !!plan.giver_day));
-		const inHand = id === 'sheets' && line.sheetsOut > 0;
+		const inHand = id === 'sheets' && !!b && outFor(line.sheetsOut, b.plan?.has, b.plan?.droppedSince ?? false) > 0;
 		const line3 = id === 'sheets' && b ? sheetsRow(b, plan, run, s, line.sheetsOut, res.late) : null;
 		return {
 			stop: n,

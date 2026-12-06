@@ -19,12 +19,16 @@
 		error?: string | null;
 	} = $props();
 	let dialog = $state<HTMLDialogElement>();
+	// M15: Send is the filled key only while the pop-up is the screen (opened by its key or its address), so the page keeps one.
+	let shown = $state(false);
+	const lead = $derived(open || shown);
 	const id = $derived(`recommend-${run.id}`);
 	const runsWords = (n: number) => (n === 0 ? 'no runs this week' : `${n} ${n === 1 ? 'run' : 'runs'} this week`);
 
 	function show(e: MouseEvent) {
 		if (!dialog || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
+		shown = true;
 		dialog.showModal();
 	}
 
@@ -46,6 +50,7 @@
 	{open}
 	bind:this={dialog}
 	onclick={(e) => e.target === dialog && dialog?.close()}
+	onclose={() => (shown = false)}
 >
 	<header class="pop-head">
 		<h2 id={`${id}-title`}>Recommend someone else</h2>
@@ -58,23 +63,24 @@
 		{#if error}<p class="attention" role="alert">{error}</p>{/if}
 		<fieldset>
 			<legend>Who would you recommend?</legend>
-			{#each run.runners as x (x.key)}
+			{#each run.runners as x, i (x.key)}
 				<label class="runner">
-					<input type="radio" name="who" value={x.key} required />
+					<!-- M15: the first runner, the nearest, is chosen. -->
+					<input type="radio" name="who" value={x.key} required checked={i === 0} />
 					<span class="runner-name">{x.name}</span>
 					<span class="area">{x.area}</span>
 					<span class="load">Runs sheets · {runsWords(x.runs)}</span>
 				</label>
 			{/each}
 			<label class="runner">
-				<input type="radio" name="who" value="other" required />
+				<input type="radio" name="who" value="other" required checked={run.runners.length === 0} />
 				<span class="runner-name">Someone else</span>
 				<span class="load">Write in who</span>
 			</label>
 		</fieldset>
 		<div class="field">
 			<label for={`${id}-name`}>Their name</label>
-			<input id={`${id}-name`} name="name" autocomplete="off" placeholder="Only for someone else" />
+			<input id={`${id}-name`} name="name" type="text" autocomplete="off" placeholder="Only for someone else" />
 		</div>
 		<div class="field">
 			<label for={`${id}-phone`}>Their phone, if you know it</label>
@@ -82,9 +88,9 @@
 		</div>
 		<div class="field">
 			<label for={`${id}-note`}>Anything your organizer should know</label>
-			<input id={`${id}-note`} name="note" autocomplete="off" />
+			<input id={`${id}-note`} name="note" type="text" autocomplete="off" />
 		</div>
-		<p><Button variant="row">Send to your organizer</Button></p>
+		<p><Button variant={lead ? 'primary' : 'row'}>Send to your organizer</Button></p>
 		<p class="quiet">Nobody is asked yet. Your organizer decides who to contact.</p>
 	</form>
 </dialog>

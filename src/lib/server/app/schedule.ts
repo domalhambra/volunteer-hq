@@ -9,7 +9,7 @@ import { clearsNew, stillNew } from '../../schedule/personWords';
 import { bookingSheets } from '../../schedule/bookingSheets';
 import type { Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
-import { sheetsOutFrom } from '../../schedule/handoffs';
+import { droppedSince, sheetsOutFrom } from '../../schedule/handoffs';
 import { keepsReading, writesWorkbook } from './mode';
 
 export type PersonOnShift = {
@@ -124,10 +124,13 @@ async function sheetTags(
 	]);
 	for (const h of holding) {
 		const person = people.get(h.personKey);
+		const plan = plans.find((p) => p.booking_key === h.bookingKey) ?? null;
+		const theirs = handoffs.filter((x) => x.person_key === h.personKey);
 		const { tag } = bookingSheets({
-			plan: plans.find((p) => p.booking_key === h.bookingKey) ?? null,
+			plan,
 			runs: runs.filter((r) => r.person_key === h.personKey),
-			sheetsOut: sheetsOutFrom(handoffs.filter((x) => x.person_key === h.personKey)),
+			sheetsOut: sheetsOutFrom(theirs),
+			droppedSince: !!plan && droppedSince(theirs, todayIn(group.time_zone, plan.answered_at)),
 			workbookGiver: givers.get(h.bookingKey) ?? null,
 			readsWorkbook: reads,
 			setupOnFile: writesWorkbook(group.mode) ? !!person?.setup_on_file : null,

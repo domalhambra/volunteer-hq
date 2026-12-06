@@ -12,7 +12,7 @@ import type {
 	SheetHas
 } from '../server/db/schema';
 import type { Mode } from '../server/app/mode';
-import { LATE, inHand, isLiveRun, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
+import { LATE, inHand, isLiveRun, outFor, nothingToBring as nothingBack, reportIn, returnPlanned, sheetsAssigned, signaturesBack } from './custody';
 import { daysBetween, dayWords, shortDateWords, weekdayWords } from './dates';
 import { sheetTag, type Tone } from './sheets';
 
@@ -71,6 +71,8 @@ export type LinePlan = {
 	returnWhere: string | null;
 	collector: string | null;
 	collectOn: string | null;
+	/** A delivery is logged on or after the answer (`droppedSince`, B13). Absent reads as none. */
+	droppedSince?: boolean;
 };
 
 /** The booking's `shift_report`, with what the caller resolved from it. */
@@ -356,17 +358,19 @@ function outstanding(p: PersonLine, b: LineBooking, today: string, now: Date): O
 function ahead(p: PersonLine, n: LineBooking) {
 	const plan = n.plan;
 	const run = deliveryFor(n, p);
+	// B13: sheets still out from an earlier shift do not meet a drop-off or pickup asked for this one.
+	const out = outFor(p.sheetsOut, plan?.has, plan?.droppedSince ?? false);
 	const assigned =
 		sheetsAssigned({
 			giverKind: plan?.giverKind ?? null,
 			assignedAt: plan?.assignedAt ?? null,
 			runPlanned: run !== null,
 			workbookGiver: n.workbookGiver,
-			sheetsOut: p.sheetsOut
+			sheetsOut: out
 		}) || filled(n.deliveredOn);
 	const held =
 		inHand({
-			sheetsOut: p.sheetsOut,
+			sheetsOut: out,
 			giverKind: plan?.giverKind ?? null,
 			assignedAt: plan?.assignedAt ?? null,
 			memberAtShift: plan?.giverKind === 'member',

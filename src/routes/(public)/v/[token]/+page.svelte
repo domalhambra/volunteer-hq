@@ -14,7 +14,7 @@
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
 	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
-	const plate = $derived(!data.off && data.runner ? 'plate band' : 'plate');
+	const plate = $derived(!data.off && (data.runner || data.sheetsComing.length) ? 'plate band' : 'plate');
 </script>
 
 <svelte:head>
@@ -34,7 +34,7 @@
 	{#if data.report}
 		<section class="paper panel">
 			<div class="plate"><h2>{data.report.question}</h2></div>
-			<div class="pad"><Button variant="primary" href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+			<div class="pad"><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
 		</section>
 	{/if}
 
@@ -59,7 +59,7 @@
 					{#each r.runs as run (run.id)}
 						<li>
 							<strong>{run.title}</strong>
-							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
+							<p>{run.when}{#if run.address}{' · '}{run.address}{' · '}<a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
 							{#if run.note}<p class="quiet">{run.note}</p>{/if}
 							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
 							{#if run.line}<p class="attention">{run.line}</p>{/if}
@@ -80,7 +80,7 @@
 								{/if}
 								<div class="buttons">
 									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
-									<Button variant={run.primary ? 'primary' : 'row'}>Done</Button>
+									<Button variant={run.primary ? 'primary' : 'row'}>{run.kind === 'delivery' ? 'Done: I delivered them' : 'Done: I have them'}</Button>
 									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
 								</div>
 							</form>
@@ -117,8 +117,9 @@
 				<ul class="shifts">
 					{#each r.near as n (n.id)}
 						<li>
-							<strong>{n.words}</strong>
-							<p>{n.when}{#if n.sheets !== null} · {n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
+							<p><strong>{n.when}</strong>{' · '}{n.words}{#if n.tag}{' '}<span class="area" class:near={n.near === 'same'}>{n.tag}</span>{/if}</p>
+							<p class="quiet">{#if n.forShift}{n.forShift}{/if}{#if n.forShift && n.sheets !== null}{' · '}{/if}{#if n.sheets !== null}{n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
+							{#if n.stock}<p class="stockline short">{n.stock}</p>{/if}
 							<div class="buttons">
 								<form method="POST" action="?/takerun">
 									<input type="hidden" name="run" value={n.id} />
@@ -132,6 +133,42 @@
 			{:else}
 				<p class="pad">Nothing is waiting for a runner right now.</p>
 			{/if}
+		</section>
+	{/if}
+
+	{#if data.sheetsComing.length}
+		<!-- G14, M16: who brings the volunteer's sheets, above the shifts, as the mockup has it. -->
+		<section class="paper panel" id="your-sheets">
+			{#each data.sheetsComing as c, i (c.id)}
+				<div class="plate band" class:later={i > 0}><h2>Your sheets for {c.day}</h2></div>
+				<div class="sheets-for" id={`sheets-${c.id}`}>
+					<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><span><strong>{c.giver}</strong> <span class="quiet">brings them</span></span></span>
+					{#if c.sheets !== null}
+						<SheetBadge badge={{ n: c.sheets, unit: c.sheets === 1 ? 'sheet' : 'sheets', what: c.what, tone: 'need' }} />
+					{:else}
+						<p>{c.badge}</p>
+					{/if}
+					{#if c.notCome}
+						<p role="status">{c.thanks}</p>
+						<form method="POST" action="?/came" class="buttons">
+							<input type="hidden" name="run" value={c.id} />
+							<Button variant="quiet">They came after all</Button>
+						</form>
+					{:else}
+						<form method="POST" action="?/gotblank" class="buttons">
+							<input type="hidden" name="run" value={c.id} />
+							<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+						</form>
+						{#if c.canSayNotCome}
+							<!-- M16 (Dom, 2026-12-06): a text link, as the mockup has it; a plain form keeps it working without script. -->
+							<form method="POST" action="?/notcome">
+								<input type="hidden" name="run" value={c.id} />
+								<button class="textlink">They haven't come</button>
+							</form>
+						{/if}
+					{/if}
+				</div>
+			{/each}
 		</section>
 	{/if}
 
@@ -195,35 +232,6 @@
 		</section>
 	{:else}
 		<p class="paper card">You have no shifts coming up.</p>
-	{/if}
-
-	{#if data.sheetsComing.length}
-		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
-		<section class="paper panel">
-			<div class={plate}><h2>Your sheets</h2></div>
-			<ul class="shifts">
-				{#each data.sheetsComing as c (c.id)}
-					<li>
-						<strong>Your sheets for {c.day}</strong>
-						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
-						<span class="badge">{c.badge}</span>
-						{#if c.notCome}
-							<p>Thanks, we told your organizer.</p>
-							<form method="POST" action="?/came" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant="quiet">They came after all</Button>
-							</form>
-						{:else}
-							<form method="POST" action="?/gotblank" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
-								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
-							</form>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
 	{/if}
 
 	{#if data.setupNeeded}
@@ -328,13 +336,6 @@
 		gap: var(--space-2);
 		min-height: 36px;
 	}
-	.badge {
-		align-self: flex-start;
-		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
-	}
 	/* P10: What you're carrying, each stack a sheet badge with the number large. */
 	.carry {
 		display: flex;
@@ -367,6 +368,40 @@
 		border-radius: 50%;
 		background: var(--section-800);
 		color: var(--surface-raised);
+	}
+	.textlink {
+		align-self: flex-start;
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--link);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.sheets-for {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+	}
+	.later {
+		border-top: 1px solid var(--rule);
+	}
+	/* M14: the run's part of town against the runner's, as the plan form's tag. */
+	.area {
+		display: inline-block;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--paper-edge);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		font-size: var(--fs-label);
+		font-weight: 700;
+	}
+	.area.near {
+		background: var(--success-wash);
+		color: var(--success);
 	}
 	.stockline {
 		align-self: flex-start;
