@@ -254,7 +254,13 @@ Book <buddy> too (a spot left), or where the buddy is booked that day (Move
 asker is a row on Problems (`unknown-buddy`) and an item on Updates, "Buddy
 requests to sort out", with Pick the right person and Add them to People. The
 volunteer reads "Thanks. We'll try to put you on the same shift." whether it
-matched or not.
+matched or not. With a request on file, their page says "We have your buddy
+request. To change it, type a different name and tap Save." and offers Remove
+my request; it never shows the name. One request per person: a new name
+replaces the old. After booking, the note says the buddy is "not booked" that
+day, never "free", and has no Not this time key. In a synced group, Updates
+offers Pick the right person only. Dom accepted these differences from the
+mockup on 2026-12-06 (the mockup's parity.md).
 
 ## 8. Messages
 

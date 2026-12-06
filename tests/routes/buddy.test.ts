@@ -9,6 +9,8 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
+import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
+import { render } from 'svelte/server';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
 import { BUDDY_THANKS } from '../../src/lib/server/app/buddy';
@@ -66,6 +68,12 @@ describe('Requested buddy on the own link', () => {
 		expect((await save(BLAKE, { buddy: '   ' })).returned).toMatchObject({ status: 400 });
 		await save(BLAKE, { buddy: 'Sammy S.' });
 		expect((await page(BLAKE)).hasBuddyRequest).toBe(true);
+		const token = await personToken(db, orgId, BLAKE);
+		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}` }));
+		const body = render(minePage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('We have your buddy request. To change it, type a different name and tap Save.');
+		expect(body).toContain('Remove my request');
+		expect(body).not.toContain('Sammy');
 		await save(BLAKE, { clear: '1' });
 		expect((await nameOf(BLAKE)).requested_buddy).toBeNull();
 		expect((await page(BLAKE)).hasBuddyRequest).toBe(false);

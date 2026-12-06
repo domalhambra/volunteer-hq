@@ -82,7 +82,7 @@
 					<div class="field">
 						<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
 						<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
-						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. A new name takes its place.</span>{/if}
+						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
 					</div>
 					<div class="buttons">
 						<Button variant="row">Save</Button>
