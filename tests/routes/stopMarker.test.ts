@@ -58,7 +58,7 @@ const draw = async (route: { load: (e: never) => unknown }, Page: unknown, path:
 const text = (html: string) => html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('the stop marker', () => {
-	test('People shows the disc and tag, keeps its five keys, and adds none', async () => {
+	test('People shows the disc and tag, and keeps its own keys plus Plan it (P8)', async () => {
 		const body = await draw(people, PeoplePage, '/people?show=all');
 		const rows = body.split('<li>').slice(1);
 		const rowan = rows.find((r) => r.includes('Rowan Example'))!;
@@ -67,8 +67,22 @@ describe('the stop marker', () => {
 		expect(rowan).toMatch(/<span class="tag [a-z]+[^"]*">/);
 		for (const r of rows) {
 			const keys = [...r.matchAll(/class="key key-[a-z]+[^"]*"[^>]*>([\s\S]*?)<\/(a|button|summary)>/g)].map((m) => text(m[1]));
-			for (const k of keys) expect(k, k).toMatch(/^(Call|Text|Email|Place \S+|After a call|Left a message|No answer|Can't help now)$/);
+			for (const k of keys) expect(k, k).toMatch(/^(Call|Text|Email|Place \S+|After a call|Left a message|No answer|Can't help now|Plan it)$/);
 		}
+	});
+
+	test('P8: a person waiting for a drop-off has Plan it on People, opening the plan form', async () => {
+		const [shift] = await db.select().from(schema.shift).where(and(eq(schema.shift.org_id, orgId), eq(schema.shift.source_key, PLAZA_FRI)));
+		await db.update(schema.person).set({ home_address: '12 Sample St NE' }).where(and(eq(schema.person.org_id, orgId), eq(schema.person.source_key, ROWAN)));
+		const ev = await eventFor(db, orgId, { path: '/book', form: { person: ROWAN, shift: shift.source_key, how: 'book' } });
+		await outcome(() => (book.actions.book as never as (e: never) => unknown)(ev as never));
+		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.person_key, ROWAN)));
+		const { saveSheetPlan } = await import('../../src/lib/server/app/sheetPlan');
+		await saveSheetPlan(db, orgId, `volunteer:${ROWAN}`, [b.source_key], { has: 'dropoff', sheets: 40, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null });
+		const body = await draw(people, PeoplePage, '/people?show=all');
+		const rowan = body.split('<li>').slice(1).find((r) => r.includes('Rowan Example'))!;
+		expect(rowan).toContain('aria-label="Stop 2, Volunteer assigned"');
+		expect(rowan.replace(/<!--[^>]*-->/g, '')).toMatch(/href="\/petition\/plan\?fill=[^"&]+&amp;from=%2Fpeople"[^>]*>Plan it</);
 	});
 
 	test('the person page shows the strip and the next step', async () => {

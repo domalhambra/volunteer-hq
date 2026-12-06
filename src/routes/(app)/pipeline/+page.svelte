@@ -71,9 +71,9 @@
 	<title>Pipeline | Volunteer HQ</title>
 </svelte:head>
 
-{#snippet rowKey(k: RowKey | null)}
+{#snippet rowKey(k: RowKey | null, label: string | null = null)}
 	{#if k?.href}
-		<a class="key key-row" href={k.href} data-job={k.job ? '' : undefined}>{k.label}</a>
+		<a class="key key-row" href={k.href} data-job={k.job ? '' : undefined}>{label ?? k.label}</a>
 	{:else if k?.post}
 		<form method="POST" action={k.post} use:enhance={keep}>
 			{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -168,7 +168,7 @@
 												<span class="wait" class:late={!!r.late}>{r.waited}{r.late ? ', late' : ''}</span>
 											{/if}
 											{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
-											{#if r.peekKey && r.key}{@render rowKey(r.key)}{/if}
+											{#if r.peekKey && r.key}{@render rowKey(r.key, r.peekLabel)}{/if}
 										</li>
 									{/each}
 								</ul>
@@ -251,6 +251,7 @@
 							<div class="said">
 								<SheetTag words={r.tag.words} tone={r.tag.tone} />
 								{#if r.need}<SheetBadge badge={r.need} />{/if}
+								{#if r.dropTo}<span class="quiet">{r.dropTo}</span>{/if}
 								{#if r.told}<span class="quiet">{r.told}</span>{/if}
 								{@render chip(r)}
 								{#if r.recommends}<span class="quiet">{r.recommends}</span>{/if}
