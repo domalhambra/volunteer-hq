@@ -8,7 +8,8 @@ import { dateWords, timeWords } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits } from '../../../lib/server/app/mode';
 import type { Message } from '../../../lib/schedule/messages';
-import { messageJob, nextStopFor } from '../../../lib/server/app/pipeline';
+import { messageJob, nextStopFor, stopMove } from '../../../lib/server/app/pipeline';
+import { runForToken } from '../../../lib/server/app/petition';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -68,6 +69,19 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+/**
+ * P4: I sent it on the runner's words after "No. Save and write the message"
+ * names where the volunteer went on the line, as "Just save" does. The words
+ * page carries the stop before the save (`before`, 0 for none); anything else
+ * names no move.
+ */
+async function planMove(org: Parameters<typeof stopMove>[1], about: string, before: string) {
+	if (!about.startsWith('runner:') || !/^[0-7]$/.test(before)) return null;
+	const found = await runForToken(getDb(), org.id, about.slice('runner:'.length));
+	if (!found) return null;
+	return stopMove(getDb(), org, found.run.person_key, Number(before) || null);
+}
+
 export const actions: Actions = {
 	sent: async (event) => {
 		const { member, org } = organizer(event);
@@ -79,7 +93,7 @@ export const actions: Actions = {
 				kind: String(form.get('kind') ?? 'message'),
 				personKey: String(form.get('person') ?? '') || null
 			});
-			flash(event.cookies, 'Marked sent. It is written on the person’s contact history.');
+			flash(event.cookies, 'Marked sent. It is written on the person’s contact history.', undefined, await planMove(org, about, String(form.get('before') ?? '')));
 		}
 		redirect(303, safeBack(form.get('back'), '/messages'));
 	},

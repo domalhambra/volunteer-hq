@@ -5,6 +5,7 @@
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
+	import RecommendPop from '../../../../lib/components/RecommendPop.svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
@@ -123,33 +124,7 @@
 									<input type="hidden" name="run" value={n.id} />
 									<Button variant="row">I'll take it</Button>
 								</form>
-								<details class="recommend">
-									<summary class="key key-row">Recommend someone else</summary>
-									<form method="POST" action="?/recommend" class="pop">
-										<input type="hidden" name="run" value={n.id} />
-										<fieldset>
-											<legend>Who could do it? Nearest first.</legend>
-											{#each n.runners as x (x.key)}
-												<label class="choice"><input type="radio" name="who" value={x.key} required /> {x.name}</label>
-											{/each}
-											<label class="choice"><input type="radio" name="who" value="other" required /> Someone else</label>
-										</fieldset>
-										<div class="field">
-											<label for={`rec-name-${n.id}`}>Their name, for someone else</label>
-											<input id={`rec-name-${n.id}`} name="name" autocomplete="off" />
-										</div>
-										<div class="field">
-											<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
-											<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
-										</div>
-										<div class="field">
-											<label for={`rec-note-${n.id}`}>A note for your organizer</label>
-											<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
-										</div>
-										<p class="quiet">Nobody is asked. Your organizer decides.</p>
-										<Button variant="row">Send to your organizer</Button>
-									</form>
-								</details>
+								<RecommendPop run={n} open={data.recommend === n.id} error={data.recommend === n.id ? (form?.error ?? null) : null} />
 							</div>
 						</li>
 					{/each}
@@ -346,16 +321,6 @@
 	}
 	section:has(.band) {
 		margin-top: var(--gap-group);
-	}
-	/* G18: the pop-up opens under its key, no script. */
-	.recommend .pop {
-		display: grid;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
-		padding: var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
 	}
 	.choice {
 		display: flex;

@@ -3,6 +3,8 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 	const named = (value: string) => data.collector !== null && value.endsWith(`:${data.collector}`);
+	/** G18: with nobody named yet, a recommended runner is chosen to start with. */
+	const recommended = $derived(data.collector === null ? data.runners.find((r) => r.recommendedBy)?.key : undefined);
 	const typed = $derived(
 		data.collector !== null && !data.runners.some((r) => r.key === data.collector) && !data.members.some((m) => m.email === data.collector) ? data.collector : ''
 	);
@@ -31,11 +33,16 @@
 		{:else}
 			<fieldset>
 				<legend>{data.job === 'receive' ? `Who receives ${data.first}'s sheets?` : `Who picks up from ${data.first}?`}</legend>
+				{#if data.job !== 'receive'}
+					{#each data.runners.filter((r) => r.recommendedBy) as r (r.key)}
+						<label class="choice"><input type="radio" name="who" value={`runner:${r.key}`} checked={named(`runner:${r.key}`) || r.key === recommended} />{r.name}<span class="recommended">recommended by {r.recommendedBy}</span></label>
+					{/each}
+				{/if}
 				{#each data.members as m (m.email)}
 					<label class="choice"><input type="radio" name="who" value={`member:${m.email}`} checked={named(`member:${m.email}`)} />{m.name}</label>
 				{/each}
 				{#if data.job !== 'receive'}
-					{#each data.runners as r (r.key)}
+					{#each data.runners.filter((r) => !r.recommendedBy) as r (r.key)}
 						<label class="choice"><input type="radio" name="who" value={`runner:${r.key}`} checked={named(`runner:${r.key}`)} />{r.name}{r.covers ? ' · covers that part of town' : ''}</label>
 					{/each}
 				{/if}
@@ -51,3 +58,9 @@
 		<p><Button variant="primary">Save</Button></p>
 	</form>
 </main>
+
+<style>
+	.recommended {
+		color: var(--link);
+	}
+</style>

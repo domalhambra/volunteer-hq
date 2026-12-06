@@ -1439,8 +1439,23 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(near).toContain('Recommend someone else');
 		expect(near).toContain('Someone else');
 		expect(near).toContain('Send to your organizer');
-		expect(body).toContain('<details class="recommend');
+		// A pop-up (7e9db8ca): the key is a plain link that opens its dialog; closed until asked for.
+		expect(body).not.toContain('<details class="recommend');
+		expect(body).toMatch(new RegExp(`<a class="key key-row" href="\\?recommend=${devonRun}#recommend-${devonRun}"[^>]*>Recommend someone else</a>`));
+		expect(body).toMatch(new RegExp(`<dialog class="pop[^"]*" id="recommend-${devonRun}" aria-labelledby="recommend-${devonRun}-title">`));
 		expect(body).toMatch(/name="who" value="email:avery@example\.org"/);
+		// Each runner with their part of town against the run and their runs this week.
+		const pop = text(body.slice(body.indexOf(`id="recommend-${devonRun}"`)));
+		expect(pop).toContain('Who would you recommend?');
+		expect(pop).toMatch(/Avery Example NW · (same part of town|next part over|across town) Runs sheets · no runs this week/);
+		expect(pop).toContain('Someone else Write in who');
+		// Its address opens it, with no script.
+		const token = await personToken(db, orgId, CASEY);
+		const opened = await mine.load((await ev(token, `/v/${token}?recommend=${devonRun}`)) as never);
+		const shown = render(minePage as never, { props: { data: opened, form: { error: 'Choose a runner, or write someone in.' } } as never }).body;
+		expect(shown).toMatch(new RegExp(`<dialog class="pop[^"]*" id="recommend-${devonRun}" aria-labelledby="recommend-${devonRun}-title" open`));
+		expect(text(shown.slice(shown.indexOf(`id="recommend-${devonRun}"`)))).toContain('Choose a runner, or write someone in.');
+		expect(shown).toContain(`action="?recommend=${devonRun}&amp;/recommend"`);
 		// Casey is not listed to Casey.
 		expect(body).not.toMatch(/name="who" value="email:casey@example\.org"/);
 		const sent = await post(CASEY, 'recommend', { run: devonRun, who: AVERY, note: 'Lives nearby' });
