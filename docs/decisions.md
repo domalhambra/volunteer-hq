@@ -308,3 +308,9 @@ Dom, reviewing the screen-review mockups: flat buttons read as labels, not as th
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The production build runs the migrations (`scripts/migrate.mjs`) before `vite build`, with drizzle-orm's Neon migrator and `DATABASE_URL_DIRECT` when set, else the app's `DATABASE_URL`. A production build with neither fails. Other Netlify contexts skip. Off Netlify the script runs only with `MIGRATE=1`. Supersedes running `npm run db:migrate` from Dom's Mac (`runbooks/first-deploy.md`, Part 4). | A cloud session cannot reach Neon and the Mac is not always attached, and a deploy whose tables are missing must never go live. `MIGRATE=1` keeps a laptop build with the production address in its shell from applying a branch's migrations. The direct address is the one Neon advises for a schema change. | With no `DATABASE_URL_DIRECT` set, the pooled connection may refuse a statement a later migration sends. The build fails and the deploy does not go live. The fix is to set `DATABASE_URL_DIRECT` in Netlify's production context. |
+
+## 2026-12-05, receipts in a moved group
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A receipt (an organizer's Got them, the keeper's Got them from Alex, Handed to you or Left at a drop spot on `/after`) calls off the person's open pickup that no runner has taken, once nothing of theirs is still out: the run is flagged `cancelled`, never deleted (S11), in the receipt's batch. A pickup a runner has taken stays. | Nobody should be sent for sheets the campaign has, and a runner who took the job hears it from the organizer, not from a flag. | A taken pickup for sheets already received stays on the plan until the organizer cancels it. |

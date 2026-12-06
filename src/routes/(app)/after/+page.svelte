@@ -25,6 +25,7 @@
 			<input type="hidden" name="booking" value={p.key} />
 			<fieldset class="paper card">
 				<legend>{p.name}</legend>
+				{#if p.report}<p class="full">{p.report}</p>{/if}
 				{#each [['showed', 'Showed up'], ['late', 'Came late'], ['no-show', "Didn't show"]] as [v, l] (v)}
 					<label class="choice"><input type="radio" name={`att:${p.key}`} value={v} checked={(p.attendance ?? 'showed') === v} />{l}</label>
 				{/each}
@@ -34,14 +35,18 @@
 						<label for={`sig-${p.key}`}>Signatures collected</label>
 						<input id={`sig-${p.key}`} type="number" min="0" name={`sig:${p.key}`} value={p.signatures ?? ''} />
 					</div>
-					<fieldset class="full">
-						<legend>Where are the sheets now?</legend>
-						{#each SHEETS as [v, l] (v)}
-							<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} checked={p.sheets === v} />{l}</label>
-						{/each}
-						<label for={`where-${p.key}`}>If left at a drop spot: which spot, and where exactly</label>
-						<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} value={p.dropWhere} />
-					</fieldset>
+					{#if p.received}
+						<p class="full">Received by {p.received}.</p>
+					{:else}
+						<fieldset class="full">
+							<legend>Where are the sheets now?</legend>
+							{#each SHEETS as [v, l] (v)}
+								<label class="choice"><input type="radio" name={`sheets:${p.key}`} value={v} checked={p.sheets === v} />{l}</label>
+							{/each}
+							<label for={`where-${p.key}`}>If left at a drop spot: which spot, and where exactly</label>
+							<input id={`where-${p.key}`} type="text" name={`where:${p.key}`} value={p.dropWhere} />
+						</fieldset>
+					{/if}
 				{/if}
 			</fieldset>
 		{:else}

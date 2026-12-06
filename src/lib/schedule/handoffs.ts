@@ -6,8 +6,11 @@
 /**
  * What each kind does to the counts. Sheets out: "Blank sheets delivered".
  * Sheets back, with their signatures turned in: picked up, dropped off at the
- * office, left at a drop spot. "Turned in to campaign" is a record only, so it
- * is not in the table. The words the app wrote before it took the workbook's
+ * office, left at a drop spot, and turned in to the Petition Keeper (C2).
+ * "Turned in to campaign" and "Signed sheets with runner" are records only, so
+ * they are not in the table: signed sheets in a runner's car are not turned in
+ * until the keeper has them (C1, PF12). "Own shift, from stock" puts sheets
+ * out with a runner for their own shift (C3). The words the app wrote before it took the workbook's
  * ("Dropped off", "Picked up", "Dropped at the office", "Left at a drop spot")
  * stay as aliases, so rows already logged still count. Any other words count as
  * neither. The match ignores case and spaces at the ends.
@@ -17,6 +20,8 @@ const EFFECT = new Map<string, 'out' | 'back' | 'away'>([
 	['filled sheets picked up', 'back'],
 	['filled sheets dropped off', 'back'],
 	['sheets left at a drop spot', 'back'],
+	['filled sheets turned in', 'back'],
+	['own shift, from stock', 'out'],
 	// The giver's side of a pass: sheets leave them, no signatures count. The receiver's side is a delivery.
 	['sheets passed to someone else', 'away'],
 	['dropped off', 'out'],

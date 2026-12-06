@@ -36,9 +36,16 @@ export const HANDOFF_KINDS = {
 	'left-at-drop-spot': 'Sheets left at a drop spot',
 	'turned-in': 'Turned in to campaign',
 	/** App only: the Sheet log's dropdown has no such word, so the sync writer never offers it. */
-	'passed-on': 'Sheets passed to someone else'
+	'passed-on': 'Sheets passed to someone else',
+	/** App only: a runner's Done on a pickup. A record only: the signatures are not turned in until the keeper has them (C1, PF12). */
+	'with-runner': 'Signed sheets with runner',
+	/** App only: sheets from a runner's stock for the runner's own shift (C3). */
+	'own-from-stock': 'Own shift, from stock'
 } as const;
 export type HandoffKind = keyof typeof HANDOFF_KINDS;
+
+/** The Petition Keeper's receipt (C2): the sheets come back and their signatures count as turned in (PF12). */
+export const TURNED_IN = 'Filled sheets turned in';
 
 /**
  * Signatures in hand on a date: validated in checks dated on or before it, plus
@@ -688,7 +695,13 @@ async function deliveryGap(t: Db, orgId: string, p: typeof schema.person.$inferS
 	return gap ?? null;
 }
 
-/** Marks a planned run done: the handoff log gets its line, and a delivery marks the request delivered. */
+/**
+ * Marks a planned run done, in one batch (PF9). A delivery logs Blank sheets
+ * delivered through `logDelivered`. A pickup logs "Signed sheets with runner"
+ * with the runner's key: custody to the runner, not a receipt by the campaign,
+ * so it sets no Retriever, moves no count and turns nothing in; the person
+ * stays at stop 6 "with Alex" until the keeper's `keeperReceived` (C1, C2).
+ */
 export async function finishRun(
 	db: Db,
 	orgId: string,
@@ -705,29 +718,291 @@ export async function finishRun(
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
 		const who = run.runner ?? NO_RUNNER;
-		const words = run.kind === 'delivery' ? `${who} delivered sheets to ${name}.` : `${who} picked up sheets from ${name}.`;
-		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', runId, {
+		const batch = newBatch();
+		const sheets = done.sheets ?? run.sheets;
+		const where = done.where ?? run.where_text;
+		if (run.kind === 'delivery') {
+			// The count and place the runner gave, before the one delivery handoff is written.
+			if (sheets !== run.sheets || where !== run.where_text) {
+				const brought = sheets === null ? `${who} brought sheets for ${name}, no count.` : `${who} brought ${sheets} ${sheets === 1 ? 'sheet' : 'sheets'} for ${name}.`;
+				await updateTracked(t, orgId, { by, batch, words: brought }, 'sheet_run', runId, { sheets, where_text: where });
+			}
+			const change = await logDelivered(t, orgId, by, runId, batch);
+			return { words: `Saved. ${who} delivered sheets to ${name}.`, change };
+		}
+		const words = `${who} picked up sheets from ${name}.`;
+		const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, {
 			done_at: new Date(),
-			sheets: done.sheets ?? run.sheets,
+			sheets,
 			signatures: done.signatures
 		});
-		await insertTracked(t, orgId, { by, words: `Handoff logged: ${words}` }, 'handoff', {
+		await insertTracked(t, orgId, { by, batch, words: `Handoff logged: ${words} They are with ${who}.` }, 'handoff', {
 			source_key: `app:${randomUUID()}`,
 			source_row: 0,
 			person_key: run.person_key,
 			date: today,
-			what_happened: run.kind === 'delivery' ? HANDOFF_KINDS['dropped-off'] : HANDOFF_KINDS['picked-up'],
+			what_happened: HANDOFF_KINDS['with-runner'],
 			volunteer: p?.name ?? null,
 			handed_by_or_to: run.runner,
-			sheets: done.sheets ?? run.sheets,
+			sheets,
 			signatures: done.signatures,
-			where_text: done.where ?? run.where_text
+			where_text: where,
+			runner_key: run.runner_key
 		});
-		if (run.kind === 'delivery') {
-			const reqs = (await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, run.person_key))).filter((r) => !r.delivered);
-			for (const r of reqs) await updateTracked(t, orgId, { by, words: `${name}'s sheet request is delivered.` }, 'sheet_request', r.source_key, { delivered: true });
-		}
 		return { words: `Saved. ${words}`, change: upd?.change };
+	});
+}
+
+/**
+ * Logs Blank sheets delivered for a delivery run, with its runner's key (C3),
+ * dated today in the group's zone, and closes the run: `done_at` set and the
+ * person's waiting sheet requests delivered, all in the caller's `batch` (PF9).
+ * The one place this handoff is written (PF28): `finishRun` on a delivery and
+ * the volunteer's "I got them" both call it. The caller has checked the run
+ * is open. Answers the run's history line.
+ */
+export async function logDelivered(t: Db, orgId: string, by: string, runId: string, batch: string): Promise<string> {
+	const scoped = forOrg(t, orgId);
+	const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	if (!run || run.kind !== 'delivery') throw new Error('Not a delivery run.');
+	const [group] = await t.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId));
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+	const name = shortName(p?.name);
+	const words = `${run.runner ?? NO_RUNNER} delivered sheets to ${name}.`;
+	const now = new Date();
+	const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, { done_at: now });
+	await insertTracked(t, orgId, { by, batch, words: `Handoff logged: ${words}` }, 'handoff', {
+		source_key: `app:${randomUUID()}`,
+		source_row: 0,
+		person_key: run.person_key,
+		date: todayIn(group?.zone ?? 'UTC', now),
+		what_happened: HANDOFF_KINDS['dropped-off'],
+		volunteer: p?.name ?? null,
+		handed_by_or_to: run.runner,
+		sheets: run.sheets,
+		signatures: null,
+		where_text: run.where_text,
+		runner_key: run.runner_key
+	});
+	const reqs = (await scoped.select(schema.sheet_request, eq(schema.sheet_request.person_key, run.person_key))).filter((r) => !r.delivered);
+	for (const r of reqs) await updateTracked(t, orgId, { by, batch, words: `${name}'s sheet request is delivered.` }, 'sheet_request', r.source_key, { delivered: true });
+	return upd!.change;
+}
+
+type Booking = typeof schema.booking.$inferSelect;
+/** What the team calls a member: the name, else the part of the email before the @ (as Settings' `memberName`). */
+const memberWords = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
+
+/** The Retriever a member's receipt writes: their display name, never an email (G17). */
+export async function retrieverOf(t: Db, orgId: string, by: string): Promise<string> {
+	const [m] = await forOrg(t, orgId).select(schema.member, eq(schema.member.email, by.trim().toLowerCase()));
+	return memberWords(m ?? { name: null, email: by });
+}
+
+/** A receipt is the campaign's (P1): never pressed on a volunteer's or a runner's link. */
+const pressedByCampaign = (by: string) => !by.startsWith('volunteer:') && !by.startsWith('runner:');
+
+/**
+ * The campaign has one booking's signatures (C1), in the caller's batch: sets
+ * the Retriever, clears With circulator and adds `moved`, the count the
+ * campaign received (the caller's choice: the organizer's count, else With
+ * circulator), to In field hands, and closes the booking's stack (PF8). A
+ * receipt for `/after` too (8.5).
+ */
+export async function takeReceipt(t: Db, orgId: string, who: { by: string; batch: string }, b: Booking, retriever: string, moved: number | null, now: Date): Promise<string> {
+	const scoped = forOrg(t, orgId);
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, b.person_key));
+	const upd = await updateTracked(t, orgId, { ...who, words: `${retriever} has ${shortName(p?.name)}'s signatures.` }, 'booking', b.source_key, {
+		retriever,
+		with_circulator: null,
+		in_field_hands: moved === null ? b.in_field_hands : (b.in_field_hands ?? 0) + moved
+	});
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+	if (plan?.stack_id) {
+		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
+		if (stack && !stack.closed_at) await updateTracked(t, orgId, { ...who, words: `${shortName(p?.name)}'s stack of sheets is back.` }, 'sheet_stack', stack.id, { closed_at: now });
+	}
+	return upd!.change;
+}
+
+/** A receipt's bookings: each holds a spot, has no Retriever yet, and is named once. Null when any is not so. */
+async function receivable(t: Db, orgId: string, keys: string[]): Promise<Booking[] | null> {
+	const unique = [...new Set(keys)];
+	if (unique.length === 0 || unique.length !== keys.length) return null;
+	const rows = await forOrg(t, orgId).select(schema.booking, inArray(schema.booking.source_key, unique));
+	if (rows.length !== unique.length || rows.some((b) => !HOLDS_SPOT.includes(b.state) || filledText(b.retriever))) return null;
+	return unique.map((k) => rows.find((b) => b.source_key === k)!);
+}
+
+/** Bookings by person, in the order first named. */
+const byPerson = (bookings: Booking[]) => {
+	const out = new Map<string, Booking[]>();
+	for (const b of bookings) out.set(b.person_key, [...(out.get(b.person_key) ?? []), b]);
+	return out;
+};
+
+/** The person's own sheets out, a runner's stock left out (C3): what comes back with a receipt. */
+async function ownSheetsOut(t: Db, orgId: string, personKey: string): Promise<number> {
+	const theirs = await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, personKey));
+	return sheetsOutFrom(theirs.filter((h) => h.runner_key !== personKey));
+}
+
+const sumOrNull = (ns: (number | null)[]) => (ns.some((n) => n !== null) ? ns.reduce<number>((a, n) => a + (n ?? 0), 0) : null);
+const signaturesWord = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+
+/** The moved group the receipt is for, or null in synced and mirror: there the Retriever is Dennis's to type (C1). */
+async function movedGroup(t: Db, orgId: string) {
+	const [g] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+	return g && appEdits(g.mode) ? g : null;
+}
+
+/**
+ * An organizer's Got them (C1, C2): the campaign has these bookings' signed
+ * sheets. For each booking, `takeReceipt` (the Retriever is the member's name,
+ * the count moves to In field hands, the stack closes, PF8); for each person,
+ * one handoff, "Filled sheets dropped off", or "Filled sheets picked up" when
+ * the report's way back was a handover, with their own sheets out and the
+ * signatures. `counted`, the organizer's count, is the receipt: it goes into
+ * In field hands and onto the handoff in place of With circulator, and is
+ * refused for bookings of more than one person. A person with nothing left
+ * out has their unassigned open pickup called off (`callOffPickup`). One batch (PF9), so one Undo reverses it all. Moved
+ * only; null for a volunteer or runner, a booking already received, or none.
+ */
+export async function receiveSigned(db: Db, orgId: string, by: string, bookingKeys: string[], counted: number | null) {
+	if (!pressedByCampaign(by)) return null;
+	if (counted !== null && (!Number.isInteger(counted) || counted < 0)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const group = await movedGroup(t, orgId);
+		if (!group) return null;
+		const bookings = await receivable(t, orgId, bookingKeys);
+		if (!bookings) return null;
+		// The organizer's count is one person's receipt: several people are counted one by one.
+		if (counted !== null && new Set(bookings.map((b) => b.person_key)).size > 1) return { ok: false as const, why: 'Count each person on their own.' };
+		const scoped = forOrg(t, orgId);
+		const who = { by, batch: newBatch() };
+		const now = new Date();
+		const retriever = await retrieverOf(t, orgId, by);
+		const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, bookings.map((b) => b.source_key)));
+		const people = byPerson(bookings);
+		let first: string | undefined;
+		let total = 0;
+		const names: string[] = [];
+		for (const [personKey, mine] of people) {
+			const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+			// The organizer's count is the receipt (C1): it goes into In field hands, on the first booking, and on the handoff.
+			for (const [i, b] of mine.entries()) {
+				const change = await takeReceipt(t, orgId, who, b, retriever, counted === null ? b.with_circulator : i === 0 ? counted : null, now);
+				first ??= change;
+			}
+			const theirReports = mine.map((b) => reports.find((r) => r.booking_key === b.source_key));
+			const handover = theirReports.some((r) => r?.return_how === 'handover');
+			const signatures = counted ?? sumOrNull(mine.map((b) => b.with_circulator));
+			const out = await ownSheetsOut(t, orgId, personKey);
+			const what = handover ? HANDOFF_KINDS['picked-up'] : HANDOFF_KINDS['dropped-at-office'];
+			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${what}.` }, 'handoff', {
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				person_key: personKey,
+				date: todayIn(group.time_zone, now),
+				what_happened: what,
+				volunteer: p?.name ?? null,
+				handed_by_or_to: retriever,
+				sheets: out > 0 ? out : null,
+				signatures,
+				where_text: theirReports.find((r) => r?.return_how === 'dropoff')?.return_where ?? null
+			});
+			await callOffPickup(t, orgId, who, personKey);
+			total += signatures ?? 0;
+			names.push(shortName(p?.name));
+		}
+		const words = people.size === 1 ? `Got ${names[0]}'s ${signaturesWord(total)}.` : `Got ${signaturesWord(total)} from ${people.size} people.`;
+		return { ok: true as const, words: `Saved. ${words}`, change: first! };
+	});
+}
+
+/**
+ * With nothing of the person's still out (a count with no Retriever), an open
+ * pickup that no runner has taken has nothing to get: flagged, never deleted
+ * (S11). A pickup a runner has taken stays, for the organizer and the runner
+ * to settle. Every receipt calls it: Got them, Got them from Alex, `/after`.
+ */
+export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
+	const scoped = forOrg(t, orgId);
+	const theirs = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
+	if (theirs.some((b) => (b.with_circulator ?? 0) > 0 && !filledText(b.retriever))) return;
+	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r) && !r.runner);
+	for (const r of runs) await updateTracked(t, orgId, { ...who, words: 'The pickup is off: the campaign has the sheets.' }, 'sheet_run', r.id, { flag: 'cancelled' });
+}
+
+/**
+ * The Petition Keeper's "Got them from Alex" (C2): the keeper has what the
+ * runner `runnerKey` picked up. Each item's person must have a "Signed sheets
+ * with runner" handoff to that runner. For each booking, `takeReceipt`; for
+ * each person, one handoff "Filled sheets turned in" (PF12: the sheets come
+ * back and the signatures count as turned in, as with `receiveSigned`), with
+ * the runner's key, the items' sheet counts (else the person's own sheets
+ * out) and the counts moved: With circulator, else the count on the runner's
+ * Done when the person has one booking here. The person reaches stop 7. One batch (PF9).
+ * Moved only; null for a volunteer or runner, a booking already received, or
+ * a person the runner holds nothing of.
+ */
+export async function keeperReceived(db: Db, orgId: string, by: string, runnerKey: string, items: { bookingKey: string; sheets: number | null }[]) {
+	if (!pressedByCampaign(by)) return null;
+	if (items.some((i) => i.sheets !== null && (!Number.isInteger(i.sheets) || i.sheets < 0))) return null;
+	return inGroup(db, orgId, async (t) => {
+		const group = await movedGroup(t, orgId);
+		if (!group) return null;
+		const bookings = await receivable(t, orgId, items.map((i) => i.bookingKey));
+		if (!bookings) return null;
+		const scoped = forOrg(t, orgId);
+		const people = byPerson(bookings);
+		const carried = new Map<string, (typeof schema.handoff.$inferSelect)[]>();
+		for (const personKey of people.keys()) {
+			const withRunner = (await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey))).filter(
+				(h) => h.runner_key === runnerKey && h.what_happened === HANDOFF_KINDS['with-runner']
+			);
+			if (withRunner.length === 0) return null;
+			carried.set(personKey, withRunner);
+		}
+		const [runner] = await scoped.select(schema.person, eq(schema.person.source_key, runnerKey));
+		const runnerName = runner?.name ?? [...carried.values()][0][0].handed_by_or_to ?? NO_RUNNER;
+		const who = { by, batch: newBatch() };
+		const now = new Date();
+		const retriever = await retrieverOf(t, orgId, by);
+		let first: string | undefined;
+		let total = 0;
+		for (const [personKey, mine] of people) {
+			const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+			// A blank With circulator takes the count the runner logged on Done, when the person has one booking here.
+			const logged = carried.get(personKey)!.sort((a, b) => b.date.localeCompare(a.date))[0].signatures;
+			const amounts = mine.map((b) => b.with_circulator ?? (mine.length === 1 ? logged : null));
+			for (const [i, b] of mine.entries()) {
+				const change = await takeReceipt(t, orgId, who, b, retriever, amounts[i], now);
+				first ??= change;
+			}
+			const signatures = sumOrNull(amounts);
+			const given = sumOrNull(mine.map((b) => items.find((i) => i.bookingKey === b.source_key)!.sheets));
+			const out = await ownSheetsOut(t, orgId, personKey);
+			const sheets = given ?? (out > 0 ? out : null);
+			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${TURNED_IN}, from ${shortName(runnerName)}.` }, 'handoff', {
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				person_key: personKey,
+				date: todayIn(group.time_zone, now),
+				what_happened: TURNED_IN,
+				volunteer: p?.name ?? null,
+				handed_by_or_to: runnerName,
+				sheets,
+				signatures,
+				where_text: null,
+				runner_key: runnerKey
+			});
+			await callOffPickup(t, orgId, who, personKey);
+			total += signatures ?? 0;
+		}
+		const from = shortName(runnerName);
+		// "Alex S." already ends the sentence.
+		return { ok: true as const, words: `Saved. Got ${signaturesWord(total)} from ${from}${from.endsWith('.') ? '' : '.'}`, change: first! };
 	});
 }
 

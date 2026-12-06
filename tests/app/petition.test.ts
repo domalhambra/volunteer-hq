@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
-import { HANDOFF_KINDS, cancelRun, finishRun, inHandOn, logHandoff, petitionNeeds, petitionState, planRun, recordCheck } from '../../src/lib/server/app/petition';
+import { HANDOFF_KINDS, cancelRun, finishRun, inHandOn, keeperReceived, logHandoff, openRun, petitionNeeds, petitionState, planRun, receiveSigned, recordCheck } from '../../src/lib/server/app/petition';
+import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { saveReport, saveWayBack } from '../../src/lib/server/app/report';
+import { handoffEffect, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 import { next7Sentence } from '../../src/lib/schedule/petitionWords';
 import { testDb } from '../helpers/db';
@@ -105,23 +108,34 @@ describe('petition', () => {
 		expect(s.numbers.collected).toBe(before.numbers.collected + 34);
 	});
 
-	test('a pickup marked done logs a handoff and adds to turned in', async () => {
-		const run = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: 'email:casey@example.org', runner: 'Blake Sample', runnerKey: null, date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
+	test('a pickup marked done logs the sheets with the runner, and turns nothing in yet (C1)', async () => {
+		const run = await planRun(db, orgId, 'o', { kind: 'pickup', personKey: 'email:casey@example.org', runner: 'Blake Sample', runnerKey: 'email:blake@example.org', date: '2025-12-09', where: null, sheets: 5, runnerKnows: true });
 		if (!run?.ok) throw new Error('the run was not planned');
 		await finishRun(db, orgId, 'o', run.id, { sheets: 5, signatures: 40, where: null }, '2025-12-09');
 		const s = await petitionState(db, await group(), NOW);
-		expect(s.numbers.turnedIn).toBe(71);
-		expect(s.holders.find((h) => h.key === 'email:casey@example.org')).toBeUndefined();
+		expect(s.numbers.turnedIn).toBe(31);
+		expect(s.holders.find((h) => h.key === 'email:casey@example.org')?.sheetsOut).toBe(5);
 		const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-09');
-		expect(logged.map((h) => h.what_happened)).toEqual(['Filled sheets picked up']);
+		expect(logged.map((h) => [h.what_happened, h.runner_key])).toEqual([['Signed sheets with runner', 'email:blake@example.org']]);
 	});
 
-	test('a delivery marked done logs the workbook words for sheets out', async () => {
-		const run = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Avery Example', runnerKey: null, date: '2025-12-10', where: null, sheets: 8, runnerKnows: true });
-		if (!run?.ok) throw new Error('the run was not planned');
-		await finishRun(db, orgId, 'o', run.id, { sheets: 8, signatures: null, where: null }, '2025-12-10');
-		const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-10');
-		expect(logged.map((h) => h.what_happened)).toEqual(['Blank sheets delivered']);
+	test('a delivery marked done logs the workbook words for sheets out, with the runner', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-10T15:00:00Z'));
+		try {
+			const run = await planRun(db, orgId, 'o', { kind: 'delivery', personKey: 'email:blake@example.org', runner: 'Avery Example', runnerKey: 'email:avery@example.org', date: '2025-12-10', where: null, sheets: 8, runnerKnows: true });
+			if (!run?.ok) throw new Error('the run was not planned');
+			const done = await finishRun(db, orgId, 'o', run.id, { sheets: 8, signatures: null, where: null }, '2025-12-10');
+			const logged = (await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:') && h.date === '2025-12-10');
+			expect(logged.map((h) => [h.what_happened, h.runner_key, h.sheets])).toEqual([['Blank sheets delivered', 'email:avery@example.org', 8]]);
+			const [closed] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, run.id));
+			expect(closed.done_at).not.toBeNull();
+			// One Undo takes the whole Done back.
+			expect(await undo(db, orgId, done!.change!, 'o')).toMatchObject({ ok: true });
+			expect((await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'))).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test('after the due date the days left are zero or negative, not one, and the headline in hand skips future rows', async () => {
@@ -330,7 +344,9 @@ describe('the five handoff kinds', () => {
 			'dropped-at-office': 'Filled sheets dropped off',
 			'left-at-drop-spot': 'Sheets left at a drop spot',
 			'turned-in': 'Turned in to campaign',
-			'passed-on': 'Sheets passed to someone else'
+			'passed-on': 'Sheets passed to someone else',
+			'with-runner': 'Signed sheets with runner',
+			'own-from-stock': 'Own shift, from stock'
 		});
 	});
 
@@ -559,10 +575,16 @@ describe('the Log a handoff page', () => {
 		expect((await db.select().from(schema.handoff)).filter((h) => h.source_key.startsWith('app:'))).toEqual([]);
 	});
 
-	test('every kind is offered, none chosen for you', async () => {
+	test('every kind is offered but the runner\'s own, none chosen for you', async () => {
 		const body = await page('/petition/handoff');
-		for (const words of Object.values(HANDOFF_KINDS)) expect(text(body)).toContain(words);
+		const runnerOnly: string[] = [HANDOFF_KINDS['with-runner'], HANDOFF_KINDS['own-from-stock']];
+		for (const words of Object.values(HANDOFF_KINDS)) {
+			if (runnerOnly.includes(words)) expect(text(body)).not.toContain(words);
+			else expect(text(body)).toContain(words);
+		}
 		expect(body).not.toMatch(/name="what"[^>]*checked/);
+		// A link naming a runner's kind chooses nothing.
+		expect(await page('/petition/handoff?kind=with-runner')).not.toMatch(/name="what"[^>]*checked/);
 	});
 
 	test('Check gives the summary before Save, with the name as text; Save writes it', async () => {
@@ -1014,5 +1036,268 @@ describe('a run off the plan (cancelled or replaced) is not open', () => {
 		expect(run.done_at).toBeNull();
 		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, ROBIN))).toEqual([]);
 		expect((await petitionState(db, await group(), NOW)).runs.map((r) => r.id)).not.toContain(made.id);
+	});
+});
+
+describe('receipts in a moved group (C1, C2)', () => {
+	const FINLEY = 'email:finley@example.org';
+	const ROWAN = 'email:rowan@example.org';
+	const ALEX = 'email:alex@example.org';
+	const DANA = 'dana@example.org';
+	const PLACE = 'app:place-sfm';
+	const SAT = '2025-12-06';
+	const SHIFT = 'app:shift-sat';
+	const FIN_SAT = 'app:booking-finley-sat';
+	const ROW_SAT = 'app:booking-rowan-sat';
+	const scoped = () => forOrg(db, orgId);
+	const bookingRow = async (key: string) => (await scoped().select(schema.booking, eq(schema.booking.source_key, key)))[0];
+	const handoffsOf = async (personKey: string) =>
+		(await scoped().select(schema.handoff, eq(schema.handoff.person_key, personKey))).filter((h) => h.source_key.startsWith('app:'));
+	const stackOf = async (bookingKey: string) => {
+		const [plan] = await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+		return (await scoped().select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id!)))[0];
+	};
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	/** Finley Mock and Rowan Example on Saturday at Sample Farmers Market, each holding 10 sheets, each reporting `signatures` with a pickup way back. */
+	async function reported(signatures = 34) {
+		await db.insert(schema.member).values({ org_id: orgId, email: DANA, role: 'organizer', name: 'Dana Organizer' });
+		for (const p of [
+			{ source_key: FINLEY, source_row: 0, name: 'Finley Mock', home_address: '12 Sample St NE', phone: '202-555-0101' },
+			{ source_key: ROWAN, source_row: 0, name: 'Rowan Example', home_address: '14 Sample St NE', phone: '202-555-0102' },
+			{ source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true }
+		])
+			await scoped().insert(schema.person, p);
+		await scoped().insert(schema.place, { source_key: PLACE, source_row: 0, name: 'Sample Farmers Market' });
+		await scoped().insert(schema.shift, { source_key: SHIFT, source_row: 0, place_key: PLACE, date: SAT, start_time: '10:00', end_time: '12:00', spots: 3 });
+		for (const [key, person] of [
+			[FIN_SAT, FINLEY],
+			[ROW_SAT, ROWAN]
+		] as const) {
+			await scoped().insert(schema.booking, { source_key: key, source_row: 0, person_key: person, shift_key: SHIFT, state: 'booked' });
+			const plan = await saveSheetPlan(db, orgId, DANA, [key], { has: 'have', sheets: 10, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+			if (!plan.ok) throw new Error(plan.why);
+			await logHandoff(db, orgId, DANA, { personKey: person, date: '2025-12-05', kind: 'dropped-off', other: '', sheets: 10, signatures: null, where: null });
+			const by = `volunteer:${person}`;
+			await saveReport(db, orgId, by, key, 'went', { went: 'yes' }, { now: NOW });
+			await saveReport(db, orgId, by, key, 'count', { signatures }, { now: NOW });
+			const way = await saveWayBack(db, orgId, by, key, { how: 'pickup', where: null, when: 'after 5 pm', whoKey: null, laterBooking: null }, { now: NOW });
+			if (!way.ok) throw new Error(way.why);
+		}
+	}
+
+	/** A fresh group, built as `reported` builds it. */
+	async function rebuilt() {
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db);
+		await db.update(schema.org).set({ mode: 'moved', petition_on: true }).where(eq(schema.org.id, orgId));
+		await reported();
+	}
+
+	/** The runner Alex takes the person's open pickup run and marks it done. */
+	async function runnerPicksUp(person: string) {
+		const open = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, person))).find((r) => r.kind === 'pickup' && !r.runner)!;
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: person, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-08', where: null, sheets: 10, runnerKnows: true, runId: open.id });
+		if (!made?.ok) throw new Error('the pickup was not planned');
+		const done = await finishRun(db, orgId, `runner:${ALEX}`, made.id, { sheets: 10, signatures: 34, where: null }, '2025-12-08');
+		if (!done) throw new Error('the pickup was not marked done');
+	}
+
+	/** What the ledgers say: Home's stages, the turned-in tally, and the person's sheets out. */
+	const ledgers = async (person: string) => {
+		const s = await petitionState(db, await group(), NOW);
+		const home = await homeNumbers(db, await group(), NOW);
+		return { stages: home.stages, total: home.total, turnedIn: s.numbers.turnedIn, out: s.holders.find((h) => h.key === person)?.sheetsOut ?? 0 };
+	};
+	const stillOutKeys = async () => (await stillOut(db, orgId, '2025-12-08', 10)).shifts.map((s) => s.bookingKey);
+
+	test('Got them moves the count to In field hands and keeps the total', async () => {
+		await reported();
+		const before = await homeNumbers(db, await group(), NOW);
+		expect(await stillOutKeys()).toContain(FIN_SAT);
+		expect(await receiveSigned(db, orgId, DANA, [FIN_SAT], null)).toMatchObject({ ok: true, words: "Saved. Got Finley M.'s 34 signatures." });
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ retriever: 'Dana Organizer', with_circulator: null, in_field_hands: 34 });
+		const after = await homeNumbers(db, await group(), NOW);
+		expect(after.total).toBe(before.total);
+		expect(after.stages.inFieldHands - before.stages.inFieldHands).toBe(34);
+		expect(await stillOutKeys()).not.toContain(FIN_SAT);
+		const back = (await handoffsOf(FINLEY)).filter((r) => r.what_happened !== 'Blank sheets delivered');
+		expect(back).toHaveLength(1);
+		expect(back[0]).toMatchObject({ what_happened: 'Filled sheets dropped off', sheets: 10, signatures: 34, handed_by_or_to: 'Dana Organizer', date: '2025-12-08', runner_key: null });
+		// The open pickup is off the plan: nobody goes to get sheets the campaign has.
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, FINLEY))).filter(openRun)).toEqual([]);
+		// The organizer's count is the receipt: it goes into In field hands and onto the handoff; the volunteer's report stays as given.
+		const total = (await homeNumbers(db, await group(), NOW)).total;
+		expect(await receiveSigned(db, orgId, DANA, [ROW_SAT], 30)).toMatchObject({ ok: true, words: "Saved. Got Rowan E.'s 30 signatures." });
+		expect((await handoffsOf(ROWAN)).find((r) => r.what_happened === 'Filled sheets dropped off')?.signatures).toBe(30);
+		expect(await bookingRow(ROW_SAT)).toMatchObject({ in_field_hands: 30, with_circulator: null, signatures: 34 });
+		expect((await homeNumbers(db, await group(), NOW)).total).toBe(total - 4);
+		// Not twice.
+		expect(await receiveSigned(db, orgId, DANA, [FIN_SAT], null)).toBeNull();
+	});
+
+	test("a runner's Done on a pickup is custody to the runner, not a receipt", async () => {
+		await reported();
+		const before = await ledgers(FINLEY);
+		await runnerPicksUp(FINLEY);
+		const [h] = (await handoffsOf(FINLEY)).filter((r) => r.date === '2025-12-08');
+		expect(h).toMatchObject({ what_happened: 'Signed sheets with runner', runner_key: ALEX, handed_by_or_to: 'Alex Sample', sheets: 10, signatures: 34 });
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ retriever: null, with_circulator: 34, in_field_hands: null });
+		expect(await stillOutKeys()).toContain(FIN_SAT);
+		expect(await ledgers(FINLEY)).toEqual(before);
+		expect((await stackOf(FIN_SAT)).closed_at).toBeNull();
+	});
+
+	test('Got them from Alex sets the Retriever and moves every grouped count', async () => {
+		await reported();
+		await runnerPicksUp(FINLEY);
+		await runnerPicksUp(ROWAN);
+		const before = await homeNumbers(db, await group(), NOW);
+		const got = await keeperReceived(db, orgId, DANA, ALEX, [
+			{ bookingKey: FIN_SAT, sheets: null },
+			{ bookingKey: ROW_SAT, sheets: 8 }
+		]);
+		expect(got?.words).toBe('Saved. Got 68 signatures from Alex S.');
+		for (const key of [FIN_SAT, ROW_SAT]) expect(await bookingRow(key)).toMatchObject({ retriever: 'Dana Organizer', with_circulator: null, in_field_hands: 34 });
+		expect((await homeNumbers(db, await group(), NOW)).total).toBe(before.total);
+		const turned = [...(await handoffsOf(FINLEY)), ...(await handoffsOf(ROWAN))].filter((h) => h.what_happened === 'Filled sheets turned in');
+		expect(turned.map((h) => [h.person_key, h.sheets, h.signatures, h.runner_key, h.handed_by_or_to])).toEqual([
+			[FINLEY, 10, 34, ALEX, 'Alex Sample'],
+			[ROWAN, 8, 34, ALEX, 'Alex Sample']
+		]);
+		expect(await stillOutKeys()).toEqual([]);
+		// Not twice.
+		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: FIN_SAT, sheets: null }])).toBeNull();
+	});
+
+	test('Got them from Alex takes the count on the runner\'s Done when With circulator is blank', async () => {
+		await reported();
+		await runnerPicksUp(FINLEY);
+		await scoped().update(schema.booking, { with_circulator: null }, eq(schema.booking.source_key, FIN_SAT));
+		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: FIN_SAT, sheets: null }])).toMatchObject({ ok: true, words: 'Saved. Got 34 signatures from Alex S.' });
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ in_field_hands: 34, with_circulator: null });
+		expect((await handoffsOf(FINLEY)).find((h) => h.what_happened === 'Filled sheets turned in')?.signatures).toBe(34);
+	});
+
+	test('a receipt calls off only a pickup nobody has taken', async () => {
+		await reported();
+		// Rowan's pickup has a runner, not done yet: it stays for the organizer and Alex to settle.
+		const open = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, ROWAN))).find((r) => r.kind === 'pickup')!;
+		await planRun(db, orgId, DANA, { kind: 'pickup', personKey: ROWAN, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-09', where: null, sheets: 10, runnerKnows: true, runId: open.id });
+		await receiveSigned(db, orgId, DANA, [FIN_SAT, ROW_SAT], null);
+		const runs = await scoped().select(schema.sheet_run);
+		expect(runs.find((r) => r.person_key === FINLEY)?.flag).toBe('cancelled');
+		expect(runs.find((r) => r.person_key === ROWAN)).toMatchObject({ flag: null, runner: 'Alex Sample' });
+	});
+
+	test('Got them from someone who holds nothing of that person is refused', async () => {
+		await reported();
+		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: FIN_SAT, sheets: null }])).toBeNull();
+		await runnerPicksUp(FINLEY);
+		expect(await keeperReceived(db, orgId, DANA, 'email:someone@example.org', [{ bookingKey: FIN_SAT, sheets: null }])).toBeNull();
+		expect((await bookingRow(FIN_SAT)).retriever).toBeNull();
+	});
+
+	test('Got them and Got them from Alex give equal totals', async () => {
+		await reported();
+		await receiveSigned(db, orgId, DANA, [FIN_SAT], null);
+		const direct = await ledgers(FINLEY);
+		await rebuilt();
+		await runnerPicksUp(FINLEY);
+		await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: FIN_SAT, sheets: null }]);
+		expect(await ledgers(FINLEY)).toEqual(direct);
+		expect(direct.out).toBe(0);
+		// The seeded 31, and Finley's 34.
+		expect(direct.turnedIn).toBe(31 + 34);
+	}, 40_000);
+
+	test('Signed sheets with runner moves nothing on the ledgers', () => {
+		expect(handoffEffect('Signed sheets with runner')).toBeNull();
+		expect(handoffEffect('Filled sheets turned in')).toBe('back');
+		expect(handoffEffect('Own shift, from stock')).toBe('out');
+		expect(HANDOFF_KINDS['with-runner']).toBe('Signed sheets with runner');
+		expect(HANDOFF_KINDS['own-from-stock']).toBe('Own shift, from stock');
+		expect(sheetsOutFrom([{ what_happened: 'Blank sheets delivered', sheets: 10 }, { what_happened: 'Signed sheets with runner', sheets: 10 }])).toBe(10);
+		expect(inHandOn([], [{ date: '2025-12-01', what_happened: 'Signed sheets with runner', signatures: 34 }], '2025-12-08')).toBe(0);
+		expect(inHandOn([], [{ date: '2025-12-01', what_happened: 'Filled sheets turned in', signatures: 34 }], '2025-12-08')).toBe(34);
+	});
+
+	test('a receipt closes the stack; the next booking starts a new one', async () => {
+		await reported();
+		const first = await stackOf(FIN_SAT);
+		expect(first.closed_at).toBeNull();
+		await receiveSigned(db, orgId, DANA, [FIN_SAT], null);
+		expect((await stackOf(FIN_SAT)).closed_at).toEqual(NOW);
+		const next = 'app:shift-next';
+		await scoped().insert(schema.shift, { source_key: next, source_row: 0, place_key: PLACE, date: '2025-12-13', start_time: '10:00', end_time: '12:00', spots: 3 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-finley-next', source_row: 0, person_key: FINLEY, shift_key: next, state: 'booked' });
+		const plan = await saveSheetPlan(db, orgId, DANA, ['app:booking-finley-next'], { has: 'have', sheets: 10, deliverTo: null, wantBy: null, pickupAt: null }, { now: NOW });
+		if (!plan.ok) throw new Error(plan.why);
+		const fresh = await stackOf('app:booking-finley-next');
+		expect(fresh.id).not.toBe(first.id);
+		expect(fresh.closed_at).toBeNull();
+		// The keeper's receipt closes the stack too.
+		await runnerPicksUp(ROWAN);
+		await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: ROW_SAT, sheets: null }]);
+		expect((await stackOf(ROW_SAT)).closed_at).toEqual(NOW);
+	});
+
+	test('Undo of Got them from Alex reverses every booking it moved', async () => {
+		await reported();
+		await runnerPicksUp(FINLEY);
+		await runnerPicksUp(ROWAN);
+		const before = await ledgers(FINLEY);
+		const got = await keeperReceived(db, orgId, DANA, ALEX, [
+			{ bookingKey: FIN_SAT, sheets: null },
+			{ bookingKey: ROW_SAT, sheets: null }
+		]);
+		expect(await undo(db, orgId, got!.change, DANA)).toMatchObject({ ok: true });
+		for (const key of [FIN_SAT, ROW_SAT]) {
+			expect(await bookingRow(key)).toMatchObject({ retriever: null, with_circulator: 34, in_field_hands: null });
+			expect((await stackOf(key)).closed_at).toBeNull();
+		}
+		const turned = [...(await handoffsOf(FINLEY)), ...(await handoffsOf(ROWAN))].filter((h) => h.what_happened === 'Filled sheets turned in');
+		expect(turned).toEqual([]);
+		expect(await ledgers(FINLEY)).toEqual(before);
+		// The organizer's Got them is one batch too.
+		// One count for two people is refused: each is counted on their own.
+		expect(await receiveSigned(db, orgId, DANA, [FIN_SAT, ROW_SAT], 60)).toEqual({ ok: false, why: 'Count each person on their own.' });
+		const mine = await receiveSigned(db, orgId, DANA, [FIN_SAT, ROW_SAT], null);
+		if (!mine?.ok) throw new Error('not received');
+		expect(mine.words).toBe('Saved. Got 68 signatures from 2 people.');
+		expect(await undo(db, orgId, mine.change, DANA)).toMatchObject({ ok: true });
+		for (const key of [FIN_SAT, ROW_SAT]) expect(await bookingRow(key)).toMatchObject({ retriever: null, with_circulator: 34 });
+	});
+
+	test('only an organizer, a runner or a keeper writes a handoff or a Retriever', async () => {
+		await reported();
+		// The volunteer's own steps (sheets answer, report, way back) wrote no handoff and no Retriever (P1).
+		const volunteerLines = (await scoped().select(schema.change)).filter((c) => c.by.startsWith('volunteer:'));
+		expect(volunteerLines.filter((c) => c.table_name === 'handoff' || c.table_name === 'booking')).toEqual([]);
+		const notGiven = async () => (await handoffsOf(FINLEY)).filter((h) => h.what_happened !== 'Blank sheets delivered');
+		expect(await notGiven()).toEqual([]);
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ retriever: null, in_field_hands: null });
+		const asVolunteer = await saveSheetPlan(db, orgId, `volunteer:${FINLEY}`, [FIN_SAT], { has: 'dropoff', sheets: 10, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null }, { now: NOW });
+		expect(asVolunteer.ok).toBe(true);
+		expect(await notGiven()).toEqual([]);
+		// A volunteer or a runner cannot press a receipt.
+		for (const by of [`volunteer:${FINLEY}`, `runner:${ALEX}`]) {
+			expect(await receiveSigned(db, orgId, by, [FIN_SAT], null)).toBeNull();
+			expect(await keeperReceived(db, orgId, by, ALEX, [{ bookingKey: FIN_SAT, sheets: null }])).toBeNull();
+		}
+		expect((await bookingRow(FIN_SAT)).retriever).toBeNull();
+		// Synced and mirror groups type the Retriever in the workbook.
+		for (const mode of ['synced', 'mirror'] as const) {
+			await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+			expect(await receiveSigned(db, orgId, DANA, [FIN_SAT], null)).toBeNull();
+		}
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ retriever: null, in_field_hands: null });
+		expect(await notGiven()).toEqual([]);
 	});
 });

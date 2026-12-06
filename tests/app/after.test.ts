@@ -3,6 +3,10 @@ import { and, eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { saveAfter } from '../../src/lib/server/app/after';
+import { homeNumbers } from '../../src/lib/server/app/homeNumbers';
+import { saveReport, saveWayBack } from '../../src/lib/server/app/report';
+import { receiveSigned } from '../../src/lib/server/app/petition';
+import { saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { readWorkbook } from '../../src/lib/workbook/read';
@@ -250,5 +254,105 @@ describe('the After a shift page', () => {
 		await saveAfter(db, orgId, 'o', MARKET_THU, [], null);
 		const r = await outcome(async () => after.actions.save(await eventFor(db, orgId, { form: { shift: LIBRARY_THU } })));
 		expect(r.thrown).toMatchObject({ status: 303, location: '/schedule' });
+	});
+});
+
+describe('receipts on /after (8.5, C1)', () => {
+	const load = async (key: string) => after.load(await eventFor(db, orgId, { path: `/after?shift=${encodeURIComponent(key)}` }));
+	const page = async (key: string) => render(afterPage as never, { props: { data: await load(key), form: null } as never }).body;
+	const group = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+	const BY = `volunteer:${AVERY}`;
+	const REPORT = "Avery's signature collection report: went, 34 signatures, pick up from 12 Sample St NE after 5 pm";
+
+	/** Avery's report: went, 34 signatures, a pickup from 12 Sample St NE after 5 pm. */
+	async function averyReports() {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		// The made-up Sheet log brought Avery's sheets back on Friday, which would lock Thursday's report (R6).
+		await db.delete(schema.handoff).where(and(eq(schema.handoff.org_id, orgId), eq(schema.handoff.person_key, AVERY)));
+		const plan = await saveSheetPlan(db, orgId, 'o', [b.source_key], { has: 'have', sheets: 6, deliverTo: null, wantBy: null, pickupAt: null });
+		if (!plan.ok) throw new Error(plan.why);
+		await saveReport(db, orgId, BY, b.source_key, 'went', { went: 'yes' });
+		await saveReport(db, orgId, BY, b.source_key, 'count', { signatures: 34 });
+		const way = await saveWayBack(db, orgId, BY, b.source_key, { how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm', whoKey: null, laterBooking: null });
+		if (!way.ok) throw new Error(way.why);
+		return b.source_key;
+	}
+
+	test("/after is prefilled from the volunteer's report, and Handed to you is a receipt", async () => {
+		const key = await averyReports();
+		// The booking's own cells blank: the report fills the card.
+		await db.update(schema.booking).set({ signatures: null, attendance: null }).where(eq(schema.booking.source_key, key));
+		const data = (await load(MARKET_THU)) as { people: { key: string; attendance: string | null; signatures: number | null; report: string | null }[] };
+		expect(data.people.find((p) => p.key === key)).toMatchObject({ attendance: 'showed', signatures: 34, report: REPORT });
+		expect(text(await page(MARKET_THU))).toContain(REPORT);
+		expect(data.people.find((p) => p.key !== key)?.report).toBeNull();
+
+		const before = await homeNumbers(db, await group());
+		await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		const entry = { bookingKey: key, attendance: 'showed' as const, plusOne: false, signatures: 34, sheets: 'handed' as const, dropWhere: null };
+		await saveAfter(db, orgId, 'dana@example.org', MARKET_THU, [entry], null);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: 'Dana Organizer', with_circulator: null, in_field_hands: 34 });
+		expect((await homeNumbers(db, await group())).total).toBe(before.total);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, key));
+		const stackNow = async () => (await db.select().from(schema.sheet_stack).where(eq(schema.sheet_stack.id, plan.stack_id!)))[0];
+		expect((await stackNow()).closed_at).not.toBeNull();
+		// Saving again moves nothing twice.
+		await saveAfter(db, orgId, 'dana@example.org', MARKET_THU, [{ ...entry, sheets: 'dropped', dropWhere: 'Front desk' }], null);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: 'Dana Organizer', with_circulator: null, in_field_hands: 34 });
+		// Still with them after all: the receipt comes off with the handoff.
+		await saveAfter(db, orgId, 'dana@example.org', MARKET_THU, [{ ...entry, sheets: 'kept' }], null);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: null, with_circulator: 34, in_field_hands: null });
+		expect((await stackNow()).closed_at).toBeNull();
+		expect((await homeNumbers(db, await group())).total).toBe(before.total);
+	});
+
+	test('a receipt made elsewhere: no second handoff, the card says who has them, and Still with them keeps it', async () => {
+		const key = await averyReports();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		const got = await receiveSigned(db, orgId, 'dana@example.org', [key], null);
+		expect(got?.ok).toBe(true);
+		const before = await homeNumbers(db, await group());
+		const backs = async () => (await appHandoffs()).filter((h) => h.what_happened !== 'Blank sheets delivered');
+		expect(await backs()).toHaveLength(1);
+		const entry = { bookingKey: key, attendance: 'showed' as const, plusOne: false, signatures: 34, sheets: 'handed' as const, dropWhere: null };
+		await saveAfter(db, orgId, 'o', MARKET_THU, [entry], null);
+		expect(await backs()).toHaveLength(1);
+		expect((await homeNumbers(db, await group())).total).toBe(before.total);
+		expect(text(await page(MARKET_THU))).toContain('Received by Dana Organizer.');
+		await saveAfter(db, orgId, 'o', MARKET_THU, [{ ...entry, sheets: 'kept' }], null);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: 'Dana Organizer', with_circulator: null, in_field_hands: 34 });
+		expect(await backs()).toHaveLength(1);
+	});
+
+	test('a Retriever typed before the move is never taken back', async () => {
+		const key = await averyReports();
+		await db.update(schema.booking).set({ retriever: 'Casey Placeholder', in_field_hands: 34, with_circulator: null }).where(eq(schema.booking.source_key, key));
+		// An after handoff from before, then Still with them: the handoff comes off, the Retriever stays.
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: `app:after:${key}`, source_row: 0, person_key: AVERY, date: '2025-12-04', what_happened: 'Filled sheets picked up', sheets: 6, signatures: 34 });
+		await saveAfter(db, orgId, 'o', MARKET_THU, [{ bookingKey: key, attendance: 'showed', plusOne: false, signatures: 34, sheets: 'kept', dropWhere: null }], null);
+		expect(await appHandoffs()).toEqual([]);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: 'Casey Placeholder', in_field_hands: 34 });
+	});
+
+	test('Handed to you calls off a pickup nobody has taken', async () => {
+		const key = await averyReports();
+		await saveAfter(db, orgId, 'o', MARKET_THU, [{ bookingKey: key, attendance: 'showed', plusOne: false, signatures: 34, sheets: 'handed', dropWhere: null }], null);
+		const runs = (await db.select().from(schema.sheet_run)).filter((r) => r.person_key === AVERY);
+		expect(runs.map((r) => r.flag)).toEqual(['cancelled']);
+	});
+
+	test('Left at a drop spot is a receipt too', async () => {
+		const key = await averyReports();
+		await saveAfter(db, orgId, 'o', MARKET_THU, [{ bookingKey: key, attendance: 'showed', plusOne: false, signatures: 34, sheets: 'dropped', dropWhere: 'Front desk' }], null);
+		expect(await bookingOf(AVERY, MARKET_THU)).toMatchObject({ retriever: 'o', with_circulator: null, in_field_hands: 34 });
+	});
+
+	test('a report that says they did not go prefills No-show', async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		await db.delete(schema.handoff).where(and(eq(schema.handoff.org_id, orgId), eq(schema.handoff.person_key, AVERY)));
+		await saveReport(db, orgId, BY, b.source_key, 'went', { went: 'no' });
+		await db.update(schema.booking).set({ attendance: null }).where(eq(schema.booking.source_key, b.source_key));
+		const data = (await load(MARKET_THU)) as { people: { key: string; attendance: string | null; report: string | null }[] };
+		expect(data.people.find((p) => p.key === b.source_key)).toMatchObject({ attendance: 'no-show', report: "Avery's signature collection report: did not go" });
 	});
 });
