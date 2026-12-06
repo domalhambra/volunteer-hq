@@ -88,7 +88,7 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 ### Sheets at sign-up
 
 - Right after a volunteer books on their own link or the sign-up page, the app asks about sheets: they have some, they print their own (only when Settings allows it), they pick them up, they want them dropped off, or they are not sure. Then, optionally, how the signed sheets come back. Each answer has a default, so a volunteer can skip.
-- Each booking then shows a colored sheet tag after its status word, on the schedule, People and the person's page: green when sheets are in hand or the volunteer has their own, blue when a giver is named, amber when something is still to ask, red when it needs you now.
+- Each booking then shows a colored sheet tag after its status word, on the schedule, People and the person's page: green when sheets are in hand or the volunteer has their own, blue when a giver is named (the tag then reads "Sheets assigned"), amber when something is still to ask, red when it needs you now.
 - The answer is what the volunteer expects. Sheets count as theirs only when someone hands them over and says so.
 - No answer? On the person's page, **Answer for <first>** opens the same questions for you to fill in. Updates also lists "has no sheets assigned" items with **Ask <first> about sheets**.
 - **Name the giver.** The person moves on once someone is named to get them the sheets: a runner (a planned run in a moved group), a drop spot, a member at the shift, or their own sheets. **Choose who hands <first> the sheets** opens that job.
@@ -107,12 +107,12 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 - A pickup needs someone named to collect it. In a moved group, **Choose who picks up** fills the open pickup run with a runner. A drop-off with nobody to take it shows **Choose who receives them**, and red "Nobody to take them" a day later. **Add the time** sets when.
 - **Receipts.** The campaign has the signatures only when someone at the campaign says so. In a moved group that is your **Got them**, the Petition Keeper's **Got them from <runner>** (on their Updates and the collect list), or "Handed to you" or "Left at a drop spot" on **After a shift**. A receipt fills the Retriever, moves the count to In field hands, and calls off a pickup no runner has taken. A runner's Done does not: the sheets show "with <runner>" until the receipt.
 - The Petition Keeper is the member who takes sheets at a drop spot. Set drop spots and who takes sheets at each in Settings, under Petition sheets.
-- When a runner's sheet count on Done differs from the volunteer's, Updates shows both, with **<runner>'s 5 is right**, **<first>'s 6 is right** and **A different number**. Until you choose, the lower count is used. Signatures stay as reported.
+- When a runner's sheet count on Done differs from the volunteer's, Updates shows both, with **<runner>'s 5 is right**, **<first>'s 6 is right** and **A different number**. After you choose, the card shows whose count and when ("Alex's count, chosen by you Dec 6, 6:40 pm"). Until you choose, totals use the lower count, and the person's page says so. Signatures stay as reported.
 
 ### Runners and their own link
 
 - A runner is a person marked as someone who can deliver and pick up petition sheets. Runners have one personal link, the same as every volunteer; its sections follow what they do.
-- On it a runner sees **What you're carrying** (blank sheets in their stock and signed sheets on the way to the Petition Keeper), **Your runs** with **Got it, I'll go**, Done and **I can't do it**, and **Sheets to move near you**: runs nobody has taken, their part of town first, each with **I'll take it** and **Recommend someone else**. An untaken run shows the street and part of town only.
+- On it a runner sees **What you're carrying** (blank sheets in their stock and signed sheets on the way to the Petition Keeper, named, or to "your organizer" when the group has none), **Your runs** with **Got it, I'll go**, Done and **I can't do it**, and **Sheets to move near you**: runs nobody has taken, their part of town first, each with **I'll take it** and **Recommend someone else**. An untaken run shows the street and part of town only.
 - Each run shows the runner's blank sheets after the runs before it. When they are short it says how many more to get from the Petition Keeper.
 - "I can't do it" puts the run back on the open list and tells you on Updates. A recommendation reaches Updates too; only you ask or book the person recommended.
 - The volunteer sees who brings their sheets and when, with **I got them** and **They haven't come**. "They haven't come" puts a red item on Updates at once.

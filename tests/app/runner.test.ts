@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { cancelRun, finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
+import { keeperWords, keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -490,8 +490,8 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		// The person page line: the chosen badge, who chose and when, the other count, and Undo.
 		const [pair] = await sheetCounts(db, orgId, FINLEY);
 		expect(await chosenLine(db, orgId, pair, DANA, 'America/New_York')).toEqual({
-			badge: '6 sheets, chosen',
-			words: 'chosen by you Dec 8.',
+			badge: '6 sheets',
+			words: expect.stringMatching(/^Finley's count, chosen by you Dec 8, \d{1,2}(:\d\d)? (am|pm)\.$/),
 			other: 'Alex picked up 5.',
 			undo: chose!.change
 		});
@@ -795,6 +795,13 @@ describe('red team: Done checks the mode under the lock (7)', () => {
 	});
 });
 
+describe('B3: who signed sheets go to reads the same everywhere', () => {
+	test('the Petition Keeper by name when there is one, else your organizer', () => {
+		expect(keeperWords({ first: 'Dana' })).toBe('Dana, the Petition Keeper');
+		expect(keeperWords(null)).toBe('your organizer');
+	});
+});
+
 describe('re-check: why a taken pickup is off (2)', () => {
 	test("an organizer's cancel says who took it off; only a receipt says the campaign has the sheets", async () => {
 		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
@@ -802,7 +809,7 @@ describe('re-check: why a taken pickup is off (2)', () => {
 		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
 		if (!made?.ok) throw new Error('not planned');
 		expect(await cancelRun(db, orgId, DANA, made.id)).toMatchObject({ words: expect.any(String) });
-		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("Dana took this pickup off the plan. Nothing to collect. If you already have Finley's sheets, bring them to the Petition Keeper.");
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("Dana took this pickup off the plan. Nothing to collect. If you already have Finley's sheets, bring them to Dana, the Petition Keeper.");
 	});
 });
 

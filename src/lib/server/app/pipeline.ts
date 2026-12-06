@@ -9,6 +9,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
 import { forOrg } from '../db/scope';
+import { bookingsWithDays } from './runFlags';
 import { LATE } from '../../schedule/custody';
 import { daysBetween, dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
@@ -632,7 +633,9 @@ export async function pipeline(db: Db, group: Group, now: Date, scope: Scope): P
 	const pl = build(a, group, now, scope);
 	// G18: the row's own run's recommendations, from the rows already read.
 	const pre = { suggestions: a.suggestions, people: new Map(a.people.map((p) => [p.source_key, p])) };
-	const rows = [...[...pl.people.values()].flat(), ...pl.alsoAt2].filter((r) => r.runId);
+	// B2: a recommendation is only news while the run has nobody; once a runner is named it is spent.
+	const hasRunner = new Set(a.runs.filter((r) => r.runner_key || (r.runner ?? '').trim()).map((r) => r.id));
+	const rows = [...[...pl.people.values()].flat(), ...pl.alsoAt2].filter((r) => r.runId && !hasRunner.has(r.runId));
 	for (const r of rows) r.recommends = (await recommendedFor(db, group.id, r.runId!, pre))[0]?.words ?? null;
 	return pl;
 }
@@ -826,18 +829,39 @@ export type StopMove = { n: number; name: string; words: string; href: string };
  * there; no move says where they still are and why. Null when they are on no
  * stop now. The toast shows it with "Go to <n>".
  */
-export async function stopMove(db: Db, group: Group, personKey: string, before: number | null, now = new Date()): Promise<StopMove | null> {
+export async function stopMove(db: Db, group: Group, personKey: string, before: number | null, now = new Date(), bookingKey: string | null = null): Promise<StopMove | null> {
 	const pl = await pipeline(db, group, now, 'everyone');
 	const at = pl.stops.find((s) => (pl.people.get(s.n) ?? []).some((r) => r.personKey === personKey));
 	if (!at) return null;
 	const row = (pl.people.get(at.n) ?? []).find((r) => r.personKey === personKey)!;
 	const first = firstName(row.name);
 	const waiting = (group.petition_on ? WAITING : WAITING_NO_PETITION)[at.n];
+	// B1: a job on one shift, while another shift holds the person at this stop, names that shift and why.
+	const other = bookingKey && row.bookingKey && row.bookingKey !== bookingKey;
+	const why = (row.late ?? row.tag.words).toLowerCase();
 	const words =
 		before !== at.n
 			? `${first} moved to ${at.n} ${at.name}. Next stop: ${at.count} waiting for ${waiting}.`
-			: `${first} is still at ${at.n} ${at.name}: ${(group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
+			: other
+				? `Saved for this shift. ${first} is still at ${at.n} ${at.name} for ${row.shift ?? 'another shift'}: ${why}.`
+				: `${first} is still at ${at.n} ${at.name}: ${(group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
 	return { n: at.n, name: at.name, words, href: `/pipeline?stop=${at.n}` };
+}
+
+/**
+ * B1: a pickup dated on or after the person's next held shift counts for that
+ * later shift (`pickupFor` bounds it), so the shift it was named on still has
+ * no pickup. Answers the two shift days when that is so, else null.
+ */
+export async function pickupCountsLater(db: Db, orgId: string, bookingKey: string, day: string | null): Promise<{ thisDay: string; nextDay: string } | null> {
+	if (!day) return null;
+	const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	if (!b) return null;
+	const all = await bookingsWithDays(db, orgId, b.person_key);
+	const thisDay = all.find((x) => x.b.source_key === bookingKey)?.date;
+	if (!thisDay) return null;
+	const nextDay = all.filter((x) => HOLDS.has(x.b.state) && x.date > thisDay).map((x) => x.date).sort()[0];
+	return nextDay && day >= nextDay ? { thisDay, nextDay } : null;
 }
 
 /** The job screens and the stop each one moves people to (Task 15), with the petition on and off. */

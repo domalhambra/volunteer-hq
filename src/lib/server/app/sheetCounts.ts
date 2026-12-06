@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortName, shortDateWords, todayIn } from '../../schedule/dates';
+import { clockAt, shortName, shortDateWords, todayIn } from '../../schedule/dates';
 import { isLiveRun } from '../../schedule/custody';
 import { inGroup, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
@@ -212,12 +212,14 @@ export async function chosenLine(db: Db, orgId: string, c: SheetCounts, viewer: 
 	const line = lines[0];
 	const members = line ? await forOrg(db, orgId).select(schema.member, eq(schema.member.email, line.by)) : [];
 	const who = !line ? 'chosen' : line.by === viewer ? 'chosen by you' : `chosen by ${first(members[0]?.name ?? line.by)}`;
-	const when = line ? ` ${shortDateWords(todayIn(zone, line.at))}` : '';
+	const when = line ? ` ${shortDateWords(todayIn(zone, line.at))}, ${clockAt(line.at, zone)}` : '';
+	// P6: whose count it is, then who chose it: "Alex's count, chosen by you Dec 9, 6:40 pm".
+	const whose = c.chosen.from === 'run' ? `${c.runner}'s count` : c.chosen.from === 'report' ? `${c.first}'s count` : 'A different number';
 	const other =
 		c.chosen.from === 'report'
 			? `${c.runner} picked up ${c.taken}.`
 			: c.chosen.from === 'run'
 				? `${c.first} reported ${c.reported}.`
 				: `${c.first} reported ${c.reported}, ${c.runner} picked up ${c.taken}.`;
-	return { badge: `${sheetsWord(c.chosen.n)}, chosen`, words: `${who}${when}.`, other, undo: line?.id ?? null };
+	return { badge: sheetsWord(c.chosen.n), words: `${whose}, ${who}${when}.`, other, undo: line?.id ?? null };
 }

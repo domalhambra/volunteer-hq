@@ -259,6 +259,7 @@
 							{:else}
 								<div class="countline">
 									<p><span class="badge">{c.reported}</span> <span class="badge">{c.taken}</span></p>
+									<p class="quiet">{c.until}</p>
 									{#if data.moved}
 										<div class="row">
 											{#each [['run', c.keys.run], ['report', c.keys.report]] as [from, label] (from)}
