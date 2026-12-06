@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { migrate } from 'drizzle-orm/neon-serverless/migrator';
+import { backfillLine, backfillPickupLinks } from './backfillPickupLinks.mjs';
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -74,6 +75,8 @@ async function main(env) {
 		await migrate(drizzle(pool), { migrationsFolder: 'drizzle' });
 		const after = await countApplied(pool);
 		console.log(`migrations: ${after - before} applied, ${before} already there`);
+		// Data backfills that are safe to run on every build (no-ops once done).
+		console.log(backfillLine(await backfillPickupLinks((text) => pool.query(text))));
 		return 0;
 	} catch (error) {
 		console.error(`migrations: failed (${errorKind(error)})`);

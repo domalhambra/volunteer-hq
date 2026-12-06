@@ -8,6 +8,7 @@ import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
 import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, type Collector, type WayBack } from '../../src/lib/server/app/report';
 import { enterReport } from '../../src/lib/server/app/reportEntry';
+import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
@@ -860,5 +861,77 @@ describe('naming the collector', () => {
 		// A runner fills the run; no receipt (P1).
 		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, FINLEY))).toEqual([]);
 		expect((await bookingOf()).retriever).toBeFalsy();
+	});
+
+	test('moved: a saved collector is a planned return, so the person moves from stop 5 to 6 (S10)', async () => {
+		await moved();
+		await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		await counted();
+		await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' });
+		const g = await group();
+		const before = await stopNow(db, g, FINLEY, NOW);
+		expect(before).toBe(5);
+		const done = await nameCollector(db, orgId, DANA, BOOKING, { who: ALEX, whoKind: 'runner', where: null, day: '2025-12-07', when: null }, { now: NOW });
+		expect(done).toMatchObject({ ok: true });
+		expect(await stopNow(db, g, FINLEY, NOW)).toBe(6);
+		const move = await stopMove(db, g, FINLEY, before, NOW);
+		expect(move?.words).toMatch(/^Finley moved to 6 Sheet return planned\./);
+	});
+
+	describe('a pickup names its shift and drop-off (Dom, 2026-12-06)', () => {
+		const THU_KEY = 'app:booking-finley-thu';
+		/** Finley held Thursday and Saturday; Thursday's report, entered on Saturday, asks for a pickup. */
+		async function thursdayPickup() {
+			await moved();
+			await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+			await finleyShift(THU_KEY, '2025-12-04');
+			await step('went', { went: 'yes' }, THU_KEY);
+			await step('count', { signatures: 34 }, THU_KEY);
+			await step('place', {}, THU_KEY);
+			expect(await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' }, THU_KEY)).toMatchObject({ ok: true });
+		}
+		const runs = async () => scoped().select(schema.sheet_run, eq(schema.sheet_run.kind, 'pickup'));
+
+		test("Blake's case: Thursday's pickup, dated after Saturday, is Thursday's planned return", async () => {
+			await thursdayPickup();
+			const [open] = await runs();
+			// Own sheets: nothing was dropped off, so the pickup names the booking alone.
+			expect(open).toMatchObject({ booking_key: THU_KEY, closes_run: null, date: SAT });
+			const g = await group();
+			const before = await stopNow(db, g, FINLEY, NOW);
+			expect(await nameCollector(db, orgId, DANA, THU_KEY, { who: ALEX, whoKind: 'runner', where: null, day: '2025-12-07', when: null }, { now: NOW })).toMatchObject({ ok: true });
+			expect(await runs()).toEqual([expect.objectContaining({ id: open.id, runner: 'Alex Sample', booking_key: THU_KEY, date: '2025-12-07' })]);
+			// Thursday is planned; Saturday has no report yet, so Finley stays at 5, and the line says why.
+			const move = await stopMove(db, g, FINLEY, before, NOW);
+			expect(move?.words).toBe('Finley is still at 5 After action: Volunteer signature collection report: not asked yet.');
+			// Saturday's report makes Saturday's own pickup, never Thursday's.
+			await counted();
+			await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' });
+			const both = await runs();
+			expect(both).toHaveLength(2);
+			expect(both.find((r) => r.id !== open.id)).toMatchObject({ booking_key: BOOKING, runner: null });
+			expect((await stopMove(db, g, FINLEY, 5, NOW))?.words).toBe('Finley is still at 5 After action: Volunteer signature collection report: nobody to pick up yet.');
+		});
+
+		test('the plan form with no open pickup names the shift whose report asked for one', async () => {
+			await thursdayPickup();
+			await scoped().update(schema.sheet_run, { flag: 'cancelled' }, eq(schema.sheet_run.kind, 'pickup'));
+			const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-08', where: null, sheets: null, runnerKnows: false });
+			expect(made).toMatchObject({ ok: true });
+			const [row] = await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, (made as { id: string }).id));
+			expect(row).toMatchObject({ booking_key: THU_KEY, closes_run: null });
+		});
+
+		test('a pickup after a drop-off names that drop-off', async () => {
+			await moved();
+			await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+			const [drop] = await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: FINLEY, runner: 'Alex Sample', runner_key: ALEX, date: '2025-12-05', sheets: 10, done_at: new Date('2025-12-05T15:00:00Z') });
+			// A delivery before an earlier shift is that shift's, not this one's.
+			await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: FINLEY, runner: 'Alex Sample', runner_key: ALEX, date: '2025-11-20', sheets: 10 });
+			await finleyShift('app:booking-finley-nov', '2025-11-22');
+			await counted();
+			await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' });
+			expect((await runs())[0]).toMatchObject({ booking_key: BOOKING, closes_run: drop.id });
+		});
 	});
 });

@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortName, shortDateWords, todayIn } from '../../schedule/dates';
+import { clockAt, shortName, shortDateWords, todayIn, weekdayWords } from '../../schedule/dates';
 import { isLiveRun } from '../../schedule/custody';
 import { inGroup, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
@@ -45,13 +45,16 @@ export type SheetCounts = {
 };
 
 /**
- * The report a pickup run collected: of the person's reports with a pickup
- * way back and a sheet count, the one for the latest shift on or before the
- * run's day, else the latest. Null with none.
+ * The report a pickup run collected: the report of the booking the run names.
+ * For a run made before the link, of the person's reports with a pickup way
+ * back and a sheet count, the one for the latest shift on or before the run's
+ * day, else the latest. Null with none.
  */
 async function reportFor(t: Db, orgId: string, run: Run, reports: Report[]): Promise<Report | null> {
 	const mine = reports.filter((r) => r.person_key === run.person_key && r.return_how === 'pickup' && r.sheets !== null);
 	if (mine.length === 0) return null;
+	// A pickup names its booking (Dom, 2026-12-06); the date rule below is only for rows made before the link.
+	if (run.booking_key) return mine.find((r) => r.booking_key === run.booking_key) ?? null;
 	const dateOf = new Map((await bookingsWithDays(t, orgId, run.person_key)).map((x) => [x.b.source_key, x.date]));
 	const dated = mine.map((r) => ({ r, date: dateOf.get(r.booking_key) ?? '' })).sort((a, b) => b.date.localeCompare(a.date));
 	return (dated.find((x) => x.date <= run.date) ?? dated[0]).r;
@@ -203,7 +206,18 @@ async function receiptSince(t: Db, orgId: string, pair: SheetCounts) {
 	);
 }
 
-/** The person page's line once chosen (G13): the chosen count, who chose and when, the other count, and the history line to undo. */
+/** "Wed Dec 9, 6:40 pm": the weekday, date and clock time of an instant in the zone, as the two-counts card says when a count was chosen. */
+const chosenAt = (at: Date, zone: string) => {
+	const day = todayIn(zone, at);
+	return `${weekdayWords(day).slice(0, 3)} ${shortDateWords(day)}, ${clockAt(at, zone)}`;
+};
+
+/**
+ * The person page's line once chosen (G13, mockup "After Alex's 5 is right"):
+ * the chosen count as the badge, then whose count it is, who chose and when
+ * ("Alex's count, chosen by you Wed Dec 9, 6:40 pm."), the other count, and
+ * the history line to undo.
+ */
 export async function chosenLine(db: Db, orgId: string, c: SheetCounts, viewer: string, zone: string) {
 	if (!c.chosen) return null;
 	const lines = (await forOrg(db, orgId).select(schema.change, eq(schema.change.record_key, c.reportId)))
@@ -211,13 +225,14 @@ export async function chosenLine(db: Db, orgId: string, c: SheetCounts, viewer: 
 		.sort((a, b) => b.at.getTime() - a.at.getTime());
 	const line = lines[0];
 	const members = line ? await forOrg(db, orgId).select(schema.member, eq(schema.member.email, line.by)) : [];
+	const whose = c.chosen.from === 'report' ? `${c.first}'s count` : c.chosen.from === 'run' ? `${c.runner}'s count` : 'a different number';
 	const who = !line ? 'chosen' : line.by === viewer ? 'chosen by you' : `chosen by ${first(members[0]?.name ?? line.by)}`;
-	const when = line ? ` ${shortDateWords(todayIn(zone, line.at))}` : '';
+	const when = line ? ` ${chosenAt(line.at, zone)}` : '';
 	const other =
 		c.chosen.from === 'report'
 			? `${c.runner} picked up ${c.taken}.`
 			: c.chosen.from === 'run'
 				? `${c.first} reported ${c.reported}.`
 				: `${c.first} reported ${c.reported}, ${c.runner} picked up ${c.taken}.`;
-	return { badge: `${sheetsWord(c.chosen.n)}, chosen`, words: `${who}${when}.`, other, undo: line?.id ?? null };
+	return { badge: sheetsWord(c.chosen.n), words: `${whose}, ${who}${when}.`, other, undo: line?.id ?? null };
 }

@@ -490,8 +490,8 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		// The person page line: the chosen badge, who chose and when, the other count, and Undo.
 		const [pair] = await sheetCounts(db, orgId, FINLEY);
 		expect(await chosenLine(db, orgId, pair, DANA, 'America/New_York')).toEqual({
-			badge: '6 sheets, chosen',
-			words: 'chosen by you Dec 8.',
+			badge: '6 sheets',
+			words: "Finley's count, chosen by you Mon Dec 8, 10 am.",
 			other: 'Alex picked up 5.',
 			undo: chose!.change
 		});

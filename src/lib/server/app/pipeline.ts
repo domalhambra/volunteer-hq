@@ -374,7 +374,8 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 		runner: r.runner,
 		doneAt: r.done_at,
 		flag: r.flag,
-		plannedAt: ix.firstLine.get(r.id) ?? null
+		plannedAt: ix.firstLine.get(r.id) ?? null,
+		bookingKey: r.booking_key
 	}));
 	const signup = (ix.signupsOf.get(p.source_key) ?? []).filter((x) => x.submitted_on).map((x) => x.submitted_on!).sort()[0];
 	// What they said they can do: the newest week's times, else their usual times.
@@ -630,7 +631,7 @@ export async function pipeline(db: Db, group: Group, now: Date, scope: Scope): P
 	const a = await readAll(db, group, now);
 	const pl = build(a, group, now, scope);
 	// G18: the row's own run's recommendations, from the rows already read.
-	const pre = { suggestions: a.suggestions, people: new Map(a.people.map((p) => [p.source_key, p])) };
+	const pre = { suggestions: a.suggestions, people: new Map(a.people.map((p) => [p.source_key, p])), runs: a.runs };
 	const rows = [...[...pl.people.values()].flat(), ...pl.alsoAt2].filter((r) => r.runId);
 	for (const r of rows) r.recommends = (await recommendedFor(db, group.id, r.runId!, pre))[0]?.words ?? null;
 	return pl;
@@ -832,10 +833,13 @@ export async function stopMove(db: Db, group: Group, personKey: string, before: 
 	const row = (pl.people.get(at.n) ?? []).find((r) => r.personKey === personKey)!;
 	const first = firstName(row.name);
 	const waiting = (group.petition_on ? WAITING : WAITING_NO_PETITION)[at.n];
+	// At stop 5 the reason is the row's own ("not asked yet", "nobody to pick up yet"): one shift's report can be
+	// in while another shift keeps the person there (Dom, 2026-12-06). Elsewhere the stop's words (10.5).
+	const own = group.petition_on && at.n === 5 && row.tag.words ? row.tag.words[0].toLowerCase() + row.tag.words.slice(1) : null;
 	const words =
 		before !== at.n
 			? `${first} moved to ${at.n} ${at.name}. Next stop: ${at.count} waiting for ${waiting}.`
-			: `${first} is still at ${at.n} ${at.name}: ${(group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
+			: `${first} is still at ${at.n} ${at.name}: ${own ?? (group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
 	return { n: at.n, name: at.name, words, href: `/pipeline?stop=${at.n}` };
 }
 

@@ -153,6 +153,8 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			bookingKey: c.bookingKey,
 			reported: `${c.reported} ${c.reported === 1 ? 'sheet' : 'sheets'}, ${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`,
 			taken: `${c.taken} ${c.taken === 1 ? 'sheet' : 'sheets'}, ${c.runner} picked up`,
+			// Before a choice, the totals take the lower count (G13); the mockup says so under the badges.
+			lower: `Until you choose, totals use the lower count, ${c.counts}.`,
 			keys: {
 				run: `${c.runner}'s ${c.taken} is right`,
 				report: `${c.first}'s ${c.reported} is right`,

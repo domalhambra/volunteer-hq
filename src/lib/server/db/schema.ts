@@ -663,7 +663,12 @@ export const sheet_run = pgTable('sheet_run', {
 	runner_knows: boolean('runner_knows').notNull().default(false),
 	// The count the runner typed on Done (G13).
 	taken: integer('taken'),
-	flag: text('flag').$type<RunFlag>()
+	flag: text('flag').$type<RunFlag>(),
+	// A pickup's shift (Dom, 2026-12-06): the booking whose signatures it collects,
+	// set when the pickup is made. Null on rows made before the link; those keep the date rule.
+	booking_key: text('booking_key'),
+	// A pickup's drop-off (Dom, 2026-12-06): the delivery run that brought that booking its sheets; null when none did.
+	closes_run: uuid('closes_run')
 });
 
 /** The plan for the sheets of one booking: what the person has, who gives them, who collects them. */

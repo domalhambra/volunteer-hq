@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { daySentence, rangeSentence, shiftsBetween } from '../../src/lib/server/app/schedule';
+import { planRun } from '../../src/lib/server/app/petition';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
 import { eventFor } from '../helpers/event';
@@ -160,6 +161,24 @@ describe('the sheet tag on the schedule day', () => {
 		expect((await on(ROWAN)).sheet).toEqual({ words: 'Says they have sheets', tone: 'ask' });
 		await db.update(schema.booking).set({ deliverer: 'Alex Sample' }).where(eq(schema.booking.id, b.id));
 		expect((await on(ROWAN)).sheet).toEqual({ words: 'Sheets delivered', tone: 'ready' });
+	});
+
+	test('a drop-off reads Sheets assigned once a runner is named, as stop 3 does (B2)', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const ROWAN = 'email:rowan@example.org';
+		const market = (await shiftsBetween(db, orgId, THU, THU, { seesPrivate: true }, 'America/New_York', FAR))[0];
+		await db.insert(schema.person).values({ org_id: orgId, source_key: ROWAN, source_row: 0, name: 'Rowan Example', phone: '202-555-0100', home_address: '12 Sample St NE' });
+		const [b] = await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:rowan', source_row: 0, person_key: ROWAN, shift_key: market.key, state: 'booked', source: 'organizer' }).returning();
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b.source_key, person_key: ROWAN, shift_key: b.shift_key, answered_at: FAR, answered_by: 'dana@example.org', has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' });
+		// The open delivery the answer made, with no runner yet (C4).
+		const [run] = await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: ROWAN, date: '2025-12-03', sheets: 40 }).returning();
+		expect((await on(ROWAN)).sheet).toEqual({ words: 'Needs a drop-off', tone: 'set' });
+		const named = await planRun(db, orgId, 'dana@example.org', { kind: 'delivery', personKey: ROWAN, runner: 'Alex Sample', runnerKey: null, date: '2025-12-03', where: null, sheets: null, runnerKnows: false, runId: run.id });
+		expect(named).toMatchObject({ ok: true });
+		expect((await on(ROWAN)).sheet).toEqual({ words: 'Sheets assigned', tone: 'set' });
+		const body = await page();
+		expect(body).toMatch(/Rowan Example [^.]{0,40}Sheets assigned/);
+		expect(body).not.toMatch(/Rowan Example [^.]{0,40}Needs a drop-off/);
 	});
 
 	test('a viewer is shown no sheet tag', async () => {
