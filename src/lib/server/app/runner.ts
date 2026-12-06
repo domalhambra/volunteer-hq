@@ -8,7 +8,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
@@ -195,8 +195,19 @@ export type NearRun = {
 	near: 'same' | 'next' | 'across';
 	sheets: number | null;
 	/** G18: the group's other runners, nearest the run first, for "Recommend someone else". */
-	runners: { key: string; name: string }[];
+	runners: { key: string; name: string; area: string | null; load: string }[];
 };
+
+
+/** "SE · next part over": a runner's part of town against the run's. Null when the runner's is not on file. */
+const runnerArea = (runnerQuadrant: string | null | undefined, runQuadrant: string | null) => {
+	const own = letters(runnerQuadrant);
+	if (!own) return null;
+	return runQuadrant && letters(runQuadrant) ? `${own.toUpperCase()} · ${NEAR_WORDS[nearness(runQuadrant, runnerQuadrant)]}` : own.toUpperCase();
+};
+
+/** "Runs sheets · 3 runs this week": the runs named for them, Monday to Sunday. */
+const runnerLoad = (n: number) => `Runs sheets · ${n === 0 ? 'no runs' : n === 1 ? '1 run' : `${n} runs`} this week`;
 
 /**
  * Sheets to move near you (G6, C4): the live runs with no runner, not the
@@ -208,7 +219,12 @@ export type NearRun = {
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
 	const scoped = forOrg(db, orgId);
-	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, isNull(schema.sheet_run.runner)), scoped.select(schema.person)]);
+	const monday = mondayOf(today);
+	const sunday = addDays(monday, 6);
+	const [all, people] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person)]);
+	const runs = all.filter((r) => !r.runner);
+	const thisWeek = new Map<string, number>();
+	for (const r of all) if (r.runner_key && isLiveRun(r) && r.date >= monday && r.date <= sunday) thisWeek.set(r.runner_key, (thisWeek.get(r.runner_key) ?? 0) + 1);
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const home = personOf.get(personKey)?.home_quadrant ?? null;
 	return runs
@@ -233,7 +249,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
 					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
-					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
+					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner', area: runnerArea(x.home_quadrant, where), load: runnerLoad(thisWeek.get(x.source_key) ?? 0) }))
 			};
 		})
 		.sort((a, b) => ORDER[a.near] - ORDER[b.near] || a.date.localeCompare(b.date));
@@ -790,7 +806,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 		});
 	}
 	// G18: a runner's recommendation, until the organizer decides.
-	items.push(...(await suggestionNeeds(db, group.id, at)));
+	items.push(...(await suggestionNeeds(db, group.id, at, today)));
 	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
 	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
 		const fields = { booking: c.bookingKey };
@@ -940,13 +956,23 @@ export async function recommendedFor(
 	});
 }
 
+/** ", today after 5 pm": the run's day, and the time the run's own words give, if any (G18). */
+function runWhen(run: Run, today: string): string {
+	const day = whenWords(run.date, today).replace(/^on /, '');
+	const time = /\b(?:after|before|by|around|at)\s+\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/i.exec(run.where_text ?? '')?.[0];
+	return `, ${day}${time ? ` ${time}` : ''}`;
+}
+
+/** A note as a sentence: "Lives on Mock Ave" ends with a period. */
+const sentence = (note: string) => (/[.!?]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`);
+
 /**
  * G18: one Updates item per open recommendation on a run still open with no
  * runner. "Alex recommends Morgan Fixture for Jordan's pickup." with "Make
  * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
  * and "Call Sam"; "Not now" closes it.
  */
-async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedItem[]> {
+async function suggestionNeeds(db: Db, orgId: string, at: Date, today: string): Promise<NeedItem[]> {
 	const scoped = forOrg(db, orgId);
 	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];
@@ -971,7 +997,7 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 			id: `run-suggested:${sg.id}`,
 			kind: 'sheets',
 			who: forWhom,
-			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
+			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}${runWhen(run, today)}.${sg.note ? ` "${sentence(sg.note)}"` : ''}`,
 			actions: [
 				sg.person_key
 					? { label: `Make ${first} the runner`, post: '/updates?/suggestion', fields: { ...fields, how: 'made-runner' } }
@@ -980,7 +1006,9 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 				{ label: 'Not now', post: '/updates?/suggestion', fields: { ...fields, how: 'not-now' } }
 			],
 			at,
-			late: false
+			late: false,
+			// Ahead of the group's other rows: a busy "Sheets to distribute" hid it behind "Show n more".
+			leads: true
 		});
 	}
 	return items;

@@ -114,7 +114,8 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 - A runner is a person marked as someone who can deliver and pick up petition sheets. Runners have one personal link, the same as every volunteer; its sections follow what they do.
 - On it a runner sees **What you're carrying** (blank sheets in their stock and signed sheets on the way to the Petition Keeper, named, or to "your organizer" when the group has none), **Your runs** with **Got it, I'll go**, Done and **I can't do it**, and **Sheets to move near you**: runs nobody has taken, their part of town first, each with **I'll take it** and **Recommend someone else**. An untaken run shows the street and part of town only.
 - Each run shows the runner's blank sheets after the runs before it. When they are short it says how many more to get from the Petition Keeper.
-- "I can't do it" puts the run back on the open list and tells you on Updates. A recommendation reaches Updates too; only you ask or book the person recommended.
+- "I can't do it" puts the run back on the open list and tells you on Updates.
+- **Recommend someone else** opens a pop-up over the runner's page: the other runners, with their part of town and how many runs they have this week, or "Someone else" with a name, a phone and a note. The recommendation leads its group on Updates, with **Make Morgan the runner**, **Call Morgan** and **Not now**. Only you ask or book the person recommended.
 - The volunteer sees who brings their sheets and when, with **I got them** and **They haven't come**. "They haven't come" puts a red item on Updates at once.
 - An old runner link (`/r/...`) opens the runner's own link, for the runner it was made for while they still have the run. A link made before 2026-12-05 names no runner and shows the link-problem page: send the runner their own link instead.
 

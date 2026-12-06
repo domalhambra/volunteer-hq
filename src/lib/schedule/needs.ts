@@ -44,6 +44,12 @@ export type NeedItem = {
 	at: Date;
 	/** Red: the shift is too close to wait (sheets within 3 days). */
 	late?: boolean;
+	/**
+	 * Leads its group, ahead of nearest first: a decision someone else is
+	 * waiting on (a runner's recommendation, G18), which a busy group would
+	 * otherwise put behind "Show n more".
+	 */
+	leads?: boolean;
 };
 
 export type NeedInput = {
@@ -155,7 +161,7 @@ export function needsYou({ shifts, now, zone, mode, snoozed, extra = [] }: NeedI
 		.sort((a, b) => {
 			const ad = Math.abs(a.at.getTime() - now.getTime());
 			const bd = Math.abs(b.at.getTime() - now.getTime());
-			return ad - bd || a.id.localeCompare(b.id);
+			return Number(!!b.leads) - Number(!!a.leads) || ad - bd || a.id.localeCompare(b.id);
 		});
 }
 

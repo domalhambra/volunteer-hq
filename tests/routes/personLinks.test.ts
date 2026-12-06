@@ -29,6 +29,7 @@ import sheetsPage from '../../src/routes/(public)/v/[token]/sheets/+page.svelte'
 import * as report from '../../src/routes/(public)/v/[token]/report/+page.server';
 import reportPage from '../../src/routes/(public)/v/[token]/report/+page.svelte';
 import { saveReturn, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import * as updates from '../../src/routes/(app)/updates/+page.server';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const AVERY = 'email:avery@example.org';
@@ -1233,6 +1234,7 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		return outcome(async () => (mine.actions as Record<string, (e: never) => unknown>)[action]((await ev(token, `/v/${token}`, form)) as never));
 	};
 	const runOf = async (id: string) => (await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, id)))[0];
+	const danaId = async () => (await db.select().from(schema.member).where(eq(schema.member.email, DANA)))[0].id;
 	const RUNNER = ["What you're carrying", 'Your runs', 'Sheets to move near you'];
 
 	test('the sections come in order, each with a banded heading', async () => {
@@ -1433,7 +1435,16 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(near).toContain('Recommend someone else');
 		expect(near).toContain('Someone else');
 		expect(near).toContain('Send to your organizer');
+		// Without script the form opens under its key; with script the key opens the dialog.
 		expect(body).toContain('<details class="recommend');
+		expect(body).toMatch(/<dialog class="rec[ "]/);
+		expect(near).toContain('Who would you recommend?');
+		expect(near).toContain('Pick up signed sheets, Fixture Rd SW · Today, Tue Dec 2');
+		expect(near).toContain('Runs sheets · no runs this week');
+		expect(near).toContain('Write in who');
+		expect(near).toContain('Their phone, if you know it');
+		expect(near).toContain('Anything your organizer should know');
+		expect(near).toContain('Nobody is asked yet. Your organizer decides who to contact.');
 		expect(body).toMatch(/name="who" value="email:avery@example\.org"/);
 		// Casey is not listed to Casey.
 		expect(body).not.toMatch(/name="who" value="email:casey@example\.org"/);
@@ -1447,6 +1458,39 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect((await post(CASEY, 'recommend', { run: devonRun })).returned).toMatchObject({ status: 400 });
 		// Not a runner: 403.
 		expect((await post(BLAKE, 'recommend', { run: devonRun, who: AVERY })).thrown).toMatchObject({ status: 403 });
+	});
+
+	test('a recommendation sent from the own link is an item on Updates, and its keys work (G18)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		expect((await post(CASEY, 'recommend', { run: devonRun, who: AVERY, note: 'Lives on Mock Ave.' })).thrown).toMatchObject({ status: 303 });
+		const load = async () => (await updates.load((await eventFor(db, orgId, { memberId: await danaId(), path: '/updates' })) as never)) as unknown as { groups: { rows: { id: string; words: string; actions: { label: string; post?: string; fields?: Record<string, string> }[] }[] }[] };
+		const item = () => load().then((d) => d.groups.flatMap((g) => g.rows).find((r) => r.id.startsWith('run-suggested:')));
+		const it = await item();
+		expect(it).toBeDefined();
+		expect(it!.words).toBe('Casey recommends Avery Example for Devon\'s pickup, today after 5 pm. "Lives on Mock Ave."');
+		expect(it!.actions.map((a) => a.label)).toEqual(['Make Avery the runner', 'Call Avery', 'Not now']);
+		// Make Avery the runner, posted as the Updates row posts it.
+		const make = it!.actions[0];
+		expect(make.post).toBe('/updates?/suggestion');
+		const e = await eventFor(db, orgId, { memberId: await danaId(), path: '/updates', form: { ...make.fields!, back: '/updates' } });
+		const done = await outcome(() => updates.actions.suggestion(e as never));
+		expect(done.thrown).toMatchObject({ status: 303 });
+		expect(await runOf(devonRun)).toMatchObject({ runner_key: AVERY });
+		expect(await item()).toBeUndefined();
+	});
+
+	test('Not now on Updates closes a recommendation and leaves the run open (G18)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		await post(CASEY, 'recommend', { run: devonRun, who: AVERY });
+		const rows = async () => ((await updates.load((await eventFor(db, orgId, { memberId: await danaId(), path: '/updates' })) as never)) as unknown as { groups: { rows: { id: string; actions: { label: string; fields?: Record<string, string> }[] }[] }[] }).groups.flatMap((g) => g.rows).filter((r) => r.id.startsWith('run-suggested:'));
+		const [it] = await rows();
+		const notNow = it.actions.find((a) => a.label === 'Not now')!;
+		const e = await eventFor(db, orgId, { memberId: await danaId(), path: '/updates', form: notNow.fields! });
+		expect((await outcome(() => updates.actions.suggestion(e as never))).thrown).toMatchObject({ status: 303 });
+		expect(await rows()).toEqual([]);
+		expect((await runOf(devonRun)).runner).toBeNull();
 	});
 
 	test("Got it, I'll go sets runner_knows", async () => {
