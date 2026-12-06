@@ -4,8 +4,8 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib/server/app/petition';
-import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
+import { finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
+import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
@@ -469,6 +469,27 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		expect(await report()).toMatchObject({ count_final: 7, count_from: 'other' });
 		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(7);
 		expect(await items()).toEqual([]);
+	});
+
+	test("choosing after the keeper's receipt changes the sheets back; Undo restores", async () => {
+		await pickedUp(5);
+		await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: null }]);
+		const back = async () => (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened)).map((h) => h.sheets);
+		expect(await back()).toEqual([5]);
+		const chose = await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report');
+		expect(await back()).toEqual([6]);
+		expect((await undo(db, orgId, chose!.change, DANA)).ok).toBe(true);
+		expect(await back()).toEqual([5]);
+		expect(await report()).toMatchObject({ count_final: null, signatures: 140 });
+	});
+
+	test("an organizer's Got them takes the lower count, and a later choice moves it", async () => {
+		await pickedUp(5);
+		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null)).toMatchObject({ ok: true });
+		const back = async () => (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened)).map((h) => ({ sheets: h.sheets, signatures: h.signatures }));
+		expect(await back()).toEqual([{ sheets: 5, signatures: 140 }]);
+		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'other', 7);
+		expect(await back()).toEqual([{ sheets: 7, signatures: 140 }]);
 	});
 
 	test('the signature count stays as the volunteer reported it', async () => {

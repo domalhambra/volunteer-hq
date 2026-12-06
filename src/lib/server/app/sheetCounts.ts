@@ -16,6 +16,7 @@ import { isLiveRun } from '../../schedule/custody';
 import { inGroup, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { bookingsWithDays } from './runFlags';
+import { isPick, isStockRow } from '../../schedule/handoffs';
 
 type Run = typeof schema.sheet_run.$inferSelect;
 type Report = typeof schema.shift_report.$inferSelect;
@@ -39,6 +40,8 @@ export type SheetCounts = {
 	/** The count that comes back: the chosen one, else the lower. */
 	counts: number;
 	chosen: { n: number; from: CountFrom } | null;
+	/** The day the runner pressed Done, in the group's zone. */
+	doneOn: string;
 };
 
 /**
@@ -74,6 +77,7 @@ export async function sheetCounts(t: Db, orgId: string, personKey?: string): Pro
 	if (runs.length === 0) return [];
 	const reports = personKey ? await scoped.select(schema.shift_report, eq(schema.shift_report.person_key, personKey)) : await scoped.select(schema.shift_report);
 	const people = new Map((await scoped.select(schema.person)).map((p) => [p.source_key, p.name]));
+	const [group] = await t.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId));
 	const out = new Map<string, SheetCounts>();
 	for (const run of runs.sort((a, b) => a.date.localeCompare(b.date))) {
 		const r = await reportFor(t, orgId, run, reports);
@@ -89,7 +93,8 @@ export async function sheetCounts(t: Db, orgId: string, personKey?: string): Pro
 			taken: run.taken!,
 			signatures: r.signatures,
 			counts: chosen?.n ?? Math.min(r.sheets, run.taken!),
-			chosen
+			chosen,
+			doneOn: todayIn(group?.zone ?? 'UTC', run.done_at!)
 		});
 	}
 	return [...out.values()];
@@ -119,7 +124,19 @@ export async function chooseCount(db: Db, orgId: string, by: string, bookingKey:
 		const count = from === 'report' ? pair.reported : from === 'run' ? pair.taken : n!;
 		const whose = from === 'report' ? `${pair.first}'s count` : from === 'run' ? `${pair.runner}'s count` : 'a different number';
 		const words = `Sheet count for ${pair.first}: ${sheetsWord(count)}, ${whose}.`;
-		const upd = await updateTracked(t, orgId, { by, batch: newBatch(), words }, 'shift_report', report.id, { count_final: count, count_from: from });
+		const batch = newBatch();
+		const upd = await updateTracked(t, orgId, { by, batch, words }, 'shift_report', report.id, { count_final: count, count_from: from });
+		// Chosen after the receipt (I2): the receipt's sheets back move by the difference, in the same batch, so Undo puts them back.
+		const [booking] = await forOrg(t, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
+		if (booking?.retriever?.trim() && count !== pair.counts) {
+			const receipt = (await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, pair.personKey)))
+				.filter((h) => isPick(h.what_happened) && h.date >= pair.doneOn && !isStockRow(h))
+				.sort((a, b) => b.date.localeCompare(a.date))[0];
+			if (receipt)
+				await updateTracked(t, orgId, { by, batch, words: `Sheets back from ${pair.first}: ${sheetsWord(Math.max(0, (receipt.sheets ?? 0) + count - pair.counts))}.` }, 'handoff', receipt.source_key, {
+					sheets: Math.max(0, (receipt.sheets ?? 0) + count - pair.counts)
+				});
+		}
 		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change, today: todayIn(group.time_zone) };
 	});
 }

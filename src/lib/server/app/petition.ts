@@ -930,6 +930,8 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 			const handover = theirReports.some((r) => r?.return_how === 'handover');
 			const signatures = counted ?? sumOrNull(mine.map((b) => b.with_circulator));
 			const out = await ownSheetsOut(t, orgId, personKey);
+			// G13: two sheet counts for a booking: the chosen, else the lower, is what comes back.
+			const twoCounts = sumOrNull(await Promise.all(mine.map((b) => sheetsBackFor(t, orgId, personKey, b.source_key))));
 			const what = handover ? HANDOFF_KINDS['picked-up'] : HANDOFF_KINDS['dropped-at-office'];
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${what}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
@@ -939,7 +941,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 				what_happened: what,
 				volunteer: p?.name ?? null,
 				handed_by_or_to: retriever,
-				sheets: out > 0 ? out : null,
+				sheets: twoCounts ?? (out > 0 ? out : null),
 				signatures,
 				where_text: theirReports.find((r) => r?.return_how === 'dropoff')?.return_where ?? null
 			});
