@@ -348,6 +348,18 @@ export const smsLink = (phone: string, body: string) =>
 	`sms:${phone.replace(/\D/g, '')}?&body=${encodeURIComponent(body)}`;
 
 /** A delivery or pickup request to one runner: one volunteer's address, one errand (spec section 9). */
+/**
+ * The run's place and the volunteer's address, each said once (B5): when one
+ * holds the other (a drop-off at home, or home with its unit), only the longer.
+ */
+function placeLines(where: string | null, address: string | null): string {
+	const w = (where ?? '').trim();
+	const a = (address ?? '').trim();
+	const key = (s: string) => s.toLowerCase().replace(/\s+/g, ' ');
+	if (w && a && (key(w).startsWith(key(a)) || key(a).startsWith(key(w)))) return w.length >= a.length ? w : a;
+	return [w, a].filter(Boolean).join('\n');
+}
+
 export function runnerRequest(o: {
 	runId: string;
 	kind: 'delivery' | 'pickup';
@@ -365,7 +377,7 @@ export function runnerRequest(o: {
 	const lines = [
 		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,
 		'',
-		[o.where, o.address].filter(Boolean).join('\n') || 'Ask me for the address.',
+		placeLines(o.where, o.address) || 'Ask me for the address.',
 		''
 	];
 	// G22: the runner's own link holds this run, with Done for when it is done.

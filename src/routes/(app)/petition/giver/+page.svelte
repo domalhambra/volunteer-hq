@@ -18,7 +18,8 @@
 			: ''}.
 	</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-	<form method="POST" class="paper card">
+	<!-- The page's own query stays, so a refusal draws the same page (B4). -->
+	<form method="POST" action={`?booking=${encodeURIComponent(data.booking)}&from=${encodeURIComponent(data.from)}&/assign`} class="paper card">
 		<input type="hidden" name="booking" value={data.booking} />
 		<input type="hidden" name="from" value={data.from} />
 		<fieldset>

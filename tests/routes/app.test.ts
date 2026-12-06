@@ -135,6 +135,8 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
 	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
 	['name who picks up', async () => collector.actions.default(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, who: 'name:', typed: 'Morgan Fixture' } }))],
+	['name who gives sheets', async () => giver.actions.assign(await eventFor(db, orgId, { path: '/petition/giver', form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key, giver: 'spot:Office front desk' } }))],
+	['own sheets', async () => giver.actions.own(await eventFor(db, orgId, { path: '/petition/giver', form: { person: BLAKE, count: '5' } }))],
 	['log a handoff', async () => handoff.actions.save(await eventFor(db, orgId, { form: { personKey: BLAKE, date: '2025-12-01', what: 'dropped-off', sheets: '3' } }))],
 	['import a list', async () => importPage.actions.bring(await eventFor(db, orgId, { form: { data: '[["A","a@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email' } }))]
 ];
@@ -1260,7 +1262,7 @@ describe('sheets to arrange on Who has sheets and Updates (8.3, 8.4)', () => {
 		const page = render(giverPage as never, { props: { data, form: null } as never }).body;
 		expect(page).toContain('value="spot:Office front desk"');
 		const save = (from: string) =>
-			outcome(async () => giver.actions.default(await eventFor(db, orgId, { path, form: { booking: ROBIN_THU, giver: 'spot:Office front desk', day: '2025-12-04', from } })));
+			outcome(async () => giver.actions.assign(await eventFor(db, orgId, { path, form: { booking: ROBIN_THU, giver: 'spot:Office front desk', day: '2025-12-04', from } })));
 		expect((await save(back)).thrown).toMatchObject({ status: 303, location: back });
 		const [p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, ROBIN_THU));
 		expect(p).toMatchObject({ giver_kind: 'spot', giver: 'Office front desk', giver_day: '2025-12-04' });

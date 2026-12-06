@@ -112,3 +112,21 @@ Built screens in the local preview (`VHQ_DEV=crowd`, moved, made-up data), after
 - **B3.** Done on a pickup says "Bring the signed sheets to the Petition Keeper", but the carrying note on the same page says "to your organizer" (a6b23bd7 is still a question).
 
 **Not seen with this data:** stop 1's To fix box, stop 6's collector badge, Avery's "Yes, has 20", the own-sheets row, the filled-key rule on runs (87510607), They haven't come and its Updates item (it needs the run's date to pass), and whether the drop-off message carries the runner's link. Those threads stay `mocked`.
+
+## Made-up cases for the final check
+
+Seeded by `seedFinalCheckCases` in `src/lib/server/devCrowd.ts`, so nothing is set up by hand: start `VHQ_DEV=crowd npm run dev`, open `/pipeline?dev-move` once, then the addresses below. Every case person is a made-up Casewell. Dates count from the real today in the group's zone, so each case stays at its stop on any day. Add `&all=1` to a Pipeline address to list every row.
+
+- **Stop 1, To fix before you call.** Tove (no part of town, not called in 3 days, late), Marlo (no phone or email), Ines (nothing missing). `/pipeline?stop=1`; `/pipeline?stop=1&fix=1` shows the two.
+- **Stop 2, "Yes, Hollis has 20".** Hollis said "Yes, I have sheets", 20, on their own link. `/pipeline?stop=2&all=1`.
+- **Stop 3, own sheets.** Pell has 15 of their own on the record: "Has their own sheets", no giver badge. `/pipeline?stop=3&all=1`.
+- **Stop 6, a named collector.** Gale: Corin picks up in two days; the badge reads "Corin Casewell, runner, NW". `/pipeline?stop=6`.
+- **Stop 5, no collector.** Hale: a pickup with a time and an address and nobody named, so the red "?" and "Choose who picks up". `/pipeline?stop=5&all=1`. Stop 6 cannot show a "?": a named collector is what puts a person there (S10).
+- **A runner with several runs (87510607).** Corin's own link: three runs, and only the first, Fenn's drop-off tomorrow, has the filled Done. `/v/preview-link-for-a-made-up-runner-000000`.
+- **They haven't come (8a360375).** Dell's drop-off to Bryn was due yesterday and is not done. Bryn's link shows "They haven't come": `/v/preview-link-for-a-made-up-volunteer-000001`. Updates already has "Bryn's 20 sheets haven't come"; after the press, What happened has the volunteer's line. On the Pipeline, Bryn is late at stop 3: `/pipeline?stop=3`.
+- **The drop-off message (fbe3b94e).** Fenn asked for a drop-off of 30; Corin is named and does not know yet. `/petition/plan?run=00000000-0000-4000-8000-00000000ca01` shows the words for Corin, with Corin's own link.
+- **Stop 7, book again (b18a1ca7).** Ivo's signatures came back five days ago and Ivo said it was worth going back: "Find Ivo a spot". `/pipeline?stop=7&all=1`.
+
+Seen in the preview on 2026-12-06, with two findings for Dom:
+- **B4.** "Yes, Hollis has 20" returns a server error: `/petition/giver` has a default action and a named one (`own`), which SvelteKit refuses. Every "Yes, ... has N" and "Yes, ... prints their own" key fails the same way. Fixed 2026-12-06: the page's actions are all named (`assign` and `own`), its form posts to `assign`, and a test fails on any page that mixes a default action with named ones (`tests/routes/namedActions.test.ts`).
+- **B5.** The drop-off message prints the address twice ("14 Sample St NW 14 Sample St NW") when the run's place is the person's home address, which is what a drop-off answer writes. Fixed 2026-12-06: when the run's place and the address hold one another, the message says the longer once (`runnerRequest` in `src/lib/schedule/messages.ts`).

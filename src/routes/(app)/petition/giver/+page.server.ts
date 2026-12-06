@@ -66,8 +66,10 @@ function giverFrom(raw: string, day: string | null): Giver | null {
 	return { kind, who: raw.slice(at + 1), day };
 }
 
+/** Named only: SvelteKit refuses a page that mixes `default` with named actions (B4). */
 export const actions: Actions = {
-	default: async (event) => {
+	/** The form on this page: who gets the volunteer the sheets, and which day. */
+	assign: async (event) => {
 		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const booking = String(form.get('booking') ?? '');
