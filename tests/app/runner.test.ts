@@ -728,3 +728,14 @@ describe("red team: the campaign's receipt and the runner's pickup, in either or
 		expect(await receipts()).toHaveLength(1);
 	});
 });
+
+describe('red team: Done checks the mode under the lock (7)', () => {
+	test('a group that is not moved cannot finish a run', async () => {
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect(await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: 10, signatures: null, where: null }, TODAY, { runnerKey: ALEX })).toBeNull();
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, made.id)))[0].done_at).toBeNull();
+		expect((await handoffs()).filter((h) => h.person_key === FINLEY)).toEqual([]);
+	});
+});

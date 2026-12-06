@@ -758,6 +758,8 @@ export async function finishRun(
 	opts: { runnerKey?: string } = {}
 ) {
 	return inGroup(db, orgId, async (t) => {
+		// Moved groups only, checked under the lock (red team 7): elsewhere the workbook holds the runs.
+		if (!(await movedGroup(t, orgId))) return null;
 		const scoped = forOrg(t, orgId);
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		// A cancelled or replaced run is off the plan: a runner link to it cannot mark it done.

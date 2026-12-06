@@ -409,3 +409,10 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | Runner links made before 2026-12-05 name no runner, so `/r/<token>` shows the link-problem page for them, not a redirect. | G22 redirects only for the runner the link was issued to (C1), and an old link records no runner. | A runner with an old link asks for a new one. |
 | Problems' free-row count does not know a stack that will link its own existing row rather than claim a free one, so it may list one stack too many as having no open row, for one read. | Knowing it would mean running the link check inside the Problems read. | Problems over-lists for one read; the next read corrects it. |
 | Tests time out at 20 seconds and hooks at 30. | Under parallel load the suite's 5-second timeouts failed tests that pass alone. | A real hang reports later. |
+
+## 2026-12-05, runner lane red team
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Undo of a runner change (I can't do it, I'll take it, Make the runner, Choose who picks up) gives the run back but leaves the old per-run runner link turned off. | G22: the runner's own link is the path to their runs; the per-run link is only an old address that forwards there. A revoked link shows the turned-off page with a way to reach the organizer. | A runner who kept only an old per-run link after an Undo reaches the turned-off page and must use their own link. |
+| A receipt by the campaign calls off a pickup a runner has taken too (flag `cancelled`), and Done on a pickup whose signatures are all in records nothing. Replaces "a pickup a runner has taken stays, for the organizer and the runner to settle". | Otherwise the runner is told to bring sheets the campaign already has, and nothing clears it (red team). | A runner who already drove over sees the run called off; the line on their link says why. |
