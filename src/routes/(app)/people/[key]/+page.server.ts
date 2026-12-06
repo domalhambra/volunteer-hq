@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { answerer, changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
+import { answerer, changer, flash, linker, organizer, workbookLink } from '../../../../lib/server/app/guard';
+import { buddyLine, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { personStops } from '../../../../lib/server/app/pipeline';
 import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/people';
 import {
@@ -228,6 +229,8 @@ export const load: PageServerLoad = async (event) => {
 			value: (found.person as Record<string, unknown>)[k] as string | null
 		})),
 		editing: event.url.searchParams.get('edit') === '1' && moved,
+		// Requested buddy: organizers see the name and who it matches; in a synced group it is changed on People.
+		buddy: { ...(await buddyLine(getDb(), org.id, key)), workbook: moved ? null : workbookLink(org.workbook_id) },
 		goodToKnow: GOOD_TO_KNOW,
 		areas: AREAS,
 		link: links && found.link ? `${event.url.origin}/v/${found.link}` : null,
@@ -314,6 +317,15 @@ export const actions: Actions = {
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words);
 		redirect(303, back(event.params.key!));
+	},
+	/** Requested buddy, moved groups: a name picked from People or typed. */
+	buddy: async (event) => {
+		const { member, org } = changer(event);
+		const typed = String((await event.request.formData()).get('buddy') ?? '');
+		const done = await saveBuddyRequest(getDb(), org, event.params.key!, typed, member.email, true);
+		if (!done) error(404, 'Not found');
+		flash(event.cookies, done.words);
+		redirect(303, `${back(event.params.key!)}#buddy`);
 	},
 	runner: async (event) => {
 		const { member, org } = changer(event);

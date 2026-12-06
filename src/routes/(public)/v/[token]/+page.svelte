@@ -76,6 +76,20 @@
 					</li>
 				{/each}
 			</ul>
+			{#if live}
+				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
+				<form method="POST" action="?/buddy" class="buddy">
+					<div class="field">
+						<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
+						<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
+						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. A new name takes its place.</span>{/if}
+					</div>
+					<div class="buttons">
+						<Button variant="row">Save</Button>
+						{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
+					</div>
+				</form>
+			{/if}
 			{#if data.moved && live}
 				<p class="quiet hint">I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else.</p>
 			{/if}
@@ -246,6 +260,16 @@
 			</p>
 		</section>
 	{:else}
+		{#each data.buddyAsks as a (a.shiftKey)}
+			<section class="paper panel">
+				<div class="plate"><h2>{a.first} asked to go out with you</h2></div>
+				<form method="POST" action="?/take" class="pad">
+					<p>{a.first} is on {a.words}. {a.open} {a.open === 1 ? 'spot' : 'spots'} left.</p>
+					<input type="hidden" name="shift" value={a.shiftKey} />
+					<div class="buttons"><Button variant="row">Take that spot</Button></div>
+				</form>
+			</section>
+		{/each}
 		{#if swapping}
 			<p class="paper card" role="status">
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
@@ -293,6 +317,13 @@
 		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: var(--space-1) var(--gap-item);
+	}
+	.buddy {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
 	}
 	.buttons {
 		display: flex;

@@ -7,7 +7,8 @@ import { addPerson } from '../../../../lib/server/app/personEdit';
 
 export const load: PageServerLoad = async (event) => {
 	changer(event);
-	return { from: safeBack(event.url.searchParams.get('from'), '') };
+	// A buddy request that matched no one opens this with the name typed (Requested buddy).
+	return { from: safeBack(event.url.searchParams.get('from'), ''), name: (event.url.searchParams.get('name') ?? '').slice(0, 80) };
 };
 
 export const actions: Actions = {

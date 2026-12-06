@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { answerer, changer, flash } from '../../../lib/server/app/guard';
+import { buddyOffer } from '../../../lib/server/app/buddy';
 import { peopleList, personDetail } from '../../../lib/server/app/people';
 import { placesList } from '../../../lib/server/app/places';
 import { describeShiftByKey, shiftsBetween } from '../../../lib/server/app/schedule';
@@ -124,8 +125,11 @@ export const actions: Actions = {
 		if (!done.ok) return fail(400, { error: done.why });
 		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey, org.time_zone);
 		const next = personKey ? await stopMove(getDb(), org, personKey, before) : null;
-		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change, next);
-		redirect(303, safeBack(form.get('from'), `/schedule?day=${shift?.date ?? ''}`));
+		const to = safeBack(form.get('from'), `/schedule?day=${shift?.date ?? ''}`);
+		// Requested buddy: offer the buddy the same shift (Dennis, Dec 6, item 4).
+		const buddy = personKey && !moving ? await buddyOffer(getDb(), org, personKey, done.shiftKey, to) : null;
+		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change, next, buddy);
+		redirect(303, to);
 	},
 	yes: (event) => answerAction(event, 'yes'),
 	no: (event) => answerAction(event, 'no'),

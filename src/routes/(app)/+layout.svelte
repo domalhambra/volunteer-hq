@@ -59,6 +59,20 @@
 		{#if f.flash.next}
 			<p>{f.flash.next.words} <a href={f.flash.next.href}>Go to {f.flash.next.n}</a></p>
 		{/if}
+		{#if f.flash.buddy}
+			{@const b = f.flash.buddy}
+			<p>{b.words}</p>
+			{#if b.book}
+				<form method="POST" action="/book?/book">
+					<input type="hidden" name="person" value={b.book.person} />
+					<input type="hidden" name="shift" value={b.book.shift} />
+					<input type="hidden" name="from" value={b.book.back} />
+					<Button variant="row">{b.book.label}</Button>
+				</form>
+			{:else if b.move}
+				<Button variant="row" href={b.move.href}>{b.move.label}</Button>
+			{/if}
+		{/if}
 		{#if f.flash.undo}
 			<form method="POST" action="/changes?/undo">
 				<input type="hidden" name="change" value={f.flash.undo} />

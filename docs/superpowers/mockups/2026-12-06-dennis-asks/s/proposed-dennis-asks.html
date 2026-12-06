@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Dennis's asks</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><style>
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:var(--text-strong);color:var(--on-fill);font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+body{padding-bottom:64px}
+.rv-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;background:var(--text-strong);color:var(--on-fill);padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none}
+
+/* One screen per ask. The frame says which page it is on, who asked, and where it lives in the workbook. */
+.da-screen{margin:var(--space-5) 0;padding:var(--space-4);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);display:flex;flex-direction:column;gap:var(--space-3)}
+.da-screen>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-3);border-bottom:1px solid var(--rule);padding-bottom:var(--space-2)}
+.da-screen>header h2{margin:0;flex:1 1 18rem}
+.da-where{font-size:var(--fs-label);color:var(--text-muted)}
+.da-src{display:flex;flex-wrap:wrap;gap:var(--space-2);font-size:var(--fs-label)}
+.da-src span{padding:0 .5em;border-radius:6px;font-weight:700}
+.da-asked{background:var(--azurite-wash);color:var(--link)}
+.da-implied{background:var(--limonite-wash);color:var(--limonite-ink)}
+.da-sheet{background:var(--well);border:1px solid var(--well-edge)}
+.da-said{margin:0;padding:var(--space-2) var(--space-3);border-left:4px solid var(--accent-fill);background:var(--well);font-size:var(--fs-label)}
+.da-page{border:1px dashed var(--paper-edge);border-radius:var(--radius);padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-3);background:var(--surface-raised,var(--paper))}
+.da-page h3{margin:0}
+.da-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.da-rows>li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) auto;gap:var(--space-2) var(--space-3);align-items:start;padding:var(--space-3) 0;border-bottom:1px solid var(--rule)}
+.da-rows>li p{margin:0}
+.da-acts{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:flex-end}
+.da-kind{display:inline-block;padding:0 .45em;border-radius:6px;font-size:var(--fs-label);font-weight:700;background:var(--well);border:1px solid var(--well-edge)}
+.da-kind.link::before{content:"\1F517  "}.da-kind.text::before{content:"\270E  "}.da-kind.photo::before{content:"\1F4F7  "}.da-kind.vol::before{content:"\263A  "}
+.da-thumb{display:inline-flex;align-items:center;justify-content:center;width:72px;height:90px;border-radius:6px;background:repeating-linear-gradient(135deg,var(--well),var(--well) 8px,var(--paper) 8px,var(--paper) 16px);border:1px solid var(--well-edge);font-size:12px;color:var(--text-muted);text-align:center}
+.da-drop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:end}
+.da-drop textarea{min-height:4.5em}
+.da-drop .da-acts{justify-content:flex-start}
+.da-check{display:flex;gap:var(--space-2);align-items:center}
+.da-late{color:var(--danger);font-weight:700}
+.da-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:var(--space-3)}
+.da-box{border:1px solid var(--rule);border-radius:var(--radius);padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)}
+.da-box h4{margin:0}
+.da-box p{margin:0}
+.da-link{font-family:ui-monospace,Menlo,monospace;font-size:14px;word-break:break-all}
+.da-long{color:var(--text-muted)}
+.da-hold{border:2px solid var(--limonite-ink);border-radius:var(--radius);padding:var(--space-3);background:var(--limonite-wash)}
+.da-hold ol{margin:var(--space-2) 0 0;padding-left:1.3em}
+.da-hold ul{margin:var(--space-1) 0;padding-left:1.2em}
+.da-buddy{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3);align-items:center;padding:var(--space-2) var(--space-3);border-radius:var(--radius);background:var(--azurite-wash)}
+.da-buddy p{margin:0;flex:1 1 16rem}
+.da-why{margin:0;font-size:var(--fs-label);color:var(--text-muted)}
+.da-msg{white-space:pre-wrap;font-size:15px;padding:var(--space-3);background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius);margin:0}
+.da-covered{list-style:none;margin:0;padding:0}
+.da-covered li{padding:var(--space-2) 0;border-bottom:1px solid var(--rule)}
+@media (max-width:40rem){
+ .da-rows>li{grid-template-columns:1fr}
+ .da-acts{justify-content:flex-start}
+ .da-drop{grid-template-columns:1fr}
+}
+</style></head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="#"><span class="brand-org" title="Made-up Group">Made-up Group</span> <span class="brand-app">Volunteer HQ</span></a>
+<nav class="nav" aria-label="Main"><a href="#">Schedule</a><a href="#">Pipeline</a><a href="#todos">To-dos <span class="pv-tag pv-new">new</span></a><a href="#">People</a><a href="#leads" aria-current="page">Places</a><a href="#">Messages</a><a href="#">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav></div></header>
+
+<main class="wrap">
+<details class="pv-legend" id="pv-legend" open><summary>What this page proposes</summary>
+<p>Every new feature from Dennis's emails of Dec 5 and 6, as screens in the web app. Each screen says which email item it answers. <strong>Blue</strong> marks something Dennis asked for in so many words: those were mocked up first in the workbook (the proposal copy), and the screen names the tab. <strong>Gold</strong> marks something implied, from Lea's notes about what Dennis wants: those are web-app only.</p>
+<ol>
+<li value="1"><a href="#leads"><strong>Leads on Places.</strong></a> A place to drop an event tip the moment it comes in: a link, a line of text, or a flyer photo. Decide later: Going makes it a Places row with the details filled in.</li>
+<li value="2"><a href="#suggest"><strong>Volunteers can suggest a place</strong></a> from their after-shift report. It lands in Leads, marked From a volunteer.</li>
+<li value="3"><a href="#todos"><strong>To-dos,</strong></a> its own tab. Your own list of jobs, plus Still needs literature, which fills itself from each person's Literature status. One key marks Delivered or Given to front desk.</li>
+<li value="4"><a href="#buddy"><strong>Requested buddy,</strong></a> on the person page and at booking: when you book someone with a buddy, the app offers the buddy the same spot. Volunteers type a buddy's name on their own link and never see anyone else's; a match shows on the buddy's own link, and a name that matches nobody goes to Updates and Problems.</li>
+<li value="5"><a href="#checklist"><strong>The sheet-review checklist</strong></a> in the after-shift report and the sheet-return message. It waits for Dennis's clearance, set in the workbook, and volunteers never see it before then.</li>
+<li value="6"><a href="#short"><strong>A short link</strong></a> for each volunteer's own link, easy to text or say out loud. It is on our own address, not bit.ly.</li>
+</ol>
+<p class="pv-compare">Names, places and counts are made up. Links don't go anywhere. Leave a comment on anything you would change.</p></details>
+
+<section class="da-screen" aria-labelledby="covered-h">
+<header><h2 id="covered-h">Already covered, nothing new to build</h2></header>
+<ul class="da-covered">
+<li><strong>Entering Ankit's WhatsApp volunteers (item 1).</strong> People, Add a person: name and cell is enough. They show as new volunteers nobody has called yet.</li>
+<li><strong>Seeing up to 13 days ahead (TWO).</strong> Home in the workbook shows the next 14 days; the app's Schedule shows 28.</li>
+<li><strong>Who has blank sheets (THREE, FOUR).</strong> Petition, Who has sheets, kept true by logging each handoff in the Sheet log.</li>
+<li><strong>Sign-up abuse (FIVE a).</strong> The sign-up page only lets in a phone or email already on People.</li>
+<li><strong>Day-before reminder (FIVE c).</strong> The app sends nothing on its own; whoever talks to the volunteer decides whether a reminder goes.</li>
+</ul>
+</section>
+
+<!-- 1. LEADS -->
+<section class="da-screen" id="leads" aria-labelledby="leads-h">
+<header><h2 id="leads-h"><a class="pv-mark" href="#pv-legend">1</a> Leads: a place to drop event tips</h2>
+<div class="da-src"><span class="da-asked">Asked: Dennis, Dec 6, item 2</span><span class="da-sheet">Workbook: new Leads tab</span></div></header>
+<p class="da-said">&ldquo;He suggests events for me to recruit for. I don't know what to do with the info&hellip; A url&hellip; text format&hellip; a screenshot.&rdquo;</p>
+<div class="da-page">
+<p class="da-where">Places page, a fourth tab beside All, Regular places and One-time events</p>
+<div class="head"><div class="head-title"><h1>Places</h1></div></div>
+<nav class="bank" aria-label="Show"><a href="#">All <span class="count">38</span></a><a href="#">Regular places <span class="count">29</span></a><a href="#">One-time events <span class="count">9</span></a><a href="#" aria-current="page">Leads <span class="count">3 new</span></a></nav>
+<form class="well da-drop" onsubmit="return false">
+<label class="field">Drop a tip here. Paste a link or the text Ankit sent, or add a photo.<textarea placeholder="https://… or: Go to the Sample Holiday Party at (place), Sat Dec 12, 6 pm"></textarea></label>
+<div class="da-acts"><a class="key key-action" href="#">Add a photo</a><a class="key key-primary" href="#">Save the lead</a></div>
+<p class="da-why" style="grid-column:1/-1">From your phone: Share a link or a screenshot to the Leads page, the same way. Who sent it defaults to Ankit (WhatsApp); change it on the lead.</p>
+</form>
+<ul class="da-rows">
+<li><div><p><span class="da-kind link">Link</span> <strong>Sample Holiday Party</strong></p><p class="da-link">example.org/sample-holiday-party</p><p class="quiet">From Ankit (WhatsApp) · Sat Dec 5</p></div>
+<div><p>Sat Dec 12, 6 pm</p><p class="quiet">Date read from the link. Check it.</p></div>
+<div class="da-acts"><a class="key key-primary" href="#going">Going</a><a class="key key-row" href="#">Maybe</a><a class="key key-row" href="#">Skip</a></div></li>
+<li><div><p><span class="da-kind text">Text</span> <strong>&ldquo;Go to the Example Tenants Meeting at the Mock Library, Tue Dec 15, 7 pm&rdquo;</strong></p><p class="quiet">From Ankit (WhatsApp) · Sat Dec 5</p></div>
+<div><p>Tue Dec 15, 7 pm</p><p class="quiet">Mock Library</p></div>
+<div class="da-acts"><a class="key key-primary" href="#going">Going</a><a class="key key-row" href="#">Maybe</a><a class="key key-row" href="#">Skip</a></div></li>
+<li><div style="display:flex;gap:var(--space-3)"><span class="da-thumb">flyer photo</span><div><p><span class="da-kind photo">Photo</span> <strong>Specimen Street Fair</strong></p><p class="quiet">From you · Fri Dec 4</p></div></div>
+<div><p>No date yet</p><p class="quiet">Type it when you go Going.</p></div>
+<div class="da-acts"><a class="key key-primary" href="#going">Going</a><a class="key key-row" href="#">Maybe</a><a class="key key-row" href="#">Skip</a></div></li>
+</ul>
+<p class="quiet"><a href="#">Show 2 decided</a> (1 Going, now on Places · 1 Skipped)</p>
+</div>
+<div class="da-page" id="going">
+<p class="da-where">After Going: the usual Add a place form opens over Leads, already filled in</p>
+<h3>Add a one-time event</h3>
+<div class="da-two">
+<label class="field">Name<input type="text" value="Sample Holiday Party (Dec 12)"></label>
+<label class="field">Date<input type="text" value="Sat, Dec 12, 6 pm"></label>
+<label class="field">Address<input type="text" placeholder="From the link, if it had one"></label>
+<label class="field">Notes<input type="text" value="Tip from Ankit, Dec 5. example.org/sample-holiday-party"></label>
+</div>
+<div class="da-acts" style="justify-content:flex-start"><a class="key key-primary" href="#">Add to Places</a><a class="key key-row" href="#">Cancel</a></div>
+<p class="da-why">The lead keeps a link to its new Places row, and the workbook's Leads tab shows &ldquo;&#10003; On Places&rdquo;. Then Send volunteers works as it does today.</p>
+</div>
+</section>
+
+<!-- 2. VOLUNTEER SUGGESTS -->
+<section class="da-screen" id="suggest" aria-labelledby="suggest-h">
+<header><h2 id="suggest-h"><a class="pv-mark" href="#pv-legend">2</a> Volunteers suggest a place</h2>
+<div class="da-src"><span class="da-implied">Implied: Lea's Dec 3 notes, &ldquo;Dennis wants them to be able to submit info for events&rdquo;</span><span class="da-sheet">Lands in the Leads tab</span></div></header>
+<div class="da-page">
+<p class="da-where">The volunteer's after-shift report, on their phone, after &ldquo;Is it worth going back?&rdquo;</p>
+<label class="field">Know a good place or event for petitioning? (optional)<textarea placeholder="A link, or tell us where and when">Sample Market on Sundays near Fixture Park, lots of DC folks</textarea></label>
+<p class="da-why">It reaches Leads as <span class="da-kind vol">Volunteer</span> with their name, so Dennis can call them about it. Nothing reaches the shift list until he presses Going.</p>
+</div>
+</section>
+
+<!-- 3. TO-DOS -->
+<section class="da-screen" id="todos" aria-labelledby="todos-h">
+<header><h2 id="todos-h"><a class="pv-mark" href="#pv-legend">3</a> To-dos, with who still needs literature</h2>
+<div class="da-src"><span class="da-asked">Asked: Dennis, Dec 6, item 3</span><span class="da-sheet">Workbook: new To-dos tab, plus People's Literature column</span></div></header>
+<p class="da-said">&ldquo;I need a place where I can add certain to-dos&hellip; a list of those circulators who need the lit delivered to&hellip; Delivered, or Given to front desk.&rdquo;</p>
+<div class="da-page">
+<p class="da-where">A new To-dos tab in the main menu</p>
+<div class="head"><div class="head-title"><h1>To-dos</h1></div></div>
+<form class="row" onsubmit="return false"><input type="text" style="flex:1 1 18rem" placeholder="Add a to-do: Call, Drop off, Ask…"><input type="text" style="flex:0 1 12rem" placeholder="About who (optional)"><input type="date" style="flex:0 1 10rem"><a class="key key-primary" href="#">Add</a></form>
+<div class="da-two">
+<div class="da-box"><h4>Your list <span class="quiet">3 to do</span></h4>
+<ul class="da-rows" style="border-top:0">
+<li style="grid-template-columns:auto 1fr"><label class="da-check"><input type="checkbox"></label><div><p>Drop literature at the Sample Tenants Union front desk</p><p class="quiet">Mon Dec 8</p></div></li>
+<li style="grid-template-columns:auto 1fr"><label class="da-check"><input type="checkbox"></label><div><p>Call <a href="#">Avery Mockett</a> about sheets for Saturday</p><p class="da-late">Due today</p></div></li>
+<li style="grid-template-columns:auto 1fr"><label class="da-check"><input type="checkbox"></label><div><p>Pick up flyers from the office</p><p class="quiet">Mon Dec 7</p></div></li>
+</ul>
+<p class="quiet"><a href="#">Show 1 done</a></p></div>
+<div class="da-box"><h4>Still needs literature <span class="quiet">4 people</span></h4>
+<p class="da-why">Fills itself from each person's Literature status. To add someone, set Literature to Needs literature on their page, or <a href="#">pick people</a>.</p>
+<ul class="da-rows" style="border-top:0">
+<li style="grid-template-columns:1fr auto"><div><p><a href="#">Robin Testa</a></p><p class="quiet">12 Sample St NE · 202-555-0143</p></div><div class="da-acts"><a class="key key-action" href="#">Delivered</a><a class="key key-row" href="#">Front desk</a></div></li>
+<li style="grid-template-columns:1fr auto"><div><p><a href="#">Jules Specimen</a></p><p class="quiet">Shift Sun Dec 13 · could take it then</p></div><div class="da-acts"><a class="key key-action" href="#">Delivered</a><a class="key key-row" href="#">Front desk</a></div></li>
+<li style="grid-template-columns:1fr auto"><div><p><a href="#">Sky Placeholder</a></p><p class="quiet">40 Fixture Ave SE</p></div><div class="da-acts"><a class="key key-action" href="#">Delivered</a><a class="key key-row" href="#">Front desk</a></div></li>
+<li style="grid-template-columns:1fr auto"><div><p><a href="#">Quinn Fixture</a></p><p class="quiet">Building with a front desk</p></div><div class="da-acts"><a class="key key-action" href="#">Delivered</a><a class="key key-row" href="#">Front desk</a></div></li>
+</ul>
+<p class="da-why">Front desk asks &ldquo;Who took it?&rdquo; and keeps the answer as a note, so &ldquo;the second is a detail note&rdquo; stays true.</p></div>
+</div>
+<p class="da-why">Schedule's Today panel gets one quiet line: &ldquo;3 to-dos, 1 due today · 4 still need literature&rdquo;, with a key to this tab.</p>
+</div>
+</section>
+
+<!-- 4. REQUESTED BUDDY -->
+<section class="da-screen" id="buddy" aria-labelledby="buddy-h">
+<header><h2 id="buddy-h"><a class="pv-mark" href="#pv-legend">4</a> Requested buddy</h2>
+<div class="da-src"><span class="da-asked">Asked: Dennis, Dec 6, item 4</span><span class="da-sheet">Workbook: already live, People column Z and Shifts column J</span></div></header>
+<p class="da-said">&ldquo;Reinstate your suggested &lsquo;Requested Buddy.&rsquo; It's come up at least twice.&rdquo;</p>
+<div class="da-two">
+<div class="da-page"><p class="da-where">Person page, Rowan Example, under Usual days</p>
+<label class="field">Requested buddy<input type="text" value="Sam Sample"></label>
+<p class="da-why">Pick from People or type a name. Saved to People's Requested buddy column.</p>
+<label class="field">Literature<select><option>Needs literature</option><option>Delivered</option><option>Given to front desk</option></select></label></div>
+<div class="da-page"><p class="da-where">Right after booking Rowan, on Schedule or the Pipeline</p>
+<div class="pl-mini" style="display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center"><span class="grow">Saved. Rowan is on Sat Dec 12, 10 am, Fixture Park.</span></div>
+<div class="da-buddy"><p><strong>Rowan asked to go with Sam Sample.</strong> Sam is free that day (Usual days: Sat). 1 spot left.</p><a class="key key-primary" href="#">Book Sam too</a><a class="key key-row" href="#">Not this time</a></div>
+<p class="da-why">If Sam is already booked elsewhere, the line says where instead, with Move Sam here. Rowan's row on Schedule shows &ldquo;with Sam&rdquo;.</p></div>
+</div>
+<p class="da-why"><strong>What volunteers see.</strong> A volunteer never sees anyone else's name from People: no list to pick from, no suggestions, no &ldquo;did you mean&rdquo;. They type a name, and the app only tells organizers whether it matched.</p>
+<div class="da-two">
+<div class="da-page"><p class="da-where">Rowan's own link, on their phone, under the shift they picked</p>
+<label class="field">Going with a friend? Type their name (optional)<input type="text" value="Sam Sample"></label>
+<a class="key key-primary" href="#" style="align-self:flex-start">Save</a>
+<p class="quiet">Thanks. We'll try to put you on the same shift.</p>
+<p class="da-why">Rowan sees the same thanks whether or not the name matches anyone.</p></div>
+<div class="da-page"><p class="da-where">Sam's own link, when the name matches Sam on People</p>
+<div class="da-buddy"><p><strong>Rowan asked to go out with you.</strong> Rowan is on Sat Dec 12, 10 am, Fixture Park. 1 spot left.</p><a class="key key-primary" href="#">Take that spot</a></div>
+<p class="da-why">Sam sees Rowan's first name and shift, as spec section 9 allows for a shift partner (Dom, 2026-12-06), and nothing else about other volunteers.</p></div>
+<div class="da-page"><p class="da-where">For organizers, when the name matches nobody (Updates, and a row on Problems)</p>
+<ul class="da-rows" style="border-top:0">
+<li style="grid-template-columns:1fr auto"><div><p><strong>Rowan Example asked for a buddy named &ldquo;Sammy S.&rdquo;</strong></p><p class="quiet">No one on People has that name. Sat Dec 6, from Rowan's own link</p></div><div class="da-acts"><a class="key key-action" href="#">Pick the right person</a><a class="key key-row" href="#">Add them to People</a></div></li>
+</ul>
+<p class="da-why">Picking the right person fixes the buddy on Rowan's row, and Sam's link then shows the request. Rowan is never told it didn't match.</p></div>
+</div>
+</section>
+
+<!-- 5. CHECKLIST -->
+<section class="da-screen" id="checklist" aria-labelledby="checklist-h">
+<header><h2 id="checklist-h"><a class="pv-mark" href="#pv-legend">5</a> Before you hand in your sheets: the review checklist</h2>
+<div class="da-src"><span class="da-asked">Asked: Dennis, Dec 6, ONE</span><span class="da-sheet">Workbook: new Wording tab, with a Cleared to send tick</span></div></header>
+<p class="da-said">&ldquo;Add below&hellip; to the prompt that gets them to help us coordinate the delivery/retrieval of their signature sheets&hellip; The below text cannot be sent out without my getting clearance!&rdquo;</p>
+<div class="da-two">
+<div class="da-page"><p class="da-where">What an organizer sees now, in the after-shift report preview</p>
+<div class="da-hold"><p><span class="pv-tag pv-alert">Waiting for clearance</span> Volunteers don't see this yet. Tick Cleared to send on the workbook's Wording tab when it's cleared.</p>
+<p style="margin-top:var(--space-2)"><strong>Before you hand in your sheets</strong></p>
+<ol><li>Carefully review your sheets. We want our petitions to be challenge-proof. Look for entries that the petitioner did not date or that have an obviously incorrect date. <strong>Only</strong> if you have a pen that exactly matches what the petitioner used, you may add a date or correct a date.</li>
+<li>On the affidavit portion, have you:<ul><li>Printed your name and address?</li><li>Signed your name and written a date that is <strong>the same as or after</strong> all the dates for every single petitioner's signature?</li></ul>Do not submit any sheet on which you handwrote a date that is before any of the petitioners' dates. If you did, you need to correct your date and initial it.</li></ol></div></div>
+<div class="da-page"><p class="da-where">What a volunteer sees once it's cleared, on their phone, just above &ldquo;How are your sheets coming back?&rdquo;</p>
+<p><strong>Before you hand in your sheets</strong></p>
+<label class="choice"><input type="checkbox"> I checked every petitioner's date, and fixed only with a matching pen</label>
+<label class="choice"><input type="checkbox"> I printed my name and address on the affidavit</label>
+<label class="choice"><input type="checkbox"> My date is the same as or after every petitioner's date</label>
+<p class="quiet"><a href="#">Read the full checklist</a></p>
+<p class="da-why">The ticks are a reminder, not a gate: the volunteer can still plan the return. The organizer sees which boxes they ticked on the report.</p></div>
+</div>
+</section>
+
+<!-- 6. SHORT LINK -->
+<section class="da-screen" id="short" aria-labelledby="short-h">
+<header><h2 id="short-h"><a class="pv-mark" href="#pv-legend">6</a> A short link for each volunteer's own link</h2>
+<div class="da-src"><span class="da-asked">Asked: Dennis, Dec 6, FIRST (&ldquo;Can we use a bitly?&rdquo;)</span><span class="da-sheet">Workbook: People, new Short link column (fills itself)</span></div></header>
+<div class="da-two">
+<div class="da-page"><p class="da-where">Person page, Robin Testa, Own link</p>
+<div class="da-box"><h4>Robin's own link</h4>
+<p class="da-link">volunteer.ankitdc.org/go/robin</p>
+<p class="da-link da-long">Long form: volunteer.ankitdc.org/v/8f3k2Q9xLmTa…</p>
+<div class="da-acts" style="justify-content:flex-start"><a class="key key-primary" href="#">Copy the short link</a><a class="key key-row" href="#">Write the message</a></div></div>
+<p class="da-why">On our own address, so it never expires, and nobody else can see the clicks. Two Robins get /go/robin and /go/robin2. The short link only opens the booking page for the phone or email on Robin's row.</p></div>
+<div class="da-page"><p class="da-where">Messages, &ldquo;Your own link&rdquo; message, as copied</p>
+<p class="da-msg">Hi Robin, here's your own page to pick a shift, change it or cancel: volunteer.ankitdc.org/go/robin
+Keep it; it's yours for the whole campaign. Dennis</p></div>
+</div>
+</section>
+</main>
+<footer class="foot"><div class="wrap"><p class="quiet">Made-up Group, Volunteer HQ</p></div></footer>
+<div class="rv-bar"><span class="rv-name">Proposed: Dennis's asks <span class="rv-tag">Six screens, one per ask from his Dec 5 and 6 emails</span></span></div><div class="rv-toast" role="status"></div>
+<script>{const t=document.querySelector('.rv-toast');let h;const say=m=>{t.textContent=m;t.style.display='block';clearTimeout(h);h=setTimeout(()=>t.style.display='none',2600)};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href="#"]');if(a){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.')}},true)}</script>
+</body></html>

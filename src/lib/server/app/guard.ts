@@ -32,12 +32,14 @@ export function answerer(event: Ev) {
 }
 
 /** The note shown once on the next page: what was saved, and the history line to undo. */
-export type Flash = { words: string; undo?: string; next?: { n: number; name: string; words: string; href: string } };
+/** A buddy offer after booking (Requested buddy): the line, and Book <first> too or Move <first> here. */
+export type BuddyOffer = { words: string; book?: { label: string; person: string; shift: string; back: string }; move?: { label: string; href: string } };
+export type Flash = { words: string; undo?: string; next?: { n: number; name: string; words: string; href: string }; buddy?: BuddyOffer };
 
 const FLASH = 'vhq_flash';
 
-export function flash(cookies: Cookies, words: string, undo?: string, next?: Flash['next'] | null) {
-	cookies.set(FLASH, JSON.stringify({ words, undo, ...(next ? { next } : {}) } satisfies Flash), {
+export function flash(cookies: Cookies, words: string, undo?: string, next?: Flash['next'] | null, buddy?: BuddyOffer | null) {
+	cookies.set(FLASH, JSON.stringify({ words, undo, ...(next ? { next } : {}), ...(buddy ? { buddy } : {}) } satisfies Flash), {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',

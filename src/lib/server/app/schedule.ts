@@ -1,4 +1,5 @@
 import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import { matchBuddy } from '../../schedule/buddy';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type BookingState } from '../db/schema';
@@ -33,6 +34,8 @@ export type PersonOnShift = {
 	source: string;
 	/** The sheet tag (8.1) for a booking that holds a spot, with the petition on; null otherwise. */
 	sheet: { words: string; tone: Tone } | null;
+	/** Requested buddy: the matched buddy's first name ("with Sam"); null when none or no match. */
+	buddy?: string | null;
 };
 
 export type ShiftView = {
@@ -191,6 +194,16 @@ export async function describeShifts(
 	const placeBy = new Map(places.map((p) => [p.source_key, p]));
 	const eventBy = new Map(events.map((e) => [e.source_key, e]));
 	const personBy = new Map(people.map((p) => [p.source_key, p]));
+	// Requested buddy: matched against everyone on People, read only when someone on these shifts asked.
+	const buddyOf = new Map<string, string>();
+	if (people.some((p) => p.requested_buddy)) {
+		const everyone = (await scoped.select(schema.person)).map((p) => ({ key: p.source_key, name: p.name, archived: p.archived, requestedBuddy: p.requested_buddy }));
+		const nameOf = new Map(everyone.map((p) => [p.key, p.name]));
+		for (const p of people) {
+			const buddy = p.archived ? null : matchBuddy(p.requested_buddy, p.source_key, everyone);
+			if (buddy) buddyOf.set(p.source_key, shortName(nameOf.get(buddy) ?? null).split(' ')[0]);
+		}
+	}
 
 	const views: ShiftView[] = [];
 	for (const s of shifts) {
@@ -236,7 +249,8 @@ export async function describeShifts(
 						heldOrPast: heldCount.get(b.person_key) ?? 0
 					}),
 					source: b.source,
-					sheet: tags.get(b.source_key) ?? null
+					sheet: tags.get(b.source_key) ?? null,
+					buddy: buddyOf.get(b.person_key) ?? null
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));

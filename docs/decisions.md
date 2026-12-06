@@ -424,3 +424,12 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | On a synced group's sign-up page, someone not found, or found without the Setup form on file, gets a page that explains the Setup form and links it, instead of a silent jump to the form or a bare error (Dom, 2026-12-06). Both cases get the same page. | A volunteer sent straight to a Google Form didn't know why, and with no form link saved they only saw "We could not find you", with no next step. | Someone who mistyped their email reads that they need the Setup form; the "Already sent it?" line covers that. |
+
+## 2026-12-06, Requested buddy
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A buddy name matches only the whole name of exactly one other person on People, ignoring case and spaces. A first name alone never matches. | A loose match could put the request, with the asker's first name and shift, on a stranger's link. A miss costs only an Updates item. | Volunteers who type a first name all land on Updates for an organizer to fix. |
+| The buddy's own link names the asker by first name, not the full name the mockup showed. | Dom, 2026-12-06: spec section 9 gives a volunteer a shift partner's first name only. | None known. |
+| A People write puts back only its own cells after a read, not the whole saved row as a Shifts write does. | A whole People row saved at queue time would hide an edit someone made to the person's other columns in the workbook until the next read. | A future People write must list its header in `PEOPLE_FIELD` (`src/lib/server/sync/outbox.ts`) or it is not put back. |
+| The booking offer's "Not this time" is not built: the saved note goes away on its own. | The note is a one-shot toast with no state to dismiss. | One mockup key missing; listed in the parity file. |

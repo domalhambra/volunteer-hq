@@ -20,6 +20,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` | You are working on the sheets question when a volunteer books, the volunteer's after-event report, getting signatures back, or the Pipeline page and its stop marker. Built. |
 | `superpowers/specs/2026-12-03-information-first-redesign-design.md` | You are changing how a screen looks or is laid out. It is the design for the information-first redesign; its mockups are in `superpowers/mockups/2026-12-03-information-first/`. |
 | `superpowers/mockups/2026-12-05-pipeline/s/proposed-pipeline.html` | You want to see the Pipeline, the runner's link and the job pop-ups as designed: one static page with made-up data. It is the authority for layout and clicks; the spec is the authority for rules and words. |
+| `superpowers/mockups/2026-12-06-dennis-asks/parity.md` | You are building or checking one of Dennis's Dec 5 and 6 asks: the asks, Dom's rulings, open questions, and each parity check against `superpowers/mockups/2026-12-06-dennis-asks/s/proposed-dennis-asks.html`. |
 | `superpowers/mockups/2026-12-03-information-first/` | You want to see a screen as designed: static pages with made-up data. Open `index.html`. |
 | `superpowers/specs/2026-12-04-screen-review-changes-design.md` | You are changing People, the person page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets or a volunteer's own link after Dom's screen review. Its mockups are in `superpowers/mockups/2026-12-04-screen-review/`. |
 | `superpowers/mockups/2026-12-04-screen-review/` | You want to see the screen review's proposed screens: static pages with made-up data. Open `index.html`. |
@@ -29,6 +30,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-05-sheets-at-sign-up-and-after-event-report.md` | You are building the sheets question, the after-event report, getting signatures back, or the Pipeline page. |
 | `superpowers/plans/2026-12-03-information-first-redesign.md` | You are working on the information-first redesign: tokens, materials, controls, the frame, then each page. |
 | `superpowers/plans/2026-12-04-screen-review-changes.md` | You are building the screen review's 39 changes, task by task. |
+| `superpowers/plans/2026-12-06-requested-buddy.md` | You are changing Requested buddy: the volunteer's typed name, the buddy's link, the organizer's lines. |
 
 ## Outside the docs folder
 

@@ -59,6 +59,13 @@ You can move back until you make your first change. After that, **Take a copy of
 - **The week's plan** lists each priority's days and counts.
 - **Settings**: under "Add someone to your team", type their Google email and optional name, choose Organizer or Viewer, and tap **Let them sign in**. The only organizer cannot be removed until another is added. "How volunteers reach you" holds your name, phone and email, shown to a volunteer whose link was turned off. Your sign-up page and your "when are you free" page are listed under **Links to share**, each with a copy key. Each team member has a name form ("Your name" on your own row), shown on the call script and in History.
 
+## Buddy requests
+
+Volunteers can ask to go out with a friend. On their own link, under their shifts, they type the friend's name and tap **Save**. They never see anyone else's name and are never told whether the name matched; they always read "Thanks. We'll try to put you on the same shift." The name goes into People's **Requested buddy** column (column Z), which is also where you type one yourself. In a group that has moved over, use **Requested buddy** on the person's page instead: pick from People or type a name.
+
+- **When the name matches** one person on People, that person's own link shows "<First> asked to go out with you" with **Take that spot**, while a spot is left on the asker's shift. On the schedule, the asker's row reads "with <first>". After you book the asker, the saved note says whether the buddy is on that shift, booked elsewhere that day (**Move <first> here**), or free to book (**Book <first> too**).
+- **When the name matches no one**, or two people, Updates shows it under **Buddy requests to sort out** and Problems lists the People row. **Pick the right person** opens the asker's page; **Add them to People** starts a new person with the name filled in. In a synced group, fix the name in the workbook's People tab: type it the way People has it.
+
 ## The petition add-on
 
 Turn it on in Settings and set the goal.

@@ -70,6 +70,7 @@
 								{#if organizer && stops[p.personKey]}<StopDisc n={stops[p.personKey].n} name={stops[p.personKey].name} sm />{/if}
 								{#if organizer}<a href={`/people/${encodeURIComponent(p.personKey)}`}>{p.name}</a>{:else}{p.short}{/if}
 								{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
+								{#if p.buddy}<span class="quiet">with {p.buddy}</span>{/if}
 							</span>
 							{#if word === 'No reply' && organizer}
 								<a class="key key-action reach" href={withFrom(`/people/${encodeURIComponent(p.personKey)}/call`, from ?? back)} data-job>

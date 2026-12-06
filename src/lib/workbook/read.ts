@@ -1,7 +1,8 @@
 import { isBlankRow, parseDate } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
-import { canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
+import { cleanBuddy, matchBuddy } from '../schedule/buddy';
+import { BUDDY_HEADER, canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
 import { countedColumns, type Problem, type ProblemKind, type RowBase } from './tabs/common';
 import { parseAvailability, type AvailabilityRow } from './tabs/availability';
 import { parseEvents, type EventRow } from './tabs/events';
@@ -254,6 +255,13 @@ export function readWorkbook(given: Workbook): ReadResult {
 		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
 		index(person);
 		place(TABS.people.name, row.sourceRow, 'people', person.key);
+	}
+
+	// Requested buddy: a name that matches no one else on People is listed on its People row.
+	for (const person of people) {
+		if (cleanBuddy(person.requestedBuddy) && !matchBuddy(person.requestedBuddy, person.key, people)) {
+			list(TABS.people.name, person.sourceRow, 'unknown-buddy', BUDDY_HEADER);
+		}
 	}
 
 	/** A name matches exactly one person on People, or it is listed and the row is not placed. */
@@ -618,6 +626,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		dropOffInstructions: null,
 		usualDays: null,
 		usualTimes: null,
-		setupOnFile: false
+		setupOnFile: false,
+		requestedBuddy: null
 	};
 }
