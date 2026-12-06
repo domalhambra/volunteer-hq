@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { BUDDY_HEADER, SETUP_HEADER, TABS } from '../shape';
+import { BUDDY_HEADER, SETUP_HEADER, SETUP_ON_FILE, TABS } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -29,7 +29,7 @@ export type PersonRow = RowBase & {
 	usualTimes: string | null;
 	/**
 	 * The Setup form is on file (D12): "Setup form on file" (People column V)
-	 * reads Yes or Staff. A workbook without that column has no one on file.
+	 * reads Yes, Staff or "Staff, not needed". A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;
 	/** People's "Requested buddy", as typed; null when blank or the column is missing. */
@@ -78,5 +78,5 @@ export function parsePeople(grid: Grid, columns: Columns) {
 /** Fails closed: a missing or renamed column means no one is on file. */
 function setupOnFile(r: { has(h: string): boolean; text(h: string): string | null }): boolean {
 	if (!r.has(SETUP_HEADER)) return false;
-	return ['yes', 'staff'].includes((r.text(SETUP_HEADER) ?? '').toLowerCase());
+	return SETUP_ON_FILE.includes((r.text(SETUP_HEADER) ?? '').trim().toLowerCase());
 }

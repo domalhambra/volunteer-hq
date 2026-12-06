@@ -435,6 +435,8 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | The booking offer's "Not this time" is not built: the saved note goes away on its own. | The note is a one-shot toast with no state to dismiss. | One mockup key missing; listed in the parity file. |
 | A Pipeline stop key names why people are late, with a count per reason, not "N waited too long". | Dom, 2026-12-06, parity D2: the reason says what to do; the bare count made the organizer open the stop to find out. | A new late reason shows as its own line until `lateReason` groups it with its kind. |
 | Job keys are heard in the click's capture phase, and the dialog's page list escapes `(app)` in its glob. | Parity D7, 2026-12-06: SvelteKit's router took every job click first, and an unescaped `(app)` is a glob group that matched no file, so every job opened as a full page. | A page's own click handler on a job key now runs after the dialog's. None exists today. |
+| People's "Setup form on file" counts Yes, Staff and "Staff, not needed" as on file, in any case and with spaces trimmed (Dom, 2026-12-06). | The real workbook marks staff "Staff, not needed", and the check read only Yes or Staff, so three staff rows could not book. | Any other wording still reads as not on file, so the check stays closed. |
+| The own link's sheets button reads "Do you have sheets for this shift?" before an answer, in place of "Tell us about sheets" (Dom, 2026-12-06). | "Tell us about sheets" did not say what it opens; the new words match the question on the next screen. "Your next shift" was considered and dropped: the button sits under every booked shift. | None known. |
 
 ## 2026-12-06, Pipeline parity bugs
 
