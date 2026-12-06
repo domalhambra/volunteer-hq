@@ -38,12 +38,27 @@ export type ReportPost = 'went' | 'count' | 'none' | 'place' | 'places';
 
 export type ReportResult = { ok: true; next: ReportStep } | { ok: false; why: string };
 
-/** For tests and callers that send the workbook writes themselves. */
-type Options = { now?: Date; writer?: Writer };
+/**
+ * For tests and callers that send the workbook writes themselves. `within`
+ * runs the step in a transaction the caller holds under the group's lock, and
+ * leaves the send to the caller: `queued` turns true when a write waits for it.
+ */
+export type Within = { t: Db; queued: boolean };
+type Options = { now?: Date; writer?: Writer; within?: Within };
+
+/** Runs a step in the caller's transaction when there is one, or its own under the group's lock. */
+const stepIn = <T>(db: Db, orgId: string, opts: Options, fn: (t: Db) => Promise<T>) => (opts.within ? fn(opts.within.t) : inGroup(db, orgId, fn));
+
+/** Sends what a step queued once its transaction commits, or tells the caller who holds it. */
+async function sendAfter(db: Db, orgId: string, now: Date, opts: Options) {
+	if (opts.within) opts.within.queued = true;
+	else await flush(db, orgId, now, opts.writer);
+}
 
 const NOT_YOURS = 'That shift is not one of the bookings on your list.';
 const NOT_THEIRS = 'That shift is not yours.';
 const FIRST = 'Answer the first question first.';
+const NOT_YET = 'You can tell us how it went once the shift is over.';
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
 const count = (n: number | null | undefined) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
@@ -184,10 +199,10 @@ type Opened =
 /**
  * The checks every report step makes, in the caller's transaction: the group
  * can change (not mirror), the booking holds a spot, a volunteer answers only
- * for their own bookings (an organizer for anyone's), and custody has not
- * moved (R6).
+ * for their own bookings (an organizer for anyone's) and only once the shift
+ * has ended (an organizer may enter early), and custody has not moved (R6).
  */
-async function opened(t: Db, orgId: string, by: string, bookingKey: string): Promise<Opened> {
+async function opened(t: Db, orgId: string, by: string, bookingKey: string, now: Date): Promise<Opened> {
 	const no = (why: string) => ({ ok: false as const, why });
 	const group = await groupOf(t, orgId);
 	if (!group || !canChange(group.mode)) return no('Change it in the workbook.');
@@ -196,6 +211,7 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string): Pro
 	if (!booking || !HOLDS_SPOT.includes(booking.state)) return no(NOT_YOURS);
 	if (by.startsWith('volunteer:') && by.slice('volunteer:'.length) !== booking.person_key) return no(NOT_THEIRS);
 	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+	if (by.startsWith('volunteer:') && shift && zonedInstant(shift.date, shiftEnd(shift.start_time, shift.end_time), group.time_zone) > now) return no(NOT_YET);
 	const locked = await lockedWords(t, group, booking, shift);
 	if (locked) return no(locked);
 	return { ok: true, group, booking, shift, report: await reportFor(t, orgId, bookingKey) };
@@ -228,8 +244,8 @@ export async function saveReport(
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
 	const no = (why: string): ReportResult => ({ ok: false, why });
-	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
-		const open = await opened(t, orgId, by, bookingKey);
+	const result = await stepIn(db, orgId, opts, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey, now);
 		if (!open.ok) return open;
 		const { group, booking, report } = open;
 		const scoped = forOrg(t, orgId);
@@ -254,6 +270,11 @@ export async function saveReport(
 			} else await setReport({ went, answered_by: by });
 			// An organizer's "late" stands when the volunteer says they went.
 			await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
+			// A "No" after a count takes back what the count put on the booking (moved), and nothing typed there since.
+			const n = report?.signatures ?? null;
+			if (went === 'no' && n !== null && appEdits(group.mode) && booking.signatures === n && booking.with_circulator === n) {
+				await setBooking({ signatures: null, with_circulator: null });
+			}
 			after = 'went';
 		} else {
 			if (!report) return no(FIRST);
@@ -293,7 +314,7 @@ export async function saveReport(
 		const r = await reportFor(t, orgId, bookingKey);
 		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, after) };
 	});
-	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	if (sent.queued) await sendAfter(db, orgId, now, opts);
 	return result;
 }
 
@@ -426,8 +447,8 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 export async function saveWayBack(db: Db, orgId: string, by: string, bookingKey: string, w: WayBack, opts: Options = {}): Promise<ReportResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
-	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
-		const open = await opened(t, orgId, by, bookingKey);
+	const result = await stepIn(db, orgId, opts, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey, now);
 		if (!open.ok) return open;
 		const { group, booking, shift, report } = open;
 		if (!report) return { ok: false, why: FIRST };
@@ -438,7 +459,7 @@ export async function saveWayBack(db: Db, orgId: string, by: string, bookingKey:
 		const r = await reportFor(t, orgId, bookingKey);
 		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, 'back') };
 	});
-	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	if (sent.queued) await sendAfter(db, orgId, now, opts);
 	return result;
 }
 
@@ -463,8 +484,8 @@ export async function saveBlank(
 ): Promise<ReportResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
-	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
-		const open = await opened(t, orgId, by, bookingKey);
+	const result = await stepIn(db, orgId, opts, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey, now);
 		if (!open.ok) return open;
 		const { group, booking, shift, report } = open;
 		if (!report) return { ok: false, why: FIRST };
@@ -488,7 +509,7 @@ export async function saveBlank(
 		const holds = await holdsSheets(t, orgId, booking.person_key);
 		return { ok: true, next: reportNext(v && { ...v, giveBack: a === 'give-back' }, holds, group.petition_on, 'blank') };
 	});
-	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	if (sent.queued) await sendAfter(db, orgId, now, opts);
 	return result;
 }
 
