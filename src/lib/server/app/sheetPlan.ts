@@ -186,7 +186,13 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			const openRuns = runs.filter((r) => r.kind === 'delivery' && !r.done_at && isLiveRun(r) && !r.runner);
 			// Another booking's plan that still needs the paper keeps the request or the run.
 			const keys = new Set(bookings.map((b) => b.source_key));
-			const others = (await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, person.source_key))).filter((p) => !keys.has(p.booking_key));
+			// Only a live booking whose plan sits on an open stack still needs the paper: an old, cancelled or closed one does not.
+			const mine = (await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.person_key, person.source_key))).filter((p) => !keys.has(p.booking_key));
+			const held = new Set(
+				(await scoped.select(schema.booking, inArray(schema.booking.source_key, mine.length ? mine.map((p) => p.booking_key) : ['']))).filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => b.source_key)
+			);
+			const openStacks = new Set((await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, person.source_key), isNull(schema.sheet_stack.closed_at)))).map((st) => st.id));
+			const others = mine.filter((p) => held.has(p.booking_key) && p.stack_id !== null && openStacks.has(p.stack_id));
 			const keepRun = others.some((p) => p.has === 'dropoff');
 			const keepRequest = others.some((p) => p.has === 'dropoff' || p.has === 'pickup');
 			const changed = (row: Record<string, unknown>, set: Record<string, unknown>) => Object.entries(set).some(([k, v]) => row[k] !== v);
