@@ -319,18 +319,17 @@
 		padding: 0;
 		display: grid;
 		grid-template-columns: repeat(var(--stops, 7), minmax(0, 1fr));
-		gap: var(--space-2);
+		/* D3: row 1 holds the keys, row 2 the open dropdown, so it pushes the content below down. */
+		grid-template-rows: auto auto;
+		gap: 0 var(--space-2);
 	}
-	.track > li {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
+	.track > li,
 	.drop {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		position: relative;
+		display: grid;
+		grid-row: span 2;
+		grid-template-rows: subgrid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 	}
 	.station {
 		flex: 1;
@@ -435,11 +434,11 @@
 		background: var(--danger-fill);
 	}
 	.panel {
-		position: absolute;
-		top: calc(100% + 10px);
-		left: 0;
-		z-index: 5;
-		width: min(25rem, 86vw);
+		--panel-w: min(25rem, 86vw);
+		position: relative;
+		z-index: 1;
+		width: var(--panel-w);
+		margin-top: var(--space-2);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
@@ -449,9 +448,9 @@
 		border: 1px solid var(--paper-edge);
 		border-radius: var(--radius);
 	}
+	/* The last stops open toward the left, so the dropdown stays on the track. */
 	.track > li:nth-child(n + 5) .panel {
-		left: auto;
-		right: 0;
+		margin-left: calc(100% - var(--panel-w));
 	}
 	.sheets {
 		font-weight: 700;
@@ -712,6 +711,14 @@
 		}
 		.track {
 			grid-template-columns: 1fr;
+			grid-template-rows: none;
+			gap: var(--space-2);
+		}
+		.track > li,
+		.drop {
+			display: flex;
+			flex-direction: column;
+			grid-row: auto;
 		}
 		.station {
 			flex-direction: row;
@@ -743,10 +750,10 @@
 			flex-basis: 100%;
 			padding-left: calc(1.7em + var(--space-3));
 		}
-		.panel {
-			position: static;
+		.panel,
+		.track > li:nth-child(n + 5) .panel {
 			width: auto;
-			margin-top: var(--space-2);
+			margin-left: 0;
 		}
 	}
 	@media (max-width: 48rem) {
