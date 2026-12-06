@@ -296,15 +296,17 @@ export const actions: Actions = {
 		const st = schema.sheet_stack;
 		const dropped = await forOrg(db, org.id).select(st, and(eq(st.person_key, event.params.key!), isNotNull(st.unlinked_at), isNull(st.closed_at)));
 		if (dropped.length === 0) return fail(400, { error: 'The app is writing to this stack already.' });
-		let last: Awaited<ReturnType<typeof linkAgain>> | null = null;
-		let queued = false;
+		// Each stack in its own transaction, sent as soon as it commits.
+		const linked: { words: string; change: string }[] = [];
 		for (const s of dropped) {
-			last = await linkAgain(db, org.id, member.email, s.id);
-			if (!last.ok) return fail(400, { error: last.why });
-			queued ||= last.queued;
+			const r = await linkAgain(db, org.id, member.email, s.id);
+			if (!r.ok) continue;
+			if (r.queued) await flush(db, org.id, new Date());
+			linked.push(r);
 		}
-		if (queued) await flush(db, org.id, new Date());
-		if (last?.ok) flash(event.cookies, last.words, last.change);
+		if (linked.length === 0) return fail(400, { error: 'The app is writing to this stack already.' });
+		if (linked.length === 1) flash(event.cookies, linked[0].words, linked[0].change);
+		else flash(event.cookies, `Linked ${linked.length} stacks on the Sheet log again.`);
 		redirect(303, back(event.params.key!));
 	},
 	link: async (event) => {

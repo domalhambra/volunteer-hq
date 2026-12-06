@@ -192,7 +192,9 @@
 						{#if !data.canAnswer}<p class="quiet">Change it in the workbook.</p>{/if}
 						{#if sp.dropped}
 							<p class="gap">{sp.dropped}</p>
-							<p><Button variant="row" href="/updates">Link again</Button></p>
+							<form method="POST" action="?/linkagain">
+								<Button variant="row">Link again</Button>
+							</form>
 						{/if}
 						{#each sp.lines as l (l.bookingKey)}
 							<div class="sheetrow">

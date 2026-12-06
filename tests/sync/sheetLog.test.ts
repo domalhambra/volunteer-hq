@@ -5,7 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites, HELD_NO_ROW_WORDS, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
-import { inGroup, newBatch, updateTracked } from '../../src/lib/server/app/history';
+import { inGroup, logChange, newBatch, updateTracked } from '../../src/lib/server/app/history';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { answer } from '../../src/lib/server/app/book';
 import { addDays, weekdayWords, zonedInstant } from '../../src/lib/schedule/dates';
@@ -1135,6 +1135,77 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		const mc = await nameGiver(moved.db, moved.orgId, [mp], 'alex@example.org', ms);
 		expect(await undoWithSheetLog(moved.db, moved.orgId, mc, BY)).toEqual({ ok: true, words: 'Undone. Sheets for Blake.' });
 		expect(await moved.all()).toEqual([]);
+	});
+
+	test('Undo of a finished report on a delivered stack is a plain Undo', async () => {
+		const t = await blakeOnLog();
+		const { db, orgId, scoped, booking, s, setCell, readAt, drain, pending, cell } = t;
+		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+		// Dennis types Delivered on: the planned columns freeze, holding the app's own values.
+		setCell('S0003', 'Delivered on', shift.date);
+		await readAt(secs(3));
+		// A finished report, logged as Task 9 logs it, writes Signatures reported.
+		const change = await inGroup(db, orgId, async (tx) => {
+			const [r] = await forOrg(tx, orgId).insert(schema.shift_report, {
+				booking_key: booking.source_key, person_key: t.blake, shift_key: booking.shift_key, went: 'yes', signatures: 34,
+				answered_by: `volunteer:${t.blake}`, started_at: secs(4), finished_at: secs(4)
+			});
+			const id = await logChange(tx, orgId, { by: `volunteer:${t.blake}`, words: 'Blake reported 34 signatures.', table: 'shift_report', key: r.id, before: null, after: { id: r.id, finished_at: r.finished_at } });
+			await syncStack(tx, orgId, s);
+			return id;
+		});
+		await drain(secs(5));
+		await readAt(secs(6));
+		expect(String(cell('S0003', 'Signatures reported'))).toBe('34');
+		expect(await undoWithSheetLog(db, orgId, change, BY)).toEqual({ ok: true, words: 'Undone. Blake reported 34 signatures.' });
+		expect((await scoped.select(schema.change)).some((l) => l.sheet_log_kept)).toBe(false);
+		const [w] = await pending();
+		expect(w.cells).toEqual({ 'Signatures reported': '', 'Reported on': '' });
+		await drain(secs(7));
+		expect(cell('S0003', 'Signatures reported')).toBe('');
+		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
+	});
+
+	test('Clear on a delivered stack keeps the frozen cells and claims no words of Dennis\'s', async () => {
+		const t = await blakeOnLog();
+		const { db, orgId, booking, scoped, setCell, readAt, drain, cell } = t;
+		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+		expect(await cancel(t)).toMatchObject({ ok: true });
+		await drain(secs(4));
+		setCell('S0003', 'Delivered on', shift.date);
+		await readAt(secs(5));
+		const r = await clearStackCells(db, orgId, BY, booking.source_key);
+		expect(r).toMatchObject({ ok: true, words: "Cleared the app's cells for Blake's stack on the Sheet log.", queued: false });
+		await drain(secs(6));
+		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
+		expect(cell('S0003', 'Circulator')).toBe('Blake Sample');
+	});
+
+	test('a delivery day on the shift day is flagged in its own words', async () => {
+		const t = await blakeOnLog();
+		const { db, orgId, booking, scoped, planId } = t;
+		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+		const day = weekdayWords(shift.date);
+		await scoped.update(schema.sheet_plan, { giver_day: shift.date }, eq(schema.sheet_plan.id, planId));
+		let item = (await items(db, orgId)).find((i) => i.id === `stack-cancelled:${booking.source_key}`);
+		expect(item?.words).toBe(`The sheets for Blake's ${day} shift are planned for ${day}. Their stack on the Sheet log (40 sheets, Alex) is still planned.`);
+		await scoped.update(schema.sheet_plan, { giver_day: addDays(shift.date, 1) }, eq(schema.sheet_plan.id, planId));
+		item = (await items(db, orgId)).find((i) => i.id === `stack-cancelled:${booking.source_key}`);
+		expect(item?.words).toBe(`Blake's shift is now ${day}, and the sheets are planned for ${weekdayWords(addDays(shift.date, 1))}. Their stack on the Sheet log (40 sheets, Alex) is still planned.`);
+	});
+
+	test('Link again logs only what it set, so a later link does not block its Undo', async () => {
+		const { db, orgId, s, setCell, readAt, stackRow, scoped, drain } = await blakeOnLog();
+		setCell('S0003', 'Circulator', 'Morgan Fixture');
+		await readAt(secs(3));
+		const r = await linkAgain(db, orgId, BY, s);
+		const [line] = await scoped.select(schema.change, eq(schema.change.id, r.ok ? r.change : ''));
+		expect(line.after).toEqual({ unlinked_at: null });
+		await drain(secs(4));
+		await readAt(secs(5));
+		expect((await stackRow(s)).sheet_log_id).toBe('S0004');
+		expect(await undoWithSheetLog(db, orgId, line.id, BY)).toMatchObject({ ok: true });
+		expect((await stackRow(s)).unlinked_at).not.toBeNull();
 	});
 
 	test('other words on the Sheet log are an item', async () => {

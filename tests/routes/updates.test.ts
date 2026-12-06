@@ -15,6 +15,7 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as book from '../../src/routes/(app)/book/+page.server';
 import * as changes from '../../src/routes/(app)/changes/+page.server';
+import { actions as personActions } from '../../src/routes/(app)/people/[key]/+page.server';
 import * as schedule from '../../src/routes/(app)/schedule/+page.server';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
@@ -433,6 +434,38 @@ describe('Updates: the Sheet log keys (W5, W11, W12)', () => {
 		expect((await outcome(async () => updates.actions.keepstack(await eventFor(db, orgId, { form: { booking: c.booking } })))).thrown).toMatchObject({ status: 303 });
 		[p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.id, c.plan));
 		expect(p.stack_id).toBeNull();
+	});
+
+	test('Link again on the person page links each dropped stack and comes back to the person', async () => {
+		await setMode('synced');
+		const [person] = await forOrg(db, orgId).select(schema.person);
+		const key = person.source_key;
+		const insert = async () =>
+			(await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: key, sheets: 40, opened_at: new Date(), unlinked_at: new Date() }))[0].id;
+		const one = await insert();
+		let ev = await eventFor(db, orgId, { params: { key }, form: {} });
+		let r = await outcome(async () => personActions.linkagain(ev));
+		expect(r.thrown).toMatchObject({ status: 303, location: `/people/${encodeURIComponent(key)}` });
+		expect((await stackRow(one)).unlinked_at).toBeNull();
+		let said = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(said.words).toMatch(/^Linked .+'s stack on the Sheet log again\.$/);
+		expect(said.undo).toBeTruthy();
+		// Two dropped stacks: each is linked again, and the note counts them.
+		const a = await insert();
+		const b = await insert();
+		ev = await eventFor(db, orgId, { params: { key }, form: {} });
+		r = await outcome(async () => personActions.linkagain(ev));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((await stackRow(a)).unlinked_at).toBeNull();
+		expect((await stackRow(b)).unlinked_at).toBeNull();
+		said = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(said.words).toBe('Linked 2 stacks on the Sheet log again.');
+		// Nothing left to link, or a group that is not synced.
+		const none = await outcome(async () => personActions.linkagain(await eventFor(db, orgId, { params: { key }, form: {} })));
+		expect(none.returned).toMatchObject({ status: 400 });
+		await setMode('moved');
+		const moved = await outcome(async () => personActions.linkagain(await eventFor(db, orgId, { params: { key }, form: {} })));
+		expect(moved.thrown?.status).toBe(403);
 	});
 
 	test('the Sheet log keys are for a synced group only', async () => {

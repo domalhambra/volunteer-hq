@@ -128,9 +128,10 @@ async function openRow(t: Db, orgId: string, stackId: string): Promise<string | 
  * A claim's Circulator must name the stack's person (under the reader's
  * `norm`). A clear on a stack with no row does nothing, so it never links one.
  *
- * Each cell is skipped when its "on" column is filled (frozen) or when it holds
- * words that are not the app's last value (Dennis typed them); a cell already
- * holding the value is left (Circulator: equal under `norm`). A blank value is
+ * A cell already holding the value is left, with no skip reported (Circulator:
+ * equal under `norm`). Any other cell is skipped when its "on" column is
+ * filled (frozen) or when it holds words that are not the app's last value
+ * (Dennis typed them), so a skip is always a real refusal. A blank value is
  * sent only with `clear`, which blanks only cells still holding the app's last
  * value, and never Circulator or Sheets once any "on" column is filled. Every
  * write expects Circulator as the row's known Circulator when it names the
@@ -186,6 +187,9 @@ export async function queueSheetLog(
 		const value = cells[header] ?? '';
 		const blank = !filled(value);
 		if (blank && !opts.clear) continue;
+		// A cell that already holds the value is no refusal, frozen or not: only a real change is reported.
+		if (same(at(header), value)) continue;
+		if (header === 'Circulator' && !blank && names(at(header), value)) continue;
 		const on = FREEZES[header];
 		if (on && filled(at(on))) {
 			skipped.push({ header, why: 'frozen' });
@@ -195,8 +199,6 @@ export async function queueSheetLog(
 			skipped.push({ header, why: 'on-filled' });
 			continue;
 		}
-		if (same(at(header), value)) continue;
-		if (header === 'Circulator' && !blank && names(at(header), value)) continue;
 		if (filled(at(header))) {
 			const last = await lastAppValue(t, orgId, SHEET_LOG_TAB, sheetId, header);
 			if (last === null || !same(at(header), last)) {
@@ -732,9 +734,16 @@ export async function linkAgain(db: Db, orgId: string, by: string, stackId: stri
 		if (!before.unlinked_at) return { ok: false, why: 'That stack is linked already.' };
 		await scoped.update(st, { unlinked_at: null }, eq(st.id, stackId));
 		const r = await syncStack(t, orgId, stackId);
-		const [after] = await scoped.select(st, eq(st.id, stackId));
 		const words = `Linked ${await firstNameOf(t, orgId, before.person_key)}'s stack on the Sheet log again.`;
-		const change = await logChange(t, orgId, { by, words, table: 'sheet_stack', key: stackId, before, after });
+		// Only the field the press set: the link the read, the drain or `syncStack` sets later never blocks its Undo (PF10).
+		const change = await logChange(t, orgId, {
+			by,
+			words,
+			table: 'sheet_stack',
+			key: stackId,
+			before: { unlinked_at: before.unlinked_at },
+			after: { unlinked_at: null }
+		});
 		return { ok: true, words, change, queued: (r?.queued.length ?? 0) > 0 };
 	});
 }
@@ -755,7 +764,8 @@ async function leaveStack(db: Db, orgId: string, by: string, bookingKey: string,
 		const said = clear ? `Cleared the app's cells for ${first}'s stack on the Sheet log.` : `Kept ${first}'s stack on the Sheet log as it is.`;
 		const done = await updateTracked(t, orgId, { by, words: said }, 'sheet_plan', plan.id, { stack_id: null });
 		const r = clear ? await syncStack(t, orgId, plan.stack_id) : null;
-		const words = keptAny(r) ? `${said} The Sheet log kept Dennis's words.` : said;
+		// Only a cell typed by hand is Dennis's words; a frozen cell still holds the app's own value.
+		const words = r?.skipped.some((s) => s.why === 'typed-by-hand') ? `${said} The Sheet log kept Dennis's words.` : said;
 		return { ok: true, words, change: done!.change, queued: (r?.queued.length ?? 0) > 0 };
 	});
 }
@@ -790,6 +800,27 @@ async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<strin
 }
 
 /**
+ * The stacks of the reports a line's batch names, read before the Undo: a
+ * finished report's line holds only its id and finish time (Task 9), and the
+ * Undo removes the report, so its booking is read while the report is there.
+ */
+async function reportStacks(db: Db, orgId: string, changeId: string): Promise<string[]> {
+	if (!UUID.test(changeId)) return [];
+	const scoped = forOrg(db, orgId);
+	const ch = schema.change;
+	const [line] = await scoped.select(ch, eq(ch.id, changeId));
+	if (!line) return [];
+	const lines = line.batch ? await scoped.select(ch, eq(ch.batch, line.batch)) : [line];
+	const ids = lines.filter((l) => l.table_name === 'shift_report' && !l.undoes).map((l) => l.record_key).filter((k) => UUID.test(k));
+	if (ids.length === 0) return [];
+	const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.id, ids));
+	if (reports.length === 0) return [];
+	const sp = schema.sheet_plan;
+	const plans = await scoped.select(sp, inArray(sp.booking_key, reports.map((r) => r.booking_key)));
+	return plans.map((p) => p.stack_id).filter((s): s is string => !!s);
+}
+
+/**
  * Undo in a group that writes its workbook (W11, PF21): `undo` with a hook, run
  * inside its transaction, that writes each stack the undone lines touched
  * (`sheet_plan`, `sheet_stack`, `shift_report`) through `syncStack`, so the
@@ -800,12 +831,13 @@ async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<strin
  * is plain `undo`. The caller drains after it commits.
  */
 export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
+	const fromReports = await reportStacks(db, orgId, changeId);
 	let kept = false;
 	const result = await undo(db, orgId, changeId, by, async (t, lines) => {
 		kept = false;
 		if (!(await synced(t, orgId))) return;
 		const st = schema.sheet_stack;
-		for (const id of await stacksOf(t, orgId, lines)) {
+		for (const id of new Set([...(await stacksOf(t, orgId, lines)), ...fromReports])) {
 			const [stack] = await forOrg(t, orgId).select(st, eq(st.id, id));
 			if (!stack) continue;
 			if (keptAny(await syncStack(t, orgId, id))) kept = true;
