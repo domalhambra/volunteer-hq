@@ -118,7 +118,7 @@ const card = (over: Record<string, unknown> = {}) => ({
 	pattern: 'Thu, 9 am to noon', lines: [{ time: '9 am to noon', days: 'Thu' }], spots: 2, next: null, ...over
 });
 const listHtml = (places: unknown[], moved: boolean) =>
-	render(PlacesPage, { props: { data: { today: '2025-12-03', q: '', places, regular: places.length, events: 0, moved } as never } as never }).body;
+	render(PlacesPage, { props: { data: { today: '2025-12-03', q: '', kind: 'all', counts: { all: places.length, places: places.length, events: 0 }, places, regular: places.length, events: 0, moved } as never } as never }).body;
 
 describe('the places list', () => {
 	test('hours read one line per time, the days after it', () => {

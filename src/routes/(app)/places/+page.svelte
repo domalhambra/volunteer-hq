@@ -2,10 +2,27 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
+	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import { whenWords } from '../../../lib/schedule/dates';
 	import { placeAnchor } from '../../../lib/schedule/placeAnchor';
 	import { withFrom } from '../../../lib/components/jobLink';
 	let { data }: PageProps = $props();
+	const kindHref = (kind: string) => {
+		const q = new URLSearchParams();
+		if (kind !== 'all') q.set('kind', kind);
+		if (data.q) q.set('q', data.q);
+		const s = q.toString();
+		return s ? `/places?${s}` : '/places';
+	};
+	const kinds = $derived(
+		([['all', 'All'], ['places', 'Regular places'], ['events', 'One-time events']] as const).map(([k, label]) => ({
+			href: kindHref(k),
+			label,
+			count: data.counts[k],
+			current: data.kind === k
+		}))
+	);
+	const none = $derived(data.kind === 'events' ? 'one-time events' : data.kind === 'places' ? 'regular places' : 'places');
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 </script>
 
@@ -26,11 +43,15 @@
 			<div class="tools"><Button variant="primary" href="/places/new">Add a place</Button></div>
 		{/if}
 	</div>
-	<form method="GET" class="find" role="search">
-		<label for="q" class="sr">Find a place</label>
-		<input id="q" type="search" name="q" value={data.q} placeholder="Find a place" />
-		<Button variant="action">Find</Button>
-	</form>
+	<div class="filters">
+		<SwitchBank label="Which places to show" items={kinds} />
+		<form method="GET" class="find grow" role="search">
+			{#if data.kind !== 'all'}<input type="hidden" name="kind" value={data.kind} />{/if}
+			<label for="q" class="sr">Find a place</label>
+			<input id="q" type="search" name="q" value={data.q} placeholder="Find a place" />
+			<Button variant="action">Find</Button>
+		</form>
+	</div>
 	<p class="quiet">A dot is a person booked. A dashed dot is tentative. A ring is an open spot.</p>
 	{#if !data.moved}
 		<p class="quiet">To add or change a place, change the Places tab in the workbook.</p>
@@ -77,7 +98,7 @@
 				</div>
 			</li>
 		{:else}
-			<li>No places yet.</li>
+			<li>{data.q ? `No ${none} match "${data.q}".` : data.kind === 'all' ? 'No places yet.' : `No ${none} yet.`}</li>
 		{/each}
 	</ul>
 </main>
@@ -87,6 +108,13 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 		gap: var(--space-2) var(--gap-row);
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--gap-item) var(--gap-row);
 	}
 	.find {
 		display: flex;
