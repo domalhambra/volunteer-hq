@@ -15,7 +15,9 @@ import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
 import { sheetLine } from '../../../../lib/schedule/sheets';
-import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
+import { floating, overlapsHeld, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
+import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
+import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
 const HOURS_48 = 48 * 3_600_000;
@@ -59,7 +61,23 @@ export const load: PageServerLoad = async (event) => {
 	// The next open run, whatever its date (M2): runs come soonest first.
 	const runDue = runner?.runs[0]?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: !!runDue });
+	// Requested buddy: whoever asked for this person, on a shift with a spot this person can take.
+	// The asker is named by first name only (spec section 9); nothing else about anyone.
+	const people = await buddyPeople(getDb(), group.id);
+	const openByKey = new Map(open.map((s) => [s.key, s]));
+	const buddyAsks: { first: string; shiftKey: string; words: string; open: number }[] = [];
+	for (const asker of askersOf(person.source_key, people)) {
+		const first = (people.find((p) => p.key === asker)?.name ?? '').split(' ')[0];
+		if (!first) continue;
+		for (const m of await myShifts(getDb(), group, asker, now)) {
+			const spot = openByKey.get(m.shift.key);
+			if (m.state === 'cancelled' || !spot || overlapsHeld(spot, held)) continue;
+			buddyAsks.push({ first, shiftKey: spot.key, words: `${spot.where}, ${dateWords(spot.date)}, ${timeWords(spot.start, spot.end)}`, open: spot.open });
+		}
+	}
 	return {
+		buddyAsks: setupNeeded ? [] : buddyAsks,
+		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
 		runner: runner ? { ...runner, runs: runner.runs.map((r) => ({ ...r, primary: key === 'done' && r.id === runDue })) } : null,
 		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
 		spotsPrimary: key === 'spots',
@@ -250,6 +268,17 @@ export const actions: Actions = {
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
+	},
+	/** Requested buddy: the name as typed. The same thanks whether it matches or not (Dom, 2026-12-06). */
+	buddy: async (event) => {
+		const { group, person } = await who(event.params.token);
+		if (!canChange(group.mode)) error(404, 'Not found');
+		const form = await event.request.formData();
+		const typed = form.get('clear') === '1' ? null : String(form.get('buddy') ?? '');
+		if (form.get('clear') !== '1' && !cleanBuddy(typed)) return fail(400, { error: 'Type a name first.' });
+		const done = await saveBuddyRequest(getDb(), group, person.source_key, typed, `volunteer:${person.source_key}`);
+		if (!done) error(404, 'Not found');
+		redirect(303, back(event.params.token, done.words));
 	},
 	take: async (event) => {
 		const { group, person } = await who(event.params.token);

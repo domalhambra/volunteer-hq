@@ -40,6 +40,9 @@ const TABLE_FOR_TAB = {
 type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
 const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
+/** The People headers the app writes, and the person field each one holds. */
+export const PEOPLE_FIELD: Record<string, string> = { 'Requested buddy': 'requested_buddy' };
+
 async function groupOf(db: Db, orgId: string) {
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await db
@@ -532,6 +535,16 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 		if (!table || !w.record) continue;
 		const values = revive(table, w.record);
 		const [now] = await scoped.select(table, eq(table.source_key, w.record_key));
+		if (w.tab === 'People') {
+			// A People write carries only its own cells back: the rest of the row is the workbook's, as just read.
+			if (!now) continue;
+			const set = Object.fromEntries(
+				Object.keys(w.cells as Cells).flatMap((h) => (PEOPLE_FIELD[h] ? [[PEOPLE_FIELD[h], values[PEOPLE_FIELD[h]]]] : []))
+			);
+			if (Object.keys(set).length) await scoped.update(table, set as never, eq(table.source_key, w.record_key));
+			count++;
+			continue;
+		}
 		if (now) {
 			const kept = KEPT(table);
 			const set = Object.fromEntries(Object.entries(values).filter(([k]) => !['id', 'source_key', ...kept].includes(k)));
