@@ -93,10 +93,15 @@ export const load: PageServerLoad = async (event) => {
 	};
 	const many = sheets === null ? 'sheets' : `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`;
 	// The volunteer's own answer to the sheets question made the request (G5): "on sign-up, Mon Dec 7".
-	const onSignUp = !!request && request.source_key.startsWith('app:plan:') && !!plan?.answered_by.startsWith('volunteer:');
+	const byVolunteer = !!request && request.source_key.startsWith('app:plan:') && !!plan?.answered_by.startsWith('volunteer:');
+	// Where they answered, as the Pipeline says it (5.1): a sign-up that day, else their own link.
+	const answeredDay = byVolunteer && plan ? todayIn(org.time_zone, plan.answered_at) : null;
+	const atSignUp = answeredDay
+		? (await scoped.select(schema.signup_answer, eq(schema.signup_answer.person_key, personKey))).some((x) => x.submitted_on === answeredDay)
+		: false;
 	const askedWords = request
-		? onSignUp
-			? `Asked for ${many} on sign-up${request.date_asked ? `, ${formatDay(request.date_asked)}` : ''}`
+		? byVolunteer
+			? `Asked for ${many} ${atSignUp ? 'on sign-up' : 'on their own link'}${request.date_asked ? `, ${formatDay(request.date_asked)}` : ''}`
 			: [`Asked for ${many}`, request.date_asked ? askedWhen(request.date_asked) : null].filter(Boolean).join(' ')
 		: null;
 	const shiftWords = kind === 'delivery' && shiftDay ? `Shift ${formatDay(shiftDay)}${byWords ? `, so by ${byWords}` : ''}` : null;

@@ -1428,6 +1428,7 @@ describe('the plan form: who goes and when (G5, G18)', () => {
 		await run(MORGAN, 'Morgan Fixture', '2025-12-12', 'cancelled');
 		await run(JORDAN, 'Jordan Stub', '2025-12-05');
 		// Rowan answered on sign-up, Monday: a drop-off of 40 sheets by Thursday.
+		await scoped.insert(schema.signup_answer, { source_key: 'su-rowan', source_row: 0, tab: 'Signups', person_key: ROWAN, submitted_on: '2025-12-08', answers: [] });
 		const r = await saveSheetPlan(db, orgId, `volunteer:${ROWAN}`, ['booking:rowan'], { has: 'dropoff', sheets: 40, deliverTo: '12 Sample St NE', wantBy: '2025-12-11', pickupAt: null }, { now: new Date('2025-12-08T15:00:00Z') });
 		expect(r.ok).toBe(true);
 	});
@@ -1464,6 +1465,13 @@ describe('the plan form: who goes and when (G5, G18)', () => {
 		expect(body).toMatch(/<div class="quad[^"]*" role="img" aria-label="Map of the four parts of town\. Rowan is in NE/);
 		expect(body).toMatch(new RegExp(`<input type="radio" name="runner" value="${ALEX}" checked`));
 		expect(body).toContain('Someone else (write a name)');
+	});
+
+	test('an answer given on their own link says so, as the Pipeline does', async () => {
+		await db.delete(schema.signup_answer);
+		const run = await openRunOf();
+		const data = await load(`/petition/plan?fill=${run.id}`);
+		expect(data.asked).toBe('Asked for 40 sheets on their own link, Mon Dec 8. Shift Sat Dec 13, so by Thursday');
 	});
 
 	test('the heading line, the shift note and each day against the shift', async () => {
