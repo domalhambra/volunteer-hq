@@ -19,7 +19,8 @@ export const LATE = {
 	signupWindowDays: 30,
 	/** Stop 3: the handoff day passed a day ago (PF28). */
 	deliveredLateDays: 1,
-	STOP7_DAYS: 30
+	/** Stop 7 holds a person this long from reaching it, then they leave the line (Dom, 2026-12-06: the mockup's 14). */
+	STOP7_DAYS: 14
 } as const;
 
 const filled = (s: string | null | undefined): boolean => s != null && s.trim() !== '';

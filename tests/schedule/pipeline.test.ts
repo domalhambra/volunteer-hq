@@ -357,9 +357,13 @@ describe('stopOf', () => {
 		expect(worth.tag.words).toBe('Worth going back: Yes');
 	});
 
-	test('stop 7 holds people for 30 days, then they leave the line', () => {
+	test('stop 7 holds people for 14 days, then they leave the line (B12, M6)', () => {
 		const back = (days: number) =>
 			person({ bookings: [booking(ago(days + 2), { retriever: 'Dana Organizer', receiptAt: at(ago(days)) })] });
+		expect(stop(back(13))).toBe(7);
+		// "Here 15 days" and "Here 17 days" were still listed under the old 30.
+		expect(stop(back(15))).toBeNull();
+		expect(stop(back(17))).toBeNull();
 		expect(stop(back(LATE.STOP7_DAYS - 1))).toBe(7);
 		expect(stopOf(back(LATE.STOP7_DAYS - 1), today, now).since).toEqual(at(ago(LATE.STOP7_DAYS - 1)));
 		expect(stop(back(LATE.STOP7_DAYS + 1))).toBeNull();

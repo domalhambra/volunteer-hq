@@ -3,7 +3,8 @@
 
 	// The sheet badge (G4): a small stack of paper, the count large, the kind in
 	// words. Color is only on the thin left edge: azurite for a count, limonite
-	// for their guess, graphite for signed sheets. Red stays for late.
+	// for their guess, graphite for signed sheets, malachite for their own on
+	// the record. Red stays for late.
 	let { badge }: { badge: SheetBadge } = $props();
 	const cls = $derived(badge.tone === 'need' ? 'need' : `need ${badge.tone}`);
 </script>
@@ -34,6 +35,9 @@
 	}
 	.need.signed {
 		border-left-color: var(--section-800);
+	}
+	.need.own {
+		border-left-color: var(--success-fill);
 	}
 	b {
 		/* The number reads first: a third larger than body text, as the mockup's 24px. */

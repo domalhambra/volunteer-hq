@@ -314,6 +314,8 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		const item = (await updates()).find((i) => i.id === `run-not-come:${tomorrow}`);
 		expect(item).toMatchObject({ kind: 'sheets', late: true, words: "Rowan's 40 sheets haven't come. Alex was due Mon Dec 8." });
 		expect(item?.actions.map((a) => a.label)).toEqual(['Call Alex', 'Choose who drops them off']);
+		// B6: the item is about Rowan, not the runner its first key calls.
+		expect(item?.person).toBe(ROWAN);
 		// The runner sees a line on the run.
 		expect((await myRuns(db, orgId, ALEX))[0].line).toBe("Rowan says the sheets haven't come. Your organizer knows.");
 	});
@@ -603,6 +605,7 @@ describe('Recommend someone else (G18)', () => {
 		const [item] = await items();
 		expect(item.words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup. "Morgan is close by"');
 		expect(item.actions.map((a) => a.label)).toEqual(['Make Morgan the runner', 'Call Morgan', 'Not now']);
+		expect(item.person).toBe(JORDAN);
 		expect((await recommendedFor(db, orgId, run)).map((r) => r.words)).toEqual(['Alex recommends Morgan']);
 	});
 

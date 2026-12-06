@@ -109,9 +109,12 @@ export function getFormUrl(action: string, fields: [string, FormDataEntryValue][
 	return `${u.pathname}${u.search}`;
 }
 
-/** Where focus goes after a job closes: the row it opened from, by id, else the page heading. */
+/**
+ * Where focus goes after a job closes: the row it opened from, by id; else the
+ * line that says where that row went (`#saved`, W7); else the page heading.
+ */
 export function focusTarget(doc: Pick<Document, 'getElementById' | 'querySelector'>, rowId: string | null): HTMLElement | null {
-	return ((rowId ? doc.getElementById(rowId) : null) ?? doc.querySelector('main h1')) as HTMLElement | null;
+	return ((rowId ? doc.getElementById(rowId) : null) ?? doc.getElementById('saved') ?? doc.querySelector('main h1')) as HTMLElement | null;
 }
 
 /** What the dialog does with a submit (G23): a page's own enhance or no open job skips it; GET loads; POST saves. */

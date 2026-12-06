@@ -85,6 +85,10 @@ describe('a save inside the dialog (C1)', () => {
 		expect(focusTarget(doc as never, 'row-1')).toBe(row);
 		expect(focusTarget(doc as never, 'row-gone')).toBe(h1);
 		expect(focusTarget(doc as never, null)).toBe(h1);
+		// W7: a row that left its stop leaves a move line in its place; focus goes there, not to the top.
+		const line = { id: 'saved' } as HTMLElement;
+		const moved = { getElementById: (id: string) => (id === 'saved' ? line : null), querySelector: doc.querySelector };
+		expect(focusTarget(moved as never, 'row-gone')).toBe(line);
 	});
 });
 

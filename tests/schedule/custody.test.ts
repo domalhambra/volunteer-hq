@@ -126,8 +126,9 @@ test('the Petition figures read the report when the booking cell is blank', () =
 });
 
 test('LATE holds the spec numbers', () => {
-	expect(LATE.STOP7_DAYS).toBe(30);
+	// Dom, 2026-12-06 (B12, M6): the mockup's 14 days at stop 7.
+	expect(LATE.STOP7_DAYS).toBe(14);
 	expect(LATE.noReportDays).toBe(2);
 	expect(LATE.deliveredLateDays).toBe(1);
-	expect(LATE).toEqual({ notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1, reportOfferDays: 14, reportAskDays: 3, arrangeDays: 7, signupWindowDays: 30, deliveredLateDays: 1, STOP7_DAYS: 30 });
+	expect(LATE).toEqual({ notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1, reportOfferDays: 14, reportAskDays: 3, arrangeDays: 7, signupWindowDays: 30, deliveredLateDays: 1, STOP7_DAYS: 14 });
 });

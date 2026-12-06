@@ -1,5 +1,9 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import type { SubmitFunction } from '$app/forms';
+	import { tick } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import StopDisc from '#lib/components/StopDisc.svelte';
 	import SheetTag from '#lib/components/SheetTag.svelte';
 	import SheetBadge from '#lib/components/SheetBadge.svelte';
@@ -36,6 +40,28 @@
 				: people(n);
 	/** The stop whose people wait for the check-in two days before their shift. */
 	const checkInStop = $derived(data.petitionOn ? 3 : 2);
+
+	/**
+	 * W7: after a save from a row, where the person went, in the row's place:
+	 * inside the row when they are still here, else where the row was.
+	 */
+	const flash = $derived(data.frame?.flash ?? null);
+	const savedIn = $derived(flash && data.saved ? data.rows.findIndex((r) => r.personKey === data.saved) : -1);
+	const gapAt = $derived(flash && data.saved && savedIn < 0 ? Math.min(data.at ?? 0, data.rows.length) : -1);
+
+	/** A one-press key saves without moving the page, then focus goes to the row, or the line in its place. */
+	const keep: SubmitFunction = ({ formElement }) => {
+		const rowId = formElement.closest('li[id]')?.id ?? null;
+		return async ({ result, update }) => {
+			if (result.type !== 'redirect') return update();
+			await goto(result.location, { refreshAll: true, reset: false });
+			await tick();
+			const el = (rowId ? document.getElementById(rowId) : null) ?? document.getElementById('saved');
+			if (!el) return;
+			if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+			el.focus({ preventScroll: true });
+		};
+	};
 </script>
 
 <svelte:head>
@@ -46,10 +72,23 @@
 	{#if k?.href}
 		<a class="key key-row" href={k.href} data-job={k.job ? '' : undefined}>{k.label}</a>
 	{:else if k?.post}
-		<form method="POST" action={k.post}>
+		<form method="POST" action={k.post} use:enhance={keep}>
 			{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
 			<button class="key key-row">{k.label}</button>
 		</form>
+	{/if}
+{/snippet}
+
+{#snippet moved()}
+	{#if flash}
+		<span class="moved-words">{flash.words}{#if flash.next}{' '}{flash.next.words}{/if}</span>
+		{#if flash.next && flash.next.n !== data.stop}<a class="key key-row" href={flash.next.href}>Go to {flash.next.n}</a>{/if}
+		{#if flash.undo}
+			<form method="POST" action="/changes?/undo">
+				<input type="hidden" name="change" value={flash.undo} />
+				<button class="key key-row">Undo</button>
+			</form>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -123,8 +162,9 @@
 				</li>
 			{/each}
 		</ol>
-		<p class="loop">
-			From {last.n}, back to 2: {people(data.loop)} to book again. Someone who books again starts over at Volunteer assigned.
+		<p class="loop" style:--stops={data.stops.length}>
+			<span class="arrow" aria-hidden="true">↺</span>
+			<span>From {last.n}, back to 2: <a href={stopHref(last.n)}>{people(data.loop)} to book again</a>. Someone who books again starts over at Volunteer assigned.</span>
 		</p>
 	</div>
 
@@ -133,40 +173,68 @@
 			<StopDisc n={open.n} name={open.name} />
 			<h2 id="stop-h">{open.name}: {head(open.name, data.fix ? data.listed : open.count)}</h2>
 		</header>
-		<p>
-			Shifts at a priority place (★) first, then the soonest shift. What each person told us is in color.
-			{#if nextStop}One key moves them to {nextStop.name}.{/if}
-		</p>
+		{#if data.sheetsStop}
+			<p>
+				Each row shows who brings the sheets, how many, and how far along they are. Someone who has their own needs nobody. {data.sortNote}
+				{#if nextStop}When the sheets are in hand and the volunteer says yes at the check-in, they move to {nextStop.name}.{/if}
+			</p>
+		{:else}
+			<p>
+				{data.sortNote} What each person told us is in color.
+				{#if nextStop}One key moves them to {nextStop.name}.{/if}
+			</p>
+		{/if}
 		{#if data.rows.length}
-			<ul class="rows paper">
-				{#each data.rows as r (r.personKey + (r.bookingKey ?? ''))}
+			<ul class="rows paper" class:rows3={data.sheetsStop}>
+				{#each data.rows as r, i (r.personKey + (r.bookingKey ?? ''))}
+					{#if i === gapAt}<li class="moved" id="saved" tabindex="-1">{@render moved()}</li>{/if}
 					<li id={`row-${r.personKey}-${r.bookingKey ?? 'none'}`}>
 						<div class="who">
 							<a href={r.href}>{r.name}</a>
-							{#if r.shift}<span class="shift" title={r.place}>{r.star ? '★ ' : ''}{r.shift}</span>{/if}
-							{#if r.waited}<span class="wait" class:late={!!r.late}>Here {r.waited}{r.late ? `, late: ${r.late}` : ''}</span>{/if}
+							{#if r.shiftAt}<span class="shift" title={r.place}>{r.star ? '★ ' : ''}{r.shiftAt}</span>{/if}
+							{#if r.waited && !data.sheetsStop}<span class="wait" class:late={!!r.late}>Here {r.waited}{r.late ? `, late: ${r.late}` : ''}</span>{/if}
 						</div>
-						<div class="said">
-							<SheetTag words={r.tag.words} tone={r.tag.tone} />
-							{#if r.need}<SheetBadge badge={r.need} />{/if}
-							{#if r.detail}<span>{r.detail}</span>{/if}
-							{#if r.told}<span class="quiet">{r.told}</span>{/if}
-							{@render chip(r)}
-							{#if r.steps}
-								<ol class="steps">
-									{#each r.steps as st (st.label)}<li class:done={st.done}>{st.label}</li>{/each}
-								</ol>
-							{/if}
-							{#if r.ownBadge}<span class="own-badge">{r.ownBadge}</span><span>Nobody needs to bring them</span>{/if}
-							{#if r.setAside}<span>{r.setAside}</span>{/if}
-							{#if r.recommends}<span class="quiet">{r.recommends}</span>{/if}
-							{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
-						</div>
+						{#if data.sheetsStop}
+							<!-- M7, M8: who brings them and how many; then how far along, with a late reason in red under the bar. -->
+							<div class="hand">
+								{#if r.own}<SheetTag words={r.tag.words} tone={r.tag.tone} />{:else}{@render chip(r)}{/if}
+								{#if r.need}<SheetBadge badge={r.need} />{/if}
+							</div>
+							<div class="state">
+								{#if r.steps}
+									<ol class="steps">
+										{#each r.steps as st (st.label)}<li class:done={st.done}>{st.label}</li>{/each}
+									</ol>
+								{/if}
+								{#if r.own}<p class="inhand">Nobody needs to bring them</p>{/if}
+								{#if r.lateLine}
+									<p class="wait late">{r.lateLine}</p>
+								{:else if r.checkIn}
+									<p class="wait">{r.checkIn}</p>
+								{:else if r.waited}
+									<p class="wait">Here {r.waited}</p>
+								{/if}
+								{#if r.setAside}<p>{r.setAside}</p>{/if}
+								{#if r.recommends}<p class="quiet">{r.recommends}</p>{/if}
+								{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
+							</div>
+						{:else}
+							<div class="said">
+								<SheetTag words={r.tag.words} tone={r.tag.tone} />
+								{#if r.need}<SheetBadge badge={r.need} />{/if}
+								{#if r.told}<span class="quiet">{r.told}</span>{/if}
+								{@render chip(r)}
+								{#if r.recommends}<span class="quiet">{r.recommends}</span>{/if}
+								{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
+							</div>
+						{/if}
 						<div class="act">
 							{#if r.key}{@render rowKey(r.key)}{:else if r.note}<p class="quiet">{r.note}</p>{/if}
 						</div>
+						{#if i === savedIn}<p class="moved in-row" id="saved" tabindex="-1">{@render moved()}</p>{/if}
 					</li>
 				{/each}
+				{#if gapAt === data.rows.length}<li class="moved" id="saved" tabindex="-1">{@render moved()}</li>{/if}
 			</ul>
 			{#if data.more}
 				<p><a class="key key-row" href={`${stopHref(data.stop)}${data.fix ? '&fix=1' : ''}&all=1#stop-list`}>Show {data.more} more</a></p>
@@ -183,7 +251,7 @@
 						<li>
 							<div class="who">
 								<a href={r.href}>{r.name}</a>
-								{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
+								{#if r.shiftAt}<span class="shift" title={r.place}>{r.shiftAt}</span>{/if}
 							</div>
 							<div class="said">
 								<SheetTag words={r.tag.words} tone={r.tag.tone} />
@@ -388,10 +456,22 @@
 	.wait {
 		color: var(--text-muted);
 	}
+	/* W6: the loop runs under the line from stop 2 to the last stop, with the arrow and a link to the last stop. */
 	.loop {
-		margin: var(--space-3) 0 0;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: var(--space-3) calc(100% / var(--stops, 7) * 0.5) 0 calc(100% / var(--stops, 7) * 1.5);
 		padding-top: var(--space-2);
 		border-top: 3px dashed var(--accent-fill);
+		color: var(--text-muted);
+	}
+	.loop a {
+		font-weight: 700;
+	}
+	.loop .arrow {
+		color: var(--link);
+		font-weight: 700;
 	}
 	.stopnow {
 		margin-top: var(--space-4);
@@ -478,17 +558,55 @@
 		background: var(--danger-wash);
 		color: var(--danger);
 	}
+	/* Sheets in hand, no giver on record: neutral graphite outline, never red. */
+	.face.hand {
+		background: var(--section-150);
+		color: var(--section-800);
+	}
 	.face.own {
 		border-color: var(--success);
 		background: var(--success-wash);
 		color: var(--success);
 	}
-	.own-badge {
-		padding: 0 var(--space-1);
-		border: 2px solid var(--success);
-		border-radius: var(--radius);
+	/* M7, M8: stop 3's four columns: who, who brings them, how far along, the key on the right. */
+	.rows3 > li {
+		grid-template-columns: 13em 19em minmax(0, 1fr) auto;
+	}
+	.hand,
+	.state {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.state p {
+		margin: 0;
+	}
+	.inhand {
 		color: var(--success);
 		font-weight: 700;
+	}
+	/* W7: where the person went, in the row's place. */
+	.rows > li.moved,
+	.moved.in-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		background: var(--azurite-wash);
+	}
+	.moved.in-row {
+		grid-column: 1 / -1;
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius);
+	}
+	.moved-words {
+		flex: 1 1 16em;
+	}
+	.moved form {
+		margin: 0;
 	}
 	.steps {
 		display: flex;
@@ -533,6 +651,12 @@
 		flex: 1 1 16em;
 	}
 	@media (max-width: 60rem) {
+		.rows3 > li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.loop {
+			margin: var(--space-3) 0 0;
+		}
 		.track {
 			grid-template-columns: 1fr;
 		}
@@ -579,6 +703,10 @@
 		}
 		.act {
 			justify-content: flex-start;
+		}
+		/* M7: stop 3 keeps its key on the right on a phone, as the mockup does. */
+		.rows3 .act {
+			justify-content: flex-end;
 		}
 	}
 </style>

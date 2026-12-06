@@ -36,6 +36,8 @@ export type NeedItem = {
 	words: string;
 	/** A short name, for petition items that fold into one row. */
 	who?: string;
+	/** The person the item is about, when its first key calls someone else (B6: "Call Dell" on Bryn's item). */
+	person?: string;
 	/** "See <first>'s details", kept in the row's menu when the actions are answers. */
 	details?: { label: string; href: string };
 	/** The first is the main button. */
