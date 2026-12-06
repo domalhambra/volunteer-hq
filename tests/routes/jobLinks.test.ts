@@ -98,6 +98,9 @@ describe('job paths, decided by the path and never the label', () => {
 		expect(withFrom('/book?person=x', '/schedule?day=2025-12-05')).toBe('/book?person=x&from=%2Fschedule%3Fday%3D2025-12-05');
 		expect(jobAction('/petition/plan?kind=delivery', '/updates')).toEqual({ href: '/petition/plan?kind=delivery&from=%2Fupdates', job: true });
 		expect(jobAction('/people/x', '/updates')).toEqual({ href: '/people/x', job: false });
+		// This screen's from replaces one a key brought with it.
+		expect(withFrom('/messages?only=r%3A1&from=%2Fupdates', '/schedule')).toBe('/messages?only=r%3A1&from=%2Fschedule');
+		expect(withFrom('/book?from=%2Fupdates&person=p', '/people')).toBe('/book?person=p&from=%2Fpeople');
 	});
 });
 

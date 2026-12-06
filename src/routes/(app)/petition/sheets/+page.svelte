@@ -7,7 +7,7 @@
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
-	import { withFrom } from '../../../../lib/components/jobLink';
+	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import NextStop from '../../../../lib/components/NextStop.svelte';
 	let { data, form }: PageProps = $props();
 
@@ -107,7 +107,7 @@
 						</div>
 						{#if r.key}
 							{#if 'href' in r.key}
-								<Button variant="row" href={r.key.href}>{r.key.label}</Button>
+								<Button variant="row" href={jobAction(r.key.href, SHEETS).href} job={jobAction(r.key.href, SHEETS).job}>{r.key.label}</Button>
 							{:else}
 								<form method="POST" action={r.key.post}>
 									{#each Object.entries(r.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -151,7 +151,7 @@
 						<div><a href={`/people/${q(b.personKey)}`}><strong>{b.name}</strong></a></div>
 						<p>{b.words}</p>
 						<div class="acts">
-							{#each b.keys as k (k.label)}<Button variant="row" href={k.href}>{k.label}</Button>{/each}
+							{#each b.keys as k (k.label)}<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>{/each}
 						</div>
 					</li>
 				{/each}
@@ -309,7 +309,7 @@
 					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}
 					{#each e.keys as k (k.label)}
 						{#if 'href' in k}
-							<Button variant="row" href={k.href}>{k.label}</Button>
+							<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>
 						{:else}
 							<form method="POST" action={k.post}>
 								{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}

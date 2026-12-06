@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
 
-import { afterSave, focusTarget, getFormUrl, isJobLink, pageFileFor, submitKind } from '../../src/lib/components/jobLink';
+import { afterSave, focusTarget, getFormUrl, isJobLink, isJobPath, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
 import JobDialog from '../../src/lib/components/JobDialog.svelte';
 import NewPerson from '../../src/routes/(app)/people/new/+page.svelte';
 
@@ -85,5 +85,25 @@ describe('a save inside the dialog (C1)', () => {
 		expect(focusTarget(doc as never, 'row-1')).toBe(row);
 		expect(focusTarget(doc as never, 'row-gone')).toBe(h1);
 		expect(focusTarget(doc as never, null)).toBe(h1);
+	});
+});
+
+describe('a press inside an open job is never swallowed (re-check 1)', () => {
+	test('only a job page on this site loads in the dialog; anything else is a normal page', () => {
+		expect(staysInDialog('/book?person=p1&from=%2Fpeople', ORIGIN)).toBe(true);
+		expect(staysInDialog('http://localhost/petition/plan?run=r1', ORIGIN)).toBe(true);
+		expect(staysInDialog('/people/p1', ORIGIN)).toBe(false);
+		expect(staysInDialog('/schedule?day=2025-12-05', ORIGIN)).toBe(false);
+		expect(staysInDialog('https://example.invalid/book', ORIGIN)).toBe(false);
+	});
+	test('a job page that does not load goes there as a normal page', async () => {
+		const went: string[] = [];
+		await loadOrGo(async () => false, () => went.push('/book?person=p1'));
+		await loadOrGo(async () => true, () => went.push('never'));
+		expect(went).toEqual(['/book?person=p1']);
+	});
+	test('the report ask and the check-in message open as jobs (G15, G23)', () => {
+		expect(isJobPath(`/messages?only=${encodeURIComponent('report:b1')}&from=%2Fpipeline%3Fstop%3D5`)).toBe(true);
+		expect(isJobPath('/messages')).toBe(false);
 	});
 });

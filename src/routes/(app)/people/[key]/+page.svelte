@@ -6,7 +6,7 @@
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
-	import { withFrom } from '../../../../lib/components/jobLink';
+	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import StopDisc from '../../../../lib/components/StopDisc.svelte';
 	import StopStrip from '../../../../lib/components/StopStrip.svelte';
 
@@ -222,7 +222,7 @@
 								{#if l.key}
 									<div class="row">
 										{#if 'href' in l.key}
-											<Button variant="row" href={l.key.href}>{l.key.label}</Button>
+											<Button variant="row" href={jobAction(l.key.href, here).href} job={jobAction(l.key.href, here).job}>{l.key.label}</Button>
 										{:else}
 											<form method="POST" action={l.key.post}>
 												{#each Object.entries(l.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}

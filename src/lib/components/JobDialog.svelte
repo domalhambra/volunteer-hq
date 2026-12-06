@@ -10,7 +10,7 @@
 	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
-	import { afterSave, focusTarget, getFormUrl, isJobLink, pageFileFor, submitKind } from './jobLink';
+	import { afterSave, focusTarget, getFormUrl, isJobLink, loadOrGo, pageFileFor, staysInDialog, submitKind } from './jobLink';
 	import { tick } from 'svelte';
 
 	/**
@@ -65,9 +65,12 @@
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		const a = (e.target as Element | null)?.closest?.('a');
 		if (!a || !isJobLink(a, location.origin)) return;
+		// Inside an open job, a link that is not a job page is a normal navigation.
+		if (job && !staysInDialog(a.href, location.origin)) return;
 		e.preventDefault();
-		// A job key inside an open job loads in the dialog too.
-		if (job) void load(a.href, job.title, false);
+		// A job key inside an open job loads in the dialog too; if it cannot, go there.
+		const title = job?.title;
+		if (title !== undefined) void loadOrGo(() => load(a.href, title, false), () => location.assign(a.href));
 		else void openJob(a);
 	}
 
@@ -89,7 +92,11 @@
 		if (kind === 'get') {
 			// A finder (GET) inside the job loads its answer in the dialog.
 			const fields = [...new FormData(form, e.submitter as HTMLButtonElement | null).entries()];
-			await load(getFormUrl(form.getAttribute('action') ? form.action : job.href, fields, location.origin), job.title, false);
+			const to = getFormUrl(form.getAttribute('action') ? form.action : job.href, fields, location.origin);
+			const title = job.title;
+			// A finder whose answer is not a job page, or does not load, goes there as a normal page.
+			if (!staysInDialog(to, location.origin)) return location.assign(to);
+			await loadOrGo(() => load(to, title, false), () => location.assign(to));
 			return;
 		}
 		const submitter = e.submitter as HTMLButtonElement | null;
@@ -110,7 +117,7 @@
 			jobForm = next.data;
 			return;
 		}
-		// A save that goes on to another job page stays in the dialog.
+		// A save that goes on to another job page stays in the dialog; if it cannot load, it leaves below.
 		if (next.kind === 'load' && (await load(next.href, job.title, false))) return;
 		// Leaving the job: replace its shallow entry with where the save went, and reload what is under it.
 		job = null;
