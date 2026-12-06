@@ -46,8 +46,30 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Change how a handoff counts
 
-- Edit the table `EFFECT` in `src/lib/server/app/petition.ts`, and `HANDOFF_KINDS` for the words a kind writes. The match trims spaces and ignores case. Words not in the table count as neither sheets out nor sheets back.
+- Edit the table `EFFECT` in `src/lib/schedule/handoffs.ts`, and `HANDOFF_KINDS` in `src/lib/server/app/petition.ts` for the words a kind writes. A row with `runner_key` is the runner's stock, not a volunteer's (C3). The match trims spaces and ignores case. Words not in the table count as neither sheets out nor sheets back.
 - The words are the workbook's dropdown words; the old app words stay in the table as aliases, and "Turned in to campaign" is a record only. The test is `tests/app/petition.test.ts`. The table's reasons are in `docs/decisions.md`, under the information-first redesign, the Sheets tab and the Sheet log. The reader writes these words for each Sheet log step, in `src/lib/workbook/read.ts`; a test checks they are all in `HANDOFF_KINDS`.
+
+## Change what the app writes to the workbook
+
+- Shifts rows: `src/lib/server/app/book.ts` and `src/lib/server/sync/shiftCells.ts`. The Sheet log: `src/lib/server/sync/sheetLog.ts` (`stackCells` decides the cells, `syncStack` links, claims and writes). Every write goes through the outbox, `src/lib/server/sync/outbox.ts`.
+- Keep the rules: a row is found by its hidden ID; the app never appends a Sheet log row or stamps a Sheet log ID; a write expects the row's identity cells (Circulator on the Sheet log) and is held when they changed; a cell someone typed is never written over; the "on" dates (Delivered on, Picked up on, Keeper received on) and Signatures counted are never written.
+- Imports run one way: `history.ts` imports nothing from `src/lib/server/sync/`, and the outbox imports neither `book.ts` nor the Sheet log writer.
+- The tests are `tests/sync/sheetLog.test.ts`, `tests/sync/outbox.test.ts` and `tests/app/book-synced.test.ts`. The rules are spec section 5.5 (W2 to W13) in `docs/superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md`.
+
+## Change the sheets question or the report
+
+- The volunteer's pages are `src/routes/(public)/v/[token]/sheets/` and `src/routes/(public)/v/[token]/report/`; the organizer's are `src/routes/(app)/people/[key]/sheets/` and `src/routes/(app)/people/[key]/report/`, with the forms `SheetsForm.svelte` and `ReportForm.svelte` in `src/lib/components/`.
+- Saving: `src/lib/server/app/sheetPlan.ts` and `src/lib/server/app/report.ts`. The words and the report's next screen: `src/lib/schedule/sheets.ts`. Who holds what: `src/lib/schedule/custody.ts`.
+- Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
+- The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts` and `tests/schedule/custody.test.ts`.
+
+## Change the pipeline
+
+- Which stop a person is at: `stopOf` in `src/lib/schedule/pipeline.ts` (pure). The rows, keys and counts: `src/lib/server/app/pipeline.ts`. The page: `src/routes/(app)/pipeline/`. The marker on other screens: `StopDisc.svelte`, `StopStrip.svelte` and `NextStop.svelte` in `src/lib/components/`.
+- A stop is derived from records and never stored. The late rules are `LATE` in `src/lib/schedule/custody.ts`.
+- A job key opens over the page only with `data-job`; the rule is `isJobLink` in `src/lib/components/jobLink.ts`.
+- The tests are `tests/schedule/pipeline.test.ts`, `tests/app/pipeline.test.ts`, `tests/routes/pipeline.test.ts`, `tests/routes/stopMarker.test.ts` and `tests/routes/jobLinks.test.ts`.
+- Check the page and a job dialog at 390 px: Escape closes the dialog and focus stays inside it.
 
 ## Change a booking rule
 

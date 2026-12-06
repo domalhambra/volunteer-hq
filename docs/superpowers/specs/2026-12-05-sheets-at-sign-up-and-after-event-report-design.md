@@ -1,6 +1,6 @@
 # Sheets at sign-up, the after-event report, and the pipeline: design
 
-Status: proposed 2026-12-05, for Dom's review. Not built. Plan: `docs/superpowers/plans/2026-12-05-sheets-at-sign-up-and-after-event-report.md`.
+Status: built 2026-12-05. Proposed the same day, for Dom's review. Plan: `docs/superpowers/plans/2026-12-05-sheets-at-sign-up-and-after-event-report.md`.
 Builds on: `2026-12-04-two-way-sync-and-self-scheduler-design.md` (D4, D6, D12, D13, D14, sections 6 and 7), `2026-12-04-home-tab-parity-design.md` (the Today board, still-out signatures, the stage board), and the screen review spec `2026-12-04-screen-review-changes-design.md`, merged as #27 (the `answerer` guard, Updates groups, the own link's several-spots form, the Today bands, change 38's raised keys, change 39's turned-off links, Task 12's "What happens next"). Where this document and the two-way sync spec disagree, this one wins; each change is named in section 12.
 Sources: Lea's email of Dec 3 (the 7-step volunteer pipeline); the calls of Dec 2 and Dec 3 with Lea and Dennis; Dom's direction of Dec 5 (a Pipeline page of its own, light touches on Today, cues across the site); the Pipeline mockup, which will be committed at docs/superpowers/mockups/2026-12-05-pipeline/s/proposed-pipeline.html.
 

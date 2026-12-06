@@ -50,7 +50,7 @@ You can move back until you make your first change. After that, **Take a copy of
 - **People** puts who to contact today first: tomorrow's bookings nobody has answered, tagged "Tomorrow: not confirmed" and grouped by shift, and people who just cancelled. Each booked shift has its own **Coming** and **Can't make it** under the row. The button on a row reads "Place Finley" and opens the booking screen. **After a call** (a menu) holds Left a message, No answer and Can't help now. A key for each group filters the list. **Coming** shows only in a group that has moved over; in a group that syncs with the workbook the check-in confirms, so there is no Coming key. **Can't make it** shows in both. In a group that only mirrors the workbook, the buttons are replaced by "Change it in the workbook."
 - **New people**: a person stays New until the first logged call, text or email, or the first booked shift. **Call** or **Text** on a new person opens a page first, with the number, a way to start the call, a ready text, and the buttons that log what happened.
 - A person's page: each shift has its own answer buttons (for example "Finley is coming", "Finley can't make it", "Finley said yes"), and a More menu with Move to another shift and Bringing +1. Under When they are free, **Spots that fit** lists up to 5 open spots, best fit first. Tap what just happened ("We talked", "Left a message"), set a reminder, add Good to know labels and notes. History says who logged each line. The answer buttons follow the same rules as People: Can't make it, Said yes, Said no and Put Finley here show in synced and moved groups, Coming only in moved groups, and a mirror group shows "Change it in the workbook."
-- **Their own link** lets a volunteer see their shifts, say "I can't make it" or, in a group that has moved over, "I'll be there" (for a booked shift in the next 48 hours; in a synced group the workbook's check-in confirms), and take open spots. Send it with "Write the message with the link".
+- **Their own link** lets a volunteer see their shifts, say "I can't make it" or, in a group that has moved over, "I'll be there" (for a booked shift in the next 48 hours; in a synced group the workbook's check-in confirms), and take open spots. With the petition on it also answers the sheets question and holds their report; a runner's link adds their runs. Send it with "Write the message with the link".
 - **Places**: add a place with its days, times and spots. The app keeps its shifts 4 weeks ahead. Hours show one line per time. On a place's page, the minus and plus beside each week's spot count change the spots; a count cannot go below the people already booked. A place with no shifts links to **Add days and times**. Changing spots and adding days are for groups that have moved over; in a synced or mirror group the page says to add shifts in the workbook.
 - **Fill a spot**: when someone cannot make it, the amber box offers **Find someone for this spot**. The Refill page is headed "Fill 2 spots at <place>" and opens with who cancelled, when, and why, so you can see what you are filling before you ask anyone. It ranks people in three groups: Strong fit, Could work, and Everyone else (folded). **Ask** pencils them in and writes the words, with a link they tap to answer. **Book** puts them on the shift because they already said yes. **Leave this spot open** is in a fold at the bottom.
 - **After a shift**: say who showed up, came late or did not show. The page says which shift it is (Shift 2 of 3) and, for a petition shift, where the sheets went. Add a note if the shift needs one; it stays with the shift.
@@ -65,7 +65,7 @@ Turn it on in Settings and set the goal.
 
 - **Petition** shows the signatures in hand against the goal as a gauge, the pace as a chart, the next 7 days as week bars with a table under them, and the top 6 places by signatures a shift. "Other numbers" gathers sheets out, who has held sheets over 10 days, days left and signatures checked so far. The page says where things stand and what pace the date needs. It never says behind, late or short.
 - The pace, the history and the next 7 days come from dated rows you already keep: handoffs, checks and bookings. There is nothing extra to enter.
-- **Who has sheets** shows each holder and how long they have held them. Each row has a suggested next step as its first button; **More** holds every other handoff and opens the handoff form filled in for that person. Handoffs are recorded in the app only after the move; in a synced or mirror group the row says "Record handoffs in the workbook" and has no buttons. **Plan a pickup** or **Plan a delivery** shows what was asked for and fills in the sheet count, picks a runner and writes their message. Mark it done when it happens, or the runner does from their link.
+- **Who has sheets** follows the paper in pipeline order. It starts with four lists, each with its count: **Sheets to arrange (next 7 days)** (red when the shift is 3 days off or less), **After shifts: signatures to collect**, **Drop-offs to expect** and **Blank sheets to collect**. The holders come after them: each holder and how long they have held them. Each holder row has a suggested next step as its first button; **More** holds every other handoff and opens the handoff form filled in for that person. Handoffs are recorded in the app only after the move; in a synced or mirror group the row says "Record handoffs in the workbook" and has no buttons. **Plan a pickup** or **Plan a delivery** shows what was asked for and fills in the sheet count, picks a runner and writes their message. Mark it done when it happens, or the runner does from their link.
 - **Log a handoff** has six kinds (five everywhere, and "Sheets passed to someone else" in groups that have moved over). Pick the person by typing part of their name. The page asks you to Check first, then Save.
   - Dropped off: sheets went out.
   - Picked up, Dropped at the office, Left at a drop spot: sheets came back, with their signatures.
@@ -73,6 +73,59 @@ Turn it on in Settings and set the goal.
   - Sheets passed to someone else (moved groups only): the sheets move from one holder to another, a record in the app only.
 - **Record a check** when the campaign checks a batch.
 - The places chart is a list of bars and fits a narrow screen. Other charts scroll sideways there: tab to a chart, then use the arrow keys.
+
+## Sheets, the report and the Pipeline
+
+With the petition on, the app follows each volunteer's sheets from the booking to the signatures coming back. This works in a synced group and a group that has moved over; a mirror group shows the answers and says "Change it in the workbook."
+
+### Sheets at sign-up
+
+- Right after a volunteer books on their own link or the sign-up page, the app asks about sheets: they have some, they print their own (only when Settings allows it), they pick them up, they want them dropped off, or they are not sure. Then, optionally, how the signed sheets come back. Each answer has a default, so a volunteer can skip.
+- Each booking then shows a colored sheet tag after its status word, on the schedule, People and the person's page: green when sheets are in hand or the volunteer has their own, blue when a giver is named, amber when something is still to ask, red when it needs you now.
+- The answer is what the volunteer expects. Sheets count as theirs only when someone hands them over and says so.
+- No answer? On the person's page, **Answer for <first>** opens the same questions for you to fill in. Updates also lists "has no sheets assigned" items with **Ask <first> about sheets**.
+- **Name the giver.** The person moves on once someone is named to get them the sheets: a runner (a planned run in a moved group), a drop spot, a member at the shift, or their own sheets. **Choose who hands <first> the sheets** opens that job.
+- The reminder the day before carries one line about sheets, worded from the answer, or the question and its link when there is none.
+
+### The signature collection report
+
+- After a shift, the volunteer's own link asks for their **signature collection report**, one question to a screen: did they go, about how many signatures and sheets, places worth petitioning, how the sheets come back and when. The thank-you screen offers another shift.
+- Messages writes the ask for you to send. Updates lists a missing report 2 days after the shift with **Enter <first>'s report**, which opens the same questions for you.
+- In a moved group the report fills in **After a shift**: attendance and signatures are prefilled from it.
+- The report locks once the campaign has the sheets, so a late change cannot undo a receipt.
+
+### Getting signatures back: the collect list
+
+- **After shifts: signatures to collect** lists everyone with signatures out, grouped by how the sheets come back: a pickup, a drop-off at a drop spot, a hand-over to a member at the shift, kept for a later shift, or no way back yet.
+- A pickup needs someone named to collect it. In a moved group, **Choose who picks up** fills the open pickup run with a runner. A drop-off with nobody to take it shows **Choose who receives them**, and red "Nobody to take them" a day later. **Add the time** sets when.
+- **Receipts.** The campaign has the signatures only when someone at the campaign says so. In a moved group that is your **Got them**, the Petition Keeper's **Got them from <runner>** (on their Updates and the collect list), or "Handed to you" or "Left at a drop spot" on **After a shift**. A receipt fills the Retriever, moves the count to In field hands, and calls off a pickup no runner has taken. A runner's Done does not: the sheets show "with <runner>" until the receipt.
+- The Petition Keeper is the member who takes sheets at a drop spot. Set drop spots and who takes sheets at each in Settings, under Petition sheets.
+- When a runner's sheet count on Done differs from the volunteer's, Updates shows both, with **<runner>'s 5 is right**, **<first>'s 6 is right** and **A different number**. Until you choose, the lower count is used. Signatures stay as reported.
+
+### Runners and their own link
+
+- A runner is a person marked as someone who can deliver and pick up petition sheets. Runners have one personal link, the same as every volunteer; its sections follow what they do.
+- On it a runner sees **What you're carrying** (blank sheets in their stock and signed sheets on the way to the Petition Keeper), **Your runs** with **Got it, I'll go**, Done and **I can't do it**, and **Sheets to move near you**: runs nobody has taken, their part of town first, each with **I'll take it** and **Recommend someone else**. An untaken run shows the street and part of town only.
+- Each run shows the runner's blank sheets after the runs before it. When they are short it says how many more to get from the Petition Keeper.
+- "I can't do it" puts the run back on the open list and tells you on Updates. A recommendation reaches Updates too; only you ask or book the person recommended.
+- The volunteer sees who brings their sheets and when, with **I got them** and **They haven't come**. "They haven't come" puts a red item on Updates at once.
+- An old runner link (`/r/...`) opens the runner's own link, for the runner it was made for while they still have the run. A link made before 2026-12-05 names no runner and shows the link-problem page: send the runner their own link instead.
+
+### In a synced group: the Sheet log
+
+- The app writes each stack's planned cells on the Sheet log once a giver is named: Circulator, Sheets, Plan to deliver, Who delivers, Deliver to, Who picks up, Pick up at, Due back, Signatures reported and Reported on. It finds the row by its hidden ID and never adds a row. With no open row left, Problems says so.
+- What anyone types on the Sheet log always wins. The app never writes over a cell someone typed, and an Undo that would says so ("The Sheet log kept Dennis's words.").
+- **Name who picks up** (on the collect list) chooses a member, a runner or a typed name and a day, and writes Who picks up, Pick up at and Due back on the stack's row. It needs the person's sheets answer first.
+- The "on" dates are never written by the app: Delivered on, Picked up on, Keeper received on, Signatures counted and a Retriever are typed in the workbook. The screen says which cell to type. A cell the app wrote says "The app wrote this on the Sheet log", with the Circulator and the date, so the row can be found.
+- If a stack's row changes under the app, Updates shows "stopped writing to it" with **Link again**. A cancelled booking whose stack is still planned offers **Clear the app's cells** or **Keep it**.
+
+### The Pipeline
+
+- **Pipeline** (the tab after Schedule, organizers only) follows each volunteer from sign-up until the campaign has their signatures, in seven stops: 1 Volunteer signed up, 2 Volunteer assigned, 3 Sheets assigned to volunteer, 4 Volunteer committed and with sheets, 5 After action: Volunteer signature collection report, 6 Sheet return planned, 7 Signatures collected by campaign. With the petition off there are five.
+- Each stop opens to show how many people are there, the paper at that stop, what to fix before the next step, and the three longest waits. Red means someone has waited too long, with "late" in words.
+- **Open stop <n>** lists everyone there below the track, shifts at a priority place first, then the soonest. Each row has one key, the job that moves the person on. Job keys open over the page; Close or Back returns to the same row.
+- **This week** and **Everyone** set whether stop 1 holds only recent sign-ups.
+- The same numbered disc shows beside a person's name on People and the person's page, and each job screen ends with the stop its job moves people to.
 
 ## Who can see what
 
