@@ -503,6 +503,30 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		expect(await back()).toEqual([{ sheets: 7, signatures: 140 }]);
 	});
 
+	test('a receipt for two bookings: the one with no two counts falls back to the sheets out (red team 3)', async () => {
+		const addB = async () => {
+			await scoped().insert(schema.handoff, { source_key: 'app:fin-out', source_row: 0, person_key: FINLEY, date: '2025-12-05', what_happened: 'Blank sheets delivered', sheets: 20 });
+			await scoped().insert(schema.shift, { source_key: 'app:shift-fin-b', source_row: 0, place_key: 'app:nowhere', date: '2025-12-07', start_time: '10:00', end_time: '12:00', spots: 2 });
+			await scoped().insert(schema.booking, { source_key: 'app:booking-fin-b', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin-b', state: 'booked', with_circulator: 30 });
+		};
+		await pickedUp(5);
+		await addB();
+		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin', 'app:booking-fin-b'], null)).toMatchObject({ ok: true });
+		const [back] = (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened));
+		// A: the lower of 6 and 5. B: what is left of the 20 out once A's 6 are set aside.
+		expect(back.sheets).toBe(19);
+	});
+
+	test("the keeper's receipt for two bookings falls back the same way", async () => {
+		await pickedUp(5);
+		await scoped().insert(schema.handoff, { source_key: 'app:fin-out', source_row: 0, person_key: FINLEY, date: '2025-12-05', what_happened: 'Blank sheets delivered', sheets: 20 });
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin-b', source_row: 0, place_key: 'app:nowhere', date: '2025-12-07', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin-b', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin-b', state: 'booked' });
+		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: null }, { bookingKey: 'app:booking-fin-b', sheets: null }])).toMatchObject({ ok: true });
+		const [back] = (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened));
+		expect(back.sheets).toBe(19);
+	});
+
 	test('the signature count stays as the volunteer reported it', async () => {
 		await pickedUp(5);
 		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'run');

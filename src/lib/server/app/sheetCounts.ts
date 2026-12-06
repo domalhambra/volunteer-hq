@@ -106,6 +106,33 @@ export async function sheetsBackFor(t: Db, orgId: string, personKey: string, boo
 }
 
 /**
+ * The sheets a receipt brings back for one person's bookings (G13, red team 3).
+ * Each booking counts its given count, else its two-count result (chosen, else
+ * the lower). A booking with neither falls back to the person's sheets out,
+ * less the shares of the counted ones (their given or reported counts), as a
+ * receipt with no counts takes the sheets out. Null when nothing is known and
+ * nothing is out.
+ */
+export async function sheetsBack(t: Db, orgId: string, personKey: string, items: { bookingKey: string; given: number | null }[], out: number): Promise<number | null> {
+	const pairs = await sheetCounts(t, orgId, personKey);
+	let known = 0;
+	let shares = 0;
+	let unknown = 0;
+	for (const i of items) {
+		const pair = pairs.find((c) => c.bookingKey === i.bookingKey);
+		if (i.given !== null) {
+			known += i.given;
+			shares += i.given;
+		} else if (pair) {
+			known += pair.counts;
+			shares += pair.reported;
+		} else unknown++;
+	}
+	if (unknown === items.length) return out > 0 ? out : null;
+	return known + (unknown > 0 ? Math.max(0, out - shares) : 0);
+}
+
+/**
  * The organizer's choice between two sheet counts (G13): `report` takes the
  * volunteer's, `run` the runner's, `other` the count `n` the organizer typed.
  * Sets `count_final` and `count_from` on the report in one batch, so Undo puts

@@ -19,7 +19,7 @@ import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
 import { notComeDue, replaceFlagged } from './runFlags';
-import { sheetsBackFor } from './sheetCounts';
+import { sheetsBack } from './sheetCounts';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -948,7 +948,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 			const signatures = counted ?? sumOrNull(mine.map((b) => b.with_circulator));
 			const out = await ownSheetsOut(t, orgId, personKey);
 			// G13: two sheet counts for a booking: the chosen, else the lower, is what comes back.
-			const twoCounts = sumOrNull(await Promise.all(mine.map((b) => sheetsBackFor(t, orgId, personKey, b.source_key))));
+			const back = await sheetsBack(t, orgId, personKey, mine.map((b) => ({ bookingKey: b.source_key, given: null })), out);
 			const what = handover ? HANDOFF_KINDS['picked-up'] : HANDOFF_KINDS['dropped-at-office'];
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${what}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
@@ -958,7 +958,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 				what_happened: what,
 				volunteer: p?.name ?? null,
 				handed_by_or_to: retriever,
-				sheets: twoCounts ?? (out > 0 ? out : null),
+				sheets: back,
 				signatures,
 				where_text: theirReports.find((r) => r?.return_how === 'dropoff')?.return_where ?? null
 			});
@@ -1033,10 +1033,8 @@ export async function keeperReceived(db: Db, orgId: string, by: string, runnerKe
 			}
 			const signatures = sumOrNull(amounts);
 			// G13: a count not given takes the chosen sheet count, else the lower of two.
-			const counted = await Promise.all(mine.map(async (b) => items.find((i) => i.bookingKey === b.source_key)!.sheets ?? (await sheetsBackFor(t, orgId, personKey, b.source_key))));
-			const given = sumOrNull(counted);
 			const out = await ownSheetsOut(t, orgId, personKey);
-			const sheets = given ?? (out > 0 ? out : null);
+			const sheets = await sheetsBack(t, orgId, personKey, mine.map((b) => ({ bookingKey: b.source_key, given: items.find((i) => i.bookingKey === b.source_key)!.sheets })), out);
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${TURNED_IN}, from ${shortName(runnerName)}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
 				source_row: 0,
