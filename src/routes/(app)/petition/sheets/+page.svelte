@@ -7,6 +7,7 @@
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
+	import { withFrom } from '../../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 
 	const LIMIT = 10;
@@ -44,6 +45,8 @@
 				: (h.daysHeld ?? 0) > 10
 					? 'No pickup set'
 					: 'No pickup needed yet';
+	/** Where a job opened here returns (G23). */
+	const SHEETS = '/petition/sheets';
 </script>
 
 <svelte:head>
@@ -72,14 +75,14 @@
 			{/if}
 		</p>
 		{#if data.moved}
-			<Button variant="primary" href="/petition/handoff"
+			<Button variant="primary" href={withFrom('/petition/handoff', SHEETS)} job
 				><svg class="glyph" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
 			>
 		{/if}
 	</div>
 	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet log tab in the workbook.</p>{/if}
 
-	<NeedsCard items={data.needs} />
+	<NeedsCard items={data.needs} from={SHEETS} />
 
 	{#if data.arrange.length}
 		<section class="group" aria-labelledby="arrange-h">
@@ -179,7 +182,7 @@
 						{#if w.delivery}
 							<Button variant="row" href={`#run-${w.delivery.id}`}>Mark delivered<span class="sr">: {w.name}</span></Button>
 						{:else}
-							<Button variant="row" href={`/petition/plan?kind=delivery&person=${q(w.personKey)}`}>Plan the delivery<span class="sr">{' '}for {w.name}</span></Button>
+							<Button variant="row" href={withFrom(`/petition/plan?kind=delivery&person=${q(w.personKey)}`, SHEETS)} job>Plan the delivery<span class="sr">{' '}for {w.name}</span></Button>
 						{/if}
 					{/if}
 				</li>
@@ -230,15 +233,15 @@
 							{#if h.pickup}
 								<Button variant="row" href={`#run-${h.pickup.id}`}>Mark picked up<span class="sr">: {h.name}</span></Button>
 							{:else if planFirst}
-								<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/plan?kind=pickup&person=${q(h.key)}`, SHEETS)} job>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
 							{:else}
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}`}>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}`, SHEETS)} job>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
 							{/if}
 							<Menu label="More">
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=picked-up`}>Picked up sheets<span class="sr">{' '}from {h.name}</span></Button>
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=dropped-off`}>Gave more sheets<span class="sr">{' '}to {h.name}</span></Button>
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=passed-on`}>Passed sheets to someone<span class="sr">{' '}from {h.name}</span></Button>
-								{#if !planFirst}<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>{/if}
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=picked-up`, SHEETS)} job>Picked up sheets<span class="sr">{' '}from {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=dropped-off`, SHEETS)} job>Gave more sheets<span class="sr">{' '}to {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=passed-on`, SHEETS)} job>Passed sheets to someone<span class="sr">{' '}from {h.name}</span></Button>
+								{#if !planFirst}<Button variant="row" href={withFrom(`/petition/plan?kind=pickup&person=${q(h.key)}`, SHEETS)} job>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>{/if}
 							</Menu>
 						</div>
 					{:else}

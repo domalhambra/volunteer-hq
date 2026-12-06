@@ -220,7 +220,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 6px;
+		gap: var(--space-2);
 		min-height: var(--control-min);
 		padding: var(--space-2) var(--space-2) var(--space-3);
 		text-align: center;
@@ -327,7 +327,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 2px;
+		gap: 0.15em;
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--rule);
 	}
@@ -380,7 +380,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 4px;
+		gap: var(--space-1);
 		min-width: 0;
 	}
 	.who a {
@@ -440,7 +440,7 @@
 	}
 	.steps {
 		display: flex;
-		gap: 3px;
+		gap: 0.2em;
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -448,7 +448,7 @@
 	}
 	.steps li {
 		flex: 1;
-		padding-top: 6px;
+		padding-top: var(--space-2);
 		border-top: 5px solid var(--border);
 		color: var(--text-muted);
 		white-space: nowrap;

@@ -18,6 +18,7 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	<form method="POST" action={review ? '?/save' : '?/review'} class="paper card">
+		<input type="hidden" name="from" value={data.from} />
 		{#if review}
 			<h2>Check it, then save</h2>
 			<p>{v.name}. {v.holds}.</p>

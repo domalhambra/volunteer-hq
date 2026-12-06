@@ -67,6 +67,7 @@
 		<div class="card">
 			{#if data.sent}<p class="quiet">You marked this sent on {data.sent}.</p>{/if}
 			<form method="POST" action={`?/asked&who=${data.who}`}>
+				<input type="hidden" name="from" value={data.from} />
 				<Button variant="primary">Yes, I sent it</Button>
 			</form>
 			<p class="quiet">This marks these people as asked today, so the week's plan can show who has answered.</p>

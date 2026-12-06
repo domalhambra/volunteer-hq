@@ -29,3 +29,37 @@ export function pageFileFor(path: string, files: string[]): string | null {
 		.sort((x, y) => x.params - y.params);
 	return found[0]?.file ?? null;
 }
+
+/**
+ * The job pages (G23): a link to one of these opens over the page. Decided by
+ * the path, never the label, so an Updates or Needs-you action is a job when
+ * its href is. Phone, text and email links never match.
+ */
+const JOB_PATHS = [
+	/^\/book(\?|$)/,
+	/^\/import(\?|$)/,
+	/^\/people\/new(\?|$)/,
+	/^\/people\/ask-free(\?|$)/,
+	/^\/people\/[^/?#]+\/call(\?|#|$)/,
+	/^\/messages\/link(\?|$)/,
+	/^\/week\/email(\?|$)/,
+	/^\/petition\/plan(\?|$)/,
+	/^\/petition\/handoff(\?|$)/,
+	/^\/refill(\/ask)?(\?|$)/,
+	/^\/places\/[^/?#]+\?(.*&)?edit=1(&|#|$)/
+];
+export function isJobPath(href: string): boolean {
+	return JOB_PATHS.some((p) => p.test(href));
+}
+
+/** The job's address with the way back on it: `from` is the screen and row it opened from. */
+export function withFrom(href: string, from: string): string {
+	const [path, hash] = href.split('#');
+	const sep = path.includes('?') ? '&' : '?';
+	return `${path}${sep}from=${encodeURIComponent(from)}${hash === undefined ? '' : `#${hash}`}`;
+}
+
+/** A Needs-you or Updates action href: a job path gets its way back, anything else stays. */
+export function jobAction(href: string, from: string): { href: string; job: boolean } {
+	return isJobPath(href) ? { href: withFrom(href, from), job: true } : { href, job: false };
+}

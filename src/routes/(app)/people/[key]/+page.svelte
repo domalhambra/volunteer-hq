@@ -6,6 +6,7 @@
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { withFrom } from '../../../../lib/components/jobLink';
 
 	let { data, form }: PageProps = $props();
 	const p = $derived(data.person);
@@ -41,6 +42,8 @@
 					: [];
 	const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 	const dayName = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+	/** Where a job opened here returns (G23). */
+	const here = $derived(`/people/${encodeURIComponent(data.key)}`);
 </script>
 
 <svelte:head>
@@ -64,7 +67,7 @@
 		</div>
 		{#if data.moved}
 			<div class="tools">
-				<Button variant="primary" href={`/book?person=${encodeURIComponent(data.key)}`}>Put {first} somewhere</Button>
+				<Button variant="primary" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Put {first} somewhere</Button>
 			</div>
 		{/if}
 	</div>
@@ -89,7 +92,7 @@
 					{#if data.moved}
 						<p><strong>What happened just now?</strong></p>
 						<div class="row">
-							<Button variant="action" href={`/book?person=${encodeURIComponent(data.key)}`}>Said yes: place {first}</Button>
+							<Button variant="action" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Said yes: place {first}</Button>
 							{#each data.contactKinds as [kind, label] (kind)}
 								<form method="POST" action="?/contact">
 									<input type="hidden" name="kind" value={kind} />
@@ -149,7 +152,7 @@
 								{/each}
 								{#if data.moved}
 									<Menu label="More">
-										<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&move=${encodeURIComponent(booking.bookingKey)}`}>Move to another shift</Button>
+										<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(data.key)}&move=${encodeURIComponent(booking.bookingKey)}`, here)} job>Move to another shift</Button>
 										<form method="POST" action={`/book?/${booking.plusOne ? 'noplusone' : 'plusone'}`}>
 											<input type="hidden" name="booking" value={booking.bookingKey} />
 											<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
@@ -302,14 +305,14 @@
 								<br /><span class="quiet">{sp.reasons.join(' · ')}</span>
 							</span>
 							{#if data.canAnswer}
-								<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&shift=${encodeURIComponent(sp.shiftKey)}`}>Put {first} here</Button>
+								<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(data.key)}&shift=${encodeURIComponent(sp.shiftKey)}`, here)} job>Put {first} here</Button>
 							{/if}
 						</div>
 					{:else}
 						<p class="quiet">No open spot fits {first}'s free times in the next two weeks.</p>
 					{/each}
 					{#if data.canAnswer}
-						<p><a href={`/book?person=${encodeURIComponent(data.key)}`}>See every open spot, sorted by fit for {first}</a></p>
+						<p><a href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} data-job>See every open spot, sorted by fit for {first}</a></p>
 					{/if}
 				</div>
 			</section>
@@ -461,7 +464,7 @@
 						{#if data.link}
 							<pre class="window copy">{data.link}</pre>
 							<div class="row">
-								<Button variant="action" href={`/messages/link?person=${encodeURIComponent(data.key)}`}>Write the message with the link</Button>
+								<Button variant="action" href={withFrom(`/messages/link?person=${encodeURIComponent(data.key)}`, here)} job>Write the message with the link</Button>
 								<form method="POST" action="?/newlink"><Button variant="row">Turn this link off and make a new one</Button></form>
 							</div>
 						{:else}

@@ -61,6 +61,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 	const labels = person ? person.labels.filter((l) => l.on && l.kind === 'good-to-know').map((l) => l.name) : [];
 	return {
+		/** A job opened from another page returns there (G23). */
+		from: safeBack(q.get('from'), ''),
 		person: person
 			? { key: personKey, name: person.person.name ?? 'This person', usual: [person.person.usual_days, person.person.usual_times].filter(Boolean).join(', '), labels }
 			: null,
@@ -119,7 +121,7 @@ export const actions: Actions = {
 		if (!done.ok) return fail(400, { error: done.why });
 		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey, org.time_zone);
 		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change);
-		redirect(303, `/schedule?day=${shift?.date ?? ''}`);
+		redirect(303, safeBack(form.get('from'), `/schedule?day=${shift?.date ?? ''}`));
 	},
 	yes: (event) => answerAction(event, 'yes'),
 	no: (event) => answerAction(event, 'no'),
