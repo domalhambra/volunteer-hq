@@ -4,7 +4,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
+import { cancelRun, finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
@@ -770,5 +770,16 @@ describe('red team: Done checks the mode under the lock (7)', () => {
 		expect(await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: 10, signatures: null, where: null }, TODAY, { runnerKey: ALEX })).toBeNull();
 		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, made.id)))[0].done_at).toBeNull();
 		expect((await handoffs()).filter((h) => h.person_key === FINLEY)).toEqual([]);
+	});
+});
+
+describe('re-check: why a taken pickup is off (2)', () => {
+	test("an organizer's cancel says who took it off; only a receipt says the campaign has the sheets", async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked', with_circulator: 34 });
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		expect(await cancelRun(db, orgId, DANA, made.id)).toMatchObject({ words: expect.any(String) });
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe('Dana took this pickup off the plan. Nothing to collect.');
 	});
 });

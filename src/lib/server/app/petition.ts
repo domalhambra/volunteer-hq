@@ -983,7 +983,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
  * still out with them, no shift of theirs already worked (holding a spot, on
  * or before today) is still without a Retriever, and at least one came in.
  */
-async function signedAllIn(t: Db, orgId: string, personKey: string): Promise<boolean> {
+export async function signedAllIn(t: Db, orgId: string, personKey: string): Promise<boolean> {
 	const [group] = await t.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId));
 	const today = todayIn(group?.zone ?? 'UTC');
 	const theirs = await bookingsWithDays(t, orgId, personKey);
