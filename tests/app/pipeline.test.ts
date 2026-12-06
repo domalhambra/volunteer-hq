@@ -181,11 +181,99 @@ describe('the Pipeline rows', () => {
 		await db.insert(schema.handoff).values({ ...mirrored('h1'), person_key: 'pc', date: '2026-12-08', what_happened: 'Blank sheets delivered', sheets: 10 });
 		const pl = await pipeline(db, await group(), NOW, 'week');
 		const two = pl.people.get(2)![0];
-		expect(two.key).toMatchObject({ label: 'Plan the drop-off', job: true, from: '/pipeline?stop=2' });
+		expect(two.key).toMatchObject({ label: 'Choose who drops them off', job: true, from: '/pipeline?stop=2' });
 		expect(two.key!.href).toContain(`from=${encodeURIComponent('/pipeline?stop=2')}`);
 		expect(two.peekKey).toBe(true);
 		expect(two.href).toBe('/people/pj');
 		const four = pl.people.get(4)![0];
 		expect(four.key).toMatchObject({ label: 'See the day', href: '/schedule?day=2026-12-16', job: false });
+	});
+});
+
+describe('the Pipeline after review', () => {
+	test('petition off: five stops, keyed by what each stop is', async () => {
+		await group({ petition_on: false });
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await shift('s08', 'pl-sam', '2026-12-08');
+		await person('pa', 'Rowan Example');
+		await booking('ba', 'pa', 's16');
+		await person('pb', 'Avery Sample');
+		await booking('bb', 'pb', 's08', { state: 'confirmed' });
+		const pl = await pipeline(db, await group(), NOW, 'week');
+		expect(pl.stops.map((s) => s.n)).toEqual([1, 2, 3, 4, 5]);
+		const two = pl.people.get(2)!.find((r) => r.name === 'Rowan Example')!;
+		expect(two.key).toMatchObject({ label: "Write Rowan's check-in", href: `/messages?from=${encodeURIComponent('/pipeline?stop=2')}`, job: true });
+		expect(two.told).toBeNull();
+		expect(two.giver).toBeNull();
+		const four = pl.people.get(4)!.find((r) => r.name === 'Avery Sample')!;
+		expect(four.key?.label).toBe("Enter Avery's report");
+		expect(pl.stops.every((s) => s.sheets === null)).toBe(true);
+	});
+
+	test("an earlier shift's done delivery never names the giver for a later shift", async () => {
+		await shift('s-nov', 'pl-sam', '2026-11-20');
+		await shift('s12', 'pl-fix', '2026-12-12');
+		await person('pg', 'Rowan Example');
+		await person('alex', 'Alex Sample', { can_run_sheets: true });
+		await booking('b-nov', 'pg', 's-nov', { state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', in_field_hands: 25 });
+		await booking('b12', 'pg', 's12', { state: 'booked' });
+		await plan('b12', 'pg', 's12', { has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE', giver_kind: 'runner', giver: 'Morgan Fixture', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: 'pg', runner: 'Alex Sample', runner_key: 'alex', date: '2026-11-20', sheets: 40, done_at: new Date('2026-11-20T15:00:00Z') });
+		const pl = await pipeline(db, await group(), NOW, 'everyone');
+		const row = [...pl.people.values(), pl.alsoAt2].flat().find((r) => r.bookingKey === "b12")!;
+		expect(row.stop).toBe(3);
+		expect(row.giver).toMatchObject({ kind: 'person', name: 'Morgan Fixture', what: 'runner' });
+		expect(row.steps?.[1]).toEqual({ label: 'On the way', done: false });
+	});
+
+	test('stop 3: the check-in works in synced; in moved "has them" is one press', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('pi', 'Rowan Example', { setup_on_file: true });
+		await booking('bi', 'pi', 's16');
+		await plan('bi', 'pi', 's16', { has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE', giver_kind: 'runner', giver: 'Morgan Fixture', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		const moved = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
+		expect(moved.key).toMatchObject({ label: 'Rowan has them', href: null, post: '/petition/handoff?/save', job: false });
+		expect(moved.key!.fields).toMatchObject({ personKey: 'pi', what: 'dropped-off', sheets: '40', from: '/pipeline?stop=3' });
+		await person('ph', 'Avery Sample', { setup_on_file: true });
+		await booking('bh', 'ph', 's16');
+		await plan('bh', 'ph', 's16', { has: 'pickup', sheets: 20, giver_kind: 'runner', giver: 'Morgan Fixture', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		await db.insert(schema.handoff).values({ ...mirrored('h-ph'), person_key: 'ph', date: '2026-12-09', what_happened: 'Blank sheets delivered', sheets: 20 });
+		const synced = await pipeline(db, await group({ mode: 'synced' }), NOW, 'everyone');
+		const avery = [...synced.people.values()].flat().find((r) => r.name === 'Avery Sample')!;
+		const rowan = synced.people.get(3)!.find((r) => r.name === 'Rowan Example')!;
+		expect(rowan.note).toContain('type Delivered on');
+		if (avery.stop === 3) expect(avery.key?.label).toBe("Write Avery's check-in");
+	});
+
+	test('where the answer was given, what they can do, and stop 7 counts no planned sheets as back', async () => {
+		await person('pw', 'Rowan Example', { is_new: true });
+		await db.insert(schema.availability).values({ ...mirrored('av1'), person_key: 'pw', week_of: '2026-12-07', times_they_can_do: 'Weekend mornings' });
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('pt', 'Avery Sample');
+		await db.insert(schema.signup_answer).values({ ...mirrored('su-pt'), tab: 'Signups', person_key: 'pt', submitted_on: '2026-12-07', answers: [] });
+		await booking('bt', 'pt', 's16', { source: 'organizer' });
+		await plan('bt', 'pt', 's16', { has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' });
+		await person('pl', 'Finley Mock');
+		await booking('bl', 'pl', 's16');
+		await plan('bl', 'pl', 's16', { has: 'pickup', sheets: 30, answered_at: new Date('2026-12-09T15:00:00Z') });
+		await shift('s01', 'pl-sam', '2026-12-01');
+		await person('pc', 'Dana Organizer');
+		await booking('bc', 'pc', 's01', { state: 'confirmed', after_done: true, retriever: 'Casey Placeholder' });
+		await plan('bc', 'pc', 's01', { has: 'have', sheets: 40 });
+		const pl = await pipeline(db, await group(), NOW, 'everyone');
+		const row = (name: string) => [...pl.people.values()].flat().find((r) => r.name === name)!;
+		expect(row('Rowan Example').tag.words).toBe('Weekend mornings');
+		expect(row('Avery Sample').told).toBe('Avery chose "Please drop some off" when signing up, Mon Dec 7');
+		expect(row('Finley Mock').told).toBe('Finley chose "I\'ll pick some up" on their own link, Wed Dec 9');
+		if (row('Dana Organizer').stop === 7) expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
+	});
+});
+
+describe("Today's late line", () => {
+	test('an old sign-up nobody called counts on the line', async () => {
+		const { pipelineLate } = await import('../../src/lib/server/app/pipeline');
+		await person('old', 'Rowan Example', { is_new: true });
+		await db.insert(schema.signup_answer).values({ ...mirrored('su-old'), tab: 'Signups', person_key: 'old', submitted_on: '2026-10-01', answers: [] });
+		expect(await pipelineLate(db, await group(), NOW)).toBe(1);
 	});
 });

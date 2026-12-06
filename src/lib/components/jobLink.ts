@@ -63,3 +63,31 @@ export function withFrom(href: string, from: string): string {
 export function jobAction(href: string, from: string): { href: string; job: boolean } {
 	return isJobPath(href) ? { href: withFrom(href, from), job: true } : { href, job: false };
 }
+
+/** What a save inside the dialog does next (C1). */
+export type AfterSave = { kind: 'form'; data: unknown } | { kind: 'error' } | { kind: 'load'; href: string } | { kind: 'leave'; href: string };
+
+/**
+ * A form result (a review, a refusal, a file read) shows in place. A redirect
+ * to another job page, not the job's own `from`, loads in the dialog (the
+ * plan's words for the runner). Any other redirect leaves the job for where it
+ * went; with no location, for the page under the dialog.
+ */
+export function afterSave(
+	result: { type: 'success' | 'failure'; data?: unknown } | { type: 'redirect'; location: string } | { type: 'error' },
+	jobHref: string,
+	under: string,
+	origin: string
+): AfterSave {
+	if (result.type === 'error') return { kind: 'error' };
+	if (result.type === 'success' || result.type === 'failure') return { kind: 'form', data: result.data ?? null };
+	const to = (result as { location: string }).location;
+	const from = new URL(jobHref, origin).searchParams.get('from');
+	const key = (h: string) => {
+		const u = new URL(h, origin);
+		return `${u.pathname}${u.search}`;
+	};
+	const local = new URL(to, origin).origin === origin;
+	if (local && isJobPath(key(to)) && !(from && key(to) === key(from))) return { kind: 'load', href: to };
+	return { kind: 'leave', href: to || under };
+}

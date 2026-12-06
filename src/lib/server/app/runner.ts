@@ -766,12 +766,19 @@ export async function closeSuggestion(db: Db, orgId: string, by: string, id: str
 }
 
 /** The open recommendations for a run, for the Pipeline row (G18): "Alex recommends Morgan". */
-export async function recommendedFor(db: Db, orgId: string, runId: string): Promise<{ id: string; personKey: string | null; by: string; name: string; words: string }[]> {
+export async function recommendedFor(
+	db: Db,
+	orgId: string,
+	runId: string,
+	/** Rows a caller already read (the Pipeline), so nothing is read again. */
+	pre?: { suggestions: Suggestion[]; people: Map<string, Person> }
+): Promise<{ id: string; personKey: string | null; by: string; name: string; words: string }[]> {
 	if (!isRunId(runId)) return [];
 	const scoped = forOrg(db, orgId);
-	const open = (await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.run_id, runId))).filter((x) => !x.closed_at).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	const mine = pre ? pre.suggestions.filter((x) => x.run_id === runId) : await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.run_id, runId));
+	const open = mine.filter((x) => !x.closed_at).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];
-	const people = new Map((await scoped.select(schema.person)).map((p) => [p.source_key, p]));
+	const people = pre ? pre.people : new Map((await scoped.select(schema.person)).map((p) => [p.source_key, p]));
 	return open.map((sg) => {
 		const by = firstName(people.get(sg.by)?.name);
 		const name = suggestedFirst(sg, people);

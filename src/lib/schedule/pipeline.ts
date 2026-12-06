@@ -52,6 +52,8 @@ export type LineRun = {
 	flag: RunFlag | null;
 	/** The run's planning history line. */
 	plannedAt: Date | null;
+	/** The run's id, so a caller can find its row again. */
+	id?: string;
 };
 
 /** The booking's `sheet_plan`. */
@@ -170,7 +172,7 @@ const heldDates = (p: PersonLine) => p.bookings.filter((o) => HOLDS.includes(o.s
  * its day and after the shift held before it, so an earlier shift's run never
  * names a giver for a later one.
  */
-function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
+export function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
 	const prev = heldDates(p).filter((d) => d < b.date).sort().at(-1) ?? null;
 	const rs = p.runs.filter(
 		(r) => r.kind === 'delivery' && isLiveRun(r) && filled(r.runner) && r.date <= b.date && (prev === null || r.date > prev)
@@ -183,7 +185,7 @@ function deliveryFor(b: LineBooking, p: PersonLine): LineRun | null {
  * shift held, one with a runner first, so a later shift's run is never this
  * shift's way back or receipt.
  */
-function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
+export function pickupFor(b: LineBooking, p: PersonLine): LineRun | null {
 	const next = heldDates(p).filter((d) => d > b.date).sort()[0] ?? null;
 	const rs = p.runs
 		.filter((r) => r.kind === 'pickup' && isLiveRun(r) && r.date >= b.date && (next === null || r.date < next))

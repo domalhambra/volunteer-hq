@@ -11,7 +11,7 @@ import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { todayBoard } from '../../../lib/server/app/today';
-import { personStops, pipelineLate } from '../../../lib/server/app/pipeline';
+import { scheduleMarks } from '../../../lib/server/app/pipeline';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,6 +42,10 @@ export const load: PageServerLoad = async (event) => {
 				gone: []
 			}));
 	const days = Array.from({ length: zoom }, (_, i) => addDays(from, i));
+	// The organizer's three reads at once (I6): Needs you, the Today board, and the pipeline's marks.
+	const [needs, tiles, marks] = organizerView
+		? await Promise.all([needsFor(db, group, now), todayBoard(db, group, now), scheduleMarks(db, group, now)])
+		: [null, [], null];
 	return {
 		zoom,
 		from,
@@ -64,12 +68,12 @@ export const load: PageServerLoad = async (event) => {
 		sentence: zoom === 1 ? daySentence(shown) : rangeSentence(zoom === 28 ? shown.filter((s) => s.date >= today) : shown),
 		shifts: shown,
 		weeks: zoom === 28 ? monthWeeks(from, today, shown) : [],
-		needs: organizerView ? (await needsFor(db, group, now)).items : [],
+		needs: needs?.items ?? [],
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
-		tiles: organizerView ? await todayBoard(db, group, now) : [],
-		pipelineLate: organizerView ? await pipelineLate(db, group, now) : null,
+		tiles,
+		pipelineLate: marks?.late ?? null,
 		// The stop marker on each row (Task 15), organizers only.
-		stops: organizerView ? Object.fromEntries([...(await personStops(db, group, now)).of].map(([k, v]) => [k, { n: v.n, name: v.name }])) : {},
+		stops: marks ? Object.fromEntries([...marks.of].map(([k, v]) => [k, { n: v.n, name: v.name }])) : {},
 		organizer: organizerView,
 		moved: appEdits(group.mode),
 		/** The answers (Can't make it, Said yes, Said no, Put someone here) show in synced and moved. */

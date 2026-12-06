@@ -21,9 +21,20 @@
 		'Volunteer committed and with sheets': (n) => `${people(n)} ${n === 1 ? 'is' : 'are'} committed and ${n === 1 ? 'has' : 'have'} their sheets`,
 		'After action: Volunteer signature collection report': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} a shift started and no way back for the sheets yet`,
 		'Sheet return planned': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} someone named to collect the sheets`,
-		'Signatures collected by campaign': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} their signatures back`
+		'Signatures collected by campaign': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} their signatures back`,
+		// With the petition off (S8): five stops, no sheets.
+		'Volunteer committed': (n) => `${people(n)} ${n === 1 ? 'is' : 'are'} committed for their shift`,
+		'After action report': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} a shift started and no report yet`,
+		'Report in': (n) => `${people(n)} ${n === 1 ? 'has' : 'have'} their report in`
 	};
-	const head = (name: string, n: number) => (HEADS[name] ? HEADS[name](n) : people(n));
+	const head = (name: string, n: number) =>
+		!data.petitionOn && name === 'Volunteer assigned'
+			? `${people(n)} ${n === 1 ? 'has' : 'have'} a spot and no check-in yet`
+			: HEADS[name]
+				? HEADS[name](n)
+				: people(n);
+	/** The stop whose people wait for the check-in two days before their shift. */
+	const checkInStop = $derived(data.petitionOn ? 3 : 2);
 </script>
 
 <svelte:head>
@@ -65,7 +76,7 @@
 	</p>
 
 	<div class="line well">
-		<ol class="track">
+		<ol class="track" style:--stops={data.stops.length}>
 			{#each data.stops as s (s.n)}
 				<li>
 					<details class="drop" name="stops" open={s.n === data.stop}>
@@ -185,7 +196,7 @@
 			<p>
 				When a row is done, that person moves to {nextStop.n}
 				{nextStop.name}. {people(nextStop.count)}
-				{nextStop.count === 1 ? 'is' : 'are'} there{nextStop.n === 3 ? ', waiting for the check-in two days before their shift' : ''}.
+				{nextStop.count === 1 ? 'is' : 'are'} there{nextStop.n === checkInStop ? ', waiting for the check-in two days before their shift' : ''}.
 			</p>
 			<a class="key key-action" href={stopHref(nextStop.n)}>Go to {nextStop.n}, {nextStop.name}</a>
 		</div>
@@ -201,7 +212,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		grid-template-columns: repeat(var(--stops, 7), minmax(0, 1fr));
 		gap: var(--space-2);
 	}
 	.track > li {

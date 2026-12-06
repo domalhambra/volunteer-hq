@@ -117,8 +117,9 @@ describe('the Pipeline page', () => {
 		await person('ph', 'Avery Sample');
 		await booked('ph', ahead(10), { has: 'have', sheets: 20 });
 		const panel = panelOf(await page('/pipeline?stop=4'), 2);
-		expect(panel).toContain('Plan the drop-off');
-		expect(panel).toMatch(/data-job[^>]*>Plan the drop-off|Plan the drop-off/);
+		// G10: the dropdown's key names who moves the paper, and opens as a job.
+		expect(panel).toMatch(/<a [^>]*data-job[^>]*>(<!---->)?Choose who drops them off/);
+		expect(panel).toMatch(/href="\/petition\/plan\?kind=delivery&amp;person=pd&amp;from=%2Fpipeline%3Fstop%3D2"/);
 		expect(panel).not.toContain('Yes, Avery has 20');
 		expect(panel).toContain('Open stop 2: all 2 people');
 	});
@@ -157,7 +158,7 @@ describe('the Pipeline page', () => {
 		const body = await page('/pipeline?stop=2');
 		const list = body.slice(body.indexOf('id="stop-list"'));
 		expect(list).toContain('Change it in the workbook.');
-		expect(list).not.toContain('Plan the drop-off');
+		expect(list).not.toContain('Choose who drops them off');
 		expect(list).not.toContain('data-job');
 	});
 

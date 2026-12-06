@@ -7,39 +7,55 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto, invalidateAll, preloadData, pushState } from '$app/navigation';
+	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
-	import { isJobLink, pageFileFor } from './jobLink';
+	import { afterSave, isJobLink, pageFileFor } from './jobLink';
 
 	/**
 	 * Jobs open over the page (G15, G23). Mounted once by the layout. A click on
 	 * a link `isJobLink` accepts loads that page's data with shallow routing
 	 * and shows it in a native modal dialog, which gives Escape and keeps focus
-	 * inside. Back, Close and the backdrop close it. A save inside closes it and
-	 * refreshes the page under it; a refusal shows inside. Without script every
-	 * job key is a plain link whose save returns through `safeBack`.
+	 * inside. Back, Close and the backdrop close it. A save that answers with a
+	 * form result (a review, a refusal, a file read) shows in place; a save that
+	 * goes on to another job page (the plan's words for the runner) loads it in
+	 * the dialog; a save that returns to `from` or leaves the jobs closes it and
+	 * refreshes the page under it. A page's own enhance runs first. Without
+	 * script every job key is a plain link whose save returns through `safeBack`.
 	 */
 	let { open = null }: { open?: OpenJob | null } = $props();
 
 	const pages = import.meta.glob('/src/routes/(app)/**/+page.svelte');
 	let job = $state<OpenJob | null>(null);
 	let refused = $state<string | null>(null);
+	/** The job page's own form result, so a two-step page keeps its step (C1). */
+	let jobForm = $state<unknown>(null);
 	let dialog = $state<HTMLDialogElement>();
 	const shown = $derived(job ?? open);
 
-	async function openJob(a: HTMLAnchorElement) {
-		const url = new URL(a.href, location.origin);
+	/** Loads a job page into the dialog; false when it cannot show there. */
+	async function load(href: string, title: string, first: boolean): Promise<boolean> {
+		const url = new URL(href, location.origin);
 		const file = pageFileFor(url.pathname, Object.keys(pages));
 		const loaded = await preloadData(url.href);
-		if (!file || loaded.type !== 'loaded' || loaded.status !== 200) return goto(url.href);
+		if (!file || loaded.type !== 'loaded' || loaded.status !== 200) return false;
 		const mod = (await pages[file]()) as { default: Component<any> };
-		const title = (a.textContent ?? '').trim();
-		pushState(url.href, { job: url.href });
+		(first ? pushState : replaceState)(url.href, { job: url.href });
 		refused = null;
+		jobForm = null;
 		job = { title, href: url.href, component: mod.default, data: loaded.data };
+		return true;
+	}
+
+	/** The page under the dialog, where a finished job lands when it names no other. */
+	let under = '';
+
+	async function openJob(a: HTMLAnchorElement) {
+		under = location.href;
+		if (!(await load(a.href, (a.textContent ?? '').trim(), true))) return goto(new URL(a.href, location.origin).href);
 		dialog?.showModal();
 	}
+
 
 	function onclick(e: MouseEvent) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -55,10 +71,13 @@
 		if (!job) return;
 		job = null;
 		refused = null;
+		jobForm = null;
 		if ((page.state as { job?: string }).job) history.back();
 	}
 
 	async function onsubmit(e: SubmitEvent) {
+		// A page's own enhance has handled it (G23).
+		if (e.defaultPrevented || !job) return;
 		const form = e.target as HTMLFormElement;
 		if (form.method.toLowerCase() !== 'post') return;
 		e.preventDefault();
@@ -69,18 +88,24 @@
 			body: new FormData(form, submitter),
 			headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
 		});
-		const result = deserialize(await res.text());
-		if (result.type === 'failure') {
-			const data = result.data as { error?: string } | undefined;
-			refused = data?.error ?? 'That did not save. Check the form and try again.';
-			return;
-		}
-		if (result.type === 'error') {
+		const next = afterSave(deserialize(await res.text()) as never, job.href, under, location.origin);
+		if (next.kind === 'error') {
 			refused = 'That did not save. Try again.';
 			return;
 		}
+		if (next.kind === 'form') {
+			// The page shows its own result: a refusal, a review, the next step.
+			refused = null;
+			jobForm = next.data;
+			return;
+		}
+		// A save that goes on to another job page stays in the dialog.
+		if (next.kind === 'load' && (await load(next.href, job.title, false))) return;
+		// Leaving the job: replace its shallow entry with where the save went, and reload what is under it.
+		job = null;
+		jobForm = null;
 		dialog?.close();
-		await invalidateAll();
+		await goto(next.href, { replaceState: true, invalidateAll: true });
 	}
 
 	onMount(() => {
@@ -117,7 +142,7 @@
 		<div class="job-body">
 			{#if refused}<p class="attention" role="alert">{refused}</p>{/if}
 			{#if shown.component}
-				<shown.component data={shown.data} form={null} />
+				<shown.component data={shown.data} form={jobForm} />
 			{:else}
 				<p><a href={shown.href}>Open {shown.title}</a></p>
 			{/if}
