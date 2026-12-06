@@ -17,6 +17,7 @@ import * as people from '../../src/routes/(app)/people/+page.server';
 import * as callPage from '../../src/routes/(app)/people/call/+page.server';
 import * as person from '../../src/routes/(app)/people/[key]/+page.server';
 import * as personSheets from '../../src/routes/(app)/people/[key]/sheets/+page.server';
+import * as personReport from '../../src/routes/(app)/people/[key]/report/+page.server';
 import * as newPerson from '../../src/routes/(app)/people/new/+page.server';
 import * as places from '../../src/routes/(app)/places/+page.server';
 import * as place from '../../src/routes/(app)/places/[key]/+page.server';
@@ -54,6 +55,7 @@ import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 import personSheetsPage from '../../src/routes/(app)/people/[key]/sheets/+page.svelte';
+import personReportPage from '../../src/routes/(app)/people/[key]/report/+page.svelte';
 import newPersonPage from '../../src/routes/(app)/people/new/+page.svelte';
 import placesPage from '../../src/routes/(app)/places/+page.svelte';
 import placePage from '../../src/routes/(app)/places/[key]/+page.svelte';
@@ -1391,5 +1393,79 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		// The handoff form opens with the count filled in.
 		const start = (await handoff.load(await eventFor(db, orgId, { path: line.different }))) as { start: { sheets: string; what: string; personKey: string } };
 		expect(start.start).toMatchObject({ sheets: '20', what: 'dropped-off', personKey: key });
+	});
+});
+
+describe('Enter <first>\'s report (8.2)', () => {
+	const FINLEY = 'email:finley@example.org';
+	const AVERY = 'email:avery.sample@example.org';
+	const q = encodeURIComponent;
+	const reportOf = async (booking: string) => (await forOrg(db, orgId).select(schema.shift_report, eq(schema.shift_report.booking_key, booking)))[0];
+
+	async function on(mode: 'mirror' | 'synced' | 'moved', key: string, name: string, booking: string) {
+		await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+		await forOrg(db, orgId).insert(schema.person, { source_key: key, source_row: 0, name, phone: '202-555-0111', home_address: '12 Sample St NE' });
+		await forOrg(db, orgId).insert(schema.booking, { source_key: booking, source_row: 0, person_key: key, shift_key: MARKET_THU, state: 'confirmed' });
+	}
+
+	test("Enter Finley's report works in synced and moved, and is refused in mirror", async () => {
+		// Friday: Thursday's Example Market shift is over.
+		vi.setSystemTime(new Date('2025-12-05T15:00:00Z'));
+		await on('moved', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		// The fold on the person page.
+		const data = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(data.sheetsPanel.report.booking).toBe('booking:finley:thu');
+		expect(render(personPage as never, { props: { data, form: null } as never }).body).toContain("Enter Finley's report");
+		// The job page, from Updates.
+		const path = `/people/${q(FINLEY)}/report?booking=${q('booking:finley:thu')}&from=${q('/updates')}`;
+		const page = (await personReport.load(await eventFor(db, orgId, { path, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(page).toMatchObject({ first: 'Finley', from: '/updates', report: { booking: 'booking:finley:thu', locked: null } });
+		const body = render(personReportPage as never, { props: { data: page, form: null } as never }).body;
+		expect(body).toContain("Enter Finley's report");
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
+		const save = (form: Record<string, string>, at = path, key = FINLEY) => outcome(async () => personReport.actions.default(await eventFor(db, orgId, { path: at, params: { key }, form })));
+		const done = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: '34', sheets: '6', busy: 'busy', way: 'pickup', pickup_where: '12 Sample St NE', pickup_when: 'after 5 pm', from: '/updates' });
+		expect(done.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect(await reportOf('booking:finley:thu')).toMatchObject({ went: 'yes', signatures: 34, sheets: 6, busy: 'busy', return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm', answered_by: 'someone@example.org' });
+		expect((await reportOf('booking:finley:thu')).finished_at).not.toBeNull();
+		expect((await bookingOf(FINLEY, MARKET_THU)).with_circulator).toBe(34);
+		// A count that is not a number is refused.
+		const bad = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: 'lots' });
+		expect((bad.returned as { status: number }).status).toBe(400);
+
+		// Synced: the fold's action on the person page saves Avery's "did not go".
+		await on('synced', AVERY, 'Avery Sample', 'booking:avery:thu');
+		const fold = await outcome(async () =>
+			person.actions.report(await eventFor(db, orgId, { path: `/people/${q(AVERY)}`, params: { key: AVERY }, form: { booking: 'booking:avery:thu', went: 'no', way: 'blank-none' } }))
+		);
+		expect(fold.thrown).toMatchObject({ status: 303, location: `/people/${q(AVERY)}` });
+		expect(await reportOf('booking:avery:thu')).toMatchObject({ went: 'no', return_how: 'none' });
+		expect((await bookingOf(AVERY, MARKET_THU)).attendance).toBe('no-show');
+		// Someone else's booking is refused.
+		const other = await save({ booking: 'booking:avery:thu', went: 'yes', signatures: '3' });
+		expect((other.returned as { status: number }).status).toBe(400);
+
+		// Mirror: the page, its save and the fold's action answer 403.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => personReport.load(await eventFor(db, orgId, { path, params: { key: FINLEY } })))).thrown?.status).toBe(403);
+		expect((await save({ booking: 'booking:finley:thu', went: 'no' })).thrown?.status).toBe(403);
+		const m = await outcome(async () => person.actions.report(await eventFor(db, orgId, { params: { key: FINLEY }, form: { booking: 'booking:finley:thu', went: 'no' } })));
+		expect(m.thrown?.status).toBe(403);
+		const mirrorData = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(render(personPage as never, { props: { data: mirrorData, form: null } as never }).body).not.toContain('Enter Finley');
+	});
+
+	test('mirror: the collect list has no keys', async () => {
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		await on('mirror', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		await forOrg(db, orgId).update(schema.booking, { with_circulator: 34 }, eq(schema.booking.source_key, 'booking:finley:thu'));
+		const data = (await sheets.load(await eventFor(db, orgId, { path: '/petition/sheets' }))) as never as Record<string, any>;
+		const mine = data.collect.find((e: { people: { key: string }[] }) => e.people[0].key === FINLEY);
+		expect(mine.words).toBe('Finley has 34 signatures. No way back yet.');
+		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
+		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
+		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
+		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });

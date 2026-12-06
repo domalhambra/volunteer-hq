@@ -66,9 +66,13 @@ function cameInBy(tab: string): string {
 	}
 }
 
-/** Every needs-you item, then the lines since `since`, grouped by day, newest day first. */
-export async function updatesFor(db: Db, group: Group, since: Date, now: Date) {
-	const { items: needs, setAside } = await needsFor(db, group, now);
+/**
+ * Every needs-you item, then the lines since `since`, grouped by day, newest
+ * day first. `viewer`, the member's email, adds what is coming to them as
+ * Petition Keeper (C2).
+ */
+export async function updatesFor(db: Db, group: Group, since: Date, now: Date, viewer?: string) {
+	const { items: needs, setAside } = await needsFor(db, group, now, viewer);
 	const zone = group.time_zone;
 	const moved = appEdits(group.mode);
 

@@ -21,6 +21,7 @@ import { appEdits, canChange, keepsReading, writesWorkbook } from '../../../../l
 import { arrangeKey, firstName, gaveWithGap, openRun, type ArrangeRow } from '../../../../lib/server/app/petition';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { answerForPerson } from '../../../../lib/server/app/sheetsAnswer';
+import { enterReport, reportFormFor } from '../../../../lib/server/app/reportEntry';
 import { sheetLogDiffers, workbookGivers } from '../../../../lib/server/sync/sheetLog';
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
@@ -110,6 +111,21 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 	const dropped = synced
 		? (await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, key), isNotNull(schema.sheet_stack.unlinked_at), isNull(schema.sheet_stack.closed_at)))).length > 0
 		: false;
+	// "Enter <first>'s report": the latest shift begun with no finished report and custody not moved (8.2).
+	const reports = await scoped.select(schema.shift_report, eq(schema.shift_report.person_key, key));
+	const done = new Set(reports.filter((r) => r.finished_at).map((r) => r.booking_key));
+	const past = found.onShifts
+		.filter((x) => x.shift.date <= today && HOLDS_SPOT.includes(x.booking.state) && !done.has(x.booking.bookingKey))
+		.sort((a, b) => b.shift.date.localeCompare(a.shift.date));
+	let report: Awaited<ReturnType<typeof reportFormFor>> = null;
+	// A few at most: older shifts are reached from Updates and the job page.
+	for (const x of past.slice(0, 3)) {
+		const r = await reportFormFor(db, org, key, x.booking.bookingKey);
+		if (r && !r.locked) {
+			report = r;
+			break;
+		}
+	}
 	const toLine = (x: (typeof ahead)[number]) => ({ key: x.booking.bookingKey, label: `${x.shift.where.name}, ${dateWords(x.shift.date)}`, checked: true });
 	const mine = plans.find((p) => ahead.some((a) => a.booking.bookingKey === p.booking_key));
 	return {
@@ -120,6 +136,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 		says: differs ? `${first} says about ${said}. The record shows ${out} out${since ? ` since ${monthDayWords(since)}` : ''}.` : null,
 		diffs,
 		dropped: dropped ? `The app stopped writing to ${first}'s stack.` : null,
+		report,
 		// The fold: the sheets questions for the shifts ahead.
 		form: {
 			bookings: ahead.map(toLine),
@@ -248,6 +265,14 @@ export const actions: Actions = {
 		const done = await answerForPerson(getDb(), org.id, member.email, event.params.key!, await event.request.formData());
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words, done.change);
+		redirect(303, back(event.params.key!));
+	},
+	/** "Enter <first>'s report": the report as one form, saved with the member as author (8.2). */
+	report: async (event) => {
+		const { member, org } = answerer(event);
+		const done = await enterReport(getDb(), org, member.email, event.params.key!, await event.request.formData());
+		if (!done.ok) return fail(400, { error: done.why });
+		flash(event.cookies, done.words);
 		redirect(303, back(event.params.key!));
 	},
 	runner: async (event) => {

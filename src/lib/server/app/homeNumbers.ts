@@ -1,9 +1,14 @@
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import type { ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, daysBetween, mondayOf, todayIn } from '../../schedule/dates';
+import { addDays, daysBetween, mondayOf, shortName, todayIn, weekdayWords } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
-import { keepsReading } from './mode';
+import { isLiveRun, LATE } from '../../schedule/custody';
+import { handoffEffect, isDrop, sheetsOutFrom } from '../../schedule/handoffs';
+import type { NeedAction } from '../../schedule/needs';
+import { appEdits, canChange, writesWorkbook, keepsReading, type Mode } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -131,9 +136,13 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 
 const bookingTotal = (b: typeof schema.booking.$inferSelect) => (b.with_circulator ?? 0) + (b.in_field_hands ?? 0) + (b.validated ?? 0);
 
+/** A report's way back as the collect list reads it (9): where, when and who, each when it applies. */
+export type WayShown = { how: ReportReturn; where: string | null; when: string | null; who: string | null };
+
 export type StillOut = {
 	bookingKey: string;
 	personKey: string;
+	shiftKey: string;
 	name: string;
 	phone: string | null;
 	email: string | null;
@@ -143,34 +152,83 @@ export type StillOut = {
 	signatures: number;
 	days: number;
 	late: boolean;
+	/** The volunteer's way back from the report, or null with no report or none given. */
+	way: WayShown | null;
+	/** Handed to a member chosen from the list (R5, S7). */
+	toMember: boolean;
+	/** Rows that share it are one job: the shift and the place or person the way back names. */
+	group: string;
+	/** "with Alex": a runner's Done on a pickup, until the keeper or an organizer has them (C2). */
+	withRunner: string | null;
+	/** The person's live pickup run not done yet, with its runner when one is named. */
+	run: { id: string; runner: string | null; date: string } | null;
+	/** Synced: the collector named for the stack (Who picks up, W3). */
+	collector: string | null;
+	/** A report is saved for this booking, finished or not. */
+	hasReport: boolean;
+	/** When the report was finished, else null. */
+	reportedAt: Date | null;
 };
+
+const firstWord = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
+const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
+const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
+
+/** The member the runner brings signed sheets to (G17): the first drop spot's taker who is still a member. */
+export function petitionKeeper(spots: schema.DropSpot[], members: { email: string; name: string | null }[]) {
+	for (const s of spots) {
+		const m = members.find((x) => x.email === (s.taker ?? '').trim().toLowerCase());
+		if (m) return { email: m.email, name: memberName(m) };
+	}
+	return null;
+}
 
 /**
  * Signatures still with shift volunteers, as the Home tab's section 6b: a shift
  * on or before today with a count in With circulator and no Retriever. Longest
- * out first; late once out longer than the overdue setting.
+ * out first; late once out longer than the overdue setting. Each row carries the
+ * way back from its report (9), the job it shares with others (`group`), and
+ * "with Alex" once a runner's Done is in (C2): it stays on the list until the
+ * keeper or an organizer has the sheets.
  */
 export async function stillOut(db: Db, orgId: string, today: string, overdueDays: number) {
 	const scoped = forOrg(db, orgId);
-	const [bookings, shifts, people, places, events] = await Promise.all([
+	const [bookings, shifts, people, places, events, reports, runs, members, plans, [group]] = await Promise.all([
 		scoped.select(schema.booking),
 		scoped.select(schema.shift),
 		scoped.select(schema.person),
 		scoped.select(schema.place),
-		scoped.select(schema.event)
+		scoped.select(schema.event),
+		scoped.select(schema.shift_report),
+		scoped.select(schema.sheet_run, eq(schema.sheet_run.kind, 'pickup')),
+		scoped.select(schema.member),
+		scoped.select(schema.sheet_plan),
+		// `org` has no org_id, so it is read by its id.
+		db.select().from(schema.org).where(eq(schema.org.id, orgId))
 	]);
 	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
+	const planOf = new Map(plans.map((p) => [p.booking_key, p]));
 	const nameOf = new Map<string, string>([...places.map((p) => [p.source_key, p.name] as const), ...events.map((e) => [e.source_key, e.event ?? 'Event'] as const)]);
+	const spots = group?.drop_spots ?? [];
 	const list: StillOut[] = [];
 	for (const b of bookings) {
 		const s = shiftOf.get(b.shift_key);
 		if (!s || s.date > today || !(b.with_circulator && b.with_circulator > 0) || (b.retriever ?? '').trim()) continue;
 		const p = personOf.get(b.person_key);
 		const days = daysBetween(s.date, today);
+		const r = reportOf.get(b.source_key);
+		const way = r?.return_how ? wayShown(r, spots, members, bookings, shiftOf) : null;
+		const toMember = way?.how === 'handover' && !!r?.return_who_key && members.some((m) => m.id === r.return_who_key);
+		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x));
+		const done = mine.filter((x) => x.done_at && x.date >= s.date && filled(x.runner)).sort((x, y) => y.date.localeCompare(x.date))[0];
+		const open = mine.find((x) => !x.done_at) ?? null;
+		const what = way && (way.how === 'pickup' || way.how === 'dropoff') ? way.where : way?.how === 'handover' ? (r?.return_who_key ?? way.who) : null;
 		list.push({
 			bookingKey: b.source_key,
 			personKey: b.person_key,
+			shiftKey: b.shift_key,
 			name: p?.name ?? 'Someone',
 			phone: p?.phone ?? null,
 			email: p?.email ?? null,
@@ -179,9 +237,215 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 			where: nameOf.get(s.place_key ?? s.event_key ?? '') ?? 'Somewhere',
 			signatures: b.with_circulator,
 			days,
-			late: days > overdueDays
+			late: days > overdueDays,
+			way,
+			toMember,
+			group: what && filled(what) ? `${b.shift_key}|${way!.how}|${what.trim().toLowerCase()}` : b.source_key,
+			withRunner: done ? `with ${firstWord(done.runner)}` : null,
+			run: open ? { id: open.id, runner: open.runner, date: open.date } : null,
+			collector: planOf.get(b.source_key)?.collector ?? null,
+			hasReport: !!r,
+			reportedAt: r?.finished_at ?? null
 		});
 	}
 	list.sort((a, b) => b.days - a.days || a.name.localeCompare(b.name));
-	return { shifts: list, signatures: list.reduce((n, x) => n + x.signatures, 0), late: list.filter((x) => x.late).length };
+	return {
+		shifts: list,
+		signatures: list.reduce((n, x) => n + x.signatures, 0),
+		late: list.filter((x) => x.late).length,
+		keeper: petitionKeeper(spots, members)
+	};
+}
+
+type ShiftRow = typeof schema.shift.$inferSelect;
+type ReportRow = typeof schema.shift_report.$inferSelect;
+
+/** A report's way back in words the lists use: the address or spot, the time, and who has them. */
+function wayShown(
+	r: Pick<ReportRow, 'return_how' | 'return_where' | 'return_when' | 'return_who_key'>,
+	spots: schema.DropSpot[],
+	members: (typeof schema.member.$inferSelect)[],
+	bookings: (typeof schema.booking.$inferSelect)[],
+	shiftOf: Map<string, ShiftRow>
+): WayShown {
+	const how = r.return_how!;
+	const none = { how, where: null, when: null, who: null };
+	if (how === 'pickup') return { ...none, where: r.return_where, when: r.return_when };
+	if (how === 'dropoff') {
+		const spot = spots.find((s) => s.name.trim().toLowerCase() === (r.return_where ?? '').trim().toLowerCase());
+		const taker = spot?.taker ? members.find((m) => m.email === spot.taker!.trim().toLowerCase()) : undefined;
+		return { ...none, where: r.return_where, when: r.return_when, who: taker ? memberName(taker) : null };
+	}
+	if (how === 'handover') return { ...none, who: r.return_where };
+	if (how === 'keep') {
+		// R4: `return_where` is the later booking; its shift's day names it.
+		const later = bookings.find((b) => b.source_key === r.return_where);
+		const s = later ? shiftOf.get(later.shift_key) : undefined;
+		return { ...none, when: s ? weekdayWords(s.date) : null };
+	}
+	return none;
+}
+
+/** One row of the collect list (9), or several that share a job, folded. */
+export type CollectEntry = {
+	id: string;
+	rows: StillOut[];
+	words: string;
+	/** Red words, such as "Nobody to pick up yet" a day after a pickup was asked with no runner. */
+	late: string | null;
+	keys: NeedAction[];
+	/** Synced: what to type, for the cells the app never writes (G24). */
+	type: string | null;
+};
+
+const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+const q = encodeURIComponent;
+
+/** "Call or text Finley": the person page, where their phone and email are. */
+export const callOrText = (first: string, personKey: string): { label: string; href: string } => ({ label: `Call or text ${first}`, href: `/people/${q(personKey)}` });
+
+/** A pickup has someone to go: a runner on its run (moved) or a collector named for the stack (synced). */
+export const pickupPlanned = (o: StillOut) => !!o.run?.runner || filled(o.collector);
+
+/** The words of one row of the collect list, by its way back (9). */
+export function collectWords(o: StillOut, keeper: string | null = null): string {
+	const first = firstWord(o.name);
+	const n = sigs(o.signatures);
+	const w = o.way;
+	if (o.withRunner) return `${n} from ${first} ${o.withRunner}${keeper ? `, for ${keeper}` : ''}.`;
+	const when = (v: string | null) => (filled(v) ? `, ${v!.trim()}` : '');
+	if (w?.how === 'pickup') return `Pick up ${n} from ${first}${filled(w.where) ? ` at ${w.where!.trim()}` : ''}${when(w.when)}.`;
+	if (w?.how === 'dropoff') return `${first} drops ${n} at the ${(w.where ?? 'drop spot').trim()}${when(w.when)}.`;
+	if (w?.how === 'handover') return o.toMember ? `${first} hands ${n} to ${w.who} at the shift.` : `${first} gave ${n} to ${w.who}.`;
+	if (w?.how === 'keep') return `${first} keeps ${n} for ${w.when ? `${w.when}'s` : 'a later'} shift.`;
+	return `${first} has ${n}. No way back yet.`;
+}
+
+/** Days since the way back was given: the finished report, else the shift's day. */
+export const daysSinceAsked = (o: StillOut, today: string, zone: string) => daysBetween(o.reportedAt ? todayIn(zone, o.reportedAt) : o.date, today);
+
+/**
+ * The collect list (9) from the still-out rows: rows that share a shift and a
+ * place or person are one entry ("Sample Fair, Saturday: 3 people, about 85
+ * signatures, all with Casey."). Drop-offs are their own list. Keys by mode: a
+ * moved group gets the keys that move the job on, a synced group the words to
+ * type for the cells the app never writes (G24), mirror nothing.
+ */
+export function collectList(out: { shifts: StillOut[]; keeper: { name: string } | null }, mode: Mode, today: string, zone: string) {
+	const groups = new Map<string, StillOut[]>();
+	for (const o of out.shifts) groups.set(o.group, [...(groups.get(o.group) ?? []), o]);
+	const collect: CollectEntry[] = [];
+	const dropoffs: CollectEntry[] = [];
+	for (const [id, rows] of groups) {
+		const o = rows[0];
+		const first = firstWord(o.name);
+		const total = rows.reduce((n, x) => n + x.signatures, 0);
+		const w = o.way;
+		const words =
+			rows.length === 1
+				? collectWords(o, out.keeper?.name ?? null)
+				: `${o.where}, ${weekdayWords(o.date)}: ${rows.length} people, about ${sigs(total)}, ${
+						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : `all with ${w?.who}`
+					}.`;
+		const unplanned = w?.how === 'pickup' && !o.withRunner && !rows.some(pickupPlanned);
+		const late = unplanned && canChange(mode) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays ? 'Nobody to pick up yet' : null;
+		const keys: NeedAction[] = [];
+		let type: string | null = null;
+		const after = { label: 'Got them', href: `/after?shift=${q(o.shiftKey)}` };
+		if (appEdits(mode)) {
+			if (o.withRunner) keys.push({ ...after, label: `Got them from ${o.withRunner.replace(/^with /, '')}` });
+			else if (w?.how === 'pickup' && unplanned)
+				keys.push({ label: 'Choose who picks up', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` });
+			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) keys.push(after);
+			else if (w?.how === 'handover') keys.push({ ...after, label: `Got them from ${firstWord(w.who)}` });
+			else if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
+		} else if (writesWorkbook(mode)) {
+			if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
+			else if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
+			else if (w.how === 'dropoff') type = `When they arrive, type Keeper received on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
+			else if (w.how === 'handover') type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+		}
+		(w?.how === 'dropoff' && !o.withRunner ? dropoffs : collect).push({ id, rows, words, late, keys, type });
+	}
+	return { collect, dropoffs };
+}
+
+/** A zero-count report whose sheets come back (C5), or one that says none against the record. */
+export type BlankRow = {
+	bookingKey: string;
+	personKey: string;
+	name: string;
+	/** Sheets out on the person's own ledger, or null when the record shows none. */
+	sheets: number | null;
+	way: WayShown;
+	toMember: boolean;
+	/** The last time sheets went out to them, for the mismatch words. */
+	since: string | null;
+	shiftDate: string;
+};
+
+/**
+ * Blank sheets coming back (C5): each person's latest report with no
+ * signatures (got none, or didn't go) whose way back gives the sheets back
+ * (a pickup, a drop-off or a handover), until sheets come back on their
+ * ledger on or after that shift. `mismatch` is a latest report that says they
+ * have none while the record shows sheets out. "Keep them" is neither.
+ */
+export async function blankSheets(db: Db, orgId: string): Promise<{ back: BlankRow[]; mismatch: BlankRow[] }> {
+	const scoped = forOrg(db, orgId);
+	const [reports, bookings, shifts, people, handoffs, members, [group]] = await Promise.all([
+		scoped.select(schema.shift_report),
+		scoped.select(schema.booking),
+		scoped.select(schema.shift),
+		scoped.select(schema.person),
+		scoped.select(schema.handoff),
+		scoped.select(schema.member),
+		db.select().from(schema.org).where(eq(schema.org.id, orgId))
+	]);
+	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
+	const dateOf = (r: ReportRow) => shiftOf.get(r.shift_key)?.date ?? '';
+	const latest = new Map<string, ReportRow>();
+	for (const r of reports) {
+		const cur = latest.get(r.person_key);
+		if (!cur || dateOf(r) > dateOf(cur)) latest.set(r.person_key, r);
+	}
+	const back: BlankRow[] = [];
+	const mismatch: BlankRow[] = [];
+	for (const r of latest.values()) {
+		const zero = r.went === 'no' || r.signatures === 0;
+		if (!zero || !r.return_how) continue;
+		const theirs = handoffs.filter((h) => h.person_key === r.person_key && h.runner_key !== r.person_key).sort((a, b) => a.date.localeCompare(b.date));
+		const out = sheetsOutFrom(theirs);
+		const since = theirs.filter((h) => isDrop(h.what_happened)).map((h) => h.date).at(-1) ?? null;
+		const row: BlankRow = {
+			bookingKey: r.booking_key,
+			personKey: r.person_key,
+			name: people.find((p) => p.source_key === r.person_key)?.name ?? 'Someone',
+			sheets: out > 0 ? out : null,
+			way: wayShown(r, group?.drop_spots ?? [], members, bookings, shiftOf),
+			toMember: r.return_how === 'handover' && members.some((m) => m.id === r.return_who_key),
+			since,
+			shiftDate: dateOf(r)
+		};
+		if (r.return_how === 'none') {
+			if (out > 0) mismatch.push(row);
+			continue;
+		}
+		if (r.return_how !== 'pickup' && r.return_how !== 'dropoff' && r.return_how !== 'handover') continue;
+		// Back once anything came back on their ledger on or after that shift's day.
+		if (theirs.some((h) => h.date >= row.shiftDate && handoffEffect(h.what_happened) !== null && !isDrop(h.what_happened))) continue;
+		back.push(row);
+	}
+	const byName = (a: BlankRow, b: BlankRow) => a.name.localeCompare(b.name);
+	return { back: back.sort(byName), mismatch: mismatch.sort(byName) };
+}
+
+/** "Finley brings 40 blank sheets back to the office front desk." (9) */
+export function blankWords(b: BlankRow): string {
+	const first = firstWord(b.name);
+	const n = b.sheets !== null ? `${b.sheets} blank ${b.sheets === 1 ? 'sheet' : 'sheets'}` : 'blank sheets';
+	const w = b.way;
+	if (w.how === 'pickup') return `Pick up ${n} from ${first}${filled(w.where) ? ` at ${w.where!.trim()}` : ''}${filled(w.when) ? `, ${w.when!.trim()}` : ''}.`;
+	if (w.how === 'dropoff') return `${first} brings ${n} back to the ${(w.where ?? 'drop spot').trim()}${filled(w.when) ? `, ${w.when!.trim()}` : ''}.`;
+	return b.toMember ? `${first} hands ${n} to ${w.who}.` : `${first} gave ${n} to ${w.who}.`;
 }

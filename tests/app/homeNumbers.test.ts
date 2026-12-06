@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { groupSettings, homeNumbers, stillOut, DEFAULT_OVERDUE_DAYS } from '../../src/lib/server/app/homeNumbers';
+import { blankSheets, blankWords, collectList, groupSettings, homeNumbers, stillOut, DEFAULT_OVERDUE_DAYS } from '../../src/lib/server/app/homeNumbers';
+import { forOrg } from '../../src/lib/server/db/scope';
 import { runsAhead, stackCards, stageOf } from '../../src/lib/server/app/stages';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
@@ -119,6 +120,93 @@ describe('signatures still with shift volunteers', () => {
 		expect((await stillOut(db, orgId, '2025-12-20', 7)).late).toBe(1);
 		await db.update(schema.booking).set({ retriever: 'Stuart' }).where(eq(schema.booking.person_key, AVERY));
 		expect((await stillOut(db, orgId, THU, 7)).shifts).toEqual([]);
+	});
+});
+
+describe('the collect list (9, C2, C5)', () => {
+	// Thursday's Example Market shift; today is the Monday after.
+	const MON = '2025-12-08';
+	const ZONE = 'America/New_York';
+	const scoped = () => forOrg(db, orgId);
+	const PEOPLE = [
+		['email:finley@example.org', 'Finley Mock', 34],
+		['email:rowan@example.org', 'Rowan Example', 30],
+		['email:shay@example.org', 'Shay Sample', 21]
+	] as const;
+	async function onThursday(mode: 'moved' | 'synced' | 'mirror' = 'moved') {
+		await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+		for (const [key, name, n] of PEOPLE) {
+			await scoped().insert(schema.person, { source_key: key, source_row: 0, name, phone: '202-555-0111' });
+			await scoped().insert(schema.booking, { source_key: `b:${key}`, source_row: 0, person_key: key, shift_key: MARKET_THU, state: 'confirmed', with_circulator: n });
+		}
+	}
+	const report = (key: string, r: Partial<typeof schema.shift_report.$inferInsert>) =>
+		scoped().insert(schema.shift_report, { booking_key: `b:${key}`, person_key: key, shift_key: MARKET_THU, went: 'yes', answered_by: 'o', finished_at: new Date('2025-12-04T20:00:00Z'), ...r });
+	const list = async (mode: 'moved' | 'synced' | 'mirror' = 'moved') => collectList(await stillOut(db, orgId, MON, 10), mode, MON, ZONE);
+
+	test('the collect list groups volunteers whose sheets went to one person', async () => {
+		await onThursday();
+		for (const [key, , n] of PEOPLE) await report(key, { signatures: n, return_how: 'handover', return_where: 'Casey' });
+		const out = await stillOut(db, orgId, MON, 10);
+		expect(out.shifts.map((o) => o.group)).toEqual(Array(3).fill(`${MARKET_THU}|handover|casey`));
+		expect(out.shifts[0]).toMatchObject({ way: { how: 'handover', who: 'Casey' }, toMember: false, withRunner: null });
+		const { collect, dropoffs } = await list();
+		expect(dropoffs).toEqual([]);
+		expect(collect).toHaveLength(1);
+		expect(collect[0].words).toBe('Example Market, Thursday: 3 people, about 85 signatures, all with Casey.');
+		expect(collect[0].keys).toEqual([{ label: 'Got them from Casey', href: `/after?shift=${encodeURIComponent(MARKET_THU)}` }]);
+		// One way back of its own is its own row.
+		await scoped().update(schema.shift_report, { return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' }, eq(schema.shift_report.booking_key, 'b:email:finley@example.org'));
+		const two = (await list()).collect;
+		expect(two.map((e) => e.words)).toContain('Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm.');
+		const pickup = two.find((e) => e.words.startsWith('Pick up'))!;
+		expect(pickup.late).toBe('Nobody to pick up yet');
+		expect(pickup.keys).toEqual([{ label: 'Choose who picks up', href: `/petition/plan?kind=pickup&person=${encodeURIComponent('email:finley@example.org')}` }]);
+	});
+
+	test('signed sheets with a runner stay on the collect list as with Alex', async () => {
+		await onThursday();
+		await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		const FINLEY = PEOPLE[0][0];
+		await report(FINLEY, { signatures: 34, return_how: 'pickup', return_where: '12 Sample St NE' });
+		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', date: '2025-12-05', done_at: new Date('2025-12-05T18:00:00Z') });
+		const out = await stillOut(db, orgId, MON, 10);
+		const row = out.shifts.find((o) => o.personKey === FINLEY)!;
+		expect(row.withRunner).toBe('with Alex');
+		expect(out.keeper).toEqual({ email: 'dana@example.org', name: 'Dana Organizer' });
+		const entry = (await list()).collect.find((e) => e.rows[0].personKey === FINLEY)!;
+		expect(entry.words).toBe('34 signatures from Finley with Alex, for Dana Organizer.');
+		expect(entry.late).toBeNull();
+		expect(entry.keys.map((k) => k.label)).toEqual(['Got them from Alex']);
+		// A Retriever is the receipt: off the list.
+		await scoped().update(schema.booking, { retriever: 'Dana' }, eq(schema.booking.source_key, `b:${FINLEY}`));
+		expect((await stillOut(db, orgId, MON, 10)).shifts.some((o) => o.personKey === FINLEY)).toBe(false);
+	});
+
+	test('Drop-offs to expect and Blank sheets to collect list their rows', async () => {
+		await onThursday();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		const [FINLEY, ROWAN] = [PEOPLE[0][0], PEOPLE[1][0]];
+		await report(FINLEY, { signatures: 34, return_how: 'dropoff', return_where: 'office front desk', return_when: 'Monday' });
+		const { collect, dropoffs } = await list();
+		expect(dropoffs.map((e) => e.words)).toEqual(['Finley drops 34 signatures at the office front desk, Monday.']);
+		expect(dropoffs[0].keys.map((k) => k.label)).toEqual(['Got them']);
+		expect(collect.some((e) => e.rows[0].personKey === FINLEY)).toBe(false);
+		// Synced: words to type for the cells the app never writes, and no key.
+		const synced = (await list('synced')).dropoffs[0];
+		expect(synced.keys).toEqual([]);
+		expect(synced.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+
+		// Rowan got none and gives 40 blank sheets back.
+		await scoped().update(schema.booking, { with_circulator: 0 }, eq(schema.booking.source_key, `b:${ROWAN}`));
+		await scoped().insert(schema.handoff, { source_key: 'h1', source_row: 0, person_key: ROWAN, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 40 });
+		await report(ROWAN, { signatures: 0, return_how: 'dropoff', return_where: 'office front desk' });
+		const blanks = await blankSheets(db, orgId);
+		expect(blanks.back.map(blankWords)).toEqual(['Rowan brings 40 blank sheets back to the office front desk.']);
+		expect(blanks.mismatch).toEqual([]);
+		await scoped().insert(schema.handoff, { source_key: 'h2', source_row: 0, person_key: ROWAN, date: '2025-12-06', what_happened: 'Sheets left at a drop spot', sheets: 40 });
+		expect((await blankSheets(db, orgId)).back).toEqual([]);
 	});
 });
 

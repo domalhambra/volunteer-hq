@@ -117,6 +117,44 @@
 		</section>
 	{/if}
 
+	<section class="group" id="still-out" aria-labelledby="still-h">
+		<h2 id="still-h">After shifts: signatures to collect · {data.collect.length}</h2>
+		{#if data.stillOut.shifts}
+			<p>
+				{plural(data.stillOut.signatures, 'signature', 'signatures')} from {plural(data.stillOut.shifts, 'shift', 'shifts')} are still with shift volunteers.
+				{#if data.stillOut.late}<strong class="danger">{data.stillOut.late} out more than {data.overdueDays} days.</strong>{/if}
+				{#if !data.moved && !data.synced}Type who will collect them in Retriever on the Shifts tab.{/if}
+			</p>
+			{#if data.collect.length}{@render entries(data.collect, 'After shifts: signatures to collect')}{/if}
+		{:else}
+			<p class="quiet">Every shift's signatures have someone set to collect them.</p>
+		{/if}
+	</section>
+
+	{#if data.dropoffs.length}
+		<section class="group" aria-labelledby="drops-h">
+			<h2 id="drops-h">Drop-offs to expect · {data.dropoffs.length}</h2>
+			{@render entries(data.dropoffs, 'Drop-offs to expect')}
+		</section>
+	{/if}
+
+	{#if data.blanks.length}
+		<section class="group" aria-labelledby="blanks-h">
+			<h2 id="blanks-h">Blank sheets to collect · {data.blanks.length}</h2>
+			<ul class="paper list" aria-label="Blank sheets to collect">
+				{#each data.blanks as b (b.key)}
+					<li class="out">
+						<div><a href={`/people/${q(b.personKey)}`}><strong>{b.name}</strong></a></div>
+						<p>{b.words}</p>
+						<div class="acts">
+							{#each b.keys as k (k.label)}<Button variant="row" href={k.href}>{k.label}</Button>{/each}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	<div class="filters">
 		<SwitchBank label="Which people to show" items={filters} />
 		<form method="GET" class="find" role="search">
@@ -245,33 +283,32 @@
 			</ul>
 		</section>
 	{/if}
-	<section class="group" id="still-out" aria-labelledby="still-h">
-		<h2 id="still-h">Signatures still with shift volunteers</h2>
-		{#if data.stillOut.shifts.length}
-			<p>
-				{plural(data.stillOut.signatures, 'signature', 'signatures')} from {plural(data.stillOut.shifts.length, 'shift', 'shifts')} have nobody set to collect them.
-				{#if data.stillOut.late}<strong class="danger">{data.stillOut.late} out more than {data.overdueDays} days.</strong>{/if}
-				{#if !data.moved}Type who will collect them in Retriever on the Shifts tab.{/if}
-			</p>
-			<ul class="paper list">
-				{#each data.stillOut.shifts as o (o.bookingKey)}
-					<li class="out">
-						<div>
-							<a href={`/people/${encodeURIComponent(o.personKey)}`}><strong>{o.name}</strong></a>
-							<p class="quiet">{o.where}, {shortDateWords(o.date)}</p>
-						</div>
-						<p><strong>{o.signatures}</strong> signatures</p>
-						<p class:danger={o.late}>{o.days === 0 ? 'Today' : `${o.days} ${o.days === 1 ? 'day' : 'days'} out`}{o.late ? ': past the limit' : ''}</p>
-						<Reach phone={o.phone} email={o.email} name={o.name} />
-						{#if data.moved}<Button variant="row" href={`/petition/plan?kind=pickup&person=${encodeURIComponent(o.personKey)}`}>Plan a pickup</Button>{/if}
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="quiet">Every shift's signatures have someone set to collect them.</p>
-		{/if}
-	</section>
 </main>
+
+{#snippet entries(list: typeof data.collect, label: string)}
+	<ul class="paper list" aria-label={label}>
+		{#each list as e (e.id)}
+			<li class="out">
+				<div>
+					{#each e.people as p, i (p.key)}{i > 0 ? ', ' : ''}<a href={`/people/${q(p.key)}`}><strong>{p.name}</strong></a>{/each}
+					<p class="quiet">{e.where}, {shortDateWords(e.date)}</p>
+				</div>
+				<div>
+					<p>{e.words}</p>
+					{#if e.late}<p class="late">{e.late}</p>{/if}
+					<p class:danger={e.overdue}>{e.days === 0 ? 'Today' : `${e.days} ${e.days === 1 ? 'day' : 'days'} out`}{e.overdue ? ': past the limit' : ''}</p>
+					{#if e.type}<p class="quiet">{e.type}</p>{/if}
+				</div>
+				<div class="acts">
+					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}
+					{#each e.keys as k (k.label)}
+						{#if 'href' in k}<Button variant="row" href={k.href}>{k.label}</Button>{/if}
+					{/each}
+				</div>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <style>
 	.sheets { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); vertical-align: middle; }
@@ -293,7 +330,7 @@
 	}
 	.out {
 		display: grid;
-		grid-template-columns: minmax(0, 14rem) 9rem 10rem minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
 		gap: var(--space-2) var(--gap-row);
 		align-items: center;
 	}

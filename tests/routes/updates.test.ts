@@ -243,3 +243,132 @@ describe('the day view', () => {
 		expect(backed).toEqual(expect.arrayContaining(['yes', 'no']));
 	});
 });
+
+describe('getting signatures back on Updates (8.4, 9, C5)', () => {
+	// Today is Wednesday, December 3. Saturday's shift at Sample Farmers Market ended four days ago.
+	const PLACE = 'app:place-sfm';
+	const SAT = 'app:shift-sat';
+	const FINLEY = 'email:finley@example.org';
+	const AVERY = 'email:avery.sample@example.org';
+	const q = encodeURIComponent;
+	type Data = { groups: { kind: string; heading: string; rows: { id: string; words: string; actions: { label: string; href?: string }[] }[] }[] };
+	const needs = async () => ((await load('/updates')) as Data).groups.flatMap((g) => g.rows);
+	const scoped = () => forOrg(db, orgId);
+
+	async function saturday(petitionOn = true) {
+		await db.update(schema.org).set({ petition_on: petitionOn }).where(eq(schema.org.id, orgId));
+		await scoped().insert(schema.place, { source_key: PLACE, source_row: 0, name: 'Sample Farmers Market' });
+		await scoped().insert(schema.shift, { source_key: SAT, source_row: 0, place_key: PLACE, date: '2025-11-29', start_time: '10:00', end_time: '12:00', spots: 4 });
+		for (const [key, name] of [[FINLEY, 'Finley Mock'], [AVERY, 'Avery Sample']])
+			await scoped().insert(schema.person, { source_key: key, source_row: 0, name, phone: '202-555-0111', home_address: '12 Sample St NE' });
+	}
+	const book = (person: string, key: string) => scoped().insert(schema.booking, { source_key: key, source_row: 0, person_key: person, shift_key: SAT, state: 'confirmed' });
+	const report = (person: string, key: string, r: Partial<typeof schema.shift_report.$inferInsert>) =>
+		scoped().insert(schema.shift_report, { booking_key: key, person_key: person, shift_key: SAT, went: 'yes', answered_by: `volunteer:${person}`, finished_at: new Date('2025-11-29T20:00:00Z'), ...r });
+	const out = (person: string, sheets: number, date = '2025-11-10') =>
+		scoped().insert(schema.handoff, { source_key: `h:${person}:${date}`, source_row: 0, person_key: person, date, what_happened: 'Blank sheets delivered', sheets });
+
+	test('report-missing replaces after for a shift whose bookings can report', async () => {
+		await saturday(false);
+		await book(FINLEY, 'b:finley');
+		const rows = await needs();
+		expect(rows.some((r) => r.id === `after:${SAT}`)).toBe(false);
+		const item = rows.find((r) => r.id === 'report-missing:b:finley')!;
+		expect(item.words).toBe('No report from Finley for Saturday at Sample Farmers Market.');
+		expect(item.actions).toEqual([
+			{ label: 'Write the ask', href: `/messages?only=${q('report:b:finley')}&from=${q('/updates')}` },
+			{ label: "Enter Finley's report", href: `/people/${q(FINLEY)}/report?booking=${q('b:finley')}&from=${q('/updates')}` }
+		]);
+		const data = (await load('/updates')) as Data;
+		const kinds = data.groups.map((g) => g.kind);
+		expect(data.groups.find((g) => g.kind === 'reports')?.heading).toBe('Signature collection reports to chase · 1');
+		expect(kinds.indexOf('reports')).toBeLessThan(kinds.indexOf('after') < 0 ? Infinity : kinds.indexOf('after'));
+		// A report in: no item, and no after item either while the after-record is done.
+		await report(FINLEY, 'b:finley', { went: 'no' });
+		await scoped().update(schema.booking, { after_done: true, attendance: 'no-show' }, eq(schema.booking.source_key, 'b:finley'));
+		expect((await needs()).some((r) => r.id.startsWith('report-missing:'))).toBe(false);
+		// Synced asks too; mirror cannot ask for a report.
+		await scoped().delete(schema.shift_report, eq(schema.shift_report.booking_key, 'b:finley'));
+		await scoped().update(schema.booking, { after_done: false, attendance: null }, eq(schema.booking.source_key, 'b:finley'));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect((await needs()).some((r) => r.id === 'report-missing:b:finley')).toBe(true);
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await needs()).some((r) => r.id.startsWith('report-missing:'))).toBe(false);
+	});
+
+	test('pickup-unplanned and return-unsure replace petition-held for a person with a report', async () => {
+		await saturday();
+		await out(FINLEY, 40);
+		await out(AVERY, 20);
+		expect((await needs()).some((r) => r.id.startsWith('petition-held'))).toBe(true);
+		await book(FINLEY, 'b:finley');
+		await book(AVERY, 'b:avery');
+		await scoped().update(schema.booking, { with_circulator: 34, signatures: 34 }, eq(schema.booking.source_key, 'b:finley'));
+		await scoped().update(schema.booking, { with_circulator: 12, signatures: 12 }, eq(schema.booking.source_key, 'b:avery'));
+		await report(FINLEY, 'b:finley', { signatures: 34, return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' });
+		await report(AVERY, 'b:avery', { signatures: 12, return_how: 'unsure' });
+		const rows = await needs();
+		expect(rows.some((r) => r.id.startsWith('petition-held'))).toBe(false);
+		const pickup = rows.find((r) => r.id === 'pickup-unplanned:b:finley')!;
+		expect(pickup.words).toBe('Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm.');
+		expect(pickup.actions[0]).toEqual({ label: 'Plan the pickup', href: `/petition/plan?kind=pickup&person=${q(FINLEY)}` });
+		const unsure = rows.find((r) => r.id === 'return-unsure:b:avery')!;
+		expect(unsure.words).toBe('Avery has 12 signatures and no way back for them yet.');
+		expect(unsure.actions).toEqual([{ label: 'Call or text Avery', href: `/people/${q(AVERY)}` }]);
+		const data = (await load('/updates')) as Data;
+		expect(data.groups.find((g) => g.kind === 'collect')?.heading).toBe('Signatures to collect · 2');
+		// A runner on the pickup plans it: the item goes.
+		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', date: '2025-12-04' });
+		expect((await needs()).some((r) => r.id === 'pickup-unplanned:b:finley')).toBe(false);
+	});
+
+	test('blank-back and blank-mismatch carry the spec words', async () => {
+		await saturday();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		await out(FINLEY, 40, '2025-11-27');
+		await out(AVERY, 30, '2025-11-27');
+		await book(FINLEY, 'b:finley');
+		await book(AVERY, 'b:avery');
+		await report(FINLEY, 'b:finley', { signatures: 0, return_how: 'dropoff', return_where: 'office front desk' });
+		await report(AVERY, 'b:avery', { went: 'no', return_how: 'none' });
+		const rows = await needs();
+		const back = rows.find((r) => r.id === 'blank-back:b:finley')!;
+		expect(back.words).toBe('Blank sheets to bring back: Finley has 40 and will drop them at the office front desk.');
+		expect(back.actions.map((a) => a.label)).toEqual(['Got them', 'Call or text Finley']);
+		const mismatch = rows.find((r) => r.id === `blank-mismatch:${AVERY}`)!;
+		expect(mismatch.words).toBe('Avery says they have no sheets. The record shows 30 out since Nov 27.');
+		expect(mismatch.actions).toEqual([{ label: "See Avery's details", href: `/people/${q(AVERY)}` }]);
+		// Keeping them is custody, not a return: neither item.
+		await scoped().update(schema.shift_report, { return_how: 'keep', return_where: null }, eq(schema.shift_report.booking_key, 'b:finley'));
+		expect((await needs()).some((r) => r.id === 'blank-back:b:finley')).toBe(false);
+		// Sheets back on the record end the return.
+		await scoped().update(schema.shift_report, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.shift_report.booking_key, 'b:finley'));
+		await scoped().insert(schema.handoff, { source_key: 'h:back', source_row: 0, person_key: FINLEY, date: '2025-12-01', what_happened: 'Sheets left at a drop spot', sheets: 40 });
+		expect((await needs()).some((r) => r.id === 'blank-back:b:finley')).toBe(false);
+	});
+
+	test('a keeper sees Sheets coming to you with Got them from Alex; another member does not', async () => {
+		await saturday();
+		const [keeper] = await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' }).returning();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		await book(FINLEY, 'b:finley');
+		await scoped().update(schema.booking, { with_circulator: 34, signatures: 34 }, eq(schema.booking.source_key, 'b:finley'));
+		await report(FINLEY, 'b:finley', { signatures: 34, return_how: 'pickup', return_where: '12 Sample St NE' });
+		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', date: '2025-12-01', done_at: new Date('2025-12-01T18:00:00Z') });
+		const as = async (memberId: string, email: string) => {
+			const ev = (await eventFor(db, orgId, { path: '/updates' })) as unknown as { locals: { member: { id: string; email: string } } };
+			ev.locals.member.id = memberId;
+			ev.locals.member.email = email;
+			return (await updates.load(ev as never)) as Data;
+		};
+		const mine = await as(keeper.id, 'dana@example.org');
+		const coming = mine.groups.find((g) => g.kind === 'coming')!;
+		expect(coming.heading).toBe('Sheets coming to you · 1');
+		expect(coming.rows[0].words).toBe('Alex is bringing 34 signatures from Finley.');
+		expect(coming.rows[0].actions.map((a) => a.label)).toEqual(['Got them from Alex']);
+		// The pickup is no longer unplanned: it is with Alex.
+		expect(mine.groups.flatMap((g) => g.rows).some((r) => r.id === 'pickup-unplanned:b:finley')).toBe(false);
+		const other = await as(memberId, 'o@example.org');
+		expect(other.groups.some((g) => g.kind === 'coming')).toBe(false);
+	});
+});

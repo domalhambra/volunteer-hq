@@ -1,12 +1,15 @@
-import { eq, gt, like, or } from 'drizzle-orm';
+import { eq, gt, inArray, like, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
-import { groupPetition, needsYou, type NeedItem } from '../../schedule/needs';
+import { addDays, shortDateWords, timeWords, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
+import { groupPetition, needsYou, type NeedAction, type NeedItem } from '../../schedule/needs';
+import { LATE, reportIn } from '../../schedule/custody';
+import { shiftEnd } from '../../workbook/cells';
 import { shiftsBetween } from './schedule';
 import { petitionNeeds } from './petition';
-import { groupSettings } from './homeNumbers';
+import { blankSheets, callOrText, collectWords, daysSinceAsked, groupSettings, pickupPlanned, stillOut } from './homeNumbers';
+import { appEdits, canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -21,14 +24,22 @@ const ASIDE = 'aside:';
  * today" is told apart from "Leave it open" by its own marker on the snooze item
  * (`ASIDE`), never by the time it ends.
  */
-export async function needsFor(db: Db, group: Group, now: Date): Promise<{ items: NeedItem[]; setAside: NeedItem[] }> {
+export async function needsFor(db: Db, group: Group, now: Date, viewer?: string): Promise<{ items: NeedItem[]; setAside: NeedItem[] }> {
 	const today = todayIn(group.time_zone, now);
 	const shifts = await shiftsBetween(db, group.id, addDays(today, -7), addDays(today, 8), {
 		seesPrivate: true
 	}, group.time_zone, now);
 	const snoozes = await forOrg(db, group.id).select(schema.snooze, gt(schema.snooze.until, now));
-	const extra = [...(group.petition_on ? await petitionNeeds(db, group, now) : []), ...(await fallbackNeeds(db, group, now))];
-	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra });
+	const back = await collectNeeds(db, group, now, viewer);
+	// G20: a person with a report has their job on the collect items, not petition-held.
+	const petition = (group.petition_on ? await petitionNeeds(db, group, now) : []).filter(
+		(i) => !i.id.startsWith('petition-held:') || ![...back.reported].some((k) => i.id.startsWith(`petition-held:${k}:`))
+	);
+	const extra = [...petition, ...(await fallbackNeeds(db, group, now)), ...back.items];
+	// G20: report-missing names the job of a shift's after-record for the bookings that can report.
+	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra }).filter(
+		(i) => !i.id.startsWith('after:') || !back.afterShifts.has(i.id.slice('after:'.length))
+	);
 
 	// A folded petition row is set aside under its prefix, a single one under its own id.
 	const until = new Map(snoozes.map((s) => [s.item, s.until]));
@@ -45,6 +56,161 @@ export async function needsFor(db: Db, group: Group, now: Date): Promise<{ items
 	}
 	const { overdueDays } = await groupSettings(db, group);
 	return { items: groupPetition(items, overdueDays), setAside: groupPetition(setAside, overdueDays) };
+}
+
+const q = encodeURIComponent;
+const firstWord = (name: string) => name.trim().split(/\s+/)[0] || 'Someone';
+const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+
+/**
+ * Getting signatures back (8.4, 9, C5), one item per job (G20). Synced and
+ * moved: `report-missing:<booking>` for a booking whose shift ended
+ * `LATE.noReportDays` ago with no report in (up to `LATE.reportOfferDays`).
+ * With the petition on: `return-unsure:<booking>` for a report with signatures
+ * and no way back, `pickup-unplanned:<booking>` for a pickup with nobody to go a
+ * day after it was asked, `blank-back:<booking>` for blank sheets coming back,
+ * and `blank-mismatch:<person>` for "none" against sheets on the record. For
+ * `viewer`, the member who is the Petition Keeper, `coming:<booking>` for
+ * signed sheets a runner is bringing (C2). `afterShifts` are the shifts whose
+ * `after:` item a report-missing item replaces; `reported` the people whose
+ * `petition-held` item the collect items replace.
+ */
+async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
+	const items: NeedItem[] = [];
+	const afterShifts = new Set<string>();
+	const reported = new Set<string>();
+	if (!canChange(group.mode)) return { items, afterShifts, reported };
+	const zone = group.time_zone;
+	const today = todayIn(zone, now);
+	const scoped = forOrg(db, group.id);
+	const from = q('/updates');
+	const DAY = 86_400_000;
+
+	const ended = await shiftsBetween(db, group.id, addDays(today, -LATE.reportOfferDays - 1), today, { seesPrivate: true }, zone, now);
+	const keys = ended.flatMap((s) => s.people.map((p) => p.bookingKey));
+	const [bookings, reports] = keys.length
+		? await Promise.all([
+				scoped.select(schema.booking, inArray(schema.booking.source_key, keys)),
+				scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, keys))
+			])
+		: [[], []];
+	for (const s of ended) {
+		const end = zonedInstant(s.date, shiftEnd(s.start, s.end), zone);
+		const since = now.getTime() - end.getTime();
+		if (since < LATE.noReportDays * DAY || since > LATE.reportOfferDays * DAY) continue;
+		for (const p of s.people.filter((x) => x.state !== 'pencilled')) {
+			const b = bookings.find((x) => x.source_key === p.bookingKey);
+			if (!b) continue;
+			const r = reports.find((x) => x.booking_key === p.bookingKey);
+			const isIn = reportIn({
+				finishedAt: r?.finished_at ?? null,
+				afterDone: b.after_done,
+				attendance: b.attendance,
+				withCirculator: b.with_circulator,
+				receipt: (b.retriever ?? '').trim() !== '' || b.in_field_hands !== null || b.validated !== null
+			});
+			if (isIn) continue;
+			const first = firstWord(p.name);
+			afterShifts.add(s.key);
+			items.push({
+				id: `report-missing:${p.bookingKey}`,
+				kind: 'reports',
+				who: first,
+				words: `No report from ${first} for ${weekdayWords(s.date)} at ${s.where.name}.`,
+				actions: [
+					{ label: 'Write the ask', href: `/messages?only=${q(`report:${p.bookingKey}`)}&from=${from}` },
+					{ label: `Enter ${first}'s report`, href: `/people/${q(p.personKey)}/report?booking=${q(p.bookingKey)}&from=${from}` }
+				],
+				at: zonedInstant(s.date, s.start, zone)
+			});
+		}
+	}
+	if (!group.petition_on) return { items, afterShifts, reported };
+
+	const moved = appEdits(group.mode);
+	const { overdueDays } = await groupSettings(db, group);
+	const out = await stillOut(db, group.id, today, overdueDays);
+	for (const o of out.shifts) {
+		if (!o.hasReport) continue;
+		reported.add(o.personKey);
+		const first = firstWord(o.name);
+		const at = zonedInstant(o.date, '12:00', zone);
+		if (o.withRunner) {
+			if (moved && viewer && out.keeper?.email === viewer.trim().toLowerCase()) {
+				const runner = o.withRunner.replace(/^with /, '');
+				items.push({
+					id: `coming:${o.bookingKey}`,
+					kind: 'coming',
+					who: first,
+					words: `${runner} is bringing ${sigs(o.signatures)} from ${first}.`,
+					actions: [{ label: `Got them from ${runner}`, href: `/after?shift=${q(o.shiftKey)}` }],
+					at
+				});
+			}
+			continue;
+		}
+		const asked = o.reportedAt !== null || daysSinceAsked(o, today, zone) >= LATE.noTimeDays;
+		if ((!o.way || o.way.how === 'unsure') && asked) {
+			items.push({
+				id: `return-unsure:${o.bookingKey}`,
+				kind: 'collect',
+				who: first,
+				words: `${first} has ${sigs(o.signatures)} and no way back for them yet.`,
+				actions: [callOrText(first, o.personKey)],
+				at
+			});
+		} else if (o.way?.how === 'pickup' && !pickupPlanned(o) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays) {
+			const plan: NeedAction[] = moved
+				? [{ label: 'Plan the pickup', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` }]
+				: [];
+			items.push({
+				id: `pickup-unplanned:${o.bookingKey}`,
+				kind: 'collect',
+				who: first,
+				words: collectWords(o),
+				actions: [...plan, callOrText(first, o.personKey)],
+				at,
+				late: true
+			});
+		}
+	}
+
+	const blanks = await blankSheets(db, group.id);
+	for (const b of blanks.back) {
+		const first = firstWord(b.name);
+		const w = b.way;
+		const tail =
+			w.how === 'dropoff'
+				? `will drop them at the ${w.where}`
+				: w.how === 'pickup'
+					? `wants them picked up at ${w.where}`
+					: b.toMember
+						? `will hand them to ${w.who}`
+						: `gave them to ${w.who}`;
+		const got: NeedAction[] = moved
+			? [{ label: 'Got them', href: `/petition/handoff?person=${q(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}` }]
+			: [];
+		items.push({
+			id: `blank-back:${b.bookingKey}`,
+			kind: 'collect',
+			who: first,
+			words: `Blank sheets to bring back: ${first} has ${b.sheets ?? 'some'} and ${tail}.`,
+			actions: [...got, callOrText(first, b.personKey)],
+			at: zonedInstant(b.shiftDate || today, '12:00', zone)
+		});
+	}
+	for (const b of blanks.mismatch) {
+		const first = firstWord(b.name);
+		items.push({
+			id: `blank-mismatch:${b.personKey}`,
+			kind: 'collect',
+			who: first,
+			words: `${first} says they have no sheets. The record shows ${b.sheets} out${b.since ? ` since ${shortDateWords(b.since)}` : ''}.`,
+			actions: [{ label: `See ${first}'s details`, href: `/people/${q(b.personKey)}` }],
+			at: zonedInstant(b.shiftDate || today, '12:00', zone)
+		});
+	}
+	return { items, afterShifts, reported };
 }
 
 /** How far ahead a booking made without a link is flagged: past the 21 days the sign-up page offers. */

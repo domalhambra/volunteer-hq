@@ -11,6 +11,9 @@ import { ARRANGE_HEADING, type NeedItem, type NeedKind } from '../../../lib/sche
 const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
 	{ kind: 'answers', heading: 'Answers to record', counted: true },
 	{ kind: 'sheets', heading: ARRANGE_HEADING, counted: true },
+	{ kind: 'reports', heading: 'Signature collection reports to chase', counted: true },
+	{ kind: 'collect', heading: 'Signatures to collect', counted: true },
+	{ kind: 'coming', heading: 'Sheets coming to you', counted: true },
 	{ kind: 'opened', heading: 'Open spots after a cancel', counted: true },
 	{ kind: 'petition', heading: 'Petition sheets', counted: false },
 	{ kind: 'after', heading: 'Say who showed up', counted: true },
@@ -26,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
 	const since = await openUpdates(db, member.id, now);
-	const { needs, setAside, days } = await updatesFor(db, group, since, now);
+	const { needs, setAside, days } = await updatesFor(db, group, since, now, member.email);
 	const time = new Intl.DateTimeFormat('en-US', {
 		timeZone: group.time_zone,
 		hour: 'numeric',

@@ -175,6 +175,16 @@ describe('needs you', () => {
 		expect(run([pencilled], '2025-12-03T15:00:00Z')[0].kind).toBe('answers');
 	});
 
+	test('getting signatures back has its own kinds: reports to chase, signatures to collect, sheets coming', () => {
+		expect(needKind('report-missing:b1')).toBe('reports');
+		for (const id of ['return-unsure:b1', 'pickup-unplanned:b1', 'blank-back:b1', 'blank-mismatch:email:finley@example.org']) expect(needKind(id)).toBe('collect');
+		expect(needKind('coming:b1')).toBe('coming');
+		// Collect items stay one per job: never folded like petition rows.
+		const at = new Date('2025-12-04T14:00:00Z');
+		const items: NeedItem[] = ['b1', 'b2'].map((b) => ({ id: `return-unsure:${b}`, kind: 'collect', words: 'x', actions: [], at }));
+		expect(groupPetition(items)).toEqual(items);
+	});
+
 	test('sheets to arrange are never folded, and keep their red mark', () => {
 		const at = new Date('2025-12-04T14:00:00Z');
 		const items: NeedItem[] = ['b1', 'b2', 'b3'].map((b) => ({ id: `sheets-none:${b}`, kind: 'sheets', who: 'Robin', words: 'x', actions: [], at, late: b === 'b1' }));

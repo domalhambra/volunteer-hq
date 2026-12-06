@@ -4,6 +4,7 @@
 	import Menu from '../../../../lib/components/Menu.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
+	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
 
 	let { data, form }: PageProps = $props();
@@ -232,6 +233,23 @@
 							<details id="answer-for">
 								<summary>Answer for {sp.first}</summary>
 								<SheetsForm id="answer" action="?/sheets" first={sp.first} {...sp.form} />
+							</details>
+						{/if}
+						{#if data.canAnswer && sp.report}
+							<details id="enter-report">
+								<summary>Enter {sp.first}'s report</summary>
+								<p class="quiet">{sp.report.shift}</p>
+								<ReportForm
+									id="report"
+									action="?/report"
+									first={sp.first}
+									booking={sp.report.booking}
+									values={sp.report.values}
+									spots={sp.report.spots}
+									members={sp.report.members}
+									keep={sp.report.keep}
+									petitionOn={sp.report.petitionOn}
+								/>
 							</details>
 						{/if}
 					</div>

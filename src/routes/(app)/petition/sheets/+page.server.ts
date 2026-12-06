@@ -8,15 +8,22 @@ import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
-import { stillOut } from '../../../../lib/server/app/homeNumbers';
+import { blankSheets, blankWords, callOrText, collectList, stillOut } from '../../../../lib/server/app/homeNumbers';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
+
+/** First name for keys. */
+const first = (name: string) => name.trim().split(/\s+/)[0] || 'Someone';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const group = (await readGroup(getDb(), org.id)) ?? org;
 	const s = await petitionState(getDb(), group, new Date());
+	// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b), by way back (9).
+	const out = await stillOut(getDb(), group.id, s.today, s.overdueDays);
+	const { collect, dropoffs } = collectList(out, group.mode, s.today, group.time_zone);
+	const blanks = group.petition_on ? (await blankSheets(getDb(), group.id)).back : [];
 	const q = event.url.searchParams;
 	const raw = q.get('show') ?? 'all';
 	const show: Show = (SHOWS as readonly string[]).includes(raw) ? (raw as Show) : 'all';
@@ -70,10 +77,43 @@ export const load: PageServerLoad = async (event) => {
 		names: Object.fromEntries([...s.toArrange.map((r) => [r.personKey, r.name]), ...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
 		moved: appEdits(group.mode),
 		overdueDays: s.overdueDays,
-		// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b).
-		stillOut: await stillOut(getDb(), group.id, s.today, s.overdueDays)
+		stillOut: { signatures: out.signatures, late: out.late, shifts: out.shifts.length },
+		// After shifts: the collect list, drop-offs to expect, and blank sheets to collect (8.3, 9, C5).
+		collect: collect.map(entry),
+		dropoffs: dropoffs.map(entry),
+		blanks: blanks.map((b) => ({
+			key: b.bookingKey,
+			personKey: b.personKey,
+			name: b.name,
+			words: blankWords(b),
+			keys: [
+				...(appEdits(group.mode)
+					? [{ label: 'Got them', href: `/petition/handoff?person=${encodeURIComponent(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}` }]
+					: []),
+				...(group.mode !== 'mirror' ? [callOrText(first(b.name), b.personKey)] : [])
+			]
+		}))
 	};
 };
+
+/** One entry as the page shows it: the people, the words, the red line and the key. */
+function entry(e: ReturnType<typeof collectList>['collect'][number]) {
+	const o = e.rows[0];
+	return {
+		id: e.id,
+		people: e.rows.map((r) => ({ key: r.personKey, name: r.name })),
+		date: o.date,
+		where: o.where,
+		signatures: e.rows.reduce((n, r) => n + r.signatures, 0),
+		days: Math.max(...e.rows.map((r) => r.days)),
+		overdue: e.rows.some((r) => r.late),
+		reach: e.rows.length === 1 ? { phone: o.phone, email: o.email } : null,
+		words: e.words,
+		late: e.late,
+		keys: e.keys,
+		type: e.type
+	};
+}
 
 export const actions: Actions = {
 	done: async (event) => {
