@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { arrangeKey, firstName, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { appWrote, arrangeKey, firstName, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
 import { ARRANGE_HEADING } from '../../../../lib/schedule/needs';
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
@@ -23,6 +23,14 @@ export const load: PageServerLoad = async (event) => {
 	// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b), by way back (9).
 	const out = await stillOut(getDb(), group.id, s.today, s.overdueDays);
 	const { collect, dropoffs } = collectList(out, group.mode, s.today, group.time_zone);
+	// G24: a synced row says what the app wrote on the stack's Sheet log row, the Circulator and the day.
+	const wrote = new Map<string, string | null>();
+	if (writesWorkbook(group.mode)) {
+		for (const o of [...collect, ...dropoffs].map((e) => e.rows[0])) {
+			if (o.stackId && !wrote.has(o.stackId)) wrote.set(o.stackId, await appWrote(getDb(), group, o.stackId));
+		}
+	}
+	const entry = (e: (typeof collect)[number]) => ({ ...entryOf(e), wrote: (e.rows[0].stackId && wrote.get(e.rows[0].stackId)) || null });
 	const blanks = group.petition_on ? (await blankSheets(getDb(), group.id)).back : [];
 	const q = event.url.searchParams;
 	const raw = q.get('show') ?? 'all';
@@ -97,7 +105,7 @@ export const load: PageServerLoad = async (event) => {
 };
 
 /** One entry as the page shows it: the people, the words, the red line and the key. */
-function entry(e: ReturnType<typeof collectList>['collect'][number]) {
+function entryOf(e: ReturnType<typeof collectList>['collect'][number]) {
 	const o = e.rows[0];
 	return {
 		id: e.id,

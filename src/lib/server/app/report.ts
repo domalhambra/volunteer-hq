@@ -4,13 +4,13 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shiftEnd } from '../../workbook/cells';
-import { todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
-import { LATE, nothingToBring, reportLocked } from '../../schedule/custody';
+import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
 import { reportNext, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { syncStack } from '../sync/sheetLog';
 import { flush } from './book';
-import { inGroup, logChange } from './history';
+import { inGroup, insertTracked, logChange, newBatch, updateTracked } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
 import { handoffEffect, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
@@ -487,6 +487,136 @@ export async function saveBlank(
 		const v = view(await reportFor(t, orgId, bookingKey));
 		const holds = await holdsSheets(t, orgId, booking.person_key);
 		return { ok: true, next: reportNext(v && { ...v, giveBack: a === 'give-back' }, holds, group.petition_on, 'blank') };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/** Who collects the signed sheets (9, S10): a member's email, a runner's person key or a typed name, with where, the day and the volunteer's time. */
+export type Collector = {
+	who: string;
+	whoKind: 'member' | 'runner' | 'name';
+	where: string | null;
+	day: string | null;
+	when: string | null;
+};
+
+export type CollectorResult = { ok: true; words: string; change: string } | { ok: false; why: string };
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const WHO_KINDS: readonly Collector['whoKind'][] = ['member', 'runner', 'name'];
+
+/**
+ * "Name who picks up", "Choose who picks up", "Choose who receives them" and
+ * "Add the time" (9, S10, G24). The collector is checked (a member of the
+ * team, a person marked "Can deliver and pick up petition sheets", or a typed
+ * name) and set as `collector` and `collect_on` (the day) on every plan of the
+ * booking's stack, as `markAssigned` sets a giver, because the stack's one
+ * Sheet log row has one Who picks up (PF30). The plans' way back follows the
+ * report's, with `where` as its place (Pick up at). In a moved group a runner
+ * fills the person's open pickup run instead (a new one when none is open).
+ * `when` is the report's `return_when` ("Add the time"), never Due back; a
+ * blank `who` with a `when` adds the time alone. Every tracked write shares one
+ * batch, so one Undo reverses the whole save (PF9). In a synced group the
+ * stack's Sheet log row is written (`syncStack`): Who picks up, Pick up at and
+ * Due back (only from `day`). Refused in mirror and once custody moved (R6).
+ * Never a handoff, a Retriever or a receipt (P1).
+ */
+export async function nameCollector(db: Db, orgId: string, by: string, bookingKey: string, c: Collector, opts: Options = {}): Promise<CollectorResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const no = (why: string): CollectorResult => ({ ok: false, why });
+	const result = await inGroup(db, orgId, async (t): Promise<CollectorResult> => {
+		const open = await opened(t, orgId, by, bookingKey);
+		if (!open.ok) return open;
+		const { group, booking, report } = open;
+		const scoped = forOrg(t, orgId);
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, booking.person_key));
+		const first = firstOf(person?.name) || 'Someone';
+		const short = shortName(person?.name);
+		const day = text(c.day);
+		if (day && !ISO_DAY.test(day)) return no('Pick the day.');
+		const when = text(c.when);
+		const where = text(c.where);
+		let who = text(c.who);
+		const none = `Choose who collects ${first}'s sheets.`;
+		if (!who && !when) return no(none);
+		if (who && !WHO_KINDS.includes(c.whoKind)) return no(none);
+		if (when && !report) return no(`Enter ${first}'s report first.`);
+
+		// The collector, checked, and the name the history line uses.
+		let name = who ?? '';
+		let runnerKey: string | null = null;
+		if (who && c.whoKind === 'runner') {
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, who));
+			if (!r || !r.can_run_sheets || r.archived || r.source_key === booking.person_key) {
+				return no('That person is not marked "Can deliver and pick up petition sheets".');
+			}
+			runnerKey = r.source_key;
+			name = r.name?.trim() || shortName(r.name);
+		} else if (who && c.whoKind === 'member') {
+			const [m] = await scoped.select(schema.member, eq(schema.member.email, who.toLowerCase()));
+			if (!m) return no('That member is not on your team.');
+			who = m.email;
+			name = memberName(m);
+		}
+
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+		const plans = !plan ? [] : plan.stack_id ? await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, plan.stack_id)) : [plan];
+		// A moved group names a runner through the pickup run, as the plan form does.
+		const runFill = who !== null && c.whoKind === 'runner' && appEdits(group.mode);
+		if (who && !runFill && plans.length === 0) return no('Answer the sheets question first.');
+
+		const batch = { by, batch: newBatch() };
+		let change: string | null = null;
+		const note = (id: string | null | undefined) => {
+			change ??= id ?? null;
+		};
+		const way = report?.return_how ?? null;
+		const how = way === 'pickup' || way === 'dropoff' || way === 'handover' ? way : null;
+		const place = where ?? (how === 'pickup' || how === 'dropoff' ? text(report?.return_where) : null);
+		const on = day ? ` on ${shortDateWords(day)}` : '';
+		const words = !who
+			? `Way back for ${short}: ${when}.`
+			: how === 'dropoff'
+				? `${name} receives ${first}'s sheets${place ? ` at the ${place}` : ''}${on}.`
+				: `${name} picks up from ${first}${on}.`;
+
+		if (runFill) {
+			const run = schema.sheet_run;
+			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.done_at))))
+				.filter((r) => isLiveRun(r) && !r.runner)
+				.sort((a, b) => a.date.localeCompare(b.date))[0];
+			const date = day ?? live?.date ?? todayIn(group.time_zone, now);
+			const at = where ?? live?.where_text ?? ([report?.return_where, report?.return_when].filter(Boolean).join(', ') || null);
+			const runWords = `Pickup planned: ${name} to ${short} on ${shortDateWords(date)}.`;
+			const set = { runner: name, runner_key: runnerKey, date, where_text: at };
+			if (live) note((await updateTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', live.id, set))?.change);
+			else {
+				const made = await insertTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', {
+					...set,
+					kind: 'pickup',
+					person_key: booking.person_key,
+					runner_knows: false
+				});
+				note(made.change);
+			}
+		} else if (who) {
+			for (const p of plans) {
+				const set: Partial<typeof schema.sheet_plan.$inferInsert> = { collector: who, collect_on: day };
+				// The plan's way back follows the report's, so the Sheet log names the right Who picks up (W3).
+				if (how) Object.assign(set, { return_how: how, return_where: place ?? (how === p.return_how ? p.return_where : null) });
+				else if (place) set.return_where = place;
+				note((await updateTracked(t, orgId, { ...batch, words }, 'sheet_plan', p.id, set))?.change);
+			}
+		}
+		if (when && report) note((await updateTracked(t, orgId, { ...batch, words }, 'shift_report', report.id, { return_when: when }))?.change);
+		if (!change) throw new Error('naming a collector wrote no history line');
+		if (writesWorkbook(group.mode) && plan?.stack_id) {
+			const log = await syncStack(t, orgId, plan.stack_id);
+			if (log && log.queued.length > 0) sent.queued = true;
+		}
+		return { ok: true, words: `Saved. ${words}`, change };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;

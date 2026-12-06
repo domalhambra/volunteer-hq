@@ -250,7 +250,7 @@ async function arrangeRows(
 }
 
 /** G24: the Circulator and day of the app's newest write on a stack's Sheet log row, "Rowan Example, Dec 7", or null. */
-async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
+export async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
 	const sw = schema.sheet_write;
 	const mine = (await forOrg(db, group.id).select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${stackId}`), isNull(sw.held_at), isNull(sw.given_up_at))))
 		.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
