@@ -135,6 +135,15 @@ describe('Sheets to move near you (G6, C4)', () => {
 		for (const word of ['Finley', 'Jordan', 'Casey', 'Mock,', '12 ', '33 ', '9 Fixture', 'Apt']) expect(said).not.toContain(word);
 	});
 
+	test('a past-day delivery stays on offer once it lost its runner, and not otherwise', async () => {
+		const past = (await openRunFor(JORDAN, 'delivery', '2025-11-20', '9 Fixture Rd SW', 30)).id;
+		expect((await openRunsNear(db, orgId, ALEX, TODAY)).map((r) => r.runId)).not.toContain(past);
+		for (const flag of ['dropped', 'not_come'] as const) {
+			await forOrg(db, orgId).update(schema.sheet_run, { flag }, eq(schema.sheet_run.id, past));
+			expect((await openRunsNear(db, orgId, ALEX, TODAY)).map((r) => r.runId)).toContain(past);
+		}
+	});
+
 	test("a unit with no comma is cut, and the part of town comes from the run's own address (M3)", async () => {
 		expect(streetOf('12 Mock Ave NE Apt 2')).toBe('Mock Ave NE');
 		expect(streetOf('12 Mock Ave NE #4')).toBe('Mock Ave NE');

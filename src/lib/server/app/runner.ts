@@ -90,8 +90,9 @@ export type NearRun = {
 /**
  * Sheets to move near you (G6, C4): the live runs with no runner, not the
  * person's own, the person's part of town first, then the next part over, then
- * across town; soonest first within each. A delivery is listed from its day on
- * only while its day is ahead; a pickup until someone has the signatures. Only
+ * across town; soonest first within each. A delivery is listed while its day
+ * is ahead, or past it once it lost its runner (dropped, never came); a pickup
+ * until someone has the signatures. Only
  * the street and the part of town show.
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
@@ -100,7 +101,8 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const home = personOf.get(personKey)?.home_quadrant ?? null;
 	return runs
-		.filter((r) => openRun(r) && r.person_key !== personKey && (r.kind === 'pickup' || r.date >= today))
+		// A delivery that lost its runner (dropped, or the volunteer said it never came) stays on offer past its day.
+		.filter((r) => openRun(r) && r.person_key !== personKey && (r.kind === 'pickup' || r.date >= today || r.flag === 'dropped' || r.flag === 'not_come'))
 		.map((r): NearRun => {
 			const p = personOf.get(r.person_key);
 			const street = streetOf(runAddress(r, p)) ?? '';
