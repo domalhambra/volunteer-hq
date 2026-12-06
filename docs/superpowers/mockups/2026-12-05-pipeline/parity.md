@@ -79,6 +79,8 @@ Built screen: `/pipeline` in the local preview (`VHQ_DEV=crowd`, a moved group, 
 
 **Questions still with Dom from the mockup round:** c69b68e2 (a Choose who picks up key on stop 4), a6b23bd7 (Petition Keeper as the person or the place), 0417d4a3 (graphite for giver badges), 39f21a07 ("they are" against Dom's exact words), and 07930017 (cancellations, logged as Q17).
 
+**Answered 2026-12-06 (Dom took each recommendation):** c69b68e2: stop 4 has Choose who picks up for a volunteer who chose a pickup with nobody named (S16), built. a6b23bd7: the Petition Keeper is a person, built. 0417d4a3: graphite stays. 39f21a07: "they are" stays. 07930017: no call link; Q17 keeps its default (flag, never clear the workbook by itself) while Lea and Dennis are asked.
+
 ## Parity check, part 2: pop-ups, links and existing pages, 2026-12-06
 
 Built screens in the local preview (`VHQ_DEV=crowd`, moved, made-up data), after the D2, D7 and D8 fixes (366055a). To reach each screen, one made-up case was set up through the app: Skyler asked for a drop-off of 40 sheets; one runner said "I can't do it"; another recommended Alex; Alex was named; Blake's report (6 sheets) was entered with a pickup; Alex marked it Done with 5.

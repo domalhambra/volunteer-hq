@@ -141,7 +141,7 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 - **Open stop <n>** lists everyone there below the track, shifts at a priority place first, then the soonest. Each row has one key, the job that moves the person on. Job keys open over the page; Close or Back returns to the same row.
 - At stop 2, a person who said how many sheets they need shows a sheet badge: a small stack of paper, the number large, and what it is, "40 sheets needed, we drop them off". A count only the volunteer gave has a yellow-brown edge. Under a drop-off badge are the address and, when it falls before the shift, the day they asked for; the row's key is **Plan the drop-off**.
 - **This week** and **Everyone** set whether stop 1 holds only recent sign-ups.
-- The same numbered disc shows beside a person's name on People and the person's page, and each job screen ends with the stop its job moves people to. On People, a person waiting for a drop-off or pickup plan also has **Plan it**.
+- The same numbered disc shows beside a person's name on People and the person's page, and each job screen ends with the stop its job moves people to. On People, a person waiting for a drop-off or pickup plan also has **Plan it**. At stop 4, a volunteer who asked for a pickup with nobody named yet has **Choose who picks up**, so the pickup is set before the shift.
 
 ## Who can see what
 

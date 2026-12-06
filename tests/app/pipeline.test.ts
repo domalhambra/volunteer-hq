@@ -210,6 +210,26 @@ describe('the Pipeline rows', () => {
 		const four = pl.people.get(4)![0];
 		expect(four.key).toMatchObject({ label: 'See the day', href: '/schedule?day=2026-12-16', job: false });
 	});
+
+	test('stop 4: a volunteer who chose a pickup with nobody named gets Choose who picks up (c69b68e2)', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('pc', 'Avery Sample');
+		await booking('bc', 'pc', 's16', { state: 'confirmed' });
+		await plan('bc', 'pc', 's16', { has: 'have', sheets: 10, giver_kind: 'own', giver: 'own', assigned_at: new Date('2026-12-08T15:00:00Z'), return_how: 'pickup', return_where: '3 Sample Ave' });
+		await db.insert(schema.handoff).values({ ...mirrored('h1'), person_key: 'pc', date: '2026-12-08', what_happened: 'Blank sheets delivered', sheets: 10 });
+		const four = (await pipeline(db, await group(), NOW, 'week')).people.get(4)![0];
+		expect(four.key).toMatchObject({ label: 'Choose who picks up', job: true, from: '/pipeline?stop=4' });
+		expect(four.key!.href).toContain('/petition/collector?booking=bc');
+		expect(four.peekKey).toBe(true);
+		// Once someone is named, the pickup is settled and the key goes back to the day.
+		await db.update(schema.sheet_plan).set({ collector: 'Alex Sample' }).where(eq(schema.sheet_plan.booking_key, 'bc'));
+		const named = (await pipeline(db, await group(), NOW, 'week')).people.get(4)![0];
+		expect(named.key).toMatchObject({ label: 'See the day', job: false });
+		// Synced names the key as the collector page does.
+		await db.update(schema.sheet_plan).set({ collector: null }).where(eq(schema.sheet_plan.booking_key, 'bc'));
+		const synced = (await pipeline(db, await group({ mode: 'synced' }), NOW, 'week')).people.get(4)![0];
+		expect(synced.key?.label).toBe('Name who picks up');
+	});
 });
 
 describe('the Pipeline after review', () => {
