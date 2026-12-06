@@ -7,6 +7,32 @@ import { dayWords, daysBetween, shortDateWords, weekdayWords } from './dates';
 
 export type Part = 'NW' | 'NE' | 'SW' | 'SE';
 
+export type RunnerChoice = {
+	key: string;
+	name: string;
+	/** One letter for the runner's dot on the map. */
+	letter: string;
+	part: Part | null;
+	near: 'same' | 'next' | 'across';
+	/** An area label on People names the volunteer's part (the older rule, kept as a tie-break). */
+	covers: boolean;
+	/** Blank sheets on the runner's record (C3); null when the record reads below zero, so not known. */
+	blank: number | null;
+	/** Live runs dated this week, Monday to Sunday. */
+	runs: number;
+	/** "Alex": who recommended this runner for the run (G18), or null. */
+	recommendedBy: string | null;
+};
+
+export type TownMap = {
+	/** The volunteer's part, shaded, with their first name. */
+	home: Part | null;
+	first: string;
+	parts: { part: Part; here: boolean; letters: { letter: string; name: string }[] }[];
+	/** The map in words, for a screen reader. */
+	label: string;
+};
+
 const PARTS: Record<string, Part> = { nw: 'NW', ne: 'NE', sw: 'SW', se: 'SE', northwest: 'NW', northeast: 'NE', southwest: 'SW', southeast: 'SE' };
 
 /** "NE" for any way People writes a part of town ("NE", "ne", "Northeast"), or null. */

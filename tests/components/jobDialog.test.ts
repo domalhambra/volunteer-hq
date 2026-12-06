@@ -3,7 +3,9 @@ import { render } from 'svelte/server';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
 
-import { afterSave, focusTarget, getFormUrl, isJobLink, isJobPath, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
+import { afterSave, focusTarget, getFormUrl, holdTitle, isJobLink, isJobPath, jobClick, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
+import { readFileSync } from 'node:fs';
+import NextStop from '../../src/lib/components/NextStop.svelte';
 import JobDialog from '../../src/lib/components/JobDialog.svelte';
 import NewPerson from '../../src/routes/(app)/people/new/+page.svelte';
 
@@ -122,5 +124,48 @@ describe('a press inside an open job is never swallowed (re-check 1)', () => {
 	test('the report ask and the check-in message open as jobs (G15, G23)', () => {
 		expect(isJobPath(`/messages?only=${encodeURIComponent('report:b1')}&from=%2Fpipeline%3Fstop%3D5`)).toBe(true);
 		expect(isJobPath('/messages')).toBe(false);
+	});
+});
+
+describe('a link inside an open job (B7)', () => {
+	const a = (href: string, o: { target?: string; job?: boolean } = {}) => link(href, { job: false, ...o });
+	test('a link to a job page inside the open job loads in the dialog, marked or not', () => {
+		// Find Ivo a spot: picking a spot is a plain link to /book, and stays in the pop-up.
+		expect(jobClick(a('/book?person=p1&shift=s1&from=%2Fpipeline'), ORIGIN, true)).toBe('load');
+		expect(jobClick(link('/book?person=p1'), ORIGIN, true)).toBe('load');
+	});
+	test('inside the job, any other link is a normal page; a new tab is left alone', () => {
+		expect(jobClick(a('/people/p1'), ORIGIN, true)).toBe('pass');
+		expect(jobClick(a('/book?person=p1', { target: '_blank' }), ORIGIN, true)).toBe('pass');
+		expect(jobClick(a('tel:2025550100'), ORIGIN, true)).toBe('pass');
+	});
+	test('outside a job, only a marked job link opens one', () => {
+		expect(jobClick(link('/book?person=p1'), ORIGIN, false)).toBe('open');
+		expect(jobClick(a('/book?person=p1'), ORIGIN, false)).toBe('pass');
+	});
+});
+
+describe('the tab title after a job (B11)', () => {
+	test('the title held when the job opened comes back when it closes', () => {
+		const doc = { title: 'Pipeline | Volunteer HQ' };
+		const restore = holdTitle(doc);
+		doc.title = 'Plan a delivery or pickup | Volunteer HQ';
+		restore();
+		expect(doc.title).toBe('Pipeline | Volunteer HQ');
+	});
+});
+
+describe('the pop-up chrome (W13)', () => {
+	test("inside the pop-up, the page's own Back link and heading are hidden: the pop-up has Close and its title", () => {
+		const src = readFileSync('src/lib/components/JobDialog.svelte', 'utf8');
+		expect(src).toMatch(/\.job-body :global\(main p:has\(> a\.back\)\)/);
+		expect(src).toMatch(/\.job-body :global\(main h1\)/);
+	});
+});
+
+describe('Next in the pipeline (390px)', () => {
+	test('the count stays with its link, so ", 1 person there." never wraps alone', () => {
+		const body = render(NextStop as never, { props: { n: 3, name: 'Sheets assigned', count: 1, href: '/pipeline?stop=3' } as never }).body;
+		expect(body).toMatch(/<span class="tail"><a href="\/pipeline\?stop=3">Sheets assigned<\/a>, 1\u00a0person there\.<\/span>/);
 	});
 });

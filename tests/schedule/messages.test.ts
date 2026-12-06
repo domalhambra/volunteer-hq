@@ -118,6 +118,14 @@ describe('the report, sheets and Setup form messages', () => {
 		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
 	});
 
+	test('the report ask says today only for today\'s shift; otherwise the shift\'s day (B16)', () => {
+		expect(howDidItGo({ ...base, link, today: '2025-12-04' }).body).toContain('Thank you for going to Example Market today.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-05' }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).toContain('Thank you for going to Example Market on Thursday.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-12' }).body).toContain('Thank you for going to Example Market on Dec 4.');
+		expect(howDidItGo({ ...base, link, today: '2025-12-07' }).body).not.toContain('today');
+	});
+
 	test('in mirror the report message asks for a reply and carries no link', () => {
 		const m = howDidItGo({ ...base, link: null });
 		expect(m.body).toContain('How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.');

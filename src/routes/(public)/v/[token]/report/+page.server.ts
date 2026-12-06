@@ -12,7 +12,7 @@ import { planFor } from '../../../../../lib/server/app/sheetPlan';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { spotsFor } from '../../../../../lib/server/app/refill';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
-import { dateWords, timeWords, todayIn, weekdayWords } from '../../../../../lib/schedule/dates';
+import { dateWords, timeWords, todayIn, weekdayWords, whenPhrase } from '../../../../../lib/schedule/dates';
 import { reportNext, returnDefault, wayBackWords, type ReportStep } from '../../../../../lib/schedule/sheets';
 
 const NOT_YOURS = 'That shift is not yours.';
@@ -115,7 +115,7 @@ export const load: PageServerLoad = async (event) => {
 		const keptShift = how === 'keep' && report?.return_where ? (await scoped.select(schema.booking, eq(schema.booking.source_key, report.return_where)))[0] : undefined;
 		const [keptOn] = keptShift ? await scoped.select(schema.shift, eq(schema.shift.source_key, keptShift.shift_key)) : [];
 		const keptDay = keptOn ? weekdayWords(keptOn.date) : null;
-		const pickupFrom = how === 'pickup' && report?.return_where ? `We pick them up from ${report.return_where}${report.return_when ? `, ${report.return_when}` : ''}.` : null;
+		const pickupFrom = how === 'pickup' && report?.return_where ? `We pick them up from ${report.return_where}${report.return_when ? `, ${whenPhrase(report.return_when)}` : ''}.` : null;
 		const summary = !went ? null : sigs === null ? null : `${sigs === 0 ? 'No signatures' : `${sigs} ${sigs === 1 ? 'signature' : 'signatures'}`} from ${where}.`;
 		const nextWords = [
 			how ? wayBackWords(how, 'Your organizer plans the pickup and tells you who is coming.', report?.return_where ?? null, keptDay) : null,

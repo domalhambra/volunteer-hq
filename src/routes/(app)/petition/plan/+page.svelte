@@ -4,7 +4,7 @@
 	import { dateWords } from '../../../../lib/schedule/dates';
 	import Button from '../../../../lib/components/Button.svelte';
 	import StopDisc from '../../../../lib/components/StopDisc.svelte';
-	import { loadWords } from '../../../../lib/schedule/planWords';
+	import RunnerPicker from '../../../../lib/components/RunnerPicker.svelte';
 	let { data, form }: PageProps = $props();
 	/** The sheets typed so far, so a runner short for the run says so (G12). Null until typed. */
 	let typed = $state<number | null>(null);
@@ -33,29 +33,7 @@
 			{#if data.runId}<input type="hidden" name="runId" value={data.runId} />{/if}
 			<fieldset class="who">
 				<legend>Who goes?</legend>
-				{#if data.runners.length}
-					<p class="quiet">People marked "Can deliver and pick up petition sheets" on their page. Nearest to {data.first} first.</p>
-					<!-- G5: the four parts of town, the volunteer's part shaded, each runner a dot. -->
-					<div class="town" role="img" aria-label={data.map.label}>
-						{#each data.map.parts as p (p.part)}
-							<div class="part" class:here={p.here}>
-								<span class="part-name">{p.part}</span>
-								{#if p.here}<span class="pin">{data.first}</span>{/if}
-								{#each p.letters as l, i (i)}<span class="dot" title={l.name}>{l.letter}</span>{/each}
-							</div>
-						{/each}
-					</div>
-					{#each data.runners as r, i (r.key)}
-						<label class="runner" class:near={r.near === 'same'}>
-							<input type="radio" name="runner" value={r.key} checked={i === 0} />
-							<span class="runner-name">{r.name}{#if r.recommendedBy}<span class="recommended"> recommended by {r.recommendedBy}</span>{/if}</span>
-							<span class="area" class:near={r.near === 'same'}>{r.area}</span>
-							<span class="load">{loadWords(r, need)}</span>
-						</label>
-					{/each}
-				{:else}
-					<p class="quiet">Nobody is marked "Can deliver and pick up petition sheets" yet. Mark people on their page, or write a name below.</p>
-				{/if}
+				<RunnerPicker runners={data.runners} map={data.map} first={data.first} name="runner" checked={data.runners[0]?.key ?? null} {need} />
 			</fieldset>
 			<label for="other">Someone else (write a name)</label>
 			<input id="other" type="text" name="other" />
@@ -98,105 +76,14 @@
 </main>
 
 <style>
-	.who > p,
-	.who > .town,
-	.runner,
 	.when > p,
 	.day {
 		flex-basis: 100%;
 	}
-	/* G5: the four parts of town, north on top. */
-	.town {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-1);
-		width: min(16rem, 100%);
-		padding: var(--space-1);
-		background: var(--paper-edge);
-		border-radius: var(--radius);
-	}
-	.part {
-		display: flex;
-		flex-wrap: wrap;
-		align-content: flex-end;
-		gap: var(--space-1);
-		min-height: 3.4rem;
-		padding: var(--space-1) var(--space-2);
-		background: var(--surface);
-	}
-	.part.here {
-		background: var(--azurite-wash);
-	}
-	.part-name {
-		flex-basis: 100%;
-		font-size: var(--fs-label);
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-	.pin {
-		font-size: var(--fs-label);
-		font-weight: 700;
-		color: var(--link);
-	}
-	.pin::before {
-		content: '\25C6';
-		margin-right: var(--space-1);
-	}
-	.dot {
-		display: inline-grid;
-		place-items: center;
-		width: 1.5em;
-		height: 1.5em;
-		border-radius: 50%;
-		background: var(--paper);
-		border: 1px solid var(--text-muted);
-		font-size: var(--fs-label);
-		font-weight: 700;
-	}
-	/* One runner: name, part of town, load; the nearest part gets an azurite edge. */
-	.runner {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		column-gap: var(--space-2);
-		align-items: center;
-		min-height: var(--control-min);
-		padding: var(--space-2);
-		border: 1px solid var(--paper-edge);
-		border-radius: var(--radius);
-		font-weight: 400;
-	}
-	.runner input,
 	.day input {
 		width: 20px;
 		height: 20px;
 		margin: 0;
-	}
-	.runner input {
-		grid-row: 1 / span 3;
-	}
-	.runner.near {
-		border-left: 4px solid var(--accent-fill);
-	}
-	.runner-name {
-		font-weight: 700;
-	}
-	.recommended {
-		font-weight: 400;
-		color: var(--link);
-	}
-	.area {
-		justify-self: start;
-		padding: 0 var(--space-2);
-		border: 1px solid var(--paper-edge);
-		border-radius: var(--radius);
-		background: var(--surface);
-		font-size: var(--fs-label);
-		font-weight: 700;
-	}
-	.area.near {
-		background: var(--azurite-wash);
-		border-color: transparent;
-		color: var(--link);
 	}
 	.load {
 		color: var(--text-muted);

@@ -144,6 +144,16 @@ export function whenWords(iso: string, today: string): string {
 	return `on ${shortDateWords(iso)}`;
 }
 
+/**
+ * A typed "when" as the app says it (B9): a bare ISO date ("2026-12-07", as a
+ * date field or the workbook writes it) reads "on Mon Dec 7"; any other text
+ * ("after 5 pm") stays as typed.
+ */
+export function whenPhrase(raw: string): string {
+	const t = raw.trim();
+	return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `on ${formatUtc(t, { weekday: 'short' })} ${shortDateWords(t)}` : t;
+}
+
 /** "202 555 0101" for ten digits; anything else as stored. */
 export function phoneWords(phone: string | null | undefined): string {
 	const d = (phone ?? '').replace(/\D/g, '');

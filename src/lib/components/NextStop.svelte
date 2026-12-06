@@ -6,8 +6,8 @@
 
 <p class="next-stop quiet">
 	Next in the pipeline: <StopDisc {n} {name} sm />
-	<a {href}>{name}</a>, {count}
-	{count === 1 ? 'person' : 'people'} there.
+	<!-- The count stays with its link, so ", 1 person there." never wraps alone at 390px. -->
+	<span class="tail"><a {href}>{name}</a>, {count}{'\u00a0'}{count === 1 ? 'person' : 'people'} there.</span>
 </p>
 
 <style>

@@ -8,14 +8,15 @@ import { answerer, flash } from '../../../../lib/server/app/guard';
 import { nameCollector, type Collector } from '../../../../lib/server/app/report';
 import { planFor } from '../../../../lib/server/app/sheetPlan';
 import { firstName } from '../../../../lib/server/app/petition';
-import { openPickupRun, runnerChoices } from '../../../../lib/server/app/planForm';
+import { openPickupRun, runnerChoices, townMap } from '../../../../lib/server/app/planForm';
+import { areaWords } from '../../../../lib/schedule/planWords';
 import { members } from '../../../../lib/server/app/settings';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import { dateField } from '../../../../lib/server/app/forms';
 import { safeBack } from '../../../../lib/server/safeBack';
 import { bookingPerson, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { readGroup } from '../../../../lib/server/mirror/screens';
-import { todayIn, weekdayWords } from '../../../../lib/schedule/dates';
+import { todayIn, weekdayWords, whenPhrase } from '../../../../lib/schedule/dates';
 
 const BACK = '/petition/sheets';
 
@@ -51,7 +52,14 @@ export const load: PageServerLoad = async (event) => {
 	const first = firstName(person?.name);
 	const title =
 		job === 'time' ? 'Add the time' : job === 'receive' ? 'Choose who receives them' : writesWorkbook(group.mode) ? 'Name who picks up' : 'Choose who picks up';
-	const team = await members(db, org.id);
+	// M12: Choose who picks up (moved) offers runners only; a drop-off's receiver, and the workbook's
+	// Who picks up (synced), can be someone on the team.
+	const offersTeam = job === 'receive' || (job === 'pickup' && writesWorkbook(group.mode));
+	const team = offersTeam ? await members(db, org.id) : [];
+	const choices =
+		job === 'pickup'
+			? await runnerChoices(db, org.id, booking.person_key, todayIn(org.time_zone), await openPickupRun(db, org.id, booking.person_key))
+			: { runners: [], map: townMap(first, null, []) };
 	const home = [person?.home_address, person?.unit].map((v) => v?.trim()).filter(Boolean).join(', ');
 	return {
 		title,
@@ -64,11 +72,15 @@ export const load: PageServerLoad = async (event) => {
 		signatures: report?.signatures ?? null,
 		where: report?.return_where ?? plan?.return_where ?? (home || null),
 		time: report?.return_when ?? null,
+		// B9: a dated way back reads "on Mon Dec 7", never "2026-12-07".
+		timeWords: report?.return_when?.trim() ? whenPhrase(report.return_when) : null,
 		day: plan?.collect_on ?? null,
 		collector: plan?.collector ?? null,
+		// M12: the plan form's runner list, runners only, nearest first, with the map.
 		// G18: a runner recommended for the open pickup comes first, "recommended by Alex".
-		runners: job === 'time' ? [] : (await runnerChoices(db, org.id, booking.person_key, todayIn(org.time_zone), await openPickupRun(db, org.id, booking.person_key))).runners,
-		members: job === 'time' ? [] : team.map((m) => ({ email: m.email, name: m.name?.trim() || m.email.split('@')[0] }))
+		runners: choices.runners.map((r) => ({ ...r, area: areaWords(r) })),
+		map: choices.map,
+		members: offersTeam ? team.map((m) => ({ email: m.email, name: m.name?.trim() || m.email.split('@')[0] })) : []
 	};
 };
 

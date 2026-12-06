@@ -221,7 +221,8 @@ export async function reportMessages(db: Db, group: Group, now: Date, origin: st
 				email: emailOf.get(p.personKey) ?? null,
 				shift: facts(v),
 				group: group.name,
-				link: moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null
+				link: moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null,
+				today
 			});
 			if (!dismissed.has(m.about)) out.push(m);
 		}
@@ -261,5 +262,5 @@ export async function oneMessage(db: Db, group: Group, about: string, now: Date,
 		group: group.name,
 		link: moved ? `${origin}/v/${await personToken(db, group.id, p.source_key)}` : null
 	};
-	return kind === 'report' ? howDidItGo(o) : askSheets(o);
+	return kind === 'report' ? howDidItGo({ ...o, today: todayIn(group.time_zone, now) }) : askSheets(o);
 }
