@@ -101,7 +101,7 @@
 									{#each s.longest as r (r.personKey + (r.bookingKey ?? ''))}
 										<li>
 											<a href={r.href}>{r.name}</a>
-											{#if r.need}<span class="need" class:said={r.need.said}><span class="stack" aria-hidden="true"></span><b>{r.need.n}</b><span>{r.need.unit}</span><span class="need-what">{r.need.what}</span></span>{/if}
+											{#if r.need}<span class="need" class:said={r.need.said}><span class="sheet-icon" aria-hidden="true"></span><b>{r.need.n}</b><span>{r.need.unit}</span><span class="need-what">{r.need.what}</span></span>{/if}
 											{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
 											<span class="wait" class:late={!!r.late}>{r.waited}{r.late ? ', late' : ''}</span>
 											{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
@@ -146,7 +146,7 @@
 						</div>
 						<div class="said">
 							<SheetTag words={r.tag.words} tone={r.tag.tone} />
-							{#if r.need}<span class="need" class:said={r.need.said}><span class="stack" aria-hidden="true"></span><b>{r.need.n}</b><span>{r.need.unit}</span><span class="need-what">{r.need.what}</span></span>{/if}
+							{#if r.need}<span class="need" class:said={r.need.said}><span class="sheet-icon" aria-hidden="true"></span><b>{r.need.n}</b><span>{r.need.unit}</span><span class="need-what">{r.need.what}</span></span>{/if}
 							{#if r.detail}<span>{r.detail}</span>{/if}
 							{#if r.told}<span class="quiet">{r.told}</span>{/if}
 							{@render chip(r)}
@@ -469,7 +469,7 @@
 		border-left-color: var(--limonite-fill);
 	}
 	.need b {
-		font-size: 24px;
+		font-size: calc(var(--fs-h2) * 1.2);
 		line-height: 1;
 		color: var(--text-strong);
 	}
@@ -477,11 +477,11 @@
 		color: var(--text-muted);
 		font-size: var(--fs-label);
 	}
-	.stack {
+	.sheet-icon {
 		position: relative;
 		width: 13px;
 		height: 16px;
-		margin: 4px 4px 0 0;
+		margin: var(--space-1) var(--space-1) 0 0;
 		background: var(--paper);
 		border: 1px solid var(--text-muted);
 		border-radius: 1px;

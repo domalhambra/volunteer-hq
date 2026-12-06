@@ -89,10 +89,10 @@
 	.quad {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 3px;
+		gap: var(--space-1);
 		width: min(16rem, 100%);
 		margin: var(--space-2) 0;
-		padding: 3px;
+		padding: var(--space-1);
 		background: var(--paper-edge);
 		border-radius: var(--radius);
 	}
@@ -103,7 +103,7 @@
 		flex-wrap: wrap;
 		align-content: flex-end;
 		gap: var(--space-1);
-		padding: 1.4em var(--space-2) var(--space-1);
+		padding: var(--space-4) var(--space-2) var(--space-1);
 		background: var(--surface);
 	}
 	.q.here {
@@ -124,7 +124,7 @@
 	}
 	.pin::before {
 		content: '\25C6';
-		margin-right: 0.25em;
+		margin-right: var(--space-1);
 	}
 	.dot {
 		display: inline-grid;
@@ -172,7 +172,7 @@
 	}
 	.area {
 		justify-self: start;
-		padding: 0 0.45em;
+		padding: 0 var(--space-1);
 		border-radius: var(--radius);
 		background: var(--surface);
 		border: 1px solid var(--paper-edge);

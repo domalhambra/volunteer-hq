@@ -447,7 +447,7 @@
 	}
 	.r-load {
 		flex-basis: 100%;
-		padding-left: calc(1.25rem + var(--space-2));
+		padding-left: calc(var(--space-4) + var(--space-3));
 	}
 	dialog.rec {
 		width: min(36rem, calc(100vw - 2 * var(--space-3)));
