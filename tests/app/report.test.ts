@@ -240,6 +240,14 @@ describe('saving a report (moved)', () => {
 		expect(await step('count', { signatures: 40 })).toEqual({ ok: false, why: 'Picked up on Sunday. Thank you.' });
 	});
 
+	test("a runner's stock coming back is not a receipt that locks their own report (C3, PF11)", async () => {
+		await moved();
+		await step('went', { went: 'yes' });
+		// Finley runs sheets too: stock returned to the keeper the day after the shift is a stock row, not Finley's signatures.
+		await scoped().insert(schema.handoff, { source_key: 'app:h-stock-back', source_row: 0, person_key: FINLEY, runner_key: FINLEY, date: '2025-12-07', what_happened: 'Filled sheets turned in', sheets: 20 });
+		expect(await step('count', { signatures: 40 })).toEqual({ ok: true, next: expect.any(String) });
+	});
+
 	test('a volunteer cannot report before the shift ends; an organizer may', async () => {
 		await moved();
 		/** Saturday, 11 am in New York: the 10 am to noon shift is under way. */

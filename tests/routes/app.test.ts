@@ -1321,6 +1321,8 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		const key = await on('moved', 'avery');
 		await saveSheetPlan(db, orgId, 'o', [AVERY_THU], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
 		await forOrg(db, orgId).insert(schema.handoff, { source_key: 'h1', source_row: 0, person_key: key, date: '2025-11-28', what_happened: 'Blank sheets delivered', sheets: 40 });
+		// Avery also runs sheets: a later stock row is not Avery's own sheets out, so "since" keeps the drop-off's day (C3, PF11).
+		await forOrg(db, orgId).insert(schema.handoff, { source_key: 'h-stock', source_row: 0, person_key: key, runner_key: key, date: '2025-11-30', what_happened: 'Blank sheets delivered', sheets: 60 });
 		await forOrg(db, orgId).update(schema.person, { home_address: null }, eq(schema.person.source_key, key));
 		const body = await page(key);
 		expect(body).toContain('What Avery has');
