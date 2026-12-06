@@ -1476,6 +1476,13 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		expect(body).toContain('action="/changes?/undo"');
 		expect(body).not.toContain("Alex's 5 is right");
 
+		// A refused press from Updates (no booking in the address) goes back there with the words, not to a 404.
+		const fromUpdates = await eventFor(db, orgId, { path: '/petition/count', form: { booking: 'no-such-booking', from: 'run', back: '/updates' } });
+		const refused = await outcome(async () => countRoute.actions.choose(fromUpdates));
+		expect(refused.thrown).toMatchObject({ status: 303, location: '/updates' });
+		const said = JSON.parse((fromUpdates as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(said.words).toBe('There are not two sheet counts for that shift any more.');
+
 		// Guarded by changer (PF29): a synced group answers 403.
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		expect((await outcome(async () => countRoute.load(await eventFor(db, orgId, { path: countPath })))).thrown?.status).toBe(403);

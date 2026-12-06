@@ -37,8 +37,16 @@ async function save(event: RequestEvent, from: CountFrom | null, n?: number) {
 		if (count === undefined) return fail(400, { error: 'Write the count as a whole number.', sheets: raw });
 	}
 	const done = await chooseCount(getDb(), org.id, member.email, booking, chosen, count);
-	if (!done) return fail(404, { error: 'There are not two sheet counts for that shift any more.', sheets: '' });
-	if (!done.ok) return fail(400, { error: done.why, sheets: '' });
+	if (!done || !done.ok) {
+		const why = done ? done.why : 'There are not two sheet counts for that shift any more.';
+		// A press from Updates posts here with no booking in the address, so this page cannot show the words:
+		// they go back with the screen it came from.
+		if (!event.url.searchParams.get('booking')) {
+			flash(event.cookies, why);
+			redirect(303, safeBack(form.get('back'), '/updates'));
+		}
+		return fail(done ? 400 : 404, { error: why, sheets: '' });
+	}
 	flash(event.cookies, done.words, done.change);
 	redirect(303, safeBack(form.get('back'), '/updates'));
 }
