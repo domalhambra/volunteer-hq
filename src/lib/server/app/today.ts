@@ -5,7 +5,9 @@ import { rowsToFix } from '../mirror/screens';
 import { callRows, fitContext, openBoard } from './callList';
 import { shiftsBetween } from './schedule';
 import { runsAhead, stackCards } from './stages';
-import { groupSettings, stillOut } from './homeNumbers';
+import { fromHome, groupSettings, headlineOf, homeNumbers, stillOut, type Headline } from './homeNumbers';
+import { petitionState } from './petition';
+import { forOrg } from '../db/scope';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -60,4 +62,26 @@ export async function todayBoard(db: Db, group: Group, now: Date = new Date()): 
 	const fix = group.workbook_id && group.mode !== 'moved' ? await rowsToFix(db, group.id) : 0;
 	tiles.push({ key: 'fix', n: fix, words: 'rows in the workbook to fix', sub: null, href: '/home/problems', state: quiet(fix, 'act') });
 	return tiles;
+}
+
+/** The Today panel's signature line: the total against the goal, and where it opens. */
+export type SignatureLine = { total: number; goal: Headline['goal']; href: string };
+
+/**
+ * The signature total against the goal (Dom, 2026-12-06), the same count the
+ * Petition page leads with (`headlineOf`, decision 5.1). With the petition off
+ * there is no line. The handoff count is read only when Home has none.
+ */
+export async function signatureLine(db: Db, group: Group, now: Date = new Date()): Promise<SignatureLine | null> {
+	if (!group.petition_on) return null;
+	const home = await homeNumbers(db, group, now);
+	let h: Headline;
+	if (fromHome(home)) {
+		const [goalRow] = await forOrg(db, group.id).select(schema.goal);
+		h = headlineOf(home, goalRow ?? null, null);
+	} else {
+		const s = await petitionState(db, group, now);
+		h = headlineOf(home, s.goal, s.numbers.inHand);
+	}
+	return { total: h.total, goal: h.goal, href: '/petition' };
 }

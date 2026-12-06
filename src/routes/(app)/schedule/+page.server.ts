@@ -10,7 +10,7 @@ import { monthWeeks } from '../../../lib/schedule/month';
 import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
-import { todayBoard } from '../../../lib/server/app/today';
+import { signatureLine, todayBoard } from '../../../lib/server/app/today';
 import { scheduleMarks } from '../../../lib/server/app/pipeline';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,9 +43,9 @@ export const load: PageServerLoad = async (event) => {
 			}));
 	const days = Array.from({ length: zoom }, (_, i) => addDays(from, i));
 	// The organizer's three reads at once (I6): Needs you, the Today board, and the pipeline's marks.
-	const [needs, tiles, marks] = organizerView
-		? await Promise.all([needsFor(db, group, now), todayBoard(db, group, now), scheduleMarks(db, group, now)])
-		: [null, [], null];
+	const [needs, tiles, marks, signatures] = organizerView
+		? await Promise.all([needsFor(db, group, now), todayBoard(db, group, now), scheduleMarks(db, group, now), signatureLine(db, group, now)])
+		: [null, [], null, null];
 	return {
 		zoom,
 		from,
@@ -72,6 +72,8 @@ export const load: PageServerLoad = async (event) => {
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles,
 		pipelineLate: marks?.late ?? null,
+		/** The signature total against the goal, on the Today panel (Dom, 2026-12-06). */
+		signatures,
 		// The stop marker on each row (Task 15), organizers only.
 		stops: marks ? Object.fromEntries([...marks.of].map(([k, v]) => [k, { n: v.n, name: v.name }])) : {},
 		organizer: organizerView,

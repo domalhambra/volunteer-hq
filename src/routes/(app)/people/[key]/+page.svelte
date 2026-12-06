@@ -72,7 +72,7 @@
 					<p>
 						<StopDisc n={data.stop.n} name={data.stop.name} sm />
 						{data.stop.n}
-						{data.stop.name}. Next: {data.stop.next.charAt(0).toLowerCase()}{data.stop.next.slice(1)}.
+						{data.stop.name}. Next: {data.stop.next}.
 						<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>
 					</p>
 				</div>

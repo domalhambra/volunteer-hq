@@ -14,6 +14,7 @@ import { daysBetween, dayWords, mondayOf, shortDateWords, todayIn, zonedInstant 
 import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { deliveryFor, lateReasons, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
+import { needBadge, type SheetBadge } from '../../schedule/sheetBadge';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import { groupSettings } from './homeNumbers';
 import { canChange, appEdits, keepsReading, writesWorkbook, type Mode } from './mode';
@@ -77,6 +78,8 @@ export type PipelineRow = {
 	runId: string | null;
 	/** G9: own sheets on the record, "20 blank sheets, on the record", in place of a giver. */
 	ownBadge: string | null;
+	/** P9: stop 2's count, "40 sheets needed, we drop them off", with the paper icon (G4). */
+	need: SheetBadge | null;
 	key: RowKey | null;
 	/** G10: the key names who moves the paper, so the dropdown carries it too. */
 	peekKey: boolean;
@@ -696,6 +699,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			recommends: null,
 			runId: run?.id ?? waiting?.id ?? null,
 			ownBadge: own ? `${Math.max(line.sheetsOut, plan?.sheets ?? 0)} blank sheets, on the record` : null,
+			need: id === 'assigned' && group.petition_on ? needBadge(plan?.has ?? null, plan?.sheets ?? null) : null,
 			key: k.key,
 			peekKey: k.peek,
 			note: k.note
