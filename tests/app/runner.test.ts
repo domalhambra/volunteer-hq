@@ -598,3 +598,52 @@ describe('Recommend someone else (G18)', () => {
 		expect((await runOf(run)).runner).toBeNull();
 	});
 });
+
+describe('red team: pickups and flags (data integrity)', () => {
+	/** Finley's open stack, whose plan names member Dana as the giver. */
+	const danaGives = async () => {
+		const [stack] = await scoped().insert(schema.sheet_stack, { person_key: FINLEY, opened_at: NOW });
+		await scoped().insert(schema.sheet_plan, {
+			booking_key: 'app:booking-fin',
+			person_key: FINLEY,
+			shift_key: 'app:shift-fin',
+			stack_id: stack.id,
+			answered_at: NOW,
+			answered_by: DANA,
+			giver_kind: 'member',
+			giver: DANA,
+			giver_day: TODAY
+		});
+	};
+	const plan = async () => (await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.person_key, FINLEY)))[0];
+	const runOf = async (id: string) => (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, id)))[0];
+
+	test("a pickup never touches the plan's giver: taking it, or saying I can't do it", async () => {
+		await danaGives();
+		const run = await openRunFor(FINLEY, 'pickup');
+		expect(await takeRun(db, orgId, ALEX, run.id)).toMatchObject({ ok: true });
+		expect(await plan()).toMatchObject({ giver_kind: 'member', giver: DANA });
+		expect(await cantDo(db, orgId, ALEX, run.id)).toMatchObject({ ok: true });
+		expect(await plan()).toMatchObject({ giver_kind: 'member', giver: DANA });
+		// The organizer filling the open pickup leaves the giver too.
+		expect(await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Morgan Fixture', runnerKey: MORGAN, date: TODAY, where: null, sheets: null, runnerKnows: false, runId: run.id })).toMatchObject({ ok: true });
+		expect(await plan()).toMatchObject({ giver_kind: 'member', giver: DANA });
+	});
+
+	test("I can't do it keeps an earlier moved or not_come flag; taking the run clears only dropped", async () => {
+		const run = await openRunFor(ROWAN, 'delivery', '2025-12-09', '14 Sample St NE', 40);
+		await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX, flag: 'moved:2025-12-12' }, eq(schema.sheet_run.id, run.id));
+		expect(await cantDo(db, orgId, ALEX, run.id)).toMatchObject({ ok: true });
+		expect(await runOf(run.id)).toMatchObject({ runner: null, flag: 'moved:2025-12-12' });
+		expect((await runNeeds(db, await group(), NOW)).some((i) => i.id === `run-flagged:${run.id}`)).toBe(true);
+		expect(await takeRun(db, orgId, MORGAN, run.id)).toMatchObject({ ok: true });
+		expect(await runOf(run.id)).toMatchObject({ runner: 'Morgan Fixture', flag: 'moved:2025-12-12' });
+		// A plain run given back is dropped; taken again, dropped clears.
+		const other = await openRunFor(ROWAN, 'pickup');
+		await takeRun(db, orgId, ALEX, other.id);
+		await cantDo(db, orgId, ALEX, other.id);
+		expect((await runOf(other.id)).flag).toBe('dropped');
+		await takeRun(db, orgId, MORGAN, other.id);
+		expect((await runOf(other.id)).flag).toBeNull();
+	});
+});

@@ -165,7 +165,8 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
 		await revokeRunnerTokens(t, orgId, run.id);
 		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, ...(run.flag === 'dropped' ? { flag: null } : {}) });
-		if (p) await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
+		// A pickup collects; only a delivery makes its runner the plan's giver (G8).
+		if (p && run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };
 	});
 }
@@ -210,11 +211,13 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 			runner: null,
 			runner_key: null,
 			runner_knows: false,
-			flag: 'dropped'
+			// An earlier flag (moved, not_come) stays, so its item stays (S11); a plain run is dropped.
+			flag: run.flag ?? 'dropped'
 		});
 		const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, run.person_key), isNull(schema.sheet_stack.closed_at)));
 		const plans = stacks.length ? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id))) : [];
-		for (const plan of plans.filter((x) => x.giver_kind === 'runner' && x.giver === personKey))
+		// Only a delivery named its runner the giver; a pickup never touched the plan.
+		for (const plan of plans.filter((x) => run.kind === 'delivery' && x.giver_kind === 'runner' && x.giver === personKey))
 			await updateTracked(t, orgId, { ...who, words: `${shortName(p?.name)} has no giver yet.` }, 'sheet_plan', plan.id, { assigned_at: null, assigned_by: null, giver_kind: null, giver: null, giver_day: null });
 		return { ok: true as const, words: 'Thanks for telling us. The run is open again for someone else.', change: upd!.change };
 	});

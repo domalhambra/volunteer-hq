@@ -612,7 +612,7 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * Plans a delivery or pickup. The sheets and counts change only when it is
  * marked done. With `runId`, the person's open run (no runner yet, not done)
  * takes the runner, runner key and date instead of a new run being added, and
- * the plans on the person's open stack name the runner as their giver (G8),
+ * for a delivery, the plans on the person's open stack name the runner as their giver (G8),
  * all in one batch so one Undo reverses both (PF9). Null when the person or
  * that open run is not there. A delivery is refused while the record lacks a
  * count, an address, a phone or email, or (synced) the Setup form (S2),
@@ -679,7 +679,7 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 			// S11: a run a runner gave back has its runner again.
 			...(open.flag === 'dropped' ? { flag: null } : {})
 		});
-		await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
+		if (run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
 	}
 }
