@@ -839,3 +839,16 @@ describe('last verification: why a pickup was called off is read from what calle
 		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("The campaign has Finley's signed sheets. No pickup needed.");
 	});
 });
+
+describe('last verification: one Updates item per run (D)', () => {
+	test('a run given back, past its day, with its drop-off waiting, shows only run-dropped', async () => {
+		await scoped().insert(schema.sheet_request, { source_key: 'app:req-rowan', source_row: 0, person_key: ROWAN, date_asked: '2025-12-01', volunteer: 'Rowan Example', sheets_needed: 40, delivered: false });
+		for (const flag of ['not_come', 'dropped'] as const) {
+			const run = await openRunFor(ROWAN, 'delivery', '2025-12-05', '14 Sample St NE', 40);
+			await scoped().update(schema.sheet_run, { flag }, eq(schema.sheet_run.id, run.id));
+			const ids = (await needsFor(db, await group(), NOW)).items.map((i) => i.id).filter((id) => id.includes(run.id));
+			expect(ids).toEqual([`run-dropped:${run.id}`]);
+			await scoped().update(schema.sheet_run, { flag: 'replaced' }, eq(schema.sheet_run.id, run.id));
+		}
+	});
+});
