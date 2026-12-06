@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
+import { saveSheetSettings } from '../../src/lib/server/app/settings';
+import { flush } from '../../src/lib/server/app/book';
+import { undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { petitionState } from '../../src/lib/server/app/petition';
 import { moveBookingKey } from '../../src/lib/server/app/bookingKey';
 import { confirmOwn, markAssigned, planFor, plansFor, saveReturn, saveSheetPlan, stackOf } from '../../src/lib/server/app/sheetPlan';
@@ -376,13 +379,17 @@ async function runnerAndSpot() {
 	await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: null }], print_own: true }).where(eq(schema.org.id, orgId));
 }
 
-/** A synced group where Casey has no Sheet log row, so the stack claims the open row S0009. */
-async function syncedCasey() {
+/**
+ * A synced group where Casey has no Sheet log row, so the stack claims the open
+ * row S0009; with `typed`, S0009 holds Casey's name as Dennis typed it, so the
+ * stack links it and keeps it after a clear.
+ */
+async function syncedCasey(typed = false) {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	const wb = syncedWorkbook();
 	const sh = wb['Sheet log'][0] as string[];
 	wb['Sheet log'] = wb['Sheet log'].filter((r) => r[sh.indexOf('Circulator')] !== 'Casey Placeholder');
-	wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0009' : null)));
+	wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0009' : typed && h === 'Circulator' ? 'Casey Placeholder' : null)));
 	await group('synced', shown(wb, syncedCompute));
 	await runnerAndSpot();
 	return sheetsHolding(wb, syncedCompute);
@@ -502,6 +509,30 @@ describe('naming the giver (G8)', () => {
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null });
 	});
 
+	test('synced: once the stack is linked, Undo of the giver and then of the answer both go through', async () => {
+		const g = await syncedCasey(true);
+		const [a] = await bookingsOf(CASEY);
+		const saved = await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
+		if (!saved.ok) throw new Error('saved');
+		const r = await assign(a.key, { kind: 'spot', who: SPOT, day: DAY }, g);
+		if (!r.ok) throw new Error('assigned');
+		const [stack] = await stacks();
+		// The link is system state (PF10): it never blocks the answer's Undo.
+		expect(stack.sheet_log_id).toBe('S0009');
+		expect(await undoWithSheetLog(db, orgId, r.change, BY)).toMatchObject({ ok: true });
+		await flush(db, orgId, NOW, g.writer);
+		// Dennis typed Circulator, so the cleared row stays linked.
+		expect((await stacks())[0].sheet_log_id).toBe('S0009');
+		expect(await undoWithSheetLog(db, orgId, saved.change, BY)).toMatchObject({ ok: true });
+		expect(await stacks()).toEqual([]);
+		expect(await plansFor(db, orgId, CASEY)).toEqual([]);
+		// The giver's Undo already blanked the app's cells, so no Sheet log cell is left behind.
+		const log = g.wb['Sheet log'];
+		const h = log[0] as string[];
+		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
+		for (const header of ['Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to']) expect(row[h.indexOf(header)] ?? '').toBe('');
+	});
+
 	test('Undo of naming the giver clears it', async () => {
 		await group('moved');
 		await runnerAndSpot();
@@ -520,5 +551,22 @@ describe('naming the giver (G8)', () => {
 			[null, null, null, null],
 			[null, null, null, null]
 		]);
+	});
+});
+
+describe('drop spot settings', () => {
+	test('two drop spots with one name, in any case, are refused by name', async () => {
+		await group('moved');
+		const spots = [
+			{ name: 'Sample Tenants Union', taker: null },
+			{ name: '  sample tenants UNION ', taker: null }
+		];
+		expect(await saveSheetSettings(db, orgId, BY, { spots, printOwn: false })).toEqual({
+			ok: false,
+			why: 'Two places are both called Sample Tenants Union. Give each its own name.'
+		});
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		expect(g.drop_spots ?? []).toEqual([]);
+		expect(await saveSheetSettings(db, orgId, BY, { spots: [spots[0], { name: 'Sample Library', taker: null }], printOwn: false })).toMatchObject({ ok: true });
 	});
 });

@@ -436,6 +436,32 @@ describe('Updates: the Sheet log keys (W5, W11, W12)', () => {
 		expect(p.stack_id).toBeNull();
 	});
 
+	test('A plan for the shift day is no alarm; a later day is, until the shift is past (I1)', async () => {
+		await setMode('synced');
+		const [b] = await forOrg(db, orgId).select(schema.booking);
+		const [s] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: b.person_key, sheet_log_id: 'S9002', sheets: 30, opened_at: new Date() });
+		const [p] = await forOrg(db, orgId).insert(schema.sheet_plan, {
+			booking_key: b.source_key, person_key: b.person_key, shift_key: b.shift_key, has: 'pickup', sheets: 30,
+			answered_at: new Date(), answered_by: 'o@example.org', stack_id: s.id
+		});
+		const ahead = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+		const dayAfter = new Date(Date.now() + 11 * 86_400_000).toISOString().slice(0, 10);
+		const setShift = (date: string) => forOrg(db, orgId).update(schema.shift, { date }, eq(schema.shift.source_key, b.shift_key));
+		const setDay = (giver_day: string) => forOrg(db, orgId).update(schema.sheet_plan, { giver_day }, eq(schema.sheet_plan.id, p.id));
+		const listed = async () => {
+			const data = (await load('/updates')) as { groups: { kind: string; rows: { id: string }[] }[] };
+			return data.groups.flatMap((g) => g.rows).some((r) => r.id === `stack-cancelled:${b.source_key}`);
+		};
+		await setShift(ahead);
+		await setDay(ahead);
+		expect(await listed()).toBe(false);
+		await setDay(dayAfter);
+		expect(await listed()).toBe(true);
+		await setShift('2025-01-04');
+		await setDay('2025-01-05');
+		expect(await listed()).toBe(false);
+	});
+
 	test('Link again on the person page links each dropped stack and comes back to the person', async () => {
 		await setMode('synced');
 		const [person] = await forOrg(db, orgId).select(schema.person);

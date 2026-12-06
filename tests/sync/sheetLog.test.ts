@@ -219,6 +219,21 @@ describe('linking and claiming a Sheet log row', () => {
 		]);
 	});
 
+	test('Problems asks for a count when a waiting stack has none, and stays quiet while a row is free (deferred 4b)', async () => {
+		const { db, orgId, scoped, stack, keyOf } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		await scoped.update(schema.sheet_stack, { sheets: null }, eq(schema.sheet_stack.id, rowan));
+		await assigned(db, orgId, rowan, await keyOf('Rowan Example'));
+		await scoped.update(schema.sheet_plan, { sheets: null }, eq(schema.sheet_plan.stack_id, rowan));
+		const waiting = async () => (await writeProblems(db, orgId)).filter((p) => p.kind === 'no-row-left' || p.kind === 'no-count');
+		expect(await waiting()).toEqual([
+			{ tab: LOG, recordKey: `stack:${rowan}`, kind: 'no-count', about: "Rowan's stack", words: 'Type a sheet count so the stack can take a Sheet log row' }
+		]);
+		// With a count and an open row free, the stack takes the row on the next read: no item.
+		await scoped.update(schema.sheet_stack, { sheets: 25 }, eq(schema.sheet_stack.id, rowan));
+		expect(await waiting()).toEqual([]);
+	});
+
 	test('an unlinked stack claims nothing until linked again', async () => {
 		const { scoped, stack, stackRow, queue, all } = await logGroup();
 		const rowan = await stack('Rowan Example');
@@ -411,16 +426,19 @@ describe('the drain and a Sheet log link', () => {
 
 	test('a claim held or given up for any answer releases the link', async () => {
 		{
-			const { stack, stackRow, queue, drain, all } = await logGroup();
+			const { stack, stackRow, queue, drain, all, scoped } = await logGroup();
 			const rowan = await stack('Rowan Example');
 			await queue(rowan, CLAIM);
 			await drain(secs(1), scripted([{ ok: false, why: 'changed' }]));
 			expect((await all())[0].held_at).not.toBeNull();
 			expect((await stackRow(rowan)).sheet_log_id).toBeNull();
 			expect((await stackRow(rowan)).unlinked_at).not.toBeNull();
+			// The failed row leaves the open rows, so the next claim does not take it too (M1).
+			const open = (await scoped.select(schema.sheet_log_open)).map((o) => o.sheet_id);
+			expect(open).not.toContain('S0003');
 		}
 		{
-			const { stack, stackRow, queue, drain, all } = await logGroup();
+			const { stack, stackRow, queue, drain, all, scoped } = await logGroup();
 			const rowan = await stack('Rowan Example');
 			await queue(rowan, CLAIM);
 			const failing = scripted([{ ok: false, why: 'google-error' }]);
@@ -432,6 +450,7 @@ describe('the drain and a Sheet log link', () => {
 			expect((await all())[0].given_up_at).not.toBeNull();
 			expect((await stackRow(rowan)).sheet_log_id).toBeNull();
 			expect((await stackRow(rowan)).unlinked_at).not.toBeNull();
+			expect((await scoped.select(schema.sheet_log_open)).map((o) => o.sheet_id)).not.toContain('S0003');
 		}
 	});
 
@@ -1181,17 +1200,20 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		expect(cell('S0003', 'Circulator')).toBe('Blake Sample');
 	});
 
-	test('a delivery day on the shift day is flagged in its own words', async () => {
+	test('a delivery run on the shift day is flagged in its own words; a member at the shift is not (I1)', async () => {
 		const t = await blakeOnLog();
 		const { db, orgId, booking, scoped, planId } = t;
-		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
-		const day = weekdayWords(shift.date);
-		await scoped.update(schema.sheet_plan, { giver_day: shift.date }, eq(schema.sheet_plan.id, planId));
-		let item = (await items(db, orgId)).find((i) => i.id === `stack-cancelled:${booking.source_key}`);
-		expect(item?.words).toBe(`The sheets for Blake's ${day} shift are planned for ${day}. Their stack on the Sheet log (40 sheets, Alex) is still planned.`);
-		await scoped.update(schema.sheet_plan, { giver_day: addDays(shift.date, 1) }, eq(schema.sheet_plan.id, planId));
-		item = (await items(db, orgId)).find((i) => i.id === `stack-cancelled:${booking.source_key}`);
-		expect(item?.words).toBe(`Blake's shift is now ${day}, and the sheets are planned for ${weekdayWords(addDays(shift.date, 1))}. Their stack on the Sheet log (40 sheets, Alex) is still planned.`);
+		// A shift still ahead: once it is past, a late item drops.
+		const date = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+		await scoped.update(schema.shift, { date }, eq(schema.shift.source_key, booking.shift_key));
+		const day = weekdayWords(date);
+		const item = async () => (await items(db, orgId)).find((i) => i.id === `stack-cancelled:${booking.source_key}`);
+		await scoped.update(schema.sheet_plan, { giver_day: date }, eq(schema.sheet_plan.id, planId));
+		expect(await item()).toBeUndefined();
+		await scoped.update(schema.sheet_plan, { giver_day: date, giver_kind: 'runner' }, eq(schema.sheet_plan.id, planId));
+		expect((await item())?.words).toMatch(new RegExp(`^The sheets for Blake's ${day} shift are planned for ${day}\\. Their stack on the Sheet log \\(40 sheets`));
+		await scoped.update(schema.sheet_plan, { giver_day: addDays(date, 1), giver_kind: 'member' }, eq(schema.sheet_plan.id, planId));
+		expect((await item())?.words).toBe(`Blake's shift is now ${day}, and the sheets are planned for ${weekdayWords(addDays(date, 1))}. Their stack on the Sheet log (40 sheets, Alex) is still planned.`);
 	});
 
 	test('Link again logs only what it set, so a later link does not block its Undo', async () => {

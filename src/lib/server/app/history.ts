@@ -144,7 +144,10 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
 	const current = plain(await findRecord(t, orgId, table, line.record_key));
 	const after = line.after;
 	if (after && current) {
+		// An insert's line written before its system columns were left out may still carry them (PF10).
+		const system = line.before ? [] : (SYSTEM_COLUMNS[table] ?? []);
 		for (const k of Object.keys(after)) {
+			if (system.includes(k)) continue;
 			if (!same(current[k], after[k])) return 'It has changed again since, so the app cannot put it back.';
 		}
 	}
@@ -242,7 +245,16 @@ export async function inGroup<T>(db: Db, orgId: string, fn: (t: Db) => Promise<T
 
 type Who = { by: string; words: string; batch?: string };
 
-/** Inserts one record and logs it. */
+/**
+ * Columns a read, the drain or `syncStack` sets as system state, untracked
+ * (PF10). An insert's line leaves them out, so a link made later never blocks
+ * the insert's Undo.
+ */
+const SYSTEM_COLUMNS: Partial<Record<Tracked, string[]>> = {
+	sheet_stack: ['sheet_log_id', 'unlinked_at', 'closed_at']
+};
+
+/** Inserts one record and logs it, without its system columns (PF10). */
 export async function insertTracked(
 	t: Db,
 	orgId: string,
@@ -253,7 +265,8 @@ export async function insertTracked(
 	const spec = TRACKED[table];
 	const [row] = (await forOrg(t, orgId).insert(spec.table as never, values as never)) as Row[];
 	const key = String(row[spec.key.name]);
-	const change = await logChange(t, orgId, { ...who, table, key, before: null, after: row });
+	const after = Object.fromEntries(Object.entries(row).filter(([k]) => !SYSTEM_COLUMNS[table]?.includes(k)));
+	const change = await logChange(t, orgId, { ...who, table, key, before: null, after });
 	return { row, change };
 }
 
