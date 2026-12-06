@@ -415,12 +415,17 @@ const sheetsWord = (n: number | null) => (n === null ? 'sheets' : `${n} ${n === 
 export async function calledOff(db: Db, orgId: string, personKey: string, today: string): Promise<{ id: string; title: string; when: string; line: string }[]> {
 	const scoped = forOrg(db, orgId);
 	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey))).filter(
-		(r) => r.kind === 'delivery' && !r.done_at && r.flag === 'cancelled' && r.date >= today
+		// A called-off pickup shows for a week past its day, so the runner learns the sheets are in.
+		(r) => !r.done_at && r.flag === 'cancelled' && r.date >= (r.kind === 'delivery' ? today : addDays(today, -7))
 	);
 	const out = [];
 	for (const r of runs.sort((a, b) => a.date.localeCompare(b.date))) {
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
 		const first = firstName(p?.name);
+		if (r.kind === 'pickup') {
+			out.push({ id: r.id, title: `Pick up signed sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line: `The campaign has ${first}'s signed sheets. No pickup needed.` });
+			continue;
+		}
 		const keep = `Keep the ${sheetsWord(r.sheets)} for another run.`;
 		out.push({
 			id: r.id,

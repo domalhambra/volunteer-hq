@@ -18,7 +18,7 @@ import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
-import { notComeDue, replaceFlagged } from './runFlags';
+import { bookingsWithDays, notComeDue, replaceFlagged } from './runFlags';
 import { sheetsBack } from './sheetCounts';
 
 type Group = typeof schema.org.$inferSelect;
@@ -779,6 +779,11 @@ export async function finishRun(
 			const change = await logDelivered(t, orgId, by, runId, batch);
 			return { words: `Saved. ${who} delivered sheets to ${name}.`, change };
 		}
+		// The campaign has them already (red team 4): no second receipt, nothing carried; the run is off.
+		if (await signedAllIn(t, orgId, run.person_key)) {
+			const off = await updateTracked(t, orgId, { by, batch, words: `The pickup from ${name} is off: the campaign has the sheets.` }, 'sheet_run', runId, { flag: 'cancelled' });
+			return { words: 'Saved. The campaign has these sheets already. Nothing to bring.', change: off?.change };
+		}
 		const words = `${who} picked up sheets from ${name}.`;
 		const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, {
 			done_at: new Date(),
@@ -972,16 +977,29 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 }
 
 /**
+ * The campaign has all the person's signed sheets: none of their counts is
+ * still out with them, no shift of theirs already worked (holding a spot, on
+ * or before today) is still without a Retriever, and at least one came in.
+ */
+async function signedAllIn(t: Db, orgId: string, personKey: string): Promise<boolean> {
+	const [group] = await t.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId));
+	const today = todayIn(group?.zone ?? 'UTC');
+	const theirs = await bookingsWithDays(t, orgId, personKey);
+	if (theirs.some(({ b }) => (b.with_circulator ?? 0) > 0 && !filledText(b.retriever))) return false;
+	if (theirs.some(({ b, date }) => HOLDS_SPOT.includes(b.state) && date <= today && !filledText(b.retriever))) return false;
+	return theirs.some(({ b }) => filledText(b.retriever));
+}
+
+/**
  * With nothing of the person's still out (a count with no Retriever), an open
  * pickup that no runner has taken has nothing to get: flagged, never deleted
  * (S11). A pickup a runner has taken stays, for the organizer and the runner
  * to settle. Every receipt calls it: Got them, Got them from Alex, `/after`.
  */
 export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
-	const scoped = forOrg(t, orgId);
-	const theirs = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
-	if (theirs.some((b) => (b.with_circulator ?? 0) > 0 && !filledText(b.retriever))) return;
-	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r) && !r.runner);
+	if (!(await signedAllIn(t, orgId, personKey))) return;
+	// A taken pickup is called off too (red team 4): the runner's link says the sheets are in.
+	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r));
 	for (const r of runs) await updateTracked(t, orgId, { ...who, words: 'The pickup is off: the campaign has the sheets.' }, 'sheet_run', r.id, { flag: 'cancelled' });
 }
 

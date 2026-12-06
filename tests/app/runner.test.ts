@@ -671,3 +671,49 @@ describe('red team: pickups and flags (data integrity)', () => {
 		expect((await runOf(other.id)).flag).toBeNull();
 	});
 });
+
+describe("red team: the campaign's receipt and the runner's pickup, in either order (4)", () => {
+	const setup = async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked', with_circulator: 34 });
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		return made.id;
+	};
+	const withRunner = async () => (await handoffs()).filter((h) => h.what_happened === 'Signed sheets with runner');
+	const receipts = async () => (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened));
+
+	test("Got them first: Alex's pickup is called off on Alex's link, and Done records nothing", async () => {
+		const run = await setup();
+		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null)).toMatchObject({ ok: true });
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, run)))[0].flag).toBe('cancelled');
+		expect((await myRuns(db, orgId, ALEX)).map((r) => r.id)).not.toContain(run);
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === run)?.line).toBe('The campaign has Finley\'s signed sheets. No pickup needed.');
+		expect(await finishRun(db, orgId, `volunteer:${ALEX}`, run, { sheets: 10, signatures: 34, where: null }, TODAY, { runnerKey: ALEX })).toBeNull();
+		expect(await withRunner()).toEqual([]);
+		expect((await carrying(db, orgId, ALEX)).signed).toEqual([]);
+		expect(await receipts()).toHaveLength(1);
+	});
+
+	test('Done on a pickup whose sheets are already in records no second receipt and leaves nothing carried', async () => {
+		const run = await setup();
+		await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null);
+		// The run was left on the plan (made before the receipt flagged pickups).
+		await scoped().update(schema.sheet_run, { flag: null }, eq(schema.sheet_run.id, run));
+		const done = await finishRun(db, orgId, `volunteer:${ALEX}`, run, { sheets: 10, signatures: 34, where: null }, TODAY, { runnerKey: ALEX });
+		expect(done?.words).toBe('Saved. The campaign has these sheets already. Nothing to bring.');
+		expect(await withRunner()).toEqual([]);
+		expect((await carrying(db, orgId, ALEX)).signed).toEqual([]);
+		expect(await receipts()).toHaveLength(1);
+		expect((await myRuns(db, orgId, ALEX)).map((r) => r.id)).not.toContain(run);
+	});
+
+	test('Done first, then Got them: one receipt, nothing carried', async () => {
+		const run = await setup();
+		await finishRun(db, orgId, `volunteer:${ALEX}`, run, { sheets: 10, signatures: 34, where: null }, TODAY, { runnerKey: ALEX });
+		expect((await carrying(db, orgId, ALEX)).signed).toHaveLength(1);
+		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null)).toMatchObject({ ok: true });
+		expect((await carrying(db, orgId, ALEX)).signed).toEqual([]);
+		expect(await receipts()).toHaveLength(1);
+	});
+});
