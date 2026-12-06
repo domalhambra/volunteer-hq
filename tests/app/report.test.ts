@@ -6,6 +6,7 @@ import { undo } from '../../src/lib/server/app/history';
 import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
 import { holdsSheets, reportDue, saveBlank, saveReport, saveWayBack, type WayBack } from '../../src/lib/server/app/report';
+import { enterReport } from '../../src/lib/server/app/reportEntry';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
@@ -236,6 +237,44 @@ describe('saving a report (moved)', () => {
 		await scoped().update(schema.booking, { retriever: null }, eq(schema.booking.source_key, BOOKING));
 		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', date: '2025-12-07', done_at: NOW });
 		expect(await step('count', { signatures: 40 })).toEqual({ ok: false, why: 'Picked up on Sunday. Thank you.' });
+	});
+
+	test('a volunteer cannot report before the shift ends; an organizer may', async () => {
+		await moved();
+		/** Saturday, 11 am in New York: the 10 am to noon shift is under way. */
+		const during = new Date('2025-12-06T16:00:00Z');
+		expect(await step('went', { went: 'no' }, BOOKING, { now: during })).toEqual({ ok: false, why: 'You can tell us how it went once the shift is over.' });
+		expect(await reportOf()).toBeUndefined();
+		expect((await bookingOf()).attendance).toBeNull();
+		expect(await saveReport(db, orgId, DANA, BOOKING, 'went', { went: 'yes' }, { now: during })).toMatchObject({ ok: true });
+	});
+
+	test('changing Yes, 30 to No clears the counts the report put on the booking', async () => {
+		await moved();
+		await step('went', { went: 'yes' });
+		await step('count', { signatures: 30 });
+		expect(await bookingOf()).toMatchObject({ signatures: 30, with_circulator: 30 });
+		const before = await homeNumbers(db, await group(), NOW);
+		expect(await step('went', { went: 'no' })).toMatchObject({ ok: true });
+		expect(await bookingOf()).toMatchObject({ attendance: 'no-show', signatures: null, with_circulator: null });
+		expect(before.total - (await homeNumbers(db, await group(), NOW)).total).toBe(30);
+	});
+
+	test('a No leaves counts the report did not set', async () => {
+		await moved();
+		await scoped().update(schema.booking, { signatures: 12, with_circulator: 12 }, eq(schema.booking.source_key, BOOKING));
+		await step('went', { went: 'no' });
+		expect(await bookingOf()).toMatchObject({ signatures: 12, with_circulator: 12 });
+	});
+
+	test('an entered report refused part way saves nothing', async () => {
+		await moved();
+		const form = new FormData();
+		for (const [k, v] of Object.entries({ booking: BOOKING, went: 'yes', signatures: '30', way: 'dropoff:Nowhere Sample' })) form.set(k, v);
+		expect(await enterReport(db, await group(), DANA, FINLEY, form)).toEqual({ ok: false, why: 'Choose where you will drop them.' });
+		expect(await reportOf()).toBeUndefined();
+		expect(await bookingOf()).toMatchObject({ attendance: null, signatures: null, with_circulator: null });
+		expect(await scoped().select(schema.change)).toEqual([]);
 	});
 
 	test('mirror refuses every step', async () => {

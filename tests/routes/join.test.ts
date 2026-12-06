@@ -509,6 +509,17 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		expect(text(html(s.data, null))).toContain('You have sheets: bring them, and a pen.');
 	});
 
+	test('re-booking a spot once cancelled still saves the sheets answer', async () => {
+		await move();
+		await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: MARKET_SAT });
+		await db.update(schema.booking).set({ state: 'cancelled' }).where(and(eq(schema.booking.source, 'signup'), eq(schema.booking.shift_key, MARKET_SAT)));
+		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: MARKET_SAT, has: 'have', sheets: '10' });
+		const live = (await db.select().from(schema.booking).where(and(eq(schema.booking.source, 'signup'), eq(schema.booking.shift_key, MARKET_SAT)))).filter((b) => b.state !== 'cancelled');
+		expect(live).toHaveLength(1);
+		expect(await plans()).toMatchObject([{ booking_key: live[0].source_key, has: 'have', sheets: 10 }]);
+		expect(text(html(s.data, null))).not.toContain('Your sheets answer was not saved.');
+	});
+
 	test('printing is offered only when the group allows it', async () => {
 		await move();
 		await db.update(schema.org).set({ print_own: false }).where(eq(schema.org.id, orgId));

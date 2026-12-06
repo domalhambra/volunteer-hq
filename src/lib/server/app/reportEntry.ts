@@ -6,7 +6,9 @@ import { forOrg } from '../db/scope';
 import { dateWords, timeWords, weekdayWords } from '../../schedule/dates';
 import { count } from './forms';
 import { firstName } from './petition';
-import { lockedWords, saveBlank, saveReport, saveWayBack, type ReportResult, type WayBack } from './report';
+import { flush } from './book';
+import { inGroup } from './history';
+import { lockedWords, saveBlank, saveReport, saveWayBack, type ReportResult, type WayBack, type Within } from './report';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -14,6 +16,13 @@ const text = (v: FormDataEntryValue | string | null | undefined) => (String(v ??
 const BUSY = ['busy', 'some', 'quiet'] as const;
 const GO_BACK = ['yes', 'maybe', 'no'] as const;
 const NOT_THEIRS = "That shift is not one of this person's.";
+
+/** A step's refusal, thrown so the whole entry rolls back. */
+class Refused extends Error {
+	constructor(readonly why: string) {
+		super(why);
+	}
+}
 
 /** What "Enter <first>'s report" shows for one booking: the report so far, and the choices for the way back. */
 export type ReportFormData = {
@@ -163,7 +172,9 @@ function readWayBack(f: FormData, spots: { name: string }[]): WayBack | null {
  * form, through the volunteer's own steps (`saveReport`, then `saveWayBack` for
  * signatures or `saveBlank` for none), with the member as author. Each step
  * checks as it does for the volunteer: mirror, a booking that holds no spot,
- * and custody that moved (R6) are refused. Never a handoff or a receipt (P1).
+ * and custody that moved (R6) are refused. The steps run in one transaction
+ * under the group's lock, so a refusal part way saves nothing, and the
+ * workbook writes go once it commits. Never a handoff or a receipt (P1).
  */
 export async function enterReport(db: Db, group: Group, by: string, personKey: string, form: FormData): Promise<{ ok: true; words: string } | { ok: false; why: string }> {
 	const key = text(form.get('booking')) ?? '';
@@ -171,7 +182,9 @@ export async function enterReport(db: Db, group: Group, by: string, personKey: s
 	if (!found) return { ok: false, why: NOT_THEIRS };
 	const went = form.get('went') === 'yes' ? 'yes' : form.get('went') === 'no' ? 'no' : null;
 	if (!went) return { ok: false, why: 'Choose whether they went.' };
-	const steps: (() => Promise<ReportResult>)[] = [() => saveReport(db, group.id, by, key, 'went', { went })];
+	// Each step runs in this transaction; `within.t` is set once it opens.
+	const within: Within = { t: db, queued: false };
+	const steps: (() => Promise<ReportResult>)[] = [() => saveReport(db, group.id, by, key, 'went', { went }, { within })];
 	let signatures: number | null = null;
 	if (went === 'yes') {
 		const typed = text(form.get('signatures'));
@@ -181,30 +194,39 @@ export async function enterReport(db: Db, group: Group, by: string, personKey: s
 		const sheets = sheetsTyped === null ? null : count(sheetsTyped);
 		if (sheetsTyped !== null && String(sheets) !== sheetsTyped) return { ok: false, why: 'Type a number of sheets.' };
 		const n = signatures;
-		steps.push(() => (n === 0 ? saveReport(db, group.id, by, key, 'none') : saveReport(db, group.id, by, key, 'count', { signatures: n, sheets })));
+		steps.push(() => (n === 0 ? saveReport(db, group.id, by, key, 'none', {}, { within }) : saveReport(db, group.id, by, key, 'count', { signatures: n, sheets }, { within })));
 		steps.push(() =>
 			saveReport(db, group.id, by, key, 'place', {
 				busy: BUSY.find((b) => b === form.get('busy')) ?? null,
 				goBack: GO_BACK.find((g) => g === form.get('go_back')) ?? null,
 				note: text(form.get('note'))
-			})
+			}, { within })
 		);
 	}
 	if (group.petition_on) {
 		const way = text(form.get('way'));
 		const zero = went === 'no' || signatures === 0;
-		if (zero && (way === 'blank-keep' || way === 'blank-none')) steps.push(() => saveBlank(db, group.id, by, key, way === 'blank-keep' ? 'keep' : 'none'));
+		if (zero && (way === 'blank-keep' || way === 'blank-none')) steps.push(() => saveBlank(db, group.id, by, key, way === 'blank-keep' ? 'keep' : 'none', undefined, { within }));
 		else if (way === 'blank-keep' || way === 'blank-none') return { ok: false, why: 'Choose how the signed sheets get back.' };
 		else {
 			const w = readWayBack(form, group.drop_spots);
-			if (w && zero) steps.push(() => saveBlank(db, group.id, by, key, 'give-back', w));
-			else if (w) steps.push(() => saveWayBack(db, group.id, by, key, w));
+			if (w && zero) steps.push(() => saveBlank(db, group.id, by, key, 'give-back', w, { within }));
+			else if (w) steps.push(() => saveWayBack(db, group.id, by, key, w, { within }));
 		}
 	}
-	for (const step of steps) {
-		const done = await step();
-		if (!done.ok) return done;
+	try {
+		await inGroup(db, group.id, async (t) => {
+			within.t = t;
+			for (const step of steps) {
+				const done = await step();
+				if (!done.ok) throw new Refused(done.why);
+			}
+		});
+	} catch (e) {
+		if (e instanceof Refused) return { ok: false, why: e.why };
+		throw e;
 	}
+	if (within.queued) await flush(db, group.id, new Date());
 	const [person] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 	return { ok: true, words: `Saved. ${firstName(person?.name)}'s report is in.` };
 }

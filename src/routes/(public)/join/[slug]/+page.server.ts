@@ -170,10 +170,13 @@ export const actions: Actions = {
 		let saved: SheetHas | null = null;
 		let confirmAddress = false;
 		if (has && done.booked.length) {
-			const mine = await forOrg(db, group.id).select(
-				tables.booking,
-				and(eq(tables.booking.person_key, person.source_key), eq(tables.booking.source, 'signup'), inArray(tables.booking.shift_key, done.booked))
-			);
+			// Only the bookings that hold a spot: an older cancelled one on the same shift is not on the list.
+			const mine = (
+				await forOrg(db, group.id).select(
+					tables.booking,
+					and(eq(tables.booking.person_key, person.source_key), eq(tables.booking.source, 'signup'), inArray(tables.booking.shift_key, done.booked))
+				)
+			).filter((b) => tables.HOLDS_SPOT.includes(b.state));
 			const given = has === 'dropoff' && isNew ? address : null;
 			const plan = await saveSheetPlan(db, group.id, `volunteer:${person.source_key}`, mine.map((b) => b.source_key), {
 				has,
