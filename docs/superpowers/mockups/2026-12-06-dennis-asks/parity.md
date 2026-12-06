@@ -13,7 +13,7 @@ An ask Dennis made in so many words was mocked in the workbook first, then in th
 | 1 | A place to drop event tips: link, text, or flyer photo | Dennis, Dec 6, item 2 (explicit) | New **Leads** tab: Added on, From, Link, What they said, Photo, Event date, Decision, Place name, On Places? (fills itself), Notes | `#leads`, `#going` | mocked |
 | 2 | Volunteers suggest a place | Lea, Dec 3 notes, item 5 (implied) | Lands in Leads with From = Volunteer | `#suggest` | mocked |
 | 3 | To-dos, and who still needs literature | Dennis, Dec 6, item 3 (explicit) | New **To-dos** tab; its Still needs literature list fills itself from People, Literature (column AA) | `#todos` | mocked |
-| 4 | Requested buddy | Dennis, Dec 6, item 4 (explicit) | Already live: People Z, Shifts J (Dec 6) | `#buddy` | built; parity check below |
+| 4 | Requested buddy | Dennis, Dec 6, item 4 (explicit) | Already live: People Z, Shifts J (Dec 6) | `#buddy` | checked 2026-12-06 |
 | 5 | Sheet-review and affidavit checklist in the return prompt, after clearance | Dennis, Dec 6, ONE (explicit) | New **Wording** tab with a Cleared to send tick | `#checklist` | mocked |
 | 6 | A short link instead of the long own link | Dennis, Dec 6, FIRST (explicit) | People, new **Short link** column AB (fills itself) | `#short` | mocked |
 
@@ -37,7 +37,7 @@ Built on `claude/requested-buddy`. Checked in the local preview with made-up dat
 
 Matches: the person page line ("Avery asked to go with Blake Sample.") and its Pick from People or type a name field; the saved note after booking, with Book <buddy> too; "with <first>" on the schedule row; the volunteer's "Going with a friend? Type their name (optional)" and Save; the same thanks for a match and a miss; the Updates item with Pick the right person and Add them to People; the Problems row.
 
-Differences, each for Dom to accept or send back:
+Differences. Dom accepted all seven on 2026-12-06, the seventh with new words:
 
 1. The buddy's link puts "<First> asked to go out with you" as the panel's heading, with the shift line under it. Take that spot is a row key, not a filled one, because the page already has its one primary key (the report or the open spots).
 2. The saved note says "<Buddy> is not booked on <day> (Usual days: Sat)". The mockup says "is free that day". The app knows bookings, not who is free.
@@ -45,7 +45,7 @@ Differences, each for Dom to accept or send back:
 4. The Updates item has no date or "from Rowan's own link" line. The app keeps the request's text, not when or where it was typed. The history line under What happened has both.
 5. In a synced group (the live one) the person page shows the request and links to the workbook: organizers change People column Z there. Updates offers Pick the right person only. Add them to People is for moved groups.
 6. Requested buddy is its own panel above Everything else on file, not a line under Usual days, so that it can hold the field and Save.
-7. The volunteer's own page shows "We have your buddy request. A new name takes its place." and Remove my request when a request is on file. The mockup had neither. The page never shows the name.
+7. The volunteer's own page shows "We have your buddy request. To change it, type a different name and tap Save." and Remove my request when a request is on file. The mockup had neither. The page never shows the name. The first words, "A new name takes its place.", were unclear; Dom chose these (2026-12-06).
 
 ## Comment threads
 
