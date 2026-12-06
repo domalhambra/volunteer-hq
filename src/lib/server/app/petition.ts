@@ -322,7 +322,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const shifts = counted.length
 		? await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(counted.map((b) => b.shift_key))]))
 		: [];
-	// One read covers the week ahead and the window for sheets to arrange.
+	// One read covers the week ahead and the window for sheets to distribute.
 	const ahead = await shiftsBetween(db, group.id, today, addDays(today, Math.max(6, LATE.arrangeDays)), { seesPrivate: true }, group.time_zone, now);
 	const week = ahead.filter((s) => s.date <= addDays(today, 6));
 	const nameOfPlace = new Map(week.map((s) => [s.where.key, s.where.name]));
@@ -500,7 +500,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 		});
 	}
 	// An open delivery run (C4) waits for a runner: the organizer still has to choose one.
-	// G20: a person with a row in Sheets to arrange gets that item, not this one.
+	// G20: a person with a row in Sheets to distribute gets that item, not this one.
 	const arranging = new Set(s.toArrange.map((r) => r.personKey));
 	for (const w of s.waiting.filter((w) => w.delivery?.open && !arranging.has(w.personKey))) {
 		const run = w.delivery!;
@@ -541,7 +541,7 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 const distinct = (actions: NeedAction[]) => actions.filter((a, i) => actions.findIndex((b) => b.label === a.label) === i);
 
 /**
- * Updates' "Sheets to arrange (next 7 days)" items (8.4), one per job (G20):
+ * Updates' "Sheets to distribute (next 7 days)" items (8.4), one per job (G20):
  * `sheets-unlogged:<person>` for a person who says they have sheets the
  * record does not show, `sheets-none:<booking>` for every other row. Red
  * within `LATE.sheetsSoonDays`. Never a handoff (P1): the key asks first.

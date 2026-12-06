@@ -59,7 +59,7 @@ export const load: PageServerLoad = async (event) => {
 			week: s.holders.filter(pickupThisWeek).length
 		},
 		sheetsOut: s.holders.reduce((n, h) => n + h.sheetsOut, 0),
-		// Sheets to arrange is its own section here, so its items stay off the card.
+		// Sheets to distribute is its own section here, so its items stay off the card.
 		needs: group.petition_on ? petitionNeedsFrom(s, group).filter((i) => i.kind === 'petition') : [],
 		arrangeHeading: ARRANGE_HEADING,
 		arrange: group.petition_on

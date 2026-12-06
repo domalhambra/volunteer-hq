@@ -441,7 +441,7 @@ A "Petition sheets" panel, under Shifts, when the petition is on:
 
 ### 8.3 Petition, Who has sheets
 
-**One restructure, and why.** The page today lists holders first. It becomes the custody page in pipeline order, with four sections above the holders: "Sheets to arrange (next 7 days) · <n>", with the 3-day late rule shown in red, "After shifts: signatures to collect · <n>" (the built still-out list, now grouped by way back, 9), "Drop-offs to expect · <n>", and "Blank sheets to collect · <n>" (zero-count reports with a way back, C5). The holders list and the planned runs stay below. Runner stock never shows among the holders (C3); signed sheets with a runner show in the collect section as "with Alex". Why: the page is where paper is handled, and today it starts at the middle of the chain (who holds sheets). Putting the job before the shift first and the job after it second is a real shift toward the pipeline: the organizer works it top to bottom. Nothing is removed.
+**One restructure, and why.** The page today lists holders first. It becomes the custody page in pipeline order, with four sections above the holders: "Sheets to distribute (next 7 days) · <n>", with the 3-day late rule shown in red, "After shifts: signatures to collect · <n>" (the built still-out list, now grouped by way back, 9), "Drop-offs to expect · <n>", and "Blank sheets to collect · <n>" (zero-count reports with a way back, C5). The holders list and the planned runs stay below. Runner stock never shows among the holders (C3); signed sheets with a runner show in the collect section as "with Alex". Why: the page is where paper is handled, and today it starts at the middle of the chain (who holds sheets). Putting the job before the shift first and the job after it second is a real shift toward the pipeline: the organizer works it top to bottom. Nothing is removed.
 
 Each row: name, shift, tag, return line, one key. In a synced group the row keeps the app's keys ("Sheets are assigned", "Sheets are ready for <first>", "Name who picks up"), and a cell the app wrote shows "The app wrote this on the Sheet log: Rowan Example, Dec 7" (the Circulator and the date). Words to type show only for the cells the app never writes (G24): "When the sheets reach Rowan, type Delivered on on Rowan's Sheet log row."
 
@@ -449,7 +449,7 @@ Each row: name, shift, tag, return line, one key. In a synced group the row keep
 
 ### 8.4 Updates
 
-New kinds, beside the screen review's groups, in this order after "Answers to record": "Sheets to arrange (next 7 days) · <n>" (named and counted as on Who has sheets, the 3-day late rule in red), "Signature collection reports to chase · <n>", "Signatures to collect · <n>". Items:
+New kinds, beside the screen review's groups, in this order after "Answers to record": "Sheets to distribute (next 7 days) · <n>" (named and counted as on Who has sheets, the 3-day late rule in red), "Signature collection reports to chase · <n>", "Signatures to collect · <n>". Items:
 
 | Id | Words | Keys |
 |---|---|---|
@@ -845,7 +845,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G17 | On screen the drop spot's taker is the Petition Keeper (Dom). | 9.2 |
 | G18 | "Recommend someone else" on an open run: a runner names another runner or writes someone in; it reaches Updates and the Pipeline, and only the organizer asks or books (Dom). | 9.2 |
 | G19 | People rows keep their keys; the Pipeline adds only the disc and tag; the person page strip leads when it disagrees with the panel. | 10.3 |
-| G20 | One Updates item per job: the new items replace the built ones for the same job; G13's item is `sheet-counts-differ`; "Sheets to arrange (next 7 days)" is named alike on Updates and Who has sheets. | 8.4, 8.3 |
+| G20 | One Updates item per job: the new items replace the built ones for the same job; G13's item is `sheet-counts-differ`; "Sheets to distribute (next 7 days)" is named alike on Updates and Who has sheets. | 8.4, 8.3 |
 | G21 | The own link has one filled key: a report due, then "I got them", then Done on the next run, then the open spots. | 6.1 |
 | G22 | `/r/<token>` redirects to the own link; the runner message carries the own link. | 9.2 |
 | G23 | Pop-ups on every organizer screen the screen-review mockups mark, through one `JobDialog`, chosen by `data-job`, with `safeBack` without script. | 10.1 |

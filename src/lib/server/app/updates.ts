@@ -3,6 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { wayBackPart } from '../../schedule/sheets';
 import { recentChanges } from './history';
 import { needsFor } from './needs';
 import { appEdits } from './mode';
@@ -73,16 +74,38 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 	const zone = group.time_zone;
 	const moved = appEdits(group.mode);
 
+	const scoped = forOrg(db, group.id);
+	const people = new Map((await scoped.select(schema.person, undefined)).map((p) => [p.source_key, p]));
+	const reports = new Map((await scoped.select(schema.shift_report, undefined)).map((r) => [r.id, r]));
+	let members: (typeof schema.member.$inferSelect)[] | null = null;
+
 	const lines: UpdateLine[] = [];
 	for (const c of await recentChanges(db, group.id, since, 1000)) {
+		// The line a finished report wrote ("Finley reported 34 signatures from ...")
+		// links to the person and, when they went, gets the way back in the person
+		// page's words, read now (Dom, 2026-12-06).
+		let words = c.words;
+		let href: string | null = null;
+		const r = c.table_name === 'shift_report' && c.before === null && !c.undoes && c.after && 'finished_at' in c.after ? reports.get(c.record_key) : undefined;
+		if (r?.finished_at) {
+			href = `/people/${encodeURIComponent(r.person_key)}`;
+			if (r.went === 'yes') {
+				// The handover's name, looked up as the person page does.
+				const whoKey = r.return_how === 'handover' ? r.return_who_key : null;
+				if (whoKey && !members) members = await scoped.select(schema.member, undefined);
+				const who = whoKey ? (members!.find((m) => m.id === whoKey)?.name ?? people.get(whoKey)?.name ?? null) : null;
+				const way = wayBackPart(r, who);
+				if (way) words = `${words} Way back: ${way}.`;
+			}
+		}
 		lines.push({
 			id: c.id,
 			at: c.at,
-			words: c.words,
+			words,
 			kind: 'change',
 			changeId: c.id,
 			undone: !!c.undone_at,
-			href: null,
+			href,
 			by: c.by.startsWith('volunteer:') ? 'The volunteer' : c.by,
 			canUndo: !c.undone_at && !c.undoes && moved && !!(c.before || c.after)
 		});
@@ -92,9 +115,6 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 	const signups = await forOrg(db, group.id).select(
 		schema.signup_answer,
 		gte(schema.signup_answer.submitted_on, start)
-	);
-	const people = new Map(
-		(await forOrg(db, group.id).select(schema.person, undefined)).map((p) => [p.source_key, p])
 	);
 	for (const s of signups) {
 		if (!s.submitted_on) continue;
