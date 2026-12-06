@@ -23,7 +23,7 @@
 			<h1>Messages to send</h1>
 		</div>
 		<div class="tools">
-			<Button variant="action" href={withFrom('/week/email', '/messages')} job>Write the week's email</Button>
+			<Button variant="action" href="/week/email">Write the week's email</Button>
 			<Button variant="action" href={withFrom('/people/ask-free', '/messages')} job>Write an ask-who-is-free email</Button>
 		</div>
 	</div>

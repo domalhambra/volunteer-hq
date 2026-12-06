@@ -31,6 +31,12 @@ import * as newPerson from '../../src/routes/(app)/people/new/+page.server';
 import * as call from '../../src/routes/(app)/people/[key]/call/+page.server';
 import * as link from '../../src/routes/(app)/messages/link/+page.server';
 import * as handoff from '../../src/routes/(app)/petition/handoff/+page.server';
+import * as book from '../../src/routes/(app)/book/+page.server';
+import BookPage from '../../src/routes/(app)/book/+page.svelte';
+import * as importPage from '../../src/routes/(app)/import/+page.server';
+import ImportPage from '../../src/routes/(app)/import/+page.svelte';
+import PlacePageForEdit from '../../src/routes/(app)/places/[key]/+page.svelte';
+import HandoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
 
 // Made-up people only: the made-up workbook, plus Rowan Example as a new signup.
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -133,9 +139,15 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 		expectMarked(await draw(sheets, SheetsPage, '/petition/sheets'), '/petition/sheets');
 	});
 
-	test('Refill: Ask X returns to the same shift', async () => {
+	test('Refill: Ask X and the week email are not jobs (I9)', async () => {
 		const body = await draw(refill, RefillPage, `/refill?shift=${encodeURIComponent(PLAZA_FRI)}`);
-		expectMarked(body, `/refill?shift=${encodeURIComponent(PLAZA_FRI)}`);
+		const asks = anchors(body).filter((a) => a.href.startsWith('/refill/ask'));
+		expect(asks.length).toBeGreaterThan(0);
+		for (const a of asks) expect(a.job || a.href.includes('from='), a.href).toBe(false);
+		expect(isJobPath('/refill/ask?shift=s&person=p')).toBe(false);
+		expect(isJobPath('/week/email')).toBe(false);
+		const msgs = anchors(await draw(messages, MessagesPage, '/messages')).find((a) => a.href === '/week/email');
+		expect(msgs?.job).toBe(false);
 	});
 });
 
@@ -166,5 +178,55 @@ describe('each job page returns to from, and refuses an outside from', () => {
 		const at = async (q: string) => ((await handoff.load(await eventFor(db, orgId, { path: `/petition/handoff${q}` }))) as { from: string }).from;
 		expect(await at('?from=%2Fpipeline%3Fstop%3D3')).toBe('/pipeline?stop=3');
 		expect(await at('?from=%2F%5Cexample.invalid')).toBe('/petition/sheets');
+	});
+});
+
+describe('without script, every job save returns to from (I8)', () => {
+	const FROM = '/pipeline?stop=2';
+	const Q = encodeURIComponent(FROM);
+	const go = async (fn: () => unknown) => (await outcome(fn)).thrown;
+	/** The form's own address keeps from, so a refusal's re-render still knows it. */
+	const actionsOf = (body: string) => [...body.matchAll(/<form method="POST" action="([^"]*)"/g)].map((m) => unescape(m[1]));
+
+	test('Book: the save returns to from; an outside from falls back; the form keeps from', async () => {
+		const save = (from: string) => async () => book.actions.book(await eventFor(db, orgId, { path: `/book?from=${Q}`, form: { person: ROWAN, shift: PLAZA_FRI, how: 'book', from } }));
+		expect(await go(save(FROM))).toMatchObject({ status: 303, location: FROM });
+		const body = await draw(book, BookPage, `/book?person=${encodeURIComponent(BLAKE)}&shift=${encodeURIComponent(PLAZA_FRI)}&from=${Q}`);
+		expect(actionsOf(body).some((a) => a === `?/book&from=${Q}`)).toBe(true);
+	});
+
+	test('Bring in a list: from rides through the read step and the bring', async () => {
+		const body = await draw(importPage, ImportPage, `/import?from=${Q}`);
+		expect(actionsOf(body)).toContain(`?/read&from=${Q}`);
+		const bring = (from: string) => async () =>
+			importPage.actions.bring(await eventFor(db, orgId, { path: `/import?/bring&from=${Q}`, form: { data: '[["Avery Sample","avery.sample@example.org"]]', headers: '["Name","Email"]', col0: 'name', col1: 'email', from } }));
+		expect(await go(bring(FROM))).toMatchObject({ status: 303, location: FROM });
+		expect(await go(bring('https://example.invalid'))).toMatchObject({ status: 303, location: '/people?show=new' });
+	});
+
+	test('Change days, times or spots returns to from; the form keeps it', async () => {
+		const KEY = 'place:test plaza';
+		const change = (from: string) => async () =>
+			place.actions.change(await eventFor(db, orgId, { path: `/places/x?/change&from=${Q}`, params: { key: KEY }, form: { name: 'Test Plaza', day: '5', start: '11:00', end: '14:00', spots: '4', from } }));
+		expect(await go(change(FROM))).toMatchObject({ status: 303, location: FROM });
+		expect(await go(change('//example.invalid'))).toMatchObject({ status: 303, location: `/places/${encodeURIComponent(KEY)}` });
+		const body = await draw(place, PlacePageForEdit, `/places/x?edit=1&from=${Q}`, { key: KEY });
+		expect(actionsOf(body)).toContain(`?/change&from=${Q}`);
+	});
+
+	test('Refill: Put them here returns to from', async () => {
+		const save = (from: string) => async () =>
+			refill.actions.book(await eventFor(db, orgId, { path: `/refill?/book&from=${Q}`, form: { person: ROWAN, shift: PLAZA_FRI, from } }));
+		expect(await go(save(FROM))).toMatchObject({ status: 303, location: FROM });
+		const body = await draw(refill, RefillPage, `/refill?shift=${encodeURIComponent(PLAZA_FRI)}&from=${Q}`);
+		const books = actionsOf(body).filter((x) => x.startsWith('?/book'));
+		expect(books.length).toBeGreaterThan(0);
+		for (const a of books) expect(a).toBe(`?/book&from=${Q}`);
+	});
+
+	test('Log a handoff: the review and the save keep from; the back link is from', async () => {
+		const body = await draw(handoff, HandoffPage, `/petition/handoff?from=${Q}`);
+		expect(actionsOf(body)).toContain(`?/review&from=${Q}`);
+		expect(body).toMatch(new RegExp(`<a class="back" href="${FROM.replace(/[?]/g, '\\?')}"`));
 	});
 });

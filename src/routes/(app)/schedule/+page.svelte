@@ -108,7 +108,7 @@
 	{#if data.organizer}
 		<div class="row">
 			<a href="/week">This week's plan</a>
-			<a href={withFrom('/week/email', '/schedule')} data-job>Email the week</a>
+			<a href="/week/email">Email the week</a>
 		</div>
 	{/if}
 </main>

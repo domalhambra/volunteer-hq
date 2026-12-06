@@ -42,10 +42,9 @@ const JOB_PATHS = [
 	/^\/people\/ask-free(\?|$)/,
 	/^\/people\/[^/?#]+\/call(\?|#|$)/,
 	/^\/messages\/link(\?|$)/,
-	/^\/week\/email(\?|$)/,
 	/^\/petition\/plan(\?|$)/,
 	/^\/petition\/handoff(\?|$)/,
-	/^\/refill(\/ask)?(\?|$)/,
+	/^\/refill(\?|$)/,
 	/^\/places\/[^/?#]+\?(.*&)?edit=1(&|#|$)/
 ];
 export function isJobPath(href: string): boolean {
@@ -91,3 +90,6 @@ export function afterSave(
 	if (local && isJobPath(key(to)) && !(from && key(to) === key(from))) return { kind: 'load', href: to };
 	return { kind: 'leave', href: to || under };
 }
+
+/** A named action that keeps the job's `from` in its address, so a refusal without script still returns there (I8). */
+export const actionFrom = (action: string, from: string | null | undefined) => (from ? `${action}&from=${encodeURIComponent(from)}` : action);

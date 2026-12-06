@@ -3,6 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords, whenWords } from '../../../lib/schedule/dates';
+	import { actionFrom } from '../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 	const keep = (extra: Record<string, string>) => {
 		const p = new URLSearchParams();
@@ -62,7 +63,7 @@
 
 		{#if data.fixedShift}
 			{@const s = data.fixedShift}
-			<form method="POST" action="?/book" class="paper card">
+			<form method="POST" action={actionFrom('?/book', data.from)} class="paper card">
 				<input type="hidden" name="from" value={data.from} />
 				<input type="hidden" name="person" value={data.person.key} />
 				<input type="hidden" name="shift" value={s.key} />
@@ -125,7 +126,7 @@
 				<p class="grow"><span class="quiet">Where?</span><br /><strong>{data.placeName}</strong></p>
 				<Button variant="row" href={keep({})}>Change</Button>
 			</section>
-			<form method="POST" action="?/book" class="paper card">
+			<form method="POST" action={actionFrom('?/book', data.from)} class="paper card">
 				<input type="hidden" name="from" value={data.from} />
 				<input type="hidden" name="person" value={data.person.key} />
 				{#if data.moving}<input type="hidden" name="move" value={data.moving} />{/if}

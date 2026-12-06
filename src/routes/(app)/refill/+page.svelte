@@ -3,7 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import SheetTag from '../../../lib/components/SheetTag.svelte';
 	import { phoneWords, shortDateWords } from '../../../lib/schedule/dates';
-	import { withFrom } from '../../../lib/components/jobLink';
+	import { actionFrom } from '../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 	const first = (n: string) => n.split(' ')[0];
 	const SHOWN = 4;
@@ -43,9 +43,9 @@
 			{/if}
 		{:else if data.shift.open > 0}
 			<div class="row">
-				<Button variant="row" href={withFrom(`/refill/ask?shift=${encodeURIComponent(data.key)}&person=${encodeURIComponent(f.key)}`, `/refill?shift=${encodeURIComponent(data.key)}`)} job>Ask {first(f.name)}</Button>
+				<Button variant="row" href={`/refill/ask?shift=${encodeURIComponent(data.key)}&person=${encodeURIComponent(f.key)}`}>Ask {first(f.name)}</Button>
 				{#if data.canAnswer}
-					<form method="POST" action="?/book">
+					<form method="POST" action={actionFrom('?/book', data.from)}>
 						<input type="hidden" name="from" value={data.from} />
 						<input type="hidden" name="person" value={f.key} /><input type="hidden" name="shift" value={data.key} />
 						<Button variant="row">Book {first(f.name)}</Button>

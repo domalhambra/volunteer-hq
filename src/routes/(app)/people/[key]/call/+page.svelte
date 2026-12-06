@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import { phoneWords } from '../../../../../lib/schedule/dates';
+	import { actionFrom } from '../../../../../lib/components/jobLink';
 
 	let { data, form }: PageProps = $props();
 	const digits = $derived((data.phone ?? '').replace(/\D/g, ''));
@@ -50,7 +51,7 @@
 			{#if data.moved}
 				<div class="row">
 					{#each data.outcomes as [kind, label] (kind)}
-						<form method="POST" action="?/outcome">
+						<form method="POST" action={actionFrom('?/outcome', data.from)}>
 							<input type="hidden" name="from" value={data.from} />
 							<input type="hidden" name="kind" value={kind} />
 							<Button variant="row">{label}</Button>
@@ -70,7 +71,7 @@
 		<div class="row">
 			<button class="key key-row" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the text'}</button>
 			{#if data.moved}
-				<form method="POST" action="?/outcome">
+				<form method="POST" action={actionFrom('?/outcome', data.from)}>
 					<input type="hidden" name="from" value={data.from} />
 					<input type="hidden" name="kind" value="texted" />
 					<Button variant="row">I texted</Button>
