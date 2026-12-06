@@ -532,8 +532,13 @@ export async function syncStack(t: Db, orgId: string, stackId: string): Promise<
 export async function syncWaitingStacks(db: Db, orgId: string): Promise<number> {
 	let took = 0;
 	for (const s of await stacksWaitingForRow(db, orgId)) {
-		const r = await inGroup(db, orgId, (t) => syncStack(t, orgId, s.id));
-		if (r?.sheetId) took++;
+		// One stack that throws must not stop the rest; the log names it, never its cells.
+		try {
+			const r = await inGroup(db, orgId, (t) => syncStack(t, orgId, s.id));
+			if (r?.sheetId) took++;
+		} catch (error) {
+			console.error(`sheet log stack not written: group ${orgId}, stack ${s.id}, ${error instanceof Error ? error.name : 'error'}`);
+		}
 	}
 	return took;
 }
@@ -859,7 +864,7 @@ export type CancelledStack = {
 	bookingKey: string;
 	personKey: string;
 	stackId: string;
-	/** `cancelled` for a booking that no longer holds its spot, `moved` for one moved away, `late` for a delivery day after a shift that has not passed. */
+	/** `cancelled` for a booking that no longer holds its spot, `moved` for one moved away, `late` for a delivery run on or after a shift still ahead (or another giver after it). */
 	why: 'cancelled' | 'moved' | 'late';
 	shiftDate: string | null;
 	giverDay: string | null;
@@ -870,8 +875,8 @@ export type CancelledStack = {
 
 /**
  * Plans still on a stack that holds a Sheet log row whose booking no longer
- * holds its spot (cancelled, moved), or whose delivery day is after its shift
- * day while the shift is still ahead (the shift moved): the Sheet log is never cleared by itself, so
+ * holds its spot (cancelled, moved), or whose delivery run falls on or after
+ * a shift still ahead (the shift moved): the Sheet log is never cleared by itself, so
  * Updates offers "Clear the app's cells" or "Keep it" (W12). Empty unless the
  * group writes its workbook.
  */
@@ -896,10 +901,13 @@ export async function cancelledOnLog(db: Db, orgId: string): Promise<CancelledSt
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 		const shiftDate = shift?.date ?? null;
 		const holds = schema.HOLDS_SPOT.includes(b.state);
-		// Late means a day after the shift: a pickup or a member handing sheets
-		// over at the shift is planned for the shift day itself, which is normal
-		// (S16). Once the shift is past, the item has nothing left to warn about.
-		const late = holds && filled(p.giver_day) && shiftDate !== null && p.giver_day! > shiftDate && shiftDate >= today;
+		// Late: a delivery run on or after the shift day (W12), or any other giver
+		// after it. A pickup, a drop spot or a member handing sheets over at the
+		// shift is planned for the shift day itself, which is normal (S16). Once
+		// the shift is past, the item has nothing left to warn about.
+		const day = p.giver_day;
+		const lateDay = filled(day) && shiftDate !== null && (day! > shiftDate || (day === shiftDate && p.giver_kind === 'runner'));
+		const late = holds && lateDay && shiftDate! >= today;
 		if (holds && !late) continue;
 		out.push({
 			bookingKey: p.booking_key,

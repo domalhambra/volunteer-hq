@@ -284,7 +284,9 @@ export async function sheetLogNeeds(db: Db, group: Group, now: Date): Promise<Ne
 				? `${first(c.personKey)} cancelled ${day}.`
 				: c.why === 'moved'
 					? `${first(c.personKey)} moved off ${day}.`
-					: `${first(c.personKey)}'s shift is now ${day}, and the sheets are planned for ${weekdayWords(c.giverDay!)}.`;
+					: c.giverDay === c.shiftDate
+						? `The sheets for ${first(c.personKey)}'s ${day} shift are planned for ${day}.`
+						: `${first(c.personKey)}'s shift is now ${day}, and the sheets are planned for ${weekdayWords(c.giverDay!)}.`;
 		items.push({
 			id: `stack-cancelled:${c.bookingKey}`,
 			kind: 'sheetlog',

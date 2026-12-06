@@ -318,6 +318,15 @@ export async function releaseLink(t: Db, orgId: string, sheetId: string, at: Dat
 }
 
 /**
+ * Takes a row whose claim failed off the open rows, so the next stack does not
+ * claim it too and fail the same way (Dennis typed into it). The next read
+ * lists it again if it is still open.
+ */
+async function forgetOpenRow(t: Db, orgId: string, sheetId: string): Promise<void> {
+	await forOrg(t, orgId).delete(schema.sheet_log_open, eq(schema.sheet_log_open.sheet_id, sheetId));
+}
+
+/**
  * The write that claims an open Sheet log row: it puts Circulator on a row the
  * app expects blank there. Any other Sheet log write expects the stack person's
  * name.
@@ -451,6 +460,7 @@ async function drainLeased(
 			const words = result.why === 'changed' ? 'the row changed' : result.why === 'duplicate' ? 'two rows share the ID' : 'no row has the ID';
 			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, ${words}`);
 			if (sheetLog && (claim || result.why !== 'changed')) await releaseLink(db, orgId, w.sheet_id, now);
+			if (claim) await forgetOpenRow(db, orgId, w.sheet_id);
 			continue;
 		}
 		const tries = w.tries + 1;
@@ -463,7 +473,10 @@ async function drainLeased(
 			eq(sw.id, w.id)
 		);
 		console.error(`write failed: group ${orgId}, write ${w.id}, ${w.tab}, ${result.why}, try ${tries}${givenUp ? ', given up' : ''}`);
-		if (givenUp && claim) await releaseLink(db, orgId, w.sheet_id, now);
+		if (givenUp && claim) {
+			await releaseLink(db, orgId, w.sheet_id, now);
+			await forgetOpenRow(db, orgId, w.sheet_id);
+		}
 	}
 	return counts;
 }
@@ -612,7 +625,7 @@ export type WriteProblem = {
 	about?: string | null;
 	tab: string;
 	recordKey: string;
-	kind: 'not-written' | 'held' | 'differs' | 'no-row-left';
+	kind: 'not-written' | 'held' | 'differs' | 'no-row-left' | 'no-count';
 	column?: string;
 	words: string;
 };
@@ -621,7 +634,8 @@ export const WRITE_PROBLEM_WORDS: Record<WriteProblem['kind'], string> = {
 	'not-written': 'Not written to the workbook',
 	held: 'Held: the row changed in the workbook first',
 	differs: 'The workbook shows something else here',
-	'no-row-left': 'Add Sheet log rows with IDs (no open row left)'
+	'no-row-left': 'Add Sheet log rows with IDs (no open row left)',
+	'no-count': 'Type a sheet count so the stack can take a Sheet log row'
 };
 
 /** A held write's words when two rows carry its ID (a copied row): which one is meant is not known. */
@@ -650,15 +664,23 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });
 	}
-	for (const s of await stacksWaitingForRow(db, orgId)) {
-		const [person] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, s.person_key));
-		out.push({
-			tab: SHEET_LOG_TAB,
-			recordKey: `stack:${s.id}`,
-			kind: 'no-row-left',
-			about: stackAbout(person?.name, s.sheets),
-			words: WRITE_PROBLEM_WORDS['no-row-left']
-		});
+	const waiting = await stacksWaitingForRow(db, orgId);
+	if (waiting.length === 0) return out;
+	// A stack claims a row only with a sheet count, so one without a count asks
+	// for the count, not for rows. One with a count waits only when no open row
+	// is free: with a free row it takes one on the next read.
+	const scoped = forOrg(db, orgId);
+	const held = new Set((await scoped.select(schema.sheet_stack, isNotNull(schema.sheet_stack.sheet_log_id))).map((s) => s.sheet_log_id));
+	const freeRow = (await scoped.select(schema.sheet_log_open)).some((o) => !held.has(o.sheet_id));
+	const sp = schema.sheet_plan;
+	const counted = new Set(
+		(await scoped.select(sp, and(isNotNull(sp.stack_id), isNotNull(sp.sheets)))).map((p) => p.stack_id)
+	);
+	for (const s of waiting) {
+		const kind = s.sheets !== null || counted.has(s.id) ? 'no-row-left' : 'no-count';
+		if (kind === 'no-row-left' && freeRow) continue;
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, s.person_key));
+		out.push({ tab: SHEET_LOG_TAB, recordKey: `stack:${s.id}`, kind, about: stackAbout(person?.name, s.sheets), words: WRITE_PROBLEM_WORDS[kind] });
 	}
 	return out;
 }

@@ -314,3 +314,11 @@ Dom, reviewing the screen-review mockups: flat buttons read as labels, not as th
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | A receipt (an organizer's Got them, the keeper's Got them from Alex, Handed to you or Left at a drop spot on `/after`) calls off the person's open pickup that no runner has taken, once nothing of theirs is still out: the run is flagged `cancelled`, never deleted (S11), in the receipt's batch. A pickup a runner has taken stays. | Nobody should be sent for sheets the campaign has, and a runner who took the job hears it from the organizer, not from a flag. | A taken pickup for sheets already received stays on the plan until the organizer cancels it. |
+
+## 2026-12-05, the Sheet log's late item after the final review
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Updates flags a plan as late only for a delivery run on or after the shift day, or any other giver after it, and only while the shift is still ahead. A pickup, a drop spot or a member handing sheets over at the shift, planned for the shift day, is no alarm. Narrows W12's "on or after the shift day". | S16 makes the shift-day handover normal, and both keys on the item take the plan off its stack, which a false alarm should never invite. A past shift has nothing left to warn about. | A member who will truly hand sheets over a day late is still flagged; one handing over late on the shift day itself is not. |
+| "Keep it" and "Clear the app's cells" take the plan off its stack. A booking that still holds its spot then has its report counted nowhere on the Sheet log (the review's M6). Left as is. | The keys exist for cancelled and moved bookings, where leaving the stack is right; the late-item fix above removes the common case of a held booking reaching them. | An organizer who presses Keep it on a real late item must link the person's next stack by hand. |
+| A Sheet log claim that fails takes that row off the open rows until the next read. Problems asks for a sheet count when a waiting stack has none, and lists "no open row left" only when no open row is free. | A row Dennis typed into would otherwise fail every later claim and unlink each stack. A stack with no count cannot claim, so asking for rows sent Dom to add rows that did not help. | A row whose claim failed for a passing Google error waits one read before it can be claimed again. |
