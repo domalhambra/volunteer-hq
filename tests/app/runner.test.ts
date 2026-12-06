@@ -802,7 +802,7 @@ describe('re-check: why a taken pickup is off (2)', () => {
 		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
 		if (!made?.ok) throw new Error('not planned');
 		expect(await cancelRun(db, orgId, DANA, made.id)).toMatchObject({ words: expect.any(String) });
-		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe('Dana took this pickup off the plan. Nothing to collect.');
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("Dana took this pickup off the plan. Nothing to collect. If you already have Finley's sheets, bring them to the Petition Keeper.");
 	});
 });
 
