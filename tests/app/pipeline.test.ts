@@ -336,3 +336,17 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 		expect(synced.key!.href).toMatch(/^\/petition\/collector\?booking=bt&from=/);
 	});
 });
+
+describe('waitedWords', () => {
+	test('counts calendar days in the group zone, so a wait reads the same all day', async () => {
+		const { waitedWords } = await import('../../src/lib/server/app/pipeline');
+		const zone = 'America/New_York';
+		// Signed up at noon New York on Nov 27; just after midnight Dec 6 New York is 9 days, not 8.
+		const since = new Date('2025-11-27T17:00:00Z');
+		expect(waitedWords(since, new Date('2025-12-06T05:16:00Z'), zone)).toBe('9 days');
+		expect(waitedWords(since, new Date('2025-12-06T04:30:00Z'), zone)).toBe('8 days');
+		expect(waitedWords(since, new Date('2025-11-27T23:00:00Z'), zone)).toBe('today');
+		expect(waitedWords(since, new Date('2025-11-28T05:30:00Z'), zone)).toBe('1 day');
+		expect(waitedWords(null, new Date(), zone)).toBe('');
+	});
+});

@@ -10,7 +10,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { LATE } from '../../schedule/custody';
-import { dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { daysBetween, dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { deliveryFor, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
@@ -117,10 +117,10 @@ const initials = (name: string) =>
 		.map((w) => w[0]?.toUpperCase() ?? '')
 		.join('') || '?';
 
-/** "today", "1 day", "5 days". */
-export function waitedWords(since: Date | null, now: Date): string {
+/** "today", "1 day", "5 days": calendar days in the group's time zone, so a wait reads the same all day. */
+export function waitedWords(since: Date | null, now: Date, zone: string): string {
 	if (!since) return '';
-	const days = Math.floor((now.getTime() - since.getTime()) / DAY);
+	const days = daysBetween(todayIn(zone, since), todayIn(zone, now));
 	return days <= 0 ? 'today' : days === 1 ? '1 day' : `${days} days`;
 }
 
@@ -674,7 +674,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			detail: !own && id === 'sheets' && plan?.sheets ? `${plan.sheets} sheets${plan.giver_day ? `, ${dayShort(plan.giver_day)}` : run ? `, drop ${dayShort(run.date)}` : ''}` : null,
 			told: id === 'assigned' && group.petition_on ? toldWords(ix, line.name, line.key, plan, group.time_zone) : null,
 			since: res.since,
-			waited: waitedWords(res.since, now),
+			waited: waitedWords(res.since, now, group.time_zone),
 			late: res.late,
 			gaps: gapsFor(id, p, plan, b, synced, group.petition_on),
 			giver,
