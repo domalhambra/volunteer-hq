@@ -805,3 +805,50 @@ describe('re-check: why a taken pickup is off (2)', () => {
 		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe('Dana took this pickup off the plan. Nothing to collect.');
 	});
 });
+
+describe('last verification: a new runner after They haven\'t come (A)', () => {
+	test('taking or filling a given-back not_come run clears not_come: a new delivery, and Rowan reads right', async () => {
+		for (const fill of [false, true]) {
+			const run = await openRunFor(ROWAN, 'delivery', TODAY, '14 Sample St NE', 40);
+			await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX }, eq(schema.sheet_run.id, run.id));
+			await notCome(db, orgId, ROWAN, run.id, TODAY);
+			await cantDo(db, orgId, ALEX, run.id);
+			if (fill) expect(await planRun(db, orgId, DANA, { kind: 'delivery', personKey: ROWAN, runner: 'Morgan Fixture', runnerKey: MORGAN, date: TODAY, where: null, sheets: null, runnerKnows: false, runId: run.id })).toMatchObject({ ok: true });
+			else expect(await takeRun(db, orgId, MORGAN, run.id)).toMatchObject({ ok: true });
+			const row = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, run.id)))[0];
+			expect(row).toMatchObject({ runner: 'Morgan Fixture', flag: null });
+			expect((await runNeeds(db, await group(), NOW)).filter((i) => i.id.endsWith(run.id))).toEqual([]);
+			expect((await yourSheets(db, orgId, ROWAN, TODAY)).find((x) => x.id === run.id)).toMatchObject({ giver: 'Morgan', notCome: false });
+			// Morgan's Done is a plain delivery, not a dispute.
+			await finishRun(db, orgId, `volunteer:${MORGAN}`, run.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: MORGAN });
+			expect((await runNeeds(db, await group(), NOW)).some((i) => i.id === `run-disputed:${run.id}`)).toBe(false);
+		}
+	});
+});
+
+describe('last verification: why a pickup was called off is read from what called it off (C)', () => {
+	test('a receipt call-off keeps its line after Finley books a new shift', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked', with_circulator: 34 });
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null);
+		// Finley works another shift today, nothing reported yet.
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin-2', source_row: 0, place_key: 'app:nowhere', date: TODAY, start_time: '09:00', end_time: '11:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin-2', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin-2', state: 'booked' });
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("The campaign has Finley's signed sheets. No pickup needed.");
+	});
+});
+
+describe('last verification: one Updates item per run (D)', () => {
+	test('a run given back, past its day, with its drop-off waiting, shows only run-dropped', async () => {
+		await scoped().insert(schema.sheet_request, { source_key: 'app:req-rowan', source_row: 0, person_key: ROWAN, date_asked: '2025-12-01', volunteer: 'Rowan Example', sheets_needed: 40, delivered: false });
+		for (const flag of ['not_come', 'dropped'] as const) {
+			const run = await openRunFor(ROWAN, 'delivery', '2025-12-05', '14 Sample St NE', 40);
+			await scoped().update(schema.sheet_run, { flag }, eq(schema.sheet_run.id, run.id));
+			const ids = (await needsFor(db, await group(), NOW)).items.map((i) => i.id).filter((id) => id.includes(run.id));
+			expect(ids).toEqual([`run-dropped:${run.id}`]);
+			await scoped().update(schema.sheet_run, { flag: 'replaced' }, eq(schema.sheet_run.id, run.id));
+		}
+	});
+});

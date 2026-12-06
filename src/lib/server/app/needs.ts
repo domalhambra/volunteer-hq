@@ -43,8 +43,11 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 	// G14, S11: runs whose plans changed. A cancel's waiting drop-off names the job in place of petition-deliver (G20, PF27).
 	const runs = group.petition_on ? await runNeeds(db, group, now) : [];
 	const waitingCancelled = new Set(runs.filter((i) => i.id.startsWith('run-flagged:request:')).map((i) => i.id.slice('run-flagged:request:'.length)));
+	// One item per run (D): a run given back names its job on run-dropped, so petition-late and petition-runner leave it.
+	const givenBack = new Set(runs.filter((i) => i.id.startsWith('run-dropped:')).map((i) => i.id.slice('run-dropped:'.length)));
+	const sameRun = (i: NeedItem) => /^petition-(late|runner):/.test(i.id) && givenBack.has(i.id.slice(i.id.indexOf(':') + 1));
 	const extra = [
-		...petition.filter((i) => !i.id.startsWith('petition-deliver:') || !waitingCancelled.has(i.id.slice('petition-deliver:'.length))),
+		...petition.filter((i) => (!i.id.startsWith('petition-deliver:') || !waitingCancelled.has(i.id.slice('petition-deliver:'.length))) && !sameRun(i)),
 		...runs,
 		...(await fallbackNeeds(db, group, now)),
 		...(await sheetLogNeeds(db, group, now)),
