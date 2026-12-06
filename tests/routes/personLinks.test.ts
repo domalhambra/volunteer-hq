@@ -782,11 +782,11 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(text(body)).toContain('Change');
 	});
 
-	test('a booking with no plan says Tell us about sheets', async () => {
+	test('a booking with no plan asks Do you have sheets for this shift?', async () => {
 		await setup();
 		const { token } = await devon();
 		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
-		expect(text(render(minePage as never, { props: { data, form: null } as never }).body)).toContain('Tell us about sheets');
+		expect(text(render(minePage as never, { props: { data, form: null } as never }).body)).toContain('Do you have sheets for this shift?');
 	});
 
 	test('Skip this saves the answer without choosing a way back', async () => {
