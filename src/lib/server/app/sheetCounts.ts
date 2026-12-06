@@ -156,9 +156,7 @@ export async function chooseCount(db: Db, orgId: string, by: string, bookingKey:
 		// Chosen after the receipt (I2): the receipt's sheets back move by the difference, in the same batch, so Undo puts them back.
 		const [booking] = await forOrg(t, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
 		if (booking?.retriever?.trim() && count !== pair.counts) {
-			const receipt = (await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, pair.personKey)))
-				.filter((h) => isPick(h.what_happened) && h.date >= pair.doneOn && !isStockRow(h))
-				.sort((a, b) => b.date.localeCompare(a.date))[0];
+			const receipt = await receiptOf(t, orgId, bookingKey);
 			if (receipt)
 				await updateTracked(t, orgId, { by, batch, words: `Sheets back from ${pair.first}: ${sheetsWord(Math.max(0, (receipt.sheets ?? 0) + count - pair.counts))}.` }, 'handoff', receipt.source_key, {
 					sheets: Math.max(0, (receipt.sheets ?? 0) + count - pair.counts)
@@ -166,6 +164,27 @@ export async function chooseCount(db: Db, orgId: string, by: string, bookingKey:
 		}
 		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change, today: todayIn(group.time_zone) };
 	});
+}
+
+/**
+ * The receipt handoff that brought this booking's sheets back (red team 6):
+ * the handoff written in the same batch as the change that filled the
+ * booking's Retriever, the latest one still standing. Null with none.
+ */
+async function receiptOf(t: Db, orgId: string, bookingKey: string) {
+	const scoped = forOrg(t, orgId);
+	const filled = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+	const lines = (await scoped.select(schema.change, eq(schema.change.record_key, bookingKey)))
+		.filter((l) => l.table_name === 'booking' && l.batch && !l.undone_at && !l.undoes && filled(l.after?.retriever) && !filled(l.before?.retriever))
+		.sort((a, b) => b.at.getTime() - a.at.getTime());
+	for (const line of lines) {
+		const inserted = (await scoped.select(schema.change, eq(schema.change.batch, line.batch!))).filter((l) => l.table_name === 'handoff' && l.before === null);
+		for (const h of inserted) {
+			const [row] = await scoped.select(schema.handoff, eq(schema.handoff.source_key, h.record_key));
+			if (row && isPick(row.what_happened) && !isStockRow(row)) return row;
+		}
+	}
+	return null;
 }
 
 /** The person page's line once chosen (G13): the chosen count, who chose and when, the other count, and the history line to undo. */

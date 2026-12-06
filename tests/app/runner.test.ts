@@ -494,6 +494,17 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		expect(await report()).toMatchObject({ count_final: null, signatures: 140 });
 	});
 
+	test("a later choice moves that booking's own receipt, never a later unrelated one (red team 6)", async () => {
+		await pickedUp(5);
+		await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: null }]);
+		// A later receipt for another shift of Finley's.
+		await scoped().insert(schema.handoff, { source_key: 'app:fin-later', source_row: 0, person_key: FINLEY, date: '2025-12-12', what_happened: 'Filled sheets dropped off', sheets: 8 });
+		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report');
+		const back = (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened));
+		expect(back.find((h) => h.source_key === 'app:fin-later')?.sheets).toBe(8);
+		expect(back.find((h) => h.source_key !== 'app:fin-later')?.sheets).toBe(6);
+	});
+
 	test("an organizer's Got them takes the lower count, and a later choice moves it", async () => {
 		await pickedUp(5);
 		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null)).toMatchObject({ ok: true });
