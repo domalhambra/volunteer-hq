@@ -282,3 +282,53 @@ describe('put back and swap', () => {
 		expect(await bookingOf(DEVON, PLAZA_FRI)).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
 	});
 });
+
+describe('plans change: runs are flagged, never deleted (S11, W12 in moved)', () => {
+	const who = { by: 'organizer@example.org', as: 'organizer' as const };
+	const runs = (person: string) => db.select().from(schema.sheet_run).where(and(eq(schema.sheet_run.org_id, orgId), eq(schema.sheet_run.person_key, person)));
+	const delivery = async (person: string, date: string, runner: string | null = 'Alex Sample') =>
+		(await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: person, runner, runner_key: runner ? 'email:alex@example.org' : null, date, sheets: 40 }).returning())[0];
+
+	test('a cancelled shift flags its run and deletes nothing', async () => {
+		const c = (await bookingOf(CASEY, LIBRARY_THU)).source_key;
+		const run = await delivery(CASEY, '2025-12-03');
+		expect(await answer(db, orgId, ZONE, c, 'cancel', who, NOW)).toMatchObject({ ok: true });
+		const [after] = await runs(CASEY);
+		expect(after).toMatchObject({ id: run.id, flag: 'cancelled', done_at: null, runner: 'Alex Sample' });
+		// One Undo puts the booking and the run back.
+		const [line] = await db.select().from(schema.change).where(and(eq(schema.change.org_id, orgId), eq(schema.change.table_name, 'booking')));
+		await undo(db, orgId, line.id, 'organizer@example.org');
+		expect((await runs(CASEY))[0].flag).toBeNull();
+		expect((await bookingOf(CASEY, LIBRARY_THU)).state).toBe('booked');
+	});
+
+	test('a cancel in a synced group flags nothing', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const { flagForBooking } = await import('../../src/lib/server/app/runFlags');
+		await delivery(CASEY, '2025-12-03');
+		const b = await bookingOf(CASEY, LIBRARY_THU);
+		expect(await inGroup(db, orgId, (t) => flagForBooking(t, orgId, { by: 'o', batch: newBatch() }, b, { kind: 'cancelled' }, '2025-12-02'))).toBe(0);
+		expect((await runs(CASEY))[0].flag).toBeNull();
+	});
+
+	test('a moved shift flags its run and a delivery now on or after the shift day', async () => {
+		await addShift('shift:wed', '2025-12-03', '15:00', '16:00', 3);
+		const c = (await bookingOf(CASEY, LIBRARY_THU)).source_key;
+		const served = await delivery(CASEY, '2025-12-03');
+		// Planned for Friday: once Casey moves to Wednesday, it comes on or after the shift day.
+		const late = await delivery(CASEY, '2025-12-05', null);
+		expect(await movePerson(db, orgId, ZONE, c, 'shift:wed', 'organizer@example.org', NOW)).toMatchObject({ ok: true });
+		const flags = new Map((await runs(CASEY)).map((r) => [r.id, r.flag]));
+		expect(flags.get(served.id)).toBe('moved:2025-12-03');
+		expect(flags.get(late.id)).toBe('moved:2025-12-03');
+		expect(await runs(CASEY)).toHaveLength(2);
+	});
+
+	test("a swap for another spot flags the old spot's delivery with the new day", async () => {
+		const c = (await bookingOf(CASEY, LIBRARY_THU)).source_key;
+		const run = await delivery(CASEY, '2025-12-03');
+		const done = await takeSpots(db, orgId, ZONE, { personKey: CASEY, shiftKeys: [PLAZA_FRI], swap: c, by: `volunteer:${CASEY}`, now: NOW });
+		expect(done.swapped).toBe(true);
+		expect((await runs(CASEY)).find((r) => r.id === run.id)?.flag).toBe('moved:2025-12-05');
+	});
+});

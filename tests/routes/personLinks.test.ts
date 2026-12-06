@@ -1243,6 +1243,52 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(body.match(/class="plate band\b/g)?.length).toBe(4);
 	});
 
+	test("Your sheets (G14): the giver, the badge, I got them; They haven't come from the run's date on", async () => {
+		await setup();
+		let words = text((await page(AVERY)).body);
+		expect(words).toContain('Your sheets for Thursday');
+		expect(words).toContain('Casey');
+		expect(words).toContain('40 sheets, Thu Dec 4 to 100 Example St NW');
+		expect(words).toContain('I got them');
+		expect(words).not.toContain("They haven't come");
+		// A day early: refused.
+		expect((await post(AVERY, 'notcome', { run: averyRun })).returned).toMatchObject({ status: 400 });
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		const { body } = await page(AVERY);
+		expect(text(body)).toContain("They haven't come");
+		// G21: with no report due, I got them is the one filled key.
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->I got them</);
+		expect((await post(AVERY, 'notcome', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).flag).toBe('not_come');
+		words = text((await page(AVERY)).body);
+		expect(words).toContain('Thanks, we told your organizer.');
+		expect(words).toContain('They came after all');
+		// The runner sees a line on the run.
+		expect(text((await page(CASEY)).body)).toContain("Avery says the sheets haven't come. Your organizer knows.");
+		expect((await post(AVERY, 'came', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).flag).toBeNull();
+		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).done_at).not.toBeNull();
+		const [h] = await db.select().from(schema.handoff).where(eq(schema.handoff.source_key, (await db.select().from(schema.handoff).where(eq(schema.handoff.runner_key, CASEY))).find((x) => x.person_key === AVERY)!.source_key));
+		expect(h).toMatchObject({ person_key: AVERY, what_happened: 'Blank sheets delivered', sheets: 40 });
+		expect(text((await page(AVERY)).body)).not.toContain('Your sheets for');
+	});
+
+	test('Your sheets is not on a synced link, and its keys answer 404', async () => {
+		await setup('synced');
+		expect(text((await page(AVERY)).body)).not.toContain('Your sheets for');
+		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 404 });
+	});
+
+	test('a called-off delivery shows on the runner\'s link with no keys', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ flag: 'cancelled' }).where(eq(schema.sheet_run.id, averyRun));
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('This run is off. Keep the 40 sheets for another run.');
+		expect(words).toContain('0 to do');
+	});
+
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
 		await setup();
 		const words = text((await page(CASEY)).body);

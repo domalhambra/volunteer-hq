@@ -84,6 +84,35 @@
 		<p class="paper card">You have no shifts coming up.</p>
 	{/if}
 
+	{#if data.sheetsComing.length}
+		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
+		<section class="paper panel">
+			<div class={plate}><h2>Your sheets</h2></div>
+			<ul class="shifts">
+				{#each data.sheetsComing as c (c.id)}
+					<li>
+						<strong>Your sheets for {c.day}</strong>
+						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
+						<span class="badge">{c.badge}</span>
+						{#if c.notCome}
+							<p>Thanks, we told your organizer.</p>
+							<form method="POST" action="?/came" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant="quiet">They came after all</Button>
+							</form>
+						{:else}
+							<form method="POST" action="?/gotblank" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#if data.runner}
 		{@const r = data.runner}
 		<section class="paper panel">
@@ -109,6 +138,7 @@
 							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
 							{#if run.note}<p class="quiet">{run.note}</p>{/if}
 							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
+							{#if run.line}<p class="attention">{run.line}</p>{/if}
 							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
 							<form method="POST" action="?/rundone" class="done">
 								<input type="hidden" name="run" value={run.id} />
@@ -135,6 +165,17 @@
 				</ul>
 			{:else}
 				<p class="pad">No runs for you right now. Take one from the list below.</p>
+			{/if}
+			{#if r.off.length}
+				<ul class="shifts">
+					{#each r.off as o (o.id)}
+						<li>
+							<strong>{o.title}</strong>
+							<p>{o.when}</p>
+							<p class="attention">{o.line}</p>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 
@@ -181,7 +222,7 @@
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={!data.report} />
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={data.spotsPrimary} />
 	{/if}
 
 	{#if data.slug}
@@ -256,6 +297,22 @@
 	/* Signed sheets: a graphite edge. */
 	.badge.signed {
 		border-left: 4px solid var(--section-800);
+	}
+	/* The giver chip (G9): a graphite disc with initials, the name in bold, what they are in small words. */
+	.giver {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.disc {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 50%;
+		background: var(--section-800);
+		color: var(--surface-raised);
 	}
 	.stockline {
 		align-self: flex-start;

@@ -12,6 +12,7 @@ import { LATE, reportIn } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
 import { shiftsBetween } from './schedule';
 import { petitionNeeds } from './petition';
+import { runNeeds } from './runner';
 import { blankBackHref, blankSheets, callOrText, collectWords, daysSinceAsked, firstWord, gotFromRunner, groupSettings, pickupPlanned, planPickupHref, sigs, stillOut } from './homeNumbers';
 import { appEdits, canChange } from './mode';
 
@@ -39,7 +40,16 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 	const petition = (group.petition_on ? await petitionNeeds(db, group, now) : []).filter(
 		(i) => !i.id.startsWith('petition-held:') || ![...back.reported].some((k) => i.id.startsWith(`petition-held:${k}:`))
 	);
-	const extra = [...petition, ...(await fallbackNeeds(db, group, now)), ...(await sheetLogNeeds(db, group, now)), ...back.items];
+	// G14, S11: runs whose plans changed. A cancel's waiting drop-off names the job in place of petition-deliver (G20, PF27).
+	const runs = group.petition_on ? await runNeeds(db, group, now) : [];
+	const waitingCancelled = new Set(runs.filter((i) => i.id.startsWith('run-flagged:request:')).map((i) => i.id.slice('run-flagged:request:'.length)));
+	const extra = [
+		...petition.filter((i) => !i.id.startsWith('petition-deliver:') || !waitingCancelled.has(i.id.slice('petition-deliver:'.length))),
+		...runs,
+		...(await fallbackNeeds(db, group, now)),
+		...(await sheetLogNeeds(db, group, now)),
+		...back.items
+	];
 	// G20: report-missing names the job of a shift's after-record for the bookings that can report.
 	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra }).filter(
 		(i) => !i.id.startsWith('after:') || !back.afterShifts.has(i.id.slice('after:'.length))

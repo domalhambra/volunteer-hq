@@ -6,7 +6,10 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib/server/app/petition';
 import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { carrying, fromStock, gotItIllGo, openRunsNear, runnerStock, stockAfter, takeRun } from '../../src/lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
+import { needsFor } from '../../src/lib/server/app/needs';
+import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { answer } from '../../src/lib/server/app/book';
 import { undo } from '../../src/lib/server/app/history';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 
@@ -220,5 +223,138 @@ describe("What you're carrying and the stock line (G11, G12)", () => {
 		expect(await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: ALEX })).toBeNull();
 		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, made.id)))[0].done_at).toBeNull();
 		expect(await finishRun(db, orgId, `volunteer:${MORGAN}`, made.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: MORGAN })).toMatchObject({ words: expect.any(String) });
+	});
+});
+
+describe("When a delivery does not come, or plans change (G14, S11)", () => {
+	const deliver = async (date = TODAY, runner: { name: string; key: string } = { name: 'Alex Sample', key: ALEX }) => {
+		const made = await planRun(db, orgId, DANA, { kind: 'delivery', personKey: ROWAN, runner: runner.name, runnerKey: runner.key, date, where: null, sheets: 40, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		return made.id;
+	};
+	const runOf = async (id: string) => (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, id)))[0];
+	const updates = async () => (await needsFor(db, await group(), NOW)).items;
+
+	test('I got them logs the handoff and closes the run', async () => {
+		const id = await deliver();
+		const [sheets] = await yourSheets(db, orgId, ROWAN, TODAY);
+		expect(sheets).toMatchObject({ id, giver: 'Alex', initials: 'AS', badge: '40 sheets, Mon Dec 8 to 14 Sample St NE', canSayNotCome: true, notCome: false });
+		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: true, words: 'Thank you. Your sheets are on the record.' });
+		expect((await runOf(id)).done_at).not.toBeNull();
+		const [h] = await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN));
+		expect(h).toMatchObject({ what_happened: 'Blank sheets delivered', sheets: 40, runner_key: ALEX });
+		expect(sheetsOutFrom(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN)))).toBe(40);
+		// Only the person the sheets are for may say so, once.
+		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: false });
+		expect(await yourSheets(db, orgId, ROWAN, TODAY)).toEqual([]);
+	});
+
+	test("I got them is Rowan's alone", async () => {
+		const id = await deliver();
+		expect(await gotBlank(db, orgId, FINLEY, id)).toMatchObject({ ok: false });
+		expect((await runOf(id)).done_at).toBeNull();
+	});
+
+	test("They haven't come moves no sheets and is red on Updates at once", async () => {
+		const tomorrow = await deliver('2025-12-09');
+		// Not before the run's date.
+		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: false });
+		expect((await yourSheets(db, orgId, ROWAN, TODAY))[0].canSayNotCome).toBe(false);
+		await scoped().update(schema.sheet_run, { date: TODAY }, eq(schema.sheet_run.id, tomorrow));
+		expect(await notCome(db, orgId, ROWAN, tomorrow, TODAY)).toMatchObject({ ok: true, words: 'Thanks, we told your organizer.' });
+		expect((await runOf(tomorrow)).flag).toBe('not_come');
+		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN))).toEqual([]);
+		const item = (await updates()).find((i) => i.id === `run-not-come:${tomorrow}`);
+		expect(item).toMatchObject({ kind: 'sheets', late: true, words: "Rowan's 40 sheets haven't come. Alex was due Mon Dec 8." });
+		expect(item?.actions.map((a) => a.label)).toEqual(['Call Alex', 'Choose who drops them off']);
+		// The runner sees a line on the run.
+		expect((await myRuns(db, orgId, ALEX))[0].line).toBe("Rowan says the sheets haven't come. Your organizer knows.");
+	});
+
+	test("with no press, run-not-come comes the day after the run's date and petition-late does not", async () => {
+		const today = await deliver(TODAY);
+		const yesterday = await deliver('2025-12-07', { name: 'Morgan Fixture', key: MORGAN });
+		const ids = (await updates()).map((i) => i.id);
+		expect(ids).toContain(`run-not-come:${yesterday}`);
+		expect(ids).not.toContain(`petition-late:${yesterday}`);
+		expect(ids).not.toContain(`run-not-come:${today}`);
+		expect((await runNeeds(db, await group(), NOW)).find((i) => i.id === `run-not-come:${yesterday}`)?.words).toBe("Rowan's 40 sheets haven't come. Morgan was due Sun Dec 7.");
+	});
+
+	test('choosing a new giver closes the flagged run as replaced', async () => {
+		const first = await deliver();
+		await notCome(db, orgId, ROWAN, first, TODAY);
+		const second = await deliver(TODAY, { name: 'Morgan Fixture', key: MORGAN });
+		expect((await runOf(first)).flag).toBe('replaced');
+		expect((await runOf(second)).flag).toBeNull();
+		expect((await petitionState(db, await group(), NOW)).runs.map((r) => r.id)).not.toContain(first);
+		expect(await myRuns(db, orgId, ALEX)).toEqual([]);
+		expect((await updates()).some((i) => i.id === `run-not-come:${first}`)).toBe(false);
+	});
+
+	test('choosing a drop spot as the giver closes the flagged run as replaced too', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-rowan', source_row: 0, place_key: 'app:nowhere', date: '2025-12-12', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-rowan', source_row: 0, person_key: ROWAN, shift_key: 'app:shift-rowan', state: 'booked' });
+		expect(await saveSheetPlan(db, orgId, DANA, ['app:booking-rowan'], { has: 'dropoff', sheets: 40, deliverTo: '14 Sample St NE', wantBy: null, pickupAt: null })).toMatchObject({ ok: true });
+		const [open] = await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, ROWAN));
+		await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX, flag: 'not_come' }, eq(schema.sheet_run.id, open.id));
+		expect(await markAssigned(db, orgId, DANA, 'app:booking-rowan', { kind: 'spot', who: 'Campaign office', day: null })).toMatchObject({ ok: true });
+		expect((await runOf(open.id)).flag).toBe('replaced');
+	});
+
+	test("an organizer's cancelRun flags the run and deletes nothing; Undo puts it back", async () => {
+		const id = await deliver('2025-12-10');
+		const { cancelRun } = await import('../../src/lib/server/app/petition');
+		const done = await cancelRun(db, orgId, DANA, id);
+		expect(await runOf(id)).toMatchObject({ flag: 'cancelled', done_at: null });
+		expect((await undo(db, orgId, done!.change, DANA)).ok).toBe(true);
+		expect((await runOf(id)).flag).toBeNull();
+	});
+
+	test('They came after all clears the flag', async () => {
+		const id = await deliver();
+		await notCome(db, orgId, ROWAN, id, TODAY);
+		expect((await yourSheets(db, orgId, ROWAN, TODAY))[0].notCome).toBe(true);
+		expect(await cameAfterAll(db, orgId, ROWAN, id)).toMatchObject({ ok: true });
+		expect((await runOf(id)).flag).toBeNull();
+		expect((await yourSheets(db, orgId, ROWAN, TODAY))[0].notCome).toBe(false);
+		expect((await updates()).some((i) => i.id === `run-not-come:${id}`)).toBe(false);
+	});
+
+	test("I can't do it puts the run back in the open list", async () => {
+		const id = await deliver('2025-12-09');
+		expect(await cantDo(db, orgId, ALEX, id)).toMatchObject({ ok: true });
+		expect((await runOf(id)).runner).toBeNull();
+		expect((await openRunsNear(db, orgId, MORGAN, TODAY)).map((r) => r.runId)).toContain(id);
+		const item = (await updates()).find((i) => i.id === `run-dropped:${id}`);
+		expect(item).toMatchObject({ late: true, words: "The runner can't do the delivery to Rowan on Tue Dec 9. It is open for another runner." });
+		// Someone takes it: the item goes.
+		expect(await takeRun(db, orgId, MORGAN, id)).toMatchObject({ ok: true });
+		expect((await runOf(id)).flag).toBeNull();
+		expect((await updates()).some((i) => i.id === `run-dropped:${id}`)).toBe(false);
+	});
+
+	test('a cancelled shift flags its run; the runner keeps the sheets for another run', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-rowan', source_row: 0, place_key: 'app:nowhere', date: '2025-12-12', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-rowan', source_row: 0, person_key: ROWAN, shift_key: 'app:shift-rowan', state: 'booked' });
+		const id = await deliver('2025-12-10');
+		expect(await answer(db, orgId, 'America/New_York', 'app:booking-rowan', 'cancel', { by: `volunteer:${ROWAN}`, as: 'volunteer' }, NOW)).toMatchObject({ ok: true });
+		expect(await runOf(id)).toMatchObject({ flag: 'cancelled', done_at: null });
+		expect(await myRuns(db, orgId, ALEX)).toEqual([]);
+		expect(await calledOff(db, orgId, ALEX, TODAY)).toEqual([{ id, title: 'Drop off 40 sheets to Rowan Example', when: 'Wed Dec 10', line: 'Rowan cancelled. Keep the 40 sheets for another run.' }]);
+		const item = (await updates()).find((i) => i.id === `run-flagged:${id}`);
+		expect(item?.words).toBe("Rowan cancelled. Alex's delivery of 40 sheets for Wed Dec 10 is off. Alex keeps the sheets for another run.");
+	});
+
+	test('a cancel whose drop-off has no run yet says a drop-off is still waiting', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-rowan', source_row: 0, place_key: 'app:nowhere', date: '2025-12-12', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-rowan', source_row: 0, person_key: ROWAN, shift_key: 'app:shift-rowan', state: 'booked' });
+		await scoped().insert(schema.sheet_request, { source_key: 'app:req-rowan', source_row: 0, person_key: ROWAN, date_asked: '2025-12-05', volunteer: 'Rowan Example', sheets_needed: 40, delivered: false });
+		expect((await updates()).some((i) => i.id.startsWith('run-flagged:'))).toBe(false);
+		await answer(db, orgId, 'America/New_York', 'app:booking-rowan', 'cancel', { by: `volunteer:${ROWAN}`, as: 'volunteer' }, NOW);
+		const items = await updates();
+		expect(items.find((i) => i.id === 'run-flagged:request:app:req-rowan')).toMatchObject({ late: true, words: 'Rowan cancelled. A drop-off is still waiting.' });
+		// One item per job (G20): not also petition-deliver.
+		expect(items.some((i) => i.id === 'petition-deliver:app:req-rowan' || i.id === 'petition-deliver')).toBe(false);
 	});
 });
