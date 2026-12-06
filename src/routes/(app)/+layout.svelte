@@ -25,6 +25,8 @@
 				]
 	);
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+	// W7: after a save from a Pipeline row, the move line shows in the list where the row was, so not here too.
+	const inPlace = $derived(page.url.pathname === '/pipeline' && page.url.searchParams.has('saved'));
 </script>
 
 <header class="bar">
@@ -53,7 +55,7 @@
 	</div>
 </div>
 
-{#if f.flash}
+{#if f.flash && !inPlace}
 	<div class="toast wrap" role="status">
 		<p>{f.flash.words}</p>
 		{#if f.flash.next}

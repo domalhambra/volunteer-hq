@@ -124,7 +124,9 @@
 		job = null;
 		jobForm = null;
 		dialog?.close();
-		await goto(next.href, { replaceState: true, invalidateAll: true });
+		// W7: back on the page it opened from, the page keeps its scroll; focus below brings the row into view.
+		const same = new URL(next.href, location.origin).pathname === new URL(under, location.origin).pathname;
+		await goto(next.href, { replaceState: true, invalidateAll: true, reset: !same });
 		// Focus returns to the row the job opened from, else the page heading.
 		await tick();
 		const el = focusTarget(document, rowId);

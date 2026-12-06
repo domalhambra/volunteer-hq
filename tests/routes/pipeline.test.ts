@@ -61,6 +61,7 @@ const panelOf = (body: string, n: number) => {
 	const end = body.indexOf('</details>', at);
 	return body.slice(at, end);
 };
+const text = (html: string) => html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
 beforeEach(async () => {
 	db = await testDb();
@@ -143,7 +144,11 @@ describe('the Pipeline page', () => {
 		await booked('p7', ahead(-6));
 		await db.update(schema.booking).set({ state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', in_field_hands: 25 }).where(eq(schema.booking.source_key, 'b-p7'));
 		const body = await page('/pipeline?stop=2');
-		expect(body).toContain('From 7, back to 2: 1 person to book again. Someone who books again starts over at Volunteer assigned.');
+		expect(text(body)).toContain('From 7, back to 2: 1 person to book again . Someone who books again starts over at Volunteer assigned.');
+		// W6: the arrow, and the count is a link to stop 7.
+		const loop = body.slice(body.indexOf('class="loop'), body.indexOf('</p>', body.indexOf('class="loop')));
+		expect(loop).toContain('↺');
+		expect(loop).toMatch(/<a href="\/pipeline\?stop=7"[^>]*>1 person to book again<\/a>/);
 		expect(body).toMatch(/When a row is done, that person moves to 3\s+Sheets assigned to volunteer\. 1 person\s+is there, waiting for the check-in two days before their shift\./);
 		expect(body).toContain('Go to 3, Sheets assigned to volunteer');
 	});
@@ -217,6 +222,124 @@ describe('the Pipeline page', () => {
 	test('a viewer cannot open the pipeline', async () => {
 		const { thrown } = await outcome(() => load('/pipeline', 'viewer'));
 		expect(thrown?.status).toBe(403);
+	});
+});
+
+describe('the stop 3 list as the mockup draws it (M7 to M11)', () => {
+	async function atThree() {
+		await person('alex', 'Alex Sample', { can_run_sheets: true });
+		await person('pl', 'Rowan Example');
+		await booked('pl', ahead(6), { has: 'dropoff', sheets: 30 });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: 'pl', runner: 'Alex Sample', runner_key: 'alex', date: ahead(-2), sheets: 30 });
+		await person('po', 'Avery Sample');
+		await booked('po', ahead(4), { has: 'have', sheets: 20 });
+		await db.update(schema.sheet_plan).set({ giver_kind: 'own', giver: 'own', assigned_at: new Date() }).where(eq(schema.sheet_plan.booking_key, 'b-po'));
+	}
+
+	test('the late row first, its badge, the red reason under the bar, the sort note', async () => {
+		await atThree();
+		const body = await page('/pipeline?stop=3');
+		const list = body.slice(body.indexOf('id="stop-list"'));
+		const words = text(list);
+		expect(words).toContain('Late handoffs first, then the soonest shift.');
+		expect(list.indexOf('Rowan Example')).toBeLessThan(list.indexOf('Avery Sample'));
+		expect(words).toMatch(/30 sheets drop \w{3} \w{3} \d+/);
+		// The bar, then the late reason in red.
+		const rowan = list.slice(list.indexOf('Rowan Example'), list.indexOf('Avery Sample'));
+		expect(rowan).toMatch(/<ol class="steps[\s\S]*<\/ol>[\s\S]*<p class="wait late[^"]*">Late: due/);
+		// M11: the shift line has the time.
+		expect(words).toMatch(/\w{3} \w{3} \d+, 10 am · Fixture Park/);
+		expect(list).toMatch(/<ul class="rows paper[^"]*rows3/);
+	});
+
+	test('own sheets: the green-edged badge and the green line (M8)', async () => {
+		await atThree();
+		const list = (await page('/pipeline?stop=3')).slice(0);
+		expect(list).toMatch(/<span class="need own[^"]*">\s*<span class="paper-icon[^>]*><\/span>\s*<b[^>]*>20<\/b>/);
+		expect(list).toMatch(/<p class="inhand[^"]*">Nobody needs to bring them<\/p>/);
+		expect(text(list)).toMatch(/Check in \w{3} \w{3} \d+\./);
+	});
+
+	test('stop 1 says longest wait first (M10)', async () => {
+		await newSignup('p1', 'Rowan Example', 2);
+		const body = await page('/pipeline?stop=1');
+		const words = text(body.slice(body.indexOf('id="stop-list"')));
+		expect(words).toContain('Longest wait first.');
+		expect(words).not.toContain('priority place');
+	});
+});
+
+describe('after a save, the page stays where it was (W7)', () => {
+	test('row keys keep the view and name the row, so the save comes back to it', async () => {
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		await person('ph', 'Avery Sample');
+		await booked('ph', ahead(10), { has: 'have', sheets: 20 });
+		const data = await load('/pipeline?stop=2&all=1');
+		const rows = data.rows as { name: string; key: { href: string | null; fields: Record<string, string>; from: string } }[];
+		const back = (who: string, i: number) => `/pipeline?stop=2&all=1&saved=${who}&at=${i}#saved`;
+		expect(rows[0].key.from).toBe(back('pd', 0));
+		expect(rows[0].key.href).toContain(`from=${encodeURIComponent(back('pd', 0))}`);
+		expect(rows[1].key.fields).toMatchObject({ from: back('ph', 1), back: back('ph', 1) });
+		// The dropdown keeps its own way back.
+		const two = (data.stops as { n: number; longest: { key: { from: string } | null }[] }[]).find((s) => s.n === 2)!;
+		expect(two.longest[0].key?.from).toBe('/pipeline?stop=2');
+	});
+
+	test('the move line shows where the row was, with Go to', async () => {
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		await person('pe', 'Jules Specimen');
+		await booked('pe', ahead(11), { has: 'dropoff', sheets: 30 });
+		const data = { ...(await load('/pipeline?stop=2&all=1&saved=gone&at=1')), frame: { flash: { words: 'Saved. Hollis has 20 sheets of their own.', next: { n: 3, name: 'Sheets assigned to volunteer', words: 'Hollis moved to 3 Sheets assigned to volunteer. Next stop: 1 waiting for a check-in.', href: '/pipeline?stop=3' } } } };
+		const body = render(PipelinePage as never, { props: { data, form: null } as never }).body;
+		const list = body.slice(body.indexOf('id="stop-list"'));
+		const line = list.slice(list.indexOf('id="saved"'));
+		expect(text(line)).toMatch(/^[^<]*Saved\. Hollis has 20 sheets of their own\. Hollis moved to 3 Sheets assigned to volunteer\. Next stop: 1 waiting for a check-in\. Go to 3/);
+		// It sits where Hollis's row was: after the first row, before the second.
+		expect(list.indexOf('Rowan Example')).toBeLessThan(list.indexOf('id="saved"'));
+		expect(list.indexOf('id="saved"')).toBeLessThan(list.indexOf('Jules Specimen'));
+		expect(line).toMatch(/<a class="key key-row[^"]*" href="\/pipeline\?stop=3">Go to (<!---->)?3<\/a>/);
+	});
+
+	test('a row that stays shows the line inside it', async () => {
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		const data = { ...(await load('/pipeline?stop=2&saved=pd&at=0')), frame: { flash: { words: 'Saved.', next: { n: 2, name: 'Volunteer assigned', words: 'Rowan is still at 2 Volunteer assigned: no runner yet.', href: '/pipeline?stop=2' } } } };
+		const body = render(PipelinePage as never, { props: { data, form: null } as never }).body;
+		const row = body.slice(body.indexOf('id="row-pd-'), body.indexOf('</li>', body.indexOf('id="row-pd-')));
+		expect(row).toContain('id="saved"');
+		expect(text(row)).toContain('Rowan is still at 2 Volunteer assigned: no runner yet.');
+	});
+
+	test('the toast at the top leaves the move line to the row on the Pipeline', async () => {
+		const state = (await import('$app/state')) as unknown as { page: { url: URL } };
+		const was = state.page.url;
+		const frame = { orgName: 'Made-up Group', who: 'a@example.test', role: 'organizer', mode: 'moved', petitionOn: true, lastMatched: '', readError: null, toFix: null, workbook: null, flash: { words: 'Saved.' } };
+		const draw = () => render(Layout, { props: { data: { frame }, children: createRawSnippet(() => ({ render: () => '<main>page</main>' })) } as never }).body;
+		try {
+			state.page.url = new URL('http://localhost/pipeline?stop=2&saved=pd&at=0');
+			expect(draw()).not.toContain('role="status"');
+			state.page.url = new URL('http://localhost/pipeline?stop=2');
+			expect(draw()).toContain('role="status"');
+		} finally {
+			state.page.url = was;
+		}
+	});
+
+	test('"Yes, Hollis has 20" names the move', async () => {
+		const giver = await import('../../src/routes/(app)/petition/giver/+page.server');
+		const { saveSheetPlan } = await import('../../src/lib/server/app/sheetPlan');
+		await person('ph', 'Hollis Sample');
+		await booked('ph', ahead(10));
+		await saveSheetPlan(db, orgId, 'o', ['b-ph'], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const from = '/pipeline?stop=2&all=1&saved=ph&at=0#saved';
+		const ev = await eventFor(db, orgId, { path: '/petition/giver', form: { person: 'ph', count: '20', from, back: from } });
+		const { thrown } = await outcome(() => giver.actions.own(ev));
+		expect(thrown).toMatchObject({ status: 303, location: from });
+		const f = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(f.next).toMatchObject({ n: 3 });
+		expect(f.next.words).toMatch(/^Hollis moved to 3 Sheets assigned to volunteer\./);
 	});
 });
 

@@ -245,6 +245,8 @@ describe('the red team keys (3, 4, 5)', () => {
 		const { needPerson } = await import('../../src/lib/server/app/pipeline');
 		expect(needPerson({ id: 'x', kind: 'sheets', words: 'w', at: new Date(), actions: [{ label: 'Call Rowan', href: '/people/new%3Arowan/call' }] } as never)).toBe(ROWAN);
 		expect(needPerson({ id: 'y', kind: 'sheets', words: 'w', at: new Date(), actions: [{ label: 'Plan', href: '/petition/plan?kind=delivery&person=p9' }] } as never)).toBe('p9');
+		// B6: an item that names its person wins over a first link to someone else ("Call Dell" on Bryn's item).
+		expect(needPerson({ id: 'z', kind: 'sheets', words: 'w', at: new Date(), person: 'bryn', actions: [{ label: 'Call Dell', href: '/people/dell/call' }] } as never)).toBe('bryn');
 		const updates = await import('../../src/routes/(app)/updates/+page.server');
 		const UpdatesPage = (await import('../../src/routes/(app)/updates/+page.svelte')).default;
 		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'dana.organizer@example.org', role: 'organizer', name: 'Dana Organizer' }).returning();

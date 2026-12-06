@@ -611,6 +611,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-disputed:${r.id}`,
 				kind: 'sheets',
 				who: first,
+				person: r.person_key,
 				words: `${first} says the ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} marked them delivered ${formatDay(todayIn(group.time_zone, r.done_at!))}.`,
 				actions: [
 					{ label: `${first} has them`, post: '/updates?/settle', fields: { run: r.id } },
@@ -626,6 +627,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-not-come:${r.id}`,
 				kind: 'sheets',
 				who: first,
+				person: r.person_key,
 				words: `${first}'s ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} was due ${formatDay(r.date)}.`,
 				actions: [call(r), plan(r.person_key)],
 				at,
@@ -638,6 +640,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-dropped:${r.id}`,
 				kind: 'sheets',
 				who: first,
+				person: r.person_key,
 				words: `The runner can't do the ${r.kind} ${r.kind === 'delivery' ? 'to' : 'from'} ${first} on ${formatDay(r.date)}${said}. It is open for another runner.`,
 				actions: [{ label: 'Choose a runner', href: `/petition/plan?fill=${q(r.id)}` }],
 				at,
@@ -648,6 +651,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-flagged:${r.id}`,
 				kind: 'sheets',
 				who: first,
+				person: r.person_key,
 				words: `${first} moved to ${formatDay(movedTo(r.flag)!)}. The ${sheetsWord(r.sheets)} ${r.runner ? `${firstName(r.runner)} brings` : 'planned'} for ${formatDay(r.date)} may need a new day.`,
 				actions: [plan(r.person_key), ...(r.runner ? [call(r)] : [{ label: 'Choose a runner', href: `/petition/plan?fill=${q(r.id)}` }])],
 				at,
@@ -658,6 +662,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-flagged:${r.id}`,
 				kind: 'sheets',
 				who: first,
+				person: r.person_key,
 				// The spec's words (M1): the same line the runner sees.
 				words: `${first} cancelled. Keep the ${sheetsWord(r.sheets)} for another run.`,
 				actions: [{ label: 'Keep them for another run', post: '/updates?/keep', fields: { run: r.id } }, call(r)],
@@ -678,6 +683,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 			id: `run-flagged:request:${req.source_key}`,
 			kind: 'sheets',
 			who: first,
+			person: req.person_key,
 			words: `${first} cancelled. A drop-off is still waiting.`,
 			actions: [{ label: 'See who has sheets', href: '/petition/sheets?show=asked' }],
 			at,
@@ -873,6 +879,7 @@ async function suggestionNeeds(db: Db, orgId: string): Promise<NeedItem[]> {
 			id: `run-suggested:${sg.id}`,
 			kind: 'sheets',
 			who: forWhom,
+			person: run.person_key,
 			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
 			actions: [
 				sg.person_key

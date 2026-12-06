@@ -320,7 +320,8 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 		await db.insert(schema.handoff).values({ ...mirrored('h-po'), person_key: 'po', date: '2026-12-08', what_happened: 'Blank sheets delivered', sheets: 20 });
 		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
 		expect(row.tag).toEqual({ words: 'Has their own sheets', tone: 'ready' });
-		expect(row.ownBadge).toBe('20 blank sheets, on the record');
+		expect(row.own).toBe(true);
+		expect(row.need).toEqual({ n: 20, unit: 'blank sheets', what: 'on the record', tone: 'own' });
 		expect(row.giver).toBeNull();
 		expect(row.steps).toBeNull();
 	});
@@ -352,6 +353,86 @@ describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16
 		const synced = (await pipeline(db, await group({ mode: 'synced' }), NOW, 'week')).people.get(5)![0];
 		expect(synced.key?.label).toBe('Name who picks up');
 		expect(synced.key!.href).toMatch(/^\/petition\/collector\?booking=bt&from=/);
+	});
+});
+
+describe('the stop rows as the mockup draws them (M7 to M11)', () => {
+	test('stop 3: late handoffs first, then the soonest shift, even before a priority place (M9)', async () => {
+		await shift('s14', 'pl-fix', '2026-12-14');
+		await shift('s16', 'pl-sam', '2026-12-16');
+		await db.insert(schema.priority).values({ ...mirrored('pr1'), week_of: '2026-12-14', place_or_event_1: 'Fixture Park', place_or_event_1_key: 'pl-fix' });
+		await person('alex', 'Alex Sample', { can_run_sheets: true, home_quadrant: 'NE' });
+		await person('morgan', 'Morgan Fixture', { can_run_sheets: true, home_quadrant: 'SE' });
+		await person('pr', 'Rowan Example');
+		await booking('br', 'pr', 's14');
+		await plan('br', 'pr', 's14', { has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: 'pr', runner: 'Alex Sample', runner_key: 'alex', date: '2026-12-12', sheets: 40 });
+		await person('pa', 'Avery Sample');
+		await booking('ba', 'pa', 's16');
+		await plan('ba', 'pa', 's16', { has: 'dropoff', sheets: 30, deliver_to: '12 Sample St NE' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: 'pa', runner: 'Morgan Fixture', runner_key: 'morgan', date: '2026-12-08', sheets: 30 });
+		const three = (await pipeline(db, await group(), NOW, 'week')).people.get(3)!;
+		expect(three.map((r) => r.name)).toEqual(['Avery Sample', 'Rowan Example']);
+		// M7: the sheet badge with the drop date; the late reason, red, under the bar.
+		expect(three[0]).toMatchObject({
+			need: { n: 30, unit: 'sheets', what: 'drop Tue Dec 8', tone: 'need' },
+			lateLine: 'Late: due Tue Dec 8, not marked delivered.',
+			shiftAt: 'Wed Dec 16, 10 am · Sample Library'
+		});
+		expect(three[1]).toMatchObject({ need: { n: 40, unit: 'sheets', what: 'drop Sat Dec 12', tone: 'need' }, lateLine: null });
+	});
+
+	test('stop 3, own sheets: the badge with the green edge and the check-in day (M8)', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('po', 'Avery Sample');
+		await booking('bo', 'po', 's16');
+		await plan('bo', 'po', 's16', { has: 'have', sheets: 20, giver_kind: 'own', giver: 'own', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
+		expect(row).toMatchObject({ own: true, need: { n: 20, unit: 'blank sheets', what: 'on the record', tone: 'own' }, checkIn: 'Check in Mon Dec 14.' });
+	});
+
+	test('stop 1 sorts the longest wait first, and the notes say how each stop sorts (M9, M10)', async () => {
+		const { sortNote } = await import('../../src/lib/server/app/pipeline');
+		await person('p1', 'Rowan Example', { is_new: true });
+		await db.insert(schema.signup_answer).values({ ...mirrored('su1'), tab: 'Signups', person_key: 'p1', submitted_on: '2026-12-08', answers: [] });
+		await person('p2', 'Avery Sample', { is_new: true });
+		await db.insert(schema.signup_answer).values({ ...mirrored('su2'), tab: 'Signups', person_key: 'p2', submitted_on: '2026-12-05', answers: [] });
+		const one = (await pipeline(db, await group(), NOW, 'week')).people.get(1)!;
+		expect(one.map((r) => r.name)).toEqual(['Avery Sample', 'Rowan Example']);
+		expect(sortNote('signup')).toBe('Longest wait first.');
+		expect(sortNote('sheets')).toBe('Late handoffs first, then the soonest shift.');
+		expect(sortNote('assigned')).toBe('Shifts at a priority place (★) first, then the soonest shift.');
+	});
+
+	test('stop 3, sheets already in hand with no giver on record: a neutral in-hand chip, never the red "?"', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('ph', 'Avery Sample');
+		await booking('bh', 'ph', 's16');
+		await plan('bh', 'ph', 's16', { has: 'pickup', sheets: 20 });
+		await db.insert(schema.handoff).values({ ...mirrored('h-ph'), person_key: 'ph', date: '2026-12-09', what_happened: 'Blank sheets delivered', sheets: 20 });
+		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)!.find((r) => r.name === 'Avery Sample')!;
+		expect(row.tag.words).toBe('Has sheets, not confirmed');
+		expect(row.giver).toEqual({ kind: 'hand', initials: 'AS', name: 'Sheets in hand', what: 'Avery has them' });
+	});
+
+	test('a row with a shift names its day and time (M11)', async () => {
+		await shift('s18', 'pl-fix', '2026-12-18');
+		await person('pb', 'Rowan Example');
+		await booking('bb', 'pb', 's18');
+		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(2)![0];
+		expect(row.shiftAt).toBe('Fri Dec 18, 10 am · Fixture Park');
+	});
+
+	test('keyFrom moves a key to another way back, and leaves a plain link alone', async () => {
+		const { keyFrom } = await import('../../src/lib/server/app/pipeline');
+		const from = '/pipeline?stop=2&all=1&saved=pj&at=3#saved';
+		const jobKey = { label: 'Plan', href: `/petition/plan?person=pj&from=${encodeURIComponent('/pipeline?stop=2')}`, post: null, fields: {}, job: true, from: '/pipeline?stop=2' };
+		expect(keyFrom(jobKey, from)).toMatchObject({ href: `/petition/plan?person=pj&from=${encodeURIComponent(from)}`, from });
+		const pressKey = { label: 'Yes', href: null, post: '/petition/giver?/own', fields: { person: 'pj', from: '/pipeline?stop=2', back: '/pipeline?stop=2' }, job: false, from: '/pipeline?stop=2' };
+		expect(keyFrom(pressKey, from)!.fields).toEqual({ person: 'pj', from, back: from });
+		const plain = { label: 'See the day', href: '/schedule?day=2026-12-16', post: null, fields: {}, job: false, from: '/pipeline?stop=4' };
+		expect(keyFrom(plain, from)!.href).toBe('/schedule?day=2026-12-16');
+		expect(keyFrom(null, from)).toBeNull();
 	});
 });
 
