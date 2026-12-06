@@ -2,7 +2,8 @@ import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import type { Db } from '../../../lib/server/db/client';
-import { flash, organizer } from '../../../lib/server/app/guard';
+import { changer, flash, organizer } from '../../../lib/server/app/guard';
+import { closeSuggestion } from '../../../lib/server/app/runner';
 import { flush } from '../../../lib/server/app/book';
 import { clearStackCells, keepStack, linkAgain, type SheetLogResult } from '../../../lib/server/sync/sheetLog';
 import { safeBack } from '../../../lib/server/safeBack';
@@ -104,5 +105,17 @@ export const actions: Actions = {
 	/** "Clear the app's cells": a cancelled booking's plan leaves its stack and the app's cells are cleared, guarded (W12). */
 	clearcells: (event) => sheetLogKey(event, 'booking', clearStackCells),
 	/** "Keep it": the plan leaves the stack and the Sheet log row stays (W12). */
-	keepstack: (event) => sheetLogKey(event, 'booking', keepStack)
+	keepstack: (event) => sheetLogKey(event, 'booking', keepStack),
+	/** A runner's recommendation (G18): Make Morgan the runner, Add Sam as a person, or Not now. */
+	suggestion: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const how = String(form.get('how') ?? '');
+		if (how !== 'made-runner' && how !== 'added' && how !== 'not-now') return fail(400, { error: 'That item is gone. Refresh the page.' });
+		const r = await closeSuggestion(getDb(), org.id, member.email, String(form.get('suggestion') ?? ''), how);
+		if (!r) return fail(404, { error: 'That recommendation is closed already.' });
+		if (!r.ok) return fail(400, { error: r.why });
+		flash(event.cookies, r.words, r.change);
+		redirect(303, safeBack(form.get('back'), '/updates'));
+	}
 };

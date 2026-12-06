@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib/server/app/petition';
 import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { answer } from '../../src/lib/server/app/book';
@@ -450,5 +450,69 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'run');
 		expect(await report()).toMatchObject({ signatures: 140, sheets: 6, count_final: 5, count_from: 'run' });
 		expect((await scoped().select(schema.booking, eq(schema.booking.source_key, 'app:booking-fin')))[0].with_circulator).toBe(140);
+	});
+});
+
+describe('Recommend someone else (G18)', () => {
+	const open = async () => (await openRunFor(JORDAN, 'pickup', '2025-12-09', '9 Fixture Rd SW, after 5 pm'))!.id as string;
+	const items = async () => (await runNeeds(db, await group(), NOW)).filter((i) => i.id.startsWith('run-suggested:'));
+	const runOf = async (id: string) => (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, id)))[0];
+
+	test('a recommendation reaches Updates and asks nobody', async () => {
+		const run = await open();
+		expect((await openRunsNear(db, orgId, ALEX, TODAY)).find((n) => n.runId === run)?.runners.map((r) => r.name)).toEqual(['Morgan Fixture']);
+		expect(await recommend(db, orgId, ROWAN, run, { personKey: MORGAN }, null)).toMatchObject({ ok: false });
+		expect(await recommend(db, orgId, ALEX, run, { personKey: ROWAN }, null)).toMatchObject({ ok: false });
+		expect(await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, 'Morgan is close by')).toMatchObject({ ok: true });
+		expect(await runOf(run)).toMatchObject({ runner: null, runner_key: null });
+		expect(await scoped().select(schema.message_sent)).toEqual([]);
+		const [item] = await items();
+		expect(item.words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup. "Morgan is close by"');
+		expect(item.actions.map((a) => a.label)).toEqual(['Make Morgan the runner', 'Call Morgan', 'Not now']);
+		expect((await recommendedFor(db, orgId, run)).map((r) => r.words)).toEqual(['Alex recommends Morgan']);
+	});
+
+	test('Make Morgan the runner fills the run and closes the suggestion', async () => {
+		const run = await open();
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		const made = await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner');
+		expect(made).toMatchObject({ ok: true });
+		expect(await runOf(run)).toMatchObject({ runner: 'Morgan Fixture', runner_key: MORGAN, runner_knows: false });
+		expect((await scoped().select(schema.run_suggestion))[0].closed_at).not.toBeNull();
+		expect(await items()).toEqual([]);
+		expect(await recommendedFor(db, orgId, run)).toEqual([]);
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toBeNull();
+		// One Undo puts the run and the recommendation back.
+		expect((await undo(db, orgId, (made as { change: string }).change, DANA)).ok).toBe(true);
+		expect(await runOf(run)).toMatchObject({ runner: null });
+		expect((await scoped().select(schema.run_suggestion))[0].closed_at).toBeNull();
+		expect(await items()).toHaveLength(1);
+	});
+
+	test('a write-in is not a person until the organizer adds them', async () => {
+		const run = await open();
+		const before = (await scoped().select(schema.person)).length;
+		expect(await recommend(db, orgId, ALEX, run, { name: '  ', phone: null }, null)).toMatchObject({ ok: false });
+		expect(await recommend(db, orgId, ALEX, run, { name: 'Avery Sample', phone: '202-555-0109' }, null)).toMatchObject({ ok: true });
+		expect((await scoped().select(schema.person)).length).toBe(before);
+		const [item] = await items();
+		expect(item.words).toBe("Alex recommends Avery Sample for Jordan's pickup.");
+		expect(item.actions.map((a) => a.label)).toEqual(['Add Avery as a person', 'Call Avery', 'Not now']);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'added')).toMatchObject({ ok: true, words: 'Saved. Added Avery Sample.' });
+		const added = (await scoped().select(schema.person)).find((p) => p.name === 'Avery Sample');
+		expect(added).toMatchObject({ phone: '202-555-0109', can_run_sheets: false });
+		expect(await items()).toEqual([]);
+	});
+
+	test('Not now closes a recommendation and changes nothing else', async () => {
+		const run = await open();
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'not-now')).toMatchObject({ ok: true });
+		expect(await items()).toEqual([]);
+		expect((await runOf(run)).runner).toBeNull();
 	});
 });

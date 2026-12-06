@@ -14,7 +14,7 @@ import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRun } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
@@ -78,6 +78,8 @@ export type NearRun = {
 	area: string;
 	near: 'same' | 'next' | 'across';
 	sheets: number | null;
+	/** G18: the group's other runners, nearest the run first, for "Recommend someone else". */
+	runners: { key: string; name: string }[];
 };
 
 /**
@@ -107,7 +109,11 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				street,
 				area,
 				near: nearness(home, p?.home_quadrant),
-				sheets: r.sheets
+				sheets: r.sheets,
+				runners: people
+					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
+					.sort((a, b) => ORDER[nearness(p?.home_quadrant, a.home_quadrant)] - ORDER[nearness(p?.home_quadrant, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
+					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
 			};
 		})
 		.sort((a, b) => ORDER[a.near] - ORDER[b.near] || a.date.localeCompare(b.date));
@@ -621,6 +627,8 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 			late: true
 		});
 	}
+	// G18: a runner's recommendation, until the organizer decides.
+	items.push(...(await suggestionNeeds(db, group.id, at)));
 	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
 	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
 		const fields = { booking: c.bookingKey };
@@ -651,4 +659,168 @@ export function primaryKey(i: { reportDue: boolean; deliveryDue: boolean; runDue
 	if (i.deliveryDue) return 'got-them';
 	if (i.runDue) return 'done';
 	return 'spots';
+}
+
+type Suggestion = typeof schema.run_suggestion.$inferSelect;
+
+/** "Morgan" for a runner in the group, the write-in's first name otherwise. */
+const suggestedFirst = (sg: Suggestion, people: Map<string, Person>) => firstName(sg.person_key ? people.get(sg.person_key)?.name : sg.name);
+
+/**
+ * "Recommend someone else" (G18): a runner on their own link names another
+ * runner in the group, or writes someone in with a name, a phone if known, and
+ * a note, for a live run with no runner. One `run_suggestion` row: it asks
+ * nobody and books nobody; the organizer decides. Moved only; null for a run
+ * that is not open, or a person who is not a runner here.
+ */
+export async function recommend(
+	db: Db,
+	orgId: string,
+	byPersonKey: string,
+	runId: string,
+	who: { personKey: string } | { name: string; phone: string | null },
+	note: string | null
+): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const found = await runnerIn(t, orgId, byPersonKey);
+		if (!found) return null;
+		if (!found.person.can_run_sheets) return { ok: false as const, why: NOT_A_RUNNER };
+		const scoped = forOrg(t, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || run.runner || !openRun(run)) return { ok: false as const, why: TAKEN_FIRST };
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		let named: string;
+		const row = { run_id: run.id, by: byPersonKey, note: note?.trim() || null, created_at: new Date() };
+		let fields: Partial<Suggestion>;
+		if ('personKey' in who) {
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, who.personKey));
+			if (!r || r.archived || !r.can_run_sheets || r.source_key === run.person_key) return { ok: false as const, why: 'Choose a runner from the list.' };
+			named = r.name ?? 'a runner';
+			fields = { person_key: r.source_key };
+		} else {
+			const name = who.name.trim();
+			if (!name) return { ok: false as const, why: 'Write their name.' };
+			named = name;
+			fields = { name, phone: who.phone?.trim() || null };
+		}
+		const words = `${found.person.name ?? 'A runner'} recommends ${named} for ${runWords(run, p)}.`;
+		const { change } = await insertTracked(t, orgId, { by: `volunteer:${byPersonKey}`, words }, 'run_suggestion', { ...row, ...fields });
+		return { ok: true as const, words: `Sent to your organizer. Nobody is asked until your organizer decides.`, change };
+	});
+}
+
+/**
+ * The organizer decides on a recommendation (G18). `made-runner` fills the
+ * run's runner as Choose who picks up (or drops them off) would (`planRun` on
+ * the open run), `added` adds a write-in as a person, `not-now` only closes
+ * it. Each sets `closed_at` in the same batch as its change, so one Undo
+ * reverses both. Null when the suggestion is gone or already closed; a run
+ * someone took meanwhile is refused.
+ */
+export async function closeSuggestion(db: Db, orgId: string, by: string, id: string, how: 'made-runner' | 'added' | 'not-now'): Promise<Saved | null> {
+	if (!isRunId(id)) return null;
+	const [sg] = await forOrg(db, orgId).select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
+	if (!sg || sg.closed_at) return null;
+	let first: { words: string; change: string } | null = null;
+	if (how === 'made-runner') {
+		if (!sg.person_key) return { ok: false, why: 'Add them as a person first.' };
+		const scoped = forOrg(db, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
+		const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
+		if (!run || !r) return null;
+		const made = await planRun(db, orgId, by, {
+			kind: run.kind,
+			personKey: run.person_key,
+			runner: r.name ?? 'A runner',
+			runnerKey: r.source_key,
+			date: run.date,
+			where: null,
+			sheets: null,
+			runnerKnows: false,
+			runId: run.id
+		});
+		if (!made) return { ok: false, why: TAKEN_FIRST };
+		if (!made.ok) return made;
+		first = { words: made.words, change: made.change };
+	} else if (how === 'added' && !sg.name) return { ok: false, why: 'They are already a person in the group.' };
+	return inGroup(db, orgId, async (t) => {
+		// The close joins the batch of the runner it follows, so Undo reverses both.
+		const batch = (first && (await forOrg(t, orgId).select(schema.change, eq(schema.change.id, first.change)))[0]?.batch) || newBatch();
+		if (how === 'added') {
+			// A write-in becomes a person only here, as Add a person would add them.
+			const name = sg.name!.trim();
+			const { change } = await insertTracked(t, orgId, { by, batch, words: `Added ${name}.` }, 'person', {
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				name,
+				phone: sg.phone?.trim() || null,
+				source_tab: 'App',
+				is_new: true
+			});
+			first = { words: `Saved. Added ${name}.`, change };
+		}
+		const upd = await updateTracked(t, orgId, { by, batch, words: how === 'not-now' ? 'The recommendation is closed: not now.' : 'The recommendation is closed.' }, 'run_suggestion', sg.id, { closed_at: new Date() });
+		return { ok: true as const, words: first?.words ?? 'Saved. The recommendation is closed.', change: first?.change ?? upd!.change };
+	});
+}
+
+/** The open recommendations for a run, for the Pipeline row (G18): "Alex recommends Morgan". */
+export async function recommendedFor(db: Db, orgId: string, runId: string): Promise<{ id: string; personKey: string | null; by: string; name: string; words: string }[]> {
+	if (!isRunId(runId)) return [];
+	const scoped = forOrg(db, orgId);
+	const open = (await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.run_id, runId))).filter((x) => !x.closed_at).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	if (open.length === 0) return [];
+	const people = new Map((await scoped.select(schema.person)).map((p) => [p.source_key, p]));
+	return open.map((sg) => {
+		const by = firstName(people.get(sg.by)?.name);
+		const name = suggestedFirst(sg, people);
+		return { id: sg.id, personKey: sg.person_key, by, name, words: `${by} recommends ${name}` };
+	});
+}
+
+/**
+ * G18: one Updates item per open recommendation on a run still open with no
+ * runner. "Alex recommends Morgan Fixture for Jordan's pickup." with "Make
+ * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
+ * and "Call Sam"; "Not now" closes it.
+ */
+async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedItem[]> {
+	const scoped = forOrg(db, orgId);
+	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+	if (open.length === 0) return [];
+	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, inArray(schema.sheet_run.id, open.map((x) => x.run_id))), scoped.select(schema.person)]);
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const items: NeedItem[] = [];
+	for (const sg of open) {
+		const run = runs.find((r) => r.id === sg.run_id);
+		if (!run || run.runner || !openRun(run)) continue;
+		const by = firstName(personOf.get(sg.by)?.name);
+		const forWhom = firstName(personOf.get(run.person_key)?.name);
+		const named = sg.person_key ? (personOf.get(sg.person_key)?.name ?? 'someone') : (sg.name ?? 'someone');
+		const first = suggestedFirst(sg, personOf);
+		const fields = { suggestion: sg.id };
+		const phone = sg.person_key ? personOf.get(sg.person_key)?.phone : sg.phone;
+		const call = sg.person_key
+			? { label: `Call ${first}`, href: `/people/${q(sg.person_key)}` }
+			: phone
+				? { label: `Call ${first}`, href: `tel:${phone.replace(/[^\d+]/g, '')}` }
+				: null;
+		items.push({
+			id: `run-suggested:${sg.id}`,
+			kind: 'sheets',
+			who: forWhom,
+			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
+			actions: [
+				sg.person_key
+					? { label: `Make ${first} the runner`, post: '/updates?/suggestion', fields: { ...fields, how: 'made-runner' } }
+					: { label: `Add ${first} as a person`, post: '/updates?/suggestion', fields: { ...fields, how: 'added' } },
+				...(call ? [call] : []),
+				{ label: 'Not now', post: '/updates?/suggestion', fields: { ...fields, how: 'not-now' } }
+			],
+			at,
+			late: false
+		});
+	}
+	return items;
 }

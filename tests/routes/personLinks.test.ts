@@ -1375,6 +1375,31 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect((await runOf(devonRun)).runner).toBeNull();
 	});
 
+	test('Recommend someone else: a pop-up with the runners, and a recommendation asks nobody (G18)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		const { body } = await page(CASEY);
+		const words = text(body);
+		const near = words.slice(words.indexOf('Sheets to move near you'));
+		expect(near).toContain('Recommend someone else');
+		expect(near).toContain('Someone else');
+		expect(near).toContain('Send to your organizer');
+		expect(body).toContain('<details class="recommend');
+		expect(body).toMatch(/name="who" value="email:avery@example\.org"/);
+		// Casey is not listed to Casey.
+		expect(body).not.toMatch(/name="who" value="email:casey@example\.org"/);
+		const sent = await post(CASEY, 'recommend', { run: devonRun, who: AVERY, note: 'Lives nearby' });
+		expect(sent.thrown).toMatchObject({ status: 303 });
+		expect((await runOf(devonRun)).runner).toBeNull();
+		const [row] = await db.select().from(schema.run_suggestion);
+		expect(row).toMatchObject({ run_id: devonRun, by: CASEY, person_key: AVERY, note: 'Lives nearby', closed_at: null });
+		expect(await db.select().from(schema.message_sent)).toEqual([]);
+		// Nothing chosen: refused.
+		expect((await post(CASEY, 'recommend', { run: devonRun })).returned).toMatchObject({ status: 400 });
+		// Not a runner: 403.
+		expect((await post(BLAKE, 'recommend', { run: devonRun, who: AVERY })).thrown).toMatchObject({ status: 403 });
+	});
+
 	test("Got it, I'll go sets runner_knows", async () => {
 		await setup();
 		expect((await post(CASEY, 'going', { run: averyRun })).thrown).toMatchObject({ status: 303 });

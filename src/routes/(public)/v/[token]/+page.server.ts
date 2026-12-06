@@ -10,7 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
@@ -139,7 +139,7 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 		home,
 		/** The four parts of town, with how many open runs are in each (the map). */
 		parts: ['Northwest', 'Northeast', 'Southwest', 'Southeast'].map((part) => ({ part, mine: part === home, open: near.filter((n) => n.area === part).length })),
-		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near }))
+		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near, runners: n.runners }))
 	};
 }
 
@@ -180,6 +180,18 @@ export const actions: Actions = {
 		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, `${done.words} It is under Your runs.`));
+	},
+	/** "Recommend someone else" (G18): to the organizer only; it asks and books nobody. */
+	recommend: async (event) => {
+		const { group, person, form, run } = await runnerPost(event);
+		const pick = String(form.get('who') ?? '');
+		const note = String(form.get('note') ?? '');
+		const who = pick && pick !== 'other' ? { personKey: pick } : { name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? '') || null };
+		if (!pick) return fail(400, { error: 'Choose a runner, or write someone in.' });
+		const done = await recommend(getDb(), group.id, person.source_key, run, who, note);
+		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, done.words));
 	},
 	going: async (event) => {
 		const { group, person, run } = await runnerPost(event);
