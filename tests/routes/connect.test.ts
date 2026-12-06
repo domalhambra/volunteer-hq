@@ -157,6 +157,21 @@ describe('connect', () => {
 		expect(held.options).toEqual([]);
 	});
 
+	test('a synced group can check the workbook now, but not connect or stop', async () => {
+		await connected();
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const before = (await getOrg()).last_matched_at!;
+		await new Promise((r) => setTimeout(r, 5));
+		await expect(connectActions.check(event('organizer'))).resolves.toEqual({ checked: true });
+		expect((await getOrg()).last_matched_at!.getTime()).toBeGreaterThan(before.getTime());
+		for (const name of ['connect', 'stop'] as const) {
+			await expect(
+				Promise.resolve().then(() => connectActions[name](event('organizer', { link: LINK, confirm: 'yes' })))
+			).rejects.toMatchObject({ status: 403 });
+		}
+		expect((await getOrg()).workbook_id).toBe(SHEET_ID);
+	});
+
 	test('a moved group cannot connect, check or stop', async () => {
 		await connected();
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
