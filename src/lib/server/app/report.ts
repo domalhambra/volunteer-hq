@@ -12,7 +12,7 @@ import { syncStack } from '../sync/sheetLog';
 import { flush } from './book';
 import { inGroup, logChange } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
-import { handoffEffect, sheetsOutFrom } from '../../schedule/handoffs';
+import { handoffEffect, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { publicShift, type PublicShift } from './volunteer';
@@ -85,7 +85,8 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 		}
 	}
 	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, b.person_key));
-	const received = handoffs.filter((h) => h.date >= since && handoffEffect(h.what_happened) === 'back').sort((x, y) => x.date.localeCompare(y.date))[0];
+	// A runner's stock coming back is not a receipt of their own signatures (C3, PF11).
+	const received = ownRows(handoffs).filter((h) => h.date >= since && handoffEffect(h.what_happened) === 'back').sort((x, y) => x.date.localeCompare(y.date))[0];
 	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key));
 	const done = runs.filter((r) => r.kind === 'pickup' && r.done_at !== null && r.date >= since).sort((x, y) => x.date.localeCompare(y.date))[0];
 	const locked = reportLocked({

@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { handoffEffect } from '../../schedule/handoffs';
+import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun } from '../../schedule/custody';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
@@ -266,7 +266,8 @@ export function sheetLogLines(requests: Request[], handoffs: Handoff[]): SheetLo
 		signaturesVerified: null,
 		notes: h.notes
 	});
-	const rest = handoffs.filter((h) => !used.has(h.source_key)).sort((a, b) => a.date.localeCompare(b.date));
+	// A runner's stock is no one's Sheet log row (C3, PF11).
+	const rest = ownRows(handoffs).filter((h) => !used.has(h.source_key)).sort((a, b) => a.date.localeCompare(b.date));
 	for (const h of rest) {
 		const effect = handoffEffect(h.what_happened);
 		// A pass reads as a pickup from the giver, handed to the receiver, with no signatures counted. It joins a delivery of the same

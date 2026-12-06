@@ -1312,6 +1312,39 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '40' })).thrown).toMatchObject({ status: 303 });
 		expect((await runOf(averyRun)).done_at).not.toBeNull();
 		expect(text((await page(CASEY)).body)).toContain('20 blank sheets');
+		// Pressed again: refused, and said so, not "marked done".
+		const again = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
+		expect(again.returned).toMatchObject({ status: 400, data: { error: 'That run is not yours any more, or it is already done. Nothing was saved.' } });
+	});
+
+	test('Done on a run given to someone else is refused and saves nothing', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ runner: 'Devon Testwell', runner_key: DEVON }).where(eq(schema.sheet_run.id, averyRun));
+		const r = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'That run is not yours any more, or it is already done. Nothing was saved.' } });
+		expect((await runOf(averyRun)).done_at).toBeNull();
+	});
+
+	test('a short run names the Petition Keeper with no signed sheets carried', async () => {
+		await setup();
+		await db.delete(schema.handoff).where(eq(schema.handoff.source_key, 'app:carried'));
+		await db.update(schema.handoff).set({ sheets: 30 }).where(eq(schema.handoff.source_key, 'app:stock'));
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('Needs 40. You have 30. Get 10 more from Dana first.');
+	});
+
+	test('a stock never logged shows no count, never a negative one', async () => {
+		await setup();
+		// No stock logged; Casey delivers 40 to Avery, so the ledger reads below zero.
+		await db.delete(schema.handoff).where(eq(schema.handoff.source_key, 'app:stock'));
+		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-12-05', sheets: 25 });
+		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '40' })).thrown).toMatchObject({ status: 303 });
+		const after = text((await page(CASEY)).body);
+		expect(after).toContain('Blank sheets: not counted yet');
+		expect(after).toContain('Needs 25.');
+		expect(after).not.toContain('You have');
+		expect(after).not.toMatch(/-\d+/);
+		expect(after).not.toContain('Use sheets from my stock');
 	});
 
 	test("a runner's own shift takes sheets from stock", async () => {
