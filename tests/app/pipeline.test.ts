@@ -80,7 +80,7 @@ describe('the Pipeline rows', () => {
 		await person('p3', 'Finley Mock', { home_quadrant: null, is_new: true });
 		const pl = await pipeline(db, await group(), NOW, 'everyone');
 		const one = pl.stops.find((s) => s.n === 1)!;
-		expect(one.fix).toEqual({ words: 'To fix before you call: 3 records. 2 have no phone or email. 1 has no part of town.', n: 3 });
+		expect(one.fix).toEqual({ head: 'To fix before you call: 3 records', why: '2 have no phone or email. 1 has no part of town.', n: 3 });
 		expect(pl.people.get(1)!.find((r) => r.name === 'Finley Mock')!.gaps).toEqual(['No part of town']);
 		expect(pl.stops.find((s) => s.n === 4)!.fix).toBeNull();
 	});
@@ -287,7 +287,8 @@ describe('the Pipeline after review', () => {
 		expect(row('Avery Sample').told).toBe('Avery chose "Please drop some off" when signing up, Mon Dec 7');
 		expect(row('Finley Mock').told).toBe('Finley chose "I\'ll pick some up" on their own link, Wed Dec 9');
 		expect(row('Dana Organizer').stop).toBe(7);
-		expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
+		// No sheets counted back: the summary leaves the sheets out rather than say 0.
+		expect(pl.stops.find((s) => s.n === 7)!.sheets).toBe('0 signatures in.');
 	});
 });
 
