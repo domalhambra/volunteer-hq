@@ -19,6 +19,10 @@ An ask Dennis made in so many words was mocked in the workbook first, then in th
 
 Already covered, listed on the mockup and not mocked: entering WhatsApp leads (item 1), 13 days ahead (TWO), who has blank sheets (THREE, FOUR), sign-up abuse (FIVE a), day-before reminders (FIVE c).
 
+## Rulings
+
+- **Requested buddy, volunteer side (Dom, 2026-12-06).** A volunteer never sees another person's name from People: no picker, no suggestions. On their own link they type a buddy's name. If it matches a person on People, the request shows on that person's own link. If the name is wrong or matches nobody, it goes to organizers in Updates and as a row on Problems, and the volunteer is not told. Organizers, signed in, can still pick from People. Mocked in `#buddy`.
+
 ## Open questions for Dom
 
 - To-dos as its own tab in the main menu, or a panel on Schedule? The mockup proposes a tab.

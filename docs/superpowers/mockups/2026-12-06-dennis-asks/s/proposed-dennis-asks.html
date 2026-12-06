@@ -65,7 +65,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <li value="1"><a href="#leads"><strong>Leads on Places.</strong></a> A place to drop an event tip the moment it comes in: a link, a line of text, or a flyer photo. Decide later: Going makes it a Places row with the details filled in.</li>
 <li value="2"><a href="#suggest"><strong>Volunteers can suggest a place</strong></a> from their after-shift report. It lands in Leads, marked From a volunteer.</li>
 <li value="3"><a href="#todos"><strong>To-dos,</strong></a> its own tab. Your own list of jobs, plus Still needs literature, which fills itself from each person's Literature status. One key marks Delivered or Given to front desk.</li>
-<li value="4"><a href="#buddy"><strong>Requested buddy,</strong></a> on the person page and at booking: when you book someone with a buddy, the app offers the buddy the same spot.</li>
+<li value="4"><a href="#buddy"><strong>Requested buddy,</strong></a> on the person page and at booking: when you book someone with a buddy, the app offers the buddy the same spot. Volunteers type a buddy's name on their own link and never see anyone else's; a match shows on the buddy's own link, and a name that matches nobody goes to Updates and Problems.</li>
 <li value="5"><a href="#checklist"><strong>The sheet-review checklist</strong></a> in the after-shift report and the sheet-return message. It waits for Dennis's clearance, set in the workbook, and volunteers never see it before then.</li>
 <li value="6"><a href="#short"><strong>A short link</strong></a> for each volunteer's own link, easy to text or say out loud. It is on our own address, not bit.ly.</li>
 </ol>
@@ -179,6 +179,22 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <div class="pl-mini" style="display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center"><span class="grow">Saved. Rowan is on Sat Dec 12, 10 am, Fixture Park.</span></div>
 <div class="da-buddy"><p><strong>Rowan asked to go with Sam Sample.</strong> Sam is free that day (Usual days: Sat). 1 spot left.</p><a class="key key-primary" href="#">Book Sam too</a><a class="key key-row" href="#">Not this time</a></div>
 <p class="da-why">If Sam is already booked elsewhere, the line says where instead, with Move Sam here. Rowan's row on Schedule shows &ldquo;with Sam&rdquo;.</p></div>
+</div>
+<p class="da-why"><strong>What volunteers see.</strong> A volunteer never sees anyone else's name from People: no list to pick from, no suggestions, no &ldquo;did you mean&rdquo;. They type a name, and the app only tells organizers whether it matched.</p>
+<div class="da-two">
+<div class="da-page"><p class="da-where">Rowan's own link, on their phone, under the shift they picked</p>
+<label class="field">Going with a friend? Type their name (optional)<input type="text" value="Sam Sample"></label>
+<a class="key key-primary" href="#" style="align-self:flex-start">Save</a>
+<p class="quiet">Thanks. We'll try to put you on the same shift.</p>
+<p class="da-why">Rowan sees the same thanks whether or not the name matches anyone.</p></div>
+<div class="da-page"><p class="da-where">Sam's own link, when the name matches Sam on People</p>
+<div class="da-buddy"><p><strong>Rowan Example asked to go out with you.</strong> Rowan is on Sat Dec 12, 10 am, Fixture Park. 1 spot left.</p><a class="key key-primary" href="#">Take that spot</a></div>
+<p class="da-why">Sam only learns the name Rowan typed. Sam sees nothing about other volunteers.</p></div>
+<div class="da-page"><p class="da-where">For organizers, when the name matches nobody (Updates, and a row on Problems)</p>
+<ul class="da-rows" style="border-top:0">
+<li style="grid-template-columns:1fr auto"><div><p><strong>Rowan Example asked for a buddy named &ldquo;Sammy S.&rdquo;</strong></p><p class="quiet">No one on People has that name. Sat Dec 6, from Rowan's own link</p></div><div class="da-acts"><a class="key key-action" href="#">Pick the right person</a><a class="key key-row" href="#">Add them to People</a></div></li>
+</ul>
+<p class="da-why">Picking the right person fixes the buddy on Rowan's row, and Sam's link then shows the request. Rowan is never told it didn't match.</p></div>
 </div>
 </section>
 
