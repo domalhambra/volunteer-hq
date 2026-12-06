@@ -148,6 +148,8 @@ export type StopResult = {
 	late: string | null;
 	tag: { words: string; tone: Tone };
 	alsoNeedsSheets: { bookingKey: string; late: boolean } | null;
+	/** The booking the stop is about: the shift ahead (2 to 4), the shift out (5, 6), the last shift (7); null at 1. */
+	bookingKey: string | null;
 };
 
 const DAY = 86_400_000;
@@ -361,8 +363,9 @@ const result = (
 	since: Date | null,
 	late: string | null,
 	tag: { words: string; tone: Tone },
-	alsoNeedsSheets: StopResult['alsoNeedsSheets'] = null
-): StopResult => ({ stop, since, late, tag, alsoNeedsSheets });
+	alsoNeedsSheets: StopResult['alsoNeedsSheets'] = null,
+	bookingKey: string | null = null
+): StopResult => ({ stop, since, late, tag, alsoNeedsSheets, bookingKey });
 
 /**
  * 10.2: rule 1, signatures not back first (5, then 6); rule 2, the next shift
@@ -387,7 +390,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 			if (next && !ahead(p, next).assigned) {
 				also = { bookingKey: next.key, late: daysBetween(today, next.date) <= LATE.sheetsSoonDays };
 			}
-			return result(pick.stop, pick.since, pick.late, pick.tag, also);
+			return result(pick.stop, pick.since, pick.late, pick.tag, also, pick.b.key);
 		}
 	} else {
 		const open = started.find(
@@ -402,7 +405,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 		);
 		if (open) {
 			const late = asks && daysSince(now, open.end) >= LATE.noReportDays ? 'No report yet' : null;
-			return result(4, open.start, late, { words: 'No report yet', tone: late ? 'act' : 'ask' });
+			return result(4, open.start, late, { words: 'No report yet', tone: late ? 'act' : 'ask' }, null, open.key);
 		}
 	}
 
@@ -410,8 +413,8 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 	if (next) {
 		if (!p.petitionOn) {
 			return next.state === 'confirmed'
-				? result(3, later(next.answeredAt, timeAtStop(2, next, null)), null, { words: 'Confirmed', tone: 'ready' })
-				: result(2, timeAtStop(2, next, null), null, { words: 'Not confirmed yet', tone: 'ask' });
+				? result(3, later(next.answeredAt, timeAtStop(2, next, null)), null, { words: 'Confirmed', tone: 'ready' }, null, next.key)
+				: result(2, timeAtStop(2, next, null), null, { words: 'Not confirmed yet', tone: 'ask' }, null, next.key);
 		}
 		const { assigned, held: inHandNow, run } = ahead(p, next);
 		if (!assigned) {
@@ -441,11 +444,11 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 					shiftDate: next.date,
 					today
 				});
-			return result(2, timeAtStop(2, next, null), late, tag);
+			return result(2, timeAtStop(2, next, null), late, tag, null, next.key);
 		}
 		if (inHandNow && next.state === 'confirmed') {
 			const ready = filled(next.plan?.collector) || filled(p.workbookCollector);
-			return result(4, timeAtStop(4, next, run), null, ready ? { words: 'Pickup ready', tone: 'ready' } : { words: 'Has sheets', tone: 'ready' });
+			return result(4, timeAtStop(4, next, run), null, ready ? { words: 'Pickup ready', tone: 'ready' } : { words: 'Has sheets', tone: 'ready' }, null, next.key);
 		}
 		const day = run?.date ?? next.plan?.giverDay ?? null;
 		const late = !inHandNow && day !== null && daysBetween(day, today) >= LATE.deliveredLateDays ? 'Handoff day passed, not delivered' : null;
@@ -454,7 +457,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 			: inHandNow
 				? { words: 'Has sheets, not confirmed', tone: 'ask' }
 				: { words: 'Sheets assigned', tone: 'set' };
-		return result(3, timeAtStop(3, next, run), late, tag);
+		return result(3, timeAtStop(3, next, run), late, tag, null, next.key);
 	}
 
 	// Rule 3.
@@ -466,7 +469,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 			if (!p.petitionOn) words = 'Report in';
 			else if (last.report?.went === 'no' || last.attendance === 'no-show') words = "Didn't go";
 			else if (last.report?.goBack === 'yes') words = 'Worth going back: Yes';
-			return result(p.petitionOn ? 7 : 5, reached, null, { words, tone: 'ready' });
+			return result(p.petitionOn ? 7 : 5, reached, null, { words, tone: 'ready' }, null, last.key);
 		}
 	}
 	if (held.length === 0 || (p.isNew && !p.contacted)) {

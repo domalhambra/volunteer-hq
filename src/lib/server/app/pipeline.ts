@@ -1,0 +1,636 @@
+/**
+ * The Pipeline's rows and keys (10.1): every person's stop from `stopOf`, the
+ * paper at each stop (G2), what to fix before the next step (G7), the giver
+ * (G9), the row's one key by mode (10.4), in priority-place-then-soonest order
+ * (G3). Each table is read once.
+ */
+import { eq } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { HOLDS_SPOT, type DropSpot } from '../db/schema';
+import { forOrg } from '../db/scope';
+import { LATE } from '../../schedule/custody';
+import { dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult } from '../../schedule/pipeline';
+import type { Tone } from '../../schedule/sheets';
+import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
+import { groupSettings } from './homeNumbers';
+import { canChange, appEdits, keepsReading, writesWorkbook, type Mode } from './mode';
+import { arrangeKey, firstName, TURNED_IN, type ArrangeRow } from './petition';
+import { memberName } from './settings';
+import { weekRow } from './week';
+
+type Group = typeof schema.org.$inferSelect;
+export type Scope = 'week' | 'everyone';
+
+/** One key on a row. `job` keys open over the page (G15, G23); the rest are plain links or one-press forms. */
+export type RowKey = {
+	label: string;
+	href: string | null;
+	post: string | null;
+	fields: Record<string, string>;
+	job: boolean;
+	from: string;
+};
+
+/** G9: who moves the paper. A person is round, a place square, the organizer dashed, nobody a red "?". */
+export type GiverChip = { kind: 'person' | 'place' | 'me' | 'none' | 'own'; initials: string; name: string; what: string };
+
+export type PipelineRow = {
+	stop: number;
+	personKey: string;
+	bookingKey: string | null;
+	name: string;
+	href: string;
+	/** "Sat Dec 12 · Fixture Park", or null at stop 1. */
+	shift: string | null;
+	/** The full place name, for the title of a shift line cut short. */
+	place: string | null;
+	star: boolean;
+	at: Date | null;
+	tag: { words: string; tone: Tone };
+	detail: string | null;
+	/** Where and when they told us (stop 2): "Rowan chose "Please drop some off" when signing up, Mon Dec 7". */
+	told: string | null;
+	since: Date | null;
+	/** "3 days", "today". */
+	waited: string;
+	late: string | null;
+	/** G7: what the next step lacks, in limonite. */
+	gaps: string[];
+	giver: GiverChip | null;
+	/** Stop 3: Assigned, On the way, In hand. */
+	steps: { label: string; done: boolean }[] | null;
+	setAside: string | null;
+	/** G18: "Alex recommends Morgan". */
+	recommends: string | null;
+	key: RowKey | null;
+	/** G10: the key names who moves the paper, so the dropdown carries it too. */
+	peekKey: boolean;
+	/** Mirror: "Change it in the workbook."; synced: words to type (G24). */
+	note: string | null;
+};
+
+export type PipelineStop = {
+	n: number;
+	name: string;
+	next: string;
+	count: number;
+	late: number;
+	sheets: string | null;
+	fix: { words: string; n: number } | null;
+	longest: PipelineRow[];
+};
+
+export type Pipeline = {
+	total: number;
+	late: number;
+	stops: PipelineStop[];
+	people: Map<number, PipelineRow[]>;
+	alsoAt2: PipelineRow[];
+	loop: number;
+};
+
+const DAY = 86_400_000;
+const HOLDS = new Set<string>(HOLDS_SPOT);
+const filled = (s: string | null | undefined): s is string => s != null && s.trim() !== '';
+const q = encodeURIComponent;
+const dayShort = (iso: string) => `${dayWords(iso).split(' ')[0]} ${shortDateWords(iso)}`;
+const initials = (name: string) =>
+	name
+		.trim()
+		.split(/\s+/)
+		.slice(0, 2)
+		.map((w) => w[0]?.toUpperCase() ?? '')
+		.join('') || '?';
+
+/** "today", "1 day", "5 days". */
+export function waitedWords(since: Date | null, now: Date): string {
+	if (!since) return '';
+	const days = Math.floor((now.getTime() - since.getTime()) / DAY);
+	return days <= 0 ? 'today' : days === 1 ? '1 day' : `${days} days`;
+}
+
+/** Appends `from` to a job page's address. */
+const withFrom = (href: string, from: string) => (/[?&]from=/.test(href) ? href : `${href}${href.includes('?') ? '&' : '?'}from=${q(from)}`);
+
+const job = (label: string, href: string, from: string): RowKey => ({ label, href: withFrom(href, from), post: null, fields: {}, job: true, from });
+const look = (label: string, href: string, from: string): RowKey => ({ label, href, post: null, fields: {}, job: false, from });
+const press = (label: string, post: string, fields: Record<string, string>, from: string): RowKey => ({ label, href: null, post, fields: { ...fields, back: from }, job: false, from });
+
+const SAID: Record<string, string> = {
+	have: 'Yes, I have sheets',
+	print: "I'll print my own",
+	pickup: "I'll pick some up",
+	dropoff: 'Please drop some off',
+	unsure: 'Not sure yet'
+};
+
+/** The G7 gaps, with the words a count of them takes. */
+const GAP_COUNT: Record<string, [string, string]> = {
+	'No phone or email': ['has no phone or email', 'have no phone or email'],
+	'No part of town': ['has no part of town', 'have no part of town'],
+	'No address to deliver to': ['has no address to deliver to', 'have no address to deliver to'],
+	'Setup form not on file': ['has no Setup form on file', 'have no Setup form on file'],
+	'No pickup address': ['has no pickup address', 'have no pickup address']
+};
+const FIX_LEAD: Record<number, string> = { 1: 'To fix before you call', 2: 'To fix before sheets go out', 6: 'To fix before the pickup' };
+
+/** "To fix before you call: 3 records. 2 have no phone or email. 1 has no part of town." */
+export function fixWords(n: number, rows: PipelineRow[]): { words: string; n: number } | null {
+	const lead = FIX_LEAD[n];
+	const gapped = rows.filter((r) => r.gaps.length > 0);
+	if (!lead || gapped.length === 0) return null;
+	const parts = Object.keys(GAP_COUNT)
+		.map((g) => [g, gapped.filter((r) => r.gaps.includes(g)).length] as const)
+		.filter(([, c]) => c > 0)
+		.map(([g, c]) => `${c} ${GAP_COUNT[g][c === 1 ? 0 : 1]}.`);
+	const records = gapped.length === 1 ? '1 record.' : `${gapped.length} records.`;
+	return { words: `${lead}: ${records} ${parts.join(' ')}`, n: gapped.length };
+}
+
+/** Each table once (P4: nothing stored), then `stopOf` per person. */
+async function readAll(db: Db, group: Group, now: Date) {
+	const scoped = forOrg(db, group.id);
+	const reads = keepsReading(group.mode);
+	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, givers, collectors, settings] =
+		await Promise.all([
+			scoped.select(schema.person),
+			scoped.select(schema.booking),
+			scoped.select(schema.shift),
+			scoped.select(schema.place),
+			scoped.select(schema.event),
+			scoped.select(schema.sheet_plan),
+			scoped.select(schema.shift_report),
+			scoped.select(schema.sheet_run),
+			scoped.select(schema.handoff),
+			scoped.select(schema.sheet_request),
+			scoped.select(schema.sheet_stack),
+			scoped.select(schema.contact),
+			scoped.select(schema.signup_answer),
+			scoped.select(schema.priority),
+			scoped.select(schema.run_suggestion),
+			scoped.select(schema.member),
+			scoped.select(schema.change, eq(schema.change.table_name, 'booking')),
+			reads ? workbookGivers(db, group.id) : Promise.resolve(new Map<string, string>()),
+			reads ? workbookCollectors(db, group.id) : Promise.resolve(new Map<string, string>()),
+			groupSettings(db, group)
+		]);
+	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, givers, collectors, settings };
+}
+
+type All = Awaited<ReturnType<typeof readAll>>;
+
+/** Who and where, by key, from one read. */
+function indexes(a: All, group: Group) {
+	const shiftOf = new Map(a.shifts.map((s) => [s.source_key, s]));
+	const placeName = new Map<string, string>();
+	for (const p of a.places) placeName.set(p.source_key, p.name);
+	for (const e of a.events) placeName.set(e.source_key, e.event ?? 'Event');
+	const planOf = new Map(a.plans.map((p) => [p.booking_key, p]));
+	const reportOf = new Map(a.reports.map((r) => [r.booking_key, r]));
+	const firstLine = new Map<string, Date>();
+	for (const l of a.lines) {
+		const cur = firstLine.get(l.record_key);
+		if (!cur || l.at < cur) firstLine.set(l.record_key, l.at);
+	}
+	const memberById = new Map(a.team.map((m) => [m.id, m]));
+	const memberByEmail = new Map(a.team.map((m) => [m.email.toLowerCase(), m]));
+	const personOf = new Map(a.people.map((p) => [p.source_key, p]));
+	const stackById = new Map(a.stacks.map((s) => [s.id, s]));
+	const step = new Map(a.handoffs.map((h) => [h.source_key, h]));
+	const spots: DropSpot[] = group.drop_spots ?? [];
+	// G3: the week's priority places, by Monday (the row the Week page and Call list use).
+	const starred = new Map<string, Set<string>>();
+	for (const monday of new Set(a.priorities.map((p) => p.week_of))) {
+		const row = weekRow(a.priorities.filter((p) => p.week_of === monday));
+		const keys = row ? [1, 2, 3, 4].map((n) => row[`place_or_event_${n as 1 | 2 | 3 | 4}_key`]).filter((k): k is string => !!k) : [];
+		starred.set(monday, new Set(keys));
+	}
+	return { shiftOf, placeName, planOf, reportOf, firstLine, memberById, memberByEmail, personOf, stackById, step, spots, starred };
+}
+
+type Ix = ReturnType<typeof indexes>;
+
+/** The Sheet log dates of a booking's stack (S13): its own row when linked, else the person's request nearest the shift. */
+function logDates(a: All, ix: Ix, b: typeof schema.booking.$inferSelect, date: string) {
+	const plan = ix.planOf.get(b.source_key);
+	const stack = plan?.stack_id ? ix.stackById.get(plan.stack_id) : undefined;
+	let req = stack?.sheet_log_id ? a.requests.find((r) => r.sheet_id === stack.sheet_log_id) : undefined;
+	if (!req) {
+		req = a.requests
+			.filter((r) => r.person_key === b.person_key && (!r.date_asked || r.date_asked <= date))
+			.sort((x, y) => y.source_row - x.source_row)[0];
+	}
+	if (!req) return { deliveredOn: null, pickedUpOn: null, keeperReceivedOn: null };
+	const on = (suffix: string) => ix.step.get(`${req!.source_key}:${suffix}`)?.date ?? null;
+	const back = on('back');
+	const keeper = on('keeper');
+	const out = on('out');
+	return {
+		deliveredOn: out && out <= date ? out : null,
+		pickedUpOn: back && back >= date ? back : null,
+		keeperReceivedOn: keeper && keeper >= date ? keeper : null
+	};
+}
+
+/** The records of one person as `stopOf` reads them. */
+function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSelect): PersonLine {
+	const zone = group.time_zone;
+	const mine = a.bookings.filter((b) => b.person_key === p.source_key);
+	const theirHandoffs = a.handoffs.filter((h) => h.person_key === p.source_key);
+	const turnedIn = theirHandoffs.filter((h) => h.what_happened === TURNED_IN || isPick(h.what_happened));
+	const bookings: LineBooking[] = [];
+	for (const b of mine) {
+		const s = ix.shiftOf.get(b.shift_key);
+		if (!s) continue;
+		const plan = ix.planOf.get(b.source_key) ?? null;
+		const r = ix.reportOf.get(b.source_key) ?? null;
+		const start = zonedInstant(s.date, s.start_time, zone);
+		let end = zonedInstant(s.date, s.end_time, zone);
+		if (end < start) end = new Date(start.getTime() + 2 * 3_600_000);
+		const receipt = turnedIn.filter((h) => h.date >= s.date).sort((x, y) => x.date.localeCompare(y.date))[0];
+		const handedMember = r?.return_how === 'handover' && r.return_who_key ? ix.memberById.get(r.return_who_key) : undefined;
+		const spot = r?.return_how === 'dropoff' ? ix.spots.find((x) => x.name === r.return_where) : undefined;
+		bookings.push({
+			key: b.source_key,
+			date: s.date,
+			start,
+			end,
+			state: b.state,
+			firstSeen: ix.firstLine.get(b.source_key) ?? b.asked_at ?? null,
+			answeredAt: b.answered_at,
+			attendance: b.attendance,
+			afterDone: b.after_done,
+			withCirculator: b.with_circulator,
+			inFieldHands: b.in_field_hands,
+			validated: b.validated,
+			retriever: b.retriever,
+			...logDates(a, ix, b, s.date),
+			keeperReceipt: theirHandoffs.some((h) => h.what_happened === TURNED_IN && h.date >= s.date),
+			receiptAt: receipt ? new Date(`${receipt.date}T12:00:00Z`) : null,
+			workbookGiver: a.givers.get(b.source_key) ?? null,
+			plan: plan
+				? {
+						has: plan.has,
+						answeredAt: plan.answered_at,
+						giverKind: plan.giver_kind,
+						assignedAt: plan.assigned_at,
+						giverDay: plan.giver_day,
+						deliverTo: plan.deliver_to,
+						returnHow: plan.return_how,
+						returnWhere: plan.return_where,
+						collector: plan.collector,
+						collectOn: plan.collect_on
+					}
+				: null,
+			report: r
+				? {
+						went: r.went,
+						signatures: r.signatures,
+						goBack: r.go_back,
+						returnHow: r.return_how,
+						returnWhere: r.return_where,
+						returnWhen: r.return_when,
+						handedTo: handedMember ? memberName(handedMember) : r.return_how === 'handover' ? r.return_where : null,
+						toMember: !!handedMember,
+						spotTaker: spot?.taker ?? null,
+						finishedAt: r.finished_at,
+						wayBackAt: null
+					}
+				: null
+		});
+	}
+	const runs: LineRun[] = a.runs
+		.filter((r) => r.person_key === p.source_key)
+		.map((r) => ({ kind: r.kind, date: r.date, runner: r.runner, doneAt: r.done_at, flag: r.flag, plannedAt: null }));
+	const signup = a.signups.filter((x) => x.person_key === p.source_key && x.submitted_on).map((x) => x.submitted_on!).sort()[0];
+	const firstAsk = mine.map((b) => b.asked_at).filter((d): d is Date => !!d).sort((x, y) => x.getTime() - y.getTime())[0];
+	return {
+		key: p.source_key,
+		name: p.name ?? 'Someone',
+		mode: group.mode,
+		petitionOn: group.petition_on,
+		isNew: p.is_new,
+		contacted: !!p.last_contact || a.contacts.some((c) => c.person_key === p.source_key),
+		setupOnFile: p.setup_on_file,
+		signedUpAt: signup ? new Date(`${signup}T12:00:00Z`) : (firstAsk ?? null),
+		canDo: null,
+		sheetsOut: sheetsOutFrom(ownRows(theirHandoffs)),
+		workbookCollector: a.collectors.get(p.source_key) ?? null,
+		overdueDays: a.settings.overdueDays,
+		bookings,
+		runs
+	};
+}
+
+/** "Rowan chose "Please drop some off" when signing up, Mon Dec 7" (5.1). */
+function toldWords(ix: Ix, name: string, b: typeof schema.booking.$inferSelect | undefined, plan: typeof schema.sheet_plan.$inferSelect | undefined, zone: string): string | null {
+	if (!plan || !plan.has) return null;
+	const first = firstName(name);
+	const when = dayShort(todayIn(zone, plan.answered_at));
+	const said = SAID[plan.has] ?? plan.has;
+	if (plan.answered_by.startsWith('volunteer:')) {
+		const where = b?.source === 'signup' ? 'when signing up' : 'on their own link';
+		return `${first} chose "${said}" ${where}, ${when}`;
+	}
+	const m = ix.memberByEmail.get(plan.answered_by.toLowerCase());
+	return `"${said}", on the phone with ${m ? memberName(m) : plan.answered_by.split('@')[0]}, ${when}`;
+}
+
+/** G9: who gives the sheets at stop 3. */
+function giverAt3(a: All, ix: Ix, line: PersonLine, b: LineBooking, plan: typeof schema.sheet_plan.$inferSelect | undefined): GiverChip {
+	const run = a.runs
+		.filter((r) => r.person_key === line.key && r.kind === 'delivery' && r.flag !== 'cancelled' && r.flag !== 'replaced' && r.date <= b.date && filled(r.runner))
+		.sort((x, y) => y.date.localeCompare(x.date))[0];
+	if (plan?.giver_kind === 'own') return { kind: 'own', initials: initials(line.name), name: firstName(line.name), what: 'their own sheets' };
+	if (plan?.giver_kind === 'spot' && filled(plan.giver)) return { kind: 'place', initials: initials(plan.giver), name: plan.giver, what: 'drop spot' };
+	if (plan?.giver_kind === 'member') {
+		const m = plan.giver ? (ix.memberByEmail.get(plan.giver.toLowerCase()) ?? ix.memberById.get(plan.giver)) : undefined;
+		const who = m ? memberName(m) : (plan.giver ?? 'A member');
+		return { kind: 'me', initials: initials(who), name: who, what: 'at the shift' };
+	}
+	if (run?.runner) {
+		const runner = run.runner_key ? ix.personOf.get(run.runner_key) : undefined;
+		return { kind: 'person', initials: initials(run.runner), name: run.runner, what: runner?.home_quadrant ? `runner, ${runner.home_quadrant}` : 'runner' };
+	}
+	if (filled(b.workbookGiver)) return { kind: 'person', initials: initials(b.workbookGiver), name: b.workbookGiver, what: 'on the workbook' };
+	if (plan?.giver_kind === 'runner' && filled(plan.giver)) return { kind: 'person', initials: initials(plan.giver), name: plan.giver, what: 'runner' };
+	return { kind: 'none', initials: '?', name: 'No runner yet', what: '' };
+}
+
+/** G9: who collects at stop 5 or 6. */
+function collectorAt(a: All, ix: Ix, line: PersonLine, b: LineBooking): GiverChip {
+	const r = b.report;
+	const run = a.runs
+		.filter((x) => x.person_key === line.key && x.kind === 'pickup' && x.flag !== 'cancelled' && x.flag !== 'replaced' && x.date >= b.date && filled(x.runner))
+		.sort((x, y) => x.date.localeCompare(y.date))[0];
+	if (run?.runner) {
+		const runner = run.runner_key ? ix.personOf.get(run.runner_key) : undefined;
+		return { kind: 'person', initials: initials(run.runner), name: run.runner, what: runner?.home_quadrant ? `runner, ${runner.home_quadrant}` : 'runner' };
+	}
+	if (r?.returnHow === 'dropoff' && filled(r.returnWhere)) {
+		return { kind: 'place', initials: initials(r.returnWhere), name: r.returnWhere, what: filled(r.spotTaker) ? `drop spot, ${r.spotTaker}` : 'drop spot' };
+	}
+	if (r?.returnHow === 'handover' && filled(r.handedTo)) return { kind: r.toMember ? 'me' : 'person', initials: initials(r.handedTo), name: r.handedTo, what: r.toMember ? 'at the shift' : 'handed over' };
+	const who = b.plan?.collector ?? line.workbookCollector;
+	if (filled(who)) return { kind: 'person', initials: initials(who), name: who, what: 'collector' };
+	return { kind: 'none', initials: '?', name: 'No runner yet', what: '' };
+}
+
+/** One key per row, by stop and mode (10.1, 10.4). Mirror has none. */
+function keyFor(
+	n: number,
+	from: string,
+	mode: Mode,
+	line: PersonLine,
+	b: LineBooking | null,
+	plan: typeof schema.sheet_plan.$inferSelect | undefined,
+	a: All,
+	res: StopResult,
+	group: Group
+): { key: RowKey | null; peek: boolean; note: string | null } {
+	if (!canChange(mode)) return { key: null, peek: false, note: 'Change it in the workbook.' };
+	const first = firstName(line.name);
+	const moved = appEdits(mode);
+	const synced = writesWorkbook(mode);
+	const findSpot = job(`Find ${first} a spot`, `/book?person=${q(line.key)}`, from);
+	if (n === 1) {
+		if (synced && !line.setupOnFile && group.setup_form_url) return { key: job(`Send ${first} the Setup form`, `/messages?only=${q(`setup:${line.key}`)}`, from), peek: false, note: null };
+		return { key: findSpot, peek: false, note: null };
+	}
+	if (!b) return { key: null, peek: false, note: null };
+	if (n === 2) {
+		const openRun = a.runs.find((r) => r.person_key === line.key && r.kind === 'delivery' && !r.done_at && r.flag !== 'cancelled' && r.flag !== 'replaced' && !r.runner);
+		const action = arrangeKey(
+			{ bookingKey: b.key, personKey: line.key, name: line.name, has: plan?.has ?? null, sheets: plan?.sheets ?? null, openRun: openRun?.id ?? null } as ArrangeRow,
+			mode,
+			from
+		);
+		if (!action) return { key: null, peek: false, note: null };
+		const giverKey = plan?.has === 'dropoff' || plan?.has === 'pickup';
+		if ('href' in action) return { key: job(action.label, action.href, from), peek: giverKey, note: null };
+		return { key: { label: action.label, href: null, post: action.post, fields: { ...action.fields, back: from }, job: false, from }, peek: false, note: null };
+	}
+	if (n === 3) {
+		const run = a.runs.find((r) => r.person_key === line.key && r.kind === 'delivery' && !r.done_at && r.flag !== 'cancelled' && r.flag !== 'replaced' && filled(r.runner) && r.date <= b.date);
+		if (synced) return { key: null, peek: false, note: `When the sheets reach ${first}, type Delivered on on ${first}'s Sheet log row.` };
+		if (res.late && run?.runner_key) return { key: job(`Ask ${firstName(run.runner)} about it`, `/people/${q(run.runner_key)}/call`, from), peek: false, note: null };
+		if (line.sheetsOut > 0) return { key: job(`Write ${first}'s check-in`, '/messages', from), peek: false, note: null };
+		if (run && moved) return { key: press('Delivered', '/petition/sheets?/done', { run: run.id }, from), peek: false, note: null };
+		return { key: job(`${first} has them`, `/petition/handoff?person=${q(line.key)}&kind=dropped-off`, from), peek: false, note: null };
+	}
+	if (n === 4) return { key: look('See the day', `/schedule?day=${b.date}`, from), peek: false, note: null };
+	if (n === 5) {
+		if (!b.report && b.withCirculator === null && !b.afterDone) return { key: job(`Enter ${first}'s report`, `/people/${q(line.key)}/report?booking=${q(b.key)}`, from), peek: false, note: null };
+		const how = b.report?.returnHow;
+		const label = how === 'dropoff' ? 'Choose who receives them' : /no time/i.test(res.tag.words) ? 'Add the time' : 'Choose who picks up';
+		return { key: job(label, `/petition/collector?booking=${q(b.key)}`, from), peek: label !== 'Add the time', note: null };
+	}
+	if (n === 6) {
+		if (moved) return { key: press('Got them', '/petition/sheets?/received', { bookings: JSON.stringify([b.key]) }, from), peek: false, note: null };
+		return { key: null, peek: false, note: `When the signatures reach the campaign, type Picked up on on ${first}'s Sheet log row, or a Retriever on Shifts.` };
+	}
+	if (n === 7) return { key: findSpot, peek: false, note: null };
+	return { key: null, peek: false, note: null };
+}
+
+/** G7: what a person lacks for their stop's next step. */
+function gapsFor(n: number, p: typeof schema.person.$inferSelect, plan: typeof schema.sheet_plan.$inferSelect | undefined, b: LineBooking | null, synced: boolean): string[] {
+	const reach = !filled(p.phone) && !filled(p.email);
+	const home = filled(p.home_address);
+	const out: string[] = [];
+	if (n === 1) {
+		if (reach) out.push('No phone or email');
+		if (!filled(p.home_quadrant)) out.push('No part of town');
+	} else if (n === 2) {
+		if (plan?.has === 'dropoff' && !filled(plan.deliver_to) && !home) out.push('No address to deliver to');
+		if (reach) out.push('No phone or email');
+		if (synced && !p.setup_on_file) out.push('Setup form not on file');
+	} else if (n === 6) {
+		const pickup = b?.report?.returnHow === 'pickup' || (!b?.report && b?.plan?.returnHow === 'pickup');
+		if (pickup && !filled(b?.report?.returnWhere ?? b?.plan?.returnWhere) && !home) out.push('No pickup address');
+	}
+	return out;
+}
+
+/** G2: each stop's own paper. */
+function sheetsWords(n: number, rows: PipelineRow[], ctx: { lines: Map<string, PersonLine>; plans: Map<string, typeof schema.sheet_plan.$inferSelect> }): string | null {
+	const lineOfRow = (r: PipelineRow) => ctx.lines.get(r.personKey)!;
+	const bookingOf = (r: PipelineRow) => lineOfRow(r).bookings.find((b) => b.key === r.bookingKey);
+	const out = rows.reduce((s, r) => s + Math.max(0, lineOfRow(r).sheetsOut), 0);
+	const sheets = (s: number) => (s === 1 ? '1 sheet' : `${s} sheets`);
+	switch (n) {
+		case 1:
+			return 'Sheets: none out yet.';
+		case 2: {
+			const counts = rows.map((r) => (r.bookingKey ? ctx.plans.get(r.bookingKey)?.sheets : null) ?? null);
+			const known = counts.filter((c): c is number => c !== null);
+			const unknown = counts.length - known.length;
+			const head = known.length ? `About ${sheets(known.reduce((s, c) => s + c, 0))} needed for their shifts.` : 'Sheets needed: no counts yet.';
+			return unknown && known.length ? `${head} ${unknown} ${unknown === 1 ? 'has' : 'have'} not said how many.` : head;
+		}
+		case 3: {
+			const assigned = rows.reduce((s, r) => s + ((r.bookingKey ? ctx.plans.get(r.bookingKey)?.sheets : null) ?? 0), 0);
+			return `${sheets(assigned)} assigned, ${out} already in hand.`;
+		}
+		case 4:
+			return `${sheets(out)} out with volunteers.`;
+		case 5: {
+			const sigs = rows.reduce((s, r) => s + (bookingOf(r)?.report?.signatures ?? bookingOf(r)?.withCirculator ?? 0), 0);
+			return `${sheets(out)} still in the field, ${sigs} signatures reported so far.`;
+		}
+		case 6: {
+			const ways = new Map<string, number>();
+			for (const r of rows) {
+				const b = bookingOf(r);
+				const how = b?.report?.returnHow ?? b?.plan?.returnHow ?? 'pickup';
+				const w = how === 'dropoff' ? `drop at the ${b?.report?.returnWhere ?? b?.plan?.returnWhere ?? 'drop spot'}` : how === 'handover' ? 'handover' : 'pickup';
+				ways.set(w, (ways.get(w) ?? 0) + 1);
+			}
+			const parts = [...ways].map(([w, c]) => `${c} ${c === 1 ? w : w === 'pickup' ? 'pickups' : w === 'handover' ? 'handovers' : w.replace(/^drop/, 'drops')}`);
+			return parts.length ? `Sheets to collect: ${parts.join(', ')}.` : 'Sheets to collect: none.';
+		}
+		case 7: {
+			const sigs = rows.reduce((s, r) => {
+				const b = bookingOf(r);
+				return s + (b?.inFieldHands ?? b?.validated ?? b?.report?.signatures ?? b?.withCirculator ?? 0);
+			}, 0);
+			const back = rows.reduce((s, r) => s + ((r.bookingKey ? ctx.plans.get(r.bookingKey)?.sheets : null) ?? 0), 0);
+			return `${sheets(back)} back, ${sigs} signatures in.`;
+		}
+		default:
+			return null;
+	}
+}
+
+/** G3: a shift at the week's priority place first, then the soonest shift; with no shift, the longest wait first. */
+const byPriority = (x: PipelineRow, y: PipelineRow) =>
+	Number(y.star) - Number(x.star) ||
+	(x.at && y.at ? x.at.getTime() - y.at.getTime() : x.at ? -1 : y.at ? 1 : 0) ||
+	(x.since?.getTime() ?? 0) - (y.since?.getTime() ?? 0) ||
+	x.name.localeCompare(y.name);
+
+/** The Pipeline (10.1): every stop with its people, paper, gaps and keys. */
+export async function pipeline(db: Db, group: Group, now: Date, scope: Scope): Promise<Pipeline> {
+	const a = await readAll(db, group, now);
+	return build(a, group, now, scope);
+}
+
+function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
+	const today = todayIn(group.time_zone, now);
+	const ix = indexes(a, group);
+	const synced = writesWorkbook(group.mode);
+	const stops = stopsFor(group.petition_on);
+	const people = new Map<number, PipelineRow[]>(stops.map((s) => [s.n, []]));
+	const alsoAt2: PipelineRow[] = [];
+	const lines = new Map<string, PersonLine>();
+	const bookingRow = new Map(a.bookings.map((b) => [b.source_key, b]));
+	const windowStart = new Date(now.getTime() - LATE.signupWindowDays * DAY);
+
+	const rowFor = (n: number, line: PersonLine, p: typeof schema.person.$inferSelect, res: StopResult, bookingKey: string | null): PipelineRow => {
+		const from = `/pipeline?stop=${n}`;
+		const b = bookingKey ? (line.bookings.find((x) => x.key === bookingKey) ?? null) : null;
+		const raw = bookingKey ? bookingRow.get(bookingKey) : undefined;
+		const plan = bookingKey ? ix.planOf.get(bookingKey) : undefined;
+		const s = raw ? ix.shiftOf.get(raw.shift_key) : undefined;
+		const place = s ? (ix.placeName.get(s.place_key ?? s.event_key ?? '') ?? null) : null;
+		const star = s ? (ix.starred.get(mondayOf(s.date))?.has(s.place_key ?? s.event_key ?? '') ?? false) : false;
+		const k = keyFor(n, from, group.mode, line, b, plan, a, res, group);
+		const giver = !group.petition_on ? null : n === 3 ? giverAt3(a, ix, line, b!, plan) : n === 6 || (n === 5 && b?.report) ? collectorAt(a, ix, line, b!) : null;
+		const run = n === 3 ? a.runs.find((r) => r.person_key === line.key && r.kind === 'delivery' && filled(r.runner) && r.flag !== 'cancelled' && r.flag !== 'replaced') : undefined;
+		const onTheWay = n === 3 && (!!run?.runner_knows || (plan?.giver_kind === 'spot' && !!plan.giver_day));
+		const inHand = n === 3 && line.sheetsOut > 0;
+		const openRun = a.runs.find((r) => r.person_key === line.key && !r.done_at && r.flag !== 'cancelled' && r.flag !== 'replaced');
+		const sug = openRun ? a.suggestions.find((x) => x.run_id === openRun.id && !x.closed_at) : undefined;
+		const byName = sug ? (ix.personOf.get(sug.by)?.name ?? sug.by) : null;
+		const forName = sug ? (sug.person_key ? (ix.personOf.get(sug.person_key)?.name ?? sug.name) : sug.name) : null;
+		return {
+			stop: n,
+			personKey: line.key,
+			bookingKey,
+			name: line.name,
+			href: `/people/${q(line.key)}`,
+			shift: s ? `${dayShort(s.date)} · ${place ?? 'Somewhere'}` : null,
+			place,
+			star,
+			at: b?.start ?? null,
+			tag: res.tag,
+			detail: n === 3 && plan?.sheets ? `${plan.sheets} sheets${plan.giver_day ? `, ${dayShort(plan.giver_day)}` : run ? `, drop ${dayShort(run.date)}` : ''}` : null,
+			told: n === 2 ? toldWords(ix, line.name, raw, plan, group.time_zone) : null,
+			since: res.since,
+			waited: waitedWords(res.since, now),
+			late: res.late,
+			gaps: gapsFor(n, p, plan, b, synced),
+			giver,
+			steps:
+				n === 3 && plan?.giver_kind !== 'own'
+					? [
+							{ label: 'Assigned', done: true },
+							{ label: 'On the way', done: onTheWay || inHand },
+							{ label: 'In hand', done: inHand }
+						]
+					: null,
+			setAside: n === 3 && plan?.giver_kind === 'spot' && plan.giver_day ? `Set aside at the desk ${dayWords(plan.giver_day).split(' ')[0]}` : null,
+			recommends: byName && forName ? `${firstName(byName)} recommends ${firstName(forName)}` : null,
+			key: k.key,
+			peekKey: k.peek,
+			note: k.note
+		};
+	};
+
+	for (const p of a.people) {
+		if (p.archived) continue;
+		const line = lineOf(a, ix, group, p);
+		const res = stopOf(line, today, now);
+		if (res.stop === null) continue;
+		lines.set(p.source_key, line);
+		if (res.stop === 1 && scope === 'week' && !(line.signedUpAt && line.signedUpAt >= windowStart)) continue;
+		people.get(res.stop)?.push(rowFor(res.stop, line, p, res, res.bookingKey));
+		if (res.alsoNeedsSheets) {
+			const late = res.alsoNeedsSheets.late ? 'Shift soon, no sheets' : null;
+			const fold: StopResult = {
+				...res,
+				stop: 2,
+				late,
+				since: line.bookings.find((b) => b.key === res.alsoNeedsSheets!.bookingKey)?.plan?.answeredAt ?? null,
+				tag: late ? { words: late, tone: 'act' } : { words: 'No sheets assigned', tone: 'ask' }
+			};
+			alsoAt2.push(rowFor(2, line, p, fold, res.alsoNeedsSheets.bookingKey));
+		}
+	}
+	for (const rows of people.values()) rows.sort(byPriority);
+	alsoAt2.sort(byPriority);
+
+	const plans = ix.planOf;
+	const out: PipelineStop[] = stops.map((s) => {
+		const rows = people.get(s.n) ?? [];
+		const foldLate = s.n === 2 ? alsoAt2.filter((r) => r.late).length : 0;
+		return {
+			n: s.n,
+			name: s.name,
+			next: s.next,
+			count: rows.length,
+			late: rows.filter((r) => r.late).length + foldLate,
+			sheets: group.petition_on ? sheetsWords(s.n, rows, { lines, plans }) : null,
+			fix: fixWords(s.n, rows),
+			longest: [...rows].sort((x, y) => (x.since?.getTime() ?? Infinity) - (y.since?.getTime() ?? Infinity)).slice(0, 3)
+		};
+	});
+	const last = stops[stops.length - 1].n;
+	return {
+		total: out.reduce((s, x) => s + x.count, 0),
+		late: out.reduce((s, x) => s + x.late, 0),
+		stops: out,
+		people,
+		alsoAt2,
+		loop: people.get(last)?.length ?? 0
+	};
+}
+
+/** The default open stop: the one with the most waiting too long, else 2 (10.1). */
+export function defaultStop(stops: PipelineStop[]): number {
+	const worst = [...stops].sort((x, y) => y.late - x.late || x.n - y.n)[0];
+	return worst && worst.late > 0 ? worst.n : 2;
+}
