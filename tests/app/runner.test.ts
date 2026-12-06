@@ -689,9 +689,23 @@ describe('red team: pickups and flags (data integrity)', () => {
 		await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX, flag: 'moved:2025-12-12' }, eq(schema.sheet_run.id, run.id));
 		expect(await cantDo(db, orgId, ALEX, run.id)).toMatchObject({ ok: true });
 		expect(await runOf(run.id)).toMatchObject({ runner: null, flag: 'moved:2025-12-12' });
-		expect((await runNeeds(db, await group(), NOW)).some((i) => i.id === `run-flagged:${run.id}`)).toBe(true);
+		const moved = (await runNeeds(db, await group(), NOW)).find((i) => i.id === `run-flagged:${run.id}`);
+		// With no runner now, the moved item also offers a runner.
+		expect(moved?.actions.map((a) => a.label)).toContain('Choose a runner');
 		expect(await takeRun(db, orgId, MORGAN, run.id)).toMatchObject({ ok: true });
 		expect(await runOf(run.id)).toMatchObject({ runner: 'Morgan Fixture', flag: 'moved:2025-12-12' });
+		// not_come: Rowan said they haven't come, then Alex can't do it. The run surfaces for another runner, and Rowan keeps a key.
+		const late = await openRunFor(ROWAN, 'delivery', TODAY, '14 Sample St NE', 40);
+		await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX }, eq(schema.sheet_run.id, late.id));
+		expect(await notCome(db, orgId, ROWAN, late.id, TODAY)).toMatchObject({ ok: true });
+		expect(await cantDo(db, orgId, ALEX, late.id)).toMatchObject({ ok: true });
+		expect(await runOf(late.id)).toMatchObject({ runner: null, flag: 'not_come' });
+		const item = (await runNeeds(db, await group(), NOW)).find((i) => i.id.endsWith(late.id));
+		expect(item).toMatchObject({ id: `run-dropped:${late.id}`, late: true });
+		expect(item?.words).toBe("The runner can't do the delivery to Rowan on Mon Dec 8, and Rowan says the sheets haven't come. It is open for another runner.");
+		const mine = (await yourSheets(db, orgId, ROWAN, TODAY)).find((x) => x.id === late.id);
+		expect(mine).toMatchObject({ notCome: true });
+		expect(await cameAfterAll(db, orgId, ROWAN, late.id)).toMatchObject({ ok: true });
 		// A plain run given back is dropped; taken again, dropped clears.
 		const other = await openRunFor(ROWAN, 'pickup');
 		await takeRun(db, orgId, ALEX, other.id);

@@ -447,7 +447,7 @@ async function cancelledByBooking(t: Db, orgId: string, r: Run, today: string): 
 async function myDelivery(t: Db, orgId: string, personKey: string, runId: string) {
 	if (!isRunId(runId)) return null;
 	const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
-	return run && run.person_key === personKey && run.kind === 'delivery' && !!run.runner && openRun(run) ? run : null;
+	return run && run.person_key === personKey && run.kind === 'delivery' && (!!run.runner || run.flag === 'not_come') && openRun(run) ? run : null;
 }
 
 /** The volunteer's own link may say what came: a moved group with the petition on. */
@@ -472,7 +472,7 @@ export async function gotBlank(db: Db, orgId: string, personKey: string, runId: 
 		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
 		const batch = newBatch();
 		// The volunteer has them: a "haven't come" they said earlier is settled by them (G14).
-		if (run.flag === 'not_come') await updateTracked(t, orgId, { by: `volunteer:${personKey}`, batch, words: `${shortName(run.runner)}'s sheets came after all.` }, 'sheet_run', run.id, { flag: null });
+		if (run.flag === 'not_come') await updateTracked(t, orgId, { by: `volunteer:${personKey}`, batch, words: `${run.runner ? `${shortName(run.runner)}'s sheets` : 'The sheets'} came after all.` }, 'sheet_run', run.id, { flag: null });
 		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, batch);
 		return { ok: true as const, words: 'Thank you. Your sheets are on the record.', change };
 	});
@@ -503,7 +503,7 @@ export async function cameAfterAll(db: Db, orgId: string, personKey: string, run
 		if (!found) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
 		if (!run || run.flag !== 'not_come') return { ok: false as const, why: NOT_YOUR_SHEETS };
-		const words = `${shortName(found.person.name)} says the sheets from ${run.runner} came after all.`;
+		const words = `${shortName(found.person.name)} says the sheets${run.runner ? ` from ${run.runner}` : ''} came after all.`;
 		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: null });
 		return { ok: true as const, words: 'Good. Press I got them when you have them in hand.', change: upd!.change };
 	});
@@ -537,13 +537,14 @@ export async function yourSheets(db: Db, orgId: string, personKey: string, today
 		bookingsWithDays(db, orgId, personKey)
 	]);
 	return runs
-		.filter((r) => !!r.runner && openRun(r))
+		// A run whose runner gave it back after "They haven't come" stays, so the volunteer keeps "They came after all".
+		.filter((r) => (!!r.runner || r.flag === 'not_come') && openRun(r))
 		.sort((a, b) => a.date.localeCompare(b.date))
 		.map((r) => {
 			const served = servedBy(r, days, today, HOLDS_SPOT);
 			const day = served ? days.find((x) => x.b.source_key === served.source_key)!.date : r.date;
 			const to = runAddress(r, p);
-			const giver = firstName(r.runner);
+			const giver = r.runner ? firstName(r.runner) : 'Not named yet';
 			return {
 				id: r.id,
 				day: weekdayWords(day),
@@ -613,12 +614,14 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				at,
 				late: true
 			});
-		} else if (r.flag === 'dropped' && !r.runner && openRun(r)) {
+		} else if ((r.flag === 'dropped' || r.flag === 'not_come') && !r.runner && openRun(r)) {
+			// A run given back, including one the volunteer said had not come: it needs another runner.
+			const said = r.flag === 'not_come' ? `, and ${first} says the sheets haven't come` : '';
 			items.push({
 				id: `run-dropped:${r.id}`,
 				kind: 'sheets',
 				who: first,
-				words: `The runner can't do the ${r.kind} ${r.kind === 'delivery' ? 'to' : 'from'} ${first} on ${formatDay(r.date)}. It is open for another runner.`,
+				words: `The runner can't do the ${r.kind} ${r.kind === 'delivery' ? 'to' : 'from'} ${first} on ${formatDay(r.date)}${said}. It is open for another runner.`,
 				actions: [{ label: 'Choose a runner', href: `/petition/plan?fill=${q(r.id)}` }],
 				at,
 				late: true
@@ -629,7 +632,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				kind: 'sheets',
 				who: first,
 				words: `${first} moved to ${formatDay(movedTo(r.flag)!)}. The ${sheetsWord(r.sheets)} ${r.runner ? `${firstName(r.runner)} brings` : 'planned'} for ${formatDay(r.date)} may need a new day.`,
-				actions: [plan(r.person_key), ...(r.runner ? [call(r)] : [])],
+				actions: [plan(r.person_key), ...(r.runner ? [call(r)] : [{ label: 'Choose a runner', href: `/petition/plan?fill=${q(r.id)}` }])],
 				at,
 				late: true
 			});
