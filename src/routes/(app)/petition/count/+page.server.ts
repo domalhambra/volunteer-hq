@@ -38,6 +38,7 @@ async function save(event: RequestEvent, from: CountFrom | null, n?: number) {
 	}
 	const done = await chooseCount(getDb(), org.id, member.email, booking, chosen, count);
 	if (!done) return fail(404, { error: 'There are not two sheet counts for that shift any more.', sheets: '' });
+	if (!done.ok) return fail(400, { error: done.why, sheets: '' });
 	flash(event.cookies, done.words, done.change);
 	redirect(303, safeBack(form.get('back'), '/updates'));
 }

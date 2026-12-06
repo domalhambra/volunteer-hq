@@ -152,11 +152,14 @@ export async function chooseCount(db: Db, orgId: string, by: string, bookingKey:
 		const whose = from === 'report' ? `${pair.first}'s count` : from === 'run' ? `${pair.runner}'s count` : 'a different number';
 		const words = `Sheet count for ${pair.first}: ${sheetsWord(count)}, ${whose}.`;
 		const batch = newBatch();
-		const upd = await updateTracked(t, orgId, { by, batch, words }, 'shift_report', report.id, { count_final: count, count_from: from });
 		// Chosen after the receipt (I2): the receipt's sheets back move by the difference, in the same batch, so Undo puts them back.
 		const [booking] = await forOrg(t, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
-		if (booking?.retriever?.trim() && count !== pair.counts) {
-			const receipt = await receiptOf(t, orgId, bookingKey);
+		const received = !!booking?.retriever?.trim() && count !== pair.counts;
+		const receipt = received ? ((await receiptOf(t, orgId, bookingKey)) ?? (await receiptSince(t, orgId, pair))) : null;
+		// Never a silent half: sheets that are in with no receipt on the record are corrected on the handoff (re-check 3).
+		if (received && !receipt) return { ok: false as const, why: `${pair.first}'s sheets are in, but no receipt for them is on the record. Correct the count on the handoff.` };
+		const upd = await updateTracked(t, orgId, { by, batch, words }, 'shift_report', report.id, { count_final: count, count_from: from });
+		{
 			if (receipt)
 				await updateTracked(t, orgId, { by, batch, words: `Sheets back from ${pair.first}: ${sheetsWord(Math.max(0, (receipt.sheets ?? 0) + count - pair.counts))}.` }, 'handoff', receipt.source_key, {
 					sheets: Math.max(0, (receipt.sheets ?? 0) + count - pair.counts)
@@ -178,13 +181,26 @@ async function receiptOf(t: Db, orgId: string, bookingKey: string) {
 		.filter((l) => l.table_name === 'booking' && l.batch && !l.undone_at && !l.undoes && filled(l.after?.retriever) && !filled(l.before?.retriever))
 		.sort((a, b) => b.at.getTime() - a.at.getTime());
 	for (const line of lines) {
-		const inserted = (await scoped.select(schema.change, eq(schema.change.batch, line.batch!))).filter((l) => l.table_name === 'handoff' && l.before === null);
+		// The receipt written with the Retriever, or one that save updated (an /after re-save).
+		const inserted = (await scoped.select(schema.change, eq(schema.change.batch, line.batch!))).filter((l) => l.table_name === 'handoff');
 		for (const h of inserted) {
 			const [row] = await scoped.select(schema.handoff, eq(schema.handoff.source_key, h.record_key));
 			if (row && isPick(row.what_happened) && !isStockRow(row)) return row;
 		}
 	}
 	return null;
+}
+
+/**
+ * The old rule, when no tracked change ties a receipt to the booking (received
+ * before the move): the person's first receipt on or after the runner's Done.
+ */
+async function receiptSince(t: Db, orgId: string, pair: SheetCounts) {
+	return (
+		(await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, pair.personKey)))
+			.filter((h) => isPick(h.what_happened) && h.date >= pair.doneOn && !isStockRow(h))
+			.sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
+	);
 }
 
 /** The person page's line once chosen (G13): the chosen count, who chose and when, the other count, and the history line to undo. */

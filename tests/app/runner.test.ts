@@ -486,7 +486,7 @@ describe('Two sheet counts for one pickup (G13)', () => {
 			other: 'Alex picked up 5.',
 			undo: chose!.change
 		});
-		expect((await undo(db, orgId, chose!.change, DANA)).ok).toBe(true);
+		expect((await undo(db, orgId, (chose as { change: string }).change, DANA)).ok).toBe(true);
 		expect(await report()).toMatchObject({ count_final: null, count_from: null });
 		expect(await items()).toHaveLength(1);
 		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(5);
@@ -508,7 +508,7 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		expect(await back()).toEqual([5]);
 		const chose = await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report');
 		expect(await back()).toEqual([6]);
-		expect((await undo(db, orgId, chose!.change, DANA)).ok).toBe(true);
+		expect((await undo(db, orgId, (chose as { change: string }).change, DANA)).ok).toBe(true);
 		expect(await back()).toEqual([5]);
 		expect(await report()).toMatchObject({ count_final: null, signatures: 140 });
 	});
@@ -522,6 +522,19 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		const back = (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened));
 		expect(back.find((h) => h.source_key === 'app:fin-later')?.sheets).toBe(8);
 		expect(back.find((h) => h.source_key !== 'app:fin-later')?.sheets).toBe(6);
+	});
+
+	test('with no tracked receipt, the choice falls back to the receipt on or after Done, else refuses with words (re-check 3)', async () => {
+		await pickedUp(5);
+		// Received before the move: the Retriever and the receipt were never tracked.
+		await scoped().update(schema.booking, { retriever: 'Dana Organizer' }, eq(schema.booking.source_key, 'app:booking-fin'));
+		await scoped().insert(schema.handoff, { source_key: 'app:fin-in', source_row: 0, person_key: FINLEY, date: TODAY, what_happened: 'Filled sheets dropped off', sheets: 5 });
+		expect(await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report')).toMatchObject({ ok: true });
+		expect((await handoffs()).find((h) => h.source_key === 'app:fin-in')?.sheets).toBe(6);
+		// No receipt at all: refused, and nothing is chosen.
+		await scoped().update(schema.handoff, { what_happened: 'Turned in to campaign' }, eq(schema.handoff.source_key, 'app:fin-in'));
+		expect(await chooseCount(db, orgId, DANA, 'app:booking-fin', 'run')).toMatchObject({ ok: false, why: "Finley's sheets are in, but no receipt for them is on the record. Correct the count on the handoff." });
+		expect(await report()).toMatchObject({ count_final: 6, count_from: 'report' });
 	});
 
 	test("an organizer's Got them takes the lower count, and a later choice moves it", async () => {
