@@ -11,6 +11,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
@@ -156,6 +157,7 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const name = person.name ?? 'A runner';
 		const words = `${name} took ${runWords(run, p)}.`;
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
+		await revokeRunnerTokens(t, orgId, run.id);
 		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, ...(run.flag === 'dropped' ? { flag: null } : {}) });
 		if (p) await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };
@@ -196,7 +198,8 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
-		// `dropped` keeps the red Updates item up until someone takes the run (S11).
+		// `dropped` keeps the red Updates item up until someone takes the run (S11). The old runner's links stop (C1).
+		await revokeRunnerTokens(t, orgId, run.id);
 		const upd = await updateTracked(t, orgId, { ...who, words: `${found.person.name ?? 'The runner'} can't do ${runWords(run, p)}. It needs a runner again.` }, 'sheet_run', run.id, {
 			runner: null,
 			runner_key: null,

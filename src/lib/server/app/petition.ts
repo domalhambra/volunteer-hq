@@ -15,6 +15,7 @@ import { returnLine, sheetsGaps, type Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
 import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
 import { notComeDue, replaceFlagged } from './runFlags';
@@ -650,6 +651,7 @@ export async function planRun(
 		}
 
 		const who = { by, batch: newBatch() };
+		await revokeRunnerTokens(t, orgId, open.id);
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
 			runner_key: run.runnerKey,

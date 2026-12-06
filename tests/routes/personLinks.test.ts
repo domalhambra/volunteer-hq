@@ -1324,6 +1324,30 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect((await outcome(async () => oldRunner.load((await ev(open, `/r/${open}`)) as never))).thrown).toMatchObject({ status: 404 });
 	});
 
+	test('an old runner link never leads to a later runner of the same run (C1)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, BLAKE));
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		const old = await runnerTokenFor(db, orgId, devonRun);
+		const personTokens = async (key: string) => (await db.select().from(schema.token).where(eq(schema.token.person_key, key))).filter((x) => x.kind === 'person').length;
+		// Casey's link goes to Casey's own link while Casey has the run.
+		expect((await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never))).thrown).toMatchObject({
+			status: 303,
+			location: `/v/${await personToken(db, orgId, CASEY)}`
+		});
+		// Casey gives it back and Blake takes it: the old link is turned off, and goes nowhere near Blake.
+		expect((await post(CASEY, 'cantdo', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		expect((await post(BLAKE, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		const blakeTokens = await personTokens(BLAKE);
+		const r = await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never));
+		expect(r.thrown).toBeUndefined();
+		expect(r.returned).toMatchObject({ off: true });
+		expect(await personTokens(BLAKE)).toBe(blakeTokens);
+		// A link issued to nobody in particular (made before C1) never redirects.
+		const [legacy] = await forOrg(db, orgId).insert(schema.token, { token: 'L'.repeat(43), kind: 'runner', run_id: devonRun, created_at: new Date() });
+		expect((await outcome(async () => oldRunner.load((await ev(legacy.token, `/r/${legacy.token}`)) as never))).thrown).toMatchObject({ status: 404 });
+	});
+
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
 		await setup();
 		const words = text((await page(CASEY)).body);
