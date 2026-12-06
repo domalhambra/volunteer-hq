@@ -153,6 +153,8 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			bookingKey: c.bookingKey,
 			reported: `${c.reported} ${c.reported === 1 ? 'sheet' : 'sheets'}, ${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`,
 			taken: `${c.taken} ${c.taken === 1 ? 'sheet' : 'sheets'}, ${c.runner} picked up`,
+			/** P6: what totals use until a count is chosen (G13). */
+			until: `Until you choose, totals use the lower count, ${Math.min(c.reported, c.taken)}.`,
 			keys: {
 				run: `${c.runner}'s ${c.taken} is right`,
 				report: `${c.first}'s ${c.reported} is right`,

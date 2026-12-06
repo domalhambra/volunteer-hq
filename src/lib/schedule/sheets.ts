@@ -107,6 +107,8 @@ export function sheetTag(i: {
 			? { words: 'Sheets delivered', tone: 'ready' }
 			: { words: 'No return plan', tone: 'ask' };
 	}
+	// B2: someone is named to bring or hand over the sheets; the ask is answered.
+	if (i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
 	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
 	return plan.has === 'pickup'

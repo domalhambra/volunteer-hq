@@ -303,6 +303,11 @@ export function stockAfter(runs: { id: string; kind: 'delivery' | 'pickup'; firs
 	});
 }
 
+/** B3: who signed sheets go to, the same on every line of a runner's link: "Dana, the Petition Keeper", else "your organizer". */
+export function keeperWords(keeper: { first: string } | null): string {
+	return keeper ? `${keeper.first}, the Petition Keeper` : 'your organizer';
+}
+
 /** The keeper line on signed sheets (G11): "Bring the 10 signed sheets to Dana, the Petition Keeper, by Fri Dec 11. ..." */
 export function keeperLine(s: { sheets: number; due: string; keeper: string | null }, spot: string | null): string {
 	const n = `${s.sheets} signed ${s.sheets === 1 ? 'sheet' : 'sheets'}`;
@@ -428,7 +433,7 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		if (r.kind === 'pickup') {
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
 			const off = await whoCalledOff(db, orgId, r.id);
-			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to the Petition Keeper.`;
+			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to ${keeperWords(await petitionKeeper(db, orgId))}.`;
 			out.push({ id: r.id, title: `Pick up signed sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line });
 			continue;
 		}

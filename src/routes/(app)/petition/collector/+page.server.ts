@@ -12,9 +12,9 @@ import { members } from '../../../../lib/server/app/settings';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import { dateField } from '../../../../lib/server/app/forms';
 import { safeBack } from '../../../../lib/server/safeBack';
-import { bookingPerson, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
+import { bookingPerson, pickupCountsLater, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { readGroup } from '../../../../lib/server/mirror/screens';
-import { weekdayWords } from '../../../../lib/schedule/dates';
+import { shortDateWords, weekdayWords } from '../../../../lib/schedule/dates';
 
 const BACK = '/petition/sheets';
 
@@ -99,7 +99,14 @@ export const actions: Actions = {
 			when: text('when')
 		});
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
+		const next = personKey ? await stopMove(getDb(), org, personKey, before, new Date(), booking) : null;
+		// B1: a pickup on or after the next shift counts for that shift, so say so, not "no pickup planned".
+		const later = job === 'time' || !next || next.n !== before ? null : await pickupCountsLater(getDb(), org.id, booking, dateField(form.get('day')));
+		if (next && later) {
+			const first = next.words.split(' ')[0];
+			next.words = `The pickup is on or after ${first}'s ${weekdayWords(later.nextDay)} shift, so it counts for that shift. ${first}'s sheets from ${shortDateWords(later.thisDay)} still need a pickup before ${shortDateWords(later.nextDay)}.`;
+		}
+		flash(event.cookies, done.words, done.change, next);
 		redirect(303, safeBack(form.get('from'), BACK));
 	}
 };
