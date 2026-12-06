@@ -29,7 +29,7 @@ import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
 import { isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
-import { returnLine } from '../../../../lib/schedule/sheets';
+import { reportLine, returnLine } from '../../../../lib/schedule/sheets';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 
@@ -117,6 +117,24 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 	const past = found.onShifts
 		.filter((x) => x.shift.date <= today && HOLDS_SPOT.includes(x.booking.state) && !done.has(x.booking.bookingKey))
 		.sort((a, b) => b.shift.date.localeCompare(a.shift.date));
+	// The last finished report, as one line (8.2).
+	const last = reports
+		.filter((r) => r.finished_at)
+		.flatMap((r) => {
+			const x = found.onShifts.find((o) => o.booking.bookingKey === r.booking_key);
+			return x ? [{ r, x }] : [];
+		})
+		.sort((a, b) => b.x.shift.date.localeCompare(a.x.shift.date) || b.x.shift.start.localeCompare(a.x.shift.start))[0];
+	let lastReport: string | null = null;
+	if (last) {
+		const whoKey = last.r.return_how === 'handover' ? last.r.return_who_key : null;
+		const who = whoKey
+			? ((await scoped.select(schema.member)).find((m) => m.id === whoKey)?.name ??
+				(await scoped.select(schema.person, eq(schema.person.source_key, whoKey)))[0]?.name ??
+				null)
+			: null;
+		lastReport = reportLine(last.r, { date: last.x.shift.date, where: last.x.shift.where.name }, today, who);
+	}
 	let report: Awaited<ReturnType<typeof reportFormFor>> = null;
 	// A few at most: older shifts are reached from Updates and the job page.
 	for (const x of past.slice(0, 3)) {
@@ -136,6 +154,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 		says: differs ? `${first} says about ${said}. The record shows ${out} out${since ? ` since ${monthDayWords(since)}` : ''}.` : null,
 		diffs,
 		dropped: dropped ? `The app stopped writing to ${first}'s stack.` : null,
+		lastReport,
 		report,
 		// The fold: the sheets questions for the shifts ahead.
 		form: {

@@ -1512,6 +1512,28 @@ describe('Enter <first>\'s report (8.2)', () => {
 		expect(whole.words).toBe("Saved. Finley's report is in.");
 	});
 
+	test('the person page shows the last report, and the job page keeps a saved drop-off time', async () => {
+		vi.setSystemTime(new Date('2025-12-05T15:00:00Z'));
+		await on('moved', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		const path = `/people/${q(FINLEY)}/report?booking=${q('booking:finley:thu')}&from=${q('/updates')}`;
+		const before = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(before.sheetsPanel.lastReport).toBeNull();
+		await outcome(async () =>
+			personReport.actions.default(
+				await eventFor(db, orgId, { path, params: { key: FINLEY }, form: { booking: 'booking:finley:thu', went: 'yes', signatures: '34', busy: 'busy', go_back: 'yes', way: 'dropoff:office front desk', dropoff_when_0: 'Monday', from: '/updates' } })
+			)
+		);
+		const data = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		const line = 'Thursday at Example Market: went, 34 signatures, busy, worth going back. Way back: drops them at the office front desk, Monday.';
+		expect(data.sheetsPanel.lastReport).toBe(line);
+		expect(render(personPage as never, { props: { data, form: null } as never }).body).toContain(line);
+		// The job page prefills the saved time under its drop spot.
+		const page = (await personReport.load(await eventFor(db, orgId, { path, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(page.report.values).toMatchObject({ way: 'dropoff:office front desk', dropoffWhen: 'Monday' });
+		expect(render(personReportPage as never, { props: { data: page, form: null } as never }).body).toMatch(/name="dropoff_when_0" value="Monday"/);
+	});
+
 	test('mirror: the collect list has no keys', async () => {
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		await on('mirror', FINLEY, 'Finley Mock', 'booking:finley:thu');

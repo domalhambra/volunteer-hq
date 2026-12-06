@@ -353,9 +353,13 @@ export function gotFromRunner(o: Pick<StillOut, 'withRunner' | 'runnerKey'>, row
 	return { label, post: RECEIPT_ACTIONS.keeper, fields: { runner: o.runnerKey, bookings: JSON.stringify(held.map((r) => r.bookingKey)) } };
 }
 
-/** Blank sheets back (C5): the handoff form, prefilled with the person and the count. */
-export const blankBackHref = (b: Pick<BlankRow, 'personKey' | 'sheets'>) =>
-	`/petition/handoff?person=${q(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}`;
+/**
+ * Blank sheets back (C5): the handoff form, prefilled with the person and the
+ * count. Only a drop-off names its kind (left at a drop spot); a pickup or a
+ * handover leaves the kind for the organizer to pick.
+ */
+export const blankBackHref = (b: Pick<BlankRow, 'personKey' | 'sheets' | 'way'>) =>
+	`/petition/handoff?person=${q(b.personKey)}${b.way?.how === 'dropoff' ? '&kind=left-at-drop-spot' : ''}${b.sheets !== null ? `&sheets=${b.sheets}` : ''}`;
 
 /** A pickup has someone to go: a runner on its run (moved) or a collector named for the stack (synced). */
 export const pickupPlanned = (o: StillOut) => !!o.run?.runner || filled(o.collector);

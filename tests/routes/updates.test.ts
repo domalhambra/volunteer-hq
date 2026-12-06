@@ -350,6 +350,11 @@ describe('getting signatures back on Updates (8.4, 9, C5)', () => {
 		const back = rows.find((r) => r.id === 'blank-back:b:finley')!;
 		expect(back.words).toBe('Blank sheets to bring back: Finley has 40 and will drop them at the office front desk.');
 		expect(back.actions.map((a) => a.label)).toEqual(['Got them', 'Call or text Finley']);
+		// A drop-off presets "left at a drop spot"; a pickup leaves the kind to the organizer.
+		expect(back.actions[0]).toEqual({ label: 'Got them', href: `/petition/handoff?person=${q(FINLEY)}&kind=left-at-drop-spot&sheets=40` });
+		await scoped().update(schema.shift_report, { return_how: 'pickup', return_where: '12 Sample St NE' }, eq(schema.shift_report.booking_key, 'b:finley'));
+		expect((await needs()).find((r) => r.id === 'blank-back:b:finley')!.actions[0]).toEqual({ label: 'Got them', href: `/petition/handoff?person=${q(FINLEY)}&sheets=40` });
+		await scoped().update(schema.shift_report, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.shift_report.booking_key, 'b:finley'));
 		const mismatch = rows.find((r) => r.id === `blank-mismatch:${AVERY}`)!;
 		expect(mismatch.words).toBe('Avery says they have no sheets. The record shows 30 out since Nov 27.');
 		expect(mismatch.actions).toEqual([{ label: "See Avery's details", href: `/people/${q(AVERY)}` }]);

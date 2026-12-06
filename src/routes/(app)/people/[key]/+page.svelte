@@ -231,6 +231,10 @@
 						{#if sp.says}<p>{sp.says}</p>{/if}
 						{#if data.gaveWithGap}<p class="gap">{data.gaveWithGap}</p>{/if}
 						{#each sp.diffs as d (d)}<p class="ask">{d}</p>{/each}
+						{#if sp.lastReport}
+							<h3>Last report</h3>
+							<p>{sp.lastReport}</p>
+						{/if}
 						{#if data.canAnswer && sp.form.bookings.length}
 							<details id="answer-for">
 								<summary>Answer for {sp.first}</summary>

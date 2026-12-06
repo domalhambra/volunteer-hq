@@ -43,6 +43,8 @@ export type ReportFormData = {
 		way: string;
 		pickupWhere: string;
 		pickupWhen: string;
+		/** The saved drop-off's time, shown under its drop spot. */
+		dropoffWhen: string;
 		givenName: string;
 	};
 	spots: string[];
@@ -135,6 +137,7 @@ export async function reportFormFor(db: Db, group: Group, personKey: string, boo
 			way,
 			pickupWhere: (how === 'pickup' ? report?.return_where : null) ?? plan?.deliver_to ?? home,
 			pickupWhen: (how === 'pickup' ? report?.return_when : null) ?? '',
+			dropoffWhen: (how === 'dropoff' ? report?.return_when : null) ?? '',
 			givenName: how === 'handover' && way === 'given' ? (report?.return_where ?? '') : ''
 		},
 		spots,
