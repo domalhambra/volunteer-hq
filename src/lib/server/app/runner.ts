@@ -428,7 +428,7 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		if (r.kind === 'pickup') {
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
 			const off = await whoCalledOff(db, orgId, r.id);
-			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect.`;
+			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to the Petition Keeper.`;
 			out.push({ id: r.id, title: `Pick up signed sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line });
 			continue;
 		}
