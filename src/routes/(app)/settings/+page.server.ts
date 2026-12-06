@@ -26,16 +26,8 @@ import { lastMatchedWords } from '../../../lib/words';
 import { forOrg } from '../../../lib/server/db/scope';
 import * as schema from '../../../lib/server/db/schema';
 import { partOfTown } from '../../../lib/server/app/volunteer';
+import { initialsOf } from '../../../lib/server/app/runners';
 
-/** "Alex Sample" → "AS": the disc on a runner chip, as the Pipeline draws givers. */
-const initialsOf = (name: string | null) =>
-	(name ?? '')
-		.trim()
-		.split(/\s+/)
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((w) => w[0]!.toUpperCase())
-		.join('') || '?';
 
 const ZONES = [
 	'America/New_York',
