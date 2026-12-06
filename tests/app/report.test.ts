@@ -258,6 +258,8 @@ describe('saving a report (moved)', () => {
 		expect(await step('went', { went: 'no' })).toMatchObject({ ok: true });
 		expect(await bookingOf()).toMatchObject({ attendance: 'no-show', signatures: null, with_circulator: null });
 		expect(before.total - (await homeNumbers(db, await group(), NOW)).total).toBe(30);
+		// The report's own count goes too, so the Petition stops counting it.
+		expect(await reportOf()).toMatchObject({ went: 'no', signatures: null, sheets: null });
 	});
 
 	test('a No leaves counts the report did not set', async () => {

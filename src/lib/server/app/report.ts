@@ -270,10 +270,12 @@ export async function saveReport(
 			} else await setReport({ went, answered_by: by });
 			// An organizer's "late" stands when the volunteer says they went.
 			await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
-			// A "No" after a count takes back what the count put on the booking (moved), and nothing typed there since.
+			// A "No" after a count takes back what the count put on the booking (moved), and nothing typed there since,
+			// and the report's own count, so the Petition stops counting it and a later "Yes" asks for the count again.
 			const n = report?.signatures ?? null;
 			if (went === 'no' && n !== null && appEdits(group.mode) && booking.signatures === n && booking.with_circulator === n) {
 				await setBooking({ signatures: null, with_circulator: null });
+				await setReport({ signatures: null, sheets: null });
 			}
 			after = 'went';
 		} else {

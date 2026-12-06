@@ -144,7 +144,10 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
 	const current = plain(await findRecord(t, orgId, table, line.record_key));
 	const after = line.after;
 	if (after && current) {
+		// An insert's line written before its system columns were left out may still carry them (PF10).
+		const system = line.before ? [] : (SYSTEM_COLUMNS[table] ?? []);
 		for (const k of Object.keys(after)) {
+			if (system.includes(k)) continue;
 			if (!same(current[k], after[k])) return 'It has changed again since, so the app cannot put it back.';
 		}
 	}
