@@ -14,6 +14,7 @@ import {
 	knownCell,
 	knownCells,
 	lastAppValue,
+	lastAppValues,
 	queueWrite,
 	releaseLink,
 	replaceUntried,
@@ -640,12 +641,15 @@ async function assignedRows(db: Db, orgId: string): Promise<Set<string>> {
  */
 export async function workbookGivers(db: Db, orgId: string): Promise<Map<string, string>> {
 	const rows = await openRows(db, orgId);
-	const assigned = await assignedRows(db, orgId);
+	const typed = [...rows.values()].some((r) => filled(r.who_delivers));
+	const assigned = typed ? await assignedRows(db, orgId) : new Set<string>();
+	// One read for every row's last app value, not one per row (the page-speed item of the final review).
+	const lastWritten = typed ? await lastAppValues(db, orgId, SHEET_LOG_TAB, 'Who delivers') : new Map<string, string>();
 	const fromRow = new Map<string, string>();
 	for (const [personKey, r] of rows) {
 		if (!filled(r.who_delivers)) continue;
 		if (r.sheet_id && !assigned.has(r.sheet_id)) {
-			const last = await lastAppValue(db, orgId, SHEET_LOG_TAB, r.sheet_id, 'Who delivers');
+			const last = lastWritten.get(r.sheet_id) ?? null;
 			if (last !== null && same(r.who_delivers, last)) continue;
 		}
 		fromRow.set(personKey, r.who_delivers!.trim());
@@ -676,11 +680,15 @@ const DATE_HEADERS = new Set<string>(['Plan to deliver', 'Due back', 'Reported o
  */
 export async function sheetLogDiffers(
 	db: Db,
-	orgId: string
+	orgId: string,
+	only: { personKey?: string; headers?: readonly SheetLogHeader[] } = {}
 ): Promise<{ stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[]> {
 	const st = schema.sheet_stack;
-	const stacks = (await forOrg(db, orgId).select(st, isNotNull(st.sheet_log_id))).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
-	const headers = SHEET_LOG_WRITES.filter((h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h));
+	const where = only.personKey ? and(isNotNull(st.sheet_log_id), eq(st.person_key, only.personKey)) : isNotNull(st.sheet_log_id);
+	const stacks = (await forOrg(db, orgId).select(st, where)).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
+	const headers = SHEET_LOG_WRITES.filter(
+		(h) => h !== 'Circulator' && !(SHEET_LOG_ON as readonly string[]).includes(h) && (!only.headers || only.headers.includes(h))
+	);
 	const out: { stackId: string; personKey: string; header: SheetLogHeader; app: string; workbook: string }[] = [];
 	for (const s of stacks) {
 		const known = await knownCells(db, orgId, SHEET_LOG_TAB, s.sheet_log_id!, headers);

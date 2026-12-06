@@ -21,6 +21,12 @@ export interface OrgDb {
 		set: Partial<Omit<T['$inferInsert'], 'org_id' | 'id'>>,
 		where?: SQL
 	): Promise<void>;
+	/** An update that answers the rows it changed, for a conditional take (one caller wins). */
+	updateReturning<T extends OrgTable>(
+		table: T,
+		set: Partial<Omit<T['$inferInsert'], 'org_id' | 'id'>>,
+		where?: SQL
+	): Promise<T['$inferSelect'][]>;
 	delete<T extends OrgTable>(table: T, where?: SQL): Promise<void>;
 }
 
@@ -56,6 +62,18 @@ export function forOrg(db: Db, orgId: string): OrgDb {
 				.update(table)
 				.set(set as never)
 				.where(and(eq(col, orgId), where));
+		},
+		async updateReturning(table, set, where) {
+			const col = orgColumn(table);
+			if ('org_id' in set || 'id' in set) {
+				throw new Error('a scoped update cannot change org_id or id');
+			}
+			const rows = await db
+				.update(table)
+				.set(set as never)
+				.where(and(eq(col, orgId), where))
+				.returning();
+			return rows as never;
 		},
 		async delete(table, where) {
 			const col = orgColumn(table);

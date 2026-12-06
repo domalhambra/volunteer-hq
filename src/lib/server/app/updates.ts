@@ -35,17 +35,14 @@ export type UpdateLine = {
  * one starts the window at that last visit; within the hour the window stays,
  * so a refresh or an Undo keeps the same list.
  */
-export async function openUpdates(db: Db, memberId: string, now: Date): Promise<Date> {
-	const [m] = await db.select().from(schema.member).where(eq(schema.member.id, memberId));
+export async function openUpdates(db: Db, orgId: string, memberId: string, now: Date): Promise<Date> {
+	const [m] = await forOrg(db, orgId).select(schema.member, eq(schema.member.id, memberId));
 	if (!m) return new Date(now.getTime() - FALLBACK);
 	// The first visit stores its fallback, so a refresh does not slide the window.
 	let since = m.updates_since ?? new Date(now.getTime() - FALLBACK);
 	if (!m.updates_seen_at) since = new Date(now.getTime() - FALLBACK);
 	else if (now.getTime() - m.updates_seen_at.getTime() > HOUR) since = m.updates_seen_at;
-	await db
-		.update(schema.member)
-		.set({ updates_seen_at: now, updates_since: since })
-		.where(eq(schema.member.id, memberId));
+	await forOrg(db, orgId).update(schema.member, { updates_seen_at: now, updates_since: since }, eq(schema.member.id, memberId));
 	return since;
 }
 

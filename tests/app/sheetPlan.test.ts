@@ -238,6 +238,28 @@ describe('saving a sheets plan (moved)', () => {
 		expect(await runsOf(CASEY)).toHaveLength(1);
 	});
 
+	test('moved: a pickup on one booking keeps the drop-off address another booking still needs (ledger Task 5)', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await save([b.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		const [req] = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(req).toMatchObject({ home_address: '12 Sample St NE', who_delivers: null, sheets_needed: 30 });
+		expect((await runsOf(CASEY))[0]).toMatchObject({ where_text: '12 Sample St NE' });
+		// Once the drop-off booking is a pickup too, the request follows the pickup.
+		await save([a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		const [after] = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(after).toMatchObject({ home_address: 'office front desk', who_delivers: 'Volunteer picks up' });
+	});
+
+	test('moved: a cancelled booking\'s old drop-off does not hold the request against a new pickup', async () => {
+		const [a, b] = await bookingsOf(CASEY);
+		await save([a.key]);
+		await forOrg(db, orgId).update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, a.key));
+		await save([b.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });
+		const [req] = (await requestsOf(CASEY)).filter((r) => !r.delivered);
+		expect(req).toMatchObject({ home_address: 'office front desk', who_delivers: 'Volunteer picks up' });
+	});
+
 	test('moved: a pickup joins the waiting list as "Volunteer picks up", with no run', async () => {
 		const [a] = await bookingsOf(CASEY);
 		await save([a.key], { has: 'pickup', sheets: 30, deliverTo: null, wantBy: null, pickupAt: 'office front desk' });

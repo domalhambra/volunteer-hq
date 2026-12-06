@@ -32,24 +32,24 @@ beforeEach(async () => {
 
 describe('openUpdates', () => {
 	test('a first visit looks back two days', async () => {
-		const since = await openUpdates(db, memberId, NOW);
+		const since = await openUpdates(db, orgId, memberId, NOW);
 		expect(since.getTime()).toBe(NOW.getTime() - 2 * 86_400_000);
 	});
 
 	test('a visit 10 minutes later keeps the same start', async () => {
-		const first = await openUpdates(db, memberId, NOW);
-		const again = await openUpdates(db, memberId, new Date(NOW.getTime() + HOUR / 6));
+		const first = await openUpdates(db, orgId, memberId, NOW);
+		const again = await openUpdates(db, orgId, memberId, new Date(NOW.getTime() + HOUR / 6));
 		expect(again.getTime()).toBe(first.getTime());
 	});
 
 	test('a visit 2 hours later starts at the first visit', async () => {
-		await openUpdates(db, memberId, NOW);
-		const later = await openUpdates(db, memberId, new Date(NOW.getTime() + 2 * HOUR));
+		await openUpdates(db, orgId, memberId, NOW);
+		const later = await openUpdates(db, orgId, memberId, new Date(NOW.getTime() + 2 * HOUR));
 		expect(later.getTime()).toBe(NOW.getTime());
 	});
 
 	test('a member who is not stored still gets the two-day window', async () => {
-		const since = await openUpdates(db, '00000000-0000-0000-0000-000000000000', NOW);
+		const since = await openUpdates(db, orgId, '00000000-0000-0000-0000-000000000000', NOW);
 		expect(since.getTime()).toBe(NOW.getTime() - 2 * 86_400_000);
 	});
 });

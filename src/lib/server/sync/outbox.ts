@@ -142,6 +142,28 @@ export async function lastAppValue(t: Db, orgId: string, tab: string, sheetId: s
 	return newest ? newest.cells[header] : null;
 }
 
+/**
+ * `lastAppValue` for every row of a tab at once, by row ID: one read in place
+ * of one per row, for pages that ask about every open row. A row the app never
+ * wrote the header on is absent.
+ */
+export async function lastAppValues(t: Db, orgId: string, tab: string, header: string): Promise<Map<string, string>> {
+	const group = await groupOf(t, orgId);
+	const sw = schema.sheet_write;
+	const mine = await forOrg(t, orgId).select(
+		sw,
+		and(eq(sw.tab, tab), isNull(sw.held_at), isNull(sw.given_up_at), group?.syncSince ? gte(sw.created_at, group.syncSince) : undefined)
+	);
+	const newest = new Map<string, { at: number; value: string }>();
+	for (const w of mine) {
+		if (!(header in w.cells)) continue;
+		const at = w.created_at.getTime();
+		const had = newest.get(w.sheet_id);
+		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[header] });
+	}
+	return new Map([...newest].map(([id, v]) => [id, v.value]));
+}
+
 /** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
 async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
 	const table = tableFor(tab);
@@ -220,23 +242,15 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const touched = new Set([...Object.keys(old.cells), ...Object.keys(old.expect ?? {})]);
 	const added = Object.entries(w.expect).filter(([h]) => !touched.has(h));
 	const expect = { ...(old.expect ?? {}), ...Object.fromEntries(added) };
-	const done = await t
-		.update(sw)
-		.set({
+	const done = await forOrg(t, orgId).updateReturning(
+		sw,
+		{
 			cells: { ...old.cells, ...w.cells },
 			expect: Object.keys(expect).length > 0 ? expect : null,
 			record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record
-		})
-		.where(
-			and(
-				eq(sw.org_id, orgId),
-				eq(sw.id, old.id),
-				pending(),
-				isNull(sw.next_try_at),
-				eq(sw.tries, 0)
-			)
-		)
-		.returning({ id: sw.id });
+		},
+		and(eq(sw.id, old.id), pending(), isNull(sw.next_try_at), eq(sw.tries, 0))
+	);
 	return done.length > 0;
 }
 
@@ -421,11 +435,7 @@ async function drainLeased(
 		// call, so a run stopped mid-call leaves it leased until the lease ends.
 		// The cells sent are the ones taken: an untried write replaced since the
 		// list was read (`replaceUntried`) goes out as replaced.
-		const taken = await db
-			.update(sw)
-			.set({ next_try_at: new Date(now.getTime() + LEASE_MS) })
-			.where(and(eq(sw.org_id, orgId), eq(sw.id, w.id), due))
-			.returning({ id: sw.id, cells: sw.cells, expect: sw.expect });
+		const taken = await forOrg(db, orgId).updateReturning(sw, { next_try_at: new Date(now.getTime() + LEASE_MS) }, and(eq(sw.id, w.id), due));
 		if (taken.length === 0) continue;
 		const [{ cells, expect }] = taken;
 
@@ -667,18 +677,21 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	const waiting = await stacksWaitingForRow(db, orgId);
 	if (waiting.length === 0) return out;
 	// A stack claims a row only with a sheet count, so one without a count asks
-	// for the count, not for rows. One with a count waits only when no open row
-	// is free: with a free row it takes one on the next read.
+	// for the count, not for rows. Counted stacks take the free rows oldest first
+	// on the next read, so only those beyond the free rows wait for new rows.
 	const scoped = forOrg(db, orgId);
 	const held = new Set((await scoped.select(schema.sheet_stack, isNotNull(schema.sheet_stack.sheet_log_id))).map((s) => s.sheet_log_id));
-	const freeRow = (await scoped.select(schema.sheet_log_open)).some((o) => !held.has(o.sheet_id));
+	let free = (await scoped.select(schema.sheet_log_open)).filter((o) => !held.has(o.sheet_id)).length;
 	const sp = schema.sheet_plan;
 	const counted = new Set(
 		(await scoped.select(sp, and(isNotNull(sp.stack_id), isNotNull(sp.sheets)))).map((p) => p.stack_id)
 	);
 	for (const s of waiting) {
 		const kind = s.sheets !== null || counted.has(s.id) ? 'no-row-left' : 'no-count';
-		if (kind === 'no-row-left' && freeRow) continue;
+		if (kind === 'no-row-left' && free > 0) {
+			free--;
+			continue;
+		}
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, s.person_key));
 		out.push({ tab: SHEET_LOG_TAB, recordKey: `stack:${s.id}`, kind, about: stackAbout(person?.name, s.sheets), words: WRITE_PROBLEM_WORDS[kind] });
 	}
@@ -693,11 +706,11 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 export async function dismissWrite(db: Db, orgId: string, writeId: string, at: Date = new Date()): Promise<boolean> {
 	if (!/^[0-9a-f-]{36}$/i.test(writeId)) return false;
 	const sw = schema.sheet_write;
-	const done = await db
-		.update(sw)
-		.set({ dismissed_at: at })
-		.where(and(eq(sw.org_id, orgId), eq(sw.id, writeId), isNull(sw.dismissed_at), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at))))
-		.returning({ id: sw.id });
+	const done = await forOrg(db, orgId).updateReturning(
+		sw,
+		{ dismissed_at: at },
+		and(eq(sw.id, writeId), isNull(sw.dismissed_at), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at)))
+	);
 	return done.length > 0;
 }
 
