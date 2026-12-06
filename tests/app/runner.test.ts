@@ -6,6 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib/server/app/petition';
 import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
+import { settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -248,6 +249,31 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		// Only the person the sheets are for may say so, once.
 		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: false });
 		expect(await yourSheets(db, orgId, ROWAN, TODAY)).toEqual([]);
+	});
+
+	test("the runner's Done after They haven't come keeps both on Updates until the organizer settles it (G14)", async () => {
+		const id = await deliver();
+		expect(await notCome(db, orgId, ROWAN, id, TODAY)).toMatchObject({ ok: true });
+		await finishRun(db, orgId, `volunteer:${ALEX}`, id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: ALEX });
+		const items = (await updates()).filter((i) => i.id.includes(id));
+		expect(items.map((i) => i.id)).toEqual([`run-disputed:${id}`]);
+		expect(items[0].words).toBe("Rowan says the 40 sheets haven't come. Alex marked them delivered Mon Dec 8.");
+		expect(items[0].actions.map((a) => a.label)).toEqual(['Rowan has them', 'Call Rowan', 'Call Alex', 'Choose who drops them off']);
+		const settled = await settleNotCome(db, orgId, DANA, id);
+		expect(settled).toMatchObject({ ok: true });
+		expect((await updates()).filter((i) => i.id.includes(id))).toEqual([]);
+		expect(await settleNotCome(db, orgId, DANA, id)).toBeNull();
+		// Undo puts the dispute back.
+		expect((await undo(db, orgId, (settled as { change: string }).change, DANA)).ok).toBe(true);
+		expect((await updates()).filter((i) => i.id.includes(id)).map((i) => i.id)).toEqual([`run-disputed:${id}`]);
+	});
+
+	test("I got them after They haven't come settles it: no dispute", async () => {
+		const id = await deliver();
+		await notCome(db, orgId, ROWAN, id, TODAY);
+		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: true });
+		expect((await runOf(id)).flag).toBeNull();
+		expect((await updates()).filter((i) => i.id.includes(id))).toEqual([]);
 	});
 
 	test("I got them is Rowan's alone", async () => {

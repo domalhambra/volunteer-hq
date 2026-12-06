@@ -456,7 +456,10 @@ export async function gotBlank(db: Db, orgId: string, personKey: string, runId: 
 		if (!(await volunteerIn(t, orgId, personKey))) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
 		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
-		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, newBatch());
+		const batch = newBatch();
+		// The volunteer has them: a "haven't come" they said earlier is settled by them (G14).
+		if (run.flag === 'not_come') await updateTracked(t, orgId, { by: `volunteer:${personKey}`, batch, words: `${shortName(run.runner)}'s sheets came after all.` }, 'sheet_run', run.id, { flag: null });
+		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, batch);
 		return { ok: true as const, words: 'Thank you. Your sheets are on the record.', change };
 	});
 }
@@ -570,7 +573,23 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 	for (const r of runs) {
 		const p = personOf.get(r.person_key);
 		const first = firstName(p?.name);
-		if (notComeDue(r, today)) {
+		if (disputed(r)) {
+			// G14, G13: the volunteer said they haven't come, then the runner pressed Done. Both stand until the organizer settles it.
+			items.push({
+				id: `run-disputed:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first} says the ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} marked them delivered ${formatDay(todayIn(group.time_zone, r.done_at!))}.`,
+				actions: [
+					{ label: `${first} has them`, post: '/updates?/settle', fields: { run: r.id } },
+					{ label: `Call ${first}`, href: `/people/${q(r.person_key)}` },
+					call(r),
+					plan(r.person_key)
+				],
+				at,
+				late: true
+			});
+		} else if (notComeDue(r, today)) {
 			items.push({
 				id: `run-not-come:${r.id}`,
 				kind: 'sheets',
@@ -826,4 +845,24 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 		});
 	}
 	return items;
+}
+
+/** G14: a delivery the volunteer said has not come that the runner then marked done. */
+export const disputed = (r: Pick<Run, 'kind' | 'done_at' | 'flag'>) => r.kind === 'delivery' && !!r.done_at && r.flag === 'not_come';
+
+/**
+ * The organizer settles a disputed delivery (G14): "<first> has them" clears
+ * `not_come`, so the runner's Done stands. Tracked, with Undo. Null for a run
+ * that is not disputed.
+ */
+export async function settleNotCome(db: Db, orgId: string, by: string, runId: string): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || !disputed(run)) return null;
+		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, run.person_key));
+		const words = `${shortName(p?.name)} has the sheets ${firstName(run.runner)} delivered.`;
+		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', run.id, { flag: null });
+		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change };
+	});
 }
