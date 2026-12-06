@@ -406,6 +406,7 @@ function toldWords(ix: Ix, name: string, personKey: string, plan: typeof schema.
 	const day = todayIn(zone, plan.answered_at);
 	const when = dayShort(day);
 	const said = SAID[plan.has] ?? plan.has;
+	if (plan.answered_by === 'workbook') return `"${said}", typed on Shifts in the workbook, ${when}`;
 	if (plan.answered_by.startsWith('volunteer:')) {
 		// Where the answer was last given: a sign-up that day, else their own link.
 		const atSignup = (ix.signupsOf.get(personKey) ?? []).some((x) => x.submitted_on === day);

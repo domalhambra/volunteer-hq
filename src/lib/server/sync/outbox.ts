@@ -10,6 +10,7 @@ import { ID_HEADER } from '../../workbook/shape';
 import { dateWords, timeWords } from '../../schedule/dates';
 import { appendRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
+import { PLAN_HEADERS } from '../../schedule/planCells';
 import { firstOf } from '../app/signupNote';
 
 export { same };
@@ -570,7 +571,7 @@ const KEPT = (table: TabTable) => schema.KEPT_ON_READ[getTableName(table)] ?? []
 
 const textOf = (v: unknown) => String(v ?? '').trim();
 /** The column of a header on a read tab: an exact match first, then equal under `norm`. */
-function columnOf(columns: Record<string, number>, header: string): number | undefined {
+export function columnOf(columns: Record<string, number>, header: string): number | undefined {
 	if (header in columns) return columns[header];
 	const found = Object.keys(columns).find((h) => norm(h) === norm(header));
 	return found === undefined ? undefined : columns[found];
@@ -627,6 +628,8 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 		if (col === undefined || same(row.cells[col], c.value)) continue;
 		// A Sheet log cell Dennis typed other words into is an "other words" item, not a parity one.
 		if (c.tab === SHEET_LOG_TAB && textOf(row.cells[col]) !== '') continue;
+		// A plan cell typed over in the workbook is taken in by the read (W14), not a parity miss.
+		if (c.tab === 'Shifts' && (PLAN_HEADERS as readonly string[]).includes(c.column) && textOf(row.cells[col]) !== '') continue;
 		out.push({ tab: c.tab, recordKey: c.recordKey, column: c.column });
 	}
 	return out;

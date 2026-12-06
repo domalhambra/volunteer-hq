@@ -10,7 +10,7 @@ Every name, address and count in this document is made up.
 
 Each choice made here without a ruling from Dom, Lea or Dennis is marked **Decision** with its reason, so it can be overturned. The questions that need their answer are in section 14.
 
-Two red team reviews of 2026-12-05 (a walk of one volunteer and one runner through every stop in each mode, and a review of the two-way sync and the rest of the app) were ruled on the same day. Their rulings are rolled into the sections they concern, and their decisions are listed in section 15 (W4 to W13, S12 to S18, R3 to R7, C2 to C5, G19 to G25). This document is the one authority; where an earlier line and a ruling disagreed, the line was replaced.
+Two red team reviews of 2026-12-05 (a walk of one volunteer and one runner through every stop in each mode, and a review of the two-way sync and the rest of the app) were ruled on the same day. Their rulings are rolled into the sections they concern, and their decisions are listed in section 15 (W4 to W14, S12 to S18, R3 to R7, C2 to C5, G19 to G25). This document is the one authority; where an earlier line and a ruling disagreed, the line was replaced.
 
 ## 1. Why
 
@@ -150,9 +150,23 @@ One `sheet_plan` row per booking (section 11). The answer, the count guess, the 
 
 ### 5.5 The workbook (synced groups)
 
-The app already writes the Volunteer and Status cells of a booking's own Shifts row, found by its hidden ID, and appends a reopened row after a cancel. This design adds one cell on that same row, With circulator (W2), and the Sheet log cells of W3. It adds no tab and no column, and changes nothing the workbook's formulas use.
+The app already writes the Volunteer and Status cells of a booking's own Shifts row, found by its hidden ID, and appends a reopened row after a cancel. This design adds cells on that same row, With circulator (W2) and Sheets plan and Return plan (W14), and the Sheet log cells of W3. It adds no tab, and changes nothing the workbook's formulas use.
 
-**Decision W1 (superseded by W3, 2026-12-05). Two optional Shifts columns, "Sheets plan" and "Return plan".** The answer was to go beside the booking on Shifts, so the Sheet log would stay Dennis's record of paper actually moving. Dom chose instead to keep the Sheet log complete (W3) and add no column. Nothing is written to a "Sheets plan" or "Return plan" column, and the reader does not look for them.
+**Decision W1 (superseded by W3, 2026-12-05). Two optional Shifts columns, "Sheets plan" and "Return plan".** The answer was to go beside the booking on Shifts, so the Sheet log would stay Dennis's record of paper actually moving. Dom chose instead to keep the Sheet log complete (W3) and add no column. Nothing is written to a "Sheets plan" or "Return plan" column, and the reader does not look for them. W14 (2026-12-06) brought the two columns back as a two-way copy of the plan, beside the complete Sheet log, not in place of it.
+
+**Decision W14. Sheets plan and Return plan on Shifts, both ways (Dom, 2026-12-06).** Two optional columns at the right end of Shifts carry each booking's plan, so the plan can be set in the app or typed in the workbook. Each cell holds one word from a fixed list, a dropdown in the workbook (`src/lib/schedule/planCells.ts`):
+
+| Column | Words |
+|---|---|
+| Sheets plan | Has sheets, Prints their own, Will pick up, Needs a drop-off, Not sure yet |
+| Return plan | We pick them up, They drop them off, Hand to organizer at shift, Decide after the shift |
+
+- **App to workbook.** Every save of a plan (a sheets answer, a way back, an Undo of either) writes both words on the booking's own row, by the rules for writes to Shifts below. A cell that already says the same is left alone. A cell holding words not on the list is a note typed by hand and is never written over.
+- **Workbook to app.** After each good read, a word from the list that differs from the plan, and that the app did not write itself, was typed in the workbook. The app takes it in through its own saves, answered by "workbook" (the person page says "typed on Shifts in the workbook"). A new Sheets plan keeps the count, address and pickup spot the app has; a drop-off typed with no address saves with none, as a sign-up may (S18). A Return plan of We pick them up uses the address on People, or none. A blank cell, words not on the list, a Return plan with no Sheets plan, and a kind the group does not allow (Prints their own when the group does not print) change nothing.
+- **Which side wins.** The newest change that reaches the workbook. A row with an app write the read cannot show yet is left alone by that read. An app write expects the cell as the app last knew it, so a word typed since the last read is never written over: the write fails as changed, and the next read takes the typed word in. A typed plan cell is not a parity miss.
+- **Nothing breaks.** The columns are optional. A workbook without both reads and writes as before, and the app writes neither cell. The reader finds columns by header name, so their place at the right end moves nothing the formulas use. Mirror groups get no writes and take nothing in; moved groups do not write the workbook.
+
+Why: Dom wants the plan where Dennis already works, without giving up the app's flow. Cost if wrong: two places say the plan; the Sheet log stays the record of paper actually moving (W3).
 
 **Writes to Shifts.** Every Shifts write this design adds (W2's With circulator):
 
@@ -798,6 +812,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | W11 | Undo in synced queues the reverse Sheet log writes through the same guards; a refused reverse leaves Dennis's words and says so. | 5.5, 11 |
 | W12 | A synced cancel or move never clears the Sheet log by itself: Updates offers "Clear the app's cells" or "Keep it"; late delivery days are flagged. | 5.5, 9.2 |
 | W13 | Mode changes keep every record and change only who writes; the export writes stacks and runs into the Sheet log sheet. | 5.7 |
+| W14 | Optional Sheets plan and Return plan columns on Shifts carry the plan both ways, one dropdown word each; the newest change that reaches the workbook wins, and a note typed by hand is never written over (Dom). | 5.5 |
 | R1 | The report is on the own link, not a new token. | 6.1 |
 | R2 | A finished report marks the after-record done. | 6.3 |
 | R3 | The report asks about how many sheets have signatures (optional); G13 compares sheet counts. | 6.2 |

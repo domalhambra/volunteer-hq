@@ -78,7 +78,9 @@ export const TABS = {
 		],
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
-		optional: ['Start', ID_HEADER]
+		// Sheets plan and Return plan carry the booking's sheets plan both ways
+		// (W14); a workbook without them reads and writes as before.
+		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan']
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
