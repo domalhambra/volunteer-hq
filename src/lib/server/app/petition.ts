@@ -8,7 +8,7 @@ import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, we
 import type { NeedAction, NeedItem } from '../../schedule/needs';
 import { isLiveRun, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
-import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
+import { isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { LATE } from '../../schedule/custody';
 import { bookingSheets } from '../../schedule/bookingSheets';
 import { returnLine, sheetsGaps, type Tone } from '../../schedule/sheets';
@@ -346,10 +346,10 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const validRate = checked > 0 ? validated / checked : null;
 	const estimateValid = validRate === null ? null : Math.round((estimate * validRate) / 100) * 100;
 
-	// Who holds sheets: drop-offs less pick-ups, per volunteer.
+	// Who holds sheets: drop-offs less pick-ups, per volunteer, on the volunteer ledger: a runner's stock is never a holder (C3, PF11).
 	const holders: Holder[] = [];
 	for (const key of new Set(handoffs.map((h) => h.person_key))) {
-		const mine = handoffs.filter((h) => h.person_key === key).sort((a, b) => a.date.localeCompare(b.date));
+		const mine = ownRows(handoffs.filter((h) => h.person_key === key)).sort((a, b) => a.date.localeCompare(b.date));
 		const out = sheetsOutFrom(mine);
 		if (out <= 0) continue;
 		const lastDrop = [...mine].reverse().find((h) => isDrop(h.what_happened)) ?? null;
@@ -651,23 +651,39 @@ export async function planRun(
 			sheets: run.sheets ?? open.sheets,
 			runner_knows: run.runnerKnows
 		});
-		const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, run.personKey), isNull(schema.sheet_stack.closed_at)));
-		const plans = stacks.length
-			? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id)))
-			: [];
-		const now = new Date();
-		const first = (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
-		for (const plan of plans) {
-			await updateTracked(t, orgId, { ...who, words: `${run.runner} hands ${first} the sheets.` }, 'sheet_plan', plan.id, {
-				assigned_at: now,
-				assigned_by: by,
-				giver_kind: 'runner',
-				giver: run.runnerKey ?? run.runner,
-				giver_day: run.date
-			});
-		}
+		await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
 	});
+}
+
+/**
+ * G8: the plans on the person's open stack name the runner as their giver, in
+ * the caller's batch. For a run that gets its runner: `planRun` filling an
+ * open run, or a runner's "I'll take it".
+ */
+export async function nameRunnerGiver(
+	t: Db,
+	orgId: string,
+	who: { by: string; batch: string },
+	p: typeof schema.person.$inferSelect,
+	run: { runner: string; runnerKey: string | null; date: string }
+) {
+	const scoped = forOrg(t, orgId);
+	const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, p.source_key), isNull(schema.sheet_stack.closed_at)));
+	const plans = stacks.length
+		? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id)))
+		: [];
+	const now = new Date();
+	const first = (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
+	for (const plan of plans) {
+		await updateTracked(t, orgId, { ...who, words: `${run.runner} hands ${first} the sheets.` }, 'sheet_plan', plan.id, {
+			assigned_at: now,
+			assigned_by: who.by,
+			giver_kind: 'runner',
+			giver: run.runnerKey ?? run.runner,
+			giver_day: run.date
+		});
+	}
 }
 
 /**
@@ -841,10 +857,9 @@ const byPerson = (bookings: Booking[]) => {
 	return out;
 };
 
-/** The person's own sheets out, a runner's stock left out (C3): what comes back with a receipt. */
+/** The person's own sheets out, a runner's stock left out (C3, PF11): what comes back with a receipt. */
 async function ownSheetsOut(t: Db, orgId: string, personKey: string): Promise<number> {
-	const theirs = await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, personKey));
-	return sheetsOutFrom(theirs.filter((h) => h.runner_key !== personKey));
+	return sheetsOutFrom(await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, personKey)));
 }
 
 const sumOrNull = (ns: (number | null)[]) => (ns.some((n) => n !== null) ? ns.reduce<number>((a, n) => a + (n ?? 0), 0) : null);

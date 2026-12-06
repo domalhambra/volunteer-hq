@@ -57,7 +57,7 @@ const count = (n: number | null | undefined) => typeof n === 'number' && Number.
 export async function holdsSheets(db: Db, orgId: string, personKey: string): Promise<boolean> {
 	const scoped = forOrg(db, orgId);
 	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey));
-	if (sheetsOutFrom(handoffs.filter((h) => h.runner_key !== personKey)) > 0) return true;
+	if (sheetsOutFrom(handoffs) > 0) return true;
 	const st = schema.sheet_stack;
 	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
 	if (open.length === 0) return false;

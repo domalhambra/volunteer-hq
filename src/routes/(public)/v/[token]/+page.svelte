@@ -11,6 +11,8 @@
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
+	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
+	const plate = $derived(!data.off && data.runner ? 'plate band' : 'plate');
 </script>
 
 <svelte:head>
@@ -36,7 +38,7 @@
 
 	{#if data.mine.length}
 		<section class="paper panel">
-			<div class="plate"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
+			<div class={plate}><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
 			<ul class="shifts">
 				{#each data.mine as m (m.bookingKey)}
 					<li>
@@ -58,6 +60,18 @@
 								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
 								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
 							</div>
+							{#if data.runner && data.runner.blank > 0}
+								<!-- C3: sheets for a runner's own shift come from their stock. -->
+								<form method="POST" action="?/fromstock" class="stock">
+									<input type="hidden" name="booking" value={m.bookingKey} />
+									<div class="field">
+										<label for={`stock-${m.bookingKey}`}>Sheets from your stock for this shift</label>
+										<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+									<Button variant="row">Use sheets from my stock</Button>
+								</form>
+							{/if}
 						{/if}
 					</li>
 				{/each}
@@ -68,6 +82,89 @@
 		</section>
 	{:else}
 		<p class="paper card">You have no shifts coming up.</p>
+	{/if}
+
+	{#if data.runner}
+		{@const r = data.runner}
+		<section class="paper panel">
+			<div class="plate band"><h2>What you're carrying</h2></div>
+			<ul class="shifts">
+				<li><span class="badge">{r.blankWords}</span></li>
+				{#each r.signed as s, i (i)}
+					<li>
+						<span class="badge signed">{s.words}</span>
+						<p>{s.line}</p>
+					</li>
+				{/each}
+			</ul>
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Your runs</h2><span class="label">{r.runs.length} to do</span></div>
+			{#if r.runs.length}
+				<ul class="shifts">
+					{#each r.runs as run (run.id)}
+						<li>
+							<strong>{run.title}</strong>
+							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
+							{#if run.note}<p class="quiet">{run.note}</p>{/if}
+							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
+							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
+							<form method="POST" action="?/rundone" class="done">
+								<input type="hidden" name="run" value={run.id} />
+								<div class="field">
+									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
+									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : ''} />
+									<span class="quiet">A guess is fine.</span>
+								</div>
+								{#if run.kind === 'pickup'}
+									<div class="field">
+										<label for={`signatures-${run.id}`}>About how many signatures are on them?</label>
+										<input id={`signatures-${run.id}`} type="number" inputmode="numeric" min="0" name="signatures" />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+								{/if}
+								<div class="buttons">
+									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
+									<Button variant="row">Done</Button>
+									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
+								</div>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">No runs for you right now. Take one from the list below.</p>
+			{/if}
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
+			<div class="pad map-wrap">
+				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
+				<ul class="map" aria-label="Runs waiting in each part of town">
+					{#each r.parts as p (p.part)}
+						<li class:mine={p.mine}><strong>{p.part}</strong><span>{p.open} waiting</span></li>
+					{/each}
+				</ul>
+			</div>
+			{#if r.near.length}
+				<ul class="shifts">
+					{#each r.near as n (n.id)}
+						<li>
+							<strong>{n.words}</strong>
+							<p>{n.when}{#if n.sheets !== null} · {n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
+							<form method="POST" action="?/takerun" class="buttons">
+								<input type="hidden" name="run" value={n.id} />
+								<Button variant="row">I'll take it</Button>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">Nothing is waiting for a runner right now.</p>
+			{/if}
+		</section>
 	{/if}
 
 	{#if data.setupNeeded}
@@ -139,5 +236,70 @@
 	.pad,
 	.hint {
 		padding: var(--pad-card);
+	}
+	/* A banded section heading: azurite wash, azurite edge, space above (9.2). */
+	.band {
+		background-image: none;
+		background-color: var(--azurite-wash);
+		border-left: 6px solid var(--accent-fill);
+	}
+	section:has(.band) {
+		margin-top: var(--gap-group);
+	}
+	.badge {
+		align-self: flex-start;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	/* Signed sheets: a graphite edge. */
+	.badge.signed {
+		border-left: 4px solid var(--section-800);
+	}
+	.stockline {
+		align-self: flex-start;
+		padding: var(--space-1) var(--space-2);
+		background: var(--success-wash);
+		color: var(--success);
+	}
+	.stockline.short {
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+	}
+	.done,
+	.stock {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.map-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.map {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		max-width: 28rem;
+		border: 1px solid var(--rule);
+	}
+	.map li {
+		display: flex;
+		flex-direction: column;
+		padding: var(--space-2);
+		border: 1px solid var(--rule);
+	}
+	.map li.mine {
+		background: var(--azurite-wash);
 	}
 </style>

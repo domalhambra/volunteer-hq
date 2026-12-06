@@ -8,7 +8,10 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, linkProblem, mayBook, myShifts, openSpots } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { dateWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
+import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
+import { finishRun } from '../../../../lib/server/app/petition';
+import { cantDo, carrying, formatDay, fromStock, gotItIllGo, keeperLine, keeperSpot, myRuns, openRunsNear, stockAfter, takeRun } from '../../../../lib/server/app/runner';
+import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
 import { sheetLine } from '../../../../lib/schedule/sheets';
@@ -47,7 +50,9 @@ export const load: PageServerLoad = async (event) => {
 	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
 	// G21: a report due leads the page; the first one, oldest first.
 	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
+	const runner = runsSheets(group, person) ? await runnerView(group, person.source_key, person.home_quadrant, today) : null;
 	return {
+		runner,
 		group: group.name,
 		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
 		petitionOn: group.petition_on,
@@ -74,9 +79,109 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+type Group = Awaited<ReturnType<typeof who>>['group'];
+type Person = Awaited<ReturnType<typeof who>>['person'];
+
+/** The runner sections show for a person marked Can deliver and pick up, in a moved group with the petition on (G6, G16). */
+const runsSheets = (group: Group, person: Person) => appEdits(group.mode) && group.petition_on && person.can_run_sheets;
+
+const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 'sheets'}`;
+
+/** What you're carrying, Your runs and Sheets to move near you (9.2). */
+async function runnerView(group: Group, personKey: string, quadrant: string | null, today: string) {
+	const db = getDb();
+	const [carried, runs, near, spot] = await Promise.all([
+		carrying(db, group.id, personKey),
+		myRuns(db, group.id, personKey),
+		openRunsNear(db, group.id, personKey, today),
+		keeperSpot(db, group.id)
+	]);
+	const lines = stockAfter(runs, carried.blank, carried.signed[0]?.keeper ?? null);
+	const home = partOfTown(quadrant);
+	return {
+		blank: carried.blank,
+		blankWords: sheetsWord(carried.blank, 'blank '),
+		signed: carried.signed.map((s) => ({
+			words: `${sheetsWord(s.sheets, 'signed ')}, from ${s.from}, picked up ${dayWords(s.since).split(' ')[0]}`,
+			line: keeperLine(s, spot)
+		})),
+		runs: runs.map((r, i) => ({
+			id: r.id,
+			kind: r.kind,
+			title:
+				r.kind === 'delivery'
+					? `Drop off ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} to ${r.name}`
+					: `Pick up signed sheets from ${r.name}`,
+			when: formatDay(r.date),
+			address: r.address,
+			note: r.note,
+			sheets: r.sheets,
+			knows: r.knows,
+			stock: lines[i]
+		})),
+		home,
+		/** The four parts of town, with how many open runs are in each (the map). */
+		parts: ['Northwest', 'Northeast', 'Southwest', 'Southeast'].map((part) => ({ part, mine: part === home, open: near.filter((n) => n.area === part).length })),
+		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near }))
+	};
+}
+
+/** A runner's own link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
+async function runnerPost(event: Parameters<Actions[string]>[0]) {
+	const { group, person } = await who(event.params.token);
+	if (!appEdits(group.mode) || !group.petition_on) error(404, 'Not found');
+	if (!person.can_run_sheets) error(403, 'Only people who deliver and pick up sheets can do this.');
+	const form = await event.request.formData();
+	return { group, person, form, run: String(form.get('run') ?? '') };
+}
+
+/** A count field: blank is null, anything else a whole number 0 or more, or undefined when it is not one. */
+const countOf = (v: FormDataEntryValue | null): number | null | undefined => {
+	const t = String(v ?? '').trim();
+	if (t === '') return null;
+	const n = Number(t);
+	return Number.isInteger(n) && n >= 0 ? n : undefined;
+};
+
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
 
 export const actions: Actions = {
+	takerun: async (event) => {
+		const { group, person, run } = await runnerPost(event);
+		const done = await takeRun(getDb(), group.id, person.source_key, run);
+		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, back(event.params.token, `${done.words} It is under Your runs.`));
+	},
+	going: async (event) => {
+		const { group, person, run } = await runnerPost(event);
+		const done = await gotItIllGo(getDb(), group.id, person.source_key, run);
+		if (!done?.ok) return fail(400, { error: done?.why ?? 'That run is not yours.' });
+		redirect(303, back(event.params.token, done.words));
+	},
+	cantdo: async (event) => {
+		const { group, person, run } = await runnerPost(event);
+		const done = await cantDo(getDb(), group.id, person.source_key, run);
+		if (!done?.ok) return fail(400, { error: done?.why ?? 'That run is not yours.' });
+		redirect(303, back(event.params.token, done.words));
+	},
+	rundone: async (event) => {
+		const { group, person, form, run } = await runnerPost(event);
+		const mine = (await myRuns(getDb(), group.id, person.source_key)).find((r) => r.id === run);
+		if (!mine) return fail(400, { error: 'That run is not yours.' });
+		const sheets = countOf(form.get('sheets'));
+		const signatures = countOf(form.get('signatures'));
+		if (sheets === undefined || signatures === undefined) return fail(400, { error: 'Write each count as a number, or leave it blank.' });
+		await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null }, todayIn(group.time_zone));
+		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to the Petition Keeper.`));
+	},
+	fromstock: async (event) => {
+		const { group, person, form } = await runnerPost(event);
+		const sheets = countOf(form.get('sheets'));
+		const done = await fromStock(getDb(), group.id, person.source_key, String(form.get('booking') ?? ''), sheets ?? 0);
+		if (!done?.ok) return fail(400, { error: done?.why ?? 'That shift is not yours.' });
+		redirect(303, back(event.params.token, done.words));
+	},
 	confirm: async (event) => {
 		const { group, person } = await who(event.params.token);
 		const key = String((await event.request.formData()).get('booking') ?? '');
