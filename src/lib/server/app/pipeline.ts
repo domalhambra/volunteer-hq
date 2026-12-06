@@ -78,6 +78,8 @@ export type PipelineRow = {
 	runId: string | null;
 	/** G9: own sheets on the record, "20 blank sheets, on the record", in place of a giver. */
 	ownBadge: string | null;
+	/** G4: the sheet badge at stop 2, "40 sheets needed, we drop them off". `said` is a count only the volunteer gave. */
+	need: SheetNeed | null;
 	key: RowKey | null;
 	/** G10: the key names who moves the paper, so the dropdown carries it too. */
 	peekKey: boolean;
@@ -400,6 +402,23 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 	};
 }
 
+export type SheetNeed = { n: number; unit: string; what: string; said: boolean };
+
+/** G4: what the number on a stop 2 sheet badge is, and who moves the paper. */
+const NEED: Record<string, Omit<SheetNeed, 'n'>> = {
+	dropoff: { unit: 'sheets', what: 'needed, we drop them off', said: false },
+	pickup: { unit: 'sheets', what: 'needed, they pick them up', said: false },
+	have: { unit: 'blank sheets', what: 'their guess, not on the record', said: true },
+	print: { unit: 'sheets', what: 'they print their own', said: true },
+	unsure: { unit: 'sheets', what: 'needed, way not chosen yet', said: false }
+};
+
+export function sheetNeed(plan: Pick<typeof schema.sheet_plan.$inferSelect, 'has' | 'sheets'> | undefined): SheetNeed | null {
+	if (!plan?.has || !plan.sheets || plan.sheets <= 0) return null;
+	const kind = NEED[plan.has];
+	return kind ? { n: plan.sheets, ...kind } : null;
+}
+
 /** "Rowan chose "Please drop some off" when signing up, Mon Dec 7" (5.1). */
 function toldWords(ix: Ix, name: string, personKey: string, plan: typeof schema.sheet_plan.$inferSelect | undefined, zone: string): string | null {
 	if (!plan || !plan.has) return null;
@@ -700,6 +719,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			recommends: null,
 			runId: run?.id ?? waiting?.id ?? null,
 			ownBadge: own ? `${Math.max(line.sheetsOut, plan?.sheets ?? 0)} blank sheets, on the record` : null,
+			need: id === 'assigned' && group.petition_on ? sheetNeed(plan) : null,
 			key: k.key,
 			peekKey: k.peek,
 			note: k.note
