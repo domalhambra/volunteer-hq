@@ -438,6 +438,15 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | People's "Setup form on file" counts Yes, Staff and "Staff, not needed" as on file, in any case and with spaces trimmed (Dom, 2026-12-06). | The real workbook marks staff "Staff, not needed", and the check read only Yes or Staff, so three staff rows could not book. | Any other wording still reads as not on file, so the check stays closed. |
 | The own link's sheets button reads "Do you have sheets for this shift?" before an answer, in place of "Tell us about sheets" (Dom, 2026-12-06). | "Tell us about sheets" did not say what it opens; the new words match the question on the next screen. "Your next shift" was considered and dropped: the button sits under every booked shift. | None known. |
 
+## 2026-12-06, Sheets plan and Return plan on Shifts (W14)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Two optional Shifts columns, Sheets plan and Return plan, carry each booking's plan both ways, one dropdown word each (Dom, 2026-12-06). Supersedes W3's "add no column" for these two only. | Dom wants the plan set in the app or typed in the workbook. The Sheet log stays the record of paper moving. | Two places say the plan; a stale cell can mislead until the next read. |
+| The newest change that reaches the workbook wins. A read takes in a typed word the app did not write; an app write expects the cell as last read, so a word typed since is never written over. | The same rule the app already uses for With circulator (W7), turned two-way: the read is how a typed word reaches the app. | An app change and a typed change inside one read interval: the typed one wins and the app's change is undone without a prompt. |
+| A typed word keeps the plan's count, address and pickup spot; a drop-off typed with no address saves with none. | A dropdown has room for the kind only; the details stay where the app collects them, and S2 already blocks planning a delivery with no address. | A drop-off typed by hand shows "Needs a drop-off" with no address until someone adds one. |
+| Words not on the list are a note typed by hand: the read ignores them and the app never writes over them. | A note Dennis typed in the column must not be lost. | The app's plan and that row disagree until the note is cleared. |
+
 ## 2026-12-06, Pipeline parity bugs
 
 | Decision | Why | Cost if wrong |

@@ -1,3 +1,4 @@
+import { queuePlanCells } from './planCells';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -865,6 +866,13 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 			if (keptAny(await syncStack(t, orgId, id))) kept = true;
 		}
 		if (kept) await forOrg(t, orgId).update(schema.change, { sheet_log_kept: true }, eq(schema.change.undoes, changeId));
+		// An undone plan puts its words back on Shifts too (W14).
+		const planBookings = new Set<string>();
+		for (const l of lines) {
+			if (l.table_name !== 'sheet_plan') continue;
+			for (const row of [l.before, l.after]) if (typeof row?.booking_key === 'string') planBookings.add(row.booking_key);
+		}
+		for (const key of planBookings) await queuePlanCells(t, orgId, key);
 	});
 	return result.ok && kept ? { ok: true, words: KEPT_WORDS } : result;
 }
