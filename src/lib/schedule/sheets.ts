@@ -3,7 +3,7 @@
  * no clock. No record holds a time of day, so no line here names one.
  */
 import type { ReportReturn, ReturnHow, SheetHas } from '../server/db/schema';
-import { daysBetween, shortDateWords, weekdayWords } from './dates';
+import { daysBetween, shortDateWords, weekdayWords, whenPhrase } from './dates';
 
 export type PlanLike = {
 	has: SheetHas | null;
@@ -252,7 +252,7 @@ export function reportLine(r: ReportLike, shift: { date: string; where: string }
 	if (r.go_back) parts.push(GO_BACK_WORDS[r.go_back]);
 	const blank = r.went === 'no' || r.signatures === 0;
 	const where = r.return_where?.trim() || null;
-	const when = r.return_when?.trim() || null;
+	const when = r.return_when?.trim() ? whenPhrase(r.return_when) : null;
 	const way = (() => {
 		switch (r.return_how) {
 			case 'pickup':

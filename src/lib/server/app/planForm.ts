@@ -18,43 +18,17 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
 import { addDays, mondayOf, timeWords } from '../../schedule/dates';
-import { partLetters, type Part, type PlanShift } from '../../schedule/planWords';
+import { partLetters, type Part, type PlanShift, type RunnerChoice, type TownMap } from '../../schedule/planWords';
 import { isLiveRun } from '../../schedule/custody';
 import { runnerStock } from '../../schedule/handoffs';
 import { firstName, openRun } from './petition';
 import { formatDay, nearness, recommendedFor } from './runner';
 import { describeShifts } from './schedule';
 
-export type { Part, PlanShift };
+export type { Part, PlanShift, RunnerChoice, TownMap };
 
 /** The map's order: north on top, west on the left. */
 export const PARTS: readonly Part[] = ['NW', 'NE', 'SW', 'SE'];
-
-export type RunnerChoice = {
-	key: string;
-	name: string;
-	/** One letter for the runner's dot on the map. */
-	letter: string;
-	part: Part | null;
-	near: 'same' | 'next' | 'across';
-	/** An area label on People names the volunteer's part (the older rule, kept as a tie-break). */
-	covers: boolean;
-	/** Blank sheets on the runner's record (C3); null when the record reads below zero, so not known. */
-	blank: number | null;
-	/** Live runs dated this week, Monday to Sunday. */
-	runs: number;
-	/** "Alex": who recommended this runner for the run (G18), or null. */
-	recommendedBy: string | null;
-};
-
-export type TownMap = {
-	/** The volunteer's part, shaded, with their first name. */
-	home: Part | null;
-	first: string;
-	parts: { part: Part; here: boolean; letters: { letter: string; name: string }[] }[];
-	/** The map in words, for a screen reader. */
-	label: string;
-};
 
 const ORDER = { same: 0, next: 1, across: 2 } as const;
 

@@ -296,6 +296,12 @@ describe('reportLine (8.2)', () => {
 	test('the spec line', () => {
 		expect(reportLine(r, shift, '2025-12-08')).toBe('Saturday at Sample Farmers Market: went, 34 signatures, busy, worth going back. Way back: pick up from 12 Sample St NE after 5 pm.');
 	});
+	test('a way back dated as an ISO date reads as date words (B9)', () => {
+		expect(reportLine({ ...r, return_where: '17 Sample St NW', return_when: '2025-12-09' }, shift, '2025-12-08')).toContain('Way back: pick up from 17 Sample St NW on Tue Dec 9.');
+		expect(reportLine({ ...r, return_how: 'dropoff', return_where: 'office front desk', return_when: '2025-12-09' }, shift, '2025-12-08')).toContain(
+			'Way back: drops them at the office front desk, on Tue Dec 9.'
+		);
+	});
 	test('other ways back, a blank report, and an older shift by its date', () => {
 		expect(reportLine({ ...r, busy: null, go_back: 'maybe', return_how: 'dropoff', return_where: 'office front desk', return_when: 'Monday' }, shift, '2025-12-08')).toBe(
 			'Saturday at Sample Farmers Market: went, 34 signatures, maybe worth going back. Way back: drops them at the office front desk, Monday.'

@@ -10,7 +10,7 @@
 	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { page } from '$app/state';
-	import { afterSave, focusTarget, getFormUrl, isJobLink, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from './jobLink';
+	import { afterSave, focusTarget, getFormUrl, holdTitle, jobClick, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from './jobLink';
 	import { tick } from 'svelte';
 
 	/**
@@ -54,8 +54,16 @@
 	/** The row the job opened from, so focus returns there after a save. */
 	let rowId: string | null = null;
 
+	/** Puts back the tab title of the page under the dialog (B11). */
+	let restoreTitle: (() => void) | null = null;
+	function putTitleBack() {
+		restoreTitle?.();
+		restoreTitle = null;
+	}
+
 	async function openJob(a: HTMLAnchorElement) {
 		under = location.href;
+		restoreTitle = holdTitle(document);
 		rowId = a.closest('[id]')?.id ?? null;
 		if (!(await load(a.href, (a.textContent ?? '').trim(), true))) return goto(new URL(a.href, location.origin).href);
 		dialog?.showModal();
@@ -65,13 +73,15 @@
 	function onclick(e: MouseEvent) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		const a = (e.target as Element | null)?.closest?.('a');
-		if (!a || !isJobLink(a, location.origin)) return;
-		// Inside an open job, a link that is not a job page is a normal navigation.
-		if (job && !staysInDialog(a.href, location.origin)) return;
+		if (!a) return;
+		// Inside an open job, any link to a job page loads in the dialog, marked or not (B7);
+		// any other link is a normal navigation.
+		const kind = jobClick(a, location.origin, !!job && !!dialog?.contains(a));
+		if (kind === 'pass') return;
 		e.preventDefault();
-		// A job key inside an open job loads in the dialog too; if it cannot, go there.
+		// If it cannot load in the dialog, go there.
 		const title = job?.title;
-		if (title !== undefined) void loadOrGo(() => load(a.href, title, false), () => location.assign(a.href));
+		if (kind === 'load' && title !== undefined) void loadOrGo(() => load(a.href, title, false), () => location.assign(a.href));
 		else void openJob(a);
 	}
 
@@ -79,6 +89,7 @@
 	function closed() {
 		if (!job) return;
 		job = null;
+		putTitleBack();
 		refused = null;
 		jobForm = null;
 		if ((page.state as { job?: string }).job) history.back();
@@ -124,6 +135,8 @@
 		job = null;
 		jobForm = null;
 		dialog?.close();
+		// The tab title goes back to the page under the dialog; a different page sets its own as it loads.
+		putTitleBack();
 		await goto(next.href, { replaceState: true, invalidateAll: true });
 		// Focus returns to the row the job opened from, else the page heading.
 		await tick();
@@ -141,6 +154,7 @@
 			if (job && !(page.state as { job?: string }).job) {
 				job = null;
 				dialog?.close();
+				putTitleBack();
 			}
 		};
 		window.addEventListener('popstate', back);
@@ -212,6 +226,11 @@
 	.job-body :global(main.wrap) {
 		padding: 0;
 		max-width: none;
+	}
+	/* W13: the pop-up has Close and its title, so the page's own Back link and heading do not repeat inside it. */
+	.job-body :global(main p:has(> a.back)),
+	.job-body :global(main h1) {
+		display: none;
 	}
 	@media (max-width: 40rem) {
 		dialog.job {

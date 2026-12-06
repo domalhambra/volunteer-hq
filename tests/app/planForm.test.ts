@@ -177,6 +177,53 @@ describe('Recommend someone else reaches the plan forms (G18, thread 7e9db8ca)',
 	});
 });
 
+describe('Choose who picks up uses the plan form\'s runner list (M12, W10)', () => {
+	const pickupFor = async () => {
+		const [b] = (await scoped().select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((x) => schema.HOLDS_SPOT.includes(x.state));
+		vi.setSystemTime(new Date('2025-12-05T15:00:00Z'));
+		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: CASEY, runner: null, date: '2025-12-05', sheets: null });
+		return b;
+	};
+
+	test('runners only, each once, nearest first, with part of town, sheets in hand, runs this week and the map', async () => {
+		const b = await pickupFor();
+		// An organizer and a viewer account are never offered as runners.
+		await db.insert(schema.member).values([
+			{ org_id: orgId, email: 'dana.organizer@example.org', role: 'organizer', name: 'Dana Organizer' },
+			{ org_id: orgId, email: 'vic.viewer@example.org', role: 'viewer', name: 'Alex Sample' }
+		]);
+		const data = await collectorRoute.load(await eventFor(db, orgId, { path: `/petition/collector?booking=${encodeURIComponent(b.source_key)}` }));
+		const body = render(collectorPage as never, { props: { data, form: null } as never }).body;
+		const words = text(body);
+		expect(body).toMatch(/class="town[^"]*"[^>]*role="img"[^>]*aria-label="Map of the four parts of town\. Casey is in NE, with Alex Sample\./);
+		expect(words).toContain('Alex Sample NE · same part of town Has 60 blank sheets');
+		expect(words).toContain('Morgan Fixture SE · next part over Has 25 blank sheets · no runs this week');
+		expect(words.indexOf('Alex Sample NE')).toBeLessThan(words.indexOf('Jordan Stub NW'));
+		expect(words.indexOf('Morgan Fixture SE')).toBeLessThan(words.indexOf('Sam Across SW'));
+		expect(body).not.toContain('member:');
+		expect(words).not.toContain('Dana Organizer');
+		expect(words.split('Alex Sample').length - 1).toBe(1);
+		expect(body).toMatch(new RegExp(`<input type="radio" name="who" value="runner:${ALEX}" checked`));
+		expect(body).not.toContain('covers that part of town');
+	});
+
+	test('the pickup line names the day in date words, never an ISO date (B9)', async () => {
+		const b = await pickupFor();
+		await scoped().insert(schema.shift_report, { booking_key: b.source_key, person_key: b.person_key, shift_key: b.shift_key, went: 'yes', signatures: 30, return_how: 'pickup', return_where: '18 Sample St NE', return_when: '2025-12-07', answered_by: 'volunteer' });
+		const data = await collectorRoute.load(await eventFor(db, orgId, { path: `/petition/collector?booking=${encodeURIComponent(b.source_key)}` }));
+		const words = text(render(collectorPage as never, { props: { data, form: null } as never }).body);
+		expect(words).toContain('Pick up at 18 Sample St NE, on Sun Dec 7.');
+		expect(words).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+	});
+
+	test('the saved choice still names a runner', async () => {
+		const b = await pickupFor();
+		const ev = await eventFor(db, orgId, { path: '/petition/collector', form: { booking: b.source_key, job: 'pickup', who: `runner:${ALEX}`, where: '1 Example St', day: '2025-12-06', from: '/pipeline?stop=5' } });
+		const saved = await outcome(() => collectorRoute.actions.default(ev));
+		expect(saved.thrown).toMatchObject({ status: 303, location: '/pipeline?stop=5' });
+	});
+});
+
 describe('Recommend someone else reaches Updates (G18, thread 7e9db8ca)', () => {
 	test('the item is dated when it was sent, so it shows above older rows with its three keys', async () => {
 		// Older open runs with no runner, each its own Sheets to arrange row, so the group runs past what it shows.

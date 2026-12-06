@@ -1,10 +1,19 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import RunnerPicker from '../../../../lib/components/RunnerPicker.svelte';
 	let { data, form }: PageProps = $props();
 	const named = (value: string) => data.collector !== null && value.endsWith(`:${data.collector}`);
-	/** G18: with nobody named yet, a recommended runner is chosen to start with. */
-	const recommended = $derived(data.collector === null ? data.runners.find((r) => r.recommendedBy)?.key : undefined);
+	/** The runner chosen to start with: the one named, else with nobody named the first (a recommended runner leads, G18). */
+	const runnerChecked = $derived(
+		data.collector !== null ? (data.runners.find((r) => r.key === data.collector)?.key ?? null) : (data.runners[0]?.key ?? null)
+	);
+	/** " Pick up at 18 Sample St NE, on Mon Dec 7." (B9: date words, never an ISO date). */
+	const wayBack = $derived.by(() => {
+		const when = data.timeWords;
+		if (data.where) return ` ${data.job === 'receive' ? 'Drops them at' : 'Pick up at'} ${data.where}${when ? `, ${when}` : ''}.`;
+		return when ? ` ${when[0].toUpperCase()}${when.slice(1)}.` : '';
+	});
 	const typed = $derived(
 		data.collector !== null && !data.runners.some((r) => r.key === data.collector) && !data.members.some((m) => m.email === data.collector) ? data.collector : ''
 	);
@@ -20,7 +29,7 @@
 	<p>
 		{data.name}{data.shiftDay ? `, ${data.shiftDay}'s shift` : ''}{data.signatures !== null
 			? `: ${data.signatures} ${data.signatures === 1 ? 'signature' : 'signatures'}`
-			: ''}.{data.where ? ` ${data.job === 'receive' ? 'Drops them at' : 'Pick up at'} ${data.where}.` : ''}{data.time ? ` ${data.time}.` : ''}
+			: ''}.{wayBack}
 	</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 	<form method="POST" class="paper card">
@@ -33,19 +42,13 @@
 		{:else}
 			<fieldset>
 				<legend>{data.job === 'receive' ? `Who receives ${data.first}'s sheets?` : `Who picks up from ${data.first}?`}</legend>
-				{#if data.job !== 'receive'}
-					{#each data.runners.filter((r) => r.recommendedBy) as r (r.key)}
-						<label class="choice"><input type="radio" name="who" value={`runner:${r.key}`} checked={named(`runner:${r.key}`) || r.key === recommended} />{r.name}<span class="recommended">recommended by {r.recommendedBy}</span></label>
-					{/each}
+				{#if data.job === 'pickup'}
+					<!-- M12: the plan form's runner list, shared, so the two never differ. -->
+					<RunnerPicker runners={data.runners} map={data.map} first={data.first} name="who" value={(key) => `runner:${key}`} checked={runnerChecked} />
 				{/if}
 				{#each data.members as m (m.email)}
 					<label class="choice"><input type="radio" name="who" value={`member:${m.email}`} checked={named(`member:${m.email}`)} />{m.name}</label>
 				{/each}
-				{#if data.job !== 'receive'}
-					{#each data.runners.filter((r) => !r.recommendedBy) as r (r.key)}
-						<label class="choice"><input type="radio" name="who" value={`runner:${r.key}`} checked={named(`runner:${r.key}`)} />{r.name}{r.covers ? ' · covers that part of town' : ''}</label>
-					{/each}
-				{/if}
 				<label class="choice"><input type="radio" name="who" value="name:" checked={typed !== ''} />Someone else</label>
 				<label for="typed">Their name</label>
 				<input id="typed" type="text" name="typed" value={typed} />
@@ -58,9 +61,3 @@
 		<p><Button variant="primary">Save</Button></p>
 	</form>
 </main>
-
-<style>
-	.recommended {
-		color: var(--link);
-	}
-</style>

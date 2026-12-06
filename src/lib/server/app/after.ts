@@ -4,7 +4,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, shortName, todayIn, whenPhrase, zonedInstant } from '../../schedule/dates';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { HANDOFF_KINDS, callOffPickup, firstName, retrieverOf, takeReceipt } from './petition';
 import { sheetsOutFrom } from '../../schedule/handoffs';
@@ -30,7 +30,7 @@ export function reportSummary(name: string | null, r: Pick<Report, 'went' | 'sig
 				: r.return_how === 'keep'
 					? 'keeps them for a later shift'
 					: returnLine(r.return_how, r.return_where)?.replace(/^After: /, '');
-		if (way) parts.push([way, r.return_when?.trim()].filter(Boolean).join(' '));
+		if (way) parts.push([way, r.return_when?.trim() ? whenPhrase(r.return_when) : null].filter(Boolean).join(' '));
 	}
 	return `${firstName(name)}'s signature collection report: ${parts.join(', ')}`;
 }
