@@ -1316,8 +1316,9 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 	test("the old runner link goes to the runner's own link", async () => {
 		await setup();
 		const token = await runnerTokenFor(db, orgId, averyRun);
+		const own = await personToken(db, orgId, CASEY);
 		const r = await outcome(async () => oldRunner.load((await ev(token, `/r/${token}`)) as never));
-		expect(r.thrown).toMatchObject({ status: 303, location: `/v/${await personToken(db, orgId, CASEY)}` });
+		expect(r.thrown).toMatchObject({ status: 303, location: `/v/${own}` });
 		expect('actions' in oldRunner).toBe(false);
 		// A run with no runner's key keeps the link problem.
 		const open = await runnerTokenFor(db, orgId, devonRun);
@@ -1346,6 +1347,30 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		// A link issued to nobody in particular (made before C1) never redirects.
 		const [legacy] = await forOrg(db, orgId).insert(schema.token, { token: 'L'.repeat(43), kind: 'runner', run_id: devonRun, created_at: new Date() });
 		expect((await outcome(async () => oldRunner.load((await ev(legacy.token, `/r/${legacy.token}`)) as never))).thrown).toMatchObject({ status: 404 });
+	});
+
+	test('New link also stops the runner links, and an old runner link never makes an own link (red team)', async () => {
+		await setup();
+		const old = await runnerTokenFor(db, orgId, averyRun);
+		await personToken(db, orgId, CASEY);
+		await replacePersonToken(db, orgId, CASEY);
+		const ownLinks = async () => (await db.select().from(schema.token).where(eq(schema.token.person_key, CASEY))).filter((x) => x.kind === 'person' && !x.revoked_at).length;
+		const before = await ownLinks();
+		const r = await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never));
+		expect(r.thrown?.status === 303).toBe(false);
+		expect(await ownLinks()).toBe(before);
+		// A fresh runner link with no live own link goes nowhere either: it never mints one.
+		const fresh = await runnerTokenFor(db, orgId, averyRun);
+		await db.update(schema.token).set({ revoked_at: new Date() }).where(and(eq(schema.token.person_key, CASEY), eq(schema.token.kind, 'person')));
+		const r2 = await outcome(async () => oldRunner.load((await ev(fresh, `/r/${fresh}`)) as never));
+		expect(r2.thrown?.status === 303).toBe(false);
+		expect(await ownLinks()).toBe(0);
+		// A finished run's link stops.
+		await personToken(db, orgId, CASEY);
+		const live = await runnerTokenFor(db, orgId, averyRun);
+		await db.update(schema.sheet_run).set({ done_at: new Date() }).where(eq(schema.sheet_run.id, averyRun));
+		const r3 = await outcome(async () => oldRunner.load((await ev(live, `/r/${live}`)) as never));
+		expect(r3.thrown?.status === 303).toBe(false);
 	});
 
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {

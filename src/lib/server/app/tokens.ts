@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -24,12 +24,25 @@ export async function personToken(db: Db, orgId: string, personKey: string): Pro
 	return made.token;
 }
 
-/** Turns off the person's link and makes a new one. */
+/** The person's live own link, or null: never makes one (an old runner link must not mint a link the organizer turned off). */
+export async function livePersonToken(db: Db, orgId: string, personKey: string): Promise<string | null> {
+	const [found] = await forOrg(db, orgId).select(
+		schema.token,
+		and(eq(schema.token.person_key, personKey), eq(schema.token.kind, 'person'), isNull(schema.token.revoked_at))
+	);
+	return found?.token ?? null;
+}
+
+/**
+ * Turns off the person's link and makes a new one. The runner links issued to
+ * the person stop too: each leads to the own link, so leaving them on would
+ * undo "New link".
+ */
 export async function replacePersonToken(db: Db, orgId: string, personKey: string): Promise<string> {
 	await forOrg(db, orgId).update(
 		schema.token,
 		{ revoked_at: new Date() },
-		and(eq(schema.token.person_key, personKey), eq(schema.token.kind, 'person'), isNull(schema.token.revoked_at))
+		and(eq(schema.token.person_key, personKey), inArray(schema.token.kind, ['person', 'runner']), isNull(schema.token.revoked_at))
 	);
 	return personToken(db, orgId, personKey);
 }

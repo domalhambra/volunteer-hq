@@ -166,7 +166,8 @@ const countOf = (v: FormDataEntryValue | null): number | null | undefined => {
 	const t = String(v ?? '').trim();
 	if (t === '') return null;
 	const n = Number(t);
-	return Number.isInteger(n) && n >= 0 ? n : undefined;
+	// A ceiling well above any real stack, so a typo cannot throw off the stock totals.
+	return Number.isInteger(n) && n >= 0 && n <= 10_000 ? n : undefined;
 };
 
 /** Done on a run that is no longer this runner's, already done, or off the plan. */
