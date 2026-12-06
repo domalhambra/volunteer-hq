@@ -20,7 +20,7 @@ export function needKind(id: string): NeedKind {
 	if (id.startsWith('sheets-')) return 'sheets';
 	if (id.startsWith('run-')) return 'sheets';
 	if (id.startsWith('report-missing:')) return 'reports';
-	if (/^(return-unsure|count-differs|pickup-unplanned|blank-back|blank-mismatch):/.test(id)) return 'collect';
+	if (/^(return-unsure|count-differs|sheet-counts-differ|pickup-unplanned|blank-back|blank-mismatch):/.test(id)) return 'collect';
 	if (id.startsWith('coming:')) return 'coming';
 	if (id.startsWith('opened:')) return 'opened';
 	if (id.startsWith('petition-')) return 'petition';

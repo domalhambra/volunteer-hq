@@ -12,6 +12,7 @@ import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan'
 import { answer } from '../../src/lib/server/app/book';
 import { undo } from '../../src/lib/server/app/history';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
+import { chooseCount, chosenLine, sheetCounts, sheetsBackFor } from '../../src/lib/server/app/sheetCounts';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -356,5 +357,98 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(items.find((i) => i.id === 'run-flagged:request:app:req-rowan')).toMatchObject({ late: true, words: 'Rowan cancelled. A drop-off is still waiting.' });
 		// One item per job (G20): not also petition-deliver.
 		expect(items.some((i) => i.id === 'petition-deliver:app:req-rowan' || i.id === 'petition-deliver')).toBe(false);
+	});
+});
+
+describe('Two sheet counts for one pickup (G13)', () => {
+	/** Finley reported 6 sheets and 140 signatures, a pickup way back; Alex picks up and counts `taken` on Done. */
+	const pickedUp = async (taken: number | null) => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked', with_circulator: 140 });
+		await scoped().insert(schema.shift_report, {
+			booking_key: 'app:booking-fin',
+			person_key: FINLEY,
+			shift_key: 'app:shift-fin',
+			went: 'yes',
+			signatures: 140,
+			sheets: 6,
+			return_how: 'pickup',
+			answered_by: `volunteer:${FINLEY}`
+		});
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: null, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: taken, signatures: null, where: null, taken }, TODAY, { runnerKey: ALEX });
+		return made.id;
+	};
+	const items = async () => (await runNeeds(db, await group(), NOW)).filter((i) => i.id.startsWith('sheet-counts-differ:'));
+	const report = async () => (await scoped().select(schema.shift_report, eq(schema.shift_report.booking_key, 'app:booking-fin')))[0];
+
+	test("Done on a pickup is prefilled with the volunteer's sheet count and stores the runner's", async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked' });
+		await scoped().insert(schema.shift_report, { booking_key: 'app:booking-fin', person_key: FINLEY, shift_key: 'app:shift-fin', went: 'yes', sheets: 6, return_how: 'pickup', answered_by: `volunteer:${FINLEY}` });
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: null, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		expect((await myRuns(db, orgId, ALEX)).find((r) => r.id === made.id)?.reported).toBe(6);
+		await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: 5, signatures: null, where: null, taken: 5 }, TODAY, { runnerKey: ALEX });
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, made.id)))[0].taken).toBe(5);
+	});
+
+	test('a different sheet count raises sheet-counts-differ and totals use the lower', async () => {
+		await pickedUp(5);
+		const [item] = await items();
+		expect(item).toMatchObject({
+			id: 'sheet-counts-differ:app:booking-fin',
+			words: 'Two sheet counts for Finley: 6 reported, 5 picked up by Alex.'
+		});
+		expect(item.actions.map((a) => a.label)).toEqual(["Alex's 5 is right", "Finley's 6 is right", 'A different number']);
+		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(5);
+		// The keeper's receipt with no count of its own takes the lower.
+		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: null }])).toMatchObject({ ok: true });
+		const turned = (await handoffs()).find((h) => h.person_key === FINLEY && h.what_happened === 'Filled sheets turned in');
+		expect(turned).toMatchObject({ sheets: 5, signatures: 140 });
+	});
+
+	test('the same count on both sides raises nothing', async () => {
+		await pickedUp(6);
+		expect(await items()).toEqual([]);
+		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBeNull();
+	});
+
+	test('choosing a count clears the item and drives sheets back; Undo restores', async () => {
+		await pickedUp(5);
+		const chose = await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report');
+		expect(chose).toMatchObject({ ok: true, words: "Saved. Sheet count for Finley: 6 sheets, Finley's count." });
+		expect(await report()).toMatchObject({ count_final: 6, count_from: 'report' });
+		expect(await items()).toEqual([]);
+		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(6);
+		// The person page line: the chosen badge, who chose and when, the other count, and Undo.
+		const [pair] = await sheetCounts(db, orgId, FINLEY);
+		expect(await chosenLine(db, orgId, pair, DANA, 'America/New_York')).toEqual({
+			badge: '6 sheets, chosen',
+			words: 'chosen by you Dec 8.',
+			other: 'Alex picked up 5.',
+			undo: chose!.change
+		});
+		expect((await undo(db, orgId, chose!.change, DANA)).ok).toBe(true);
+		expect(await report()).toMatchObject({ count_final: null, count_from: null });
+		expect(await items()).toHaveLength(1);
+		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(5);
+	});
+
+	test('A different number saves that count from other', async () => {
+		await pickedUp(5);
+		expect(await chooseCount(db, orgId, DANA, 'app:booking-fin', 'other')).toBeNull();
+		expect(await chooseCount(db, orgId, DANA, 'app:booking-fin', 'other', 7)).toMatchObject({ ok: true });
+		expect(await report()).toMatchObject({ count_final: 7, count_from: 'other' });
+		expect(await sheetsBackFor(db, orgId, FINLEY, 'app:booking-fin')).toBe(7);
+		expect(await items()).toEqual([]);
+	});
+
+	test('the signature count stays as the volunteer reported it', async () => {
+		await pickedUp(5);
+		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'run');
+		expect(await report()).toMatchObject({ signatures: 140, sheets: 6, count_final: 5, count_from: 'run' });
+		expect((await scoped().select(schema.booking, eq(schema.booking.source_key, 'app:booking-fin')))[0].with_circulator).toBe(140);
 	});
 });

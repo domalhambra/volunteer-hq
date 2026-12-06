@@ -18,6 +18,7 @@ import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
 import { notComeDue, replaceFlagged } from './runFlags';
+import { sheetsBackFor } from './sheetCounts';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -732,7 +733,8 @@ export async function finishRun(
 	orgId: string,
 	by: string,
 	runId: string,
-	done: { sheets: number | null; signatures: number | null; where: string | null },
+	/** `taken`, on a pickup: the signed sheets the runner counted on Done (G13), else the `sheets` given. */
+	done: { sheets: number | null; signatures: number | null; where: string | null; taken?: number | null },
 	today: string,
 	opts: { runnerKey?: string } = {}
 ) {
@@ -762,7 +764,8 @@ export async function finishRun(
 		const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, {
 			done_at: new Date(),
 			sheets,
-			signatures: done.signatures
+			signatures: done.signatures,
+			taken: done.taken !== undefined ? done.taken : done.sheets
 		});
 		await insertTracked(t, orgId, { by, batch, words: `Handoff logged: ${words} They are with ${who}.` }, 'handoff', {
 			source_key: `app:${randomUUID()}`,
@@ -1008,7 +1011,9 @@ export async function keeperReceived(db: Db, orgId: string, by: string, runnerKe
 				first ??= change;
 			}
 			const signatures = sumOrNull(amounts);
-			const given = sumOrNull(mine.map((b) => items.find((i) => i.bookingKey === b.source_key)!.sheets));
+			// G13: a count not given takes the chosen sheet count, else the lower of two.
+			const counted = await Promise.all(mine.map(async (b) => items.find((i) => i.bookingKey === b.source_key)!.sheets ?? (await sheetsBackFor(t, orgId, personKey, b.source_key))));
+			const given = sumOrNull(counted);
 			const out = await ownSheetsOut(t, orgId, personKey);
 			const sheets = given ?? (out > 0 ? out : null);
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${TURNED_IN}, from ${shortName(runnerName)}.` }, 'handoff', {

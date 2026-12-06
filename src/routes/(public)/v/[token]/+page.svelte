@@ -144,7 +144,7 @@
 								<input type="hidden" name="run" value={run.id} />
 								<div class="field">
 									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
-									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : ''} />
+									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
 									<span class="quiet">A guess is fine.</span>
 								</div>
 								{#if run.kind === 'pickup'}

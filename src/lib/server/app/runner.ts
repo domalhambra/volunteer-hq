@@ -18,6 +18,7 @@ import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openR
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
+import { reportedSheets, sheetCounts } from './sheetCounts';
 
 export { runnerStock };
 
@@ -342,6 +343,8 @@ export type MyRun = {
 	address: string | null;
 	note: string | null;
 	sheets: number | null;
+	/** On a pickup: the sheet count the volunteer reported, the prefill for Done (G13). */
+	reported: number | null;
 	knows: boolean;
 	/** A line about a flag on the run: "Rowan says the sheets haven't come." (G14) or "Rowan moved to Sat Dec 12." (S11). */
 	line: string | null;
@@ -351,8 +354,9 @@ export type MyRun = {
 export async function myRuns(db: Db, orgId: string, personKey: string): Promise<MyRun[]> {
 	const scoped = forOrg(db, orgId);
 	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey)), scoped.select(schema.person)]);
-	return runs
-		.filter(openRun)
+	const open = runs.filter(openRun);
+	const reported = new Map(await Promise.all(open.map(async (r) => [r.id, await reportedSheets(db, orgId, r)] as const)));
+	return open
 		.sort((a, b) => a.date.localeCompare(b.date))
 		.map((r) => {
 			const p = people.find((x) => x.source_key === r.person_key);
@@ -369,6 +373,7 @@ export async function myRuns(db: Db, orgId: string, personKey: string): Promise<
 				address,
 				note: note || null,
 				sheets: r.sheets,
+				reported: reported.get(r.id) ?? null,
 				knows: r.runner_knows,
 				line: runLine(r, firstName(p?.name))
 			};
@@ -614,6 +619,23 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 			actions: [{ label: 'See who has sheets', href: '/petition/sheets?show=asked' }],
 			at,
 			late: true
+		});
+	}
+	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
+	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
+		const fields = { booking: c.bookingKey };
+		items.push({
+			id: `sheet-counts-differ:${c.bookingKey}`,
+			kind: 'collect',
+			who: c.first,
+			words: `Two sheet counts for ${c.first}: ${c.reported} reported, ${c.taken} picked up by ${c.runner}.`,
+			actions: [
+				{ label: `${c.runner}'s ${c.taken} is right`, post: '/petition/count?/choose', fields: { ...fields, from: 'run' } },
+				{ label: `${c.first}'s ${c.reported} is right`, post: '/petition/count?/choose', fields: { ...fields, from: 'report' } },
+				{ label: 'A different number', href: `/petition/count?booking=${q(c.bookingKey)}` }
+			],
+			at,
+			late: false
 		});
 	}
 	return items;

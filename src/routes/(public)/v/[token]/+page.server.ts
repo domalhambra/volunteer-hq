@@ -129,6 +129,7 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 			address: r.address,
 			note: r.note,
 			sheets: r.sheets,
+			reported: r.reported,
 			knows: r.knows,
 			line: r.line,
 			stock: lines[i]
@@ -200,7 +201,7 @@ export const actions: Actions = {
 		const signatures = countOf(form.get('signatures'));
 		if (sheets === undefined || signatures === undefined) return fail(400, { error: 'Write each count as a number, or leave it blank.' });
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
-		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null }, todayIn(group.time_zone), { runnerKey: person.source_key });
+		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
 		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to the Petition Keeper.`));
 	},

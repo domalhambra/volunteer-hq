@@ -38,6 +38,8 @@ import collectorPage from '../../src/routes/(app)/petition/collector/+page.svelt
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { forOrg } from '../../src/lib/server/db/scope';
 import * as handoff from '../../src/routes/(app)/petition/handoff/+page.server';
+import * as countRoute from '../../src/routes/(app)/petition/count/+page.server';
+import countPage from '../../src/routes/(app)/petition/count/+page.svelte';
 import * as importPage from '../../src/routes/(app)/import/+page.server';
 import * as messages from '../../src/routes/(app)/messages/+page.server';
 import * as settings from '../../src/routes/(app)/settings/+page.server';
@@ -1437,6 +1439,46 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		// The handoff form opens with the count filled in.
 		const start = (await handoff.load(await eventFor(db, orgId, { path: line.different }))) as { start: { sheets: string; what: string; personKey: string } };
 		expect(start.start).toMatchObject({ sheets: '20', what: 'dropped-off', personKey: key });
+	});
+	test('two sheet counts: both as badges, the choice on /petition/count, then one line with Undo (G13)', async () => {
+		const key = await on('moved');
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.person, { source_key: 'email:alex@example.org', source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		await scoped.insert(schema.shift_report, { booking_key: FINLEY_THU, person_key: key, shift_key: MARKET_THU, went: 'yes', signatures: 140, sheets: 6, return_how: 'pickup', answered_by: `volunteer:${key}` });
+		await scoped.insert(schema.sheet_run, { kind: 'pickup', person_key: key, runner: 'Alex Sample', runner_key: 'email:alex@example.org', date: '2025-12-05', done_at: new Date(), taken: 5 });
+		const path = `/people/${q(key)}`;
+		const counts = (await load(key)).sheetsPanel.counts;
+		expect(counts).toEqual([expect.objectContaining({ reported: '6 sheets, Finley reported, 140 signatures', taken: '5 sheets, Alex picked up', chosen: null })]);
+		let body = await page(key);
+		expect(body).toContain("Alex's 5 is right");
+		expect(body).toContain("Finley's 6 is right");
+		expect(body).toContain('A different number');
+
+		// "A different number": How many sheets came back?
+		const countPath = `/petition/count?booking=${q(FINLEY_THU)}&from=${q(path)}`;
+		const data = await countRoute.load(await eventFor(db, orgId, { path: countPath }));
+		expect(render(countPage as never, { props: { data, form: null } as never }).body).toContain('How many sheets came back?');
+		const bad = await outcome(async () => countRoute.actions.other(await eventFor(db, orgId, { path: countPath, form: { booking: FINLEY_THU, sheets: 'some', back: path } })));
+		expect((bad.returned as { status: number }).status).toBe(400);
+		const other = await outcome(async () => countRoute.actions.other(await eventFor(db, orgId, { path: countPath, form: { booking: FINLEY_THU, sheets: '7', back: path } })));
+		expect(other.thrown).toMatchObject({ status: 303, location: path });
+		const report = async () => (await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, FINLEY_THU)))[0];
+		expect(await report()).toMatchObject({ count_final: 7, count_from: 'other', signatures: 140 });
+
+		// "Alex's 5 is right" from the person page, back to it.
+		const chose = await outcome(async () => countRoute.actions.choose(await eventFor(db, orgId, { path: '/petition/count', form: { booking: FINLEY_THU, from: 'run', back: path } })));
+		expect(chose.thrown).toMatchObject({ status: 303, location: path });
+		expect(await report()).toMatchObject({ count_final: 5, count_from: 'run' });
+		body = await page(key);
+		expect(body).toContain('5 sheets, chosen');
+		expect(body).toContain('chosen by you Dec 2.');
+		expect(body).toContain('Finley reported 6.');
+		expect(body).toContain('action="/changes?/undo"');
+		expect(body).not.toContain("Alex's 5 is right");
+
+		// Guarded by changer (PF29): a synced group answers 403.
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => countRoute.load(await eventFor(db, orgId, { path: countPath })))).thrown?.status).toBe(403);
 	});
 });
 
