@@ -855,9 +855,10 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | S13 | Signatures are back on a Retriever, In field hands, Validated, the stack's Picked up on or Keeper received on, or a keeper's receipt; mirror derives 5 to 7 from Shifts and the Sheet log. | 10.2 |
 | S14 | The workbook's giver (Who delivers, else Deliverer) counts in every mode that reads, and in synced the Sheet log's giver and collector lead. | 10.2, 5.4 |
 | S15 | Stop 7 holds people for `STOP7_DAYS` (30); only cancelled bookings means stop 1; nobody with signatures out leaves the line. | 10.2 |
-| S16 | Stop 4 shows "Pickup ready" for a sign-up plan with a named collector; a member's handover at the shift goes 3 to 5. | 10.1, 10.2 |
+| S16 | Stop 4 shows "Pickup ready" for a sign-up plan with a named collector; a member's handover at the shift goes 3 to 5. A volunteer at stop 4 who chose a pickup with nobody named has "Choose who picks up" (synced: "Name who picks up"), the same form as stop 5, so the pickup is settled before the shift (Dom, 2026-12-06, mockup c69b68e2). | 10.1, 10.2 |
 | S17 | A pencilled (Asked) booking is a shift ahead; the fold's red rows count in stop 2's late count and the Today line. | 10.2 |
 | S18 | On the moved sign-up page a drop-off address is accepted only for a new person. | 5.1 |
+| S19 | Decided 2026-12-06 (Dom): stop 6's next line keeps "and they are coming back to the campaign now"; G9's graphite stays, with no new palette color; a runner's run has no call link. | 10.1, 9.2 |
 | S7 | A handover to a member chosen from the list moves to stop 6 at once; to anyone else it waits for a collector. | 9.1 |
 | S9 | Superseded by S10. | 9.1 |
 | S8 | With the petition off: five stops, stops 3 and 6 drop, the last is "Report in". | 10.1 |

@@ -680,7 +680,15 @@ function keyFor(
 		if (plan?.sheets) fields.sheets = String(plan.sheets);
 		return { key: press(`${first} has them`, '/petition/handoff?/save', fields, from), peek: false, note: null };
 	}
-	if (id === 'committed') return { key: look('See the day', `/schedule?day=${b.date}`, from), peek: false, note: null };
+	if (id === 'committed') {
+		// c69b68e2 (Dom, 2026-12-06): stop 4's next line asks for a person to pick the sheets up, so a volunteer
+		// who chose a pickup and has nobody named gets the same key stop 5 has; the pickup is settled before the shift.
+		const named = filled(b.plan?.collector) || filled(line.workbookCollector) || filled(pickupFor(b, line)?.runner);
+		if (group.petition_on && b.plan?.returnHow === 'pickup' && !named) {
+			return { key: job(synced ? 'Name who picks up' : 'Choose who picks up', `/petition/collector?booking=${q(b.key)}`, from), peek: true, note: null };
+		}
+		return { key: look('See the day', `/schedule?day=${b.date}`, from), peek: false, note: null };
+	}
 	if (id === 'report') {
 		if (!b.report && b.withCirculator === null && !b.afterDone) {
 			// 10.1: first the ask, then the report once it was asked.
