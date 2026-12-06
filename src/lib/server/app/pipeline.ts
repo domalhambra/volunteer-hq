@@ -12,7 +12,7 @@ import { forOrg } from '../db/scope';
 import { LATE } from '../../schedule/custody';
 import { daysBetween, dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
-import { deliveryFor, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult } from '../../schedule/pipeline';
+import { deliveryFor, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import { groupSettings } from './homeNumbers';
@@ -473,7 +473,11 @@ function keyFor(
 	const findSpot = job(`Find ${first} a spot`, `/book?person=${q(line.key)}`, from);
 	const checkIn = job(`Write ${first}'s check-in`, '/messages', from);
 	if (id === 'signup') {
-		if (synced && !line.setupOnFile && group.setup_form_url) return { key: job(`Send ${first} the Setup form`, `/messages?only=${q(`setup:${line.key}`)}`, from), peek: false, note: null };
+		if (synced && !line.setupOnFile) {
+			// The stop's own gap line names a missing phone or email; the key is the same as the People row's.
+			const s = setupFormJob({ first, personKey: line.key, formLink: !!group.setup_form_url, hasContact: true });
+			return { key: job(s.words, s.href, from), peek: false, note: null };
+		}
 		return { key: findSpot, peek: false, note: null };
 	}
 	if (id === 'collected') return { key: findSpot, peek: false, note: null };

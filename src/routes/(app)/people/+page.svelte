@@ -100,6 +100,7 @@
 					{#if p.justCancelled}<span class="tag">Cancelled</span>{/if}
 				</p>
 				{#if p.line}<p>{p.line}</p>{/if}
+				{#if p.setup}<p>{p.setup.note}</p>{/if}
 				<p class="quiet">
 					{#if p.phone}{phoneWords(p.phone)}{:else if p.email}{p.email}{/if}
 					{#if p.phone || p.email} &middot; {/if}
@@ -113,7 +114,9 @@
 				{:else if p.email}
 					<Button variant="row" href={`mailto:${encodeURIComponent(p.email.trim())}`}>Email</Button>
 				{/if}
-				{#if data.canAnswer}
+				{#if data.canAnswer && p.setup}
+					<Button variant="row" href={withFrom(p.setup.href, '/people')} job>{p.setup.words}</Button>
+				{:else if data.canAnswer}
 					<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(p.key)}`, '/people')} job>Place {first(p.name)}</Button>
 				{/if}
 				{#if data.moved}
