@@ -108,6 +108,7 @@
 				</p>
 			</div>
 			<div class="act">
+				{#if data.canAnswer && p.stop?.fix}<Button variant="row" href={withFrom(p.stop.fix.href, '/people')} job>{p.stop.fix.label}</Button>{/if}
 				{#if p.phone}
 					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call`, '/people') : `tel:${digits(p.phone)}`} job={p.isNew}>Call</Button>
 					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call#text`, '/people') : `sms:${digits(p.phone)}`} job={p.isNew}>Text</Button>

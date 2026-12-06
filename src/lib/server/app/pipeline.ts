@@ -1021,7 +1021,23 @@ export function defaultStop(stops: PipelineStop[]): number {
 }
 
 /** Where one person stands, for the marker on People, the person page and the schedule (Task 15). */
-export type PersonStop = { n: number; name: string; next: string; tag: { words: string; tone: Tone } };
+export type PersonStop = {
+	n: number;
+	name: string;
+	next: string;
+	tag: { words: string; tone: Tone };
+	/** P8: the key that fixes a missing drop-off or pickup from a list ("Plan it"), its job without a `from`. */
+	fix: { label: string; href: string } | null;
+};
+
+/** P8: a row whose key plans the run that is missing gets "Plan it" on other lists. */
+function fixOf(key: RowKey | null): PersonStop['fix'] {
+	if (!key?.href || !key.job) return null;
+	const url = new URL(key.href, 'http://x');
+	if (!/^\/petition\/(plan|collector)$/.test(url.pathname)) return null;
+	url.searchParams.delete('from');
+	return { label: 'Plan it', href: url.pathname + url.search };
+}
 
 /** Each person's stop on the whole line (scope Everyone), keyed by person, with the stops. */
 export async function personStops(db: Db, group: Group, now: Date): Promise<{ stops: PipelineStop[]; of: Map<string, PersonStop> }> {
@@ -1037,7 +1053,7 @@ export async function scheduleMarks(db: Db, group: Group, now: Date): Promise<{ 
 function stopsOf(pl: Pipeline): { stops: PipelineStop[]; of: Map<string, PersonStop> } {
 	const of = new Map<string, PersonStop>();
 	for (const s of pl.stops)
-		for (const r of pl.people.get(s.n) ?? []) if (!of.has(r.personKey)) of.set(r.personKey, { n: s.n, name: s.name, next: s.next, tag: r.tag });
+		for (const r of pl.people.get(s.n) ?? []) if (!of.has(r.personKey)) of.set(r.personKey, { n: s.n, name: s.name, next: s.next, tag: r.tag, fix: fixOf(r.key) });
 	return { stops: pl.stops, of };
 }
 
