@@ -409,24 +409,39 @@ export function collectList(out: { shifts: StillOut[]; keeper: { name: string } 
 						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : `all with ${w?.who}`
 					}.`;
 		const unplanned = w?.how === 'pickup' && !o.withRunner && !rows.some(pickupPlanned);
-		const late = unplanned && canChange(mode) && Math.max(...rows.map((r) => daysSinceAsked(r, today, zone))) >= LATE.noCollectorDays ? 'Nobody to pick up yet' : null;
+		// 9.1, S10: a drop-off waits at stop 5 until someone takes sheets there: the spot's keeper or a named collector.
+		const nobodyTakes = w?.how === 'dropoff' && !o.withRunner && !filled(w.who) && !rows.some((x) => filled(x.collector));
+		const waited = Math.max(...rows.map((r) => daysSinceAsked(r, today, zone))) >= LATE.noCollectorDays && canChange(mode);
+		const late =
+			unplanned && waited
+				? 'Nobody to pick up yet'
+				: nobodyTakes && waited
+					? filled(w?.where)
+						? `Nobody to take them at the ${w!.where!.trim()}`
+						: 'Nobody to take them yet'
+					: null;
 		const keys: NeedAction[] = [];
 		let type: string | null = null;
+		// The job page that names who collects (9.1, G24), back to Who has sheets.
+		const job = (label: string, extra = '') => ({ label, href: `/petition/collector?booking=${q(o.bookingKey)}${extra}&from=${q('/petition/sheets')}` });
+		const receive = () => job('Choose who receives them', '&job=receive');
 		if (appEdits(mode)) {
 			if (o.withRunner) keys.push(gotFromRunner(o, rows));
 			else if (w?.how === 'pickup' && unplanned) keys.push({ label: 'Choose who picks up', href: planPickupHref(o) });
-			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) keys.push(gotThem('Got them', rows));
-			else if (w?.how === 'handover') keys.push(gotThem(`Got them from ${firstWord(w.who)}`, rows));
+			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) {
+				if (nobodyTakes) keys.push(receive());
+				keys.push(gotThem('Got them', rows));
+			} else if (w?.how === 'handover') keys.push(gotThem(`Got them from ${firstWord(w.who)}`, rows));
 			else if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 		} else if (writesWorkbook(mode)) {
 			// G24: the app's keys write the Sheet log; words to type only for the cells it never writes.
-			const job = (label: string, extra = '') => ({ label, href: `/petition/collector?booking=${q(o.bookingKey)}${extra}&from=${q('/petition/sheets')}` });
 			const untimed = !filled(w?.when) && !rows.some((x) => filled(x.collectOn));
 			if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 			else if (w.how === 'pickup' && unplanned) keys.push(job('Name who picks up'));
+			else if (w.how === 'dropoff' && nobodyTakes) keys.push(receive());
 			else if (w.how === 'handover' && !o.toMember && !rows.some((x) => filled(x.collector))) keys.push(job('Name who picks up'));
 			else {
-				if (w.how === 'pickup' && untimed) keys.push(job('Add the time', '&job=time'));
+				if ((w.how === 'pickup' || w.how === 'dropoff') && untimed) keys.push(job('Add the time', '&job=time'));
 				if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
 				else if (w.how === 'dropoff') type = `When they arrive, type Keeper received on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
 				else if (w.how === 'handover') type = `When they come in, type a Retriever on ${first}'s Shifts row.`;

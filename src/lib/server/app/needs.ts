@@ -75,7 +75,8 @@ const q = encodeURIComponent;
  * `viewer`, the member who is the Petition Keeper, `coming:<booking>` for
  * signed sheets a runner is bringing (C2). `afterShifts` are the shifts whose
  * `after:` item a report-missing item replaces; `reported` the people whose
- * `petition-held` item the collect items replace.
+ * `petition-held` item the collect items replace. Synced, petition on or off:
+ * `count-differs:<booking>` for W2's two counts.
  */
 async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 	const items: NeedItem[] = [];

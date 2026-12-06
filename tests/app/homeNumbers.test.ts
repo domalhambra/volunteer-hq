@@ -193,9 +193,17 @@ describe('the collect list (9, C2, C5)', () => {
 		await report(FINLEY, { signatures: 34, return_how: 'dropoff', return_where: 'office front desk', return_when: 'Monday' });
 		const { collect, dropoffs } = await list();
 		expect(dropoffs.map((e) => e.words)).toEqual(['Finley drops 34 signatures at the office front desk, Monday.']);
-		expect(dropoffs[0].keys).toEqual([{ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
+		// Nobody takes sheets at that spot (9.1, S10): Choose who receives them, beside the receipt.
+		const receive = { label: 'Choose who receives them', href: `/petition/collector?booking=${encodeURIComponent(`b:${FINLEY}`)}&job=receive&from=${encodeURIComponent('/petition/sheets')}` };
+		const got = { label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } };
+		expect(dropoffs[0].keys).toEqual([receive, got]);
+		expect(dropoffs[0].late).toBe('Nobody to take them at the office front desk');
 		expect(collect.some((e) => e.rows[0].personKey === FINLEY)).toBe(false);
-		// Synced: words to type for the cells the app never writes, and no key.
+		expect((await list('synced')).dropoffs[0]).toMatchObject({ keys: [receive], type: null, late: 'Nobody to take them at the office front desk' });
+		// A keeper at the spot takes them: the receipt alone in moved, and in synced the words to type for the cells the app never writes.
+		await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		expect((await list()).dropoffs[0]).toMatchObject({ keys: [got], late: null });
 		const synced = (await list('synced')).dropoffs[0];
 		expect(synced.keys).toEqual([]);
 		expect(synced.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");

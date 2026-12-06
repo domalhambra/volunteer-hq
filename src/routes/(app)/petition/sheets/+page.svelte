@@ -298,7 +298,7 @@
 					{#if e.late}<p class="late">{e.late}</p>{/if}
 					<p class:danger={e.overdue}>{e.days === 0 ? 'Today' : `${e.days} ${e.days === 1 ? 'day' : 'days'} out`}{e.overdue ? ': past the limit' : ''}</p>
 					{#if e.wrote}<p class="quiet">The app wrote this on the Sheet log: {e.wrote}</p>{/if}
-				{#if e.type}<p class="quiet">{e.type}</p>{/if}
+					{#if e.type}<p class="quiet">{e.type}</p>{/if}
 				</div>
 				<div class="acts">
 					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}

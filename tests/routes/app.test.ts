@@ -1655,4 +1655,25 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Never words to type for a cell the app writes, and no moved keys.
 		for (const gone of ['type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
 	});
+
+	test('synced: Choose who receives them names who takes a drop-off at a spot with no keeper', async () => {
+		await finleyReported('synced', 'Monday');
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		await forOrg(db, orgId).update(schema.shift_report, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.shift_report.booking_key, B));
+		const dropRow = async () => ((await sheetsData()) as never as { dropoffs: Entry[] }).dropoffs.find((e) => e.people[0].key === FINLEY)!;
+		const path = `/petition/collector?booking=${q(B)}&job=receive&from=${q('/petition/sheets')}`;
+		expect((await dropRow()).keys).toEqual([{ label: 'Choose who receives them', href: path }]);
+		const data = (await collector.load(await eventFor(db, orgId, { path }))) as never as Record<string, any>;
+		expect(data).toMatchObject({ title: 'Choose who receives them', job: 'receive', where: 'office front desk' });
+		const page = render(collectorPage as never, { props: { data, form: null } as never }).body;
+		expect(page).toContain("Who receives Finley");
+		expect(page).toContain(`value="member:${DANA}"`);
+		const saved = await outcome(async () => collector.actions.default(await eventFor(db, orgId, { path, form: { booking: B, job: 'receive', who: `member:${DANA}`, where: 'office front desk', from: '/petition/sheets' } })));
+		expect(saved.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+		expect(await planOf()).toMatchObject({ collector: DANA, return_how: 'dropoff', return_where: 'office front desk' });
+		// Someone takes them now: the words to type for the cells the app never writes, and no key.
+		const after = await dropRow();
+		expect(after.keys).toEqual([]);
+		expect(after.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+	});
 });
