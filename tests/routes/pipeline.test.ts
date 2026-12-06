@@ -125,9 +125,16 @@ describe('the Pipeline page', () => {
 	});
 
 	test('the loop line and the closing line read as the spec', async () => {
+		// One person at stop 3 (a giver named) and one at stop 7 (signatures back).
+		await person('p3', 'Rowan Example');
+		await booked('p3', ahead(9), { has: 'dropoff', sheets: 40 });
+		await db.update(schema.sheet_plan).set({ giver_kind: 'runner', giver: 'Alex Sample', assigned_at: new Date() }).where(eq(schema.sheet_plan.booking_key, 'b-p3'));
+		await person('p7', 'Avery Sample');
+		await booked('p7', ahead(-6));
+		await db.update(schema.booking).set({ state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', in_field_hands: 25 }).where(eq(schema.booking.source_key, 'b-p7'));
 		const body = await page('/pipeline?stop=2');
-		expect(body).toContain('From 7, back to 2: 0 people to book again. Someone who books again starts over at Volunteer assigned.');
-		expect(body).toMatch(/When a row is done, that person moves to 3\s+Sheets assigned to volunteer\. 0 people\s+are there, waiting for the check-in two days before their shift\./);
+		expect(body).toContain('From 7, back to 2: 1 person to book again. Someone who books again starts over at Volunteer assigned.');
+		expect(body).toMatch(/When a row is done, that person moves to 3\s+Sheets assigned to volunteer\. 1 person\s+is there, waiting for the check-in two days before their shift\./);
 		expect(body).toContain('Go to 3, Sheets assigned to volunteer');
 	});
 
@@ -165,5 +172,16 @@ describe('the Pipeline page', () => {
 	test('a viewer cannot open the pipeline', async () => {
 		const { thrown } = await outcome(() => load('/pipeline', 'viewer'));
 		expect(thrown?.status).toBe(403);
+	});
+});
+
+describe('the station words are body text (red team 8)', () => {
+	test("the station's Next sentence and late count use the body size", async () => {
+		const { readFileSync } = await import('node:fs');
+		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
+		for (const sel of ['.station .next', '.station .late']) {
+			const block = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
+			expect(block, sel).toContain('font-size: var(--fs-body)');
+		}
 	});
 });

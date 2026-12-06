@@ -161,7 +161,9 @@ describe('stopOf', () => {
 
 	test('a report is in from a no-show, After done, With circulator or a receipt', () => {
 		const noReport = stopOf(person({ bookings: [booking(ago(3))] }), today, now);
-		expect(noReport.tag.words).toBe('No report yet');
+		// 10.1: the tag says whether the ask went; the late words stay "No report yet".
+		expect(noReport.tag.words).toBe('Not asked yet');
+		expect(noReport.late).toBe('No report yet');
 		// A no-show has nothing to bring back.
 		expect(stop(person({ bookings: [booking(ago(3), { attendance: 'no-show' })] }))).toBe(7);
 		for (const b of [booking(ago(3), { afterDone: true }), booking(ago(3), { withCirculator: 34 })]) {

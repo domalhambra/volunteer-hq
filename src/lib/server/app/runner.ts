@@ -583,7 +583,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 	const at = zonedInstant(today, '12:00', group.time_zone);
 	const items: NeedItem[] = [];
 	const plan = (personKey: string) => ({ label: 'Choose who drops them off', href: `/petition/plan?kind=delivery&person=${q(personKey)}` });
-	const call = (r: Run) => ({ label: `Call ${firstName(r.runner)}`, href: r.runner_key ? `/people/${q(r.runner_key)}` : '/petition/sheets' });
+	const call = (r: Run) => ({ label: `Call ${firstName(r.runner)}`, href: r.runner_key ? `/people/${q(r.runner_key)}/call` : '/petition/sheets' });
 	for (const r of runs) {
 		const p = personOf.get(r.person_key);
 		const first = firstName(p?.name);
@@ -596,7 +596,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				words: `${first} says the ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} marked them delivered ${formatDay(todayIn(group.time_zone, r.done_at!))}.`,
 				actions: [
 					{ label: `${first} has them`, post: '/updates?/settle', fields: { run: r.id } },
-					{ label: `Call ${first}`, href: `/people/${q(r.person_key)}` },
+					{ label: `Call ${first}`, href: `/people/${q(r.person_key)}/call` },
 					call(r),
 					plan(r.person_key)
 				],

@@ -206,7 +206,9 @@ describe('the Pipeline after review', () => {
 		expect(two.told).toBeNull();
 		expect(two.giver).toBeNull();
 		const four = pl.people.get(4)!.find((r) => r.name === 'Avery Sample')!;
-		expect(four.key?.label).toBe("Enter Avery's report");
+		// Not asked yet: the ask comes first (10.1).
+		expect(four.tag.words).toBe('Not asked yet');
+		expect(four.key).toMatchObject({ label: 'Write the report ask', href: `/messages?only=${encodeURIComponent('report:bb')}&from=${encodeURIComponent('/pipeline?stop=4')}` });
 		expect(pl.stops.every((s) => s.sheets === null)).toBe(true);
 	});
 
@@ -242,7 +244,8 @@ describe('the Pipeline after review', () => {
 		const avery = [...synced.people.values()].flat().find((r) => r.name === 'Avery Sample')!;
 		const rowan = synced.people.get(3)!.find((r) => r.name === 'Rowan Example')!;
 		expect(rowan.note).toContain('type Delivered on');
-		if (avery.stop === 3) expect(avery.key?.label).toBe("Write Avery's check-in");
+		expect(avery.stop).toBe(3);
+		expect(avery.key?.label).toBe("Write Avery's check-in");
 	});
 
 	test('where the answer was given, what they can do, and stop 7 counts no planned sheets as back', async () => {
@@ -265,7 +268,8 @@ describe('the Pipeline after review', () => {
 		expect(row('Rowan Example').tag.words).toBe('Weekend mornings');
 		expect(row('Avery Sample').told).toBe('Avery chose "Please drop some off" when signing up, Mon Dec 7');
 		expect(row('Finley Mock').told).toBe('Finley chose "I\'ll pick some up" on their own link, Wed Dec 9');
-		if (row('Dana Organizer').stop === 7) expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
+		expect(row('Dana Organizer').stop).toBe(7);
+		expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
 	});
 });
 
@@ -275,5 +279,60 @@ describe("Today's late line", () => {
 		await person('old', 'Rowan Example', { is_new: true });
 		await db.insert(schema.signup_answer).values({ ...mirrored('su-old'), tab: 'Signups', person_key: 'old', submitted_on: '2026-10-01', answers: [] });
 		expect(await pipelineLate(db, await group(), NOW)).toBe(1);
+	});
+});
+
+describe('stop 3 and stop 5 keys and tags, as the spec words them (10.1, G9, S16)', () => {
+	test('a member who hands sheets over at the shift: "Handed over"', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
+		await person('pm', 'Rowan Example');
+		await booking('bm', 'pm', 's16');
+		await plan('bm', 'pm', 's16', { has: 'pickup', sheets: 25, giver_kind: 'member', giver: 'dana@example.org', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
+		expect(row.key).toMatchObject({ label: 'Handed over', post: '/petition/handoff?/save', job: false });
+		expect(row.key!.fields).toMatchObject({ personKey: 'pm', what: 'dropped-off', other: 'Dana Organizer', sheets: '25' });
+	});
+
+	test('own sheets: the green tag, the badge, nobody needs to bring them, no chip', async () => {
+		await shift('s16', 'pl-fix', '2026-12-16');
+		await person('po', 'Avery Sample');
+		await booking('bo', 'po', 's16');
+		await plan('bo', 'po', 's16', { has: 'have', sheets: 20, giver_kind: 'own', giver: 'own', assigned_at: new Date('2026-12-08T15:00:00Z') });
+		await db.insert(schema.handoff).values({ ...mirrored('h-po'), person_key: 'po', date: '2026-12-08', what_happened: 'Blank sheets delivered', sheets: 20 });
+		const row = (await pipeline(db, await group(), NOW, 'week')).people.get(3)![0];
+		expect(row.tag).toEqual({ words: 'Has their own sheets', tone: 'ready' });
+		expect(row.ownBadge).toBe('20 blank sheets, on the record');
+		expect(row.giver).toBeNull();
+		expect(row.steps).toBeNull();
+	});
+
+	test('stop 5: Not asked yet with Write the report ask; Ask sent <day> with Enter the report', async () => {
+		await shift('s08', 'pl-sam', '2026-12-08');
+		await person('pr', 'Finley Mock');
+		await booking('br', 'pr', 's08', { state: 'confirmed' });
+		const before = (await pipeline(db, await group(), NOW, 'week')).people.get(5)![0];
+		expect(before.tag.words).toBe('Not asked yet');
+		expect(before.key).toMatchObject({ label: 'Write the report ask', href: `/messages?only=${encodeURIComponent('report:br')}&from=${encodeURIComponent('/pipeline?stop=5')}`, job: true });
+		await db.insert(schema.message_sent).values({ org_id: orgId, about: 'report:br', kind: 'report', person_key: 'pr', at: new Date('2026-12-06T15:00:00Z'), by: 'dana@example.org' });
+		const after = (await pipeline(db, await group(), NOW, 'week')).people.get(5)![0];
+		expect(after.tag.words).toBe('Ask sent Sunday');
+		expect(after.key?.label).toBe("Enter Finley's report");
+	});
+
+	test('stop 5: Add the time opens the time form; synced says Name who picks up', async () => {
+		await shift('s08', 'pl-sam', '2026-12-08');
+		await person('pt', 'Finley Mock');
+		await booking('bt', 'pt', 's08', { state: 'confirmed' });
+		await plan('bt', 'pt', 's08', { has: 'have', sheets: 10, giver_kind: 'own', giver: 'own', assigned_at: new Date('2026-12-01T15:00:00Z') });
+		await db.insert(schema.shift_report).values({ org_id: orgId, booking_key: 'bt', person_key: 'pt', shift_key: 's08', went: 'yes', signatures: 30, return_how: 'pickup', return_where: '12 Sample St NE', finished_at: new Date('2026-12-08T20:00:00Z'), answered_by: 'volunteer:pt' });
+		const moved = (await pipeline(db, await group(), NOW, 'week')).people.get(5)![0];
+		expect(moved.tag.words).toMatch(/no time/i);
+		expect(moved.key).toMatchObject({ label: 'Add the time', job: true });
+		expect(moved.key!.href).toMatch(/^\/petition\/collector\?booking=bt&job=time&from=/);
+		await db.update(schema.shift_report).set({ return_when: 'after 5 pm' }).where(eq(schema.shift_report.booking_key, 'bt'));
+		const synced = (await pipeline(db, await group({ mode: 'synced' }), NOW, 'week')).people.get(5)![0];
+		expect(synced.key?.label).toBe('Name who picks up');
+		expect(synced.key!.href).toMatch(/^\/petition\/collector\?booking=bt&from=/);
 	});
 });

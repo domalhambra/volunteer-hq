@@ -230,3 +230,34 @@ describe('without script, every job save returns to from (I8)', () => {
 		expect(body).toMatch(new RegExp(`<a class="back" href="${FROM.replace(/[?]/g, '\\?')}"`));
 	});
 });
+
+describe('the red team keys (3, 4, 5)', () => {
+	test('the collector, the count and the report pages open as jobs', () => {
+		expect(isJobPath('/petition/collector?booking=b1&job=time')).toBe(true);
+		expect(isJobPath('/petition/count?booking=b1')).toBe(true);
+		expect(isJobPath(`/people/${encodeURIComponent(BLAKE)}/report?booking=b1`)).toBe(true);
+	});
+
+	test('Updates rows about a person carry the stop disc', async () => {
+		const { needPerson } = await import('../../src/lib/server/app/pipeline');
+		expect(needPerson({ id: 'x', kind: 'sheets', words: 'w', at: new Date(), actions: [{ label: 'Call Rowan', href: '/people/new%3Arowan/call' }] } as never)).toBe(ROWAN);
+		expect(needPerson({ id: 'y', kind: 'sheets', words: 'w', at: new Date(), actions: [{ label: 'Plan', href: '/petition/plan?kind=delivery&person=p9' }] } as never)).toBe('p9');
+		const updates = await import('../../src/routes/(app)/updates/+page.server');
+		const UpdatesPage = (await import('../../src/routes/(app)/updates/+page.svelte')).default;
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'dana.organizer@example.org', role: 'organizer', name: 'Dana Organizer' }).returning();
+		const data = (await updates.load(await eventFor(db, orgId, { path: '/updates', memberId: me.id }))) as { groups: { rows: { id: string }[] }[]; stops: Record<string, { n: number }> };
+		const marked = Object.keys(data.stops);
+		expect(marked.length).toBeGreaterThan(0);
+		const body = render(UpdatesPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(/aria-label="Stop \d, [^"]+"/);
+	});
+
+	test("a run's Call key goes to the call page", async () => {
+		const { runNeeds } = await import('../../src/lib/server/app/runner');
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: ROWAN, runner: 'Blake Sample', runner_key: BLAKE, date: '2025-12-01', sheets: 40, flag: 'not_come' });
+		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const items = await runNeeds(db, g, new Date());
+		const call = items.flatMap((i) => i.actions).find((a) => a.label === 'Call Blake');
+		expect(call).toMatchObject({ href: `/people/${encodeURIComponent(BLAKE)}/call` });
+	});
+});

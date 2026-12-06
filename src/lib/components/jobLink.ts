@@ -44,6 +44,9 @@ const JOB_PATHS = [
 	/^\/messages\/link(\?|$)/,
 	/^\/petition\/plan(\?|$)/,
 	/^\/petition\/handoff(\?|$)/,
+	/^\/petition\/count(\?|$)/,
+	/^\/petition\/collector(\?|$)/,
+	/^\/people\/[^/?#]+\/report(\?|$)/,
 	/^\/refill(\?|$)/,
 	/^\/places\/[^/?#]+\?(.*&)?edit=1(&|#|$)/
 ];
@@ -93,3 +96,22 @@ export function afterSave(
 
 /** A named action that keeps the job's `from` in its address, so a refusal without script still returns there (I8). */
 export const actionFrom = (action: string, from: string | null | undefined) => (from ? `${action}&from=${encodeURIComponent(from)}` : action);
+
+/** A GET form's address inside a job (the book page's finders): its action with the fields as the query. */
+export function getFormUrl(action: string, fields: [string, FormDataEntryValue][], origin: string): string {
+	const u = new URL(action || '/', origin);
+	u.search = '';
+	for (const [k, v] of fields) if (typeof v === 'string') u.searchParams.append(k, v);
+	return `${u.pathname}${u.search}`;
+}
+
+/** Where focus goes after a job closes: the row it opened from, by id, else the page heading. */
+export function focusTarget(doc: Pick<Document, 'getElementById' | 'querySelector'>, rowId: string | null): HTMLElement | null {
+	return ((rowId ? doc.getElementById(rowId) : null) ?? doc.querySelector('main h1')) as HTMLElement | null;
+}
+
+/** What the dialog does with a submit (G23): a page's own enhance or no open job skips it; GET loads; POST saves. */
+export function submitKind(e: { defaultPrevented: boolean }, method: string, open: boolean): 'skip' | 'get' | 'post' {
+	if (e.defaultPrevented || !open) return 'skip';
+	return method.toLowerCase() === 'post' ? 'post' : 'get';
+}
