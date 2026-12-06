@@ -8,7 +8,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { areaWords, partLetters } from '../../schedule/planWords';
+import { isLiveRun } from '../../schedule/custody';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
@@ -83,8 +85,8 @@ export type NearRun = {
 	area: string;
 	near: 'same' | 'next' | 'across';
 	sheets: number | null;
-	/** G18: the group's other runners, nearest the run first, for "Recommend someone else". */
-	runners: { key: string; name: string }[];
+	/** G18: the group's other runners, nearest the run first, for "Recommend someone else", with their part of town against the run and their runs this week. */
+	runners: { key: string; name: string; area: string; runs: number }[];
 };
 
 /**
@@ -97,9 +99,13 @@ export type NearRun = {
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
 	const scoped = forOrg(db, orgId);
-	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, isNull(schema.sheet_run.runner)), scoped.select(schema.person)]);
+	const [all, people] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person)]);
+	const runs = all.filter((r) => !r.runner);
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const home = personOf.get(personKey)?.home_quadrant ?? null;
+	// Runs this week, Monday to Sunday, for each runner a recommendation could name.
+	const monday = mondayOf(today);
+	const runsThisWeek = (key: string) => all.filter((r) => r.runner_key === key && isLiveRun(r) && r.date >= monday && r.date <= addDays(monday, 6)).length;
 	return runs
 		// A delivery that lost its runner (dropped, or the volunteer said it never came) stays on offer past its day.
 		.filter((r) => openRun(r) && r.person_key !== personKey && (r.kind === 'pickup' || r.date >= today || r.flag === 'dropped' || r.flag === 'not_come'))
@@ -122,7 +128,12 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
 					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
-					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
+					.map((x) => ({
+						key: x.source_key,
+						name: x.name ?? 'A runner',
+						area: areaWords({ part: partLetters(x.home_quadrant), near: nearness(where, x.home_quadrant) }),
+						runs: runsThisWeek(x.source_key)
+					}))
 			};
 		})
 		.sort((a, b) => ORDER[a.near] - ORDER[b.near] || a.date.localeCompare(b.date));
@@ -674,7 +685,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 		});
 	}
 	// G18: a runner's recommendation, until the organizer decides.
-	items.push(...(await suggestionNeeds(db, group.id, at)));
+	items.push(...(await suggestionNeeds(db, group.id)));
 	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
 	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
 		const fields = { booking: c.bookingKey };
@@ -830,7 +841,7 @@ export async function recommendedFor(
  * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
  * and "Call Sam"; "Not now" closes it.
  */
-async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedItem[]> {
+async function suggestionNeeds(db: Db, orgId: string): Promise<NeedItem[]> {
 	const scoped = forOrg(db, orgId);
 	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];
@@ -863,7 +874,8 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 				...(call ? [call] : []),
 				{ label: 'Not now', post: '/updates?/suggestion', fields: { ...fields, how: 'not-now' } }
 			],
-			at,
+			// Dated when it was sent, so a fresh recommendation sits above older rows and is not folded under "Show n more".
+			at: sg.created_at,
 			late: false
 		});
 	}

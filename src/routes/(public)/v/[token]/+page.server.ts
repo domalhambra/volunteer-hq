@@ -103,7 +103,9 @@ export const load: PageServerLoad = async (event) => {
 		held,
 		query,
 		swap,
-		done: event.url.searchParams.get('done')
+		done: event.url.searchParams.get('done'),
+		/** G18: the run whose Recommend someone else pop-up is open, from its key's plain link. */
+		recommend: event.url.searchParams.get('recommend')
 	};
 };
 

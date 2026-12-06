@@ -3,8 +3,11 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
 import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
+import { stopsFor } from '../../../../lib/schedule/pipeline';
 import { personDetail } from '../../../../lib/server/app/people';
-import { isRunId, openRun, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
+import { isRunId, openRun, planRun, runForToken } from '../../../../lib/server/app/petition';
+import { planShift, runnerChoices } from '../../../../lib/server/app/planForm';
+import { areaWords, askedDayWords, dateAgainstShift, dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
@@ -45,7 +48,9 @@ export const load: PageServerLoad = async (event) => {
 			link: own
 		});
 		const sent = await sentMarks(db, org.id, org.time_zone);
-		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null, from: safeBack(q.get('from'), BACK) };
+		// P4: the stop before the save, so I sent it can name the move as Just save does.
+		const before = /^[0-7]$/.test(q.get('before') ?? '') ? q.get('before') : null;
+		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null, from: safeBack(q.get('from'), BACK), before };
 	}
 	// `fill=` is an open run waiting for a runner (PF13): the form comes prefilled from it, and the save fills it.
 	const fillId = q.get('fill');
@@ -71,6 +76,15 @@ export const load: PageServerLoad = async (event) => {
 	const asked = request
 		? [`Asked for ${sheets === null ? 'sheets' : `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`}`, request.date_asked ? askedWhen(request.date_asked) : null].filter(Boolean).join(' ')
 		: null;
+	const first = (found.person.name ?? 'Someone').trim().split(/\s+/)[0];
+	const shift = await planShift(db, org.id, personKey, kind, today);
+	// The volunteer's stop, for the disc in the When? note.
+	const at = shift ? await stopNow(db, org, personKey) : null;
+	const stop = at === null ? null : (stopsFor(org.petition_on).find((x) => x.n === at) ?? null);
+	const { runners, map } = await runnerChoices(db, org.id, personKey, today, open?.run.id ?? null);
+	// The next three days, the open run's own day, and the day asked for when it is still ahead.
+	const askedDay = shift?.askedBy && shift.askedBy >= today ? [shift.askedBy] : [];
+	const dates = [...new Set([today, addDays(today, 1), addDays(today, 2), ...(open ? [open.run.date] : []), ...askedDay])].sort();
 	return {
 		stage: 'plan' as const,
 		asked,
@@ -78,10 +92,15 @@ export const load: PageServerLoad = async (event) => {
 		kind,
 		personKey,
 		name: found.person.name ?? 'Someone',
+		first,
 		address: [found.person.home_address, found.person.unit].filter(Boolean).join(', '),
 		dropOff: found.person.drop_off_instructions,
-		runners: await runners(db, org.id, personKey),
-		dates: [...new Set([today, addDays(today, 1), addDays(today, 2), ...(open ? [open.run.date] : [])])].sort(),
+		runners: runners.map((r) => ({ ...r, area: areaWords(r) })),
+		map,
+		shift,
+		stop: stop ? { n: stop.n, name: stop.name } : null,
+		askedBy: shift?.askedBy ? askedDayWords(shift.askedBy, today) : null,
+		dates: dates.map((d) => ({ date: d, words: dayChoiceWords(d, today), against: dateAgainstShift(d, shift, first) })),
 		date: open?.run.date ?? addDays(today, 1),
 		where: open?.run.where_text ?? null,
 		runId: open?.run.id ?? null,
@@ -97,7 +116,7 @@ export const actions: Actions = {
 		const personKey = String(form.get('person') ?? '');
 		const runnerKey = String(form.get('runner') ?? '');
 		const other = String(form.get('other') ?? '').trim();
-		const list = await runners(getDb(), org.id, personKey);
+		const list = (await runnerChoices(getDb(), org.id, personKey, todayIn(org.time_zone))).runners;
 		const picked = list.find((r) => r.key === runnerKey);
 		const runner = picked?.name ?? other;
 		if (!runner) return fail(400, { error: 'Pick who goes, or write a name.' });
@@ -124,6 +143,7 @@ export const actions: Actions = {
 		// A job opened from another page returns there (G15, G23).
 		const from = safeBack(form.get('from'), BACK);
 		if (knows) redirect(303, from);
-		redirect(303, `/petition/plan?run=${done.id}${from === BACK ? '' : `&from=${encodeURIComponent(from)}`}`);
+		// P4: the words page hands the stop before the save to I sent it, which names the move again.
+		redirect(303, `/petition/plan?run=${done.id}&before=${before ?? 0}${from === BACK ? '' : `&from=${encodeURIComponent(from)}`}`);
 	}
 };

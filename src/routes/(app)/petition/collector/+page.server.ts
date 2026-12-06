@@ -7,14 +7,15 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import { answerer, flash } from '../../../../lib/server/app/guard';
 import { nameCollector, type Collector } from '../../../../lib/server/app/report';
 import { planFor } from '../../../../lib/server/app/sheetPlan';
-import { firstName, runners } from '../../../../lib/server/app/petition';
+import { firstName } from '../../../../lib/server/app/petition';
+import { openPickupRun, runnerChoices } from '../../../../lib/server/app/planForm';
 import { members } from '../../../../lib/server/app/settings';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import { dateField } from '../../../../lib/server/app/forms';
 import { safeBack } from '../../../../lib/server/safeBack';
 import { bookingPerson, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { readGroup } from '../../../../lib/server/mirror/screens';
-import { weekdayWords } from '../../../../lib/schedule/dates';
+import { todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 
 const BACK = '/petition/sheets';
 
@@ -65,7 +66,8 @@ export const load: PageServerLoad = async (event) => {
 		time: report?.return_when ?? null,
 		day: plan?.collect_on ?? null,
 		collector: plan?.collector ?? null,
-		runners: job === 'time' ? [] : await runners(db, org.id, booking.person_key),
+		// G18: a runner recommended for the open pickup comes first, "recommended by Alex".
+		runners: job === 'time' ? [] : (await runnerChoices(db, org.id, booking.person_key, todayIn(org.time_zone), await openPickupRun(db, org.id, booking.person_key))).runners,
 		members: job === 'time' ? [] : team.map((m) => ({ email: m.email, name: m.name?.trim() || m.email.split('@')[0] }))
 	};
 };
