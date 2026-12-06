@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import type { Db } from '../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../lib/server/app/guard';
-import { closeSuggestion, settleNotCome } from '../../../lib/server/app/runner';
+import { closeSuggestion, keepForAnotherRun, settleNotCome } from '../../../lib/server/app/runner';
 import { flush } from '../../../lib/server/app/book';
 import { clearStackCells, keepStack, linkAgain, type SheetLogResult } from '../../../lib/server/sync/sheetLog';
 import { safeBack } from '../../../lib/server/safeBack';
@@ -111,6 +111,15 @@ export const actions: Actions = {
 		const { member, org } = changer(event);
 		const form = await event.request.formData();
 		const r = await settleNotCome(getDb(), org.id, member.email, String(form.get('run') ?? ''));
+		if (!r || !r.ok) return fail(404, { error: 'That is settled already.' });
+		flash(event.cookies, r.words, r.change);
+		redirect(303, safeBack(form.get('back'), '/updates'));
+	},
+	/** "Keep them for another run" (S11): settles a delivery called off by a cancel; the run stays flagged. */
+	keep: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const r = await keepForAnotherRun(getDb(), org.id, member.email, String(form.get('run') ?? ''));
 		if (!r || !r.ok) return fail(404, { error: 'That is settled already.' });
 		flash(event.cookies, r.words, r.change);
 		redirect(303, safeBack(form.get('back'), '/updates'));

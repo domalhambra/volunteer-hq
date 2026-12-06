@@ -23,7 +23,8 @@ export type ReturnHow = 'pickup' | 'dropoff' | 'handover' | 'later';
 export type ReportReturn = 'pickup' | 'dropoff' | 'handover' | 'keep' | 'none' | 'unsure';
 export type GiverKind = 'runner' | 'spot' | 'member' | 'own';
 /** `cancelled`, `moved:<date>`, `not_come`, `replaced`; `dropped` while a run its runner could not do waits for another (S11). */
-export type RunFlag = 'cancelled' | 'not_come' | 'replaced' | 'dropped' | `moved:${string}`;
+/** `cancelled-kept`: a cancelled delivery the organizer settled, the runner keeping the sheets (S11); still off the plan. */
+export type RunFlag = 'cancelled' | 'cancelled-kept' | 'not_come' | 'replaced' | 'dropped' | `moved:${string}`;
 
 export const org = pgTable('org', {
 	id: uuid('id').primaryKey().defaultRandom(),

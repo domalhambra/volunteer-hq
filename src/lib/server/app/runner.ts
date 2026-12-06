@@ -416,7 +416,7 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 	const scoped = forOrg(db, orgId);
 	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey))).filter(
 		// A called-off pickup shows for a week past its day, so the runner learns the sheets are in.
-		(r) => !r.done_at && r.flag === 'cancelled' && r.date >= (r.kind === 'delivery' ? today : addDays(today, -7))
+		(r) => !r.done_at && (r.flag === 'cancelled' || r.flag === 'cancelled-kept') && r.date >= (r.kind === 'delivery' ? today : addDays(today, -7))
 	);
 	const out = [];
 	for (const r of runs.sort((a, b) => a.date.localeCompare(b.date))) {
@@ -640,7 +640,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				who: first,
 				// The spec's words (M1): the same line the runner sees.
 				words: `${first} cancelled. Keep the ${sheetsWord(r.sheets)} for another run.`,
-				actions: [call(r)],
+				actions: [{ label: 'Keep them for another run', post: '/updates?/keep', fields: { run: r.id } }, call(r)],
 				at,
 				late: true
 			});
@@ -649,7 +649,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 	// PF27: a cancel whose drop-off is still on the waiting list with no run for it.
 	for (const req of requests.filter((x) => !x.delivered)) {
 		const theirs = runs.filter((r) => r.person_key === req.person_key && r.kind === 'delivery' && !r.done_at);
-		if (theirs.some((r) => openRun(r) || (r.flag === 'cancelled' && !!r.runner))) continue;
+		if (theirs.some((r) => openRun(r) || ((r.flag === 'cancelled' || r.flag === 'cancelled-kept') && !!r.runner))) continue;
 		const days = await bookingsWithDays(db, group.id, req.person_key);
 		if (days.some((x) => HOLDS_SPOT.includes(x.b.state) && x.date >= today)) continue;
 		if (!days.some((x) => x.b.state === 'cancelled' && x.date >= (req.date_asked ?? ''))) continue;
@@ -877,6 +877,23 @@ export async function settleNotCome(db: Db, orgId: string, by: string, runId: st
 		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, run.person_key));
 		const words = `${shortName(p?.name)} has the sheets ${firstName(run.runner)} delivered.`;
 		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', run.id, { flag: null });
+		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change };
+	});
+}
+
+/**
+ * "Keep them for another run" (S11): the organizer settles a delivery called
+ * off by a cancel. The run stays flagged, never deleted, now `cancelled-kept`,
+ * so the Updates item closes and the runner's line stays. Tracked, with Undo.
+ * Null for a run that is not a cancelled delivery with a runner.
+ */
+export async function keepForAnotherRun(db: Db, orgId: string, by: string, runId: string): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || run.kind !== 'delivery' || run.done_at || run.flag !== 'cancelled' || !run.runner) return null;
+		const words = `${firstName(run.runner)} keeps the ${sheetsWord(run.sheets)} for another run.`;
+		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', run.id, { flag: 'cancelled-kept' });
 		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change };
 	});
 }

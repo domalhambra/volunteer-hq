@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { settleNotCome } from '../../src/lib/server/app/runner';
+import { keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -382,6 +382,25 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await calledOff(db, orgId, ALEX, TODAY)).toEqual([{ id, title: 'Drop off 40 sheets to Rowan Example', when: 'Wed Dec 10', line: 'Rowan cancelled. Keep the 40 sheets for another run.' }]);
 		const item = (await updates()).find((i) => i.id === `run-flagged:${id}`);
 		expect(item?.words).toBe('Rowan cancelled. Keep the 40 sheets for another run.');
+	});
+
+	test('Keep them for another run settles the cancelled run: still flagged, never deleted, with Undo (S11)', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-rowan', source_row: 0, place_key: 'app:nowhere', date: '2025-12-12', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-rowan', source_row: 0, person_key: ROWAN, shift_key: 'app:shift-rowan', state: 'booked' });
+		const id = await deliver('2025-12-10');
+		await answer(db, orgId, 'America/New_York', 'app:booking-rowan', 'cancel', { by: `volunteer:${ROWAN}`, as: 'volunteer' }, NOW);
+		const item = (await updates()).find((i) => i.id === `run-flagged:${id}`);
+		expect(item?.actions.map((a) => a.label)).toEqual(['Keep them for another run', 'Call Alex']);
+		const kept = await keepForAnotherRun(db, orgId, DANA, id);
+		expect(kept).toMatchObject({ ok: true, words: 'Saved. Alex keeps the 40 sheets for another run.' });
+		expect(await runOf(id)).toMatchObject({ flag: 'cancelled-kept', done_at: null });
+		expect((await updates()).some((i) => i.id === `run-flagged:${id}`)).toBe(false);
+		// Still off the plan, and the runner still sees the line.
+		expect(await myRuns(db, orgId, ALEX)).toEqual([]);
+		expect((await calledOff(db, orgId, ALEX, TODAY)).map((o) => o.line)).toEqual(['Rowan cancelled. Keep the 40 sheets for another run.']);
+		expect(await keepForAnotherRun(db, orgId, DANA, id)).toBeNull();
+		expect((await undo(db, orgId, (kept as { change: string }).change, DANA)).ok).toBe(true);
+		expect((await updates()).some((i) => i.id === `run-flagged:${id}`)).toBe(true);
 	});
 
 	test('a cancel whose drop-off has no run yet says a drop-off is still waiting', async () => {
