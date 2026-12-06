@@ -18,7 +18,7 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
-import { moveOver, turnOffSync, turnOnSync } from '../../src/lib/server/app/settings';
+import { moveBack, moveOver, turnOffSync, turnOnSync } from '../../src/lib/server/app/settings';
 import { markAssigned, plansFor, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { queueSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { lastAppValue, writeProblems, type Writer } from '../../src/lib/server/sync/outbox';
@@ -262,6 +262,33 @@ describe('mode changes keep every record (5.7, W13)', () => {
 		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
 		expect(await moveOver(db, orgId, NOW)).toBe(true);
 		expect(await stacks()).toHaveLength(1);
+	});
+
+	/** Devon's Sheet log row with no ID, waiting to go out. */
+	const idless = () =>
+		forOrg(db, orgId).insert(schema.sheet_request, { source_key: 'sheetlog:row:9', source_row: 9, sheet_id: null, person_key: 'email:devon@example.org', sheets_needed: 3, delivered: false });
+
+	test('a Sheet log row with no ID is folded once, even on a second move', async () => {
+		await idless();
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		const folded = () => stacks().then((all) => all.map((s) => [s.person_key, s.sheet_log_id]).sort());
+		expect(await folded()).toEqual([[BLAKE, 'S0004'], ['email:devon@example.org', null]]);
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect(await moveOver(db, orgId, new Date(NOW.getTime() + 60_000))).toBe(true);
+		expect(await folded()).toEqual([[BLAKE, 'S0004'], ['email:devon@example.org', null]]);
+	});
+
+	test('moving back removes the stacks the move folded that no plan joined', async () => {
+		await idless();
+		// A stack from before the move (an earlier synced spell) stays.
+		const [earlier] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: 'email:avery@example.org', sheets: 4, opened_at: new Date(NOW.getTime() - 86_400_000) });
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		expect(await stacks()).toHaveLength(3);
+		expect(await moveBack(db, orgId)).toBe(true);
+		expect((await stacks()).map((s) => s.id)).toEqual([earlier.id]);
+		// The next move folds them once again.
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		expect(await stacks()).toHaveLength(3);
 	});
 
 	test('turning sync on again: a cell the app wrote before is not the app\'s', async () => {

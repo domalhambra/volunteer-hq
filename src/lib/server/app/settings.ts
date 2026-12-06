@@ -143,15 +143,28 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
  * At the move (5.7, W13): each Sheet log request read before it that is not
  * delivered becomes the person's stack, linked to its row by the row's ID, so
  * a later sheets answer joins that stack and the waiting list gets no second
- * `app:plan:` request for the same paper. A row another stack already holds
- * is left alone. System state, like the move's shifts: no history line.
+ * `app:plan:` request for the same paper. A request a stack already holds is
+ * left alone: a row with an ID by its `sheet_log_id`; a row with no ID
+ * (`sheetlog:row:N`) by one of the person's open stacks with no Sheet log ID,
+ * one such stack per request, since a stack keeps no request key. System
+ * state, like the move's shifts: no history line.
  */
 async function foldRequests(t: Db, orgId: string, now: Date) {
 	const scoped = forOrg(t, orgId);
 	const requests = (await scoped.select(schema.sheet_request)).filter((r) => r.source_key.startsWith('sheetlog:') && !r.delivered);
-	const held = new Set((await scoped.select(schema.sheet_stack)).map((s) => s.sheet_log_id).filter(Boolean));
+	const stacks = await scoped.select(schema.sheet_stack);
+	const held = new Set(stacks.map((s) => s.sheet_log_id).filter(Boolean));
+	const unlinked = new Map<string, number>();
+	for (const s of stacks) if (!s.sheet_log_id && !s.closed_at) unlinked.set(s.person_key, (unlinked.get(s.person_key) ?? 0) + 1);
 	for (const r of requests.sort((a, b) => a.source_row - b.source_row)) {
 		if (r.sheet_id && held.has(r.sheet_id)) continue;
+		if (!r.sheet_id) {
+			const open = unlinked.get(r.person_key) ?? 0;
+			if (open > 0) {
+				unlinked.set(r.person_key, open - 1);
+				continue;
+			}
+		}
 		await scoped.insert(schema.sheet_stack, {
 			person_key: r.person_key,
 			sheet_log_id: r.sheet_id,
@@ -215,7 +228,8 @@ export async function turnOffSync(db: Db, orgId: string, by: string) {
 
 /**
  * Moves back to reading the workbook, while nothing has been changed in the app.
- * The repeating shifts made at the move are removed; the next read replaces the rest.
+ * The repeating shifts made at the move are removed, and so are the stacks the
+ * move folded that no plan joined; the next read replaces the rest.
  */
 export async function moveBack(db: Db, orgId: string) {
 	return db.transaction(async (tx) => {
@@ -226,6 +240,12 @@ export async function moveBack(db: Db, orgId: string) {
 		const scoped = forOrg(t, orgId);
 		await scoped.delete(schema.shift_rule);
 		await scoped.delete(schema.shift, eq(schema.shift.source_row, 0));
+		if (group.moved_at) {
+			const st = schema.sheet_stack;
+			const joined = new Set((await scoped.select(schema.sheet_plan)).map((p) => p.stack_id));
+			const folded = (await scoped.select(st, eq(st.opened_at, group.moved_at))).filter((s) => !joined.has(s.id));
+			if (folded.length) await scoped.delete(st, inArray(st.id, folded.map((s) => s.id)));
+		}
 		await t.update(schema.org).set({ mode: 'mirror', moved_at: null }).where(eq(schema.org.id, orgId));
 		return true;
 	});

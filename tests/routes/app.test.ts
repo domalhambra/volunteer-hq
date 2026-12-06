@@ -488,7 +488,7 @@ describe('export', () => {
 		// A run planned for Devon, who has no stack: a row of its own. A cancelled run writes nothing.
 		const run = { kind: 'delivery' as const, person_key: DEVON, runner: 'Made-up Runner', runner_key: null, sheets: 5, runner_knows: true };
 		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, date: '2025-12-09', where_text: '1 Sample Ave NE' });
-		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, date: '2025-12-08', where_text: 'Called off St', flag: 'cancelled' });
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, runner: 'Called-off Runner', date: '2025-12-11', where_text: 'Called off St', flag: 'cancelled' });
 
 		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
 		const ExcelJS = (await import('exceljs')).default;
@@ -518,14 +518,48 @@ describe('export', () => {
 		]);
 		// Rows read from the workbook with no stack keep what was read.
 		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' });
-		// A synced or mirror group's Sheet log cells are what the workbook read.
+		// A synced group: the read cells lead (S14), Plan to deliver comes from the stack, and no row is added.
+		const exportRows = async () => {
+			const again = new ExcelJS.Workbook();
+			await again.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+			const sheet = again.getWorksheet('Sheet log')!;
+			return (sheet.getRows(2, sheet.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		};
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
-		const again = new ExcelJS.Workbook();
-		await again.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
-		const synced = again.getWorksheet('Sheet log')!;
-		expect(synced.rowCount).toBe(log.rowCount - 1);
-		const s4 = (synced.getRows(2, synced.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1)).find((r) => r[0] === 'S0004')!;
-		expect(s4[head.indexOf('Plan to deliver')] ?? '').toBe('');
+		const synced = await exportRows();
+		expect(synced).toHaveLength(rows.length - 1);
+		expect(pick(synced.find((r) => r.ID === 'S0004')!)).toEqual({
+			Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': '2026-12-10', 'Who delivers': 'Volunteer picks up', 'Deliver to': '',
+			'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': ''
+		});
+		// A mirror group's Sheet log is what the workbook read.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await exportRows()).find((r) => r.ID === 'S0004')!['Plan to deliver']).toBe('');
+	});
+
+	test('the export puts an old pickup on the stack it collected, never on a returning volunteer\'s new stack', async () => {
+		const AVERY = 'email:avery@example.org';
+		await moveOver(db, orgId, new Date());
+		// Avery's first stack (S0001) had a pickup planned for November 27 and was picked up on December 5; S0002 is out; a new stack opened on December 6.
+		const stack = (opened: string, sheet_log_id: string | null) =>
+			forOrg(db, orgId).insert(schema.sheet_stack, { person_key: AVERY, sheet_log_id, sheets: 4, opened_at: new Date(`${opened}T15:00:00Z`) });
+		await stack('2025-11-25', 'S0001');
+		await stack('2025-11-28', 'S0002');
+		await stack('2025-12-06', null);
+		const run = { person_key: AVERY, runner_key: null, sheets: 4, runner_knows: true };
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, kind: 'pickup', runner: 'Old Runner', date: '2025-11-27', where_text: 'Old Corner' });
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, kind: 'delivery', runner: 'New Runner', date: '2025-12-09', where_text: '2 Sample Ct NW' });
+
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		expect(rows.find((r) => r.ID === 'S0001')).toMatchObject({ 'Who picks up': 'Old Runner', 'Pick up at': 'Old Corner' });
+		const fresh = rows.filter((r) => r.ID === '' && r.Circulator === 'Avery Example');
+		expect(fresh).toHaveLength(1);
+		expect(fresh[0]).toMatchObject({ 'Plan to deliver': '2025-12-09', 'Who delivers': 'New Runner', 'Deliver to': '2 Sample Ct NW', 'Who picks up': '', 'Pick up at': '' });
 	});
 
 	test('a viewer cannot take the export', async () => {
