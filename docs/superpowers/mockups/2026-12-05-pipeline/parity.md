@@ -15,11 +15,11 @@ First parity check: 2026-12-06, below. Every thread has an answer from the mocku
 | a56405b9 | resolved | Pipeline stop 1 key | Rename the stop to "Volunteer signed up". | Renamed on the stop and in the notes at the top. | checked 2026-12-06 |
 | 6c211ec3 | resolved | Pipeline stop 1 dropdown, summary box | Point out records with missing data an organizer should fix. | Tan "To fix" box per stop with a Show link, and a gap tag on each person in the list (G7). | mocked |
 | 4af3fe47 | resolved | Pipeline stop 2 key | Rename the stop to "Volunteer assigned". | Renamed everywhere the stop is named. | checked 2026-12-06 |
-| f92de56a | resolved | Pipeline stop 2 list heading | Does "no sheets sorted" mean no sheets assigned to the volunteer? | Yes; heading, next step, the "Sheets are assigned" key and the schedule tag now say "assigned"; "sorted" is gone. | mocked |
+| f92de56a | resolved | Pipeline stop 2 list heading | Does "no sheets sorted" mean no sheets assigned to the volunteer? | Yes; heading, next step, the "Sheets are assigned" key and the schedule tag now say "assigned"; "sorted" is gone. | checked 2026-12-06 |
 | 98da8a7d | open | Pipeline stop 2 key, next line | Change it to "Next: assign someone to give them sheets." | Reads that way on the key, the person page and in the plan's `STOPS` list. | differs (D1) |
-| 0e488c85 | resolved | Pipeline stop 2 dropdown, sheet need | Show the number of sheets needed more visually, without making everything red. | Sheet badge with a paper icon and a large number, color only on a thin left edge (G4). | mocked |
-| e4dae98e | open | Pipeline stop 2 dropdown, Rowan's row | Why is a person at stop 2 already holding sheets to drop off? | Wording error; badge now reads "40 sheets needed, we drop them off" (G4). | mocked |
-| 86913694 | open | Pipeline stop 2 dropdown, "we drop them off" | Where did the volunteer say we drop sheets off or they pick them up? | A line under each stop 2 row says who chose the answer and when, from sign-up or a phone call (spec 5.1, 5.2). | mocked |
+| 0e488c85 | resolved | Pipeline stop 2 dropdown, sheet need | Show the number of sheets needed more visually, without making everything red. | Sheet badge with a paper icon and a large number, color only on a thin left edge (G4). | differs (P9) |
+| e4dae98e | open | Pipeline stop 2 dropdown, Rowan's row | Why is a person at stop 2 already holding sheets to drop off? | Wording error; badge now reads "40 sheets needed, we drop them off" (G4). | differs (P9) |
+| 86913694 | open | Pipeline stop 2 dropdown, "we drop them off" | Where did the volunteer say we drop sheets off or they pick them up? | A line under each stop 2 row says who chose the answer and when, from sign-up or a phone call (spec 5.1, 5.2). | checked 2026-12-06 |
 | 83af3186 | open | Pipeline stop 2 dropdown, shift date | Show the shift place next to the date, shortened if needed. | Place shows beside the date on stops 2 to 5, cut with "…" and full on hover (spec 10.1). | checked 2026-12-06 |
 | dde3dc24 | resolved | Pipeline stop 2 list, sort order | Put priority shifts first, then the soonest. | Shifts at a priority place first with a ★, then soonest (G3). | checked 2026-12-06 |
 | 99fd770d | resolved | Pipeline stop 2 list, Avery's row | Does Avery have signatures or sheets, and why log 20 sheets that already show green? | Tag "Says they have sheets", badge "their guess, not on the record", one-press "Yes, Avery has 20" key with Undo. | mocked |
@@ -33,26 +33,26 @@ First parity check: 2026-12-06, below. Every thread has an answer from the mocku
 | 06622c4f | resolved | Pipeline stop key, old stop 5 | Rename the stop to "Volunteer at event". | Renamed on the stop. | mocked |
 | 3a38970f | resolved | Pipeline stop 5 key (old stop 6) | Rename the stop to "After action: Volunteer signature collection report". | Renamed; each count moved under its numbered disc so the counts line up. | checked 2026-12-06 |
 | 0df15c95 | open | Pipeline stop 5 key, next line | Change it to "Next: we need to have a final confirmation of how the sheets are coming back to the campaign". | Reads that way on the key and in the spec and plan; the key row grew taller. | differs (D1) |
-| afa2f484 | open | Pipeline stop 5 dropdown, "Will hand off at a pickup" | Add buttons to assign a person or group to pick the sheets up. | Rows with nobody named get a red "?" and a "Choose who picks up" or "Choose who drops them off" key (G10). | mocked |
+| afa2f484 | open | Pipeline stop 5 dropdown, "Will hand off at a pickup" | Add buttons to assign a person or group to pick the sheets up. | Rows with nobody named get a red "?" and a "Choose who picks up" or "Choose who drops them off" key (G10). | checked 2026-12-06 |
 | 7fb1df8f | resolved | Pipeline stop keys, before the last stop | Add a stop for planning how the sheets come back. | New stop "Sheet return planned", now stop 6. | checked 2026-12-06 |
 | 39f21a07 | open | Pipeline stop 6 key, next line | Change it to "Next: confirm our sheet collectors received the sheets, and coming back to the campaign now." | Reads "...and they are coming back to the campaign now" in the mockup, spec and plan. | differs (D1) |
 | 87c56f04 | open | Pipeline stop 6 dropdown, collector line | Make the person collecting the sheets more visible. | Collector shows as a badge with initials and a bold name; no collector shows a red dashed "?" (G9). | mocked |
-| c7b74175 | open | Pipeline stop 6 dropdown, Jordan's pickup row | How was a pickup time set with no runner? Stop 6 must mean a named person takes the sheets. | Stop 6 now needs a named collector; drop spots get "Who takes sheets here" in Settings; Jordan moved back to stop 5 (S10 replaces S9). | mocked |
+| c7b74175 | open | Pipeline stop 6 dropdown, Jordan's pickup row | How was a pickup time set with no runner? Stop 6 must mean a named person takes the sheets. | Stop 6 now needs a named collector; drop spots get "Who takes sheets here" in Settings; Jordan moved back to stop 5 (S10 replaces S9). | differs (B1) |
 | 24cf6f17 | resolved | Pipeline stop 7 key | Rename the stop to "Signatures collected by campaign". | Renamed on the stop and in the notes at the top. | checked 2026-12-06 |
 | b18a1ca7 | open | Pipeline stop 7 dropdown, "Ready to book again" | Does booking a person again take them off this list? | Yes; a line in the stop 7 dropdown says they go back to stop 2, or drop off the line after 14 days. | mocked |
 | 62068ac3 | open | Plan the drop-off pop-up, from the stop 2 list key | What does "Plan the drop-off" look like? Job buttons should open pop-ups, not new pages. | Picture of the filled plan form added; every job button opens its form in a pop-up over the Pipeline (G15). | checked 2026-12-06 |
-| f82a5a6b | resolved | Plan the drop-off pop-up, Who goes? | Do we already mark circulators who can bring sheets? Show where each one is in town. | Map of the four parts of town and runner rows nearest first, with part of town, sheets in hand and runs this week (G5). | mocked |
-| 6be99818 | resolved | Plan the drop-off pop-up, When? | Remind the reader when the shift is, so they do not scroll back up. | Note with the shift date, time and place; each date says how it sits against the shift. | mocked |
+| f82a5a6b | resolved | Plan the drop-off pop-up, Who goes? | Do we already mark circulators who can bring sheets? Show where each one is in town. | Map of the four parts of town and runner rows nearest first, with part of town, sheets in hand and runs this week (G5). | differs (P1) |
+| 6be99818 | resolved | Plan the drop-off pop-up, When? | Remind the reader when the shift is, so they do not scroll back up. | Note with the shift date, time and place; each date says how it sits against the shift. | differs (P2) |
 | fbe3b94e | resolved | Plan the drop-off pop-up, Does the runner know yet? | Is the message for Alex? Runners' own links should show where they can help move sheets. | The message carries Alex's link; new frame for Alex's runner link with Your runs and Sheets to move near you (G6). | mocked |
-| 20377144 | open | When two counts differ card, "Alex's 5 is right" | What happens when we click these options? | Two "after" panels: the chosen count with who and when, Undo, and "A different number" asking for the count (G13). | mocked |
-| 6f8b42c5 | open | Alex's runner link, frame heading | A runner can also volunteer, so a runner or organizer just gets more sections on one link. | Frame is "one link, more sections", with a key of sections per role and Your shifts on Alex's link (G16). | mocked |
-| 07930017 | open | Alex's runner link, Your runs frame | What is this missing for runner and delivery work? | Added What you're carrying, stock per run, a count on Done with the two-counts card, Rowan's "I got them", and the "I can't do it" rule (G11 to G14, S11; cancellations logged as Q17). | mocked |
+| 20377144 | open | When two counts differ card, "Alex's 5 is right" | What happens when we click these options? | Two "after" panels: the chosen count with who and when, Undo, and "A different number" asking for the count (G13). | differs (P6) |
+| 6f8b42c5 | open | Alex's runner link, frame heading | A runner can also volunteer, so a runner or organizer just gets more sections on one link. | Frame is "one link, more sections", with a key of sections per role and Your shifts on Alex's link (G16). | differs (P5) |
+| 07930017 | open | Alex's runner link, Your runs frame | What is this missing for runner and delivery work? | Added What you're carrying, stock per run, a count on Done with the two-counts card, Rowan's "I got them", and the "I can't do it" rule (G11 to G14, S11; cancellations logged as Q17). | checked 2026-12-06 |
 | a6b23bd7 | open | Alex's runner link, What you're carrying | Rename "campaign office" to Petition Keeper. | Petition Keeper is the role of the person taking sheets at a drop spot, Dana in the mockup (G17). | mocked |
 | 87510607 | open | Alex's runner link, Your runs, "Done: I delivered them" | Why isn't this key highlighted? | Only the next run due gets the filled key; the row now says "Tomorrow, Thu Dec 10" and a note explains the rule. | mocked |
-| 07487514 | open | Alex's runner link, Your runs heading | Make section headings easier to find. | Each section heading has a tinted band with a thick left edge and more space above; same on Rowan's link. | mocked |
-| 7e9db8ca | open | Alex's runner link, Sheets to move near you, run row | Add "Recommend someone else", a pop-up that sends a suggested person to Updates and the Pipeline. | Key and pop-up added; Updates item and a note on the Pipeline row; new frame under Alex's link (G18). | mocked |
+| 07487514 | open | Alex's runner link, Your runs heading | Make section headings easier to find. | Each section heading has a tinted band with a thick left edge and more space above; same on Rowan's link. | checked 2026-12-06 |
+| 7e9db8ca | open | Alex's runner link, Sheets to move near you, run row | Add "Recommend someone else", a pop-up that sends a suggested person to Updates and the Pipeline. | Key and pop-up added; Updates item and a note on the Pipeline row; new frame under Alex's link (G18). | differs (P7) |
 | 8a360375 | open | Rowan's volunteer link, Your sheets for Saturday, "They haven't come" | What happens when we click this? | "After" frame with Rowan's thanks message, a red Updates item, and a note on Alex's run (G14). | mocked |
-| 32cc02f9 | resolved | The same marker, on the screens you already use | I don't understand this section. | Rewritten as cards for five existing pages, each "Now" beside "With this change" with one line on why. | mocked |
+| 32cc02f9 | resolved | The same marker, on the screens you already use | I don't understand this section. | Rewritten as cards for five existing pages, each "Now" beside "With this change" with one line on why. | checked 2026-12-06 |
 
 ## Parity check, 2026-12-06
 
@@ -75,6 +75,40 @@ Built screen: `/pipeline` in the local preview (`VHQ_DEV=crowd`, a moved group, 
 
 **Not checked with this data.** Stop 1 had nobody, so its "To fix before you call" box was not seen on screen; the code has it (`FIX_LEAD` in `src/lib/server/app/pipeline.ts`).
 
-**Not reached yet.** These are built but had no side-by-side check: the Plan the drop-off pop-up, the two-counts card, Alex's runner link (What you're carrying, Your runs, Sheets to move near you, Recommend someone else), Rowan's volunteer link (Your sheets, I got them, They haven't come), the stop marker on People, the person page and Schedule, and the Today panel line. Their threads stay `mocked`.
+**Not reached in the first pass:** the pop-ups and links. They are checked in part 2, below.
 
 **Questions still with Dom from the mockup round:** c69b68e2 (a Choose who picks up key on stop 4), a6b23bd7 (Petition Keeper as the person or the place), 0417d4a3 (graphite for giver badges), 39f21a07 ("they are" against Dom's exact words), and 07930017 (cancellations, logged as Q17).
+
+## Parity check, part 2: pop-ups, links and existing pages, 2026-12-06
+
+Built screens in the local preview (`VHQ_DEV=crowd`, moved, made-up data), after the D2, D7 and D8 fixes (366055a). To reach each screen, one made-up case was set up through the app: Skyler asked for a drop-off of 40 sheets; one runner said "I can't do it"; another recommended Alex; Alex was named; Blake's report (6 sheets) was entered with a pickup; Alex marked it Done with 5.
+
+**Matches.**
+- The drop-off and pickup jobs open in the pop-up. Saving a plan with "Just save" shows "Skyler moved to 3 Sheets assigned to volunteer… Go to 3", as the mockup's after-save card does.
+- The runner link has one link with more sections: What you're carrying, Your runs (with the stock line, a count on Done, Got it and I can't do it) and Sheets to move near you (parts of town, street only until taken, I'll take it, Recommend someone else). The section headings have the tinted band. I can't do it puts the run back on the open list.
+- The volunteer's link shows "Your sheets for Thursday" with the giver badge and I got them. They haven't come stays hidden until the run's date, as the mockup says.
+- On the Pipeline, stop 2's told line, stop 5's red "?" with "No runner yet" and Choose who picks up, the "A recommends Alex" note, and stop 3's giver badge with Assigned, On the way and In hand all match.
+- The two-counts card shows both counts and the three keys, and Alex's 5 is right saves with Undo.
+- On existing pages: the disc and tag on People, the seven-bar strip and next step on the person page, the sheet tag on Schedule rows, and the Today line "82 people have waited too long somewhere on the line. Open the pipeline" all match.
+
+**Differences, for Dom.**
+
+| # | Where | Mockup | Built | Proposed |
+|---|---|---|---|---|
+| P1 | Plan the drop-off, Who goes? (f82a5a6b) | Runners only, nearest first, each with part of town, sheets in hand and runs this week, plus a small map | Every runner as a plain radio; only the first says "covers that part of town"; no map, stock or runs | Build follows the mockup. It is the part of the form that picks the right runner. |
+| P2 | Plan the drop-off, When? (6be99818) | A note with the shift's date, time and place, and each date says how it sits against the shift | Plain dates; the heading line says only "Asked for 40 sheets today" | Build follows the mockup. |
+| P3 | Plan the drop-off, the key's name | "Plan the drop-off" | "Choose who drops them off" (spec G10) | Spec words win; accept. |
+| P4 | After "No. Save and write the message", then I sent it | The move line, "Rowan moved to 3…" | "Marked sent. It is written on the person's contact history." | Build adds the move line after I sent it. |
+| P5 | Runner link, order (6f8b42c5) | Carrying, runs, sheets to move, then Your shifts | Your shifts first | Accept, or build follows the mockup. |
+| P6 | Two counts, after a choice (20377144) | "5 sheets, Alex's count, chosen by you Wed Dec 9, 6:40 pm" and "Until you choose, totals use the lower count" | "5 sheets, chosen chosen by you Dec 6.": a doubled word (`chosenLine` in `sheetCounts.ts`), no whose count, no time, no lower-count line | Bug: fix the words to the mockup's. |
+| P7 | Recommend someone else (7e9db8ca) | A pop-up; an Updates item with Make Morgan the runner, Call Morgan and Not now; Choose who picks lists Morgan first, "recommended by Alex" | Opens inline under the run; Updates shows it only as a history line with Undo; the plan form does not list the recommended runner first | Build follows the mockup. Without the Updates keys the recommendation is easy to miss. |
+| P8 | People list | A key that fixes the gap from the list ("Plan it") | The disc and tag only; the list keeps its own keys (a test holds this) | Accept: the tag already links to the person. |
+| P9 | Stop 2 rows, sheet badge (0e488c85, e4dae98e) | "40 sheets needed, we drop them off" with a paper icon | No badge; the number shows only in the pop-up | Build follows the mockup. |
+| P10 | Runner link, carrying | Large number with a paper icon, "on the record" | A small tag, "0 blank sheets" | Build follows the mockup. |
+
+**Likely bugs found on the way** (not parity, each worth a test):
+- **B1.** After Choose who picks up saves a collector for Blake, the line says "Blake is still at 5… no pickup planned yet" (c7b74175).
+- **B2.** Once Alex is the runner, Skyler's Schedule row still says "Needs a drop-off", and stop 3 still says "A recommends Alex".
+- **B3.** Done on a pickup says "Bring the signed sheets to the Petition Keeper", but the carrying note on the same page says "to your organizer" (a6b23bd7 is still a question).
+
+**Not seen with this data:** stop 1's To fix box, stop 6's collector badge, Avery's "Yes, has 20", the own-sheets row, the filled-key rule on runs (87510607), They haven't come and its Updates item (it needs the run's date to pass), and whether the drop-off message carries the runner's link. Those threads stay `mocked`.
