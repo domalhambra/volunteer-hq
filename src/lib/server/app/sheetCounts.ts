@@ -42,6 +42,8 @@ export type SheetCounts = {
 	chosen: { n: number; from: CountFrom } | null;
 	/** The day the runner pressed Done, in the group's zone. */
 	doneOn: string;
+	/** The shift the sheets came from (W14: "Shay's sheets from Saturday"), when the booking still has one. */
+	shiftDate: string | null;
 };
 
 /**
@@ -86,6 +88,7 @@ export async function sheetCounts(t: Db, orgId: string, personKey?: string): Pro
 		const r = await reportFor(t, orgId, run, reports);
 		if (!r || r.sheets === null || r.sheets === run.taken) continue;
 		const chosen = r.count_final !== null && r.count_from ? { n: r.count_final, from: r.count_from } : null;
+		const days = await bookingsWithDays(t, orgId, r.person_key);
 		out.set(r.booking_key, {
 			bookingKey: r.booking_key,
 			reportId: r.id,
@@ -97,7 +100,8 @@ export async function sheetCounts(t: Db, orgId: string, personKey?: string): Pro
 			signatures: r.signatures,
 			counts: chosen?.n ?? Math.min(r.sheets, run.taken!),
 			chosen,
-			doneOn: todayIn(group?.zone ?? 'UTC', run.done_at!)
+			doneOn: todayIn(group?.zone ?? 'UTC', run.done_at!),
+			shiftDate: days.find((d) => d.b.source_key === r.booking_key)?.date ?? null
 		});
 	}
 	return [...out.values()];
@@ -234,5 +238,6 @@ export async function chosenLine(db: Db, orgId: string, c: SheetCounts, viewer: 
 			: c.chosen.from === 'run'
 				? `${c.first} reported ${c.reported}.`
 				: `${c.first} reported ${c.reported}, ${c.runner} picked up ${c.taken}.`;
-	return { badge: sheetsWord(c.chosen.n), words: `${whose}, ${who}${when}.`, other, undo: line?.id ?? null };
+	// The mockup's after-choice panel: the chosen count as a badge, then what stays in the history.
+	return { n: c.chosen.n, badge: sheetsWord(c.chosen.n), words: `${whose}, ${who}${when}`, other: `${other} That stays in the history.`, undo: line?.id ?? null };
 }

@@ -58,9 +58,8 @@
 				<ul class="shifts">
 					{#each r.runs as run (run.id)}
 						<li>
-							<strong>{run.title}</strong>
-							<p>{run.when}{#if run.address}{' · '}{run.address}{' · '}<a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
-							{#if run.note}<p class="quiet">{run.note}</p>{/if}
+							<p><strong>{run.when}</strong>{' · '}{run.title}</p>
+							{#if run.detail}<p class="quiet">{run.detail}{#if run.address}{' · '}<a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>{/if}
 							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
 							{#if run.line}<p class="attention">{run.line}</p>{/if}
 							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
@@ -106,6 +105,7 @@
 		<section class="paper panel">
 			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
 			<div class="pad map-wrap">
+				<p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
 				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
 				<ul class="map" aria-label="Runs waiting in each part of town">
 					{#each r.parts as p (p.part)}

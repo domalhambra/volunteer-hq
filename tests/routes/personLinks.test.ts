@@ -1269,7 +1269,7 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(words).toContain('Thanks, we told your organizer.');
 		expect(words).toContain('They came after all');
 		// The runner sees a line on the run.
-		expect(text((await page(CASEY)).body)).toContain("Avery says the sheets haven't come. Your organizer knows.");
+		expect(text((await page(CASEY)).body)).toContain("Avery says the sheets haven't come. If you delivered them, press Done and your organizer sees both.");
 		expect((await post(AVERY, 'came', { run: averyRun })).thrown).toMatchObject({ status: 303 });
 		expect((await runOf(averyRun)).flag).toBeNull();
 		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 303 });
@@ -1392,7 +1392,7 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 	test('each run shows the stock before it, and its keys', async () => {
 		await setup();
 		const words = text((await page(CASEY)).body);
-		expect(words).toContain('Drop off 40 sheets to Avery Example');
+		expect(words).toContain('Drop 40 sheets with Avery');
 		expect(words).toContain('100 Example St NW');
 		expect(words).toContain('Needs 40. You have 60.');
 		for (const key of ["Got it, I'll go", 'Done', "I can't do it"]) expect(words).toContain(key);
@@ -1420,7 +1420,7 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(second.returned).toMatchObject({ status: 400, data: { error: 'Someone took that one first.' } });
 		// Once taken, Casey's runs show the name and the full address.
 		const words = text((await page(CASEY)).body);
-		expect(words).toContain('Pick up signed sheets from Devon Testwell');
+		expect(words).toContain('Pick up signed sheets from Devon');
 		expect(words).toContain('9 Fixture Rd SW');
 	});
 
@@ -1571,7 +1571,8 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		await db.update(schema.sheet_run).set({ date: '2025-12-03' }).where(eq(schema.sheet_run.id, averyRun));
 		const words = text((await page(CASEY)).body);
 		const runs = words.slice(words.indexOf('Your runs'), words.indexOf('Sheets to move near you'));
-		expect(runs).toContain('Tomorrow, Wed Dec 3 · 100 Example St NW, 2B · Open in maps');
+		// W15: the day leads the row, then what to do; the place on the line under it.
+		expect(runs).toContain('Tomorrow, Wed Dec 3 · Drop 40 sheets with Avery 100 Example St NW, 2B · Open in maps');
 		const near = words.slice(words.indexOf('Sheets to move near you'));
 		expect(near).toContain('Today, Tue Dec 2 · Pick up signed sheets, Fixture Rd SW');
 		expect(words).not.toMatch(/\S· /);

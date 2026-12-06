@@ -317,7 +317,7 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		// B6: the item is about Rowan, not the runner its first key calls.
 		expect(item?.person).toBe(ROWAN);
 		// The runner sees a line on the run.
-		expect((await myRuns(db, orgId, ALEX))[0].line).toBe("Rowan says the sheets haven't come. Your organizer knows.");
+		expect((await myRuns(db, orgId, ALEX))[0].line).toBe("Rowan says the sheets haven't come. If you delivered them, press Done and your organizer sees both.");
 	});
 
 	test("with no press, run-not-come comes the day after the run's date and petition-late does not", async () => {
@@ -492,9 +492,10 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		// The person page line: the chosen badge, who chose and when, the other count, and Undo.
 		const [pair] = await sheetCounts(db, orgId, FINLEY);
 		expect(await chosenLine(db, orgId, pair, DANA, 'America/New_York')).toEqual({
+			n: 6,
 			badge: '6 sheets',
-			words: "Finley's count, chosen by you Mon Dec 8, 10 am.",
-			other: 'Alex picked up 5.',
+			words: "Finley's count, chosen by you Mon Dec 8, 10 am",
+			other: 'Alex picked up 5. That stays in the history.',
 			undo: chose!.change
 		});
 		expect((await undo(db, orgId, (chose as { change: string }).change, DANA)).ok).toBe(true);

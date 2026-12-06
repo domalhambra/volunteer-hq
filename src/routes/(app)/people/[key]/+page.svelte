@@ -3,6 +3,7 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import Menu from '../../../../lib/components/Menu.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
+	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
@@ -247,18 +248,23 @@
 						{#if sp.says}<p>{sp.says}</p>{/if}
 						{#each sp.counts as c (c.bookingKey)}
 							{#if c.chosen}
+								<!-- W14: the heading, the chosen count as a badge, what stays in the history, then Undo. -->
 								<div class="countline">
-									<p><span class="badge">{c.chosen.badge}</span> {c.chosen.words} {c.chosen.other}</p>
+									<p><strong>{c.heading}</strong></p>
+									<SheetBadge badge={{ n: c.chosen.n, unit: c.chosen.n === 1 ? 'sheet' : 'sheets', what: c.chosen.words, tone: 'need' }} />
+									<p class="quiet">{c.chosen.other}</p>
 									{#if c.chosen.undo && data.moved}
 										<form method="POST" action="/changes?/undo">
 											<input type="hidden" name="change" value={c.chosen.undo} />
-											<Button variant="row">Undo</Button>
+											<Button variant="quiet">Undo</Button>
 										</form>
 									{/if}
 								</div>
 							{:else}
+								<!-- W14: "Shay's sheets from Saturday: two counts", both counts as sheet badges. -->
 								<div class="countline">
-									<p><span class="badge">{c.reported}</span> <span class="badge">{c.taken}</span></p>
+									<p><strong>{c.heading}: two counts</strong></p>
+									<p class="badges">{#each c.badges as b (b.what)}<SheetBadge badge={b} />{/each}</p>
 									<p class="quiet">{c.lower}</p>
 									{#if data.moved}
 										<div class="row">
@@ -270,8 +276,8 @@
 													<Button variant="row">{label}</Button>
 												</form>
 											{/each}
-											<Button variant="row" href={c.keys.other}>A different number</Button>
 										</div>
+										<p><a href={c.keys.other}>A different number</a></p>
 									{/if}
 								</div>
 							{/if}
@@ -565,19 +571,20 @@
 </main>
 
 <style>
-	/* G13: a sheet count as a badge, as on the volunteer's own link. */
-	.badge {
-		display: inline-block;
-		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius-key);
-		background: var(--surface-raised);
-	}
+	/* W14: heading, the badges, the lower-count line, then the keys, each on its own line. */
 	.countline {
 		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
+	}
+	.countline p {
+		margin: 0;
+	}
+	.countline .badges {
+		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--gap-item);
+		gap: var(--space-2);
 	}
 	.gap {
 		color: var(--danger);
