@@ -126,6 +126,13 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 - The "on" dates are never written by the app: Delivered on, Picked up on, Keeper received on, Signatures counted and a Retriever are typed in the workbook. The screen says which cell to type. A cell the app wrote says "The app wrote this on the Sheet log", with the Circulator and the date, so the row can be found.
 - If a stack's row changes under the app, Updates shows "stopped writing to it" with **Link again**. A cancelled booking whose stack is still planned offers **Clear the app's cells** or **Keep it**.
 
+### In a synced group: Sheets plan and Return plan on Shifts
+
+- If Shifts has a **Sheets plan** and a **Return plan** column (at the right end, each a dropdown), the app keeps each booking's plan there and reads it back. Without them, nothing changes.
+- Set the plan in the app, or pick a word in the workbook. Sheets plan: Has sheets, Prints their own, Will pick up, Needs a drop-off, Not sure yet. Return plan: We pick them up, They drop them off, Hand to organizer at shift, Decide after the shift.
+- A word picked in the workbook reaches the app at the next read. The person page says it was "typed on Shifts in the workbook". It keeps the count and address the app has; a drop-off picked in the workbook has no address until someone adds one.
+- The newest change wins. The app never writes over a word picked since its last read, and never over a note typed in the column.
+
 ### The Pipeline
 
 - **Pipeline** (the tab after Schedule, organizers only) follows each volunteer from sign-up until the campaign has their signatures, in seven stops: 1 Volunteer signed up, 2 Volunteer assigned, 3 Sheets assigned to volunteer, 4 Volunteer committed and with sheets, 5 After action: Volunteer signature collection report, 6 Sheet return planned, 7 Signatures collected by campaign. With the petition off there are five.

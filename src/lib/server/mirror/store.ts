@@ -1,3 +1,4 @@
+import { takeTypedPlans } from '../app/sheetPlan';
 import { and, eq, getTableColumns, getTableName, lt, notInArray, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
@@ -223,6 +224,8 @@ async function store(
 		if (writesWorkbook(group.mode)) {
 			await reapplyPending(t, orgId);
 			await checkStackLinks(t, orgId, now);
+			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
+			await takeTypedPlans(t, orgId, now);
 		}
 		return { runId: run.id };
 	});
