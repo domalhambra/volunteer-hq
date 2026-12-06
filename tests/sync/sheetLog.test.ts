@@ -4,7 +4,7 @@ import type { Db } from '../../src/lib/server/db/client';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, HELD_NO_ROW_WORDS, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
+import { drainWrites, HELD_NO_ROW_WORDS, lastAppValue, lastAppValues, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
 import { inGroup, logChange, newBatch, updateTracked } from '../../src/lib/server/app/history';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { answer } from '../../src/lib/server/app/book';
@@ -885,6 +885,21 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		expect(collectors.has(blake)).toBe(false);
 	});
 
+	test('the batched last app value agrees with the per-row one on every row', async () => {
+		const { db, orgId, stack, queue, drain, scoped } = await logGroup();
+		const rowan = await stack('Rowan Example');
+		await queue(rowan, { ...CLAIM, 'Who delivers': 'Alex Sample' });
+		await queue(rowan, { 'Who delivers': 'Dana Organizer' });
+		await drain(secs(1));
+		const morgan = await stack('Morgan Fixture', 30);
+		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
+		const all = await lastAppValues(db, orgId, LOG, 'Who delivers');
+		const ids = new Set((await scoped.select(schema.sheet_write)).map((w) => w.sheet_id));
+		expect(ids.size).toBeGreaterThan(1);
+		for (const id of ids) expect(all.get(id) ?? null).toBe(await lastAppValue(db, orgId, LOG, id, 'Who delivers'));
+		expect([...all.values()]).toContain('Dana Organizer');
+	});
+
 	test('a Who delivers still holding the app\'s value for an unassigned plan is not a giver', async () => {
 		const { db, orgId, scoped, stack, keyOf, drain, readAt } = await logGroup();
 		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
@@ -916,6 +931,10 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		setCell('S0003', 'Who delivers', 'Morgan Fixture');
 		await readAt(secs(2));
 		expect(await sheetLogDiffers(db, orgId)).toEqual([{ stackId: s, personKey: blake, header: 'Who delivers', app: 'Alex Sample', workbook: 'Morgan Fixture' }]);
+		// The person page asks about one person and two columns only.
+		expect(await sheetLogDiffers(db, orgId, { personKey: blake, headers: ['Who delivers'] })).toHaveLength(1);
+		expect(await sheetLogDiffers(db, orgId, { personKey: await keyOf('Avery Example') })).toEqual([]);
+		expect(await sheetLogDiffers(db, orgId, { personKey: blake, headers: ['Who picks up'] })).toEqual([]);
 	});
 });
 

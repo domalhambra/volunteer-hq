@@ -142,6 +142,28 @@ export async function lastAppValue(t: Db, orgId: string, tab: string, sheetId: s
 	return newest ? newest.cells[header] : null;
 }
 
+/**
+ * `lastAppValue` for every row of a tab at once, by row ID: one read in place
+ * of one per row, for pages that ask about every open row. A row the app never
+ * wrote the header on is absent.
+ */
+export async function lastAppValues(t: Db, orgId: string, tab: string, header: string): Promise<Map<string, string>> {
+	const group = await groupOf(t, orgId);
+	const sw = schema.sheet_write;
+	const mine = await forOrg(t, orgId).select(
+		sw,
+		and(eq(sw.tab, tab), isNull(sw.held_at), isNull(sw.given_up_at), group?.syncSince ? gte(sw.created_at, group.syncSince) : undefined)
+	);
+	const newest = new Map<string, { at: number; value: string }>();
+	for (const w of mine) {
+		if (!(header in w.cells)) continue;
+		const at = w.created_at.getTime();
+		const had = newest.get(w.sheet_id);
+		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[header] });
+	}
+	return new Map([...newest].map(([id, v]) => [id, v.value]));
+}
+
 /** The app's copy of the record a write is for, as it is now, without its org_id. Null when the tab has no table or the record is gone. */
 async function recordOf(t: Db, orgId: string, tab: string, recordKey: string): Promise<Record<string, unknown> | null> {
 	const table = tableFor(tab);

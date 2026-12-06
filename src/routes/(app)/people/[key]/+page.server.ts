@@ -105,8 +105,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 	const differs = said !== null && out > 0 && said !== out;
 	const synced = writesWorkbook(org.mode);
 	const diffs = synced
-		? (await sheetLogDiffers(db, org.id))
-				.filter((d) => d.personKey === key && (d.header === 'Who delivers' || d.header === 'Who picks up'))
+		? (await sheetLogDiffers(db, org.id, { personKey: key, headers: ['Who delivers', 'Who picks up'] }))
 				.map((d) => `${d.header} reads ${d.workbook} on the Sheet log, the app planned ${filled(d.app) ? d.app.trim() : 'nobody'}.`)
 		: [];
 	const dropped = synced
