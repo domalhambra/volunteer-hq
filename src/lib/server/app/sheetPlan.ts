@@ -191,11 +191,15 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 			const keepRequest = others.some((p) => p.has === 'dropoff' || p.has === 'pickup');
 			const changed = (row: Record<string, unknown>, set: Record<string, unknown>) => Object.entries(set).some(([k, v]) => row[k] !== v);
 			if (a.has === 'pickup' || a.has === 'dropoff') {
-				const set = {
-					home_address: a.has === 'dropoff' ? deliverTo : pickupAt,
-					sheets_needed: a.sheets,
-					who_delivers: a.has === 'pickup' ? VOLUNTEER_PICKS_UP : null
-				};
+				// A drop-off on another booking still needs its address on the waiting list: a pickup keeps it (the run has it too).
+				const set =
+					a.has === 'pickup' && keepRun
+						? { sheets_needed: a.sheets }
+						: {
+								home_address: a.has === 'dropoff' ? deliverTo : pickupAt,
+								sheets_needed: a.sheets,
+								who_delivers: a.has === 'pickup' ? VOLUNTEER_PICKS_UP : null
+							};
 				for (const r of ownRequests.filter((r) => changed(r, set))) {
 					const upd = await updateTracked(t, orgId, { ...who, words: `${short}'s request for sheets is changed.` }, 'sheet_request', r.source_key, set);
 					if (upd) note(upd.change);

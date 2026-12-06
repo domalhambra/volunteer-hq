@@ -232,6 +232,17 @@ describe('linking and claiming a Sheet log row', () => {
 		// With a count and an open row free, the stack takes the row on the next read: no item.
 		await scoped.update(schema.sheet_stack, { sheets: 25 }, eq(schema.sheet_stack.id, rowan));
 		expect(await waiting()).toEqual([]);
+		// More counted stacks than free rows: the oldest take the rows, and only the rest are listed.
+		const free = (await scoped.select(schema.sheet_log_open)).length;
+		expect(free).toBeGreaterThan(0);
+		const extra: string[] = [];
+		for (let i = 0; i < free + 1; i++) {
+			const id = await stack('Rowan Example', 10);
+			await scoped.update(schema.sheet_stack, { opened_at: new Date(Date.now() + (i + 1) * 60_000) }, eq(schema.sheet_stack.id, id));
+			await assigned(db, orgId, id, await keyOf('Rowan Example'));
+			extra.push(id);
+		}
+		expect((await waiting()).map((p) => p.recordKey)).toEqual(extra.slice(free - 1).map((id) => `stack:${id}`));
 	});
 
 	test('an unlinked stack claims nothing until linked again', async () => {

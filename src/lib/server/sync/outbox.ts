@@ -677,18 +677,21 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	const waiting = await stacksWaitingForRow(db, orgId);
 	if (waiting.length === 0) return out;
 	// A stack claims a row only with a sheet count, so one without a count asks
-	// for the count, not for rows. One with a count waits only when no open row
-	// is free: with a free row it takes one on the next read.
+	// for the count, not for rows. Counted stacks take the free rows oldest first
+	// on the next read, so only those beyond the free rows wait for new rows.
 	const scoped = forOrg(db, orgId);
 	const held = new Set((await scoped.select(schema.sheet_stack, isNotNull(schema.sheet_stack.sheet_log_id))).map((s) => s.sheet_log_id));
-	const freeRow = (await scoped.select(schema.sheet_log_open)).some((o) => !held.has(o.sheet_id));
+	let free = (await scoped.select(schema.sheet_log_open)).filter((o) => !held.has(o.sheet_id)).length;
 	const sp = schema.sheet_plan;
 	const counted = new Set(
 		(await scoped.select(sp, and(isNotNull(sp.stack_id), isNotNull(sp.sheets)))).map((p) => p.stack_id)
 	);
 	for (const s of waiting) {
 		const kind = s.sheets !== null || counted.has(s.id) ? 'no-row-left' : 'no-count';
-		if (kind === 'no-row-left' && freeRow) continue;
+		if (kind === 'no-row-left' && free > 0) {
+			free--;
+			continue;
+		}
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, s.person_key));
 		out.push({ tab: SHEET_LOG_TAB, recordKey: `stack:${s.id}`, kind, about: stackAbout(person?.name, s.sheets), words: WRITE_PROBLEM_WORDS[kind] });
 	}
