@@ -5,6 +5,7 @@
 	import MessageCard from '../../../lib/components/MessageCard.svelte';
 	import { timeWords } from '../../../lib/schedule/dates';
 	import { withFrom } from '../../../lib/components/jobLink';
+	import NextStop from '../../../lib/components/NextStop.svelte';
 	let { data }: PageProps = $props();
 	const titleOf: Record<string, string> = { booked: "You're booked", changed: 'Shift changed' };
 </script>
@@ -88,6 +89,7 @@
 			<div class="card"><CopyBlock label="Text" text={data.text} /></div>
 		</section>
 	{/if}
+	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>

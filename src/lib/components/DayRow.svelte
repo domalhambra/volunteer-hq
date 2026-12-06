@@ -6,6 +6,7 @@
 	import Button from './Button.svelte';
 	import SheetTag from './SheetTag.svelte';
 	import { withFrom } from './jobLink';
+	import StopDisc from './StopDisc.svelte';
 
 	// One place on one day as a card: the place, then a line per time slot (the
 	// time, how full, Put someone here), then the people in two columns. Each
@@ -18,8 +19,19 @@
 		canAnswer,
 		today,
 		zone = 'UTC',
-		from
-	}: { place: PlaceDay; organizer: boolean; moved: boolean; canAnswer: boolean; today: string; zone?: string; from?: string } = $props();
+		from,
+		stops = {}
+	}: {
+		place: PlaceDay;
+		organizer: boolean;
+		moved: boolean;
+		canAnswer: boolean;
+		today: string;
+		zone?: string;
+		from?: string;
+		/** Each person's stop, for the marker beside the name (Task 15). */
+		stops?: Record<string, { n: number; name: string }>;
+	} = $props();
 
 	const first = (short: string) => short.split(' ')[0];
 	const WORD_CLASS = { Confirmed: 'tag ok', Tentative: 'tag', Booked: 'tag', New: 'tag new' } as const;
@@ -55,6 +67,7 @@
 						{@const word = statusWord(p, today, zone)}
 						<li>
 							<span class="grow">
+								{#if organizer && stops[p.personKey]}<StopDisc n={stops[p.personKey].n} name={stops[p.personKey].name} sm />{/if}
 								{#if organizer}<a href={`/people/${encodeURIComponent(p.personKey)}`}>{p.name}</a>{:else}{p.short}{/if}
 								{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
 							</span>

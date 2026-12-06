@@ -11,7 +11,7 @@ import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { todayBoard } from '../../../lib/server/app/today';
-import { pipelineLate } from '../../../lib/server/app/pipeline';
+import { personStops, pipelineLate } from '../../../lib/server/app/pipeline';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -68,6 +68,8 @@ export const load: PageServerLoad = async (event) => {
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles: organizerView ? await todayBoard(db, group, now) : [],
 		pipelineLate: organizerView ? await pipelineLate(db, group, now) : null,
+		// The stop marker on each row (Task 15), organizers only.
+		stops: organizerView ? Object.fromEntries([...(await personStops(db, group, now)).of].map(([k, v]) => [k, { n: v.n, name: v.name }])) : {},
 		organizer: organizerView,
 		moved: appEdits(group.mode),
 		/** The answers (Can't make it, Said yes, Said no, Put someone here) show in synced and moved. */

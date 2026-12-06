@@ -647,3 +647,66 @@ export function defaultStop(stops: PipelineStop[]): number {
 	const worst = [...stops].sort((x, y) => y.late - x.late || x.n - y.n)[0];
 	return worst && worst.late > 0 ? worst.n : 2;
 }
+
+/** Where one person stands, for the marker on People, the person page and the schedule (Task 15). */
+export type PersonStop = { n: number; name: string; next: string; tag: { words: string; tone: Tone } };
+
+/** Each person's stop on the whole line (scope Everyone), keyed by person, with the stops. */
+export async function personStops(db: Db, group: Group, now: Date): Promise<{ stops: PipelineStop[]; of: Map<string, PersonStop> }> {
+	const pl = await pipeline(db, group, now, 'everyone');
+	const of = new Map<string, PersonStop>();
+	for (const s of pl.stops)
+		for (const r of pl.people.get(s.n) ?? []) if (!of.has(r.personKey)) of.set(r.personKey, { n: s.n, name: s.name, next: s.next, tag: r.tag });
+	return { stops: pl.stops, of };
+}
+
+/** The stop one person is at now, or null (archived, or no stop). */
+export async function stopNow(db: Db, group: Group, personKey: string, now = new Date()): Promise<number | null> {
+	return (await personStops(db, group, now)).of.get(personKey)?.n ?? null;
+}
+
+/** What the people at a stop wait for, for "Next stop: 14 waiting for a check-in." */
+const WAITING: Record<number, string> = { 1: 'a spot', 2: 'someone to give them sheets', 3: 'a check-in', 4: 'their report', 5: 'a pickup plan', 6: 'the sheets to come back', 7: 'another booking' };
+const WAITING_NO_PETITION: Record<number, string> = { 1: 'a spot', 2: 'a check-in', 3: 'their report', 4: 'their report', 5: 'another booking' };
+/** Why a person did not move on: what their stop still lacks. */
+const STILL: Record<number, string> = { 1: 'no spot yet', 2: 'no runner yet', 3: 'no check-in yet', 4: 'no report yet', 5: 'no pickup planned yet', 6: 'the sheets are not back yet', 7: 'not booked again yet' };
+const STILL_NO_PETITION: Record<number, string> = { 1: 'no spot yet', 2: 'no check-in yet', 3: 'no report yet', 4: 'no report yet', 5: 'not booked again yet' };
+
+export type StopMove = { n: number; name: string; words: string; href: string };
+
+/**
+ * After a save: where the person went on the line (Task 15). `before` is their
+ * stop read before the save. A move names the new stop and how many wait
+ * there; no move says where they still are and why. Null when they are on no
+ * stop now. The toast shows it with "Go to <n>".
+ */
+export async function stopMove(db: Db, group: Group, personKey: string, before: number | null, now = new Date()): Promise<StopMove | null> {
+	const pl = await pipeline(db, group, now, 'everyone');
+	const at = pl.stops.find((s) => (pl.people.get(s.n) ?? []).some((r) => r.personKey === personKey));
+	if (!at) return null;
+	const row = (pl.people.get(at.n) ?? []).find((r) => r.personKey === personKey)!;
+	const first = firstName(row.name);
+	const waiting = (group.petition_on ? WAITING : WAITING_NO_PETITION)[at.n];
+	const words =
+		before !== at.n
+			? `${first} moved to ${at.n} ${at.name}. Next stop: ${at.count} waiting for ${waiting}.`
+			: `${first} is still at ${at.n} ${at.name}: ${(group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
+	return { n: at.n, name: at.name, words, href: `/pipeline?stop=${at.n}` };
+}
+
+/** The job screens and the stop each one moves people to (Task 15), with the petition on and off. */
+const JOB_STOP = {
+	call: { on: 2, off: 2 },
+	messages: { on: 4, off: 3 },
+	sheets: { on: 3, off: null },
+	after: { on: 5, off: 4 }
+} as const;
+export type JobScreen = keyof typeof JOB_STOP;
+
+/** The "Next in the pipeline" line at the foot of a job screen: the stop, and how many are there. */
+export async function nextStopFor(db: Db, group: Group, job: JobScreen, now = new Date()): Promise<{ n: number; name: string; count: number; href: string } | null> {
+	const n = JOB_STOP[job][group.petition_on ? 'on' : 'off'];
+	if (n === null) return null;
+	const s = (await pipeline(db, group, now, 'week')).stops.find((x) => x.n === n);
+	return s ? { n: s.n, name: s.name, count: s.count, href: `/pipeline?stop=${s.n}` } : null;
+}

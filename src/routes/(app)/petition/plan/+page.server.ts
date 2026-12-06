@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
+import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { personDetail } from '../../../../lib/server/app/people';
 import { isRunId, openRun, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
 import { runnerTokenFor } from '../../../../lib/server/app/tokens';
@@ -104,6 +105,7 @@ export const actions: Actions = {
 		const sheets = count(form.get('sheets'));
 		const knows = form.get('how') === 'knows';
 		const runId = String(form.get('runId') ?? '').trim();
+		const before = personKey ? await stopNow(getDb(), org, personKey) : null;
 		const done = await planRun(getDb(), org.id, member.email, {
 			kind,
 			personKey,
@@ -117,7 +119,7 @@ export const actions: Actions = {
 		});
 		if (!done) return fail(404, { error: runId ? 'That plan is not on the list.' : 'That person is not on your list.' });
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words, done.change);
+		flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
 		// A job opened from another page returns there (G15, G23).
 		const from = safeBack(form.get('from'), BACK);
 		if (knows) redirect(303, from);

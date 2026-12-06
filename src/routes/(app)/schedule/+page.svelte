@@ -65,7 +65,7 @@
 		{:else}
 			<div class="places">
 				{#each places as place (place.placeKey)}
-					<DayRow {place} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
+					<DayRow {place} stops={data.stops} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
 				{/each}
 			</div>
 		{/if}

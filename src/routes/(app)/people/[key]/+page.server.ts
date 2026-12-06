@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { answerer, changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
+import { personStops } from '../../../../lib/server/app/pipeline';
 import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/people';
 import {
 	addNote,
@@ -167,9 +168,13 @@ export const load: PageServerLoad = async (event) => {
 	const moved = appEdits(org.mode);
 	// A person's own link: synced or moved, never mirror (no volunteer pages there).
 	const links = canChange(org.mode);
+	// The stop marker (Task 15): the strip and the next step.
+	const marks = await personStops(getDb(), org, new Date());
 	return {
 		...found,
 		key,
+		stop: marks.of.get(key) ?? null,
+		stopList: marks.stops.map((s) => ({ n: s.n, name: s.name })),
 		today,
 		lastWords: last
 			? `You last talked on ${shortDateWords(last)}, ${daysBetween(last, today)} ${daysBetween(last, today) === 1 ? 'day' : 'days'} ago.`

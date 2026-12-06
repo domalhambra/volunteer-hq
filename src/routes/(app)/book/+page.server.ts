@@ -10,6 +10,7 @@ import { answer, movePerson, placePerson, type Answer } from '../../../lib/serve
 import { appEdits } from '../../../lib/server/app/mode';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
+import { stopMove, stopNow } from '../../../lib/server/app/pipeline';
 
 export const load: PageServerLoad = async (event) => {
 	// Placing works in synced and moved groups; moving someone is moved only.
@@ -108,6 +109,8 @@ export const actions: Actions = {
 		const personKey = String(form.get('person') ?? '');
 		const shiftKey = String(form.get('shift') ?? '');
 		if (!shiftKey) return fail(400, { error: 'Pick when.' });
+		// Where the person stood before, so the toast can name the move (Task 15).
+		const before = personKey ? await stopNow(getDb(), org, personKey) : null;
 		const done = moving
 			? await movePerson(getDb(), org.id, org.time_zone, moving, shiftKey, member.email)
 			: await placePerson(getDb(), org.id, org.time_zone, {
@@ -120,7 +123,8 @@ export const actions: Actions = {
 				});
 		if (!done.ok) return fail(400, { error: done.why });
 		const shift = await describeShiftByKey(getDb(), org.id, done.shiftKey, org.time_zone);
-		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change);
+		const next = personKey ? await stopMove(getDb(), org, personKey, before) : null;
+		flash(event.cookies, `${done.words}${form.get('how') === 'pencil' ? '' : ' Write the "You\'re booked" message from Messages.'}`, done.change, next);
 		redirect(303, safeBack(form.get('from'), `/schedule?day=${shift?.date ?? ''}`));
 	},
 	yes: (event) => answerAction(event, 'yes'),

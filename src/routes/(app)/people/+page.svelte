@@ -5,6 +5,8 @@
 	import Menu from '../../../lib/components/Menu.svelte';
 	import { phoneWords, shortDateWords, timeWords } from '../../../lib/schedule/dates';
 	import { withFrom } from '../../../lib/components/jobLink';
+	import StopDisc from '../../../lib/components/StopDisc.svelte';
+	import SheetTag from '../../../lib/components/SheetTag.svelte';
 	let { data }: PageProps = $props();
 	const tabs = [
 		['contact', 'To contact today'],
@@ -90,7 +92,9 @@
 		<li>
 			<div class="main">
 				<p>
+					{#if p.stop}<StopDisc n={p.stop.n} name={p.stop.name} sm />{/if}
 					<a href={`/people/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
+					{#if p.stop}<SheetTag words={p.stop.tag.words} tone={p.stop.tag.tone} />{/if}
 					{#if p.isNew}<span class="tag new">New</span>{/if}
 					{#if p.tomorrows.some((t) => !t.answered)}<span class="tag">Tomorrow: not confirmed</span>{/if}
 					{#if p.justCancelled}<span class="tag">Cancelled</span>{/if}

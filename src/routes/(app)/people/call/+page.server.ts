@@ -7,6 +7,7 @@ import { CONTACT_KINDS, logContact, type ContactKind } from '../../../../lib/ser
 import { todayIn } from '../../../../lib/schedule/dates';
 import { TIERS } from '../../../../lib/schedule/fit';
 import { appEdits } from '../../../../lib/server/app/mode';
+import { nextStopFor } from '../../../../lib/server/app/pipeline';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -15,6 +16,8 @@ export const load: PageServerLoad = async (event) => {
 	const rows = await callList(getDb(), org.id, today, org.time_zone, now);
 	const counts = Object.fromEntries(TIERS.map((t) => [t, rows.filter((r) => r.tier === t).length]));
 	return {
+		/** Next in the pipeline, at the foot (Task 15). */
+		nextStop: await nextStopFor(getDb(), org, 'call'),
 		today,
 		rows,
 		counts,

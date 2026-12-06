@@ -10,6 +10,7 @@ import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
 import { blankBackHref, blankSheets, blankWords, callOrText, collectList, firstWord, stillOut } from '../../../../lib/server/app/homeNumbers';
 import { safeBack } from '../../../../lib/server/safeBack';
+import { nextStopFor } from '../../../../lib/server/app/pipeline';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
@@ -44,6 +45,8 @@ export const load: PageServerLoad = async (event) => {
 		(h) => named(h.name) && (show === 'all' || (show === 'held' && (h.daysHeld ?? 0) > s.overdueDays) || (show === 'week' && pickupThisWeek(h)))
 	);
 	return {
+		/** Next in the pipeline, at the foot (Task 15). */
+		nextStop: await nextStopFor(getDb(), org, 'sheets'),
 		today: s.today,
 		byDate: s.goal?.by_date ?? null,
 		daysLeft: s.goal?.by_date ? daysBetween(s.today, s.goal.by_date) : null,

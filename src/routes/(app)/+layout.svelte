@@ -56,6 +56,9 @@
 {#if f.flash}
 	<div class="toast wrap" role="status">
 		<p>{f.flash.words}</p>
+		{#if f.flash.next}
+			<p>{f.flash.next.words} <a href={f.flash.next.href}>Go to {f.flash.next.n}</a></p>
+		{/if}
 		{#if f.flash.undo}
 			<form method="POST" action="/changes?/undo">
 				<input type="hidden" name="change" value={f.flash.undo} />

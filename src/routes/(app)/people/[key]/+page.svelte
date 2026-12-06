@@ -7,6 +7,8 @@
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
 	import { withFrom } from '../../../../lib/components/jobLink';
+	import StopDisc from '../../../../lib/components/StopDisc.svelte';
+	import StopStrip from '../../../../lib/components/StopStrip.svelte';
 
 	let { data, form }: PageProps = $props();
 	const p = $derived(data.person);
@@ -64,6 +66,17 @@
 				{#if p.email}<a href={`mailto:${encodeURIComponent(p.email.trim())}`}>{p.email}</a>{/if}
 				{#if data.moved}<a href="?edit=1#file">Change</a>{/if}
 			</div>
+			{#if data.stop}
+				<div class="where">
+					<StopStrip stops={data.stopList} at={data.stop.n} />
+					<p>
+						<StopDisc n={data.stop.n} name={data.stop.name} sm />
+						{data.stop.n}
+						{data.stop.name}. Next: {data.stop.next.charAt(0).toLowerCase()}{data.stop.next.slice(1)}.
+						<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>
+					</p>
+				</div>
+			{/if}
 		</div>
 		{#if data.moved}
 			<div class="tools">

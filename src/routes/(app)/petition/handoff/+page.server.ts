@@ -3,6 +3,7 @@ import { safeBack } from '../../../../lib/server/safeBack';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
+import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { HANDOFF_KINDS, handoffSentence, logHandoff, petitionState, type HandoffKind } from '../../../../lib/server/app/petition';
 import { peopleList } from '../../../../lib/server/app/people';
 import { dateField } from '../../../../lib/server/app/forms';
@@ -183,6 +184,7 @@ export const actions: Actions = {
 		const r = check(values, chosen, await pickable(event), chosen ? await sheetsOut(event, chosen.key) : 0);
 		if ('error' in r) return fail(400, { error: r.error, values });
 		const h = r.handoff;
+		const before = h.person ? await stopNow(getDb(), org, h.person) : null;
 		const done = await logHandoff(getDb(), org.id, member.email, {
 			personKey: h.person,
 			date: h.date,
@@ -194,7 +196,7 @@ export const actions: Actions = {
 			toKey: h.to
 		});
 		if (!done) return fail(400, { error: 'Pick whose sheets these are.', values });
-		flash(event.cookies, done.words, done.change);
+		flash(event.cookies, done.words, done.change, h.person ? await stopMove(getDb(), org, h.person, before) : null);
 		redirect(303, safeBack(posted.get('from'), '/petition/sheets'));
 	}
 };

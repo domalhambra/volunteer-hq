@@ -8,6 +8,7 @@
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
 	import { withFrom } from '../../../../lib/components/jobLink';
+	import NextStop from '../../../../lib/components/NextStop.svelte';
 	let { data, form }: PageProps = $props();
 
 	const LIMIT = 10;
@@ -286,6 +287,7 @@
 			</ul>
 		</section>
 	{/if}
+	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
 </main>
 
 {#snippet entries(list: typeof data.collect, label: string)}
