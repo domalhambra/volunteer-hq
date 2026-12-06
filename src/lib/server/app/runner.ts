@@ -59,8 +59,12 @@ const ORDER = { same: 0, next: 1, across: 2 } as const;
 export function streetOf(address: string | null | undefined): string | null {
 	const first = (address ?? '').split(',')[0].trim();
 	const m = /^\d+[a-z]?(?:-\d+[a-z]?)?\s+(.+)$/i.exec(first);
-	return m ? m[1].trim() : null;
+	// A unit with no comma before it ("Apt 2", "#4", "Unit B") is cut too (M3).
+	return m ? m[1].replace(/\s+(?:apt\.?|apartment|unit|suite|ste\.?|#)\s*\S*.*$/i, '').replace(/\s+#\S*.*$/, '').trim() || null : null;
 }
+
+/** The quadrant an address names ("NE" in "Mock Ave NE"), or null. */
+const quadrantOf = (street: string | null) => /\b(NE|NW|SE|SW)\b/i.exec(street ?? '')?.[1].toUpperCase() ?? null;
 
 /** The person a run is for, and their address: the run's own if it reads as one, else their home. */
 const runAddress = (run: Run, p: Person | undefined) => {
@@ -100,7 +104,9 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 		.map((r): NearRun => {
 			const p = personOf.get(r.person_key);
 			const street = streetOf(runAddress(r, p)) ?? '';
-			const area = partOfTown(p?.home_quadrant) ?? '';
+			// The part of town of the run's own address, else of the volunteer's home (M3).
+			const where = quadrantOf(street) ?? p?.home_quadrant ?? null;
+			const area = partOfTown(where) ?? '';
 			const what = r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
 			return {
 				runId: r.id,
@@ -109,11 +115,11 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				words: [what, street || area].filter(Boolean).join(', '),
 				street,
 				area,
-				near: nearness(home, p?.home_quadrant),
+				near: nearness(home, where),
 				sheets: r.sheets,
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
-					.sort((a, b) => ORDER[nearness(p?.home_quadrant, a.home_quadrant)] - ORDER[nearness(p?.home_quadrant, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
+					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
 					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
 			};
 		})
@@ -624,7 +630,8 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-flagged:${r.id}`,
 				kind: 'sheets',
 				who: first,
-				words: `${first} cancelled. ${firstName(r.runner)}'s delivery of ${sheetsWord(r.sheets)} for ${formatDay(r.date)} is off. ${firstName(r.runner)} keeps the sheets for another run.`,
+				// The spec's words (M1): the same line the runner sees.
+				words: `${first} cancelled. Keep the ${sheetsWord(r.sheets)} for another run.`,
 				actions: [call(r)],
 				at,
 				late: true

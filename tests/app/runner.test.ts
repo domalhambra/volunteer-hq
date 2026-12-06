@@ -7,7 +7,7 @@ import { seededGroup } from '../helpers/seed';
 import { finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { settleNotCome } from '../../src/lib/server/app/runner';
-import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { answer } from '../../src/lib/server/app/book';
@@ -133,6 +133,17 @@ describe('Sheets to move near you (G6, C4)', () => {
 		expect(near[1].sheets).toBe(25);
 		const said = JSON.stringify(near);
 		for (const word of ['Finley', 'Jordan', 'Casey', 'Mock,', '12 ', '33 ', '9 Fixture', 'Apt']) expect(said).not.toContain(word);
+	});
+
+	test("a unit with no comma is cut, and the part of town comes from the run's own address (M3)", async () => {
+		expect(streetOf('12 Mock Ave NE Apt 2')).toBe('Mock Ave NE');
+		expect(streetOf('12 Mock Ave NE #4')).toBe('Mock Ave NE');
+		expect(streetOf('12 Mock Ave NE Unit B')).toBe('Mock Ave NE');
+		// Finley lives in NE; this pickup is at a Southwest address.
+		await openRunFor(FINLEY, 'pickup', TODAY, '9 Fixture Rd SW Apt 3, after 5 pm');
+		const [run] = await openRunsNear(db, orgId, ALEX, TODAY);
+		expect([run.words, run.area, run.near]).toEqual(['Pick up signed sheets, Fixture Rd SW', 'Southwest', 'across']);
+		expect(JSON.stringify(run)).not.toContain('Apt');
 	});
 
 	test('a taken, done or called-off run is not on the list, nor the runner\'s own', async () => {
@@ -370,7 +381,7 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await myRuns(db, orgId, ALEX)).toEqual([]);
 		expect(await calledOff(db, orgId, ALEX, TODAY)).toEqual([{ id, title: 'Drop off 40 sheets to Rowan Example', when: 'Wed Dec 10', line: 'Rowan cancelled. Keep the 40 sheets for another run.' }]);
 		const item = (await updates()).find((i) => i.id === `run-flagged:${id}`);
-		expect(item?.words).toBe("Rowan cancelled. Alex's delivery of 40 sheets for Wed Dec 10 is off. Alex keeps the sheets for another run.");
+		expect(item?.words).toBe('Rowan cancelled. Keep the 40 sheets for another run.');
 	});
 
 	test('a cancel whose drop-off has no run yet says a drop-off is still waiting', async () => {

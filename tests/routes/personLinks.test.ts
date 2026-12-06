@@ -1297,10 +1297,10 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: true })).toBe('done');
 		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: false })).toBe('spots');
 		await setup();
-		// Casey's run is Thursday: nothing due, so the open spots lead.
+		// Casey's next run is Thursday: Done on it leads, whatever its date (G21, M2).
 		let body = (await page(CASEY)).body;
-		expect(body.match(/key-primary/g)?.length ?? 0).toBeLessThanOrEqual(1);
-		expect(body).not.toMatch(/key-primary"><!---->Done</);
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->Done</);
 		// The run is due today: Done leads, and only Done.
 		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
 		body = (await page(CASEY)).body;
