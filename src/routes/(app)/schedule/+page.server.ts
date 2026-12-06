@@ -11,6 +11,7 @@ import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { todayBoard } from '../../../lib/server/app/today';
+import { pipelineLate } from '../../../lib/server/app/pipeline';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -66,6 +67,7 @@ export const load: PageServerLoad = async (event) => {
 		needs: organizerView ? (await needsFor(db, group, now)).items : [],
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles: organizerView ? await todayBoard(db, group, now) : [],
+		pipelineLate: organizerView ? await pipelineLate(db, group, now) : null,
 		organizer: organizerView,
 		moved: appEdits(group.mode),
 		/** The answers (Can't make it, Said yes, Said no, Put someone here) show in synced and moved. */

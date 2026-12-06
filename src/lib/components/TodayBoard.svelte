@@ -6,7 +6,7 @@
 	 * A band's numbers sit in a well, each a metal key. Jobs at zero fold into one
 	 * quiet line at the bottom.
 	 */
-	let { tiles }: { tiles: Tile[] } = $props();
+	let { tiles, late = null }: { tiles: Tile[]; late?: number | null } = $props();
 	const BANDS = [
 		{ state: 'act', name: 'Needs you today' },
 		{ state: 'ready', name: 'Ready to fill' },
@@ -42,6 +42,12 @@
 		<p class="idle">
 			<span class="quiet">Nothing waiting:</span>
 			{#each idle as t, i (t.key)}{i ? ' · ' : ' '}<a href={t.href}>{count(t.n)} {t.words}</a>{/each}
+		</p>
+	{/if}
+	{#if late !== null}
+		<p class="idle pipeline-foot">
+			{#if late > 0}{late === 1 ? '1 person has' : `${late} people have`} waited too long somewhere on the line.{:else}Everyone on the line is on time.{/if}
+			<a href="/pipeline">Open the pipeline</a>
 		</p>
 	{/if}
 </section>
@@ -128,6 +134,9 @@
 	.idle {
 		margin: 0;
 		padding: var(--space-3) var(--space-4);
+	}
+	.pipeline-foot {
+		border-top: 1px solid var(--rule);
 	}
 	@media (max-width: 40rem) {
 		.band {

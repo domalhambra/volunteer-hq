@@ -629,6 +629,19 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 	};
 }
 
+/**
+ * The people late anywhere on the line, each once (PF24): a red stop row or a
+ * red fold row (S17). The Today panel's foot line. Stop 1 counts this week's
+ * sign-ups, as the Pipeline opens.
+ */
+export async function pipelineLate(db: Db, group: Group, now: Date): Promise<number> {
+	const pl = await pipeline(db, group, now, 'week');
+	const late = new Set<string>();
+	for (const rows of pl.people.values()) for (const r of rows) if (r.late) late.add(r.personKey);
+	for (const r of pl.alsoAt2) if (r.late) late.add(r.personKey);
+	return late.size;
+}
+
 /** The default open stop: the one with the most waiting too long, else 2 (10.1). */
 export function defaultStop(stops: PipelineStop[]): number {
 	const worst = [...stops].sort((x, y) => y.late - x.late || x.n - y.n)[0];

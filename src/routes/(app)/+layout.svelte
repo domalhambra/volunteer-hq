@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Button from '#lib/components/Button.svelte';
+	import JobDialog from '#lib/components/JobDialog.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -10,6 +11,7 @@
 		organizer
 			? [
 					{ href: '/schedule', label: 'Schedule' },
+					{ href: '/pipeline', label: 'Pipeline' },
 					{ href: '/people', label: 'People' },
 					{ href: '/places', label: 'Places' },
 					{ href: '/messages', label: 'Messages' },
@@ -64,6 +66,8 @@
 {/if}
 
 {@render children()}
+
+{#if organizer}<JobDialog />{/if}
 
 <footer class="foot">
 	<div class="wrap">

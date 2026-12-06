@@ -161,7 +161,7 @@ export const actions: Actions = {
 		const done = await finishRun(getDb(), org.id, member.email, String(form.get('run') ?? ''), { sheets: count(form.get('sheets')), signatures: count(form.get('signatures')), where: null }, todayIn(org.time_zone));
 		if (!done) return fail(404, { error: 'That plan is not open any more.' });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, '/petition/sheets');
+		redirect(303, safeBack(form.get('back'), '/petition/sheets'));
 	},
 	drop: async (event) => {
 		const { member, org } = changer(event);

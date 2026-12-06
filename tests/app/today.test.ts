@@ -39,3 +39,15 @@ describe('the Today board', () => {
 		expect(keys).toEqual(['call', 'new', 'open', 'checkin', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
 	});
 });
+
+describe('the Today panel and the Pipeline (PF24)', () => {
+	test('the Today panel gains one line and nothing else', async () => {
+		const { pipelineLate } = await import('../../src/lib/server/app/pipeline');
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const tiles = await todayBoard(db, await group(), NOW);
+		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'checkin', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
+		const late = await pipelineLate(db, await group(), NOW);
+		expect(Number.isInteger(late)).toBe(true);
+		expect(late).toBeGreaterThanOrEqual(0);
+	});
+});

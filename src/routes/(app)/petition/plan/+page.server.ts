@@ -12,6 +12,9 @@ import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from '../
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { eq } from 'drizzle-orm';
+import { safeBack } from '../../../../lib/server/safeBack';
+
+const BACK = '/petition/sheets';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
@@ -40,7 +43,7 @@ export const load: PageServerLoad = async (event) => {
 			link: `${event.url.origin}/r/${token}`
 		});
 		const sent = await sentMarks(db, org.id, org.time_zone);
-		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null };
+		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null, from: safeBack(q.get('from'), BACK) };
 	}
 	// `fill=` is an open run waiting for a runner (PF13): the form comes prefilled from it, and the save fills it.
 	const fillId = q.get('fill');
@@ -79,7 +82,8 @@ export const load: PageServerLoad = async (event) => {
 		dates: [...new Set([today, addDays(today, 1), addDays(today, 2), ...(open ? [open.run.date] : [])])].sort(),
 		date: open?.run.date ?? addDays(today, 1),
 		where: open?.run.where_text ?? null,
-		runId: open?.run.id ?? null
+		runId: open?.run.id ?? null,
+		from: safeBack(q.get('from'), BACK)
 	};
 };
 
@@ -114,7 +118,9 @@ export const actions: Actions = {
 		if (!done) return fail(404, { error: runId ? 'That plan is not on the list.' : 'That person is not on your list.' });
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words, done.change);
-		if (knows) redirect(303, '/petition/sheets');
-		redirect(303, `/petition/plan?run=${done.id}`);
+		// A job opened from another page returns there (G15, G23).
+		const from = safeBack(form.get('from'), BACK);
+		if (knows) redirect(303, from);
+		redirect(303, `/petition/plan?run=${done.id}${from === BACK ? '' : `&from=${encodeURIComponent(from)}`}`);
 	}
 };
