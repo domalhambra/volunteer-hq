@@ -1489,6 +1489,26 @@ describe('Enter <first>\'s report (8.2)', () => {
 		expect(render(personPage as never, { props: { data: mirrorData, form: null } as never }).body).not.toContain('Enter Finley');
 	});
 
+	test('the saved words say the report is in only once it finished', async () => {
+		vi.setSystemTime(new Date('2025-12-05T15:00:00Z'));
+		await on('moved', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		const path = `/people/${q(FINLEY)}/report?booking=${q('booking:finley:thu')}&from=${q('/updates')}`;
+		const save = async (form: Record<string, string>) => {
+			const ev = await eventFor(db, orgId, { path, params: { key: FINLEY }, form });
+			const r = await outcome(() => personReport.actions.default(ev));
+			const raw = (ev as unknown as { cookies: { store: Map<string, string> } }).cookies.store.get('vhq_flash');
+			return { r, words: raw ? (JSON.parse(raw) as { words: string }).words : null };
+		};
+		// The petition is on and no way back is chosen: saved, not finished.
+		const part = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: '34', from: '/updates' });
+		expect(part.r.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect((await reportOf('booking:finley:thu')).finished_at).toBeNull();
+		expect(part.words).toBe("Saved. Finley's report is not finished yet: choose how the sheets get back.");
+		const whole = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: '34', way: 'pickup', pickup_where: '12 Sample St NE', from: '/updates' });
+		expect((await reportOf('booking:finley:thu')).finished_at).not.toBeNull();
+		expect(whole.words).toBe("Saved. Finley's report is in.");
+	});
+
 	test('mirror: the collect list has no keys', async () => {
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
 		await on('mirror', FINLEY, 'Finley Mock', 'booking:finley:thu');

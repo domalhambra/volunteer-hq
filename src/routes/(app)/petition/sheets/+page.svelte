@@ -302,7 +302,15 @@
 				<div class="acts">
 					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}
 					{#each e.keys as k (k.label)}
-						{#if 'href' in k}<Button variant="row" href={k.href}>{k.label}</Button>{/if}
+						{#if 'href' in k}
+							<Button variant="row" href={k.href}>{k.label}</Button>
+						{:else}
+							<form method="POST" action={k.post}>
+								{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+								<input type="hidden" name="back" value="/petition/sheets#still-out" />
+								<Button variant="row">{k.label}</Button>
+							</form>
+						{/if}
 					{/each}
 				</div>
 			</li>

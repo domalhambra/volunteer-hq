@@ -324,6 +324,33 @@ export async function saveReport(
 /** R4's way back as a volunteer posts it: who is a member's id or a person key, laterBooking the booking kept for. */
 export type WayBack = { how: ReportReturn; where: string | null; when: string | null; whoKey: string | null; laterBooking: string | null };
 
+/**
+ * The way back as the report forms post it, the volunteer's and the
+ * organizer's alike: `way` is pickup, dropoff:<spot>, member:<id>, given,
+ * keep:<booking> or unsure, with `pickup_where`, `pickup_when`,
+ * `dropoff_when_<i>` and `given_name` beside it. Any other kind passes
+ * through for the saver to refuse; no `way` is null.
+ */
+export function readWayBack(f: FormData, spots: { name: string }[]): WayBack | null {
+	const field = (v: FormDataEntryValue | string | null) => text(v === null ? null : String(v));
+	const way = field(f.get('way'));
+	if (!way) return null;
+	const colon = way.indexOf(':');
+	const kind = colon < 0 ? way : way.slice(0, colon);
+	const rest = colon < 0 ? null : field(way.slice(colon + 1));
+	const none = { where: null, when: null, whoKey: null, laterBooking: null };
+	if (kind === 'pickup') return { ...none, how: 'pickup', where: field(f.get('pickup_where')), when: field(f.get('pickup_when')) };
+	if (kind === 'dropoff') {
+		const i = spots.findIndex((s) => s.name === rest);
+		return { ...none, how: 'dropoff', where: rest, when: i < 0 ? null : field(f.get(`dropoff_when_${i}`)) };
+	}
+	if (kind === 'member') return { ...none, how: 'handover', whoKey: rest };
+	if (kind === 'given') return { ...none, how: 'handover', where: field(f.get('given_name')) };
+	if (kind === 'keep') return { ...none, how: 'keep', laterBooking: rest };
+	if (kind === 'unsure') return { ...none, how: 'unsure' };
+	return { ...none, how: kind as WayBack['how'] };
+}
+
 type WayBackRow = Pick<Report, 'return_how' | 'return_where' | 'return_who_key' | 'return_when'>;
 
 const WAYS: readonly ReportReturn[] = ['pickup', 'dropoff', 'handover', 'keep', 'unsure'];

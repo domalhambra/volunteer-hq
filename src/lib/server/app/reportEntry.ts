@@ -8,7 +8,7 @@ import { count } from './forms';
 import { firstName } from './petition';
 import { flush } from './book';
 import { inGroup } from './history';
-import { lockedWords, saveBlank, saveReport, saveWayBack, type ReportResult, type WayBack, type Within } from './report';
+import { lockedWords, readWayBack, saveBlank, saveReport, saveWayBack, type ReportResult, type Within } from './report';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -144,30 +144,6 @@ export async function reportFormFor(db: Db, group: Group, personKey: string, boo
 }
 
 /**
- * The way back as the form posts it: `way` is pickup, dropoff:<spot>,
- * member:<id>, given, keep:<booking> or unsure. The blank-sheet answers
- * (blank-keep, blank-none) are read by `enterReport`.
- */
-function readWayBack(f: FormData, spots: { name: string }[]): WayBack | null {
-	const way = text(f.get('way'));
-	if (!way) return null;
-	const colon = way.indexOf(':');
-	const kind = colon < 0 ? way : way.slice(0, colon);
-	const rest = colon < 0 ? null : text(way.slice(colon + 1));
-	const none = { where: null, when: null, whoKey: null, laterBooking: null };
-	if (kind === 'pickup') return { ...none, how: 'pickup', where: text(f.get('pickup_where')), when: text(f.get('pickup_when')) };
-	if (kind === 'dropoff') {
-		const i = spots.findIndex((s) => s.name === rest);
-		return { ...none, how: 'dropoff', where: rest, when: i < 0 ? null : text(f.get(`dropoff_when_${i}`)) };
-	}
-	if (kind === 'member') return { ...none, how: 'handover', whoKey: rest };
-	if (kind === 'given') return { ...none, how: 'handover', where: text(f.get('given_name')) };
-	if (kind === 'keep') return { ...none, how: 'keep', laterBooking: rest };
-	if (kind === 'unsure') return { ...none, how: 'unsure' };
-	return null;
-}
-
-/**
  * "Enter <first>'s report" (8.2): the organizer saves the whole report in one
  * form, through the volunteer's own steps (`saveReport`, then `saveWayBack` for
  * signatures or `saveBlank` for none), with the member as author. Each step
@@ -227,6 +203,11 @@ export async function enterReport(db: Db, group: Group, by: string, personKey: s
 		throw e;
 	}
 	if (within.queued) await flush(db, group.id, new Date());
-	const [person] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
-	return { ok: true, words: `Saved. ${firstName(person?.name)}'s report is in.` };
+	const scoped = forOrg(db, group.id);
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	const [report] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, key));
+	const first = firstName(person?.name);
+	return report?.finished_at
+		? { ok: true, words: `Saved. ${first}'s report is in.` }
+		: { ok: true, words: `Saved. ${first}'s report is not finished yet: choose how the sheets get back.` };
 }

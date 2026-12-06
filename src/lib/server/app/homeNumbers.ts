@@ -160,6 +160,8 @@ export type StillOut = {
 	group: string;
 	/** "with Alex": a runner's Done on a pickup, until the keeper or an organizer has them (C2). */
 	withRunner: string | null;
+	/** That runner's person key, for the keeper's receipt (`keeperReceived`); null when the run names no person. */
+	runnerKey: string | null;
 	/** The person's live pickup run not done yet, with its runner when one is named. */
 	run: { id: string; runner: string | null; date: string } | null;
 	/** Synced: the collector named for the stack (Who picks up, W3). */
@@ -170,7 +172,7 @@ export type StillOut = {
 	reportedAt: Date | null;
 };
 
-const firstWord = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
+export const firstWord = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
 
@@ -242,6 +244,7 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 			toMember,
 			group: what && filled(what) ? `${b.shift_key}|${way!.how}|${what.trim().toLowerCase()}` : b.source_key,
 			withRunner: done ? `with ${firstWord(done.runner)}` : null,
+			runnerKey: done?.runner_key ?? null,
 			run: open ? { id: open.id, runner: open.runner, date: open.date } : null,
 			collector: planOf.get(b.source_key)?.collector ?? null,
 			hasReport: !!r,
@@ -298,11 +301,41 @@ export type CollectEntry = {
 	type: string | null;
 };
 
-const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+export const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
 const q = encodeURIComponent;
 
 /** "Call or text Finley": the person page, where their phone and email are. */
 export const callOrText = (first: string, personKey: string): { label: string; href: string } => ({ label: `Call or text ${first}`, href: `/people/${q(personKey)}` });
+
+/** The plan screen for a pickup: fill the open run with nobody on it, else plan a new one. */
+export const planPickupHref = (o: Pick<StillOut, 'run' | 'personKey'>) =>
+	o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}`;
+
+/** Where the receipts are pressed (C1, C2): the actions on Who has sheets. */
+export const RECEIPT_ACTIONS = { received: '/petition/sheets?/received', keeper: '/petition/sheets?/keeper' } as const;
+
+/** An organizer's Got them (C1): one receipt for every booking of the entry (`receiveSigned`). */
+export const gotThem = (label: string, rows: Pick<StillOut, 'bookingKey'>[]): NeedAction => ({
+	label,
+	post: RECEIPT_ACTIONS.received,
+	fields: { bookings: JSON.stringify(rows.map((r) => r.bookingKey)) }
+});
+
+/**
+ * "Got them from Alex" (C2): the keeper's receipt from the runner who has
+ * them (`keeperReceived`), for the rows that runner holds. A run that names
+ * no person falls back to the organizer's Got them.
+ */
+export function gotFromRunner(o: Pick<StillOut, 'withRunner' | 'runnerKey'>, rows: Pick<StillOut, 'bookingKey' | 'withRunner' | 'runnerKey'>[]): NeedAction {
+	const label = `Got them from ${(o.withRunner ?? '').replace(/^with /, '')}`;
+	const held = rows.filter((r) => r.withRunner && r.runnerKey === o.runnerKey);
+	if (!o.runnerKey) return gotThem(label, held);
+	return { label, post: RECEIPT_ACTIONS.keeper, fields: { runner: o.runnerKey, bookings: JSON.stringify(held.map((r) => r.bookingKey)) } };
+}
+
+/** Blank sheets back (C5): the handoff form, prefilled with the person and the count. */
+export const blankBackHref = (b: Pick<BlankRow, 'personKey' | 'sheets'>) =>
+	`/petition/handoff?person=${q(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}`;
 
 /** A pickup has someone to go: a runner on its run (moved) or a collector named for the stack (synced). */
 export const pickupPlanned = (o: StillOut) => !!o.run?.runner || filled(o.collector);
@@ -348,16 +381,14 @@ export function collectList(out: { shifts: StillOut[]; keeper: { name: string } 
 						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : `all with ${w?.who}`
 					}.`;
 		const unplanned = w?.how === 'pickup' && !o.withRunner && !rows.some(pickupPlanned);
-		const late = unplanned && canChange(mode) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays ? 'Nobody to pick up yet' : null;
+		const late = unplanned && canChange(mode) && Math.max(...rows.map((r) => daysSinceAsked(r, today, zone))) >= LATE.noCollectorDays ? 'Nobody to pick up yet' : null;
 		const keys: NeedAction[] = [];
 		let type: string | null = null;
-		const after = { label: 'Got them', href: `/after?shift=${q(o.shiftKey)}` };
 		if (appEdits(mode)) {
-			if (o.withRunner) keys.push({ ...after, label: `Got them from ${o.withRunner.replace(/^with /, '')}` });
-			else if (w?.how === 'pickup' && unplanned)
-				keys.push({ label: 'Choose who picks up', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` });
-			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) keys.push(after);
-			else if (w?.how === 'handover') keys.push({ ...after, label: `Got them from ${firstWord(w.who)}` });
+			if (o.withRunner) keys.push(gotFromRunner(o, rows));
+			else if (w?.how === 'pickup' && unplanned) keys.push({ label: 'Choose who picks up', href: planPickupHref(o) });
+			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) keys.push(gotThem('Got them', rows));
+			else if (w?.how === 'handover') keys.push(gotThem(`Got them from ${firstWord(w.who)}`, rows));
 			else if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 		} else if (writesWorkbook(mode)) {
 			if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
