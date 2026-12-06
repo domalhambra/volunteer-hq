@@ -689,10 +689,11 @@ describe('Plan a run', () => {
 
 	test('a delivery shows the request and prefills its sheets', async () => {
 		const data = (await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(BLAKE)}` }))) as { asked: string | null; sheets: number | null };
-		expect(data.asked).toBe('Asked for 8 sheets on Tuesday');
+		// A Sheet log request keeps its own words; Blake's shift today follows them.
+		expect(data.asked).toBe('Asked for 8 sheets on Tuesday. Shift Thu Dec 4');
 		expect(data.sheets).toBe(8);
 		const body = render(planPage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('Asked for 8 sheets on Tuesday.');
+		expect(body).toContain('Asked for 8 sheets on Tuesday. Shift Thu Dec 4.');
 		expect(body).toMatch(/<input id="sheets"[^>]*value="8"/);
 	});
 
@@ -1392,5 +1393,145 @@ describe('receipts in a moved group (C1, C2)', () => {
 		}
 		expect(await bookingRow(FIN_SAT)).toMatchObject({ retriever: null, in_field_hands: null });
 		expect(await notGiven()).toEqual([]);
+	});
+});
+
+describe('the plan form: who goes and when (G5, G18)', () => {
+	// Wednesday, December 10, 10 am in New York. Rowan's shift is Saturday, December 13.
+	const ROWAN = 'email:rowan@example.org';
+	const ALEX = 'email:alex@example.org';
+	const MORGAN = 'email:morgan@example.org';
+	const JORDAN = 'email:jordan@example.org';
+	const PARK = 'place:fixture park';
+	const SHIFT = `shift:${PARK}:2025-12-13:10:00-12:00`;
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-10T15:00:00Z'));
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.person, { source_key: ROWAN, source_row: 0, name: 'Rowan Example', phone: '202-555-0101', home_address: '12 Sample St NE', home_quadrant: 'NE' });
+		await scoped.insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', home_quadrant: 'NE', can_run_sheets: true });
+		await scoped.insert(schema.person, { source_key: MORGAN, source_row: 0, name: 'Morgan Fixture', home_quadrant: 'Southeast', can_run_sheets: true });
+		await scoped.insert(schema.person, { source_key: JORDAN, source_row: 0, name: 'Jordan Stub', home_quadrant: 'NW', can_run_sheets: true });
+		await scoped.insert(schema.place, { source_key: PARK, source_row: 0, name: 'Fixture Park' });
+		await scoped.insert(schema.shift, { source_key: SHIFT, source_row: 0, date: '2025-12-13', start_time: '10:00', end_time: '12:00', spots: 3, place_key: PARK });
+		await scoped.insert(schema.booking, { source_key: 'booking:rowan', source_row: 0, person_key: ROWAN, shift_key: SHIFT, state: 'booked' });
+		// Blank sheets on the runner ledger: Alex 60, Morgan 25, Jordan none.
+		const stock = (key: string, sheets: number) =>
+			scoped.insert(schema.handoff, { source_key: `app:stock:${key}`, source_row: 0, person_key: key, runner_key: key, date: '2025-12-08', what_happened: HANDOFF_KINDS['dropped-off'], sheets });
+		await stock(ALEX, 60);
+		await stock(MORGAN, 25);
+		// Runs this week: Alex 1, Morgan 3 (one called off, which does not count), Jordan one last week.
+		const run = (key: string, name: string, date: string, flag: string | null = null) =>
+			scoped.insert(schema.sheet_run, { kind: 'delivery', person_key: 'email:blake@example.org', runner: name, runner_key: key, date, flag: flag as never });
+		await run(ALEX, 'Alex Sample', '2025-12-09');
+		for (const d of ['2025-12-08', '2025-12-11', '2025-12-14']) await run(MORGAN, 'Morgan Fixture', d);
+		await run(MORGAN, 'Morgan Fixture', '2025-12-12', 'cancelled');
+		await run(JORDAN, 'Jordan Stub', '2025-12-05');
+		// Rowan answered on sign-up, Monday: a drop-off of 40 sheets by Thursday.
+		await scoped.insert(schema.signup_answer, { source_key: 'su-rowan', source_row: 0, tab: 'Signups', person_key: ROWAN, submitted_on: '2025-12-08', answers: [] });
+		const r = await saveSheetPlan(db, orgId, `volunteer:${ROWAN}`, ['booking:rowan'], { has: 'dropoff', sheets: 40, deliverTo: '12 Sample St NE', wantBy: '2025-12-11', pickupAt: null }, { now: new Date('2025-12-08T15:00:00Z') });
+		expect(r.ok).toBe(true);
+	});
+	afterEach(() => vi.useRealTimers());
+
+	const openRunOf = async () => (await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, ROWAN)))[0];
+	type Plan = {
+		asked: string | null;
+		runners: { key: string; name: string; area: string | null; load: string; recommendedBy: string[] }[];
+		map: { label: string; quads: { part: string; here: boolean; dots: { initial: string }[] }[] } | null;
+		shift: { stop: { n: number } | null; when: string; where: string | null; by: string | null } | null;
+		dates: { iso: string; label: string; relation: string | null }[];
+		date: string;
+	};
+	const load = async (path: string) => (await planRoute.load(await eventFor(db, orgId, { path }))) as unknown as Plan;
+
+	test('runners nearest first, each with part of town, sheets in hand and runs this week', async () => {
+		const run = await openRunOf();
+		const data = await load(`/petition/plan?fill=${run.id}`);
+		expect(data.runners.map((r) => [r.name, r.area, r.load])).toEqual([
+			['Alex Sample', 'NE · same part of town', 'Has 60 blank sheets · 1 run this week'],
+			['Jordan Stub', 'NW · next part over', 'No sheets in hand · no runs this week'],
+			['Morgan Fixture', 'SE · next part over', 'Has 25 blank sheets · 3 runs this week']
+		]);
+		expect(data.map?.label).toBe('Map of the four parts of town. Rowan is in NE, with Alex. Jordan is in NW. Morgan is in SE. Nobody is in SW, across town.');
+		expect(data.map?.quads.map((q) => [q.part, q.here, q.dots.map((d) => d.initial).join('')])).toEqual([
+			['NW', false, 'J'],
+			['NE', true, 'A'],
+			['SW', false, ''],
+			['SE', false, 'M']
+		]);
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('People marked "Can deliver and pick up petition sheets" on their page. Nearest to Rowan first.');
+		expect(body).toMatch(/<div class="quad[^"]*" role="img" aria-label="Map of the four parts of town\. Rowan is in NE/);
+		expect(body).toMatch(new RegExp(`<input type="radio" name="runner" value="${ALEX}" checked`));
+		expect(body).toContain('Someone else (write a name)');
+	});
+
+	test('an answer given on their own link says so, as the Pipeline does', async () => {
+		await db.delete(schema.signup_answer);
+		const run = await openRunOf();
+		const data = await load(`/petition/plan?fill=${run.id}`);
+		expect(data.asked).toBe('Asked for 40 sheets on their own link, Mon Dec 8. Shift Sat Dec 13, so by Thursday');
+	});
+
+	test('the heading line, the shift note and each day against the shift', async () => {
+		const run = await openRunOf();
+		const data = await load(`/petition/plan?fill=${run.id}`);
+		expect(data.asked).toBe('Asked for 40 sheets on sign-up, Mon Dec 8. Shift Sat Dec 13, so by Thursday');
+		expect(data.shift).toMatchObject({ stop: { n: 2 }, when: 'Sat Dec 13, 10 am', where: 'Fixture Park', by: 'Thursday' });
+		expect(data.date).toBe('2025-12-11');
+		expect(data.dates.map((d) => [d.label, d.relation])).toEqual([
+			['Today, Wed Dec 10', '3 days before the shift'],
+			['Tomorrow, Thu Dec 11', '2 days before · the day Rowan asked for'],
+			['Fri Dec 12', 'the day before · later than Rowan asked']
+		]);
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('Asked for 40 sheets on sign-up, Mon Dec 8. Shift Sat Dec 13, so by Thursday.');
+		expect(body).toMatch(/aria-label="Stop 2, Volunteer assigned"/);
+		expect(body).toContain("Rowan's shift: <strong>Sat Dec 13, 10 am</strong> · Fixture Park. Rowan asked for the sheets by Thursday.");
+		expect(body).toMatch(/<input type="radio" name="date" value="2025-12-11" checked/);
+	});
+
+	test('a recommended runner comes first, checked, marked with who recommended them', async () => {
+		const run = await openRunOf();
+		await forOrg(db, orgId).insert(schema.run_suggestion, { run_id: run.id, by: JORDAN, person_key: MORGAN, created_at: new Date() });
+		const data = await load(`/petition/plan?fill=${run.id}`);
+		expect(data.runners.map((r) => [r.name, r.recommendedBy])).toEqual([
+			['Morgan Fixture', ['Jordan']],
+			['Alex Sample', []],
+			['Jordan Stub', []]
+		]);
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(new RegExp(`<input type="radio" name="runner" value="${MORGAN}" checked`));
+		expect(body).toContain('recommended by Jordan');
+		// A closed recommendation no longer moves anyone.
+		await forOrg(db, orgId).update(schema.run_suggestion, { closed_at: new Date() }, eq(schema.run_suggestion.run_id, run.id));
+		expect((await load(`/petition/plan?fill=${run.id}`)).runners[0].name).toBe('Alex Sample');
+	});
+
+	test('with no part of town for the volunteer: name order, no relation words', async () => {
+		await forOrg(db, orgId).update(schema.person, { home_quadrant: null }, eq(schema.person.source_key, ROWAN));
+		const data = await load(`/petition/plan?kind=delivery&person=${encodeURIComponent(ROWAN)}`);
+		expect(data.runners.map((r) => [r.name, r.area])).toEqual([
+			['Alex Sample', 'NE'],
+			['Jordan Stub', 'NW'],
+			['Morgan Fixture', 'SE']
+		]);
+		expect(data.map?.label).toBe('Map of the four parts of town. Rowan has no part of town on file. Alex is in NE. Jordan is in NW. Morgan is in SE. Nobody is in SW.');
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('People marked "Can deliver and pick up petition sheets" on their page.</p>');
+		expect(body).not.toContain('Nearest to');
+	});
+
+	test('a pickup relates the days to the shift that happened', async () => {
+		vi.setSystemTime(new Date('2025-12-15T15:00:00Z'));
+		const data = await load(`/petition/plan?kind=pickup&person=${encodeURIComponent(ROWAN)}`);
+		expect(data.asked).toBeNull();
+		expect(data.shift).toMatchObject({ when: 'Sat Dec 13, 10 am', where: 'Fixture Park', by: null });
+		expect(data.dates.map((d) => [d.label, d.relation])).toEqual([
+			['Today, Mon Dec 15', '2 days after the shift'],
+			['Tomorrow, Tue Dec 16', '3 days after the shift'],
+			['Wed Dec 17', '4 days after the shift']
+		]);
 	});
 });

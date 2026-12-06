@@ -272,6 +272,11 @@ describe('the Pipeline after review', () => {
 		expect(row('Rowan Example').tag.words).toBe('Weekend mornings');
 		expect(row('Avery Sample').told).toBe('Avery chose "Please drop some off" when signing up, Mon Dec 7');
 		expect(row('Finley Mock').told).toBe('Finley chose "I\'ll pick some up" on their own link, Wed Dec 9');
+		// G4: the sheet badge says what the number is and who moves the paper.
+		expect(row('Avery Sample').need).toEqual({ n: 40, unit: 'sheets', what: 'needed, we drop them off', said: false });
+		expect(row('Finley Mock').need).toEqual({ n: 30, unit: 'sheets', what: 'needed, they pick them up', said: false });
+		expect(row('Rowan Example').need).toBeNull();
+		expect(row('Dana Organizer').need).toBeNull();
 		expect(row('Dana Organizer').stop).toBe(7);
 		expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
 	});
@@ -352,5 +357,14 @@ describe('waitedWords', () => {
 		expect(waitedWords(since, new Date('2025-11-27T23:00:00Z'), zone)).toBe('today');
 		expect(waitedWords(since, new Date('2025-11-28T05:30:00Z'), zone)).toBe('1 day');
 		expect(waitedWords(null, new Date(), zone)).toBe('');
+	});
+});
+
+describe('G4 sheet badge words', () => {
+	test('a count only the volunteer gave is marked as said', async () => {
+		const { sheetNeed } = await import('../../src/lib/server/app/pipeline');
+		expect(sheetNeed({ has: 'have', sheets: 20 })).toEqual({ n: 20, unit: 'blank sheets', what: 'their guess, not on the record', said: true });
+		expect(sheetNeed({ has: 'dropoff', sheets: 0 })).toBeNull();
+		expect(sheetNeed({ has: null, sheets: 40 })).toBeNull();
 	});
 });

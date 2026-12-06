@@ -159,7 +159,16 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 		home,
 		/** The four parts of town, with how many open runs are in each (the map). */
 		parts: ['Northwest', 'Northeast', 'Southwest', 'Southeast'].map((part) => ({ part, mine: part === home, open: near.filter((n) => n.area === part).length })),
-		near: near.map((n) => ({ id: n.runId, words: n.words, when: formatDay(n.date), sheets: n.sheets, near: n.near, runners: n.runners }))
+		near: near.map((n) => ({
+			id: n.runId,
+			words: n.words,
+			when: formatDay(n.date),
+			/** The pop-up's run line (G18): "Today, Wed Dec 9". */
+			whenFull: `${n.date === today ? 'Today, ' : ''}${formatDay(n.date)}`,
+			sheets: n.sheets,
+			near: n.near,
+			runners: n.runners
+		}))
 	};
 }
 

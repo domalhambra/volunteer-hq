@@ -8,13 +8,14 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
+import { isLiveRun } from '../../schedule/custody';
 import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn, RECEIVED_OFF } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
@@ -51,6 +52,116 @@ export function nearness(a: string | null | undefined, b: string | null | undefi
 }
 const ORDER = { same: 0, next: 1, across: 2 } as const;
 
+/** "NE": the two letters of a part of town, or null. */
+export const partLetters = (quadrant: string | null | undefined): string | null => letters(quadrant)?.toUpperCase() ?? null;
+
+/** The words for how near a runner is: "same part of town", "next part over", "across town". */
+export const NEAR_WORDS = { same: 'same part of town', next: 'next part over', across: 'across town' } as const;
+
+/** One runner on the plan form's "Who goes?" (G5, G18). */
+export type RunnerChoice = {
+	key: string;
+	name: string;
+	/** The dot on the map: the first letter of the first name. */
+	initial: string;
+	/** "NE", or null with no part of town on file. */
+	part: string | null;
+	/** How near the volunteer; null when either part of town is unknown. */
+	near: 'same' | 'next' | 'across' | null;
+	/** "NE · same part of town", "NE", or null. */
+	area: string | null;
+	/** "Has 60 blank sheets · 1 run this week". */
+	load: string;
+	/** G18: the first names of the runners who recommended this one for the run. */
+	recommendedBy: string[];
+};
+
+export type RunnerMap = {
+	/** NW, NE, SW, SE, in that order (north on top). */
+	quads: { part: string; here: boolean; dots: { initial: string; name: string }[] }[];
+	/** The volunteer's first name, pinned in their part. */
+	pin: string;
+	label: string;
+};
+
+const QUADS = ['NW', 'NE', 'SW', 'SE'] as const;
+const joinAnd = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * "Who goes?" on the plan form (G5): the people marked "Can deliver and pick up
+ * petition sheets", the volunteer's part of town first, then the next part
+ * over, then across town, by name within each; with no part of town for the
+ * volunteer, by name. Each carries blank sheets on the runner ledger (C3) and
+ * the runs dated this week (Monday to Sunday) that are not called off. A
+ * runner recommended for the run (G18) comes first, marked.
+ */
+export async function runnerChoices(
+	db: Db,
+	orgId: string,
+	forPerson: string,
+	today: string,
+	recommended: { personKey: string | null; by: string }[] = []
+): Promise<{ list: RunnerChoice[]; map: RunnerMap | null }> {
+	const scoped = forOrg(db, orgId);
+	const [people, handoffs, runs] = await Promise.all([scoped.select(schema.person, eq(schema.person.archived, false)), scoped.select(schema.handoff), scoped.select(schema.sheet_run)]);
+	const target = people.find((p) => p.source_key === forPerson);
+	const home = partLetters(target?.home_quadrant);
+	const monday = mondayOf(today);
+	const sunday = addDays(monday, 6);
+	const list = people
+		.filter((p) => p.can_run_sheets && p.source_key !== forPerson)
+		.map((p): RunnerChoice => {
+			const name = p.name ?? 'Someone';
+			const part = partLetters(p.home_quadrant);
+			const near = home && part ? nearness(home, part) : null;
+			const blank = runnerStock(handoffs, p.source_key);
+			const week = runs.filter((r) => r.runner_key === p.source_key && r.date >= monday && r.date <= sunday && isLiveRun(r)).length;
+			const sheets = blank > 0 ? `Has ${blank} blank ${blank === 1 ? 'sheet' : 'sheets'}` : 'No sheets in hand';
+			const weekWords = week === 0 ? 'no runs this week' : `${week} ${week === 1 ? 'run' : 'runs'} this week`;
+			return {
+				key: p.source_key,
+				name,
+				initial: (firstName(name)[0] ?? '?').toUpperCase(),
+				part,
+				near,
+				area: part ? (near ? `${part} · ${NEAR_WORDS[near]}` : part) : null,
+				load: `${sheets} · ${weekWords}`,
+				recommendedBy: [...new Set(recommended.filter((x) => x.personKey === p.source_key).map((x) => x.by))]
+			};
+		});
+	const rank = (r: RunnerChoice) => (r.near ? ORDER[r.near] : 3);
+	const recRank = (r: RunnerChoice) => {
+		const i = recommended.findIndex((x) => x.personKey === r.key);
+		return i < 0 ? Infinity : i;
+	};
+	list.sort((a, b) => recRank(a) - recRank(b) || (home ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name));
+	if (list.length === 0) return { list, map: null };
+	const pin = firstName(target?.name);
+	const quads = QUADS.map((part) => ({
+		part,
+		here: part === home,
+		dots: list.filter((r) => r.part === part).map((r) => ({ initial: r.initial, name: firstName(r.name) }))
+	}));
+	const words: string[] = ['Map of the four parts of town.'];
+	const own = quads.find((q) => q.here);
+	if (own) words.push(`${pin} is in ${own.part}${own.dots.length ? `, with ${joinAnd(own.dots.map((d) => d.name))}` : ''}.`);
+	else words.push(`${pin} has no part of town on file.`);
+	// The other parts in the list's order, nearest first, then the empty ones.
+	const seen = new Set<string>(own ? [own.part] : []);
+	for (const r of list) {
+		if (!r.part || seen.has(r.part)) continue;
+		seen.add(r.part);
+		const names = quads.find((q) => q.part === r.part)!.dots.map((d) => d.name);
+		words.push(`${joinAnd(names)} ${names.length === 1 ? 'is' : 'are'} in ${r.part}.`);
+	}
+	for (const q of quads) {
+		if (seen.has(q.part)) continue;
+		const near = home ? NEAR_WORDS[nearness(home, q.part)] : null;
+		words.push(`Nobody is in ${q.part}${near ? `, ${near === NEAR_WORDS.next ? 'the next part over' : near}` : ''}.`);
+	}
+	return { list, map: { quads, pin, label: words.join(' ') } };
+}
+
 /**
  * The street of an address with no house number and no unit (C4):
  * "12 Mock Ave NE, Apt 2" is "Mock Ave NE". Null for text that is not an
@@ -84,8 +195,19 @@ export type NearRun = {
 	near: 'same' | 'next' | 'across';
 	sheets: number | null;
 	/** G18: the group's other runners, nearest the run first, for "Recommend someone else". */
-	runners: { key: string; name: string }[];
+	runners: { key: string; name: string; area: string | null; load: string }[];
 };
+
+
+/** "SE · next part over": a runner's part of town against the run's. Null when the runner's is not on file. */
+const runnerArea = (runnerQuadrant: string | null | undefined, runQuadrant: string | null) => {
+	const own = letters(runnerQuadrant);
+	if (!own) return null;
+	return runQuadrant && letters(runQuadrant) ? `${own.toUpperCase()} · ${NEAR_WORDS[nearness(runQuadrant, runnerQuadrant)]}` : own.toUpperCase();
+};
+
+/** "Runs sheets · 3 runs this week": the runs named for them, Monday to Sunday. */
+const runnerLoad = (n: number) => `Runs sheets · ${n === 0 ? 'no runs' : n === 1 ? '1 run' : `${n} runs`} this week`;
 
 /**
  * Sheets to move near you (G6, C4): the live runs with no runner, not the
@@ -97,7 +219,12 @@ export type NearRun = {
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
 	const scoped = forOrg(db, orgId);
-	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, isNull(schema.sheet_run.runner)), scoped.select(schema.person)]);
+	const monday = mondayOf(today);
+	const sunday = addDays(monday, 6);
+	const [all, people] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person)]);
+	const runs = all.filter((r) => !r.runner);
+	const thisWeek = new Map<string, number>();
+	for (const r of all) if (r.runner_key && isLiveRun(r) && r.date >= monday && r.date <= sunday) thisWeek.set(r.runner_key, (thisWeek.get(r.runner_key) ?? 0) + 1);
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const home = personOf.get(personKey)?.home_quadrant ?? null;
 	return runs
@@ -122,7 +249,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
 					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
-					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
+					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner', area: runnerArea(x.home_quadrant, where), load: runnerLoad(thisWeek.get(x.source_key) ?? 0) }))
 			};
 		})
 		.sort((a, b) => ORDER[a.near] - ORDER[b.near] || a.date.localeCompare(b.date));
@@ -679,7 +806,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 		});
 	}
 	// G18: a runner's recommendation, until the organizer decides.
-	items.push(...(await suggestionNeeds(db, group.id, at)));
+	items.push(...(await suggestionNeeds(db, group.id, at, today)));
 	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
 	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
 		const fields = { booking: c.bookingKey };
@@ -829,13 +956,23 @@ export async function recommendedFor(
 	});
 }
 
+/** ", today after 5 pm": the run's day, and the time the run's own words give, if any (G18). */
+function runWhen(run: Run, today: string): string {
+	const day = whenWords(run.date, today).replace(/^on /, '');
+	const time = /\b(?:after|before|by|around|at)\s+\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/i.exec(run.where_text ?? '')?.[0];
+	return `, ${day}${time ? ` ${time}` : ''}`;
+}
+
+/** A note as a sentence: "Lives on Mock Ave" ends with a period. */
+const sentence = (note: string) => (/[.!?]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`);
+
 /**
  * G18: one Updates item per open recommendation on a run still open with no
  * runner. "Alex recommends Morgan Fixture for Jordan's pickup." with "Make
  * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
  * and "Call Sam"; "Not now" closes it.
  */
-async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedItem[]> {
+async function suggestionNeeds(db: Db, orgId: string, at: Date, today: string): Promise<NeedItem[]> {
 	const scoped = forOrg(db, orgId);
 	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];
@@ -860,7 +997,7 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 			id: `run-suggested:${sg.id}`,
 			kind: 'sheets',
 			who: forWhom,
-			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
+			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}${runWhen(run, today)}.${sg.note ? ` "${sentence(sg.note)}"` : ''}`,
 			actions: [
 				sg.person_key
 					? { label: `Make ${first} the runner`, post: '/updates?/suggestion', fields: { ...fields, how: 'made-runner' } }
@@ -869,7 +1006,9 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 				{ label: 'Not now', post: '/updates?/suggestion', fields: { ...fields, how: 'not-now' } }
 			],
 			at,
-			late: false
+			late: false,
+			// Ahead of the group's other rows: a busy "Sheets to distribute" hid it behind "Show n more".
+			leads: true
 		});
 	}
 	return items;

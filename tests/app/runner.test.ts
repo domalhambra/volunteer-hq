@@ -595,15 +595,33 @@ describe('Recommend someone else (G18)', () => {
 	test('a recommendation reaches Updates and asks nobody', async () => {
 		const run = await open();
 		expect((await openRunsNear(db, orgId, ALEX, TODAY)).find((n) => n.runId === run)?.runners.map((r) => r.name)).toEqual(['Morgan Fixture']);
+		// The pop-up's rows: part of town against the run's, and the runs named for them this week.
+		await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: ROWAN, runner: 'Morgan Fixture', runner_key: MORGAN, date: '2025-12-10' });
+		expect((await openRunsNear(db, orgId, ALEX, TODAY)).find((n) => n.runId === run)?.runners).toEqual([
+			{ key: MORGAN, name: 'Morgan Fixture', area: 'NW · next part over', load: 'Runs sheets · 1 run this week' }
+		]);
 		expect(await recommend(db, orgId, ROWAN, run, { personKey: MORGAN }, null)).toMatchObject({ ok: false });
 		expect(await recommend(db, orgId, ALEX, run, { personKey: ROWAN }, null)).toMatchObject({ ok: false });
 		expect(await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, 'Morgan is close by')).toMatchObject({ ok: true });
 		expect(await runOf(run)).toMatchObject({ runner: null, runner_key: null });
 		expect(await scoped().select(schema.message_sent)).toEqual([]);
 		const [item] = await items();
-		expect(item.words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup. "Morgan is close by"');
+		expect(item.words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup, tomorrow after 5 pm. "Morgan is close by."');
 		expect(item.actions.map((a) => a.label)).toEqual(['Make Morgan the runner', 'Call Morgan', 'Not now']);
 		expect((await recommendedFor(db, orgId, run)).map((r) => r.words)).toEqual(['Alex recommends Morgan']);
+	});
+
+	test('the recommendation leads its Updates group, so a busy group does not hide it behind Show n more', async () => {
+		// Five runs given back: five red items in the same group, as near as the recommendation.
+		for (const who of [ROWAN, FINLEY, CASEY, ROWAN, FINLEY]) await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: who, runner: null, date: '2025-12-09', flag: 'dropped' });
+		const run = await open();
+		expect(await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, 'Lives on Mock Ave.')).toMatchObject({ ok: true });
+		const { items: all } = await needsFor(db, await group(), NOW, DANA);
+		const sheets = all.filter((i) => i.kind === 'sheets');
+		expect(sheets.length).toBeGreaterThan(4);
+		expect(sheets[0].id).toMatch(/^run-suggested:/);
+		expect(sheets[0].words).toBe('Alex recommends Morgan Fixture for Jordan\'s pickup, tomorrow after 5 pm. "Lives on Mock Ave."');
+		expect(sheets[0].actions.map((a) => a.label)).toEqual(['Make Morgan the runner', 'Call Morgan', 'Not now']);
 	});
 
 	test('Make Morgan the runner fills the run and closes the suggestion', async () => {
@@ -655,7 +673,7 @@ describe('Recommend someone else (G18)', () => {
 		expect(await recommend(db, orgId, ALEX, run, { name: 'Avery Sample', phone: '202-555-0109' }, null)).toMatchObject({ ok: true });
 		expect((await scoped().select(schema.person)).length).toBe(before);
 		const [item] = await items();
-		expect(item.words).toBe("Alex recommends Avery Sample for Jordan's pickup.");
+		expect(item.words).toBe("Alex recommends Avery Sample for Jordan's pickup, tomorrow after 5 pm.");
 		expect(item.actions.map((a) => a.label)).toEqual(['Add Avery as a person', 'Call Avery', 'Not now']);
 		const [sg] = await scoped().select(schema.run_suggestion);
 		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });

@@ -4,6 +4,7 @@
 	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
+	import { onMount, tick } from 'svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
@@ -13,6 +14,30 @@
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
 	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
 	const plate = $derived(!data.off && data.runner ? 'plate band' : 'plate');
+
+	/** One open run on Sheets to move near you, as the page has it. */
+	type NearRow = { id: string; words: string; whenFull: string; runners: { key: string; name: string; area: string | null; load: string }[] };
+	// G18: with script, "Recommend someone else" opens a modal dialog; without, a details under the key.
+	let js = $state(false);
+	onMount(() => (js = true));
+	let recDialog = $state<HTMLDialogElement>();
+	let recRun = $state<NearRow | null>(null);
+	let recWho = $state('');
+	let recOpener: HTMLElement | null = null;
+	async function openRecommend(n: NearRow, opener: HTMLElement) {
+		recOpener = opener;
+		recRun = n;
+		recWho = n.runners[0]?.key ?? 'other';
+		await tick();
+		// showModal moves focus to the first control inside; Escape closes it.
+		recDialog?.showModal();
+	}
+	/** Closed by Close, Escape or the backdrop: focus goes back to the key that opened it. */
+	function recommendClosed() {
+		recRun = null;
+		recOpener?.focus();
+		recOpener = null;
+	}
 </script>
 
 <svelte:head>
@@ -214,33 +239,15 @@
 									<input type="hidden" name="run" value={n.id} />
 									<Button variant="row">I'll take it</Button>
 								</form>
-								<details class="recommend">
-									<summary class="key key-row">Recommend someone else</summary>
-									<form method="POST" action="?/recommend" class="pop">
-										<input type="hidden" name="run" value={n.id} />
-										<fieldset>
-											<legend>Who could do it? Nearest first.</legend>
-											{#each n.runners as x (x.key)}
-												<label class="choice"><input type="radio" name="who" value={x.key} required /> {x.name}</label>
-											{/each}
-											<label class="choice"><input type="radio" name="who" value="other" required /> Someone else</label>
-										</fieldset>
-										<div class="field">
-											<label for={`rec-name-${n.id}`}>Their name, for someone else</label>
-											<input id={`rec-name-${n.id}`} name="name" autocomplete="off" />
-										</div>
-										<div class="field">
-											<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
-											<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
-										</div>
-										<div class="field">
-											<label for={`rec-note-${n.id}`}>A note for your organizer</label>
-											<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
-										</div>
-										<p class="quiet">Nobody is asked. Your organizer decides.</p>
-										<Button variant="row">Send to your organizer</Button>
-									</form>
-								</details>
+								{#if js}
+									<button type="button" class="key key-row" aria-haspopup="dialog" onclick={(e) => openRecommend(n, e.currentTarget)}>Recommend someone else</button>
+								{:else}
+									<!-- Without script the same form opens under its key. -->
+									<details class="recommend">
+										<summary class="key key-row">Recommend someone else</summary>
+										{@render recommendForm(n, false)}
+									</details>
+								{/if}
 							</div>
 						</li>
 					{/each}
@@ -249,6 +256,16 @@
 				<p class="pad">Nothing is waiting for a runner right now.</p>
 			{/if}
 		</section>
+		<!-- G18: "Recommend someone else" as a pop-up over the runner's page. -->
+		<dialog class="rec" aria-labelledby="rec-title" bind:this={recDialog} onclose={recommendClosed} onclick={(e) => e.target === recDialog && recDialog?.close()}>
+			{#if recRun}
+				<header class="rec-head">
+					<h2 id="rec-title">Recommend someone else</h2>
+					<button type="button" class="key key-row" onclick={() => recDialog?.close()}>Close</button>
+				</header>
+				{@render recommendForm(recRun, true)}
+			{/if}
+		</dialog>
 	{/if}
 
 	{#if data.setupNeeded}
@@ -286,6 +303,46 @@
 	{/if}
 </main>
 {/if}
+
+{#snippet recommendForm(n: NearRow, inDialog: boolean)}
+	<form method="POST" action="?/recommend" class="pop">
+		<input type="hidden" name="run" value={n.id} />
+		<p><strong>{n.words}</strong> · {n.whenFull}</p>
+		<fieldset>
+			<legend>Who would you recommend?</legend>
+			{#each n.runners as x (x.key)}
+				<label class="runner">
+					<input type="radio" name="who" value={x.key} required checked={inDialog && recWho === x.key} onchange={() => (recWho = x.key)} />
+					<span class="r-name">{x.name}</span>
+					{#if x.area}<span class="r-area">{x.area}</span>{/if}
+					<span class="r-load">{x.load}</span>
+				</label>
+			{/each}
+			<label class="runner">
+				<input type="radio" name="who" value="other" required checked={inDialog && recWho === 'other'} onchange={() => (recWho = 'other')} />
+				<span class="r-name">Someone else</span>
+				<span class="r-load">Write in who</span>
+			</label>
+		</fieldset>
+		{#if !inDialog || recWho === 'other'}
+			<div class="field">
+				<label for={`rec-name-${n.id}`}>Their name</label>
+				<input id={`rec-name-${n.id}`} name="name" autocomplete="off" placeholder={inDialog ? undefined : 'Only for someone else'} required={inDialog} />
+			</div>
+		{/if}
+		<div class="field">
+			<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
+			<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
+		</div>
+		<div class="field">
+			<label for={`rec-note-${n.id}`}>Anything your organizer should know</label>
+			<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
+		</div>
+		<!-- G21: the page under keeps its one filled key; the pop-up's own is filled. -->
+		<div class="buttons"><Button variant={inDialog ? 'primary' : 'row'}>Send to your organizer</Button></div>
+		<p class="quiet">Nobody is asked yet. Your organizer decides who to contact.</p>
+	</form>
+{/snippet}
 
 <style>
 	main {
@@ -347,21 +404,88 @@
 	section:has(.band) {
 		margin-top: var(--gap-group);
 	}
-	/* G18: the pop-up opens under its key, no script. */
-	.recommend .pop {
+	/* G18: the pop-up. Without script it opens under its key. */
+	.pop {
 		display: grid;
 		gap: var(--space-2);
+	}
+	.pop fieldset {
+		display: grid;
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.pop legend {
+		padding: 0 0 var(--space-1);
+		font-weight: 700;
+	}
+	.recommend .pop {
 		margin-top: var(--space-2);
 		padding: var(--space-2);
 		border: 1px solid var(--rule);
 		border-radius: var(--radius-key);
 		background: var(--surface-raised);
 	}
-	.choice {
+	.runner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+		min-height: 36px;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	.r-name {
+		font-weight: 700;
+	}
+	.r-area,
+	.r-load {
+		color: var(--text-muted);
+	}
+	.r-load {
+		flex-basis: 100%;
+		padding-left: calc(var(--space-4) + var(--space-3));
+	}
+	dialog.rec {
+		width: min(36rem, calc(100vw - 2 * var(--space-3)));
+		max-height: calc(100vh - 2 * var(--space-4));
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--text);
+	}
+	dialog.rec::backdrop {
+		background: var(--section-800);
+		opacity: 0.5;
+	}
+	dialog.rec .pop {
+		padding: var(--space-3);
+	}
+	.rec-head {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		min-height: 36px;
+		padding: var(--space-2) var(--space-3);
+		background: var(--surface-raised);
+		border-bottom: 1px solid var(--border);
+	}
+	.rec-head h2 {
+		flex: 1;
+		margin: 0;
+	}
+	@media (max-width: 40rem) {
+		dialog.rec {
+			width: 100vw;
+			max-width: 100vw;
+			height: 100vh;
+			max-height: 100vh;
+			margin: 0;
+			border-radius: 0;
+		}
 	}
 	.badge {
 		align-self: flex-start;
