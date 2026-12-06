@@ -49,6 +49,30 @@
 					<p class="quiet">No open spots right now. The organizer will be in touch.</p>
 				{/if}
 			</form>
+		{:else if form?.setup}
+			<!-- Not on People, or on People without the Setup form: one answer for both, so the page never says which. -->
+			<h1>Fill in the Setup form first</h1>
+			<section class="paper panel" role="status">
+				<div class="plate"><h2>Before your first shift</h2></div>
+				<p class="lead">We can’t book a spot for you yet. Every volunteer fills in the Setup form once, so your organizer knows how to reach you and how to get petition sheets to you.</p>
+				<ol class="steps">
+					{#if form.setup.url}
+						<li><strong>Open the Setup form</strong> with the button below.</li>
+					{:else}
+						<li>Ask your organizer for the Setup form.</li>
+					{/if}
+					<li>Fill it in and send it.</li>
+					<li>Your organizer sends you a link to your own page. Use it to pick your spots.</li>
+				</ol>
+				{#if form.setup.url}<p class="lead"><Button variant="primary" href={form.setup.url}>Open the Setup form</Button></p>{/if}
+			</section>
+			<p>Already sent it? Check that you typed the phone number or email you gave on the form, and try again. A new form can take a little while to reach your organizer.</p>
+			<form method="POST" class="stack">
+				<label for="who">Your phone number or email</label>
+				<input id="who" type="text" name="who" autocomplete="email" value={form.who ?? ''} required />
+				<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+				<p><Button variant={form.setup.url ? 'action' : 'primary'}>Try again</Button></p>
+			</form>
 		{:else}
 			<h1>Pick a shift</h1>
 			<p class="note">
@@ -216,5 +240,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	/* A line inside a panel, set in from its edge like the steps. */
+	.lead {
+		margin: 0;
+		padding: var(--pad-card) var(--pad-card) 0;
+	}
+	.lead:last-child {
+		padding-bottom: var(--pad-card);
 	}
 </style>

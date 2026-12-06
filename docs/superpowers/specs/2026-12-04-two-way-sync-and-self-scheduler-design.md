@@ -107,6 +107,8 @@ Neither shows who else is on a shift. Both work without JavaScript. Each spot ha
 
 A volunteer who is not found by link, phone or email is sent to the Setup form first. A booking is not offered to someone without the Setup form on file (D12).
 
+On the fallback, "sent to the Setup form" is a page, not a jump to the form (Dom, 2026-12-06). Someone not found, and someone found without the Setup form on file, get the same page, so it never says who is on People. Heading "Fill in the Setup form first"; a panel "Before your first shift" with the line "We can’t book a spot for you yet. Every volunteer fills in the Setup form once, so your organizer knows how to reach you and how to get petition sheets to you." and three steps: "Open the Setup form with the button below." (with no Setup form link saved: "Ask your organizer for the Setup form."), "Fill it in and send it.", "Your organizer sends you a link to your own page. Use it to pick your spots."; the primary key "Open the Setup form", when the link is saved. Below it: "Already sent it? Check that you typed the phone number or email you gave on the form, and try again. A new form can take a little while to reach your organizer." and the find step again, its key "Try again".
+
 ## 7. The app's screens for Lea and Dennis
 
 The home view lists, each with a count:

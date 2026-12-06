@@ -83,25 +83,39 @@ describe('the fallback in a synced group (D13)', () => {
 		expect(primaries(body)).toBe(1);
 	});
 
-	test('someone not found by link, phone or email is sent to the Setup form', async () => {
+	test('someone not found by link, phone or email is told to fill in the Setup form, with its link', async () => {
 		const people = (await db.select().from(schema.person)).length;
 		const r = await post({ who: 'nobody@example.org', name: 'Fresh Example', email: 'nobody@example.org', shift: PLAZA_FRI });
-		expect(r.thrown).toMatchObject({ status: 303, location: SETUP });
+		expect(r.returned).toMatchObject({ status: 400, data: { setup: { url: SETUP }, who: 'nobody@example.org' } });
 		// It never adds a person, and books nothing.
 		expect((await db.select().from(schema.person)).length).toBe(people);
 		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
+		const body = html({ group: 'Made-up Group', fallback: true, setupUrl: SETUP, spots: [], areas: [], done: null }, returned(r));
+		expect(text(body)).toContain('Fill in the Setup form first');
+		expect(text(body)).toContain('We can’t book a spot for you yet.');
+		expect(body).toMatch(new RegExp(`<a class="key key-primary" href="${SETUP}"[^>]*>(<!---->)?Open the Setup form`));
+		for (const step of ['Fill it in and send it.', 'Your organizer sends you a link to your own page.', 'Already sent it?']) expect(text(body)).toContain(step);
+		// One primary action, and the find step stays below to try again with what was typed.
+		expect(primaries(body)).toBe(1);
+		expect(body).toContain('value="nobody@example.org"');
 	});
 
-	test('someone found but without the Setup form on file is sent there too, the same way', async () => {
-		const r = await post({ who: 'devon@example.org', shift: PLAZA_FRI });
-		expect(r.thrown).toMatchObject({ status: 303, location: SETUP });
+	test('someone found but without the Setup form on file gets the same answer, so the page never says who is on People', async () => {
+		const missing = await post({ who: 'nobody@example.org', shift: PLAZA_FRI });
+		const found = await post({ who: 'devon@example.org', shift: PLAZA_FRI });
+		expect(found.returned).toMatchObject({ status: 400, data: { setup: { url: SETUP } } });
+		const strip = (r: Awaited<ReturnType<typeof post>>) => ({ ...returned<Record<string, unknown>>(r), who: undefined });
+		expect(strip(found)).toEqual(strip(missing));
 		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
 	});
 
-	test('with no Setup form address, someone not found is told to ask for it', async () => {
+	test('with no Setup form address, the steps say to ask the organizer for it', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		const r = await post({ who: 'nobody@example.org' });
-		expect(r.returned).toMatchObject({ status: 400, data: { error: expect.stringContaining('Setup form') } });
+		expect(r.returned).toMatchObject({ status: 400, data: { setup: { url: null } } });
+		const body = html({ group: 'Made-up Group', fallback: true, setupUrl: null, spots: [], areas: [], done: null }, returned(r));
+		expect(text(body)).toContain('Ask your organizer for the Setup form.');
+		expect(body).not.toContain('Open the Setup form');
 	});
 
 	test('a fallback booking shows nothing about the person, cannot cancel, and is flagged (D13)', async () => {
