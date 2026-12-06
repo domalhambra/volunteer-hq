@@ -166,7 +166,8 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const words = `${name} took ${runWords(run, p)}.`;
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
 		await revokeRunnerTokens(t, orgId, run.id);
-		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, ...(run.flag === 'dropped' ? { flag: null } : {}) });
+		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, // A new runner is a new delivery: `dropped` and `not_come` clear; `moved:` stays (S11, G14).
+			...(run.flag === 'dropped' || run.flag === 'not_come' ? { flag: null } : {}) });
 		// A pickup collects; only a delivery makes its runner the plan's giver (G8).
 		if (p && run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };

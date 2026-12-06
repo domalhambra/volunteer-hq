@@ -805,3 +805,23 @@ describe('re-check: why a taken pickup is off (2)', () => {
 		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe('Dana took this pickup off the plan. Nothing to collect.');
 	});
 });
+
+describe('last verification: a new runner after They haven\'t come (A)', () => {
+	test('taking or filling a given-back not_come run clears not_come: a new delivery, and Rowan reads right', async () => {
+		for (const fill of [false, true]) {
+			const run = await openRunFor(ROWAN, 'delivery', TODAY, '14 Sample St NE', 40);
+			await scoped().update(schema.sheet_run, { runner: 'Alex Sample', runner_key: ALEX }, eq(schema.sheet_run.id, run.id));
+			await notCome(db, orgId, ROWAN, run.id, TODAY);
+			await cantDo(db, orgId, ALEX, run.id);
+			if (fill) expect(await planRun(db, orgId, DANA, { kind: 'delivery', personKey: ROWAN, runner: 'Morgan Fixture', runnerKey: MORGAN, date: TODAY, where: null, sheets: null, runnerKnows: false, runId: run.id })).toMatchObject({ ok: true });
+			else expect(await takeRun(db, orgId, MORGAN, run.id)).toMatchObject({ ok: true });
+			const row = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, run.id)))[0];
+			expect(row).toMatchObject({ runner: 'Morgan Fixture', flag: null });
+			expect((await runNeeds(db, await group(), NOW)).filter((i) => i.id.endsWith(run.id))).toEqual([]);
+			expect((await yourSheets(db, orgId, ROWAN, TODAY)).find((x) => x.id === run.id)).toMatchObject({ giver: 'Morgan', notCome: false });
+			// Morgan's Done is a plain delivery, not a dispute.
+			await finishRun(db, orgId, `volunteer:${MORGAN}`, run.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: MORGAN });
+			expect((await runNeeds(db, await group(), NOW)).some((i) => i.id === `run-disputed:${run.id}`)).toBe(false);
+		}
+	});
+});

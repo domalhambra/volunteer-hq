@@ -677,7 +677,8 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 			sheets: run.sheets ?? open.sheets,
 			runner_knows: run.runnerKnows,
 			// S11: a run a runner gave back has its runner again.
-			...(open.flag === 'dropped' ? { flag: null } : {})
+			// A new runner is a new delivery: `not_come` clears too (G14); `moved:` stays.
+			...(open.flag === 'dropped' || open.flag === 'not_come' ? { flag: null } : {})
 		});
 		if (run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
