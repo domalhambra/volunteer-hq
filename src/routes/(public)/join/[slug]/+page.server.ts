@@ -22,7 +22,6 @@ import { isCount } from '../../../../lib/schedule/counts';
 
 type Group = typeof schema.org.$inferSelect;
 const FULL = 'This shift is full. Every spot is taken.';
-const NOT_FOUND = 'We could not find you. Ask your organizer for the Setup form, or use the link they sent you.';
 
 const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff'];
 const AREAS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
@@ -240,9 +239,9 @@ async function fallback(db: Db, group: Group, form: FormData) {
 	if (!who) return fail(400, { error: 'Write your phone number or email address.', who });
 	const found = await findByPhoneOrEmail(db, group.id, who);
 	if (!found || !(await mayBook(db, group, found.personKey))) {
-		// The address is checked as https:// when an organizer saves it.
-		if (group.setup_form_url) redirect(303, group.setup_form_url, { external: true });
-		return fail(400, { error: NOT_FOUND, who });
+		// One answer for both: not on People, or on People without the Setup form. The page says what to do
+		// and links the form (the address is checked as https:// when an organizer saves it); it never says which.
+		return fail(400, { setup: { url: group.setup_form_url }, who });
 	}
 	const spots = await spotWords(db, group);
 	const shift = String(form.get('shift') ?? '');
