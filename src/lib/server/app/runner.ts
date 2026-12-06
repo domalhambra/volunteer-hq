@@ -282,7 +282,19 @@ export async function carrying(db: Db, orgId: string, personKey: string): Promis
 	const [handoffs, people] = await Promise.all([scoped.select(schema.handoff), scoped.select(schema.person)]);
 	const { overdueDays } = await groupSettings(db, group);
 	const keeper = await keeperOf(db, group);
-	const signed = handoffs
+	const blank = runnerStock(handoffs, personKey);
+	return { blank: blank < 0 ? null : blank, signed: signedHeld(handoffs, people, personKey, overdueDays, keeper?.first ?? null) };
+}
+
+/** The signed sheets a runner picked up that no receipt has taken back yet, oldest first (G11). Pure: `carrying` and the Runners tab read it. */
+export function signedHeld(
+	handoffs: (typeof schema.handoff.$inferSelect)[],
+	people: Person[],
+	personKey: string,
+	overdueDays: number,
+	keeper: string | null
+): Carried['signed'] {
+	return handoffs
 		.filter((h) => h.runner_key === personKey && h.what_happened === HANDOFF_KINDS['with-runner'])
 		// Any receipt since the pickup (the keeper's, or the organizer's Got them) brings them back.
 		.filter((h) => !handoffs.some((x) => x.person_key === h.person_key && x.date >= h.date && handoffEffect(x.what_happened) === 'back'))
@@ -292,10 +304,8 @@ export async function carrying(db: Db, orgId: string, personKey: string): Promis
 			sheets: h.sheets ?? 0,
 			since: h.date,
 			due: addDays(h.date, overdueDays),
-			keeper: keeper?.first ?? null
+			keeper
 		}));
-	const blank = runnerStock(handoffs, personKey);
-	return { blank: blank < 0 ? null : blank, signed };
 }
 
 export type StockLine = { id: string; words: string | null; short: boolean };

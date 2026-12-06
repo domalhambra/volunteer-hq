@@ -11,6 +11,7 @@
 	const tabs = [
 		{ href: '/petition', label: 'Signatures so far' },
 		{ href: '/petition/sheets', label: 'Who has sheets' },
+		{ href: '/petition/runners', label: 'Runners' },
 		{ href: '/petition/stages', label: 'Every stack, by stage', current: true },
 		{ href: '/schedule/open', label: 'See where spots are open' }
 	];

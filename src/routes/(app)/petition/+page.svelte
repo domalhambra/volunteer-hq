@@ -43,6 +43,7 @@
 		...(data.organizer
 			? [{ href: '/petition/sheets', label: 'Who has sheets', count: data.needCount ? `${data.needCount} ${data.needCount === 1 ? 'needs' : 'need'} you` : undefined }]
 			: []),
+		...(data.organizer ? [{ href: '/petition/runners', label: 'Runners' }] : []),
 		...(data.organizer ? [{ href: '/petition/stages', label: 'Every stack, by stage' }] : []),
 		{ href: '/schedule/open', label: 'See where spots are open' }
 	]);

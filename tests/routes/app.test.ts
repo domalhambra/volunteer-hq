@@ -815,6 +815,25 @@ describe('settings', () => {
 			expect(spotKeeper({ name: 'Sample library', taker: null }, [])).toBeNull();
 			expect(spotKeeper({ name: 'x', taker: 'lane@example.org' }, [{ email: 'lane@example.org', name: null }])).toEqual({ name: 'lane' });
 		});
+		test('Petition sheets shows both roles: keepers need a login, runners are People marked as runners (Dom, 2026-12-06)', async () => {
+			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+			const person = (key: string, name: string, o: Record<string, unknown> = {}) =>
+				db.insert(schema.person).values({ org_id: orgId, source_key: key, source_row: 900 + key.length, name, home_quadrant: 'NE', ...o });
+			await person('p-alex', 'Alex Sample', { can_run_sheets: true });
+			await person('p-rowan', 'Rowan Example');
+			await person('p-gone', 'Gone Runner', { can_run_sheets: true, archived: true });
+			const body = await page();
+			const words = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+			expect(words).toContain('Petition Keepers');
+			expect(words).toContain('Needs an app login');
+			expect(words).toContain('Runners');
+			expect(words).toContain('No login: they use their own link');
+			expect(body).toContain('href="/people/p-alex"');
+			expect(words).toContain('AS Alex Sample Northeast');
+			expect(body).not.toContain('Rowan Example');
+			expect(body).not.toContain('Gone Runner');
+			expect(words).toContain('turn on Can deliver and pick up petition sheets');
+		});
 	});
 
 	test('a name given on the add form is stored', async () => {

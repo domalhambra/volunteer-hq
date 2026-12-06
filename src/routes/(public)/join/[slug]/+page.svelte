@@ -4,6 +4,7 @@
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SpotPicker from '../../../../lib/components/SpotPicker.svelte';
 	import { whatHappensNext } from '../../../../lib/schedule/sheets';
+	import { mapsUrl } from '../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const sheetAnswers = $derived([
 		['have', 'Yes, I have sheets'],
@@ -100,7 +101,7 @@
 							<div class="head"><strong>{t.where}</strong><span class="state">{t.status}</span></div>
 							<p>{t.words}</p>
 							<p class="quiet">
-								{#if t.address}{t.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(t.address)}`}>Open in maps</a> · {/if}{t.filled} of {t.spots} spots filled
+								{#if t.address}{t.address} · <a href={mapsUrl(t.address)}>Open in maps</a> · {/if}{t.filled} of {t.spots} spots filled
 							</p>
 						</li>
 					{/each}

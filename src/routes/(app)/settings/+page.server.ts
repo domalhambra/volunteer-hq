@@ -23,6 +23,11 @@ import {
 } from '../../../lib/server/app/settings';
 import { appEdits } from '../../../lib/server/app/mode';
 import { lastMatchedWords } from '../../../lib/words';
+import { forOrg } from '../../../lib/server/db/scope';
+import * as schema from '../../../lib/server/db/schema';
+import { partOfTown } from '../../../lib/server/app/volunteer';
+import { initialsOf } from '../../../lib/server/app/runners';
+
 
 const ZONES = [
 	'America/New_York',
@@ -39,7 +44,16 @@ export const load: PageServerLoad = async (event) => {
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
 	const team = await members(db, org.id);
+	// Settings shows both roles that move sheets (Dom, 2026-12-06): Petition Keepers are members,
+	// runners are people on People marked "Can deliver and pick up petition sheets" (no login).
+	const runners = group.petition_on
+		? (await forOrg(db, org.id).select(schema.person))
+				.filter((p) => p.can_run_sheets && !p.archived)
+				.map((p) => ({ key: p.source_key, name: p.name?.trim() || 'Someone', initials: initialsOf(p.name), part: partOfTown(p.home_quadrant) }))
+				.sort((a, b) => a.name.localeCompare(b.name))
+		: [];
 	return {
+		runners,
 		me: member.id,
 		members: team.map((m, _i, all) => ({
 			...m,

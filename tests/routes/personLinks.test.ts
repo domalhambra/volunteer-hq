@@ -1573,6 +1573,8 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		const runs = words.slice(words.indexOf('Your runs'), words.indexOf('Sheets to move near you'));
 		// W15: the day leads the row, then what to do; the place on the line under it.
 		expect(runs).toContain('Tomorrow, Wed Dec 3 · Drop 40 sheets with Avery 100 Example St NW, 2B · Open in maps');
+		// Open in maps is a Google Maps search for the run's address (Dom, 2026-12-06).
+		expect((await page(CASEY)).body).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=100%20Example%20St%20NW%2C%202B"');
 		const near = words.slice(words.indexOf('Sheets to move near you'));
 		expect(near).toContain('Today, Tue Dec 2 · Pick up signed sheets, Fixture Rd SW');
 		expect(words).not.toMatch(/\S· /);

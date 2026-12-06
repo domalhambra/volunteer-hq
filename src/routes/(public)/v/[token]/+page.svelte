@@ -6,6 +6,7 @@
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	import RecommendPop from '../../../../lib/components/RecommendPop.svelte';
+	import { mapsUrl } from '../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
@@ -59,7 +60,7 @@
 					{#each r.runs as run (run.id)}
 						<li>
 							<p><strong>{run.when}</strong>{' · '}{run.title}</p>
-							{#if run.detail}<p class="quiet">{run.detail}{#if run.address}{' · '}<a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>{/if}
+							{#if run.detail}<p class="quiet">{run.detail}{#if run.address}{' · '}<a href={mapsUrl(run.address)}>Open in maps</a>{/if}</p>{/if}
 							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
 							{#if run.line}<p class="attention">{run.line}</p>{/if}
 							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
@@ -181,7 +182,7 @@
 						<div class="head"><strong>{m.shift.where}</strong><span class="state">{stateWord[m.state]}</span></div>
 						<p>{m.words}</p>
 						<p class="quiet">
-							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
+							{#if m.shift.address}{m.shift.address} · <a href={mapsUrl(m.shift.address)}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
 						</p>
 						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 						{#if m.state !== 'cancelled'}

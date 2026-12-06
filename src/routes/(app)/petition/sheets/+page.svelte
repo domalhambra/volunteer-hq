@@ -23,6 +23,7 @@
 	const tabs = $derived([
 		{ href: '/petition', label: 'Signatures so far' },
 		{ href: '/petition/sheets', label: 'Who has sheets', current: true, count: needCount ? `${needCount} ${needCount === 1 ? 'needs' : 'need'} you` : undefined },
+		{ href: '/petition/runners', label: 'Runners' },
 		{ href: '/petition/stages', label: 'Every stack, by stage' },
 		{ href: '/schedule?zoom=28', label: 'See where spots are open' }
 	]);

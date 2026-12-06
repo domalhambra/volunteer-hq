@@ -205,6 +205,13 @@ dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
 .pl-pop-b .pl-form{max-width:none;border:0;padding:0;background:none}
 .pl-pop-note{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
 @media (max-width:30rem){dialog.pl-pop{width:100vw;max-width:100vw;height:100vh;max-height:100vh;border-radius:0;margin:0}}
+/* D3 (Dom, 2026-12-06): an open stop's list sits in a second row under the keys and pushes the content below down. */
+@media (min-width:60.01rem){
+  .pl-track{grid-template-rows:auto auto;row-gap:0}
+  .pl-track li,.pl-drop{display:grid;grid-row:span 2;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);min-width:0}
+  .pl-panel{--panel-w:min(25rem,86vw);position:relative;top:auto;left:auto;z-index:1;width:var(--panel-w);margin-top:var(--space-2)}
+  .pl-track li:nth-child(n+5) .pl-panel{right:auto;margin-left:calc(100% - var(--panel-w))}
+}
 </style></head>
 <body>
 <header class="bar"><div class="wrap"><a class="brand" href="#"><span class="brand-org" title="Made-up Group">Made-up Group</span> <span class="brand-app">Volunteer HQ</span></a>
@@ -248,7 +255,7 @@ dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
  <div class="pl-act"><a class="key key-action" href="#">Ask Robin about sheets</a></div></li>
 <li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
  <div><p><span class="pl-said drop">Needs a drop-off</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">needed, we drop them off</span></span></p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-src">Rowan chose &ldquo;Please drop some off&rdquo; when signing up, Mon Dec 7</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
- <div class="pl-act"><a class="key key-primary" href="#plan-drop">Plan the drop-off</a></div></li>
+ <div class="pl-act"><a class="key key-row" href="#plan-drop">Plan the drop-off</a></div></li>
 <li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div>
  <div><p><span class="pl-said none">Says they have sheets</span></p><p><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">their guess, not on the record</span></span></p><p class="pl-src">Avery chose &ldquo;Yes, I have sheets&rdquo; when signing up, Mon Dec 7</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Yes, Avery has 20</a></div></li>
@@ -278,6 +285,18 @@ dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
 <li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div><div class="pl-hand"><span class="pl-from"><span class="pl-face org" aria-hidden="true">TU</span><span><b>Sample Tenants Union</b> <span class="pl-kind">partner group, front desk</span></span></span><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">pickup Fri after 5</span></span></div><div><ol class="pl-steps" aria-label="On the way"><li class="done">Assigned</li><li class="done">On the way</li><li class="">In hand</li></ol><p class="pl-wait">Set aside at the desk Wed. Jules picks up Friday.</p></div><div class="pl-act"><a class="key key-action" href="#">Jules has them</a></div></li>
 </ul>
 <p class="pl-more"><a class="key key-row" href="#">Show 9 more</a></p>
+</section>
+
+<section class="pl-stopnow" aria-labelledby="runners-h" style="margin-top:var(--space-6)">
+<header><h2 id="runners-h">Runners: 4 people moving sheets this week</h2><span class="pv-tag">New: on the Petition page, beside Who has sheets</span></header>
+<p class="pl-where">One row per runner. Late work sorts to the top. Red means a run or a hand-in is past its date.</p>
+<ul class="pl-rows pl-rows3">
+<li><div class="pl-who"><p><span class="pl-from"><span class="pl-face run" aria-hidden="true">SH</span><a href="#">Shay Mockup</a></span></p><p class="quiet">Runner, SW</p></div><div class="pl-hand"><span class="pl-need have"><span class="pl-stack" aria-hidden="true"></span><b>15</b><span>blank sheets</span><span class="pl-need-what">on hand</span></span><span class="pl-need signed"><span class="pl-stack" aria-hidden="true"></span><b>12</b><span>signed</span><span class="pl-need-what">from Avery, since Fri Dec 4</span></span></div><div><p class="pl-wait">This week: 1 open, 2 done</p><p class="pl-wait late">Late: Dana wanted the 12 signed by Tue Dec 8</p></div><div class="pl-act"><a class="key key-action" href="#">Ask Shay to hand in 12 signed</a></div></li>
+<li><div class="pl-who"><p><span class="pl-from"><span class="pl-face run" aria-hidden="true">MF</span><a href="#">Morgan Fixture</a></span></p><p class="quiet">Runner, SE</p></div><div class="pl-hand"><span class="pl-need have"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>blank sheets</span><span class="pl-need-what">on hand</span></span><span class="pl-wait">No signed sheets held</span></div><div><p class="pl-wait">This week: 2 open, 1 done</p><p class="pl-wait late">Late: drop to Parker was due Tue Dec 8</p></div><div class="pl-act"><a class="key key-action" href="#">Ask Morgan about Parker&rsquo;s drop</a></div></li>
+<li><div class="pl-who"><p><span class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><a href="#">Alex Sample</a></span></p><p class="quiet">Runner, NE</p></div><div class="pl-hand"><span class="pl-need have"><span class="pl-stack" aria-hidden="true"></span><b>60</b><span>blank sheets</span><span class="pl-need-what">on hand</span></span><span class="pl-need signed"><span class="pl-stack" aria-hidden="true"></span><b>10</b><span>signed</span><span class="pl-need-what">from Reese, since Mon Dec 7</span></span></div><div><p class="pl-wait">This week: 1 open, 0 done</p><p class="pl-wait">Rowan says the 40 sheets haven&rsquo;t come. Signed due to Dana by Fri Dec 11.</p></div><div class="pl-act"><a class="key key-action" href="#">Ask Alex about Rowan&rsquo;s drop</a></div></li>
+<li><div class="pl-who"><p><span class="pl-from"><span class="pl-face run" aria-hidden="true">CP</span><a href="#">Corin Placeholder</a></span></p><p class="quiet">Runner, W</p></div><div class="pl-hand"><span class="pl-stock short">Out of blank sheets</span><span class="pl-wait">No signed sheets held</span></div><div><p class="pl-wait">This week: nothing planned</p></div><div class="pl-act"><a class="key key-action" href="#">Plan a run for Corin</a></div></li>
+</ul>
+<p class="pl-why">The section answers &ldquo;who is carrying what, and what is stuck&rdquo; without opening each person. Blank and signed counts come from the same records as Who has sheets, so the two never disagree. The one key per row is the most useful next job for that runner, in this order: a late hand-in, a late run, a run someone says never came, then an idle runner. A runner with nothing to do and sheets on hand shows no key.</p>
 </section>
 
 <section aria-labelledby="else-h" style="margin-top:var(--space-6)">
