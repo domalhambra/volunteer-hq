@@ -60,6 +60,12 @@ export const sheetsOutFrom = (rows: Row[]) =>
 	ownRows(rows).reduce((n, h) => n + (isDrop(h.what_happened) ? (h.sheets ?? 0) : isPick(h.what_happened) || effect(h.what_happened) === 'away' ? -(h.sheets ?? 0) : 0), 0);
 
 /**
+ * B13: whether the volunteer ledger has a delivery dated on or after `day`,
+ * so the sheets came for an answer given that day, not for an earlier shift.
+ */
+export const droppedSince = (rows: (Row & { date: string })[], day: string) => ownRows(rows).some((h) => isDrop(h.what_happened) && h.date >= day);
+
+/**
  * The runner ledger (C3, PF11): blank sheets into the runner's stock less
  * blank sheets out of it. In: the runner's stock rows that put sheets out.
  * Out: their stock rows that bring sheets back or pass them on, "Own shift,

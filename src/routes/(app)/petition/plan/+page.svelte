@@ -48,7 +48,7 @@
 					{#each data.runners as r, i (r.key)}
 						<label class="runner" class:near={r.near === 'same'}>
 							<input type="radio" name="runner" value={r.key} checked={i === 0} />
-							<span class="runner-name">{r.name}{#if r.recommendedBy}<span class="recommended"> recommended by {r.recommendedBy}</span>{/if}</span>
+							<span class="runner-name">{r.name}{#if r.recommendedBy}{' '}<span class="recommended">recommended by {r.recommendedBy}</span>{/if}</span>
 							<span class="area" class:near={r.near === 'same'}>{r.area}</span>
 							<span class="load">{loadWords(r, need)}</span>
 						</label>

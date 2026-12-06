@@ -53,8 +53,9 @@
 				<fieldset class="field">
 					<legend>Where should we drop them off?</legend>
 					{#if data.home}
-						<label class="choice"><input type="radio" name="where" value="home" checked />{data.home}</label>
-						<label class="choice"><input type="radio" name="where" value="other" />Somewhere else</label>
+						<!-- B17: each radio is named by its own words, not its value. -->
+						<label class="choice" for="where-home"><input id="where-home" type="radio" name="where" value="home" checked aria-label={`At ${data.home}`} />At {data.home}</label>
+						<label class="choice" for="where-other"><input id="where-other" type="radio" name="where" value="other" aria-label="Somewhere else" />Somewhere else</label>
 					{:else}
 						<input type="hidden" name="where" value="other" />
 					{/if}

@@ -30,7 +30,7 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
-import { isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { reportLine, returnLine } from '../../../../lib/schedule/sheets';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { chosenLine, sheetCounts } from '../../../../lib/server/app/sheetCounts';
@@ -68,6 +68,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			plan,
 			runs,
 			sheetsOut: out,
+			droppedSince: !!plan && droppedSince(handoffs, todayIn(org.time_zone, plan.answered_at)),
 			workbookGiver: givers.get(booking.bookingKey) ?? null,
 			readsWorkbook: reads,
 			setupOnFile: writesWorkbook(org.mode) ? !!person.setup_on_file : null,

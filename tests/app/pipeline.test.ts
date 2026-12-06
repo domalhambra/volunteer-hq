@@ -284,8 +284,8 @@ describe('the Pipeline after review', () => {
 		const pl = await pipeline(db, await group(), NOW, 'everyone');
 		const row = (name: string) => [...pl.people.values()].flat().find((r) => r.name === name)!;
 		expect(row('Rowan Example').tag.words).toBe('Weekend mornings');
-		expect(row('Avery Sample').told).toBe('Avery chose "Please drop some off" when signing up, Mon Dec 7');
-		expect(row('Finley Mock').told).toBe('Finley chose "I\'ll pick some up" on their own link, Wed Dec 9');
+		expect(row('Avery Sample').told).toBe('Avery chose “Please drop some off” when signing up, Mon Dec 7');
+		expect(row('Finley Mock').told).toBe('Finley chose “I\'ll pick some up” on their own link, Wed Dec 9');
 		expect(row('Dana Organizer').stop).toBe(7);
 		expect(pl.stops.find((s) => s.n === 7)!.sheets).toMatch(/^0 sheets back/);
 	});
@@ -366,5 +366,52 @@ describe('waitedWords', () => {
 		expect(waitedWords(since, new Date('2025-11-27T23:00:00Z'), zone)).toBe('today');
 		expect(waitedWords(since, new Date('2025-11-28T05:30:00Z'), zone)).toBe('1 day');
 		expect(waitedWords(null, new Date(), zone)).toBe('');
+	});
+});
+
+describe('B13: a drop-off asked on the volunteer link while older sheets are still out', () => {
+	async function averyWithSheetsOut() {
+		// Tue Dec 8: went, 6 sheets still out, no report yet, so stop 5.
+		await shift('s08', 'pl-sam', '2026-12-08');
+		await person('pa', 'Avery Sample');
+		await booking('ba', 'pa', 's08', { state: 'confirmed' });
+		await plan('ba', 'pa', 's08', { has: 'dropoff', sheets: 6, deliver_to: '12 Sample St NE', giver_kind: 'member', giver: 'dana@example.org', assigned_at: new Date('2026-12-05T15:00:00Z') });
+		// As the workbook keeps it: a Sheet log row with its Delivered on step, still open (not delivered back).
+		await db.insert(schema.sheet_request).values({ ...mirrored('req-pa'), person_key: 'pa', date_asked: '2026-12-05', volunteer: 'Avery Sample', sheets_needed: 6, delivered: false });
+		await db.insert(schema.handoff).values({ ...mirrored('req-pa:out'), person_key: 'pa', date: '2026-12-07', what_happened: 'Blank sheets delivered', sheets: 6 });
+		// And a runner already named to pick up Tuesday's signed sheets.
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'pickup', person_key: 'pa', runner: 'Jordan Stub', date: '2026-12-11', booking_key: 'ba' });
+		// Mon Dec 14: taken on the link, "Please drop some off", 40 sheets, saved through the link's own path.
+		await shift('s14', 'pl-fix', '2026-12-14');
+		await booking('ba2', 'pa', 's14');
+		const { saveSheetPlan } = await import('../../src/lib/server/app/sheetPlan');
+		const done = await saveSheetPlan(db, orgId, 'volunteer:pa', ['ba2'], { has: 'dropoff', sheets: 40, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null }, { now: NOW });
+		expect(done.ok).toBe(true);
+	}
+
+	test('the new booking shows at 2, needing a runner, beside the old one at 5', async () => {
+		await averyWithSheetsOut();
+		const pl = await pipeline(db, await group(), NOW, 'week');
+		expect(pl.people.get(5)!.map((r) => r.bookingKey)).toEqual(['ba']);
+		const two = pl.alsoAt2.find((r) => r.personKey === 'pa');
+		expect(two?.bookingKey).toBe('ba2');
+		expect(two?.key?.label).toBe('Choose who drops them off');
+	});
+
+	test('the person page tag reads Needs a drop-off, not Sheets delivered, until the new drop-off is done', async () => {
+		await averyWithSheetsOut();
+		const { bookingSheets } = await import('../../src/lib/schedule/bookingSheets');
+		const { plansFor } = await import('../../src/lib/server/app/sheetPlan');
+		const { droppedSince } = await import('../../src/lib/schedule/handoffs');
+		const p = (await plansFor(db, orgId, 'pa')).find((x) => x.booking_key === 'ba2')!;
+		const handoffs = await db.select().from(schema.handoff).where(eq(schema.handoff.person_key, 'pa'));
+		const runs = await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.person_key, 'pa'));
+		const read = () =>
+			bookingSheets({ plan: p, runs, sheetsOut: 6, droppedSince: droppedSince(handoffs, '2026-12-10'), workbookGiver: null, readsWorkbook: false, setupOnFile: null, home: null, shiftDate: '2026-12-14', today: '2026-12-10' });
+		expect(read().assigned).toBe(false);
+		expect(read().tag.words).not.toMatch(/delivered/i);
+		// The new drop-off is logged: now it reads as in hand.
+		handoffs.push({ ...handoffs[0], source_key: 'h-pa2', date: '2026-12-11', sheets: 40 });
+		expect(read().tag.words).toMatch(/delivered/i);
 	});
 });
