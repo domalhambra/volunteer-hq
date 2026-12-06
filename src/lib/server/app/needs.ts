@@ -12,7 +12,8 @@ import { LATE, reportIn } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
 import { shiftsBetween } from './schedule';
 import { petitionNeeds } from './petition';
-import { blankSheets, callOrText, collectWords, daysSinceAsked, groupSettings, pickupPlanned, stillOut } from './homeNumbers';
+import { runNeeds } from './runner';
+import { blankBackHref, blankSheets, callOrText, collectWords, daysSinceAsked, firstWord, gotFromRunner, groupSettings, pickupPlanned, planPickupHref, sigs, stillOut } from './homeNumbers';
 import { appEdits, canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
@@ -39,7 +40,19 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 	const petition = (group.petition_on ? await petitionNeeds(db, group, now) : []).filter(
 		(i) => !i.id.startsWith('petition-held:') || ![...back.reported].some((k) => i.id.startsWith(`petition-held:${k}:`))
 	);
-	const extra = [...petition, ...(await fallbackNeeds(db, group, now)), ...(await sheetLogNeeds(db, group, now)), ...back.items];
+	// G14, S11: runs whose plans changed. A cancel's waiting drop-off names the job in place of petition-deliver (G20, PF27).
+	const runs = group.petition_on ? await runNeeds(db, group, now) : [];
+	const waitingCancelled = new Set(runs.filter((i) => i.id.startsWith('run-flagged:request:')).map((i) => i.id.slice('run-flagged:request:'.length)));
+	// One item per run (D): a run given back names its job on run-dropped, so petition-late and petition-runner leave it.
+	const givenBack = new Set(runs.filter((i) => i.id.startsWith('run-dropped:')).map((i) => i.id.slice('run-dropped:'.length)));
+	const sameRun = (i: NeedItem) => /^petition-(late|runner):/.test(i.id) && givenBack.has(i.id.slice(i.id.indexOf(':') + 1));
+	const extra = [
+		...petition.filter((i) => (!i.id.startsWith('petition-deliver:') || !waitingCancelled.has(i.id.slice('petition-deliver:'.length))) && !sameRun(i)),
+		...runs,
+		...(await fallbackNeeds(db, group, now)),
+		...(await sheetLogNeeds(db, group, now)),
+		...back.items
+	];
 	// G20: report-missing names the job of a shift's after-record for the bookings that can report.
 	const all = needsYou({ shifts, now, zone: group.time_zone, mode: group.mode, snoozed: new Set(), extra }).filter(
 		(i) => !i.id.startsWith('after:') || !back.afterShifts.has(i.id.slice('after:'.length))
@@ -63,8 +76,6 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 }
 
 const q = encodeURIComponent;
-const firstWord = (name: string) => name.trim().split(/\s+/)[0] || 'Someone';
-const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
 
 /**
  * Getting signatures back (8.4, 9, C5), one item per job (G20). Synced and
@@ -77,7 +88,8 @@ const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
  * `viewer`, the member who is the Petition Keeper, `coming:<booking>` for
  * signed sheets a runner is bringing (C2). `afterShifts` are the shifts whose
  * `after:` item a report-missing item replaces; `reported` the people whose
- * `petition-held` item the collect items replace.
+ * `petition-held` item the collect items replace. Synced, petition on or off:
+ * `count-differs:<booking>` for W2's two counts.
  */
 async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 	const items: NeedItem[] = [];
@@ -129,6 +141,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 			});
 		}
 	}
+	if (writesWorkbook(group.mode)) items.push(...countsDiffer(group, ended, bookings, reports));
 	if (!group.petition_on) return { items, afterShifts, reported };
 
 	const moved = appEdits(group.mode);
@@ -147,7 +160,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 					kind: 'coming',
 					who: first,
 					words: `${runner} is bringing ${sigs(o.signatures)} from ${first}.`,
-					actions: [{ label: `Got them from ${runner}`, href: `/after?shift=${q(o.shiftKey)}` }],
+					actions: [gotFromRunner(o, [o])],
 					at
 				});
 			}
@@ -165,8 +178,8 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 			});
 		} else if (o.way?.how === 'pickup' && !pickupPlanned(o) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays) {
 			const plan: NeedAction[] = moved
-				? [{ label: 'Plan the pickup', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` }]
-				: [];
+				? [{ label: 'Plan the pickup', href: planPickupHref(o) }]
+				: [{ label: 'Name who picks up', href: `/petition/collector?booking=${q(o.bookingKey)}&from=${from}` }];
 			items.push({
 				id: `pickup-unplanned:${o.bookingKey}`,
 				kind: 'collect',
@@ -180,6 +193,8 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 	}
 
 	const blanks = await blankSheets(db, group.id);
+	// G20: a report with no signatures is a report too: its blank-back or blank-mismatch item names the job.
+	for (const b of [...blanks.back, ...blanks.mismatch]) reported.add(b.personKey);
 	for (const b of blanks.back) {
 		const first = firstWord(b.name);
 		const w = b.way;
@@ -192,7 +207,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 						? `will hand them to ${w.who}`
 						: `gave them to ${w.who}`;
 		const got: NeedAction[] = moved
-			? [{ label: 'Got them', href: `/petition/handoff?person=${q(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}` }]
+			? [{ label: 'Got them', href: blankBackHref(b) }]
 			: [];
 		items.push({
 			id: `blank-back:${b.bookingKey}`,
@@ -215,6 +230,41 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 		});
 	}
 	return { items, afterShifts, reported };
+}
+
+/**
+ * W2's `count-differs:<booking>` (synced): the volunteer's count on the report
+ * and another number in With circulator on the booking's own Shifts row, which
+ * the app then never writes over. "Two counts for Finley on Saturday: 30 in
+ * the workbook, 34 from Finley." Only while custody has not moved: once a
+ * Retriever, In field hands or Validated is filled, the count is Dennis's.
+ */
+function countsDiffer(
+	group: Group,
+	ended: Awaited<ReturnType<typeof shiftsBetween>>,
+	bookings: (typeof schema.booking.$inferSelect)[],
+	reports: (typeof schema.shift_report.$inferSelect)[]
+): NeedItem[] {
+	const items: NeedItem[] = [];
+	const workbook = workbookLink(group.workbook_id) ?? '/updates';
+	for (const s of ended) {
+		for (const p of s.people) {
+			const b = bookings.find((x) => x.source_key === p.bookingKey);
+			const r = reports.find((x) => x.booking_key === p.bookingKey);
+			if (!b || !r || r.signatures === null || b.with_circulator === null || b.with_circulator === r.signatures) continue;
+			if (!schema.HOLDS_SPOT.includes(b.state) || (b.retriever ?? '').trim() !== '' || b.in_field_hands !== null || b.validated !== null) continue;
+			const first = firstWord(p.name);
+			items.push({
+				id: `count-differs:${p.bookingKey}`,
+				kind: 'collect',
+				who: first,
+				words: `Two counts for ${first} on ${weekdayWords(s.date)}: ${b.with_circulator} in the workbook, ${r.signatures} from ${first}.`,
+				actions: [{ label: 'See it on the workbook', href: workbook }],
+				at: zonedInstant(s.date, s.start, group.time_zone)
+			});
+		}
+	}
+	return items;
 }
 
 /** How far ahead a booking made without a link is flagged: past the 21 days the sign-up page offers. */

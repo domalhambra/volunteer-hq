@@ -3,6 +3,7 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import CopyBlock from '../../../../lib/components/CopyBlock.svelte';
 	import { gmailLink } from '../../../../lib/schedule/messages';
+	import { actionFrom } from '../../../../lib/components/jobLink';
 	let { data }: PageProps = $props();
 	const choices = [
 		['noshift', 'People with no shift next week', 'Helped or signed up in the last 30 days, and not placed yet.'],
@@ -66,7 +67,8 @@
 		<div class="plate"><h2>4. Sent it?</h2></div>
 		<div class="card">
 			{#if data.sent}<p class="quiet">You marked this sent on {data.sent}.</p>{/if}
-			<form method="POST" action={`?/asked&who=${data.who}`}>
+			<form method="POST" action={actionFrom(`?/asked&who=${data.who}`, data.from)}>
+				<input type="hidden" name="from" value={data.from} />
 				<Button variant="primary">Yes, I sent it</Button>
 			</form>
 			<p class="quiet">This marks these people as asked today, so the week's plan can show who has answered.</p>

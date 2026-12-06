@@ -4,6 +4,9 @@
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import Menu from '../../../lib/components/Menu.svelte';
 	import { phoneWords, shortDateWords, timeWords } from '../../../lib/schedule/dates';
+	import { withFrom } from '../../../lib/components/jobLink';
+	import StopDisc from '../../../lib/components/StopDisc.svelte';
+	import SheetTag from '../../../lib/components/SheetTag.svelte';
 	let { data }: PageProps = $props();
 	const tabs = [
 		['contact', 'To contact today'],
@@ -54,10 +57,10 @@
 			</p>
 		</div>
 		<div class="tools">
-			<Button variant="action" href="/people/ask-free">Write an ask-who-is-free email</Button>
+			<Button variant="action" href={withFrom('/people/ask-free', '/people')} job>Write an ask-who-is-free email</Button>
 			{#if data.moved}
-				<Button variant="action" href="/import">Bring in a list</Button>
-				<Button variant="primary" href="/people/new">Add a person</Button>
+				<Button variant="action" href={withFrom('/import', '/people')} job>Bring in a list</Button>
+				<Button variant="primary" href={withFrom('/people/new', '/people')} job>Add a person</Button>
 			{/if}
 		</div>
 	</div>
@@ -89,7 +92,9 @@
 		<li>
 			<div class="main">
 				<p>
+					{#if p.stop}<StopDisc n={p.stop.n} name={p.stop.name} sm />{/if}
 					<a href={`/people/${encodeURIComponent(p.key)}`}><strong>{p.name}</strong></a>
+					{#if p.stop}<SheetTag words={p.stop.tag.words} tone={p.stop.tag.tone} />{/if}
 					{#if p.isNew}<span class="tag new">New</span>{/if}
 					{#if p.tomorrows.some((t) => !t.answered)}<span class="tag">Tomorrow: not confirmed</span>{/if}
 					{#if p.justCancelled}<span class="tag">Cancelled</span>{/if}
@@ -103,13 +108,13 @@
 			</div>
 			<div class="act">
 				{#if p.phone}
-					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call` : `tel:${digits(p.phone)}`}>Call</Button>
-					<Button variant="row" href={p.isNew ? `/people/${encodeURIComponent(p.key)}/call#text` : `sms:${digits(p.phone)}`}>Text</Button>
+					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call`, '/people') : `tel:${digits(p.phone)}`} job={p.isNew}>Call</Button>
+					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call#text`, '/people') : `sms:${digits(p.phone)}`} job={p.isNew}>Text</Button>
 				{:else if p.email}
 					<Button variant="row" href={`mailto:${encodeURIComponent(p.email.trim())}`}>Email</Button>
 				{/if}
 				{#if data.canAnswer}
-					<Button variant="row" href={`/book?person=${encodeURIComponent(p.key)}`}>Place {first(p.name)}</Button>
+					<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(p.key)}`, '/people')} job>Place {first(p.name)}</Button>
 				{/if}
 				{#if data.moved}
 					<Menu label="After a call">

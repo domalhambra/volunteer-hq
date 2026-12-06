@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import { actionFrom } from '../../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 	const v = $derived(form && 'values' in form && form.values ? form.values : data.start);
 	const review = $derived(form && 'review' in form ? form.review : null);
@@ -12,12 +13,13 @@
 </svelte:head>
 
 <main class="wrap narrow">
-	<p><a class="back" href="/petition/sheets">Back to who has sheets</a></p>
+	<p><a class="back" href={data.from}>{data.from === '/petition/sheets' ? 'Back to who has sheets' : 'Back'}</a></p>
 	<h1>Log a handoff</h1>
 	<p>Sheets changing hands, when no plan covered it.</p>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
-	<form method="POST" action={review ? '?/save' : '?/review'} class="paper card">
+	<form method="POST" action={actionFrom(review ? '?/save' : '?/review', data.from)} class="paper card">
+		<input type="hidden" name="from" value={data.from} />
 		{#if review}
 			<h2>Check it, then save</h2>
 			<p>{v.name}. {v.holds}.</p>
@@ -41,7 +43,7 @@
 			<input type="hidden" name="where" value={v.where} />
 			<div class="row">
 				<Button variant="primary">Save the handoff</Button>
-				<Button variant="quiet" formaction="?/edit">Change something</Button>
+				<Button variant="quiet" formaction={actionFrom('?/edit', data.from)}>Change something</Button>
 			</div>
 		{:else}
 			{#if v.personKey}
@@ -77,7 +79,7 @@
 			<!-- The primary comes first in the form, so Enter in any field checks the handoff. -->
 			<div class="row">
 				<Button variant="primary">Check the handoff</Button>
-				{#if v.personKey}<Button variant="quiet" formaction="?/edit" name="change" value="person">Change person</Button>{/if}
+				{#if v.personKey}<Button variant="quiet" formaction={actionFrom('?/edit', data.from)} name="change" value="person">Change person</Button>{/if}
 			</div>
 		{/if}
 	</form>

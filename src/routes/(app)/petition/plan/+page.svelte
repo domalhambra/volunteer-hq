@@ -15,7 +15,7 @@
 	{#if data.stage === 'words'}
 		<h1>The words for {data.message.toName}</h1>
 		<p>Saved. The sheets and counts change only when it is marked done, by {data.message.toName} from the link or by you.</p>
-		<MessageCard message={data.message} title={`To ${data.message.toName}`} sent={data.sent} back="/petition/sheets" />
+		<MessageCard message={data.message} title={`To ${data.message.toName}`} sent={data.sent} back={data.from} />
 	{:else}
 		<h1>Plan a {data.kind} {data.kind === 'delivery' ? 'to' : 'from'} {data.name.split(' ')[0]}</h1>
 		{#if data.address}<p>{data.address}{data.dropOff ? ` · ${data.dropOff}` : ''}</p>{/if}
@@ -24,6 +24,7 @@
 		<form method="POST" class="paper card">
 			<input type="hidden" name="kind" value={data.kind} />
 			<input type="hidden" name="person" value={data.personKey} />
+			<input type="hidden" name="from" value={data.from} />
 			{#if data.runId}<input type="hidden" name="runId" value={data.runId} />{/if}
 			<fieldset>
 				<legend>Who goes?</legend>

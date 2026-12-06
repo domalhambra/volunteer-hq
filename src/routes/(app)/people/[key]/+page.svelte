@@ -6,6 +6,9 @@
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
+	import StopDisc from '../../../../lib/components/StopDisc.svelte';
+	import StopStrip from '../../../../lib/components/StopStrip.svelte';
 
 	let { data, form }: PageProps = $props();
 	const p = $derived(data.person);
@@ -41,6 +44,8 @@
 					: [];
 	const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 	const dayName = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+	/** Where a job opened here returns (G23). */
+	const here = $derived(`/people/${encodeURIComponent(data.key)}`);
 </script>
 
 <svelte:head>
@@ -61,10 +66,21 @@
 				{#if p.email}<a href={`mailto:${encodeURIComponent(p.email.trim())}`}>{p.email}</a>{/if}
 				{#if data.moved}<a href="?edit=1#file">Change</a>{/if}
 			</div>
+			{#if data.stop}
+				<div class="where">
+					<StopStrip stops={data.stopList} at={data.stop.n} />
+					<p>
+						<StopDisc n={data.stop.n} name={data.stop.name} sm />
+						{data.stop.n}
+						{data.stop.name}. Next: {data.stop.next.charAt(0).toLowerCase()}{data.stop.next.slice(1)}.
+						<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>
+					</p>
+				</div>
+			{/if}
 		</div>
 		{#if data.moved}
 			<div class="tools">
-				<Button variant="primary" href={`/book?person=${encodeURIComponent(data.key)}`}>Put {first} somewhere</Button>
+				<Button variant="primary" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Put {first} somewhere</Button>
 			</div>
 		{/if}
 	</div>
@@ -89,7 +105,7 @@
 					{#if data.moved}
 						<p><strong>What happened just now?</strong></p>
 						<div class="row">
-							<Button variant="action" href={`/book?person=${encodeURIComponent(data.key)}`}>Said yes: place {first}</Button>
+							<Button variant="action" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Said yes: place {first}</Button>
 							{#each data.contactKinds as [kind, label] (kind)}
 								<form method="POST" action="?/contact">
 									<input type="hidden" name="kind" value={kind} />
@@ -149,7 +165,7 @@
 								{/each}
 								{#if data.moved}
 									<Menu label="More">
-										<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&move=${encodeURIComponent(booking.bookingKey)}`}>Move to another shift</Button>
+										<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(data.key)}&move=${encodeURIComponent(booking.bookingKey)}`, here)} job>Move to another shift</Button>
 										<form method="POST" action={`/book?/${booking.plusOne ? 'noplusone' : 'plusone'}`}>
 											<input type="hidden" name="booking" value={booking.bookingKey} />
 											<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
@@ -206,7 +222,7 @@
 								{#if l.key}
 									<div class="row">
 										{#if 'href' in l.key}
-											<Button variant="row" href={l.key.href}>{l.key.label}</Button>
+											<Button variant="row" href={jobAction(l.key.href, here).href} job={jobAction(l.key.href, here).job}>{l.key.label}</Button>
 										{:else}
 											<form method="POST" action={l.key.post}>
 												{#each Object.entries(l.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -229,8 +245,42 @@
 							{/if}
 						</p>
 						{#if sp.says}<p>{sp.says}</p>{/if}
+						{#each sp.counts as c (c.bookingKey)}
+							{#if c.chosen}
+								<div class="countline">
+									<p><span class="badge">{c.chosen.badge}</span> {c.chosen.words} {c.chosen.other}</p>
+									{#if c.chosen.undo && data.moved}
+										<form method="POST" action="/changes?/undo">
+											<input type="hidden" name="change" value={c.chosen.undo} />
+											<Button variant="row">Undo</Button>
+										</form>
+									{/if}
+								</div>
+							{:else}
+								<div class="countline">
+									<p><span class="badge">{c.reported}</span> <span class="badge">{c.taken}</span></p>
+									{#if data.moved}
+										<div class="row">
+											{#each [['run', c.keys.run], ['report', c.keys.report]] as [from, label] (from)}
+												<form method="POST" action="/petition/count?/choose">
+													<input type="hidden" name="booking" value={c.bookingKey} />
+													<input type="hidden" name="from" value={from} />
+													<input type="hidden" name="back" value={`/people/${encodeURIComponent(data.key)}`} />
+													<Button variant="row">{label}</Button>
+												</form>
+											{/each}
+											<Button variant="row" href={c.keys.other}>A different number</Button>
+										</div>
+									{/if}
+								</div>
+							{/if}
+						{/each}
 						{#if data.gaveWithGap}<p class="gap">{data.gaveWithGap}</p>{/if}
 						{#each sp.diffs as d (d)}<p class="ask">{d}</p>{/each}
+						{#if sp.lastReport}
+							<h3>Last report</h3>
+							<p>{sp.lastReport}</p>
+						{/if}
 						{#if data.canAnswer && sp.form.bookings.length}
 							<details id="answer-for">
 								<summary>Answer for {sp.first}</summary>
@@ -302,14 +352,14 @@
 								<br /><span class="quiet">{sp.reasons.join(' · ')}</span>
 							</span>
 							{#if data.canAnswer}
-								<Button variant="row" href={`/book?person=${encodeURIComponent(data.key)}&shift=${encodeURIComponent(sp.shiftKey)}`}>Put {first} here</Button>
+								<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(data.key)}&shift=${encodeURIComponent(sp.shiftKey)}`, here)} job>Put {first} here</Button>
 							{/if}
 						</div>
 					{:else}
 						<p class="quiet">No open spot fits {first}'s free times in the next two weeks.</p>
 					{/each}
 					{#if data.canAnswer}
-						<p><a href={`/book?person=${encodeURIComponent(data.key)}`}>See every open spot, sorted by fit for {first}</a></p>
+						<p><a href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} data-job>See every open spot, sorted by fit for {first}</a></p>
 					{/if}
 				</div>
 			</section>
@@ -461,7 +511,7 @@
 						{#if data.link}
 							<pre class="window copy">{data.link}</pre>
 							<div class="row">
-								<Button variant="action" href={`/messages/link?person=${encodeURIComponent(data.key)}`}>Write the message with the link</Button>
+								<Button variant="action" href={withFrom(`/messages/link?person=${encodeURIComponent(data.key)}`, here)} job>Write the message with the link</Button>
 								<form method="POST" action="?/newlink"><Button variant="row">Turn this link off and make a new one</Button></form>
 							</div>
 						{:else}
@@ -481,6 +531,20 @@
 </main>
 
 <style>
+	/* G13: a sheet count as a badge, as on the volunteer's own link. */
+	.badge {
+		display: inline-block;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	.countline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+	}
 	.gap {
 		color: var(--danger);
 		font-weight: 700;

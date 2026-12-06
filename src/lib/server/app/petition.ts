@@ -8,15 +8,18 @@ import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, we
 import type { NeedAction, NeedItem } from '../../schedule/needs';
 import { isLiveRun, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
-import { isDrop, isPick, sheetsOutFrom } from '../../schedule/handoffs';
+import { isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { LATE } from '../../schedule/custody';
 import { bookingSheets } from '../../schedule/bookingSheets';
 import { returnLine, sheetsGaps, type Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
 import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
+import { bookingsWithDays, notComeDue, replaceFlagged } from './runFlags';
+import { sheetsBack } from './sheetCounts';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -250,15 +253,31 @@ async function arrangeRows(
 }
 
 /** G24: the Circulator and day of the app's newest write on a stack's Sheet log row, "Rowan Example, Dec 7", or null. */
-async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
+export async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
+	return (await appWroteAll(db, group, [stackId])).get(stackId) ?? null;
+}
+
+/** `appWrote` for several stacks in one read of the outbox: stack id to its words or null. */
+export async function appWroteAll(db: Db, group: Group, stackIds: string[]): Promise<Map<string, string | null>> {
+	const out = new Map<string, string | null>();
+	const ids = [...new Set(stackIds)];
+	if (ids.length === 0) return out;
 	const sw = schema.sheet_write;
-	const mine = (await forOrg(db, group.id).select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${stackId}`), isNull(sw.held_at), isNull(sw.given_up_at))))
-		.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
-	const w = mine[0];
-	if (!w) return null;
-	const circulator = mine.map((x) => x.cells.Circulator).find(filledText) ?? (await knownCell(db, group.id, SHEET_LOG_TAB, w.sheet_id, 'Circulator'));
-	if (!filledText(circulator)) return null;
-	return `${circulator.trim()}, ${shortDateWords(todayIn(group.time_zone, w.written_at ?? w.created_at))}`;
+	const all = await forOrg(db, group.id).select(
+		sw,
+		and(eq(sw.tab, SHEET_LOG_TAB), inArray(sw.record_key, ids.map((id) => `stack:${id}`)), isNull(sw.held_at), isNull(sw.given_up_at))
+	);
+	for (const id of ids) {
+		const mine = all.filter((x) => x.record_key === `stack:${id}`).sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+		const w = mine[0];
+		if (!w) {
+			out.set(id, null);
+			continue;
+		}
+		const circulator = mine.map((x) => x.cells.Circulator).find(filledText) ?? (await knownCell(db, group.id, SHEET_LOG_TAB, w.sheet_id, 'Circulator'));
+		out.set(id, filledText(circulator) ? `${circulator.trim()}, ${shortDateWords(todayIn(group.time_zone, w.written_at ?? w.created_at))}` : null);
+	}
+	return out;
 }
 
 /** Everything the petition screens read, in one pass. */
@@ -346,10 +365,10 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 	const validRate = checked > 0 ? validated / checked : null;
 	const estimateValid = validRate === null ? null : Math.round((estimate * validRate) / 100) * 100;
 
-	// Who holds sheets: drop-offs less pick-ups, per volunteer.
+	// Who holds sheets: drop-offs less pick-ups, per volunteer, on the volunteer ledger: a runner's stock is never a holder (C3, PF11).
 	const holders: Holder[] = [];
 	for (const key of new Set(handoffs.map((h) => h.person_key))) {
-		const mine = handoffs.filter((h) => h.person_key === key).sort((a, b) => a.date.localeCompare(b.date));
+		const mine = ownRows(handoffs.filter((h) => h.person_key === key)).sort((a, b) => a.date.localeCompare(b.date));
 		const out = sheetsOutFrom(mine);
 		if (out <= 0) continue;
 		const lastDrop = [...mine].reverse().find((h) => isDrop(h.what_happened)) ?? null;
@@ -495,6 +514,8 @@ export function petitionNeedsFrom(s: Awaited<ReturnType<typeof petitionState>>, 
 		});
 	}
 	for (const r of s.late) {
+		// G20: a moved group's run-not-come item (runner.ts, G14) names this job instead.
+		if (moved && notComeDue(r, s.today)) continue;
 		items.push({
 			id: `petition-late:${r.id}`,
 			kind: 'petition',
@@ -591,29 +612,31 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * Plans a delivery or pickup. The sheets and counts change only when it is
  * marked done. With `runId`, the person's open run (no runner yet, not done)
  * takes the runner, runner key and date instead of a new run being added, and
- * the plans on the person's open stack name the runner as their giver (G8),
+ * for a delivery, the plans on the person's open stack name the runner as their giver (G8),
  * all in one batch so one Undo reverses both (PF9). Null when the person or
  * that open run is not there. A delivery is refused while the record lacks a
  * count, an address, a phone or email, or (synced) the Setup form (S2),
  * naming the first gap; a missing way back never blocks it.
  */
-export async function planRun(
-	db: Db,
-	orgId: string,
-	by: string,
-	run: {
-		kind: 'delivery' | 'pickup';
-		personKey: string;
-		runner: string;
-		runnerKey: string | null;
-		date: string;
-		where: string | null;
-		sheets: number | null;
-		runnerKnows: boolean;
-		runId?: string;
-	}
-) {
-	return inGroup(db, orgId, async (t) => {
+type PlannedRun = {
+	kind: 'delivery' | 'pickup';
+	personKey: string;
+	runner: string;
+	runnerKey: string | null;
+	date: string;
+	where: string | null;
+	sheets: number | null;
+	runnerKnows: boolean;
+	runId?: string;
+};
+
+export async function planRun(db: Db, orgId: string, by: string, run: PlannedRun) {
+	return inGroup(db, orgId, (t) => planRunIn(t, orgId, by, run));
+}
+
+/** `planRun` inside the caller's transaction (under its lock), with the caller's `batch` when given, so one Undo reverses both. */
+export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRun, batch: string = newBatch()) {
+	{
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.personKey));
 		if (!p) return null;
@@ -629,7 +652,7 @@ export async function planRun(
 		}
 		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
 		if (!open) {
-			const { row, change } = await insertTracked(t, orgId, { by, words }, 'sheet_run', {
+			const { row, change } = await insertTracked(t, orgId, { by, batch, words }, 'sheet_run', {
 				kind: run.kind,
 				person_key: run.personKey,
 				runner: run.runner,
@@ -639,35 +662,57 @@ export async function planRun(
 				sheets: run.sheets,
 				runner_knows: run.runnerKnows
 			});
+			// G14: a new giver closes the delivery that did not come (or was moved) as replaced.
+			if (run.kind === 'delivery') await replaceFlagged(t, orgId, { by, batch }, run.personKey, String(row.id));
 			return { ok: true as const, id: String(row.id), words: `Saved. ${words}`, change };
 		}
 
-		const who = { by, batch: newBatch() };
+		const who = { by, batch };
+		await revokeRunnerTokens(t, orgId, open.id);
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
 			runner_key: run.runnerKey,
 			date: run.date,
 			where_text: run.where ?? open.where_text,
 			sheets: run.sheets ?? open.sheets,
-			runner_knows: run.runnerKnows
+			runner_knows: run.runnerKnows,
+			// S11: a run a runner gave back has its runner again.
+			// A new runner is a new delivery: `not_come` clears too (G14); `moved:` stays.
+			...(open.flag === 'dropped' || open.flag === 'not_come' ? { flag: null } : {})
 		});
-		const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, run.personKey), isNull(schema.sheet_stack.closed_at)));
-		const plans = stacks.length
-			? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id)))
-			: [];
-		const now = new Date();
-		const first = (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
-		for (const plan of plans) {
-			await updateTracked(t, orgId, { ...who, words: `${run.runner} hands ${first} the sheets.` }, 'sheet_plan', plan.id, {
-				assigned_at: now,
-				assigned_by: by,
-				giver_kind: 'runner',
-				giver: run.runnerKey ?? run.runner,
-				giver_day: run.date
-			});
-		}
+		if (run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
-	});
+	}
+}
+
+/**
+ * G8: the plans on the person's open stack name the runner as their giver, in
+ * the caller's batch. For a run that gets its runner: `planRun` filling an
+ * open run, or a runner's "I'll take it".
+ */
+export async function nameRunnerGiver(
+	t: Db,
+	orgId: string,
+	who: { by: string; batch: string },
+	p: typeof schema.person.$inferSelect,
+	run: { runner: string; runnerKey: string | null; date: string }
+) {
+	const scoped = forOrg(t, orgId);
+	const stacks = await scoped.select(schema.sheet_stack, and(eq(schema.sheet_stack.person_key, p.source_key), isNull(schema.sheet_stack.closed_at)));
+	const plans = stacks.length
+		? await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, stacks.map((s) => s.id)))
+		: [];
+	const now = new Date();
+	const first = (p.name ?? '').trim().split(/\s+/)[0] || shortName(p.name);
+	for (const plan of plans) {
+		await updateTracked(t, orgId, { ...who, words: `${run.runner} hands ${first} the sheets.` }, 'sheet_plan', plan.id, {
+			assigned_at: now,
+			assigned_by: who.by,
+			giver_kind: 'runner',
+			giver: run.runnerKey ?? run.runner,
+			giver_day: run.date
+		});
+	}
 }
 
 /**
@@ -701,20 +746,27 @@ async function deliveryGap(t: Db, orgId: string, p: typeof schema.person.$inferS
  * with the runner's key: custody to the runner, not a receipt by the campaign,
  * so it sets no Retriever, moves no count and turns nothing in; the person
  * stays at stop 6 "with Alex" until the keeper's `keeperReceived` (C1, C2).
+ * With `runnerKey`, null unless the run is that runner's. Null for a run done or off the plan.
  */
 export async function finishRun(
 	db: Db,
 	orgId: string,
 	by: string,
 	runId: string,
-	done: { sheets: number | null; signatures: number | null; where: string | null },
-	today: string
+	/** `taken`, on a pickup: the signed sheets the runner counted on Done (G13), else the `sheets` given. */
+	done: { sheets: number | null; signatures: number | null; where: string | null; taken?: number | null },
+	today: string,
+	opts: { runnerKey?: string } = {}
 ) {
 	return inGroup(db, orgId, async (t) => {
+		// Moved groups only, checked under the lock (red team 7): elsewhere the workbook holds the runs.
+		if (!(await movedGroup(t, orgId))) return null;
 		const scoped = forOrg(t, orgId);
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		// A cancelled or replaced run is off the plan: a runner link to it cannot mark it done.
 		if (!run || !openRun(run)) return null;
+		// From a runner's own link, under the lock: a run given to someone else is not theirs to finish.
+		if (opts.runnerKey !== undefined && run.runner_key !== opts.runnerKey) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
 		const who = run.runner ?? NO_RUNNER;
@@ -730,11 +782,17 @@ export async function finishRun(
 			const change = await logDelivered(t, orgId, by, runId, batch);
 			return { words: `Saved. ${who} delivered sheets to ${name}.`, change };
 		}
+		// The campaign has them already (red team 4): no second receipt, nothing carried; the run is off.
+		if (await signedAllIn(t, orgId, run.person_key)) {
+			const off = await updateTracked(t, orgId, { by, batch, words: `The pickup from ${name} is off: ${RECEIVED_OFF}` }, 'sheet_run', runId, { flag: 'cancelled' });
+			return { words: 'Saved. The campaign has these sheets already. Nothing to bring.', change: off?.change };
+		}
 		const words = `${who} picked up sheets from ${name}.`;
 		const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, {
 			done_at: new Date(),
 			sheets,
-			signatures: done.signatures
+			signatures: done.signatures,
+			taken: done.taken !== undefined ? done.taken : done.sheets
 		});
 		await insertTracked(t, orgId, { by, batch, words: `Handoff logged: ${words} They are with ${who}.` }, 'handoff', {
 			source_key: `app:${randomUUID()}`,
@@ -841,10 +899,9 @@ const byPerson = (bookings: Booking[]) => {
 	return out;
 };
 
-/** The person's own sheets out, a runner's stock left out (C3): what comes back with a receipt. */
+/** The person's own sheets out, a runner's stock left out (C3, PF11): what comes back with a receipt. */
 async function ownSheetsOut(t: Db, orgId: string, personKey: string): Promise<number> {
-	const theirs = await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, personKey));
-	return sheetsOutFrom(theirs.filter((h) => h.runner_key !== personKey));
+	return sheetsOutFrom(await forOrg(t, orgId).select(schema.handoff, eq(schema.handoff.person_key, personKey)));
 }
 
 const sumOrNull = (ns: (number | null)[]) => (ns.some((n) => n !== null) ? ns.reduce<number>((a, n) => a + (n ?? 0), 0) : null);
@@ -898,6 +955,8 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 			const handover = theirReports.some((r) => r?.return_how === 'handover');
 			const signatures = counted ?? sumOrNull(mine.map((b) => b.with_circulator));
 			const out = await ownSheetsOut(t, orgId, personKey);
+			// G13: two sheet counts for a booking: the chosen, else the lower, is what comes back.
+			const back = await sheetsBack(t, orgId, personKey, mine.map((b) => ({ bookingKey: b.source_key, given: null })), out);
 			const what = handover ? HANDOFF_KINDS['picked-up'] : HANDOFF_KINDS['dropped-at-office'];
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${what}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
@@ -907,7 +966,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 				what_happened: what,
 				volunteer: p?.name ?? null,
 				handed_by_or_to: retriever,
-				sheets: out > 0 ? out : null,
+				sheets: back,
 				signatures,
 				where_text: theirReports.find((r) => r?.return_how === 'dropoff')?.return_where ?? null
 			});
@@ -921,17 +980,33 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 }
 
 /**
+ * The campaign has all the person's signed sheets: none of their counts is
+ * still out with them, no shift of theirs already worked (holding a spot, on
+ * or before today) is still without a Retriever, and at least one came in.
+ */
+export async function signedAllIn(t: Db, orgId: string, personKey: string): Promise<boolean> {
+	const [group] = await t.select({ zone: schema.org.time_zone }).from(schema.org).where(eq(schema.org.id, orgId));
+	const today = todayIn(group?.zone ?? 'UTC');
+	const theirs = await bookingsWithDays(t, orgId, personKey);
+	if (theirs.some(({ b }) => (b.with_circulator ?? 0) > 0 && !filledText(b.retriever))) return false;
+	if (theirs.some(({ b, date }) => HOLDS_SPOT.includes(b.state) && date <= today && !filledText(b.retriever))) return false;
+	return theirs.some(({ b }) => filledText(b.retriever));
+}
+
+/**
  * With nothing of the person's still out (a count with no Retriever), an open
  * pickup that no runner has taken has nothing to get: flagged, never deleted
  * (S11). A pickup a runner has taken stays, for the organizer and the runner
  * to settle. Every receipt calls it: Got them, Got them from Alex, `/after`.
  */
+/** The end of the history line when a receipt calls a pickup off; the runner's line reads it back (C). */
+export const RECEIVED_OFF = 'the campaign has the sheets.';
+
 export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
-	const scoped = forOrg(t, orgId);
-	const theirs = await scoped.select(schema.booking, eq(schema.booking.person_key, personKey));
-	if (theirs.some((b) => (b.with_circulator ?? 0) > 0 && !filledText(b.retriever))) return;
-	const runs = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r) && !r.runner);
-	for (const r of runs) await updateTracked(t, orgId, { ...who, words: 'The pickup is off: the campaign has the sheets.' }, 'sheet_run', r.id, { flag: 'cancelled' });
+	if (!(await signedAllIn(t, orgId, personKey))) return;
+	// A taken pickup is called off too (red team 4): the runner's link says the sheets are in.
+	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r));
+	for (const r of runs) await updateTracked(t, orgId, { ...who, words: `The pickup is off: ${RECEIVED_OFF}` }, 'sheet_run', r.id, { flag: 'cancelled' });
 }
 
 /**
@@ -981,9 +1056,9 @@ export async function keeperReceived(db: Db, orgId: string, by: string, runnerKe
 				first ??= change;
 			}
 			const signatures = sumOrNull(amounts);
-			const given = sumOrNull(mine.map((b) => items.find((i) => i.bookingKey === b.source_key)!.sheets));
+			// G13: a count not given takes the chosen sheet count, else the lower of two.
 			const out = await ownSheetsOut(t, orgId, personKey);
-			const sheets = given ?? (out > 0 ? out : null);
+			const sheets = await sheetsBack(t, orgId, personKey, mine.map((b) => ({ bookingKey: b.source_key, given: items.find((i) => i.bookingKey === b.source_key)!.sheets })), out);
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${TURNED_IN}, from ${shortName(runnerName)}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
 				source_row: 0,
@@ -1006,16 +1081,14 @@ export async function keeperReceived(db: Db, orgId: string, by: string, runnerKe
 	});
 }
 
-/** A run the runner could not do goes back to the organizer as not done. */
+/** A run the runner could not do goes back to the organizer as not done: flagged `cancelled`, nothing deleted (S11). */
 export async function cancelRun(db: Db, orgId: string, by: string, runId: string) {
 	return inGroup(db, orgId, async (t) => {
 		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		if (!run || !openRun(run)) return null;
-		const { id: _id, ...rest } = run;
-		await forOrg(t, orgId).delete(schema.sheet_run, eq(schema.sheet_run.id, runId));
-		const { logChange } = await import('./history');
-		const change = await logChange(t, orgId, { by, words: `${run.runner ?? NO_RUNNER} could not do the ${run.kind}. Plan it again.`, table: 'sheet_run', key: runId, before: { id: runId, ...rest }, after: null });
-		return { words: `Saved. The ${run.kind} is off the plan.`, change };
+		// S11: flagged, never deleted; Undo puts it back on the plan.
+		const upd = await updateTracked(t, orgId, { by, words: `${run.runner ?? NO_RUNNER} could not do the ${run.kind}. Plan it again.` }, 'sheet_run', runId, { flag: 'cancelled' });
+		return { words: `Saved. The ${run.kind} is off the plan.`, change: upd!.change };
 	});
 }
 

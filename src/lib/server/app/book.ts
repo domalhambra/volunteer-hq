@@ -7,7 +7,8 @@ import { CLEARED, HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
 import { moveBookingKey } from './bookingKey';
-import { inGroup, insertTracked, updateTracked } from './history';
+import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { flagForBooking } from './runFlags';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
 import { ID_HEADER } from '../../workbook/shape';
@@ -345,7 +346,11 @@ export async function takeSpots(
 			const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, old.shift_key));
 			const name = (await personName(t, orgId, p.personKey)) ?? 'Someone';
 			const at = os ? await shiftWords(t, orgId, os, zone, now) : 'a spot';
-			await updateTracked(t, orgId, { by: p.by, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
+			// S11: a swap moves the person; the delivery that served the old spot is flagged with the new spot's day.
+			const batch = newBatch();
+			const first = shifts.find((s) => out.booked.includes(s.source_key));
+			if (first) await flagForBooking(t, orgId, { by: p.by, batch }, old, { kind: 'moved', date: first.date }, todayIn(zone, now), out.booked);
+			await updateTracked(t, orgId, { by: p.by, batch, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
 				state: 'cancelled',
 				cancel_reason: 'swapped',
 				answered_at: now,
@@ -491,7 +496,10 @@ export async function answer(
 		const cells = synced && next.state ? cellsFor(next.state) : null;
 		const rowId = rowIdOf(b);
 		if (cells && !rowId) return { ok: false, why: 'That shift cannot be changed here until the workbook is read again.' };
-		const done = await updateTracked(t, orgId, { by: who.by, words }, 'booking', bookingKey, next);
+		// S11: a cancel flags the delivery that serves the booking (moved groups), in the same batch, so Undo puts both back.
+		const batch = newBatch();
+		if (next.state === 'cancelled') await flagForBooking(t, orgId, { by: who.by, batch }, b, { kind: 'cancelled' }, todayIn(zone, now));
+		const done = await updateTracked(t, orgId, { by: who.by, words, batch }, 'booking', bookingKey, next);
 		if (cells && rowId) {
 			await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: bookingKey, cells });
 			// A Cancelled row leaves Spots, so the spot comes back as a new open row.
@@ -548,7 +556,10 @@ export async function movePerson(
 		if (problem) return { ok: false, why: problem };
 		const name = (await personName(t, orgId, b.person_key)) ?? 'Someone';
 		const at = await shiftWords(t, orgId, to, zone, now);
-		await updateTracked(t, orgId, { by, words: `${name} moved from this shift.` }, 'booking', bookingKey, {
+		// S11: the delivery that served the old shift is flagged with the new day.
+		const batch = newBatch();
+		await flagForBooking(t, orgId, { by, batch }, b, { kind: 'moved', date: to.date }, todayIn(zone, now));
+		await updateTracked(t, orgId, { by, batch, words: `${name} moved from this shift.` }, 'booking', bookingKey, {
 			state: 'moved',
 			changed_by: 'organizer'
 		});

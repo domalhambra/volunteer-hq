@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { undo } from '../../src/lib/server/app/history';
-import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
-import { holdsSheets, reportDue, saveBlank, saveReport, saveWayBack, type WayBack } from '../../src/lib/server/app/report';
+import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, type Collector, type WayBack } from '../../src/lib/server/app/report';
 import { enterReport } from '../../src/lib/server/app/reportEntry';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { runRead } from '../../src/lib/server/mirror/run';
@@ -97,6 +98,9 @@ describe('saving a report (moved)', () => {
 			expect(await step('count', { signatures: n })).toEqual({ ok: false, why: 'Type a number of signatures.' });
 		}
 		expect(await step('count', { signatures: 3, sheets: -2 })).toEqual({ ok: false, why: 'Type a number of sheets.' });
+		// The ceiling every public count shares (re-check 4).
+		expect(await step('count', { signatures: 10_001 })).toEqual({ ok: false, why: 'Type a number of signatures.' });
+		expect(await step('count', { signatures: 3, sheets: 10_001 })).toEqual({ ok: false, why: 'Type a number of sheets.' });
 		expect(await step('count', { signatures: 3 })).toMatchObject({ ok: true });
 		expect(await reportOf()).toMatchObject({ signatures: 3, sheets: null });
 	});
@@ -237,6 +241,14 @@ describe('saving a report (moved)', () => {
 		await scoped().update(schema.booking, { retriever: null }, eq(schema.booking.source_key, BOOKING));
 		await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', date: '2025-12-07', done_at: NOW });
 		expect(await step('count', { signatures: 40 })).toEqual({ ok: false, why: 'Picked up on Sunday. Thank you.' });
+	});
+
+	test("a runner's stock coming back is not a receipt that locks their own report (C3, PF11)", async () => {
+		await moved();
+		await step('went', { went: 'yes' });
+		// Finley runs sheets too: stock returned to the keeper the day after the shift is a stock row, not Finley's signatures.
+		await scoped().insert(schema.handoff, { source_key: 'app:h-stock-back', source_row: 0, person_key: FINLEY, runner_key: FINLEY, date: '2025-12-07', what_happened: 'Filled sheets turned in', sheets: 20 });
+		expect(await step('count', { signatures: 40 })).toEqual({ ok: true, next: expect.any(String) });
 	});
 
 	test('a volunteer cannot report before the shift ends; an organizer may', async () => {
@@ -673,5 +685,180 @@ describe('the way back (synced)', () => {
 		await caseyStep('count', { signatures: 34 }, g);
 		const w: WayBack = { how: 'dropoff', where: 'Somewhere Else', when: null, whoKey: null, laterBooking: null };
 		expect(await caseyBack(w, g)).toEqual({ ok: false, why: 'Choose where you will drop them.' });
+	});
+});
+
+// ---- Naming who collects the signed sheets (Task 12g, G24, S10) ----
+
+describe('naming the collector', () => {
+	const ALEX = 'email:alex@example.org';
+	const CASEY_ADDRESS = '300 Example St NE';
+	const filledCell = (v: string | undefined) => (v ?? '').trim() !== '';
+	const collect = (c: Partial<Collector>, key = CASEY_THU, g?: ReturnType<typeof sheetsHolding>, at = FRI) =>
+		nameCollector(db, orgId, DANA, key, { who: '', whoKind: 'member', where: null, day: null, when: null, ...c }, { now: at, writer: g?.writer });
+	const planOf = async (key = CASEY_THU) => (await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, key)))[0];
+	/** Stop 6 as the Pipeline reads it (9.1, S10): the report's way back, the plan's collector and day. */
+	const stop6 = async (key = CASEY_THU) => {
+		const r = await reportOf(key);
+		const p = await planOf(key);
+		return returnPlanned({
+			how: r.return_how,
+			where: r.return_where ?? p?.return_where ?? null,
+			when: r.return_when ?? p?.collect_on ?? null,
+			keptForDay: null,
+			run: null,
+			spotTaker: null,
+			collector: p?.collector ?? null,
+			handoverToMember: false,
+			workbookCollector: null
+		});
+	};
+	const logRow = (g: ReturnType<typeof sheetsHolding>) => {
+		const log = g.wb['Sheet log'];
+		const h = log[0] as string[];
+		const row = log.find((r) => r[h.indexOf('ID')] === 'S0009')!;
+		return (header: string) => row[h.indexOf(header)];
+	};
+
+	/** Casey reported 34 signatures and asked for a pickup at home. */
+	async function caseyPickup(when: string | null = 'after 5 pm') {
+		const s = await synced();
+		await scoped().insert(schema.member, { email: DANA, name: DANA_ORGANIZER, role: 'organizer' });
+		await caseyStep('went', { went: 'yes' }, s.g);
+		await caseyStep('count', { signatures: 34 }, s.g);
+		await caseyStep('place', {}, s.g);
+		const w: WayBack = { how: 'pickup', where: CASEY_ADDRESS, when, whoKey: null, laterBooking: null };
+		expect(await saveWayBack(db, orgId, `volunteer:${CASEY}`, CASEY_THU, w, { now: FRI, writer: s.g.writer })).toMatchObject({ ok: true });
+		return s;
+	}
+
+	test('synced: Name who picks up moves the person to stop 6 and writes Who picks up, Pick up at and Due back', async () => {
+		const { g } = await caseyPickup();
+		expect(await stop6()).toEqual({ planned: false, gap: 'Nobody to pick up yet' });
+		const done = await collect({ who: DANA, whoKind: 'member', day: '2025-12-08' }, CASEY_THU, g);
+		expect(done).toMatchObject({ ok: true, words: 'Saved. Dana Organizer picks up from Casey on Dec 8.' });
+		expect(await planOf()).toMatchObject({ collector: DANA, collect_on: '2025-12-08', return_how: 'pickup', return_where: CASEY_ADDRESS });
+		expect(await stop6()).toEqual({ planned: true, gap: null });
+		const cell = logRow(g);
+		expect(cell('Who picks up')).toBe(DANA_ORGANIZER);
+		expect(cell('Pick up at')).toBe(CASEY_ADDRESS);
+		expect((await writesTo('S0009')).some((w) => w.cells['Due back'] === '2025-12-08')).toBe(true);
+		// Never a receipt: no Retriever, no handoff (P1).
+		expect((await bookingOf(CASEY_THU)).retriever).toBeFalsy();
+		expect((await scoped().select(schema.handoff, eq(schema.handoff.person_key, CASEY))).some((h) => h.date >= '2025-12-05')).toBe(false);
+		// A typed name and a runner are collectors too; a stranger is refused.
+		await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		expect(await collect({ who: ALEX, whoKind: 'runner', day: '2025-12-09' }, CASEY_THU, g)).toMatchObject({ ok: true });
+		expect(logRow(g)('Who picks up')).toBe('Alex Sample');
+		expect(await collect({ who: 'Morgan Fixture', whoKind: 'name' }, CASEY_THU, g)).toMatchObject({ ok: true });
+		expect(logRow(g)('Who picks up')).toBe('Morgan Fixture');
+		expect(await collect({ who: 'nobody@example.org', whoKind: 'member' }, CASEY_THU, g)).toEqual({ ok: false, why: 'That member is not on your team.' });
+		expect(await collect({ who: CASEY, whoKind: 'runner' }, CASEY_THU, g)).toEqual({ ok: false, why: 'That person is not marked "Can deliver and pick up petition sheets".' });
+		expect(await collect({}, CASEY_THU, g)).toEqual({ ok: false, why: "Choose who collects Casey's sheets." });
+	}, 20_000);
+
+	test("synced: Add the time sets the way back's time with no Due back", async () => {
+		const { g } = await caseyPickup(null);
+		await collect({ who: DANA, whoKind: 'member' }, CASEY_THU, g);
+		expect(await stop6()).toEqual({ planned: false, gap: 'Said pickup, no time set' });
+		const done = await collect({ when: 'Saturday after 5 pm' }, CASEY_THU, g);
+		expect(done).toMatchObject({ ok: true, words: 'Saved. Way back for Casey P.: Saturday after 5 pm.' });
+		expect((await reportOf(CASEY_THU)).return_when).toBe('Saturday after 5 pm');
+		expect((await planOf()).collect_on).toBeNull();
+		expect(await stop6()).toEqual({ planned: true, gap: null });
+		expect((await writesTo('S0009')).some((w) => filledCell(w.cells['Due back']))).toBe(false);
+		// Undo takes the time back off.
+		expect(await undo(db, orgId, (done as { change: string }).change, DANA)).toMatchObject({ ok: true });
+		expect((await reportOf(CASEY_THU)).return_when).toBeNull();
+	}, 20_000);
+
+	test('naming the collector sets it on every plan of the stack', async () => {
+		await moved();
+		await scoped().insert(schema.member, { email: DANA, name: DANA_ORGANIZER, role: 'organizer' });
+		await finleyShift('app:booking-finley-sun', '2025-12-07');
+		const answer = { has: 'have' as const, sheets: 10, deliverTo: null, wantBy: null, pickupAt: null };
+		expect(await saveSheetPlan(db, orgId, DANA, [BOOKING, 'app:booking-finley-sun'], answer, { now: NOW })).toMatchObject({ ok: true });
+		// Sunday's plan keeps its own way back: a drop-off at the office.
+		await scoped().update(schema.sheet_plan, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.sheet_plan.booking_key, 'app:booking-finley-sun'));
+		await counted();
+		await back({ how: 'pickup', when: 'after 5 pm' });
+		const done = await nameCollector(db, orgId, DANA, BOOKING, { who: DANA, whoKind: 'member', where: null, day: '2025-12-08', when: null }, { now: NOW });
+		expect(done).toMatchObject({ ok: true });
+		const plans = await scoped().select(schema.sheet_plan);
+		expect(plans).toHaveLength(2);
+		expect(new Set(plans.map((p) => p.stack_id)).size).toBe(1);
+		for (const p of plans) expect(p).toMatchObject({ collector: DANA, collect_on: '2025-12-08' });
+		// Only the named booking's plan follows the report's way back.
+		expect(plans.find((p) => p.booking_key === BOOKING)).toMatchObject({ return_how: 'pickup' });
+		expect(plans.find((p) => p.booking_key === 'app:booking-finley-sun')).toMatchObject({ return_how: 'dropoff', return_where: 'office front desk' });
+		// One save, one batch: one Undo clears it on both (PF9).
+		const lines = (await scoped().select(schema.change)).filter((l) => l.table_name === 'sheet_plan' && l.words.includes('picks up'));
+		expect(lines).toHaveLength(2);
+		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
+		// The named booking's plan is set last, so the Sheet log's newest collector is its (PF30).
+		const named = plans.find((p) => p.booking_key === BOOKING)!;
+		expect([...lines].sort((a, b) => a.at.getTime() - b.at.getTime()).at(-1)!.record_key).toBe(named.id);
+		expect(await undo(db, orgId, (done as { change: string }).change, DANA)).toMatchObject({ ok: true });
+		for (const p of await scoped().select(schema.sheet_plan)) expect(p).toMatchObject({ collector: null, collect_on: null });
+	});
+
+	test('synced: no press writes Delivered on, Picked up on or Keeper received on', async () => {
+		const { g } = await caseyPickup(null);
+		await collect({ who: DANA, whoKind: 'member', day: '2025-12-08' }, CASEY_THU, g);
+		await collect({ when: 'after 5 pm' }, CASEY_THU, g);
+		const all = await scoped().select(schema.sheet_write);
+		expect(all.length).toBeGreaterThan(0);
+		for (const h of ['Delivered on', 'Picked up on', 'Keeper received on', 'Signatures counted', 'Status', 'ID']) {
+			expect(all.some((w) => h in w.cells)).toBe(false);
+		}
+		// The Shifts row gets only With circulator: no Retriever, no stage.
+		expect((await writesTo('id4')).map((w) => Object.keys(w.cells))).toEqual([[CIRC]]);
+	}, 20_000);
+
+	test("synced: Dennis's different count is a count-differs item", async () => {
+		const { g, setCell, readAt } = await synced();
+		setCell('id4', CIRC, 30);
+		expect(await readAt(secs(1))).toEqual({ ok: true });
+		await caseyStep('went', { went: 'yes' }, g, secs(2));
+		await caseyStep('count', { signatures: 34 }, g, secs(2));
+		const items = (await needsFor(db, await group(), FRI)).items;
+		const item = items.find((i) => i.id === `count-differs:${CASEY_THU}`);
+		expect(item).toMatchObject({ kind: 'collect', words: 'Two counts for Casey on Thursday: 30 in the workbook, 34 from Casey.' });
+		expect(item!.actions.map((a) => a.label)).toEqual(['See it on the workbook']);
+		// The same count: no item.
+		setCell('id4', CIRC, 34);
+		expect(await readAt(secs(5))).toEqual({ ok: true });
+		expect((await needsFor(db, await group(), FRI)).items.some((i) => i.id.startsWith('count-differs:'))).toBe(false);
+	}, 20_000);
+
+	test('synced: a count with no row ID is the words to type in With circulator', async () => {
+		const { g } = await synced();
+		await scoped().update(schema.booking, { source_key: 'app:casey-thu', sheet_id: null }, eq(schema.booking.source_key, CASEY_THU));
+		await scoped().update(schema.sheet_plan, { booking_key: 'app:casey-thu' }, eq(schema.sheet_plan.booking_key, CASEY_THU));
+		await saveReport(db, orgId, `volunteer:${CASEY}`, 'app:casey-thu', 'went', { went: 'yes' }, { now: FRI, writer: g.writer });
+		await saveReport(db, orgId, `volunteer:${CASEY}`, 'app:casey-thu', 'count', { signatures: 34 }, { now: FRI, writer: g.writer });
+		const out = await stillOut(db, orgId, '2025-12-05', 10);
+		// Not in the workbook's count, so not among the shifts the Home tab counts.
+		expect(out.shifts.some((o) => o.bookingKey === 'app:casey-thu')).toBe(false);
+		const { collect: rows } = collectList(out, 'synced', '2025-12-05', 'America/New_York');
+		const mine = rows.find((e) => e.rows[0].bookingKey === 'app:casey-thu')!;
+		expect(mine.type).toBe("Type 34 in With circulator on Casey's Shifts row.");
+	}, 20_000);
+
+	test('moved: Choose who picks up fills the open pickup run', async () => {
+		await moved();
+		await scoped().insert(schema.person, { source_key: ALEX, source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		await counted();
+		await back({ how: 'pickup', when: 'after 5 pm' });
+		const [open] = await scoped().select(schema.sheet_run);
+		expect(open).toMatchObject({ kind: 'pickup', runner: null });
+		const done = await nameCollector(db, orgId, DANA, BOOKING, { who: ALEX, whoKind: 'runner', where: null, day: '2025-12-07', when: null }, { now: NOW });
+		expect(done).toMatchObject({ ok: true, words: 'Saved. Alex Sample picks up from Finley on Dec 7.' });
+		const runs = await scoped().select(schema.sheet_run);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({ id: open.id, runner: 'Alex Sample', runner_key: ALEX, date: '2025-12-07', where_text: '12 Sample St NE, after 5 pm' });
+		// A runner fills the run; no receipt (P1).
+		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, FINLEY))).toEqual([]);
+		expect((await bookingOf()).retriever).toBeFalsy();
 	});
 });

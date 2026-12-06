@@ -1,0 +1,187 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
+import { createRawSnippet } from 'svelte';
+import * as schema from '../../src/lib/server/db/schema';
+import { makeOrg, testDb } from '../helpers/db';
+import { eventFor, outcome } from '../helpers/event';
+import { addDays, todayIn } from '../../src/lib/schedule/dates';
+
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
+
+import * as pipelineRoute from '../../src/routes/(app)/pipeline/+page.server';
+import PipelinePage from '../../src/routes/(app)/pipeline/+page.svelte';
+import * as plan from '../../src/routes/(app)/petition/plan/+page.server';
+import Layout from '../../src/routes/(app)/+layout.svelte';
+
+// Made-up people only. Dates are relative to today, as the page reads the clock.
+type Db = Awaited<ReturnType<typeof testDb>>;
+let db: Db;
+let orgId: string;
+let row = 0;
+const today = todayIn('America/New_York');
+const ahead = (n: number) => addDays(today, n);
+
+async function setGroup(set: Partial<typeof schema.org.$inferInsert>) {
+	await db.update(schema.org).set(set).where(eq(schema.org.id, orgId));
+}
+const mirrored = (key: string) => ({ org_id: orgId, source_key: key, source_row: ++row });
+async function person(key: string, name: string, o: Partial<typeof schema.person.$inferInsert> = {}) {
+	await db.insert(schema.person).values({ ...mirrored(key), name, phone: '202-555-0100', email: `${key}@example.org`, home_quadrant: 'NE', home_address: '12 Sample St NE', ...o });
+}
+async function booked(personKey: string, date: string, o: { has?: schema.SheetHas; sheets?: number } = {}) {
+	const shiftKey = `s-${personKey}`;
+	await db.insert(schema.shift).values({ ...mirrored(shiftKey), place_key: 'pl-fix', date, start_time: '10:00', end_time: '12:00', spots: 4 });
+	await db.insert(schema.booking).values({ ...mirrored(`b-${personKey}`), person_key: personKey, shift_key: shiftKey, state: 'booked', asked_at: new Date(Date.now() - 5 * 86_400_000) });
+	if (o.has)
+		await db.insert(schema.sheet_plan).values({
+			org_id: orgId,
+			booking_key: `b-${personKey}`,
+			person_key: personKey,
+			shift_key: shiftKey,
+			has: o.has,
+			sheets: o.sheets ?? null,
+			deliver_to: '12 Sample St NE',
+			answered_at: new Date(Date.now() - 3 * 86_400_000),
+			answered_by: `volunteer:${personKey}`
+		});
+}
+async function newSignup(key: string, name: string, daysAgo: number, o: Partial<typeof schema.person.$inferInsert> = {}) {
+	await person(key, name, { is_new: true, ...o });
+	await db.insert(schema.signup_answer).values({ ...mirrored(`su-${key}`), tab: 'Signups', person_key: key, submitted_on: addDays(today, -daysAgo), answers: [] });
+}
+
+const load = async (path: string, role: 'organizer' | 'viewer' = 'organizer') =>
+	(await pipelineRoute.load(await eventFor(db, orgId, { path, role }))) as Record<string, unknown>;
+const page = async (path: string) => render(PipelinePage as never, { props: { data: await load(path), form: null } as never }).body;
+const panelOf = (body: string, n: number) => {
+	const at = body.indexOf(`aria-label="Stop ${n},`);
+	const end = body.indexOf('</details>', at);
+	return body.slice(at, end);
+};
+
+beforeEach(async () => {
+	db = await testDb();
+	held.db = db;
+	orgId = await makeOrg(db, 'Made-up Group');
+	await setGroup({ time_zone: 'America/New_York', mode: 'moved', petition_on: true });
+	await db.insert(schema.place).values({ ...mirrored('pl-fix'), name: 'Fixture Park' });
+});
+
+describe('the Pipeline page', () => {
+	test('the Pipeline tab shows for organizers after Schedule', () => {
+		const frame = { orgName: 'Made-up Group', who: 'a@example.test', role: 'organizer', mode: 'moved', petitionOn: true, lastMatched: '', readError: null, toFix: null, workbook: null, flash: null };
+		const draw = (role: string) =>
+			render(Layout, { props: { data: { frame: { ...frame, role } }, children: createRawSnippet(() => ({ render: () => '<main>page</main>' })) } as never }).body;
+		const body = draw('organizer');
+		const at = ['>Schedule<', '>Pipeline<', '>People<'].map((w) => body.indexOf(w));
+		expect(at.every((i) => i > 0)).toBe(true);
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+		expect(body).toMatch(/href="\/pipeline"/);
+		expect(draw('viewer')).not.toContain('>Pipeline<');
+	});
+
+	test('seven stops in order, each a dropdown, one open at a time, without script', async () => {
+		const body = await page('/pipeline');
+		expect(body.match(/<details[^>]*name="stops"/g)).toHaveLength(7);
+		expect(body.match(/<details[^>]*name="stops"[^>]*open/g)).toHaveLength(1);
+		const at = [1, 2, 3, 4, 5, 6, 7].map((n) => body.indexOf(`aria-label="Stop ${n},`));
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+		expect(body).toContain('aria-label="Stop 2, Volunteer assigned"');
+	});
+
+	test('an open stop shows its people, paper, gaps, three longest waits and N more', async () => {
+		await newSignup('p1', 'Rowan Example', 9, { phone: null, email: null });
+		await newSignup('p2', 'Avery Sample', 8);
+		await newSignup('p3', 'Finley Mock', 7, { home_quadrant: null });
+		await newSignup('p4', 'Alex Sample', 1);
+		await newSignup('p5', 'Dana Organizer', 0);
+		const panel = panelOf(await page('/pipeline?stop=1'), 1);
+		expect(panel).toContain('5 people');
+		expect(panel).toContain('Sheets: none out yet.');
+		expect(panel).toContain('To fix before you call: 2 records. 1 has no phone or email. 1 has no part of town.');
+		expect(panel).toContain('Show the 2');
+		expect(panel.indexOf('Rowan Example')).toBeLessThan(panel.indexOf('Avery Sample'));
+		expect(panel).toContain('Finley Mock');
+		expect(panel).not.toContain('Dana Organizer');
+		expect(panel).toContain('and 2 more');
+		expect(panel).toMatch(/9 days, late/);
+		expect(panel).toContain('See all 5 below');
+	});
+
+	test('a dropdown row that needs a giver carries its key; other rows carry none', async () => {
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		await person('ph', 'Avery Sample');
+		await booked('ph', ahead(10), { has: 'have', sheets: 20 });
+		const panel = panelOf(await page('/pipeline?stop=4'), 2);
+		// G10: the dropdown's key names who moves the paper, and opens as a job.
+		expect(panel).toMatch(/<a [^>]*data-job[^>]*>(<!---->)?Choose who drops them off/);
+		expect(panel).toMatch(/href="\/petition\/plan\?kind=delivery&amp;person=pd&amp;from=%2Fpipeline%3Fstop%3D2"/);
+		expect(panel).not.toContain('Yes, Avery has 20');
+		expect(panel).toContain('Open stop 2: all 2 people');
+	});
+
+	test('the loop line and the closing line read as the spec', async () => {
+		// One person at stop 3 (a giver named) and one at stop 7 (signatures back).
+		await person('p3', 'Rowan Example');
+		await booked('p3', ahead(9), { has: 'dropoff', sheets: 40 });
+		await db.update(schema.sheet_plan).set({ giver_kind: 'runner', giver: 'Alex Sample', assigned_at: new Date() }).where(eq(schema.sheet_plan.booking_key, 'b-p3'));
+		await person('p7', 'Avery Sample');
+		await booked('p7', ahead(-6));
+		await db.update(schema.booking).set({ state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', in_field_hands: 25 }).where(eq(schema.booking.source_key, 'b-p7'));
+		const body = await page('/pipeline?stop=2');
+		expect(body).toContain('From 7, back to 2: 1 person to book again. Someone who books again starts over at Volunteer assigned.');
+		expect(body).toMatch(/When a row is done, that person moves to 3\s+Sheets assigned to volunteer\. 1 person\s+is there, waiting for the check-in two days before their shift\./);
+		expect(body).toContain('Go to 3, Sheets assigned to volunteer');
+	});
+
+	test('the open stop is pressed in; default is the stop with most late, else 2', async () => {
+		expect((await load('/pipeline')).stop).toBe(2);
+		await newSignup('p1', 'Rowan Example', 9);
+		const data = await load('/pipeline');
+		expect(data.stop).toBe(1);
+		const body = render(PipelinePage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(/aria-current="step"[^>]*>[\s\S]*?aria-label="Stop 1,/);
+		expect(body.match(/aria-current="step"/g)).toHaveLength(1);
+	});
+
+	test('a job saved from the Pipeline without script returns to /pipeline?stop=n', async () => {
+		await person('pd', 'Rowan Example');
+		const ev = await eventFor(db, orgId, { path: '/petition/plan', form: { kind: 'delivery', person: 'pd', other: 'Alex Sample', date: ahead(1), sheets: '40', how: 'knows', from: '/pipeline?stop=2' } });
+		const { thrown, returned } = await outcome(() => plan.actions.default(ev));
+		expect(returned).toBeUndefined();
+		expect(thrown).toMatchObject({ status: 303, location: '/pipeline?stop=2' });
+		const outside = await eventFor(db, orgId, { path: '/petition/plan', form: { kind: 'delivery', person: 'pd', other: 'Alex Sample', date: ahead(1), sheets: '40', how: 'knows', from: 'https://example.invalid' } });
+		expect((await outcome(() => plan.actions.default(outside))).thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+
+	test('mirror: no keys; each row says Change it in the workbook', async () => {
+		await setGroup({ mode: 'mirror' });
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		const body = await page('/pipeline?stop=2');
+		const list = body.slice(body.indexOf('id="stop-list"'));
+		expect(list).toContain('Change it in the workbook.');
+		expect(list).not.toContain('Choose who drops them off');
+		expect(list).not.toContain('data-job');
+	});
+
+	test('a viewer cannot open the pipeline', async () => {
+		const { thrown } = await outcome(() => load('/pipeline', 'viewer'));
+		expect(thrown?.status).toBe(403);
+	});
+});
+
+describe('the station words are body text (red team 8)', () => {
+	test("the station's Next sentence and late count use the body size", async () => {
+		const { readFileSync } = await import('node:fs');
+		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
+		for (const sel of ['.station .next', '.station .late']) {
+			const block = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
+			expect(block, sel).toContain('font-size: var(--fs-body)');
+		}
+	});
+});

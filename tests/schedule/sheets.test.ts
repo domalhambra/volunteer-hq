@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
 	returnDefault,
 	returnLine,
+	reportLine,
 	reportNext,
 	sheetLine,
 	sheetsGaps,
@@ -286,5 +287,25 @@ describe('words', () => {
 	test('no word in sheets.ts carries an em dash', () => {
 		const src = readFileSync('src/lib/schedule/sheets.ts', 'utf8');
 		expect(src).not.toContain('—');
+	});
+});
+
+describe('reportLine (8.2)', () => {
+	const r = { went: 'yes' as const, signatures: 34, busy: 'busy' as const, go_back: 'yes' as const, return_how: 'pickup' as const, return_where: '12 Sample St NE', return_when: 'after 5 pm' };
+	const shift = { date: '2025-12-06', where: 'Sample Farmers Market' };
+	test('the spec line', () => {
+		expect(reportLine(r, shift, '2025-12-08')).toBe('Saturday at Sample Farmers Market: went, 34 signatures, busy, worth going back. Way back: pick up from 12 Sample St NE after 5 pm.');
+	});
+	test('other ways back, a blank report, and an older shift by its date', () => {
+		expect(reportLine({ ...r, busy: null, go_back: 'maybe', return_how: 'dropoff', return_where: 'office front desk', return_when: 'Monday' }, shift, '2025-12-08')).toBe(
+			'Saturday at Sample Farmers Market: went, 34 signatures, maybe worth going back. Way back: drops them at the office front desk, Monday.'
+		);
+		expect(reportLine({ ...r, return_how: 'handover', return_where: null, return_when: null }, shift, '2025-12-08', 'Dana Organizer')).toContain('Way back: hands them to Dana Organizer.');
+		expect(reportLine({ ...r, went: 'no', signatures: null, busy: null, go_back: null, return_how: 'none', return_where: null, return_when: null }, shift, '2025-12-20')).toBe(
+			'Dec 6 at Sample Farmers Market: did not go. Way back: has no sheets.'
+		);
+		expect(reportLine({ ...r, signatures: 0, return_how: 'keep', return_where: null, return_when: null }, shift, '2025-12-08')).toContain('no signatures');
+		expect(reportLine({ ...r, signatures: 0, return_how: 'keep', return_where: null, return_when: null }, shift, '2025-12-08')).toContain('Way back: keeps the blank sheets.');
+		expect(reportLine({ ...r, return_how: null }, shift, '2025-12-08')).not.toContain('Way back');
 	});
 });

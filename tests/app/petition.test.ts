@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { HANDOFF_KINDS, cancelRun, finishRun, inHandOn, keeperReceived, logHandoff, openRun, petitionNeeds, petitionState, planRun, receiveSigned, recordCheck } from '../../src/lib/server/app/petition';
-import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { needsFor } from '../../src/lib/server/app/needs';
+import type { NeedAction } from '../../src/lib/schedule/needs';
 import { saveReport, saveWayBack } from '../../src/lib/server/app/report';
 import { handoffEffect, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
@@ -1185,15 +1187,15 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect((await handoffsOf(FINLEY)).find((h) => h.what_happened === 'Filled sheets turned in')?.signatures).toBe(34);
 	});
 
-	test('a receipt calls off only a pickup nobody has taken', async () => {
+	test('a receipt calls off a pickup, taken or not (red team 4)', async () => {
 		await reported();
-		// Rowan's pickup has a runner, not done yet: it stays for the organizer and Alex to settle.
+		// Rowan's pickup has a runner, not done yet: the receipt calls it off too, and Alex's link says the sheets are in.
 		const open = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, ROWAN))).find((r) => r.kind === 'pickup')!;
 		await planRun(db, orgId, DANA, { kind: 'pickup', personKey: ROWAN, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-09', where: null, sheets: 10, runnerKnows: true, runId: open.id });
 		await receiveSigned(db, orgId, DANA, [FIN_SAT, ROW_SAT], null);
 		const runs = await scoped().select(schema.sheet_run);
 		expect(runs.find((r) => r.person_key === FINLEY)?.flag).toBe('cancelled');
-		expect(runs.find((r) => r.person_key === ROWAN)).toMatchObject({ flag: null, runner: 'Alex Sample' });
+		expect(runs.find((r) => r.person_key === ROWAN)).toMatchObject({ flag: 'cancelled', runner: 'Alex Sample' });
 	});
 
 	test('Got them from someone who holds nothing of that person is refused', async () => {
@@ -1217,6 +1219,80 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect(direct.turnedIn).toBe(31 + 34);
 	}, 40_000);
 
+	/** Presses a receipt key as the browser posts it: its fields and a back path. */
+	async function press(key: NeedAction, back: string) {
+		if (!('post' in key)) throw new Error(`${key.label} is a link`);
+		const action = key.post.split('?/')[1] as 'received' | 'keeper';
+		const ev = await eventFor(db, orgId, { path: key.post, form: { ...key.fields, back } });
+		const r = await outcome(() => sheetsRoute.actions[action](ev as never));
+		const flash = (ev as unknown as { cookies: { store: Map<string, string> } }).cookies.store.get('vhq_flash');
+		return { r, flash: flash ? (JSON.parse(flash) as { words: string; undo?: string }) : null };
+	}
+	const collectOn = async (today: string, viewer: string | null = null) => collectList(await stillOut(db, orgId, today, 10), 'moved', today, 'America/New_York', viewer);
+
+	test("the collect list's Got them is the organizer's receipt, and comes back with its Undo", async () => {
+		await reported();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		await scoped().update(schema.shift_report, { return_how: 'dropoff', return_where: 'Office front desk', return_when: null }, eq(schema.shift_report.booking_key, FIN_SAT));
+		const key = (await collectOn('2025-12-08')).dropoffs.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
+		expect(key).toEqual({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([FIN_SAT]) } });
+		const { r, flash } = await press(key, '/petition/sheets#still-out');
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets#still-out' });
+		expect(flash).toMatchObject({ words: "Saved. Got Finley M.'s 34 signatures." });
+		expect(flash?.undo).toBeTruthy();
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ with_circulator: null, in_field_hands: 34 });
+		expect((await bookingRow(FIN_SAT)).retriever).toBeTruthy();
+		const back = (await handoffsOf(FINLEY)).filter((h) => h.what_happened === 'Filled sheets dropped off');
+		expect(back).toHaveLength(1);
+		expect(back[0]).toMatchObject({ signatures: 34, where_text: 'Office front desk', runner_key: null });
+		expect(await stillOutKeys()).not.toContain(FIN_SAT);
+		// Pressed again, the sheets are already in: refused in words.
+		expect((await press(key, '/petition/sheets')).r.returned).toMatchObject({ status: 400 });
+		// A back path off the site falls back to Who has sheets; a synced group types its Retriever (403).
+		const rowan = (await collectOn('2025-12-08')).collect.find((e) => e.rows[0].bookingKey === ROW_SAT)!;
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect((await press({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([ROW_SAT]) } }, '/updates')).r.thrown).toMatchObject({ status: 403 });
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		expect(rowan.keys.map((k) => k.label)).toEqual(['Choose who picks up']);
+		expect((await press({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([ROW_SAT]) } }, '//example.org')).r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+
+	test("Got them from Alex, on the collect list and on the keeper's Updates, is the keeper's receipt with the runner's key", async () => {
+		await reported();
+		// The signed-in member of the test events is the keeper here.
+		const KEEPER = 'someone@example.org';
+		await db.insert(schema.member).values({ org_id: orgId, email: KEEPER, role: 'organizer', name: 'Sam Keeper' });
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: KEEPER }] }).where(eq(schema.org.id, orgId));
+		await runnerPicksUp(FINLEY);
+		expect((await stillOut(db, orgId, '2025-12-08', 10)).shifts.find((o) => o.bookingKey === FIN_SAT)).toMatchObject({ withRunner: 'with Alex', runnerKey: ALEX });
+		const key = (await collectOn('2025-12-08', KEEPER)).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
+		expect(key).toEqual({ label: 'Got them from Alex', post: '/petition/sheets?/keeper', fields: { runner: ALEX, bookings: JSON.stringify([FIN_SAT]) } });
+		// Another organizer sees the organizer's Got them (C1), and cannot press the keeper's receipt.
+		expect((await collectOn('2025-12-08', DANA)).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0]).toEqual({
+			label: 'Got them',
+			post: '/petition/sheets?/received',
+			fields: { bookings: JSON.stringify([FIN_SAT]) }
+		});
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		expect((await press(key, '/updates')).r.returned).toMatchObject({ status: 400, data: { error: 'Only the Petition Keeper presses Got them from the runner. Use Got them.' } });
+		expect(await handoffsOf(FINLEY)).not.toContainEqual(expect.objectContaining({ what_happened: 'Filled sheets turned in' }));
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: KEEPER }] }).where(eq(schema.org.id, orgId));
+		const coming = (await needsFor(db, await group(), NOW, KEEPER)).items.find((i) => i.id === `coming:${FIN_SAT}`)!;
+		expect(coming.actions).toEqual([key]);
+		const { r, flash } = await press(coming.actions[0], '/updates');
+		expect(r.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect(flash).toMatchObject({ words: 'Saved. Got 34 signatures from Alex S.' });
+		expect(flash?.undo).toBeTruthy();
+		const turned = (await handoffsOf(FINLEY)).filter((h) => h.what_happened === 'Filled sheets turned in');
+		expect(turned).toHaveLength(1);
+		expect(turned[0]).toMatchObject({ runner_key: ALEX, handed_by_or_to: 'Alex Sample', signatures: 34, sheets: 10 });
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ with_circulator: null, in_field_hands: 34 });
+		expect(await stillOutKeys()).not.toContain(FIN_SAT);
+		expect((await needsFor(db, await group(), NOW, KEEPER)).items.some((i) => i.id === `coming:${FIN_SAT}`)).toBe(false);
+		// A runner who holds nothing of that person: refused.
+		expect((await press({ ...key, fields: { runner: ALEX, bookings: JSON.stringify([ROW_SAT]) } } as NeedAction, '/updates')).r.returned).toMatchObject({ status: 400 });
+	});
+
 	test('Signed sheets with runner moves nothing on the ledgers', () => {
 		expect(handoffEffect('Signed sheets with runner')).toBeNull();
 		expect(handoffEffect('Filled sheets turned in')).toBe('back');
@@ -1226,6 +1302,23 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect(sheetsOutFrom([{ what_happened: 'Blank sheets delivered', sheets: 10 }, { what_happened: 'Signed sheets with runner', sheets: 10 }])).toBe(10);
 		expect(inHandOn([], [{ date: '2025-12-01', what_happened: 'Signed sheets with runner', signatures: 34 }], '2025-12-08')).toBe(0);
 		expect(inHandOn([], [{ date: '2025-12-01', what_happened: 'Filled sheets turned in', signatures: 34 }], '2025-12-08')).toBe(34);
+	});
+
+	test("the two ledgers: a runner's delivery and own shift count for the volunteer, and a receipt brings them back (PF11)", async () => {
+		await reported();
+		// Dana puts 60 blank sheets in Alex's stock: a stock row, never Alex's own sheets out.
+		await scoped().insert(schema.handoff, { source_key: 'app:alex-stock', source_row: 0, person_key: ALEX, date: '2025-12-05', what_happened: 'Blank sheets delivered', sheets: 60, runner_key: ALEX });
+		expect((await ledgers(ALEX)).out).toBe(0);
+		// Alex works Saturday too, with 15 sheets from stock: those are Alex's own.
+		const ALEX_SAT = 'app:booking-alex-sat';
+		await scoped().insert(schema.booking, { source_key: ALEX_SAT, source_row: 0, person_key: ALEX, shift_key: SHIFT, state: 'booked', with_circulator: 20 });
+		await scoped().insert(schema.handoff, { source_key: 'app:alex-own', source_row: 0, person_key: ALEX, date: '2025-12-05', what_happened: 'Own shift, from stock', sheets: 15, runner_key: ALEX });
+		expect((await ledgers(ALEX)).out).toBe(15);
+		// The organizer's receipt brings back Alex's own 15, not the stock.
+		await receiveSigned(db, orgId, DANA, [ALEX_SAT], null);
+		expect((await handoffsOf(ALEX)).find((h) => h.what_happened === 'Filled sheets dropped off')).toMatchObject({ sheets: 15, signatures: 20 });
+		expect((await ledgers(ALEX)).out).toBe(0);
+		expect(sheetsOutFrom(await handoffsOf(ALEX))).toBe(0);
 	});
 
 	test('a receipt closes the stack; the next booking starts a new one', async () => {

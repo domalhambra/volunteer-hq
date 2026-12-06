@@ -48,7 +48,7 @@ describe('a place on the day', () => {
 		expect(body).toContain('1 of 1');
 		expect(body).toContain('Full');
 		expect(keysOf(body).filter((k) => k === 'Put someone here')).toHaveLength(1);
-		expect(body).toContain('href="/book?shift=s1"');
+		expect(body).toContain('href="/book?shift=s1&amp;from=%2Fschedule%3Fday%3D2025-12-05" data-job');
 	});
 
 	test("a person's actions sit in one Change menu, named for the person", () => {
@@ -89,7 +89,7 @@ describe('a place on the day', () => {
 
 	test('No reply is a key reading No reply · Call that opens the call page', () => {
 		const body = card([shift('s1', '10:00', 6, [person({ state: 'booked' })])]);
-		expect(body).toMatch(/<a class="key key-action reach[ "][^>]*href="\/people\/email%3Aavery%40example\.org\/call">/);
+		expect(body).toMatch(/<a class="key key-action reach[ "][^>]*href="\/people\/email%3Aavery%40example\.org\/call\?from=[^"]*" data-job[^>]*>/);
 		expect(keysOf(body)).toContain('No reply · Call or text Avery Example');
 		expect(body).not.toContain('Check in');
 	});

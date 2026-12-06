@@ -28,7 +28,11 @@ the place to edit. Then the two are synced: volunteers book themselves in the
 app, and every change reaches both sides. When the organizer is ready, they
 move over, and the app becomes the place to edit.
 
-## Current status (2026-12-04)
+## Current status (2026-12-05)
+
+- Sheets at sign-up, the after-event report and the Pipeline built and reviewed: spec `docs/superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md`, plan `docs/superpowers/plans/2026-12-05-sheets-at-sign-up-and-after-event-report.md`. The sheets question after booking, the volunteer's signature collection report, getting signatures back (receipts, runners on their own link, the collect list), the app writing a synced group's Sheet log, and the Pipeline page with its stop marker. Most of the spec's open questions (section 14) still wait on Lea, Dennis or Dom; the build follows what the design does until they are answered.
+
+## Status on 2026-12-04
 
 - Two-way sync and the self-scheduler built and reviewed: spec `docs/superpowers/specs/2026-12-04-two-way-sync-and-self-scheduler-design.md`, plan `docs/superpowers/plans/2026-12-04-two-way-sync-and-self-scheduler.md`. One Shifts row per spot, the volunteer's picker (a list by day and a strip of days), and start-only shifts added 2026-12-04. The first live test on the real workbook is the next step, on Dom's word.
 

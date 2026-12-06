@@ -130,7 +130,7 @@ describe('the places list', () => {
 	test('a place with no shifts coming up links to Add days and times when moved', () => {
 		const b = listHtml([card()], true);
 		expect(b).toContain('No shifts coming up');
-		expect(b).toMatch(/<a [^>]*href="\/places\/place%3Aexample%20market\?edit=1"[^>]*>Add days and times<\/a>/);
+		expect(b).toMatch(/<a [^>]*href="\/places\/place%3Aexample%20market\?edit=1&amp;from=%2Fplaces" data-job[^>]*>Add days and times<\/a>/);
 	});
 
 	test('a synced or mirror place with no shifts says to add them in the workbook', () => {

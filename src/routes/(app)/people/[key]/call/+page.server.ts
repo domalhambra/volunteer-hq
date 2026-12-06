@@ -1,4 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { safeBack } from '../../../../../lib/server/safeBack';
+import { stopMove, stopNow } from '../../../../../lib/server/app/pipeline';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { answerer, flash, organizer } from '../../../../../lib/server/app/guard';
@@ -60,7 +62,8 @@ export const load: PageServerLoad = async (event) => {
 			goodToKnow.length ? goodToKnow.join(', ') : null
 		].filter((x): x is string => !!x),
 		text: `Hi ${first}, it's ${organizerName} with ${org.name}. Thanks for signing up. Could you help on a ${when}${areas.length ? ` in ${areas[0]}` : ''}? Reply with a day that works.`,
-		outcomes: OUTCOMES
+		outcomes: OUTCOMES,
+		from: safeBack(event.url.searchParams.get('from'), `/people/${encodeURIComponent(key)}`)
 	};
 };
 
@@ -68,12 +71,15 @@ export const actions: Actions = {
 	outcome: async (event) => {
 		const { member, org } = answerer(event);
 		const key = event.params.key!;
-		const kind = String((await event.request.formData()).get('kind') ?? '');
+		const posted = await event.request.formData();
+		const kind = String(posted.get('kind') ?? '');
+		const from = safeBack(posted.get('from'), `/people/${encodeURIComponent(key)}`);
 		const logged = kind === 'said-yes' ? 'talked' : kind;
 		if (!(logged in CONTACT_KINDS)) return fail(400, { error: 'Pick what happened.' });
+		const before = await stopNow(getDb(), org, key);
 		const done = await logContact(getDb(), org.id, member.email, key, logged as ContactKind);
 		if (!done) return fail(404, { error: 'That person is not on your list.' });
-		flash(event.cookies, done.words, done.change);
-		redirect(303, kind === 'said-yes' ? `/book?person=${encodeURIComponent(key)}` : `/people/${encodeURIComponent(key)}`);
+		flash(event.cookies, done.words, done.change, await stopMove(getDb(), org, key, before));
+		redirect(303, kind === 'said-yes' ? `/book?person=${encodeURIComponent(key)}&from=${encodeURIComponent(from)}` : from);
 	}
 };

@@ -5,6 +5,8 @@
 	import { statusWord } from '../schedule/personWords';
 	import Button from './Button.svelte';
 	import SheetTag from './SheetTag.svelte';
+	import { withFrom } from './jobLink';
+	import StopDisc from './StopDisc.svelte';
 
 	// One place on one day as a card: the place, then a line per time slot (the
 	// time, how full, Put someone here), then the people in two columns. Each
@@ -16,8 +18,20 @@
 		moved,
 		canAnswer,
 		today,
-		zone = 'UTC'
-	}: { place: PlaceDay; organizer: boolean; moved: boolean; canAnswer: boolean; today: string; zone?: string } = $props();
+		zone = 'UTC',
+		from,
+		stops = {}
+	}: {
+		place: PlaceDay;
+		organizer: boolean;
+		moved: boolean;
+		canAnswer: boolean;
+		today: string;
+		zone?: string;
+		from?: string;
+		/** Each person's stop, for the marker beside the name (Task 15). */
+		stops?: Record<string, { n: number; name: string }>;
+	} = $props();
 
 	const first = (short: string) => short.split(' ')[0];
 	const WORD_CLASS = { Confirmed: 'tag ok', Tentative: 'tag', Booked: 'tag', New: 'tag new' } as const;
@@ -39,9 +53,9 @@
 				{#if slot.open > 0}
 					<span class="lateness">{slot.open} open</span>
 					{#if organizer && canAnswer}
-						<Button variant="row" href={`/book?shift=${encodeURIComponent(slot.key)}`}>Put someone here</Button>
+						<Button variant="row" href={withFrom(`/book?shift=${encodeURIComponent(slot.key)}`, from ?? back)} job>Put someone here</Button>
 					{:else if organizer}
-						<Button variant="row" href={`/refill?shift=${encodeURIComponent(slot.key)}`}>Who could fill it</Button>
+						<Button variant="row" href={withFrom(`/refill?shift=${encodeURIComponent(slot.key)}`, from ?? back)} job>Who could fill it</Button>
 					{/if}
 				{:else}
 					<span class="tag ok">Full</span>
@@ -53,11 +67,12 @@
 						{@const word = statusWord(p, today, zone)}
 						<li>
 							<span class="grow">
+								{#if organizer && stops[p.personKey]}<StopDisc n={stops[p.personKey].n} name={stops[p.personKey].name} sm />{/if}
 								{#if organizer}<a href={`/people/${encodeURIComponent(p.personKey)}`}>{p.name}</a>{:else}{p.short}{/if}
 								{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
 							</span>
 							{#if word === 'No reply' && organizer}
-								<a class="key key-action reach" href={`/people/${encodeURIComponent(p.personKey)}/call`}>
+								<a class="key key-action reach" href={withFrom(`/people/${encodeURIComponent(p.personKey)}/call`, from ?? back)} data-job>
 									<span class="lamp" aria-hidden="true"></span><span class="reach-word">No reply</span> · Call{' '}<span class="sr">or text {p.name}</span>
 								</a>
 							{:else if word === 'No reply'}
@@ -78,7 +93,7 @@
 											{@render answer('cancel', p, `${first(p.short)} can't make it`, back)}
 										{/if}
 										{#if moved}
-											<Button variant="row" href={`/book?person=${encodeURIComponent(p.personKey)}&move=${encodeURIComponent(p.bookingKey)}`}>Move to another shift</Button>
+											<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(p.personKey)}&move=${encodeURIComponent(p.bookingKey)}`, from ?? back)} job>Move to another shift</Button>
 											{@render answer(p.plusOne ? 'noplusone' : 'plusone', p, p.plusOne ? 'No +1' : 'Bringing +1', back)}
 										{/if}
 									</div>

@@ -7,6 +7,8 @@
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import NeedsCard from '../../../../lib/components/NeedsCard.svelte';
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
+	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
+	import NextStop from '../../../../lib/components/NextStop.svelte';
 	let { data, form }: PageProps = $props();
 
 	const LIMIT = 10;
@@ -44,6 +46,8 @@
 				: (h.daysHeld ?? 0) > 10
 					? 'No pickup set'
 					: 'No pickup needed yet';
+	/** Where a job opened here returns (G23). */
+	const SHEETS = '/petition/sheets';
 </script>
 
 <svelte:head>
@@ -72,14 +76,14 @@
 			{/if}
 		</p>
 		{#if data.moved}
-			<Button variant="primary" href="/petition/handoff"
+			<Button variant="primary" href={withFrom('/petition/handoff', SHEETS)} job
 				><svg class="glyph" aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 3v12M3 9h12" /></svg>Log a handoff</Button
 			>
 		{/if}
 	</div>
 	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet log tab in the workbook.</p>{/if}
 
-	<NeedsCard items={data.needs} />
+	<NeedsCard items={data.needs} from={SHEETS} />
 
 	{#if data.arrange.length}
 		<section class="group" aria-labelledby="arrange-h">
@@ -103,7 +107,7 @@
 						</div>
 						{#if r.key}
 							{#if 'href' in r.key}
-								<Button variant="row" href={r.key.href}>{r.key.label}</Button>
+								<Button variant="row" href={jobAction(r.key.href, SHEETS).href} job={jobAction(r.key.href, SHEETS).job}>{r.key.label}</Button>
 							{:else}
 								<form method="POST" action={r.key.post}>
 									{#each Object.entries(r.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -147,7 +151,7 @@
 						<div><a href={`/people/${q(b.personKey)}`}><strong>{b.name}</strong></a></div>
 						<p>{b.words}</p>
 						<div class="acts">
-							{#each b.keys as k (k.label)}<Button variant="row" href={k.href}>{k.label}</Button>{/each}
+							{#each b.keys as k (k.label)}<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>{/each}
 						</div>
 					</li>
 				{/each}
@@ -179,7 +183,7 @@
 						{#if w.delivery}
 							<Button variant="row" href={`#run-${w.delivery.id}`}>Mark delivered<span class="sr">: {w.name}</span></Button>
 						{:else}
-							<Button variant="row" href={`/petition/plan?kind=delivery&person=${q(w.personKey)}`}>Plan the delivery<span class="sr">{' '}for {w.name}</span></Button>
+							<Button variant="row" href={withFrom(`/petition/plan?kind=delivery&person=${q(w.personKey)}`, SHEETS)} job>Plan the delivery<span class="sr">{' '}for {w.name}</span></Button>
 						{/if}
 					{/if}
 				</li>
@@ -230,15 +234,15 @@
 							{#if h.pickup}
 								<Button variant="row" href={`#run-${h.pickup.id}`}>Mark picked up<span class="sr">: {h.name}</span></Button>
 							{:else if planFirst}
-								<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/plan?kind=pickup&person=${q(h.key)}`, SHEETS)} job>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>
 							{:else}
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}`}>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}`, SHEETS)} job>Log a handoff<span class="sr">{' '}for {h.name}</span></Button>
 							{/if}
 							<Menu label="More">
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=picked-up`}>Picked up sheets<span class="sr">{' '}from {h.name}</span></Button>
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=dropped-off`}>Gave more sheets<span class="sr">{' '}to {h.name}</span></Button>
-								<Button variant="row" href={`/petition/handoff?person=${q(h.key)}&kind=passed-on`}>Passed sheets to someone<span class="sr">{' '}from {h.name}</span></Button>
-								{#if !planFirst}<Button variant="row" href={`/petition/plan?kind=pickup&person=${q(h.key)}`}>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>{/if}
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=picked-up`, SHEETS)} job>Picked up sheets<span class="sr">{' '}from {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=dropped-off`, SHEETS)} job>Gave more sheets<span class="sr">{' '}to {h.name}</span></Button>
+								<Button variant="row" href={withFrom(`/petition/handoff?person=${q(h.key)}&kind=passed-on`, SHEETS)} job>Passed sheets to someone<span class="sr">{' '}from {h.name}</span></Button>
+								{#if !planFirst}<Button variant="row" href={withFrom(`/petition/plan?kind=pickup&person=${q(h.key)}`, SHEETS)} job>Plan a pickup<span class="sr">{' '}from {h.name}</span></Button>{/if}
 							</Menu>
 						</div>
 					{:else}
@@ -283,6 +287,7 @@
 			</ul>
 		</section>
 	{/if}
+	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
 </main>
 
 {#snippet entries(list: typeof data.collect, label: string)}
@@ -297,12 +302,21 @@
 					<p>{e.words}</p>
 					{#if e.late}<p class="late">{e.late}</p>{/if}
 					<p class:danger={e.overdue}>{e.days === 0 ? 'Today' : `${e.days} ${e.days === 1 ? 'day' : 'days'} out`}{e.overdue ? ': past the limit' : ''}</p>
+					{#if e.wrote}<p class="quiet">The app wrote this on the Sheet log: {e.wrote}</p>{/if}
 					{#if e.type}<p class="quiet">{e.type}</p>{/if}
 				</div>
 				<div class="acts">
 					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}
 					{#each e.keys as k (k.label)}
-						{#if 'href' in k}<Button variant="row" href={k.href}>{k.label}</Button>{/if}
+						{#if 'href' in k}
+							<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>
+						{:else}
+							<form method="POST" action={k.post}>
+								{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+								<input type="hidden" name="back" value="/petition/sheets#still-out" />
+								<Button variant="row">{k.label}</Button>
+							</form>
+						{/if}
 					{/each}
 				</div>
 			</li>

@@ -7,6 +7,7 @@ import { forOrg } from '../../../../../lib/server/db/scope';
 import { answerer, flash } from '../../../../../lib/server/app/guard';
 import { firstName } from '../../../../../lib/server/app/petition';
 import { enterReport, reportFormFor } from '../../../../../lib/server/app/reportEntry';
+import { stopMove, stopNow } from '../../../../../lib/server/app/pipeline';
 import { safeBack } from '../../../../../lib/server/safeBack';
 import { readGroup } from '../../../../../lib/server/mirror/screens';
 
@@ -38,9 +39,11 @@ export const actions: Actions = {
 		const key = event.params.key!;
 		const form = await event.request.formData();
 		const group = (await readGroup(getDb(), org.id)) ?? org;
+		const before = await stopNow(getDb(), group, key);
 		const done = await enterReport(getDb(), group, member.email, key, form);
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words);
+		// 10.3: the note names the move.
+		flash(event.cookies, done.words, undefined, await stopMove(getDb(), group, key, before));
 		redirect(303, safeBack(form.get('from'), `/people/${encodeURIComponent(key)}`));
 	}
 };

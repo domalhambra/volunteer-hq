@@ -576,6 +576,9 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		await move();
 		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: 'many' });
 		expect(returned<{ error: string }>(r).error).toBe('Type a number of sheets.');
+		// Over the shared ceiling (re-check 4).
+		const big = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '10001' });
+		expect(returned<{ error: string }>(big).error).toBe('Type a number of sheets.');
 		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
 	});
 

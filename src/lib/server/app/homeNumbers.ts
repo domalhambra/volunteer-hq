@@ -9,6 +9,7 @@ import { isLiveRun, LATE } from '../../schedule/custody';
 import { handoffEffect, isDrop, sheetsOutFrom } from '../../schedule/handoffs';
 import type { NeedAction } from '../../schedule/needs';
 import { appEdits, canChange, writesWorkbook, keepsReading, type Mode } from './mode';
+import { rowIdOf } from '../sync/shiftCells';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -160,17 +161,25 @@ export type StillOut = {
 	group: string;
 	/** "with Alex": a runner's Done on a pickup, until the keeper or an organizer has them (C2). */
 	withRunner: string | null;
+	/** That runner's person key, for the keeper's receipt (`keeperReceived`); null when the run names no person. */
+	runnerKey: string | null;
 	/** The person's live pickup run not done yet, with its runner when one is named. */
 	run: { id: string; runner: string | null; date: string } | null;
 	/** Synced: the collector named for the stack (Who picks up, W3). */
 	collector: string | null;
+	/** The day the collector was named for (Due back), else null. */
+	collectOn: string | null;
+	/** The stack the booking's plan is on, for what the app wrote on its Sheet log row (G24). */
+	stackId: string | null;
+	/** Synced: a count the app could not write, because the booking has no Shifts row ID (W2). */
+	noRowId: boolean;
 	/** A report is saved for this booking, finished or not. */
 	hasReport: boolean;
 	/** When the report was finished, else null. */
 	reportedAt: Date | null;
 };
 
-const firstWord = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
+export const firstWord = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || shortName(name);
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
 
@@ -212,20 +221,27 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 	const planOf = new Map(plans.map((p) => [p.booking_key, p]));
 	const nameOf = new Map<string, string>([...places.map((p) => [p.source_key, p.name] as const), ...events.map((e) => [e.source_key, e.event ?? 'Event'] as const)]);
 	const spots = group?.drop_spots ?? [];
+	const synced = !!group && writesWorkbook(group.mode);
 	const list: StillOut[] = [];
+	const unwritten: StillOut[] = [];
 	for (const b of bookings) {
 		const s = shiftOf.get(b.shift_key);
-		if (!s || s.date > today || !(b.with_circulator && b.with_circulator > 0) || (b.retriever ?? '').trim()) continue;
+		if (!s || s.date > today || (b.retriever ?? '').trim()) continue;
+		const r = reportOf.get(b.source_key);
+		// Synced, no row ID: the count stays on the report and someone types it (W2).
+		const noRowId =
+			synced && schema.HOLDS_SPOT.includes(b.state) && !rowIdOf(b) && !(b.with_circulator && b.with_circulator > 0) && (r?.signatures ?? 0) > 0 && b.in_field_hands === null && b.validated === null;
+		if (!noRowId && !(b.with_circulator && b.with_circulator > 0)) continue;
 		const p = personOf.get(b.person_key);
 		const days = daysBetween(s.date, today);
-		const r = reportOf.get(b.source_key);
 		const way = r?.return_how ? wayShown(r, spots, members, bookings, shiftOf) : null;
 		const toMember = way?.how === 'handover' && !!r?.return_who_key && members.some((m) => m.id === r.return_who_key);
 		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x));
 		const done = mine.filter((x) => x.done_at && x.date >= s.date && filled(x.runner)).sort((x, y) => y.date.localeCompare(x.date))[0];
 		const open = mine.find((x) => !x.done_at) ?? null;
 		const what = way && (way.how === 'pickup' || way.how === 'dropoff') ? way.where : way?.how === 'handover' ? (r?.return_who_key ?? way.who) : null;
-		list.push({
+		const plan = planOf.get(b.source_key);
+		(noRowId ? unwritten : list).push({
 			bookingKey: b.source_key,
 			personKey: b.person_key,
 			shiftKey: b.shift_key,
@@ -235,25 +251,32 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 			flags: contactFlags(p?.phone, p?.email),
 			date: s.date,
 			where: nameOf.get(s.place_key ?? s.event_key ?? '') ?? 'Somewhere',
-			signatures: b.with_circulator,
+			signatures: noRowId ? r!.signatures! : b.with_circulator!,
 			days,
 			late: days > overdueDays,
 			way,
 			toMember,
 			group: what && filled(what) ? `${b.shift_key}|${way!.how}|${what.trim().toLowerCase()}` : b.source_key,
 			withRunner: done ? `with ${firstWord(done.runner)}` : null,
+			runnerKey: done?.runner_key ?? null,
 			run: open ? { id: open.id, runner: open.runner, date: open.date } : null,
-			collector: planOf.get(b.source_key)?.collector ?? null,
+			collector: plan?.collector ?? null,
+			collectOn: plan?.collect_on ?? null,
+			stackId: plan?.stack_id ?? null,
+			noRowId,
 			hasReport: !!r,
 			reportedAt: r?.finished_at ?? null
 		});
 	}
-	list.sort((a, b) => b.days - a.days || a.name.localeCompare(b.name));
+	const byDays = (a: StillOut, b: StillOut) => b.days - a.days || a.name.localeCompare(b.name);
+	list.sort(byDays);
 	return {
 		shifts: list,
 		signatures: list.reduce((n, x) => n + x.signatures, 0),
 		late: list.filter((x) => x.late).length,
-		keeper: petitionKeeper(spots, members)
+		keeper: petitionKeeper(spots, members),
+		/** Synced counts with no Shifts row to write them to: on the collect list, never in the workbook's totals (W2). */
+		unwritten: unwritten.sort(byDays)
 	};
 }
 
@@ -298,11 +321,45 @@ export type CollectEntry = {
 	type: string | null;
 };
 
-const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+export const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
 const q = encodeURIComponent;
 
 /** "Call or text Finley": the person page, where their phone and email are. */
 export const callOrText = (first: string, personKey: string): { label: string; href: string } => ({ label: `Call or text ${first}`, href: `/people/${q(personKey)}` });
+
+/** The plan screen for a pickup: fill the open run with nobody on it, else plan a new one. */
+export const planPickupHref = (o: Pick<StillOut, 'run' | 'personKey'>) =>
+	o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}`;
+
+/** Where the receipts are pressed (C1, C2): the actions on Who has sheets. */
+export const RECEIPT_ACTIONS = { received: '/petition/sheets?/received', keeper: '/petition/sheets?/keeper' } as const;
+
+/** An organizer's Got them (C1): one receipt for every booking of the entry (`receiveSigned`). */
+export const gotThem = (label: string, rows: Pick<StillOut, 'bookingKey'>[]): NeedAction => ({
+	label,
+	post: RECEIPT_ACTIONS.received,
+	fields: { bookings: JSON.stringify(rows.map((r) => r.bookingKey)) }
+});
+
+/**
+ * "Got them from Alex" (C2): the keeper's receipt from the runner who has
+ * them (`keeperReceived`), for the rows that runner holds. A run that names
+ * no person falls back to the organizer's Got them.
+ */
+export function gotFromRunner(o: Pick<StillOut, 'withRunner' | 'runnerKey'>, rows: Pick<StillOut, 'bookingKey' | 'withRunner' | 'runnerKey'>[]): NeedAction {
+	const label = `Got them from ${(o.withRunner ?? '').replace(/^with /, '')}`;
+	const held = rows.filter((r) => r.withRunner && r.runnerKey === o.runnerKey);
+	if (!o.runnerKey) return gotThem(label, held);
+	return { label, post: RECEIPT_ACTIONS.keeper, fields: { runner: o.runnerKey, bookings: JSON.stringify(held.map((r) => r.bookingKey)) } };
+}
+
+/**
+ * Blank sheets back (C5): the handoff form, prefilled with the person and the
+ * count. Only a drop-off names its kind (left at a drop spot); a pickup or a
+ * handover leaves the kind for the organizer to pick.
+ */
+export const blankBackHref = (b: Pick<BlankRow, 'personKey' | 'sheets' | 'way'>) =>
+	`/petition/handoff?person=${q(b.personKey)}${b.way?.how === 'dropoff' ? '&kind=left-at-drop-spot' : ''}${b.sheets !== null ? `&sheets=${b.sheets}` : ''}`;
 
 /** A pickup has someone to go: a runner on its run (moved) or a collector named for the stack (synced). */
 export const pickupPlanned = (o: StillOut) => !!o.run?.runner || filled(o.collector);
@@ -331,9 +388,21 @@ export const daysSinceAsked = (o: StillOut, today: string, zone: string) => days
  * moved group gets the keys that move the job on, a synced group the words to
  * type for the cells the app never writes (G24), mirror nothing.
  */
-export function collectList(out: { shifts: StillOut[]; keeper: { name: string } | null }, mode: Mode, today: string, zone: string) {
+export function collectList(
+	out: { shifts: StillOut[]; keeper: { name: string; email?: string } | null; unwritten?: StillOut[] },
+	mode: Mode,
+	today: string,
+	zone: string,
+	viewer: string | null = null
+) {
+	// C1, C2: only the keeper's own press is "Got them from Alex" (`keeperReceived`); any other organizer's is Got them (`receiveSigned`).
+	const isKeeper = !!viewer && !!out.keeper?.email && out.keeper.email === viewer.trim().toLowerCase();
 	const groups = new Map<string, StillOut[]>();
-	for (const o of out.shifts) groups.set(o.group, [...(groups.get(o.group) ?? []), o]);
+	// A count with no row ID keeps its own row: its words to type are its own.
+	for (const o of [...out.shifts, ...(out.unwritten ?? [])]) {
+		const k = o.noRowId ? `unwritten|${o.bookingKey}` : o.group;
+		groups.set(k, [...(groups.get(k) ?? []), o]);
+	}
 	const collect: CollectEntry[] = [];
 	const dropoffs: CollectEntry[] = [];
 	for (const [id, rows] of groups) {
@@ -348,22 +417,44 @@ export function collectList(out: { shifts: StillOut[]; keeper: { name: string } 
 						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : `all with ${w?.who}`
 					}.`;
 		const unplanned = w?.how === 'pickup' && !o.withRunner && !rows.some(pickupPlanned);
-		const late = unplanned && canChange(mode) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays ? 'Nobody to pick up yet' : null;
+		// 9.1, S10: a drop-off waits at stop 5 until someone takes sheets there: the spot's keeper or a named collector.
+		const nobodyTakes = w?.how === 'dropoff' && !o.withRunner && !filled(w.who) && !rows.some((x) => filled(x.collector));
+		const waited = Math.max(...rows.map((r) => daysSinceAsked(r, today, zone))) >= LATE.noCollectorDays && canChange(mode);
+		const late =
+			unplanned && waited
+				? 'Nobody to pick up yet'
+				: nobodyTakes && waited
+					? filled(w?.where)
+						? `Nobody to take them at the ${w!.where!.trim()}`
+						: 'Nobody to take them yet'
+					: null;
 		const keys: NeedAction[] = [];
 		let type: string | null = null;
-		const after = { label: 'Got them', href: `/after?shift=${q(o.shiftKey)}` };
+		// The job page that names who collects (9.1, G24), back to Who has sheets.
+		const job = (label: string, extra = '') => ({ label, href: `/petition/collector?booking=${q(o.bookingKey)}${extra}&from=${q('/petition/sheets#still-out')}` });
+		const receive = () => job('Choose who receives them', '&job=receive');
 		if (appEdits(mode)) {
-			if (o.withRunner) keys.push({ ...after, label: `Got them from ${o.withRunner.replace(/^with /, '')}` });
-			else if (w?.how === 'pickup' && unplanned)
-				keys.push({ label: 'Choose who picks up', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` });
-			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) keys.push(after);
-			else if (w?.how === 'handover') keys.push({ ...after, label: `Got them from ${firstWord(w.who)}` });
+			if (o.withRunner) keys.push(isKeeper ? gotFromRunner(o, rows) : gotThem('Got them', rows));
+			else if (w?.how === 'pickup' && unplanned) keys.push(job('Choose who picks up'));
+			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) {
+				if (nobodyTakes) keys.push(receive());
+				keys.push(gotThem('Got them', rows));
+			} else if (w?.how === 'handover') keys.push(gotThem(`Got them from ${firstWord(w.who)}`, rows));
 			else if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 		} else if (writesWorkbook(mode)) {
+			// G24: the app's keys write the Sheet log; words to type only for the cells it never writes.
+			const untimed = !filled(w?.when) && !rows.some((x) => filled(x.collectOn));
 			if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
-			else if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
-			else if (w.how === 'dropoff') type = `When they arrive, type Keeper received on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
-			else if (w.how === 'handover') type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+			else if (w.how === 'pickup' && unplanned) keys.push(job('Name who picks up'));
+			else if (w.how === 'dropoff' && nobodyTakes) keys.push(receive());
+			else if (w.how === 'handover' && !o.toMember && !rows.some((x) => filled(x.collector))) keys.push(job('Name who picks up'));
+			else {
+				if ((w.how === 'pickup' || w.how === 'dropoff') && untimed) keys.push(job('Add the time', '&job=time'));
+				if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
+				else if (w.how === 'dropoff') type = `When they arrive, type Keeper received on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
+				else if (w.how === 'handover') type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+			}
+			if (o.noRowId) type = [`Type ${o.signatures} in With circulator on ${first}'s Shifts row.`, type].filter(Boolean).join(' ');
 		}
 		(w?.how === 'dropoff' && !o.withRunner ? dropoffs : collect).push({ id, rows, words, late, keys, type });
 	}

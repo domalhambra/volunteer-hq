@@ -3,7 +3,7 @@
  * no clock. No record holds a time of day, so no line here names one.
  */
 import type { ReportReturn, ReturnHow, SheetHas } from '../server/db/schema';
-import { daysBetween, weekdayWords } from './dates';
+import { daysBetween, shortDateWords, weekdayWords } from './dates';
 
 export type PlanLike = {
 	has: SheetHas | null;
@@ -221,4 +221,53 @@ export function whatHappensNext(has: SheetHas | null): string {
 		default:
 			return 'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
 	}
+}
+
+export type ReportLike = {
+	went: 'yes' | 'no';
+	signatures: number | null;
+	busy: 'busy' | 'some' | 'quiet' | null;
+	go_back: 'yes' | 'maybe' | 'no' | null;
+	return_how: ReportReturn | null;
+	return_where: string | null;
+	return_when: string | null;
+};
+
+const BUSY_WORDS = { busy: 'busy', some: 'some people', quiet: 'quiet' } as const;
+const GO_BACK_WORDS = { yes: 'worth going back', maybe: 'maybe worth going back', no: 'not worth going back' } as const;
+
+/**
+ * The person page's last report (8.2): "Saturday at Sample Farmers Market:
+ * went, 34 signatures, busy, worth going back. Way back: pick up from 12 Sample
+ * St NE after 5 pm." `who` is the member or person a handover names; a shift
+ * more than 6 days back is named by its date, not its weekday.
+ */
+export function reportLine(r: ReportLike, shift: { date: string; where: string }, today: string, who: string | null = null): string {
+	const day = daysBetween(shift.date, today) <= 6 ? weekdayWords(shift.date) : shortDateWords(shift.date);
+	const parts: string[] = [r.went === 'yes' ? 'went' : 'did not go'];
+	if (r.went === 'yes' && r.signatures !== null) parts.push(r.signatures === 0 ? 'no signatures' : `${r.signatures} ${r.signatures === 1 ? 'signature' : 'signatures'}`);
+	if (r.busy) parts.push(BUSY_WORDS[r.busy]);
+	if (r.go_back) parts.push(GO_BACK_WORDS[r.go_back]);
+	const blank = r.went === 'no' || r.signatures === 0;
+	const where = r.return_where?.trim() || null;
+	const when = r.return_when?.trim() || null;
+	const way = (() => {
+		switch (r.return_how) {
+			case 'pickup':
+				return [`pick up from ${where ?? 'an address not given yet'}`, when].filter(Boolean).join(' ');
+			case 'dropoff':
+				return [`drops them at the ${where ?? 'drop spot'}`, when].filter(Boolean).join(', ');
+			case 'handover':
+				return `hands them to ${who ?? where ?? 'someone'}`;
+			case 'keep':
+				return blank ? 'keeps the blank sheets' : 'keeps them for a later shift';
+			case 'none':
+				return 'has no sheets';
+			case 'unsure':
+				return 'not sure yet';
+			default:
+				return null;
+		}
+	})();
+	return `${day} at ${shift.where}: ${parts.join(', ')}.${way ? ` Way back: ${way}.` : ''}`;
 }

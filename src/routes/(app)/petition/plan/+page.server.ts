@@ -2,9 +2,10 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
+import { stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { personDetail } from '../../../../lib/server/app/people';
 import { isRunId, openRun, planRun, runForToken, runners } from '../../../../lib/server/app/petition';
-import { runnerTokenFor } from '../../../../lib/server/app/tokens';
+import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { runnerRequest } from '../../../../lib/schedule/messages';
 import { count, dateField } from '../../../../lib/server/app/forms';
@@ -12,6 +13,9 @@ import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from '../
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { eq } from 'drizzle-orm';
+import { safeBack } from '../../../../lib/server/safeBack';
+
+const BACK = '/petition/sheets';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = changer(event);
@@ -24,7 +28,8 @@ export const load: PageServerLoad = async (event) => {
 		if (!found) error(404, 'That plan is not on the list.');
 		// A run still waiting for a runner has no words to give a runner yet (PF20).
 		if (!found.run.runner) redirect(303, '/petition/sheets');
-		const token = await runnerTokenFor(db, org.id, runId);
+		// G22: the runner message carries the runner's own link, which holds this run.
+		const own = found.run.runner_key ? `${event.url.origin}/v/${await personToken(db, org.id, found.run.runner_key)}` : null;
 		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
 		const message = runnerRequest({
 			runId,
@@ -37,10 +42,10 @@ export const load: PageServerLoad = async (event) => {
 			date: found.run.date,
 			sheets: found.run.sheets,
 			group: org.name,
-			link: `${event.url.origin}/r/${token}`
+			link: own
 		});
 		const sent = await sentMarks(db, org.id, org.time_zone);
-		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null };
+		return { stage: 'words' as const, message, knows: found.run.runner_knows, sent: sent.get(message.about) ?? null, from: safeBack(q.get('from'), BACK) };
 	}
 	// `fill=` is an open run waiting for a runner (PF13): the form comes prefilled from it, and the save fills it.
 	const fillId = q.get('fill');
@@ -79,7 +84,8 @@ export const load: PageServerLoad = async (event) => {
 		dates: [...new Set([today, addDays(today, 1), addDays(today, 2), ...(open ? [open.run.date] : [])])].sort(),
 		date: open?.run.date ?? addDays(today, 1),
 		where: open?.run.where_text ?? null,
-		runId: open?.run.id ?? null
+		runId: open?.run.id ?? null,
+		from: safeBack(q.get('from'), BACK)
 	};
 };
 
@@ -100,6 +106,7 @@ export const actions: Actions = {
 		const sheets = count(form.get('sheets'));
 		const knows = form.get('how') === 'knows';
 		const runId = String(form.get('runId') ?? '').trim();
+		const before = personKey ? await stopNow(getDb(), org, personKey) : null;
 		const done = await planRun(getDb(), org.id, member.email, {
 			kind,
 			personKey,
@@ -113,8 +120,10 @@ export const actions: Actions = {
 		});
 		if (!done) return fail(404, { error: runId ? 'That plan is not on the list.' : 'That person is not on your list.' });
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words, done.change);
-		if (knows) redirect(303, '/petition/sheets');
-		redirect(303, `/petition/plan?run=${done.id}`);
+		flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
+		// A job opened from another page returns there (G15, G23).
+		const from = safeBack(form.get('from'), BACK);
+		if (knows) redirect(303, from);
+		redirect(303, `/petition/plan?run=${done.id}${from === BACK ? '' : `&from=${encodeURIComponent(from)}`}`);
 	}
 };

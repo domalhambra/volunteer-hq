@@ -6,6 +6,7 @@ import { personDetail } from '../../../../lib/server/app/people';
 import { personToken } from '../../../../lib/server/app/tokens';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { yourLink } from '../../../../lib/schedule/messages';
+import { safeBack } from '../../../../lib/server/safeBack';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = linker(event);
@@ -21,5 +22,7 @@ export const load: PageServerLoad = async (event) => {
 		group: org.name
 	});
 	const sent = await sentMarks(getDb(), org.id, org.time_zone);
-	return { message, key, name: found.person.name, sent: sent.get(message.about) ?? null };
+	/** A job opened from another page returns there (G23). */
+	const from = safeBack(event.url.searchParams.get('from'), `/people/${encodeURIComponent(key)}`);
+	return { message, key, name: found.person.name, sent: sent.get(message.about) ?? null, from };
 };

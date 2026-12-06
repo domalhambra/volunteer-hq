@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -24,12 +24,25 @@ export async function personToken(db: Db, orgId: string, personKey: string): Pro
 	return made.token;
 }
 
-/** Turns off the person's link and makes a new one. */
+/** The person's live own link, or null: never makes one (an old runner link must not mint a link the organizer turned off). */
+export async function livePersonToken(db: Db, orgId: string, personKey: string): Promise<string | null> {
+	const [found] = await forOrg(db, orgId).select(
+		schema.token,
+		and(eq(schema.token.person_key, personKey), eq(schema.token.kind, 'person'), isNull(schema.token.revoked_at))
+	);
+	return found?.token ?? null;
+}
+
+/**
+ * Turns off the person's link and makes a new one. The runner links issued to
+ * the person stop too: each leads to the own link, so leaving them on would
+ * undo "New link".
+ */
 export async function replacePersonToken(db: Db, orgId: string, personKey: string): Promise<string> {
 	await forOrg(db, orgId).update(
 		schema.token,
 		{ revoked_at: new Date() },
-		and(eq(schema.token.person_key, personKey), eq(schema.token.kind, 'person'), isNull(schema.token.revoked_at))
+		and(eq(schema.token.person_key, personKey), inArray(schema.token.kind, ['person', 'runner']), isNull(schema.token.revoked_at))
 	);
 	return personToken(db, orgId, personKey);
 }
@@ -73,14 +86,28 @@ export async function askTokenFor(db: Db, orgId: string, bookingKey: string): Pr
 	return row?.token ?? null;
 }
 
-/** The runner link for one planned run, made once. */
+/**
+ * The runner link for one planned run, made once, issued to the run's runner
+ * at the time (`person_key`), so it only ever leads to that runner's own link.
+ */
 export async function runnerTokenFor(db: Db, orgId: string, runId: string): Promise<string> {
 	const scoped = forOrg(db, orgId);
 	const [row] = await scoped.select(
 		schema.token,
 		and(eq(schema.token.run_id, runId), eq(schema.token.kind, 'runner'), isNull(schema.token.revoked_at))
 	);
-	return row?.token ?? answerToken(db, orgId, 'runner', { runId });
+	if (row) return row.token;
+	const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	return answerToken(db, orgId, 'runner', { runId, personKey: run?.runner_key ?? undefined });
+}
+
+/** C1: a run's runner changed, so its runner links stop working (they were the old runner's). */
+export async function revokeRunnerTokens(t: Db, orgId: string, runId: string): Promise<void> {
+	await forOrg(t, orgId).update(
+		schema.token,
+		{ revoked_at: new Date() },
+		and(eq(schema.token.run_id, runId), eq(schema.token.kind, 'runner'), isNull(schema.token.revoked_at))
+	);
 }
 
 /**

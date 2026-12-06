@@ -2,7 +2,9 @@
 	import type { NeedItem } from '../schedule/needs';
 	import Button from './Button.svelte';
 	import NeedMenu from './NeedMenu.svelte';
-	let { items }: { items: NeedItem[] } = $props();
+	import { jobAction } from './jobLink';
+	/** `from`: the screen a job opened here returns to (G23). */
+	let { items, from }: { items: NeedItem[]; from?: string } = $props();
 	const first = $derived(items[0]);
 </script>
 
@@ -15,7 +17,8 @@
 		<div class="row">
 			{#each first.actions as action (action.label)}
 				{#if 'href' in action}
-					<Button variant="action" href={action.href}>{action.label}</Button>
+					{@const j = from ? jobAction(action.href, from) : { href: action.href, job: false }}
+					<Button variant="action" href={j.href} job={j.job}>{action.label}</Button>
 				{:else}
 					<form method="POST" action={action.post}>
 						{#each Object.entries(action.fields) as [name, value] (name)}

@@ -279,7 +279,7 @@ describe('the sheets page', () => {
 		expect(body).toContain('Northwest · 20010 · Dennis delivered Nov 17');
 		expect(body).toContain('Back so far: 2 sheets, 31 signatures');
 		expect(body).toContain('Sam O. picks up Sat, Dec 5');
-		expect(body).toMatch(/class="key key-row" href="\/petition\/plan\?kind=pickup[^"]*">(<!---->)?Plan a pickup/);
+		expect(body).toMatch(/class="key key-row" href="\/petition\/plan\?kind=pickup[^"]*" data-job="">(<!---->)?Plan a pickup/);
 		expect(body).toMatch(/class="key key-row" href="#run-run1">(<!---->)?Mark picked up/);
 		expect(text(body)).toContain('2 people hold 11 sheets.');
 		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
@@ -299,9 +299,10 @@ describe('the sheets page', () => {
 		expect(devon.indexOf('Plan a pickup')).toBeLessThan(devon.indexOf('<details class="menu">'));
 		expect(grace.indexOf('Mark picked up')).toBeLessThan(grace.indexOf('<details class="menu">'));
 		const p = encodeURIComponent('email:made-up@example.org');
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=picked-up"`);
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=dropped-off"`);
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=passed-on"`);
+		const back = '&amp;from=%2Fpetition%2Fsheets" data-job';
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=picked-up${back}`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=dropped-off${back}`);
+		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=passed-on${back}`);
 		expect(text(menu(devon))).toMatch(/Picked up sheets.*Gave more sheets.*Passed sheets to someone/);
 		// Plan a pickup is not repeated when it is already the first button; it is offered when something else is.
 		expect(text(menu(devon))).not.toContain('Plan a pickup');

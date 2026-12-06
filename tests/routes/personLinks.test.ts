@@ -8,7 +8,9 @@ import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workb
 import { render } from 'svelte/server';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
-import { personToken, replacePersonToken } from '../../src/lib/server/app/tokens';
+import { personToken, replacePersonToken, runnerTokenFor } from '../../src/lib/server/app/tokens';
+import * as oldRunner from '../../src/routes/(public)/r/[token]/+page.server';
+import { primaryKey } from '../../src/lib/server/app/runner';
 import { placePerson } from '../../src/lib/server/app/book';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -1191,5 +1193,332 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(r.returned).toMatchObject({ status: 400 });
 			expect((await reportRow(key)).signatures).toBeNull();
 		});
+	});
+});
+
+describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
+	const CASEY = 'email:casey@example.org';
+	const DANA = 'dana@example.org';
+	let devonRun: string;
+	let averyRun: string;
+
+	const setup = async (mode: 'moved' | 'synced' | 'mirror' = 'moved') => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		db = await testDb();
+		held.db = db;
+		orgId = await seededGroup(db, makeWorkbook());
+		if (mode === 'moved') await moveOver(db, orgId, new Date());
+		else await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+		await db.update(schema.org).set({ petition_on: true, drop_spots: [{ name: 'Campaign office', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.member, { email: DANA, role: 'organizer', name: 'Dana Organizer' });
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, CASEY));
+		await db.update(schema.person).set({ home_address: '9 Fixture Rd SW' }).where(eq(schema.person.source_key, DEVON));
+		await scoped.insert(schema.handoff, { source_key: 'app:stock', source_row: 0, person_key: CASEY, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 60, runner_key: CASEY });
+		await scoped.insert(schema.handoff, { source_key: 'app:carried', source_row: 0, person_key: BLAKE, date: '2025-12-01', what_happened: 'Signed sheets with runner', handed_by_or_to: 'Casey Placeholder', sheets: 10, signatures: 30, runner_key: CASEY });
+		devonRun = (await scoped.insert(schema.sheet_run, { kind: 'pickup', person_key: DEVON, runner: null, date: '2025-12-02', where_text: 'after 5 pm' }))[0].id;
+		averyRun = (await scoped.insert(schema.sheet_run, { kind: 'delivery', person_key: AVERY, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-12-04', sheets: 40 }))[0].id;
+	};
+	afterEach(() => vi.useRealTimers());
+
+	const ev = (token: string, path: string, form?: Record<string, string | string[]>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
+	const page = async (personKey: string) => {
+		const token = await personToken(db, orgId, personKey);
+		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
+		return { token, body: render(minePage as never, { props: { data, form: null } as never }).body };
+	};
+	const post = async (personKey: string, action: string, form: Record<string, string>) => {
+		const token = await personToken(db, orgId, personKey);
+		return outcome(async () => (mine.actions as Record<string, (e: never) => unknown>)[action]((await ev(token, `/v/${token}`, form)) as never));
+	};
+	const runOf = async (id: string) => (await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, id)))[0];
+	const RUNNER = ["What you're carrying", 'Your runs', 'Sheets to move near you'];
+
+	test('the sections come in order, each with a banded heading', async () => {
+		await setup();
+		const { body } = await page(CASEY);
+		const words = text(body);
+		const at = ['Your shifts', ...RUNNER].map((h) => words.indexOf(h));
+		expect(at.every((n) => n >= 0)).toBe(true);
+		expect([...at].sort((a, b) => a - b)).toEqual(at);
+		expect(body.match(/class="plate band\b/g)?.length).toBe(4);
+	});
+
+	test("Your sheets (G14): the giver, the badge, I got them; They haven't come from the run's date on", async () => {
+		await setup();
+		let words = text((await page(AVERY)).body);
+		expect(words).toContain('Your sheets for Thursday');
+		expect(words).toContain('Casey');
+		expect(words).toContain('40 sheets, Thu Dec 4 to 100 Example St NW');
+		expect(words).toContain('I got them');
+		expect(words).not.toContain("They haven't come");
+		// A day early: refused.
+		expect((await post(AVERY, 'notcome', { run: averyRun })).returned).toMatchObject({ status: 400 });
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		const { body } = await page(AVERY);
+		expect(text(body)).toContain("They haven't come");
+		// G21: with no report due, I got them is the one filled key.
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->I got them</);
+		expect((await post(AVERY, 'notcome', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).flag).toBe('not_come');
+		words = text((await page(AVERY)).body);
+		expect(words).toContain('Thanks, we told your organizer.');
+		expect(words).toContain('They came after all');
+		// The runner sees a line on the run.
+		expect(text((await page(CASEY)).body)).toContain("Avery says the sheets haven't come. Your organizer knows.");
+		expect((await post(AVERY, 'came', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).flag).toBeNull();
+		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).done_at).not.toBeNull();
+		const [h] = await db.select().from(schema.handoff).where(eq(schema.handoff.source_key, (await db.select().from(schema.handoff).where(eq(schema.handoff.runner_key, CASEY))).find((x) => x.person_key === AVERY)!.source_key));
+		expect(h).toMatchObject({ person_key: AVERY, what_happened: 'Blank sheets delivered', sheets: 40 });
+		expect(text((await page(AVERY)).body)).not.toContain('Your sheets for');
+	});
+
+	test('Your sheets is not on a synced link, and its keys answer 404', async () => {
+		await setup('synced');
+		expect(text((await page(AVERY)).body)).not.toContain('Your sheets for');
+		expect((await post(AVERY, 'gotblank', { run: averyRun })).thrown).toMatchObject({ status: 404 });
+	});
+
+	test('a called-off delivery shows on the runner\'s link with no keys', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ flag: 'cancelled' }).where(eq(schema.sheet_run.id, averyRun));
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('This run is off. Keep the 40 sheets for another run.');
+		expect(words).toContain('0 to do');
+	});
+
+	test('a report due leads, then I got them, then Done, then the open spots', async () => {
+		expect(primaryKey({ reportDue: true, deliveryDue: true, runDue: true })).toBe('report');
+		expect(primaryKey({ reportDue: false, deliveryDue: true, runDue: true })).toBe('got-them');
+		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: true })).toBe('done');
+		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: false })).toBe('spots');
+		await setup();
+		// Casey's next run is Thursday: Done on it leads, whatever its date (G21, M2).
+		let body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->Done</);
+		// The run is due today: Done leads, and only Done.
+		await db.update(schema.sheet_run).set({ date: '2025-12-02' }).where(eq(schema.sheet_run.id, averyRun));
+		body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->Done</);
+		// Casey is also waiting on sheets due today: I got them leads over Done.
+		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: CASEY, runner: 'Devon Testwell', runner_key: DEVON, date: '2025-12-02', sheets: 20 });
+		body = (await page(CASEY)).body;
+		expect(body.match(/key-primary/g)?.length).toBe(1);
+		expect(body).toMatch(/key-primary"><!---->I got them</);
+	});
+
+	test("the old runner link goes to the runner's own link", async () => {
+		await setup();
+		const token = await runnerTokenFor(db, orgId, averyRun);
+		const own = await personToken(db, orgId, CASEY);
+		const r = await outcome(async () => oldRunner.load((await ev(token, `/r/${token}`)) as never));
+		expect(r.thrown).toMatchObject({ status: 303, location: `/v/${own}` });
+		expect('actions' in oldRunner).toBe(false);
+		// A run with no runner's key keeps the link problem.
+		const open = await runnerTokenFor(db, orgId, devonRun);
+		expect((await outcome(async () => oldRunner.load((await ev(open, `/r/${open}`)) as never))).thrown).toMatchObject({ status: 404 });
+	});
+
+	test('an old runner link never leads to a later runner of the same run (C1)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, BLAKE));
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		const old = await runnerTokenFor(db, orgId, devonRun);
+		const personTokens = async (key: string) => (await db.select().from(schema.token).where(eq(schema.token.person_key, key))).filter((x) => x.kind === 'person').length;
+		// Casey's link goes to Casey's own link while Casey has the run.
+		expect((await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never))).thrown).toMatchObject({
+			status: 303,
+			location: `/v/${await personToken(db, orgId, CASEY)}`
+		});
+		// Casey gives it back and Blake takes it: the old link is turned off, and goes nowhere near Blake.
+		expect((await post(CASEY, 'cantdo', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		expect((await post(BLAKE, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		const blakeTokens = await personTokens(BLAKE);
+		const r = await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never));
+		expect(r.thrown).toBeUndefined();
+		expect(r.returned).toMatchObject({ off: true });
+		expect(await personTokens(BLAKE)).toBe(blakeTokens);
+		// A link issued to nobody in particular (made before C1) never redirects.
+		const [legacy] = await forOrg(db, orgId).insert(schema.token, { token: 'L'.repeat(43), kind: 'runner', run_id: devonRun, created_at: new Date() });
+		expect((await outcome(async () => oldRunner.load((await ev(legacy.token, `/r/${legacy.token}`)) as never))).thrown).toMatchObject({ status: 404 });
+	});
+
+	test('New link also stops the runner links, and an old runner link never makes an own link (red team)', async () => {
+		await setup();
+		const old = await runnerTokenFor(db, orgId, averyRun);
+		await personToken(db, orgId, CASEY);
+		await replacePersonToken(db, orgId, CASEY);
+		const ownLinks = async () => (await db.select().from(schema.token).where(eq(schema.token.person_key, CASEY))).filter((x) => x.kind === 'person' && !x.revoked_at).length;
+		const before = await ownLinks();
+		const r = await outcome(async () => oldRunner.load((await ev(old, `/r/${old}`)) as never));
+		expect(r.thrown?.status === 303).toBe(false);
+		expect(await ownLinks()).toBe(before);
+		// A fresh runner link with no live own link goes nowhere either: it never mints one.
+		const fresh = await runnerTokenFor(db, orgId, averyRun);
+		await db.update(schema.token).set({ revoked_at: new Date() }).where(and(eq(schema.token.person_key, CASEY), eq(schema.token.kind, 'person')));
+		const r2 = await outcome(async () => oldRunner.load((await ev(fresh, `/r/${fresh}`)) as never));
+		expect(r2.thrown?.status === 303).toBe(false);
+		expect(await ownLinks()).toBe(0);
+		// A finished run's link stops.
+		await personToken(db, orgId, CASEY);
+		const live = await runnerTokenFor(db, orgId, averyRun);
+		await db.update(schema.sheet_run).set({ done_at: new Date() }).where(eq(schema.sheet_run.id, averyRun));
+		const r3 = await outcome(async () => oldRunner.load((await ev(live, `/r/${live}`)) as never));
+		expect(r3.thrown?.status === 303).toBe(false);
+	});
+
+	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
+		await setup();
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('60 blank sheets');
+		expect(words).toContain('10 signed sheets, from Blake, picked up Mon');
+		expect(words).toContain('Bring the 10 signed sheets to Dana, the Petition Keeper, by Thu Dec 11. Dana is at the campaign office. They count as back when Dana says they arrived.');
+	});
+
+	test('each run shows the stock before it, and its keys', async () => {
+		await setup();
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('Drop off 40 sheets to Avery Example');
+		expect(words).toContain('100 Example St NW');
+		expect(words).toContain('Needs 40. You have 60.');
+		for (const key of ["Got it, I'll go", 'Done', "I can't do it"]) expect(words).toContain(key);
+	});
+
+	test('the open list shows the street and part of town, never a name or a house number', async () => {
+		await setup();
+		const words = text((await page(CASEY)).body);
+		const near = words.slice(words.indexOf('Sheets to move near you'));
+		expect(near).toContain('Pick up signed sheets, Fixture Rd SW');
+		expect(near).toContain("I'll take it");
+		expect(near).not.toContain('Devon');
+		expect(near).not.toContain('9 Fixture');
+		// The four-part map names the runner's part.
+		expect(near).toContain('You are in Northeast');
+	});
+
+	test("I'll take it sets the runner once; a second taker is told someone took it first", async () => {
+		await setup();
+		const first = await post(CASEY, 'takerun', { run: devonRun });
+		expect(first.thrown).toMatchObject({ status: 303 });
+		expect(await runOf(devonRun)).toMatchObject({ runner: 'Casey Placeholder', runner_key: CASEY });
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		const second = await post(AVERY, 'takerun', { run: devonRun });
+		expect(second.returned).toMatchObject({ status: 400, data: { error: 'Someone took that one first.' } });
+		// Once taken, Casey's runs show the name and the full address.
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('Pick up signed sheets from Devon Testwell');
+		expect(words).toContain('9 Fixture Rd SW');
+	});
+
+	test('a person not marked Can deliver and pick up sees no runner sections and cannot take a run', async () => {
+		await setup();
+		const words = text((await page(BLAKE)).body);
+		for (const h of RUNNER) expect(words).not.toContain(h);
+		expect((await post(BLAKE, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 403 });
+		expect((await runOf(devonRun)).runner).toBeNull();
+	});
+
+	test('Recommend someone else: a pop-up with the runners, and a recommendation asks nobody (G18)', async () => {
+		await setup();
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		const { body } = await page(CASEY);
+		const words = text(body);
+		const near = words.slice(words.indexOf('Sheets to move near you'));
+		expect(near).toContain('Recommend someone else');
+		expect(near).toContain('Someone else');
+		expect(near).toContain('Send to your organizer');
+		expect(body).toContain('<details class="recommend');
+		expect(body).toMatch(/name="who" value="email:avery@example\.org"/);
+		// Casey is not listed to Casey.
+		expect(body).not.toMatch(/name="who" value="email:casey@example\.org"/);
+		const sent = await post(CASEY, 'recommend', { run: devonRun, who: AVERY, note: 'Lives nearby' });
+		expect(sent.thrown).toMatchObject({ status: 303 });
+		expect((await runOf(devonRun)).runner).toBeNull();
+		const [row] = await db.select().from(schema.run_suggestion);
+		expect(row).toMatchObject({ run_id: devonRun, by: CASEY, person_key: AVERY, note: 'Lives nearby', closed_at: null });
+		expect(await db.select().from(schema.message_sent)).toEqual([]);
+		// Nothing chosen: refused.
+		expect((await post(CASEY, 'recommend', { run: devonRun })).returned).toMatchObject({ status: 400 });
+		// Not a runner: 403.
+		expect((await post(BLAKE, 'recommend', { run: devonRun, who: AVERY })).thrown).toMatchObject({ status: 403 });
+	});
+
+	test("Got it, I'll go sets runner_knows", async () => {
+		await setup();
+		expect((await post(CASEY, 'going', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).runner_knows).toBe(true);
+		expect(text((await page(CASEY)).body)).toContain('You said you will go.');
+	});
+
+	test("I can't do it puts the run back on the open list", async () => {
+		await setup();
+		expect((await post(CASEY, 'cantdo', { run: averyRun })).thrown).toMatchObject({ status: 303 });
+		expect(await runOf(averyRun)).toMatchObject({ runner: null, runner_key: null });
+	});
+
+	test('Done on a delivery logs it, and the sheets come off the stock', async () => {
+		await setup();
+		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '40' })).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).done_at).not.toBeNull();
+		expect(text((await page(CASEY)).body)).toContain('20 blank sheets');
+		// Pressed again: refused, and said so, not "marked done".
+		const again = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
+		expect(again.returned).toMatchObject({ status: 400, data: { error: 'That run is not yours any more, or it is already done. Nothing was saved.' } });
+	});
+
+	test('Done on a run given to someone else is refused and saves nothing', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ runner: 'Devon Testwell', runner_key: DEVON }).where(eq(schema.sheet_run.id, averyRun));
+		const r = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'That run is not yours any more, or it is already done. Nothing was saved.' } });
+		expect((await runOf(averyRun)).done_at).toBeNull();
+	});
+
+	test('a short run names the Petition Keeper with no signed sheets carried', async () => {
+		await setup();
+		await db.delete(schema.handoff).where(eq(schema.handoff.source_key, 'app:carried'));
+		await db.update(schema.handoff).set({ sheets: 30 }).where(eq(schema.handoff.source_key, 'app:stock'));
+		const words = text((await page(CASEY)).body);
+		expect(words).toContain('Needs 40. You have 30. Get 10 more from Dana first.');
+	});
+
+	test('a stock never logged shows no count, never a negative one', async () => {
+		await setup();
+		// No stock logged; Casey delivers 40 to Avery, so the ledger reads below zero.
+		await db.delete(schema.handoff).where(eq(schema.handoff.source_key, 'app:stock'));
+		await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-12-05', sheets: 25 });
+		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '40' })).thrown).toMatchObject({ status: 303 });
+		const after = text((await page(CASEY)).body);
+		expect(after).toContain('Blank sheets: not counted yet');
+		expect(after).toContain('Needs 25.');
+		expect(after).not.toContain('You have');
+		expect(after).not.toMatch(/-\d+/);
+		expect(after).not.toContain('Use sheets from my stock');
+	});
+
+	test("a runner's own shift takes sheets from stock", async () => {
+		await setup();
+		const booking = (await db.select().from(schema.booking).where(eq(schema.booking.person_key, CASEY))).find((b) => b.state !== 'cancelled')!;
+		expect(text((await page(CASEY)).body)).toContain('Use sheets from my stock');
+		expect((await post(CASEY, 'fromstock', { booking: booking.source_key, sheets: '15' })).thrown).toMatchObject({ status: 303 });
+		expect(text((await page(CASEY)).body)).toContain('45 blank sheets');
+	});
+
+	test('synced and mirror own links show no runner sections', async () => {
+		await setup('synced');
+		const words = text((await page(CASEY)).body);
+		for (const h of RUNNER) expect(words).not.toContain(h);
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 404 });
+		// Mirror: the own link is not found at all, and no action reaches a run.
+		await setup('mirror');
+		expect((await outcome(() => page(CASEY))).thrown).toMatchObject({ status: 404 });
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 404 });
+		expect((await runOf(devonRun)).runner).toBeNull();
 	});
 });

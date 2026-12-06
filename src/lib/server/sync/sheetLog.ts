@@ -603,12 +603,21 @@ export async function checkStackLinks(t: Db, orgId: string, at: Date): Promise<s
  * Each person's open Sheet log row, as read: the row their open linked stack
  * holds, else their newest row with no Picked up on and no Keeper received on.
  */
-async function openRows(db: Db, orgId: string): Promise<Map<string, typeof schema.sheet_request.$inferSelect>> {
+/** Rows a caller already read (the Pipeline reads each table once), so these helpers need not read them again. */
+export type SheetLogRead = {
+	requests: (typeof schema.sheet_request.$inferSelect)[];
+	handoffs: (typeof schema.handoff.$inferSelect)[];
+	stacks: (typeof schema.sheet_stack.$inferSelect)[];
+	plans: (typeof schema.sheet_plan.$inferSelect)[];
+	bookings: (typeof schema.booking.$inferSelect)[];
+};
+
+async function openRows(db: Db, orgId: string, pre?: SheetLogRead): Promise<Map<string, typeof schema.sheet_request.$inferSelect>> {
 	const scoped = forOrg(db, orgId);
-	const requests = (await scoped.select(schema.sheet_request)).sort((a, b) => b.source_row - a.source_row);
-	const done = new Set((await scoped.select(schema.handoff)).map((h) => h.source_key));
+	const requests = [...(pre ? pre.requests : await scoped.select(schema.sheet_request))].sort((a, b) => b.source_row - a.source_row);
+	const done = new Set((pre ? pre.handoffs : await scoped.select(schema.handoff)).map((h) => h.source_key));
 	const st = schema.sheet_stack;
-	const stacks = await scoped.select(st, and(isNotNull(st.sheet_log_id), isNull(st.closed_at)));
+	const stacks = pre ? pre.stacks.filter((s) => s.sheet_log_id !== null && s.closed_at === null) : await scoped.select(st, and(isNotNull(st.sheet_log_id), isNull(st.closed_at)));
 	const out = new Map<string, typeof schema.sheet_request.$inferSelect>();
 	for (const s of stacks) {
 		const r = requests.find((q) => q.sheet_id === s.sheet_log_id && q.person_key === s.person_key);
@@ -622,12 +631,12 @@ async function openRows(db: Db, orgId: string): Promise<Map<string, typeof schem
 }
 
 /** The stacks that hold a Sheet log row and have a plan that names a giver, by row ID. */
-async function assignedRows(db: Db, orgId: string): Promise<Set<string>> {
+async function assignedRows(db: Db, orgId: string, pre?: SheetLogRead): Promise<Set<string>> {
 	const scoped = forOrg(db, orgId);
 	const st = schema.sheet_stack;
 	const sp = schema.sheet_plan;
-	const stacks = await scoped.select(st, isNotNull(st.sheet_log_id));
-	const plans = await scoped.select(sp, and(isNotNull(sp.assigned_at), isNotNull(sp.stack_id)));
+	const stacks = pre ? pre.stacks.filter((s) => s.sheet_log_id !== null) : await scoped.select(st, isNotNull(st.sheet_log_id));
+	const plans = pre ? pre.plans.filter((p) => p.assigned_at !== null && p.stack_id !== null) : await scoped.select(sp, and(isNotNull(sp.assigned_at), isNotNull(sp.stack_id)));
 	const given = new Set(plans.filter((p) => p.giver_kind && p.giver_kind !== 'own').map((p) => p.stack_id));
 	return new Set(stacks.filter((s) => given.has(s.id)).map((s) => s.sheet_log_id!));
 }
@@ -639,10 +648,10 @@ async function assignedRows(db: Db, orgId: string): Promise<Set<string>> {
  * naming a giver is not a giver (W11): a reverse still waiting to go out does
  * not put the person back at stop 3.
  */
-export async function workbookGivers(db: Db, orgId: string): Promise<Map<string, string>> {
-	const rows = await openRows(db, orgId);
+export async function workbookGivers(db: Db, orgId: string, pre?: SheetLogRead): Promise<Map<string, string>> {
+	const rows = await openRows(db, orgId, pre);
 	const typed = [...rows.values()].some((r) => filled(r.who_delivers));
-	const assigned = typed ? await assignedRows(db, orgId) : new Set<string>();
+	const assigned = typed ? await assignedRows(db, orgId, pre) : new Set<string>();
 	// One read for every row's last app value, not one per row (the page-speed item of the final review).
 	const lastWritten = typed ? await lastAppValues(db, orgId, SHEET_LOG_TAB, 'Who delivers') : new Map<string, string>();
 	const fromRow = new Map<string, string>();
@@ -655,7 +664,7 @@ export async function workbookGivers(db: Db, orgId: string): Promise<Map<string,
 		fromRow.set(personKey, r.who_delivers!.trim());
 	}
 	const out = new Map<string, string>();
-	for (const b of await forOrg(db, orgId).select(schema.booking)) {
+	for (const b of pre ? pre.bookings : await forOrg(db, orgId).select(schema.booking)) {
 		const giver = fromRow.get(b.person_key) ?? (filled(b.deliverer) ? b.deliverer!.trim() : null);
 		if (giver) out.set(b.source_key, giver);
 	}
@@ -663,9 +672,9 @@ export async function workbookGivers(db: Db, orgId: string): Promise<Map<string,
 }
 
 /** The collector the workbook names for each person: Who picks up on their open Sheet log row. */
-export async function workbookCollectors(db: Db, orgId: string): Promise<Map<string, string>> {
+export async function workbookCollectors(db: Db, orgId: string, pre?: SheetLogRead): Promise<Map<string, string>> {
 	const out = new Map<string, string>();
-	for (const [personKey, r] of await openRows(db, orgId)) if (filled(r.who_picks_up)) out.set(personKey, r.who_picks_up!.trim());
+	for (const [personKey, r] of await openRows(db, orgId, pre)) if (filled(r.who_picks_up)) out.set(personKey, r.who_picks_up!.trim());
 	return out;
 }
 

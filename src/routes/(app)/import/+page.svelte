@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import { actionFrom } from '../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -15,7 +16,8 @@
 	{#if form && 'step' in form && form.step === 'match'}
 		<p class="lead">{form.count} {form.count === 1 ? 'person' : 'people'} in the file. Say where each column goes.</p>
 		<p class="quiet">A column with no match is kept as a note on the person. A column you leave out is stored nowhere. Columns about contributions or donations start as Leave out.</p>
-		<form method="POST" action="?/bring" class="stack">
+		<form method="POST" action={actionFrom('?/bring', form?.from || data.from)} class="stack">
+			<input type="hidden" name="from" value={form.from || data.from} />
 			<input type="hidden" name="data" value={form.data} />
 			<input type="hidden" name="headers" value={JSON.stringify(form.headers)} />
 			{#each form.headers as h, i (i)}
@@ -32,7 +34,8 @@
 		</form>
 	{:else}
 		<p>A CSV or an Excel file with one person per row and a header row on top.</p>
-		<form method="POST" action="?/read" enctype="multipart/form-data" class="paper card">
+		<form method="POST" action={actionFrom('?/read', data.from)} enctype="multipart/form-data" class="paper card">
+			<input type="hidden" name="from" value={data.from} />
 			<label for="file">The file</label>
 			<input id="file" type="file" name="file" accept=".csv,.xlsx" />
 			<p><Button variant="primary">Read the file</Button></p>

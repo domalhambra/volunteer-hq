@@ -8,6 +8,7 @@ import { readGroup } from '../../../../lib/server/mirror/screens';
 import { whoIsFree } from '../../../../lib/schedule/messages';
 import { addDays, dateWords, mondayOf, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits } from '../../../../lib/server/app/mode';
+import { safeBack } from '../../../../lib/server/safeBack';
 
 const whoFrom = (url: URL): FreeWho => {
 	const w = url.searchParams.get('who');
@@ -47,7 +48,9 @@ export const load: PageServerLoad = async (event) => {
 		noEmail: list.noEmail,
 		message,
 		sent: sent.get(`${message.about}:${who}`) ?? sent.get(message.about) ?? null,
-		moved: appEdits(org.mode)
+		moved: appEdits(org.mode),
+		/** A job opened from another page returns there (G23). */
+		from: safeBack(event.url.searchParams.get('from'), '')
 	};
 };
 
@@ -58,6 +61,6 @@ export const actions: Actions = {
 		await markSent(db, org.id, member.email, { about: message.about, kind: 'free', personKey: null });
 		if (appEdits(org.mode)) await recordAsked(db, org.id, monday, today, list.withEmail.map((p) => p.key));
 		flash(event.cookies, `Marked ${list.withEmail.length} people as asked today.`);
-		redirect(303, '/week');
+		redirect(303, safeBack((await event.request.formData()).get('from'), '/week'));
 	}
 };

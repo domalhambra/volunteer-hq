@@ -14,6 +14,7 @@
 		way: string;
 		pickupWhere: string;
 		pickupWhen: string;
+		dropoffWhen: string;
 		givenName: string;
 	};
 	let {
@@ -99,7 +100,7 @@
 			{#each spots as s, i (s)}
 				<label class="choice"><input type="radio" name="way" value={`dropoff:${s}`} checked={values.way === `dropoff:${s}`} />{first} drops them at the {s}</label>
 				<label for={`${id}-dropoff-${i}`} class="quiet">When?</label>
-				<input id={`${id}-dropoff-${i}`} type="text" name={`dropoff_when_${i}`} />
+				<input id={`${id}-dropoff-${i}`} type="text" name={`dropoff_when_${i}`} value={values.way === `dropoff:${s}` ? values.dropoffWhen : ''} />
 			{/each}
 			{#each members as m (m.id)}
 				<label class="choice"><input type="radio" name="way" value={`member:${m.id}`} checked={values.way === `member:${m.id}`} />{first} hands them to {m.name}</label>

@@ -18,8 +18,9 @@ export function needKind(id: string): NeedKind {
 	if (id.startsWith('pencil:') || id.startsWith('unanswered:')) return 'answers';
 	if (id.startsWith('stack-') || id.startsWith('sheetlog-')) return 'sheetlog';
 	if (id.startsWith('sheets-')) return 'sheets';
+	if (id.startsWith('run-')) return 'sheets';
 	if (id.startsWith('report-missing:')) return 'reports';
-	if (/^(return-unsure|pickup-unplanned|blank-back|blank-mismatch):/.test(id)) return 'collect';
+	if (/^(return-unsure|count-differs|sheet-counts-differ|pickup-unplanned|blank-back|blank-mismatch):/.test(id)) return 'collect';
 	if (id.startsWith('coming:')) return 'coming';
 	if (id.startsWith('opened:')) return 'opened';
 	if (id.startsWith('petition-')) return 'petition';

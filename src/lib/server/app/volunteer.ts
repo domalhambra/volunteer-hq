@@ -269,7 +269,7 @@ export async function fromRunnerLink(db: Db, token: string) {
 	if (!row || row.kind !== 'runner' || !row.run_id) return null;
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
 	if (!group || !appEdits(group.mode)) return null;
-	return { group, runId: row.run_id };
+	return { group, runId: row.run_id, issuedTo: row.person_key };
 }
 
 /** What the page for a link that was turned off shows. */

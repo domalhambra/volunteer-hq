@@ -11,6 +11,8 @@
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
 	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
+	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
+	const plate = $derived(!data.off && data.runner ? 'plate band' : 'plate');
 </script>
 
 <svelte:head>
@@ -36,7 +38,7 @@
 
 	{#if data.mine.length}
 		<section class="paper panel">
-			<div class="plate"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
+			<div class={plate}><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
 			<ul class="shifts">
 				{#each data.mine as m (m.bookingKey)}
 					<li>
@@ -58,6 +60,18 @@
 								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
 								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
 							</div>
+							{#if data.runner && (data.runner.blank ?? 0) > 0}
+								<!-- C3: sheets for a runner's own shift come from their stock. -->
+								<form method="POST" action="?/fromstock" class="stock">
+									<input type="hidden" name="booking" value={m.bookingKey} />
+									<div class="field">
+										<label for={`stock-${m.bookingKey}`}>Sheets from your stock for this shift</label>
+										<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+									<Button variant="row">Use sheets from my stock</Button>
+								</form>
+							{/if}
 						{/if}
 					</li>
 				{/each}
@@ -68,6 +82,159 @@
 		</section>
 	{:else}
 		<p class="paper card">You have no shifts coming up.</p>
+	{/if}
+
+	{#if data.sheetsComing.length}
+		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
+		<section class="paper panel">
+			<div class={plate}><h2>Your sheets</h2></div>
+			<ul class="shifts">
+				{#each data.sheetsComing as c (c.id)}
+					<li>
+						<strong>Your sheets for {c.day}</strong>
+						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
+						<span class="badge">{c.badge}</span>
+						{#if c.notCome}
+							<p>Thanks, we told your organizer.</p>
+							<form method="POST" action="?/came" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant="quiet">They came after all</Button>
+							</form>
+						{:else}
+							<form method="POST" action="?/gotblank" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if data.runner}
+		{@const r = data.runner}
+		<section class="paper panel">
+			<div class="plate band"><h2>What you're carrying</h2></div>
+			<ul class="shifts">
+				<li><span class="badge">{r.blankWords}</span></li>
+				{#each r.signed as s, i (i)}
+					<li>
+						<span class="badge signed">{s.words}</span>
+						<p>{s.line}</p>
+					</li>
+				{/each}
+			</ul>
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Your runs</h2><span class="label">{r.runs.length} to do</span></div>
+			{#if r.runs.length}
+				<ul class="shifts">
+					{#each r.runs as run (run.id)}
+						<li>
+							<strong>{run.title}</strong>
+							<p>{run.when}{#if run.address} · {run.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(run.address)}`}>Open in maps</a>{/if}</p>
+							{#if run.note}<p class="quiet">{run.note}</p>{/if}
+							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
+							{#if run.line}<p class="attention">{run.line}</p>{/if}
+							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
+							<form method="POST" action="?/rundone" class="done">
+								<input type="hidden" name="run" value={run.id} />
+								<div class="field">
+									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
+									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
+									<span class="quiet">A guess is fine.</span>
+								</div>
+								{#if run.kind === 'pickup'}
+									<div class="field">
+										<label for={`signatures-${run.id}`}>About how many signatures are on them?</label>
+										<input id={`signatures-${run.id}`} type="number" inputmode="numeric" min="0" name="signatures" />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+								{/if}
+								<div class="buttons">
+									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
+									<Button variant={run.primary ? 'primary' : 'row'}>Done</Button>
+									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
+								</div>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">No runs for you right now. Take one from the list below.</p>
+			{/if}
+			{#if r.off.length}
+				<ul class="shifts">
+					{#each r.off as o (o.id)}
+						<li>
+							<strong>{o.title}</strong>
+							<p>{o.when}</p>
+							<p class="attention">{o.line}</p>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+
+		<section class="paper panel">
+			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
+			<div class="pad map-wrap">
+				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
+				<ul class="map" aria-label="Runs waiting in each part of town">
+					{#each r.parts as p (p.part)}
+						<li class:mine={p.mine}><strong>{p.part}</strong><span>{p.open} waiting</span></li>
+					{/each}
+				</ul>
+			</div>
+			{#if r.near.length}
+				<ul class="shifts">
+					{#each r.near as n (n.id)}
+						<li>
+							<strong>{n.words}</strong>
+							<p>{n.when}{#if n.sheets !== null} · {n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
+							<div class="buttons">
+								<form method="POST" action="?/takerun">
+									<input type="hidden" name="run" value={n.id} />
+									<Button variant="row">I'll take it</Button>
+								</form>
+								<details class="recommend">
+									<summary class="key key-row">Recommend someone else</summary>
+									<form method="POST" action="?/recommend" class="pop">
+										<input type="hidden" name="run" value={n.id} />
+										<fieldset>
+											<legend>Who could do it? Nearest first.</legend>
+											{#each n.runners as x (x.key)}
+												<label class="choice"><input type="radio" name="who" value={x.key} required /> {x.name}</label>
+											{/each}
+											<label class="choice"><input type="radio" name="who" value="other" required /> Someone else</label>
+										</fieldset>
+										<div class="field">
+											<label for={`rec-name-${n.id}`}>Their name, for someone else</label>
+											<input id={`rec-name-${n.id}`} name="name" autocomplete="off" />
+										</div>
+										<div class="field">
+											<label for={`rec-phone-${n.id}`}>Their phone, if you know it</label>
+											<input id={`rec-phone-${n.id}`} name="phone" type="tel" autocomplete="off" />
+										</div>
+										<div class="field">
+											<label for={`rec-note-${n.id}`}>A note for your organizer</label>
+											<input id={`rec-note-${n.id}`} name="note" autocomplete="off" />
+										</div>
+										<p class="quiet">Nobody is asked. Your organizer decides.</p>
+										<Button variant="row">Send to your organizer</Button>
+									</form>
+								</details>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="pad">Nothing is waiting for a runner right now.</p>
+			{/if}
+		</section>
 	{/if}
 
 	{#if data.setupNeeded}
@@ -84,7 +251,7 @@
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={!data.report} />
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={data.spotsPrimary} />
 	{/if}
 
 	{#if data.slug}
@@ -139,5 +306,102 @@
 	.pad,
 	.hint {
 		padding: var(--pad-card);
+	}
+	/* A banded section heading: azurite wash, azurite edge, space above (9.2). */
+	.band {
+		background-image: none;
+		background-color: var(--azurite-wash);
+		border-left: 6px solid var(--accent-fill);
+	}
+	section:has(.band) {
+		margin-top: var(--gap-group);
+	}
+	/* G18: the pop-up opens under its key, no script. */
+	.recommend .pop {
+		display: grid;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+		padding: var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 36px;
+	}
+	.badge {
+		align-self: flex-start;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius-key);
+		background: var(--surface-raised);
+	}
+	/* Signed sheets: a graphite edge. */
+	.badge.signed {
+		border-left: 4px solid var(--section-800);
+	}
+	/* The giver chip (G9): a graphite disc with initials, the name in bold, what they are in small words. */
+	.giver {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.disc {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 50%;
+		background: var(--section-800);
+		color: var(--surface-raised);
+	}
+	.stockline {
+		align-self: flex-start;
+		padding: var(--space-1) var(--space-2);
+		background: var(--success-wash);
+		color: var(--success);
+	}
+	.stockline.short {
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+	}
+	.done,
+	.stock {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.map-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.map {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		max-width: 28rem;
+		border: 1px solid var(--rule);
+	}
+	.map li {
+		display: flex;
+		flex-direction: column;
+		padding: var(--space-2);
+		border: 1px solid var(--rule);
+	}
+	.map li.mine {
+		background: var(--azurite-wash);
 	}
 </style>

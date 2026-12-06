@@ -11,7 +11,9 @@ import type { Writer } from '../sync/outbox';
 import { flush } from './book';
 import { insertHandoff } from './petition';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { replaceFlagged } from './runFlags';
 import { appEdits, writesWorkbook, type Mode } from './mode';
+import { isCount } from '../../schedule/counts';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
 type StackRow = typeof schema.sheet_stack.$inferSelect;
@@ -106,7 +108,7 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 		if (!found.ok) return found;
 		const { group, bookings, person } = found;
 		if (a.has === 'print' && !group.print_own) return { ok: false, why: 'This group does not print its own sheets.' };
-		if (a.sheets !== null && (!Number.isInteger(a.sheets) || a.sheets < 0)) return { ok: false, why: 'Type a number of sheets.' };
+		if (a.sheets !== null && !isCount(a.sheets)) return { ok: false, why: 'Type a number of sheets.' };
 		const deliverTo = a.has === 'dropoff' ? text(a.deliverTo) : null;
 		if (a.has === 'dropoff' && !deliverTo && !a.addressLater) return { ok: false, why: 'We need an address to bring them to.' };
 		const pickupAt = a.has === 'pickup' ? text(a.pickupAt) : null;
@@ -421,8 +423,11 @@ export async function markAssigned(db: Db, orgId: string, by: string, bookingKey
 		if (!plan) return { ok: false, why: 'Answer the sheets question first.' };
 		// A moved group names a runner through a planned run; only a synced group, which has no runs, names one here (G8).
 		if (giver.kind === 'runner' && appEdits(group.mode)) return { ok: false, why: 'Plan the drop-off to name a runner.' };
-		const named = await nameGiver(t, orgId, { by, batch: newBatch() }, group, person, await stackPlans(t, orgId, plan), giver, now);
+		const who = { by, batch: newBatch() };
+		const named = await nameGiver(t, orgId, who, group, person, await stackPlans(t, orgId, plan), giver, now);
 		if (!named.ok) return named;
+		// G14: the delivery that did not come (or was moved) closes as replaced, in the same batch (PF29).
+		if (appEdits(group.mode)) await replaceFlagged(t, orgId, who, person.source_key);
 		if (await syncStacks(t, orgId, group.mode, [plan.stack_id])) sent.queued = true;
 		return { ok: true, words: `Saved. ${named.words}`, change: named.change };
 	});

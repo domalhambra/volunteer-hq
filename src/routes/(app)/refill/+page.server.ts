@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { safeBack } from '../../../lib/server/safeBack';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { answerer, flash, organizer } from '../../../lib/server/app/guard';
@@ -18,6 +19,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		...found,
 		key,
+		/** A job opened from another page returns there (G23). */
+		from: safeBack(event.url.searchParams.get('from'), ''),
 		heading: `Fill ${s.open} ${s.open === 1 ? 'spot' : 'spots'} at ${s.where.name}`,
 		when: `${whenWords(s.date, today)}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}.${found.area ? ` ${found.area}.` : ''}`,
 		state: s.people.length ? `${s.people.map((p) => `${p.short} is ${p.state === 'pencilled' ? 'tentative' : p.state}`).join('. ')}.` : 'Nobody else is on this shift.',
@@ -47,7 +50,7 @@ export const actions: Actions = {
 		});
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, `/refill?shift=${encodeURIComponent(done.shiftKey)}`);
+		redirect(303, safeBack(form.get('from'), `/refill?shift=${encodeURIComponent(done.shiftKey)}`));
 	},
 	answer: async (event) => {
 		const { member, org } = answerer(event);

@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { answerer, changer, flash, linker, organizer } from '../../../../lib/server/app/guard';
+import { personStops } from '../../../../lib/server/app/pipeline';
 import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/people';
 import {
 	addNote,
@@ -28,9 +29,10 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
-import { isDrop, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
-import { returnLine } from '../../../../lib/schedule/sheets';
+import { isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { reportLine, returnLine } from '../../../../lib/schedule/sheets';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { chosenLine, sheetCounts } from '../../../../lib/server/app/sheetCounts';
 
 
 type Group = Awaited<ReturnType<typeof organizer>>['org'];
@@ -42,7 +44,7 @@ const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
  * sheets offers), what the person has, and in a synced group what the Sheet log
  * says when it differs from the app's last write, or that the link was dropped.
  */
-async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<ReturnType<typeof personDetail>>>, today: string) {
+async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<ReturnType<typeof personDetail>>>, today: string, viewer: string) {
 	const db = getDb();
 	const scoped = forOrg(db, org.id);
 	const person = found.person;
@@ -54,7 +56,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 		scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, key))
 	]);
 	const out = sheetsOutFrom(handoffs);
-	const since = handoffs.filter((h) => isDrop(h.what_happened)).map((h) => h.date).sort().at(-1) ?? null;
+	const since = ownRows(handoffs).filter((h) => isDrop(h.what_happened)).map((h) => h.date).sort().at(-1) ?? null;
 	const reads = keepsReading(org.mode);
 	const givers = reads ? await workbookGivers(db, org.id) : new Map<string, string>();
 	const home = [person.home_address, person.unit].filter(filled).join(', ') || null;
@@ -117,6 +119,24 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 	const past = found.onShifts
 		.filter((x) => x.shift.date <= today && HOLDS_SPOT.includes(x.booking.state) && !done.has(x.booking.bookingKey))
 		.sort((a, b) => b.shift.date.localeCompare(a.shift.date));
+	// The last finished report, as one line (8.2).
+	const last = reports
+		.filter((r) => r.finished_at)
+		.flatMap((r) => {
+			const x = found.onShifts.find((o) => o.booking.bookingKey === r.booking_key);
+			return x ? [{ r, x }] : [];
+		})
+		.sort((a, b) => b.x.shift.date.localeCompare(a.x.shift.date) || b.x.shift.start.localeCompare(a.x.shift.start))[0];
+	let lastReport: string | null = null;
+	if (last) {
+		const whoKey = last.r.return_how === 'handover' ? last.r.return_who_key : null;
+		const who = whoKey
+			? ((await scoped.select(schema.member)).find((m) => m.id === whoKey)?.name ??
+				(await scoped.select(schema.person, eq(schema.person.source_key, whoKey)))[0]?.name ??
+				null)
+			: null;
+		lastReport = reportLine(last.r, { date: last.x.shift.date, where: last.x.shift.where.name }, today, who);
+	}
 	let report: Awaited<ReturnType<typeof reportFormFor>> = null;
 	// A few at most: older shifts are reached from Updates and the job page.
 	for (const x of past.slice(0, 3)) {
@@ -126,6 +146,20 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 			break;
 		}
 	}
+	// G13: two sheet counts for a pickup. Both as badges with the three keys, or once chosen, one line with Undo.
+	const counts = await Promise.all(
+		(await sheetCounts(db, org.id, key)).map(async (c) => ({
+			bookingKey: c.bookingKey,
+			reported: `${c.reported} ${c.reported === 1 ? 'sheet' : 'sheets'}, ${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`,
+			taken: `${c.taken} ${c.taken === 1 ? 'sheet' : 'sheets'}, ${c.runner} picked up`,
+			keys: {
+				run: `${c.runner}'s ${c.taken} is right`,
+				report: `${c.first}'s ${c.reported} is right`,
+				other: `/petition/count?booking=${encodeURIComponent(c.bookingKey)}&from=${encodeURIComponent(back)}`
+			},
+			chosen: await chosenLine(db, org.id, c, viewer, org.time_zone)
+		}))
+	);
 	const toLine = (x: (typeof ahead)[number]) => ({ key: x.booking.bookingKey, label: `${x.shift.where.name}, ${dateWords(x.shift.date)}`, checked: true });
 	const mine = plans.find((p) => ahead.some((a) => a.booking.bookingKey === p.booking_key));
 	return {
@@ -136,6 +170,8 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 		says: differs ? `${first} says about ${said}. The record shows ${out} out${since ? ` since ${monthDayWords(since)}` : ''}.` : null,
 		diffs,
 		dropped: dropped ? `The app stopped writing to ${first}'s stack.` : null,
+		lastReport,
+		counts,
 		report,
 		// The fold: the sheets questions for the shifts ahead.
 		form: {
@@ -167,9 +203,13 @@ export const load: PageServerLoad = async (event) => {
 	const moved = appEdits(org.mode);
 	// A person's own link: synced or moved, never mirror (no volunteer pages there).
 	const links = canChange(org.mode);
+	// The stop marker (Task 15): the strip and the next step.
+	const marks = await personStops(getDb(), org, new Date());
 	return {
 		...found,
 		key,
+		stop: marks.of.get(key) ?? null,
+		stopList: marks.stops.map((s) => ({ n: s.n, name: s.name })),
 		today,
 		lastWords: last
 			? `You last talked on ${shortDateWords(last)}, ${daysBetween(last, today)} ${daysBetween(last, today) === 1 ? 'day' : 'days'} ago.`
@@ -181,7 +221,7 @@ export const load: PageServerLoad = async (event) => {
 		petitionOn: org.petition_on,
 		// S2: a handoff given with a gap in the record shows that gap in red.
 		gaveWithGap: org.petition_on ? await gaveWithGap(getDb(), org.id, key) : null,
-		sheetsPanel: org.petition_on ? await sheetsPanel(org, key, found, today) : null,
+		sheetsPanel: org.petition_on ? await sheetsPanel(org, key, found, today, member.email) : null,
 		fields: Object.entries(PERSON_FIELDS).map(([k, label]) => ({
 			key: k,
 			label,
