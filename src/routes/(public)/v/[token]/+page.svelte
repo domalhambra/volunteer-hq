@@ -27,6 +27,13 @@
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
+	{#if data.report}
+		<section class="paper panel">
+			<div class="plate"><h2>{data.report.question}</h2></div>
+			<div class="pad"><Button variant="primary" href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+		</section>
+	{/if}
+
 	{#if data.mine.length}
 		<section class="paper panel">
 			<div class="plate"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
@@ -38,8 +45,10 @@
 						<p class="quiet">
 							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
 						</p>
+						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 						{#if m.state !== 'cancelled'}
 							<div class="buttons">
+								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Tell us about sheets'}</Button>{/if}
 								{#if m.canConfirm}
 									<form method="POST" action="?/confirm">
 										<input type="hidden" name="booking" value={m.bookingKey} />
@@ -75,7 +84,7 @@
 				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" />
+		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={!data.report} />
 	{/if}
 
 	{#if data.slug}

@@ -70,6 +70,33 @@ describe('dismissMessage', () => {
 	});
 });
 
+describe("the reminder's sheets line", () => {
+	const bodies = async () =>
+		(await reminders(db, await group(), WED_EVENING, 'https://app.example.org')).flatMap((d) => d.groups.flatMap((g) => g.each.map((m) => m.body)));
+
+	test('none with the petition off', async () => {
+		expect((await bodies()).some((b) => /petition sheets|your sheets|sheets you printed/.test(b))).toBe(false);
+	});
+
+	test('with the petition on, a mirror group is asked to reply and a moved group gets the link', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const mirror = await bodies();
+		expect(mirror.length).toBeGreaterThan(0);
+		expect(mirror.every((b) => b.includes('Do you have petition sheets? Reply and tell us.'))).toBe(true);
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		const moved = await bodies();
+		expect(moved.every((b) => /Do you have petition sheets\? Tell us here: https:\/\/app\.example\.org\/v\/[^\s]+\/sheets\?booking=/.test(b))).toBe(true);
+	});
+
+	test("a booking with an answer carries that answer's line", async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const [b] = await db.select().from(schema.booking).where(eq(schema.booking.person_key, 'email:avery@example.org'));
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b.source_key, person_key: b.person_key, shift_key: b.shift_key, answered_at: WED_EVENING, answered_by: 'dana@example.org', has: 'print' });
+		const day = (await reminders(db, await group(), WED_EVENING, 'https://app.example.org')).flatMap((d) => d.groups.flatMap((g) => g.each));
+		expect(day.find((m) => m.about === `reminder:${b.source_key}`)?.body).toContain('Bring the sheets you printed.');
+	});
+});
+
 describe('bookingMessages', () => {
 	test('a dismissed "You\'re booked" is not offered again', async () => {
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));

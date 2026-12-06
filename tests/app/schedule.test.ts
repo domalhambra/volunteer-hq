@@ -1,9 +1,17 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { daySentence, rangeSentence, shiftsBetween } from '../../src/lib/server/app/schedule';
 import { testDb } from '../helpers/db';
 import { seededGroup, THU } from '../helpers/seed';
+import { eventFor } from '../helpers/event';
+
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+
+import * as schedule from '../../src/routes/(app)/schedule/+page.server';
+import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -11,8 +19,11 @@ let orgId: string;
 
 beforeEach(async () => {
 	db = await testDb();
+	held.db = db;
 	orgId = await seededGroup(db);
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('New on the schedule', () => {
 	test('a person with a logged contact no longer reads New', async () => {
@@ -102,5 +113,60 @@ describe('sentences', () => {
 		expect(daySentence(empty)).toBe('Nobody has a spot yet at 2 places. 3 spots are still open.');
 		const week = await shiftsBetween(db, orgId, THU, '2025-12-10', { seesPrivate: false }, 'America/New_York');
 		expect(rangeSentence(week)).toMatch(/^\d+ shifts? (is|are) filled\. /);
+	});
+});
+
+describe('the sheet tag on the schedule day', () => {
+	const BLAKE = 'email:blake@example.org';
+	const plain = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+	// Friday, November 28: Thursday the 4th is six days off, so the tag is "ask", not "act".
+	const FAR = new Date('2025-11-28T14:00:00Z');
+	const on = async (who: string, now: Date = FAR) => {
+		const day = await shiftsBetween(db, orgId, THU, THU, { seesPrivate: true }, 'America/New_York', now);
+		return day.flatMap((s) => s.people).find((p) => p.personKey === who)!;
+	};
+	const blakeOn = (now: Date = FAR) => on(BLAKE, now);
+	const page = async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(FAR);
+		const data = await schedule.load(await eventFor(db, orgId, { path: `/schedule?day=${THU}` }));
+		return plain(render(schedulePage as never, { props: { data, form: null } as never }).body);
+	};
+
+	test('the day shows the sheet tag after the status word', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		expect((await blakeOn()).sheet).toEqual({ words: 'No sheets assigned', tone: 'ask' });
+		expect(await page()).toMatch(/Blake Sample Tentative No sheets assigned/);
+	});
+
+	test('a shift within 3 days with no answer reads Shift soon, no sheets', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		expect((await blakeOn(new Date('2025-12-02T14:00:00Z'))).sheet).toEqual({ words: 'Shift soon, no sheets', tone: 'act' });
+	});
+
+	test('no tag shows with the petition off', async () => {
+		expect((await blakeOn()).sheet).toBeNull();
+		expect(await page()).not.toMatch(/No sheets assigned|Shift soon, no sheets/);
+	});
+
+	test('a workbook giver makes the tag read as assigned', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		// A person the made-up workbook's Sheet log does not name.
+		const ROWAN = 'email:rowan@example.org';
+		const market = (await shiftsBetween(db, orgId, THU, THU, { seesPrivate: true }, 'America/New_York', FAR))[0];
+		await db.insert(schema.person).values({ org_id: orgId, source_key: ROWAN, source_row: 0, name: 'Rowan Example' });
+		const [b] = await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:rowan', source_row: 0, person_key: ROWAN, shift_key: market.key, state: 'booked', source: 'organizer' }).returning();
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b.source_key, person_key: ROWAN, shift_key: b.shift_key, answered_at: FAR, answered_by: 'dana@example.org', has: 'have' });
+		expect((await on(ROWAN)).sheet).toEqual({ words: 'Says they have sheets', tone: 'ask' });
+		await db.update(schema.booking).set({ deliverer: 'Alex Sample' }).where(eq(schema.booking.id, b.id));
+		expect((await on(ROWAN)).sheet).toEqual({ words: 'Sheets delivered', tone: 'ready' });
+	});
+
+	test('a viewer is shown no sheet tag', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(FAR);
+		const data = (await schedule.load(await eventFor(db, orgId, { role: 'viewer', path: `/schedule?day=${THU}` }))) as { shifts: { people: { sheet: unknown }[] }[] };
+		expect(data.shifts.flatMap((s) => s.people).every((p) => p.sheet === null)).toBe(true);
 	});
 });

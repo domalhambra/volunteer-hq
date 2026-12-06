@@ -96,11 +96,15 @@ async function read(event: RequestEvent, form: FormData) {
 	return { values, chosen };
 }
 
+/** The runner's kinds carry a runner's key that only a run writes (C3), so they are not logged by hand. */
+const RUNNER_ONLY: readonly string[] = ['with-runner', 'own-from-stock'];
+const loggable = (kind: string) => Object.hasOwn(HANDOFF_KINDS, kind) && !RUNNER_ONLY.includes(kind);
+
 /** The handoff from the values, or the words for what is missing. */
 function check(values: HandoffValues, chosen: Pickable | null, list: Pickable[], out: number) {
 	const num = (v: string) => (v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v))));
 	if (!chosen) return { error: values.person ? 'No one by that name. Pick a name from the list.' : 'Pick whose sheets these are.' } as const;
-	if (!Object.hasOwn(HANDOFF_KINDS, values.what)) return { error: 'Pick what happened.' } as const;
+	if (!loggable(values.what)) return { error: 'Pick what happened.' } as const;
 	const date = dateField(values.date);
 	if (!date) return { error: 'Pick the date.' } as const;
 	// A pass names the person who now holds the sheets, from the list, in the Handed by or to field.
@@ -134,10 +138,12 @@ export const load: PageServerLoad = async (event) => {
 	const list = await pickable(event);
 	// A link from a row's More menu names the kind too; anything else is ignored.
 	const kind = event.url.searchParams.get('kind') ?? '';
-	const what = Object.hasOwn(HANDOFF_KINDS, kind) ? kind : '';
+	const what = loggable(kind) ? kind : '';
 	// A link from Who has sheets names the person by key.
 	const asked = event.url.searchParams.get('person') ?? '';
 	const chosen = resolve(list, asked, asked);
+	// "A different number" from a person's page names the count the volunteer gave.
+	const guess = event.url.searchParams.get('sheets') ?? '';
 	return {
 		names: list.map((p) => p.label),
 		start: {
@@ -146,9 +152,10 @@ export const load: PageServerLoad = async (event) => {
 			person: chosen?.label ?? '',
 			name: chosen?.name ?? null,
 			holds: chosen ? await holds(event, chosen.key) : null,
-			what
+			what,
+			sheets: /^\d{1,6}$/.test(guess) ? guess : ''
 		} satisfies HandoffValues,
-		kinds: Object.entries(HANDOFF_KINDS).map(([value, words]) => ({ value, words }))
+		kinds: Object.entries(HANDOFF_KINDS).filter(([value]) => loggable(value)).map(([value, words]) => ({ value, words }))
 	};
 };
 

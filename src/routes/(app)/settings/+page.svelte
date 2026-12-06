@@ -183,10 +183,44 @@
 			{/if}
 		</div>
 	</section>
+
+	{#if data.group.petitionOn}
+		<section class="paper">
+			<div class="plate"><h2>Petition sheets</h2></div>
+			<div class="card">
+				<form method="POST" action="?/sheets" class="stack">
+					<h3>Where volunteers can drop signed sheets</h3>
+					<p class="hint">For example: Office front desk, weekdays 9 to 5</p>
+					{#each data.group.spotRows as row, i (i)}
+						<div class="spot">
+							<label for={`spot-name-${i}`}>Place {i + 1}, and a short note</label>
+							<input id={`spot-name-${i}`} type="text" name="spot_name" maxlength="120" autocomplete="off" value={row.name} />
+							<label for={`spot-taker-${i}`}>Who takes sheets here</label>
+							<select id={`spot-taker-${i}`} name="spot_taker">
+								<option value="" selected={!row.taker || row.orphaned}>Nobody set</option>
+								{#each data.members as m (m.id)}
+									<option value={m.email} selected={m.email === row.taker}>{m.name?.trim() || m.email}</option>
+								{/each}
+							</select>
+							{#if row.orphaned}<span class="tag">Nobody takes sheets here</span>{/if}
+						</div>
+					{/each}
+					<label class="choice"><input type="checkbox" name="print_own" value="1" checked={data.group.printOwn} />Volunteers may print their own sheets</label>
+					<p><Button variant="action">Save</Button></p>
+				</form>
+			</div>
+		</section>
+	{/if}
 </main>
 
 <style>
 	/* The name form sits on its own line under the row's words, label above its field, key beside it. */
+	.spot {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		align-items: flex-start;
+	}
 	.rename {
 		display: flex;
 		flex-wrap: wrap;

@@ -12,7 +12,8 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - Edit the tables in `src/lib/server/db/schema.ts`. A table that holds a group's data needs an `org_id` column, or `forOrg` refuses it.
 - Run `npm run db:generate`. It writes a new migration into `drizzle/`. Read the SQL, and never edit a migration that has shipped.
-- Run `npm run db:migrate` with `DATABASE_URL` set to apply it to Neon.
+- The production build applies new migrations before it builds (`scripts/migrate.mjs`), so keep every migration additive: the old code runs until the new build goes live. Deploy previews skip them.
+- Fallback: `MIGRATE=1 DATABASE_URL=... node scripts/migrate.mjs` applies them from a laptop. The test is `tests/scripts/migrate.test.ts`.
 - Every query goes through `forOrg(db, orgId)`. Do not import a table into a route or a loader.
 - The test is `tests/db/scoping.test.ts`. It builds a fresh in-memory database from `drizzle/`, so a broken migration fails there.
 

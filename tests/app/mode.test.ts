@@ -18,7 +18,11 @@ vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
-import { moveOver, turnOffSync, turnOnSync } from '../../src/lib/server/app/settings';
+import { moveBack, moveOver, turnOffSync, turnOnSync } from '../../src/lib/server/app/settings';
+import { markAssigned, plansFor, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { queueSheetLog } from '../../src/lib/server/sync/sheetLog';
+import { lastAppValue, writeProblems, type Writer } from '../../src/lib/server/sync/outbox';
+import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
 import * as people from '../../src/routes/(app)/people/+page.server';
 import * as connect from '../../src/routes/home/connect/+page.server';
 import * as layout from '../../src/routes/(app)/+layout.server';
@@ -199,5 +203,115 @@ describe('turning sync on and off in settings', () => {
 		const r = await outcome(async () => settings.actions.syncoff(await eventFor(db, orgId)));
 		expect(r.thrown?.status).toBe(403);
 		expect((await modeOf()).mode).toBe('synced');
+	});
+});
+
+describe('mode changes keep every record (5.7, W13)', () => {
+	const SPOT = 'Office front desk';
+	const landed: Writer = { writeRow: async () => ({ ok: true }), appendRow: async () => ({ ok: true }) } as never;
+	const blakeBooking = async () =>
+		(await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, BLAKE))).find((b) => HOLDS_SPOT.includes(b.state))!.source_key;
+	const stacks = () => forOrg(db, orgId).select(schema.sheet_stack);
+	const writes = () => forOrg(db, orgId).select(schema.sheet_write);
+	const pickup = { has: 'pickup' as const, sheets: 8, deliverTo: null, wantBy: null, pickupAt: SPOT };
+
+	test('sync off keeps plans and reports, read only, and writes nothing', async () => {
+		await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: null }] }).where(eq(schema.org.id, orgId));
+		expect(await turnOnSync(db, orgId, 'o')).toBeNull();
+		const booking = await blakeBooking();
+		expect((await saveSheetPlan(db, orgId, 'o', [booking], pickup, { writer: landed })).ok).toBe(true);
+		expect((await markAssigned(db, orgId, 'o', booking, { kind: 'spot', who: SPOT, day: '2025-12-10' }, { writer: landed })).ok).toBe(true);
+		const [stack] = await stacks();
+		// The stack linked Blake's own open row, and its write landed.
+		expect(stack.sheet_log_id).toBe('S0004');
+		const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, booking));
+		await forOrg(db, orgId).insert(schema.shift_report, { booking_key: booking, person_key: BLAKE, shift_key: b.shift_key, went: 'yes', signatures: 12, answered_by: `volunteer:${BLAKE}` });
+		await forOrg(db, orgId).insert(schema.sheet_write, { tab: 'Sheet log', sheet_id: 'S0004', kind: 'update', cells: { Sheets: '9' }, record_key: `stack:${stack.id}`, created_at: new Date(), given_up_at: new Date(), last_error: 'formula' });
+		const plans = await plansFor(db, orgId, BLAKE);
+		const before = (await writes()).length;
+
+		expect(await turnOffSync(db, orgId, 'o')).toBeNull();
+		expect((await modeOf()).mode).toBe('mirror');
+		expect(await plansFor(db, orgId, BLAKE)).toEqual(plans);
+		expect(await forOrg(db, orgId).select(schema.shift_report)).toHaveLength(1);
+		// The link is kept, unused.
+		expect((await stacks()).map((s) => [s.id, s.sheet_log_id, s.unlinked_at])).toEqual([[stack.id, 'S0004', null]]);
+		// The given-up write stays on Problems.
+		expect((await writeProblems(db, orgId)).map((p) => p.kind)).toEqual(['not-written']);
+		// Read only: every change is refused, and nothing new is queued.
+		expect(await saveSheetPlan(db, orgId, 'o', [booking], { ...pickup, sheets: 20 }, { writer: landed })).toEqual({ ok: false, why: 'Change it in the workbook.' });
+		expect((await markAssigned(db, orgId, 'o', booking, { kind: 'spot', who: SPOT, day: '2025-12-11' }, { writer: landed })).ok).toBe(false);
+		expect(await queueSheetLog(db, orgId, stack.id, { 'Plan to deliver': '2025-12-11' })).toMatchObject({ queued: [], skipped: [{ why: 'not-synced' }] });
+		expect(await writes()).toHaveLength(before);
+		expect(await plansFor(db, orgId, BLAKE)).toEqual(plans);
+	});
+
+	test('the move folds an undelivered Sheet log request into the person\'s stack', async () => {
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		// Blake's S0004 waits to go out; Avery's and Casey's rows are out or back.
+		expect((await stacks()).map((s) => [s.person_key, s.sheet_log_id, s.sheets])).toEqual([[BLAKE, 'S0004', 8]]);
+		const booking = await blakeBooking();
+		expect((await saveSheetPlan(db, orgId, 'o', [booking], pickup)).ok).toBe(true);
+		const [stack] = await stacks();
+		expect(await stacks()).toHaveLength(1);
+		expect((await plansFor(db, orgId, BLAKE)).map((p) => p.stack_id)).toEqual([stack.id]);
+		// The request read from the Sheet log is the one on the waiting list: no second, app-made one.
+		const requests = await forOrg(db, orgId).select(schema.sheet_request, eq(schema.sheet_request.person_key, BLAKE));
+		expect(requests.map((r) => r.source_key)).toEqual(['sheetlog:S0004']);
+		// A second move (after a move back) folds nothing twice.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		expect(await stacks()).toHaveLength(1);
+	});
+
+	/** Devon's Sheet log row with no ID, waiting to go out. */
+	const idless = () =>
+		forOrg(db, orgId).insert(schema.sheet_request, { source_key: 'sheetlog:row:9', source_row: 9, sheet_id: null, person_key: 'email:devon@example.org', sheets_needed: 3, delivered: false });
+
+	test('a Sheet log row with no ID is folded once, even on a second move', async () => {
+		await idless();
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		const folded = () => stacks().then((all) => all.map((s) => [s.person_key, s.sheet_log_id]).sort());
+		expect(await folded()).toEqual([[BLAKE, 'S0004'], ['email:devon@example.org', null]]);
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect(await moveOver(db, orgId, new Date(NOW.getTime() + 60_000))).toBe(true);
+		expect(await folded()).toEqual([[BLAKE, 'S0004'], ['email:devon@example.org', null]]);
+	});
+
+	test('moving back removes the stacks the move folded that no plan joined', async () => {
+		await idless();
+		// A stack from before the move (an earlier synced spell) stays.
+		const [earlier] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: 'email:avery@example.org', sheets: 4, opened_at: new Date(NOW.getTime() - 86_400_000) });
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		expect(await stacks()).toHaveLength(3);
+		expect(await moveBack(db, orgId)).toBe(true);
+		expect((await stacks()).map((s) => s.id)).toEqual([earlier.id]);
+		// The next move folds them once again.
+		expect(await moveOver(db, orgId, NOW)).toBe(true);
+		expect(await stacks()).toHaveLength(3);
+	});
+
+	test('turning sync on again: a cell the app wrote before is not the app\'s', async () => {
+		const at = (m: number) => new Date(NOW.getTime() + m * 60_000);
+		expect(await turnOnSync(db, orgId, 'o', at(0))).toBeNull();
+		const [stack] = await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: BLAKE, sheet_log_id: 'S0004', sheets: 8, opened_at: at(0) });
+		const wrote = (m: number, who: string) =>
+			forOrg(db, orgId).insert(schema.sheet_write, { tab: 'Sheet log', sheet_id: 'S0004', kind: 'update', cells: { 'Who delivers': who }, record_key: `stack:${stack.id}`, created_at: at(m), written_at: at(m) });
+		await wrote(1, 'Alex Sample');
+		expect(await lastAppValue(db, orgId, 'Sheet log', 'S0004', 'Who delivers')).toBe('Alex Sample');
+
+		expect(await turnOffSync(db, orgId, 'o')).toBeNull();
+		expect(await turnOnSync(db, orgId, 'o', at(10))).toBeNull();
+		expect((await modeOf()).sync_since).toEqual(at(10));
+		expect(await lastAppValue(db, orgId, 'Sheet log', 'S0004', 'Who delivers')).toBeNull();
+		// Typed by hand as far as the app knows: it is not written over.
+		expect(await queueSheetLog(db, orgId, stack.id, { 'Who delivers': 'Morgan Fixture' })).toMatchObject({
+			queued: [],
+			skipped: [{ header: 'Who delivers', why: 'typed-by-hand' }]
+		});
+		// Until a new write lands.
+		await wrote(11, 'Alex Sample');
+		expect(await lastAppValue(db, orgId, 'Sheet log', 'S0004', 'Who delivers')).toBe('Alex Sample');
+		expect((await queueSheetLog(db, orgId, stack.id, { 'Who delivers': 'Morgan Fixture' })).queued).toEqual(['Who delivers']);
 	});
 });

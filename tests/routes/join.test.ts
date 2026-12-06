@@ -477,3 +477,107 @@ describe('the sign-up page: filters without a name, more days, overlaps and the 
 		expect(((await landing(s)) as { first: string }).first).toBe('');
 	});
 });
+
+describe('the sign-up page asks about petition sheets (S18, S1)', () => {
+	const move = async () => {
+		await db.update(schema.org).set({ mode: 'moved', petition_on: true, print_own: true }).where(eq(schema.org.id, orgId));
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: MARKET_SAT, source_row: 0, place_key: 'place:example market', date: '2025-12-09', start_time: '09:00', end_time: '12:00', spots: 3 });
+	};
+	const loadAt = async (query = '') => join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}${query}`, signedOut: true }));
+	const signUp = async (form: Record<string, string | string[]>) => {
+		const e = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}`, form, signedOut: true })) as unknown as { cookies: ReturnType<typeof jar> };
+		const r = await outcome(async () => join.actions.default(e as never));
+		const url = new URL((r.thrown as { location: string }).location, 'http://localhost');
+		const l = (await eventFor(db, orgId, { params: { slug: SLUG }, path: `${url.pathname}${url.search}`, signedOut: true })) as unknown as { cookies: ReturnType<typeof jar> };
+		l.cookies = e.cookies;
+		return { data: (await join.load(l as never)) as never, location: url };
+	};
+	const plans = () => db.select().from(schema.sheet_plan);
+	const MARKET_SAT = 'shift:market-tue';
+
+	test('the moved sign-up saves one sheets answer for every spot picked', async () => {
+		await move();
+		const extra = 'shift:second-fri';
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: extra, source_row: 0, place_key: 'place:example market', date: '2025-12-08', start_time: '09:00', end_time: '12:00', spots: 3 });
+		const body = text(html(await loadAt('?when=2w'), null));
+		expect(body).toContain('Petition sheets (if you picked a spot)');
+		expect(body).toContain("I'll print my own");
+		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: [PLAZA_FRI, extra], has: 'have', sheets: '12' });
+		const rows = await plans();
+		expect(rows).toHaveLength(2);
+		for (const p of rows) expect(p).toMatchObject({ has: 'have', sheets: 12, answered_by: expect.stringMatching(/^volunteer:app:/) });
+		expect(text(html(s.data, null))).toContain('You have sheets: bring them, and a pen.');
+	});
+
+	test('printing is offered only when the group allows it', async () => {
+		await move();
+		await db.update(schema.org).set({ print_own: false }).where(eq(schema.org.id, orgId));
+		const body = text(html(await loadAt('?when=2w'), null));
+		expect(body).toContain('Petition sheets (if you picked a spot)');
+		expect(body).not.toContain("I'll print my own");
+		const off = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI });
+		expect(await plans()).toHaveLength(0);
+		expect(text(html(off.data, null))).toContain('Before your first spot:');
+	});
+
+	test('with the petition off the page asks nothing about sheets', async () => {
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		expect(text(html(await loadAt('?when=2w'), null))).not.toContain('Petition sheets');
+		await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'have' });
+		expect(await plans()).toHaveLength(0);
+	});
+
+	test('a new person may give a drop-off address', async () => {
+		await move();
+		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '30', address: '12 Sample St NE' });
+		expect(await plans()).toMatchObject([{ has: 'dropoff', sheets: 30, deliver_to: '12 Sample St NE' }]);
+		expect(text(html(s.data, null))).toContain('Your organizer drops sheets at the address you gave before your first spot.');
+		expect(text(html(await loadAt('?when=2w'), null))).toContain('Please drop some off');
+	});
+
+	test('a person matched by email gives no address, and a posted one is dropped', async () => {
+		await move();
+		const s = await signUp({ name: 'Avery Example', email: 'avery@example.org', shift: MARKET_SAT, has: 'dropoff', sheets: '40', address: '1 Stranger Way' });
+		const rows = (await plans()).filter((p) => p.person_key === AVERY);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ has: 'dropoff', deliver_to: null });
+		expect(JSON.stringify(await db.select().from(schema.sheet_run))).not.toContain('Stranger');
+		expect(JSON.stringify(await db.select().from(schema.sheet_request))).not.toContain('Stranger');
+		const t = text(html(s.data, null));
+		expect(t).toContain('Your organizer will confirm where to bring them.');
+		expect(t).not.toContain('at the address you gave');
+		expect(t).not.toContain('Stranger');
+	});
+
+	test('a person matched by phone is treated the same', async () => {
+		await move();
+		await signUp({ name: 'Avery Example', phone: '202-555-0101', shift: MARKET_SAT, has: 'dropoff', address: '1 Stranger Way' });
+		expect((await plans()).filter((p) => p.person_key === AVERY)[0]).toMatchObject({ deliver_to: null });
+	});
+
+	test('What happens next is worded from the answer', async () => {
+		await move();
+		const said = async (form: Record<string, string>, email: string) => text(html((await signUp({ name: 'Rowan Placeholder', email, shift: PLAZA_FRI, ...form })).data, null));
+		expect(await said({ has: 'print' }, 'a@example.org')).toContain('You print your own: bring them all back after, used or not.');
+	});
+
+	test('a bad answer or count books nothing', async () => {
+		await move();
+		const r = await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: 'many' });
+		expect(returned<{ error: string }>(r).error).toBe('Type a number of sheets.');
+		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
+	});
+
+	test('the synced fallback never asks about sheets', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const form = text(html(await loadAt(), null));
+		expect(form).not.toContain('Petition sheets');
+		const r = await post({ who: '202-555-0101', shift: PLAZA_FRI, has: 'dropoff', address: '1 Stranger Way' });
+		const booked = returned<{ booked: unknown }>(r);
+		expect(booked.booked).toBeTruthy();
+		expect(await plans()).toHaveLength(0);
+		const t = text(html(await loadAt(), r.returned));
+		expect(t).toContain('Your organizer will ask about petition sheets when they check the booking.');
+		expect(t).not.toContain('Petition sheets');
+	});
+});

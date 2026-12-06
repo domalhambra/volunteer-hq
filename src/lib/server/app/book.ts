@@ -3,9 +3,10 @@ import { shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
-import { HOLDS_SPOT, type BookingState } from '../db/schema';
+import { CLEARED, HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
+import { moveBookingKey } from './bookingKey';
 import { inGroup, insertTracked, updateTracked } from './history';
 import { writesWorkbook } from './mode';
 import { rowKey } from '../../workbook/keys';
@@ -13,7 +14,7 @@ import { ID_HEADER } from '../../workbook/shape';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
 import { markPending } from '../sync/watch';
 import { newSheetId, type Cells } from '../sync/sheets';
-import { clockCell, dateCell } from '../sync/shiftCells';
+import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -101,12 +102,6 @@ async function locationName(t: Db, orgId: string, s: Shift): Promise<string | nu
 /** A synced shift with no open row on Shifts: the organizer adds a row for each spot. */
 export const NO_OPEN_ROW = 'This shift is full. Every spot is taken.';
 
-/** States whose Shifts row the app cleared: its spot reads open again. */
-const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
-
-/** A booking's row ID on Shifts: the one the read kept, else the one its key names. */
-const rowIdOf = (b: Booking) => b.sheet_id ?? /^row:([^#]+)$/.exec(b.source_key)?.[1] ?? null;
-
 /**
  * A synced shift's free rows on Shifts, in the order a booking takes them: the
  * open rows the last read saw (no Volunteer, no Status), in sheet order, then
@@ -153,6 +148,8 @@ async function fillOpenRow(
 		const moved = `app:${randomUUID()}`;
 		await scoped.update(schema.booking, { source_key: moved, sheet_id: null }, eq(schema.booking.id, b.id));
 		await scoped.update(schema.sheet_write, { record_key: moved }, eq(schema.sheet_write.record_key, b.source_key));
+		// Its sheets plan and report stay with it (11).
+		await moveBookingKey(t, orgId, b.source_key, moved);
 	}
 	const key = rowKey(open);
 	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } } };
@@ -182,7 +179,7 @@ async function reopenRow(t: Db, orgId: string, s: Shift, cancelledId: string): P
  * Sends what was queued, after the transaction committed, so the row lands right
  * away. A write that fails stays queued for the next try; the booking stands.
  */
-async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
+export async function flush(db: Db, orgId: string, now: Date, writer?: Writer) {
 	// Flag it for the minute check first, so a drain that never runs still gets sent.
 	await markPending(orgId);
 	try {
@@ -483,6 +480,10 @@ export async function answer(
 				source: b.source,
 				changed_by: who.as
 			});
+			// The old booking's plan moves to the new key, stack link and all; it is never copied (11).
+			// Re-read the old booking: a row it held may have just given its key up.
+			const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
+			await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
 			await queueWrite(t, orgId, filled.write);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };

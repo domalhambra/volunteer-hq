@@ -148,6 +148,12 @@ export type ReadResult =
 			 * are never listed here; they stay as same-id-twice.
 			 */
 			restampIds: { tab: string; sourceRow: number; id: string }[];
+			/**
+			 * Sheet log rows with an ID and every other read column blank (Status aside):
+			 * pre-stamped rows waiting for a stack. They stay blank rows, not counted and
+			 * not listed. An ID on two rows is a same-id-twice and never restamped.
+			 */
+			openSheetLogIds: { sheetId: string; row: number }[];
 			/** Each tab's located headers and their 0-based columns, keyed by the real tab name. */
 			columns: Record<string, Record<string, number>>;
 			/** The optional Home data tab: typed signature counts, their history, and Home's Settings. Absent when the workbook has none. */
@@ -406,6 +412,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 		sheetRequests.push({
 			key,
 			sourceRow: row.sourceRow,
+			// The row's hidden ID, so the Sheet log writer can link a stack to it (W3).
+			...(row.id ? { sheetId: row.id } : {}),
 			personKey: pk,
 			dateAsked: onboardedOf.get(pk) ?? null,
 			volunteer: row.circulator,
@@ -473,7 +481,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 
 	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
 	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
-	for (const key of ['shifts', 'people'] as TabKey[]) {
+	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
 		const column = columns[key]?.[ID_HEADER];
 		if (column === undefined) continue;
 		const rows = new Map<string, number[]>();
@@ -506,6 +514,21 @@ export function readWorkbook(given: Workbook): ReadResult {
 				for (const r of keeps) restampIds.push({ tab: TABS.shifts.name, sourceRow: r.row, id });
 			}
 			restampIds.sort((a, b) => a.sourceRow - b.sourceRow);
+		}
+	}
+
+	// Pre-stamped Sheet log rows: an ID and nothing else read. They are not in `originals`,
+	// so they come from the raw grid with the located ID column.
+	const openSheetLogIds: { sheetId: string; row: number }[] = [];
+	{
+		const idCol = columns.sheetLog?.[ID_HEADER];
+		if (idCol !== undefined) {
+			const tab = TABS.sheetLog;
+			const counted = countedColumns(tab.name, wb[sheetLogTab], tab.headerRow, columns.sheetLog!);
+			wb[sheetLogTab].slice(tab.headerRow).forEach((cells, i) => {
+				const sheetId = String(cells[idCol] ?? '').trim();
+				if (sheetId && isBlankRow(cells, counted)) openSheetLogIds.push({ sheetId, row: tab.headerRow + i + 1 });
+			});
 		}
 	}
 
@@ -552,6 +575,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 		counts,
 		missingIds,
 		restampIds,
+		openSheetLogIds,
 		columns: Object.fromEntries(
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
 		),

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq, gt, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
@@ -27,14 +28,32 @@ export const TRACKED = {
 	sheet_run: { table: schema.sheet_run, key: schema.sheet_run.id },
 	signature_batch: { table: schema.signature_batch, key: schema.signature_batch.id },
 	goal: { table: schema.goal, key: schema.goal.id },
-	message_sent: { table: schema.message_sent, key: schema.message_sent.id }
+	message_sent: { table: schema.message_sent, key: schema.message_sent.id },
+	sheet_plan: { table: schema.sheet_plan, key: schema.sheet_plan.id },
+	shift_report: { table: schema.shift_report, key: schema.shift_report.id },
+	sheet_stack: { table: schema.sheet_stack, key: schema.sheet_stack.id },
+	run_suggestion: { table: schema.run_suggestion, key: schema.run_suggestion.id }
 } as const satisfies Record<string, { table: PgTable & { org_id: PgColumn }; key: PgColumn }>;
 
 export type Tracked = keyof typeof TRACKED;
 type Row = Record<string, unknown>;
 
 /** Dates become ISO text in a history line; Undo turns them back. */
-const DATE_COLUMNS = new Set(['asked_at', 'answered_at', 'at', 'done_at', 'created_at', 'revoked_at', 'used_at']);
+const DATE_COLUMNS = new Set([
+	'asked_at',
+	'answered_at',
+	'at',
+	'done_at',
+	'created_at',
+	'revoked_at',
+	'used_at',
+	'assigned_at',
+	'opened_at',
+	'closed_at',
+	'started_at',
+	'finished_at',
+	'unlinked_at'
+]);
 
 function plain(row: Row | null | undefined): Row | null {
 	if (!row) return null;
@@ -68,16 +87,24 @@ export const lockGroup = (t: Db, orgId: string) =>
 export async function logChange(
 	t: Db,
 	orgId: string,
-	line: { by: string; words: string; table: Tracked; key: string; before: Row | null; after: Row | null }
+	line: { by: string; words: string; batch?: string; table: Tracked; key: string; before: Row | null; after: Row | null }
 ): Promise<string> {
+	// Lines of one batch get strictly increasing times, so Undo can put them back newest first.
+	let at = new Date();
+	if (line.batch) {
+		const prior = await forOrg(t, orgId).select(schema.change, eq(schema.change.batch, line.batch));
+		const last = Math.max(0, ...prior.map((l) => l.at.getTime()));
+		if (at.getTime() <= last) at = new Date(last + 1);
+	}
 	const [row] = await forOrg(t, orgId).insert(schema.change, {
-		at: new Date(),
+		at,
 		by: line.by,
 		words: line.words,
 		table_name: line.table,
 		record_key: line.key,
 		before: plain(line.before),
-		after: plain(line.after)
+		after: plain(line.after),
+		batch: line.batch ?? null
 	});
 	await t
 		.update(schema.org)
@@ -97,57 +124,102 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 export type UndoResult = { ok: true; words: string } | { ok: false; why: string };
 
-/**
- * Reverses one history line while the record is still as the line left it.
- * Writes its own line, which points at the one it reversed.
- */
-export async function undo(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
-	return db.transaction(async (tx) => {
-		const t = tx as unknown as Db;
-		await lockGroup(t, orgId);
-		const scoped = forOrg(t, orgId);
-		const [line] = await scoped.select(schema.change, eq(schema.change.id, changeId));
-		if (!line) return { ok: false, why: 'That change is not in the history.' };
-		if (line.undone_at) return { ok: false, why: 'That change was already undone.' };
-		if (line.undoes) return { ok: false, why: 'An Undo cannot itself be undone. Make the change again.' };
-		if (!line.before && !line.after) return { ok: false, why: 'This change was a whole list at once, so it cannot be undone in one step.' };
-		const table = line.table_name as Tracked;
-		const spec = TRACKED[table];
-		if (!spec) return { ok: false, why: 'That change cannot be undone.' };
-		const current = plain(await findRecord(t, orgId, table, line.record_key));
-		const after = line.after;
-		const before = line.before;
-		if (after && current) {
-			for (const k of Object.keys(after)) {
-				if (!same(current[k], after[k])) {
-					return { ok: false, why: 'It has changed again since, so the app cannot put it back.' };
-				}
-			}
-		}
-		if (after && !current) return { ok: false, why: 'It has been removed since.' };
-		if (!after && current) return { ok: false, why: 'It is back already.' };
+/** A fresh batch id: every tracked write of one save shares it, and Undo reverses them together (PF9). */
+export const newBatch = (): string => randomUUID();
 
-		if (!before) {
-			await scoped.delete(spec.table, eq(spec.key, line.record_key));
-		} else if (!after) {
-			await scoped.insert(spec.table as never, revive(before) as never);
-		} else {
-			const { id: _id, ...fields } = revive(before);
-			await scoped.update(spec.table as never, fields as never, eq(spec.key, line.record_key));
+/** One history line as stored. */
+export type ChangeRow = typeof schema.change.$inferSelect;
+type Line = ChangeRow;
+
+/** Thrown inside the Undo transaction to roll back every reversal made so far. */
+class Refused extends Error {}
+
+/** Why one line cannot be undone now, or null when its record is still as the line left it. */
+async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> {
+	if (line.undone_at) return 'That change was already undone.';
+	if (line.undoes) return 'An Undo cannot itself be undone. Make the change again.';
+	if (!line.before && !line.after) return 'This change was a whole list at once, so it cannot be undone in one step.';
+	const table = line.table_name as Tracked;
+	if (!TRACKED[table]) return 'That change cannot be undone.';
+	const current = plain(await findRecord(t, orgId, table, line.record_key));
+	const after = line.after;
+	if (after && current) {
+		for (const k of Object.keys(after)) {
+			if (!same(current[k], after[k])) return 'It has changed again since, so the app cannot put it back.';
 		}
-		await scoped.update(schema.change, { undone_at: new Date() }, eq(schema.change.id, line.id));
-		await scoped.insert(schema.change, {
-			at: new Date(),
-			by,
-			words: `Undid: ${line.words}`,
-			table_name: line.table_name,
-			record_key: line.record_key,
-			before: after,
-			after: before,
-			undoes: line.id
+	}
+	if (after && !current) return 'It has been removed since.';
+	if (!after && current) return 'It is back already.';
+	return null;
+}
+
+/**
+ * Reverses one history line while the record is still as the line left it. A
+ * line that belongs to a batch reverses every line of the batch, newest first,
+ * each under that same check, all or nothing: one record changed since refuses
+ * the whole Undo and reverses nothing. Writes its own lines, which point at the
+ * ones they reversed; the lines of one batch's Undo share a new batch.
+ *
+ * `afterUndo`, when given, runs inside the same transaction once every line is
+ * reversed, with the lines it reversed, newest first. The synced Undo step
+ * passes it in (`undoWithSheetLog`), so this module imports nothing from sync (PF21).
+ */
+export async function undo(
+	db: Db,
+	orgId: string,
+	changeId: string,
+	by: string,
+	afterUndo?: (t: Db, lines: ChangeRow[]) => Promise<void>
+): Promise<UndoResult> {
+	try {
+		return await db.transaction(async (tx) => {
+			const t = tx as unknown as Db;
+			await lockGroup(t, orgId);
+			const scoped = forOrg(t, orgId);
+			const [line] = await scoped.select(schema.change, eq(schema.change.id, changeId));
+			if (!line) return { ok: false, why: 'That change is not in the history.' } as UndoResult;
+			if (line.undoes) return { ok: false, why: 'An Undo cannot itself be undone. Make the change again.' } as UndoResult;
+			// Newest first. logChange keeps `at` strictly increasing within a batch, so the order is exact.
+			const lines = line.batch
+				? (await scoped.select(schema.change, eq(schema.change.batch, line.batch)))
+						.filter((l) => !l.undoes)
+						.sort((a, b) => b.at.getTime() - a.at.getTime())
+				: [line];
+			if (lines.length === 0) return { ok: false, why: 'That change cannot be undone.' } as UndoResult;
+			const undoBatch = lines.length > 1 ? newBatch() : null;
+			for (const l of lines) {
+				const why = await whyNot(t, orgId, l);
+				if (why) throw new Refused(why);
+				const spec = TRACKED[l.table_name as Tracked];
+				const { before, after } = l;
+				if (!before) {
+					await scoped.delete(spec.table, eq(spec.key, l.record_key));
+				} else if (!after) {
+					await scoped.insert(spec.table as never, revive(before) as never);
+				} else {
+					const { id: _id, ...fields } = revive(before);
+					await scoped.update(spec.table as never, fields as never, eq(spec.key, l.record_key));
+				}
+				await scoped.update(schema.change, { undone_at: new Date() }, eq(schema.change.id, l.id));
+				await scoped.insert(schema.change, {
+					at: new Date(),
+					by,
+					words: `Undid: ${l.words}`,
+					table_name: l.table_name,
+					record_key: l.record_key,
+					before: after,
+					after: before,
+					undoes: l.id,
+					batch: undoBatch
+				});
+			}
+			if (afterUndo) await afterUndo(t, lines);
+			return { ok: true, words: `Undone. ${line.words}` } as UndoResult;
 		});
-		return { ok: true, words: `Undone. ${line.words}` };
-	});
+	} catch (e) {
+		if (e instanceof Refused) return { ok: false, why: e.message };
+		throw e;
+	}
 }
 
 /** The newest history lines first. */
@@ -168,7 +240,7 @@ export async function inGroup<T>(db: Db, orgId: string, fn: (t: Db) => Promise<T
 	});
 }
 
-type Who = { by: string; words: string };
+type Who = { by: string; words: string; batch?: string };
 
 /** Inserts one record and logs it. */
 export async function insertTracked(

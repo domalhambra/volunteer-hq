@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
-import { org, person } from '../../src/lib/server/db/schema';
+import { handoff, org, person, run_suggestion, sheet_log_open, sheet_plan, sheet_run, sheet_stack, shift_report } from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { makeOrg, testDb } from '../helpers/db';
 
@@ -72,5 +72,96 @@ describe('group scoping', () => {
 		);
 		expect(await forOrg(db, a).select(person)).toHaveLength(1);
 		expect(await forOrg(db, b).select(person)).toEqual([]);
+	});
+
+	const plan = (booking: string) => ({
+		booking_key: booking,
+		person_key: 'email:a@example.org',
+		shift_key: 's1',
+		has: 'have' as const,
+		answered_at: new Date(),
+		answered_by: 'organizer@example.org'
+	});
+	const report = (booking: string) => ({
+		booking_key: booking,
+		person_key: 'email:a@example.org',
+		shift_key: 's1',
+		went: 'yes' as const,
+		answered_by: 'organizer@example.org'
+	});
+
+	test('sheet_plan, shift_report, sheet_stack, sheet_log_open and run_suggestion carry org_id', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		const [run] = await forOrg(db, a).insert(sheet_run, { kind: 'pickup', person_key: 'p', date: '2025-12-03' });
+		await forOrg(db, a).insert(sheet_plan, plan('b1'));
+		await forOrg(db, a).insert(shift_report, report('b1'));
+		await forOrg(db, a).insert(sheet_stack, { person_key: 'p', opened_at: new Date() });
+		await forOrg(db, a).insert(sheet_log_open, { sheet_id: 'x1', row: 4 });
+		await forOrg(db, a).insert(run_suggestion, { run_id: run.id, by: 'p', created_at: new Date() });
+		for (const t of [sheet_plan, shift_report, sheet_stack, sheet_log_open, run_suggestion]) {
+			expect(await forOrg(db, a).select(t)).toHaveLength(1);
+			expect(await forOrg(db, b).select(t)).toEqual([]);
+		}
+	});
+
+	test('one sheet_plan and one shift_report per booking in a group', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		await forOrg(db, a).insert(sheet_plan, plan('b1'));
+		await expect(forOrg(db, a).insert(sheet_plan, plan('b1'))).rejects.toThrow();
+		await forOrg(db, b).insert(sheet_plan, plan('b1'));
+		await forOrg(db, a).insert(shift_report, report('b1'));
+		await expect(forOrg(db, a).insert(shift_report, report('b1'))).rejects.toThrow();
+		await forOrg(db, b).insert(shift_report, report('b1'));
+	});
+
+	test('two stacks in a group cannot hold one Sheet log ID; null is fine twice', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		const stack = (id: string | null) => ({ person_key: 'p', sheet_log_id: id, opened_at: new Date() });
+		await forOrg(db, a).insert(sheet_stack, stack('L1'));
+		await expect(forOrg(db, a).insert(sheet_stack, stack('L1'))).rejects.toThrow();
+		await forOrg(db, b).insert(sheet_stack, stack('L1'));
+		await forOrg(db, a).insert(sheet_stack, stack(null));
+		await forOrg(db, a).insert(sheet_stack, stack(null));
+		expect(await forOrg(db, a).select(sheet_stack)).toHaveLength(3);
+	});
+
+	test('a run can exist with no runner', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const [run] = await forOrg(db, a).insert(sheet_run, { kind: 'delivery', person_key: 'p', date: '2025-12-03' });
+		expect(run.runner).toBeNull();
+		expect(run.taken).toBeNull();
+		expect(run.flag).toBeNull();
+	});
+
+	test('a new group has no drop spots, printing off, and no sync_since', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const [row] = await db.select().from(org).where(eq(org.id, a));
+		expect(row.drop_spots).toEqual([]);
+		expect(row.print_own).toBe(false);
+		expect(row.sync_since).toBeNull();
+	});
+
+	test('a new report has w2_skipped false and no chosen count', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const [row] = await forOrg(db, a).insert(shift_report, report('b1'));
+		expect(row.w2_skipped).toBe(false);
+		expect(row.count_final).toBeNull();
+		expect(row.count_from).toBeNull();
+	});
+
+	test('a handoff can name a runner', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const [row] = await forOrg(db, a).insert(handoff, { source_key: 'h1', source_row: 2, person_key: 'p', date: '2025-12-03', runner_key: 'email:r@example.org' });
+		expect(row.runner_key).toBe('email:r@example.org');
 	});
 });

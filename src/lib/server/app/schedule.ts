@@ -5,6 +5,11 @@ import { HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, todayIn } from '../../schedule/dates';
 import { clearsNew, stillNew } from '../../schedule/personWords';
+import { bookingSheets } from '../../schedule/bookingSheets';
+import type { Tone } from '../../schedule/sheets';
+import { workbookGivers } from '../sync/sheetLog';
+import { sheetsOutFrom } from '../../schedule/handoffs';
+import { keepsReading, writesWorkbook } from './mode';
 
 export type PersonOnShift = {
 	bookingKey: string;
@@ -26,6 +31,8 @@ export type PersonOnShift = {
 	isNew: boolean;
 	/** Where the booking came from: workbook, organizer, volunteer, signup. */
 	source: string;
+	/** The sheet tag (8.1) for a booking that holds a spot, with the petition on; null otherwise. */
+	sheet: { words: string; tone: Tone } | null;
 };
 
 export type ShiftView = {
@@ -84,6 +91,52 @@ export async function shiftsBetween(
 	return describeShifts(db, orgId, shifts, seen, zone, now);
 }
 
+const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
+
+/**
+ * The sheet tag of each booking that holds a spot, by booking key, when the
+ * group has the petition on (8.1). Empty with it off, so no tag shows.
+ */
+async function sheetTags(
+	db: Db,
+	orgId: string,
+	holding: { bookingKey: string; personKey: string; shiftDate: string }[],
+	people: Map<string, typeof schema.person.$inferSelect>,
+	today: string
+): Promise<Map<string, { words: string; tone: Tone }>> {
+	const out = new Map<string, { words: string; tone: Tone }>();
+	if (holding.length === 0) return out;
+	// `org` has no org_id, so it is read by its id.
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group?.petition_on) return out;
+	const scoped = forOrg(db, orgId);
+	const keys = [...new Set(holding.map((h) => h.personKey))];
+	const reads = keepsReading(group.mode);
+	const [plans, handoffs, runs, givers] = await Promise.all([
+		scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, holding.map((h) => h.bookingKey))),
+		scoped.select(schema.handoff, inArray(schema.handoff.person_key, keys)),
+		scoped.select(schema.sheet_run, inArray(schema.sheet_run.person_key, keys)),
+		// The workbook names a giver only in a group that still reads it (S14).
+		reads ? workbookGivers(db, orgId) : new Map<string, string>()
+	]);
+	for (const h of holding) {
+		const person = people.get(h.personKey);
+		const { tag } = bookingSheets({
+			plan: plans.find((p) => p.booking_key === h.bookingKey) ?? null,
+			runs: runs.filter((r) => r.person_key === h.personKey),
+			sheetsOut: sheetsOutFrom(handoffs.filter((x) => x.person_key === h.personKey)),
+			workbookGiver: givers.get(h.bookingKey) ?? null,
+			readsWorkbook: reads,
+			setupOnFile: writesWorkbook(group.mode) ? !!person?.setup_on_file : null,
+			home: [person?.home_address, person?.unit].filter(filled).join(', ') || null,
+			shiftDate: h.shiftDate,
+			today
+		});
+		out.set(h.bookingKey, tag);
+	}
+	return out;
+}
+
 /** Puts names, places and people on shift rows. */
 export async function describeShifts(
 	db: Db,
@@ -125,6 +178,16 @@ export async function describeShifts(
 	const heldCount = new Map<string, number>();
 	for (const b of theirBookings)
 		if (clearsNew(b, theirDate.get(b.shift_key), today)) heldCount.set(b.person_key, (heldCount.get(b.person_key) ?? 0) + 1);
+	const tags = await sheetTags(
+		db,
+		orgId,
+		bookings
+			.filter((b) => HOLDS_SPOT.includes(b.state))
+			.map((b) => ({ bookingKey: b.source_key, personKey: b.person_key, shiftDate: shifts.find((s) => s.source_key === b.shift_key)?.date ?? '' }))
+			.filter((h) => h.shiftDate),
+		new Map(people.map((p) => [p.source_key, p])),
+		today
+	);
 	const placeBy = new Map(places.map((p) => [p.source_key, p]));
 	const eventBy = new Map(events.map((e) => [e.source_key, e]));
 	const personBy = new Map(people.map((p) => [p.source_key, p]));
@@ -172,7 +235,8 @@ export async function describeShifts(
 						contacts: contactCount.get(b.person_key) ?? 0,
 						heldOrPast: heldCount.get(b.person_key) ?? 0
 					}),
-					source: b.source
+					source: b.source,
+					sheet: tags.get(b.source_key) ?? null
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));

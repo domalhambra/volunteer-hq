@@ -40,6 +40,7 @@ The reader is a pure function from cell grids to rows and problems. It is tested
 | `src/lib/server/mirror/stop.ts` | `stopReading`: one transaction under the group's lock that clears `workbook_id`, `last_read_error` and `last_matched_at` and deletes the mirrored rows, `import_row`, `problem` and `import_run`. | `tests/routes/connect.test.ts` |
 | `src/routes/+layout.svelte` | The favicon (the Plateworks mark), the self-hosted Atkinson Hyperlegible 400 and 700, and the shared styles: ground, ink, accent, the 56px button, the amber box. | `tests/smoke.test.ts` |
 | `drizzle/` | The generated migrations, in order. | `tests/db/scoping.test.ts` |
+| `scripts/migrate.mjs` | Plain Node, run by `npm run build` before `vite build`. `decide(env)` returns run, skip or fail; `urlOf(env)` prefers `DATABASE_URL_DIRECT`. Applies `drizzle/` with drizzle-orm's Neon migrator and logs one line. Never logs the address. | `tests/scripts/migrate.test.ts` |
 | `scripts/docs_check.py` | The documentation standard's mechanical checks. Vendored, unchanged. | `tests/docs.test.ts` |
 | `src/lib/workbook/shape.ts` | The workbook's shape: the `TABS` constant (each tab's name, header row and headers), `COMPUTED` (read columns the workbook fills with a formula), `SIGNUP_TABS`, `NOT_READ`, `tabsToRead` (Places when the workbook has it, else Locations and Events), and `locate`, which finds each header of those tabs in a grid of cells. | `tests/workbook/shape.test.ts` |
 | `tests/fixtures/crowd.ts` | `withCrowd()`: 200 more made-up people and their rows on every tab, the same on every run, with edge cases on purpose (odd names, a shared name, missing contact details, full and over-full shifts, a double booking, problem rows). | `tests/workbook/crowd.test.ts` |
@@ -203,11 +204,11 @@ A true date arrives as a serial number. A serial outside 1 to 2958465 (9999-12-3
 ## Delivery
 
 - Host: Netlify, built with the Netlify adapter. Node 22, set in `netlify.toml` and `.nvmrc`.
-- Build: `npm run build`.
+- Build: `npm run build`. It runs the migrations first (`scripts/migrate.mjs`): on Netlify only in the production context, where a missing database address fails the build; elsewhere only with `MIGRATE=1`.
 - Database: Neon Postgres.
 - Domain: `volunteer.ankitdc.org`, the primary address on the Netlify site `plateworks-volunteer-hq`. DNS is a CNAME in Cloudflare, DNS only. The first address, `vhq.plateworks.org`, is an alias that `netlify.toml` sends to the primary address with a 301.
 - First deploy: `runbooks/first-deploy.md`. Before a real workbook is connected: `runbooks/rehearse-a-workbook.md`.
-- Environment variables: the names are in `.env.example`. The values live in Netlify environment settings and the macOS login Keychain, never in a file.
+- Environment variables: the names are in `.env.example`. `DATABASE_URL_DIRECT` is read by the production build only, for the migrations. `MIGRATE` is read off Netlify only. The values live in Netlify environment settings and the macOS login Keychain, never in a file.
 
 ## Verification harness
 

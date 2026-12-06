@@ -4,8 +4,11 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
+import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
+import { moveBookingKey } from '../app/bookingKey';
 import { reapplyPending } from '../sync/outbox';
+import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -167,6 +170,11 @@ async function store(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
 		);
+		// The pre-stamped Sheet log rows, replaced whole; an ID on two rows is left
+		// out, and so is a row with an app write this read cannot show yet (PF3).
+		await scoped.delete(schema.sheet_log_open);
+		const flying = await sheetLogRowsInFlight(t, orgId, now);
+		for (const o of openSheetLogRows(result)) if (!flying.has(o.sheet_id)) await scoped.insert(schema.sheet_log_open, o);
 		const [run] = await scoped.insert(schema.import_run, {
 			started_at: now,
 			ok: true,
@@ -210,10 +218,31 @@ async function store(
 			.update(schema.org)
 			.set({ last_matched_at: now, last_read_error: null })
 			.where(eq(schema.org.id, orgId));
-		// A synced group's writes the sheet does not show yet stay in the app.
-		if (writesWorkbook(group.mode)) await reapplyPending(t, orgId);
+		// A synced group's writes the sheet does not show yet stay in the app; then
+		// each stack's Sheet log row is checked against its person (W5).
+		if (writesWorkbook(group.mode)) {
+			await reapplyPending(t, orgId);
+			await checkStackLinks(t, orgId, now);
+		}
 		return { runId: run.id };
 	});
+}
+
+/** Open Sheet log rows whose ID is on no other Sheet log row, stamped or not. */
+function openSheetLogRows(result: ReadOk): { sheet_id: string; row: number }[] {
+	const idCol = result.columns[TABS.sheetLog.name]?.[ID_HEADER];
+	const seen = new Map<string, number>();
+	const bump = (id: string) => seen.set(id, (seen.get(id) ?? 0) + 1);
+	for (const o of result.openSheetLogIds) bump(o.sheetId);
+	if (idCol !== undefined) {
+		for (const o of result.originals) {
+			const id = o.tab === TABS.sheetLog.name ? String(o.cells[idCol] ?? '').trim() : '';
+			if (id) bump(id);
+		}
+	}
+	return result.openSheetLogIds
+		.filter((o) => seen.get(o.sheetId) === 1)
+		.map((o) => ({ sheet_id: o.sheetId, row: o.row }));
 }
 
 type BookingRow = { source_key: string; source_row: number; person_key: string; shift_key: string };
@@ -254,6 +283,8 @@ async function rekey(t: Db, orgId: string, from: string, to: string) {
 		and(eq(schema.change.table_name, 'booking'), eq(schema.change.record_key, from))
 	);
 	await scoped.update(schema.sheet_write, { record_key: to }, eq(schema.sheet_write.record_key, from));
+	// The sheets plan and the after-event report follow the booking (11).
+	await moveBookingKey(t, orgId, from, to);
 	// Messages and "Not now" items name a booking as `<kind>:<key>`.
 	const suffix = `:${from}`;
 	await t.execute(sql`update message_sent set about = left(about, length(about) - ${from.length}) || ${to}

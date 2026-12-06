@@ -19,7 +19,8 @@
 		formId,
 		picked = [],
 		title = 'Open spots',
-		hint = 'Check every spot you can do'
+		hint = 'Check every spot you can do',
+		primary = true
 	}: {
 		spots: OpenSpot[];
 		total: number;
@@ -32,6 +33,8 @@
 		picked?: string[];
 		title?: string;
 		hint?: string;
+		/** False when another key on the page is the one filled key (G21): this one is outlined. */
+		primary?: boolean;
 	} = $props();
 
 	const SHOWN_DAYS = 4;
@@ -159,7 +162,7 @@
 				{/if}
 				{#if anyClash}<p class="quiet">A spot at the same time as one of yours can't be checked. Check two at the same time and the second is skipped, and the page says so.</p>{/if}
 				<div class="signup">
-					<Button variant="primary">Sign me up for the spots I checked</Button>
+					<Button variant={primary ? 'primary' : 'action'}>Sign me up for the spots I checked</Button>
 					<span class="quiet">Take as many as you like.</span>
 				</div>
 			{/if}

@@ -128,26 +128,32 @@ function columnOf(headers: string[], name: string): number {
 const text = (v: unknown) => String(v ?? '').trim();
 
 /**
- * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
- * stores a true date, and a plain number. Every other value is written RAW, as
- * text: typed, `7:30pm` would become a time (the Start and End columns are text,
- * and Time is a formula over them), and a name starting with `=` a formula.
+ * The one rule for whether a cell holds what the app wrote, used by the writer
+ * and the outbox: the same text, or both read as the same number, or a date the
+ * app wrote as `2026-12-10` reads as that day's serial (Sheets stores a typed
+ * date as a serial number), as a number or as the text of one (the outbox keeps
+ * a read cell as text).
  */
-/**
- * A cell read as formulas holds what `value` says: the same text, the same
- * number, or (for a date the app wrote as `2026-12-10`) that day's serial.
- */
-function holds(cell: unknown, value: string): boolean {
+export function same(cell: unknown, written: string): boolean {
 	const a = text(cell);
-	const b = value.trim();
+	const b = written.trim();
 	if (a === b) return true;
-	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && typeof cell === 'number') {
-		const day = parseDate(cell);
+	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && (typeof cell === 'number' || /^\d+(\.\d+)?$/.test(a))) {
+		const day = parseDate(Number(a));
 		return day.ok && day.iso === b;
 	}
 	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
 }
 
+/** A cell read as formulas holds what `value` says (`same`). */
+const holds = (cell: unknown, value: string): boolean => same(cell, value);
+
+/**
+ * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
+ * stores a true date, and a plain number. Every other value is written RAW, as
+ * text: typed, `7:30pm` would become a time (the Start and End columns are text,
+ * and Time is a formula over them), and a name starting with `=` a formula.
+ */
 const asTyped = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^-?\d+(\.\d+)?$/.test(value);
 
 /**

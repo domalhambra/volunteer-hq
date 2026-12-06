@@ -21,6 +21,8 @@ export const load: PageServerLoad = async (event) => {
 		heading: `Fill ${s.open} ${s.open === 1 ? 'spot' : 'spots'} at ${s.where.name}`,
 		when: `${whenWords(s.date, today)}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}.${found.area ? ` ${found.area}.` : ''}`,
 		state: s.people.length ? `${s.people.map((p) => `${p.short} is ${p.state === 'pencilled' ? 'tentative' : p.state}`).join('. ')}.` : 'Nobody else is on this shift.',
+		/** The same people, each with the sheet tag after the status word (8.1). */
+		onShift: s.people.map((p) => ({ key: p.bookingKey, short: p.short, status: p.state === 'pencilled' ? 'tentative' : p.state, sheet: p.sheet })),
 		moved: appEdits(org.mode),
 		/** Book and the answers: a synced group's answers go into its workbook. */
 		canAnswer: canChange(org.mode),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift, ShiftView } from '../../src/lib/server/app/schedule';
-import { groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
+import { ARRANGE_HEADING, groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
 
 const ZONE = 'America/New_York';
 
@@ -20,6 +20,7 @@ function person(over: Partial<PersonOnShift>): PersonOnShift {
 		shiftDate: '2025-12-04',
 		isNew: false,
 		source: 'workbook',
+		sheet: null,
 		...over
 	};
 }
@@ -169,7 +170,34 @@ describe('needs you', () => {
 		expect(needKind('petition-held:k:2025-11-01')).toBe('petition');
 		expect(needKind('after:s1')).toBe('after');
 		expect(needKind('fallback:b1')).toBe('fallback');
+		expect(needKind('sheets-none:b1')).toBe('sheets');
+		expect(needKind('sheets-unlogged:email:avery@example.org')).toBe('sheets');
 		expect(run([pencilled], '2025-12-03T15:00:00Z')[0].kind).toBe('answers');
+	});
+
+	test('getting signatures back has its own kinds: reports to chase, signatures to collect, sheets coming', () => {
+		expect(needKind('report-missing:b1')).toBe('reports');
+		for (const id of ['return-unsure:b1', 'pickup-unplanned:b1', 'blank-back:b1', 'blank-mismatch:email:finley@example.org']) expect(needKind(id)).toBe('collect');
+		expect(needKind('coming:b1')).toBe('coming');
+		// Collect items stay one per job: never folded like petition rows.
+		const at = new Date('2025-12-04T14:00:00Z');
+		const items: NeedItem[] = ['b1', 'b2'].map((b) => ({ id: `return-unsure:${b}`, kind: 'collect', words: 'x', actions: [], at }));
+		expect(groupPetition(items)).toEqual(items);
+	});
+
+	test('sheets to arrange are never folded, and keep their red mark', () => {
+		const at = new Date('2025-12-04T14:00:00Z');
+		const items: NeedItem[] = ['b1', 'b2', 'b3'].map((b) => ({ id: `sheets-none:${b}`, kind: 'sheets', who: 'Robin', words: 'x', actions: [], at, late: b === 'b1' }));
+		const out = groupPetition(items);
+		expect(out.map((i) => [i.id, i.late])).toEqual([
+			['sheets-none:b1', true],
+			['sheets-none:b2', false],
+			['sheets-none:b3', false]
+		]);
+	});
+
+	test('the window is named one way', () => {
+		expect(ARRANGE_HEADING).toBe('Sheets to arrange (next 7 days)');
 	});
 
 	test('nearest shift first, and Not now hides an item', () => {

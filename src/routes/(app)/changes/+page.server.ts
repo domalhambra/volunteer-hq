@@ -2,7 +2,9 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
-import { undo } from '../../../lib/server/app/history';
+import { flush } from '../../../lib/server/app/book';
+import { writesWorkbook } from '../../../lib/server/app/mode';
+import { undoWithSheetLog } from '../../../lib/server/sync/sheetLog';
 import { safeBack } from '../../../lib/server/safeBack';
 
 // What changed is now Updates. The page moved; the Undo action stays here,
@@ -15,7 +17,10 @@ export const actions: Actions = {
 	undo: async (event) => {
 		const { member, org } = organizer(event);
 		const form = await event.request.formData();
-		const result = await undo(getDb(), org.id, String(form.get('change') ?? ''), member.email);
+		const db = getDb();
+		// In a synced group the Undo also writes the stacks it touched back to the Sheet log (W11).
+		const result = await undoWithSheetLog(db, org.id, String(form.get('change') ?? ''), member.email);
+		if (result.ok && writesWorkbook(org.mode)) await flush(db, org.id, new Date());
 		flash(event.cookies, result.ok ? result.words : `That cannot be undone. ${result.why}`);
 		const referer = event.request.headers.get('referer');
 		let back = '/updates';

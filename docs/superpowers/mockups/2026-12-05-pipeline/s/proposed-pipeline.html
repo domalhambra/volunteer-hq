@@ -94,7 +94,42 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-said.none{background:var(--limonite-wash);color:var(--limonite-ink)}
 .pl-said.stop{background:var(--danger-wash);color:var(--danger)}
 .pl-wait{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-when-where{display:flex;gap:.3em;min-width:0;white-space:nowrap}
+.pl-place{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pl-from{display:inline-flex;align-items:center;gap:.5em;min-width:0}
+.pl-from b{color:var(--text-strong)}
+.pl-kind{color:var(--text-muted);font-size:var(--fs-label);font-weight:400}
+/* the people and places that move paper: graphite, apart from link blue and the state colors */
+.pl-face{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:var(--fs-label);font-weight:700;border:2px solid var(--section-800);background:var(--section-800);color:var(--on-fill)}
+.pl-face.org{border-radius:6px}
+.pl-face.me{border-style:dashed;background:var(--section-150);color:var(--section-800)}
+.pl-face.none{border:2px dashed var(--danger);background:var(--danger-wash);color:var(--danger)}
+.pl-from b.pl-nobody{color:var(--danger)}
+.pl-need.have{border-left-color:var(--success-fill)}
+.pl-inhand{color:var(--success);font-weight:700;margin:0 0 4px}
+.pl-face.own{border-color:var(--success);background:var(--success-wash);color:var(--success)}
+.pl-hand{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)}
+.pl-steps{display:flex;gap:3px;list-style:none;margin:0 0 4px;padding:0}
+.pl-steps li{flex:1;padding-top:6px;border-top:5px solid var(--border);color:var(--text-muted);font-size:var(--fs-label);white-space:nowrap}
+.pl-steps li.done{border-top-color:var(--accent-fill);color:var(--text-strong);font-weight:700}
+.pl-rows3>li{grid-template-columns:13em 19em 1fr auto}
+.pl-rows3 .pl-act{justify-content:flex-end}
+.pl-rows3 .key{white-space:nowrap}
+@media (max-width:60rem){.pl-rows3>li{grid-template-columns:1fr}}
+.pl-peek .pl-rowkey{align-self:flex-start;margin-top:var(--space-1);font-weight:700}
+.pl-src{color:var(--text-muted);font-size:var(--fs-label)}
 .pl-wait.late{color:var(--danger);font-weight:700}
+/* how many sheets a person needs: a small stack of paper, the number large, the kind in words. One quiet colored edge per kind; red stays for late only */
+.pl-need{display:inline-flex;align-items:center;gap:.45em;padding:.15em .6em .15em .5em;background:var(--paper);border:1px solid var(--paper-edge);border-left:4px solid var(--accent-fill);border-radius:6px;flex-wrap:wrap;max-width:100%;vertical-align:middle}
+.pl-need.said{border-left-color:var(--limonite-fill)}
+.pl-fix{display:flex;flex-direction:column;gap:2px;padding:var(--space-1) var(--space-2);background:var(--limonite-wash);color:var(--limonite-ink);border-radius:6px}
+.pl-fix strong{color:var(--limonite-ink)}
+.pl-fix a{color:var(--link);font-weight:700}
+.pl-gap{display:inline-block;align-self:flex-start;margin-top:2px;padding:0 .5em;border-radius:6px;background:var(--limonite-wash);color:var(--limonite-ink);font-size:var(--fs-label);font-weight:700}
+.pl-need b{font-size:24px;line-height:1;color:var(--text-strong)}
+.pl-need .pl-need-what{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-stack{position:relative;width:13px;height:16px;margin:4px 4px 0 0;background:var(--paper);border:1px solid var(--text-muted);border-radius:1px;box-shadow:3px -3px 0 -1px var(--paper),3px -3px 0 0 var(--text-muted)}
+.pl-peek li.pl-peek-need .pl-need{align-self:flex-start;margin:var(--space-1) 0}
 .pl-act{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:flex-end}
 @media (max-width:48rem){.pl-rows>li{grid-template-columns:1fr}.pl-act{justify-content:flex-start}}
 .pl-more{margin-top:var(--space-2)}
@@ -106,6 +141,48 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-else{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
 @media (max-width:48rem){.pl-else{grid-template-columns:1fr}}
 .pl-frame{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-3) var(--space-4)}
+.pl-form{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);max-width:32rem}
+.pl-form h4{margin:0;font-size:var(--fs-h2);padding:var(--space-1) var(--space-2);background:var(--azurite-wash);border-left:6px solid var(--accent-fill);border-radius:4px}
+.pl-form h4:not(:first-child){margin-top:var(--space-4)}
+.pl-form h4+.pl-runrow{border-top:0}
+.pl-form p,.pl-form fieldset{margin:0}
+.pl-form fieldset{border:0;padding:0;display:flex;flex-direction:column}
+.pl-form legend{font-weight:700;padding:0}
+.pl-form .pl-filled{background:var(--azurite-wash);border-radius:4px;padding:0 .3em}
+.pl-form input[type=text],.pl-form input[type=number]{min-height:var(--control-min);font:inherit;padding:0 var(--space-2);border:1px solid var(--control-edge);border-radius:6px;max-width:12em}
+.pl-quad{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:min(16rem,100%);margin:var(--space-2) 0;padding:3px;background:var(--paper-edge);border-radius:6px}
+.pl-q{position:relative;min-height:3.4rem;display:flex;flex-wrap:wrap;align-content:flex-end;gap:4px;padding:var(--space-1) var(--space-2);background:var(--surface)}
+.pl-q.here{background:var(--azurite-wash)}
+.pl-q-n{position:absolute;top:2px;left:6px;font-size:var(--fs-label);color:var(--text-muted);font-weight:700}
+.pl-pin{font-size:var(--fs-label);font-weight:700;color:var(--link)}
+.pl-pin::before{content:"\25C6";margin-right:.25em}
+.pl-dot{display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;background:var(--paper);border:1px solid var(--text-muted);font-size:var(--fs-label);font-weight:700}
+.pl-runner{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-2);align-items:center;min-height:var(--control-min);padding:var(--space-2);border:1px solid var(--paper-edge);border-radius:6px;margin-top:var(--space-1);font-weight:400}
+.pl-runner input{width:20px;height:20px;margin:0;grid-row:1 / span 3}
+.pl-runner.near{border-left:4px solid var(--accent-fill)}
+.pl-r-name{font-weight:700}
+.pl-area{display:inline-block;justify-self:start;padding:0 .45em;border-radius:6px;background:var(--surface);border:1px solid var(--paper-edge);font-size:var(--fs-label);font-weight:700}
+.pl-area.near{background:var(--azurite-wash);color:var(--link);border-color:transparent}
+.pl-r-load{color:var(--text-muted);font-size:var(--fs-label)}
+.pl-msg{max-width:32rem;padding:var(--space-3);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);font-size:var(--fs-body)}
+.pl-carry{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.pl-need.signed{border-left-color:var(--section-800)}
+.pl-carry-note{padding:var(--space-1) var(--space-2);background:var(--azurite-wash);border-radius:6px}
+.pl-stock{font-size:var(--fs-label);font-weight:700}
+.pl-stock.ok{color:var(--success)}
+.pl-stock.short{color:var(--limonite-ink);background:var(--limonite-wash);border-radius:6px;padding:0 .4em;display:inline-block}
+.pl-act.left{justify-content:flex-start;flex-wrap:wrap}
+.pl-roles{margin:0 0 var(--space-2);padding-left:1.2em}.pl-roles b{margin-right:.4em}
+.pl-alarm{border-left:4px solid var(--danger)}
+.pl-runrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);padding:var(--space-2) 0;border-top:1px solid var(--rule)}
+.pl-runrow p{margin:0}
+.pl-quad.sm{width:min(12rem,100%)}
+.pl-quad.sm .pl-q{min-height:3rem}
+.pl-q{padding-top:1.4em}
+.pl-when{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-2);align-items:center;min-height:var(--control-min);padding:var(--space-1) 0;font-weight:400}
+.pl-when input{width:20px;height:20px;margin:0}
+.pl-when .pl-r-load{grid-column:2}
+.pl-shiftnote{margin:var(--space-1) 0 var(--space-1);padding:var(--space-1) var(--space-2);background:var(--azurite-wash);border-radius:6px}
 .pl-frame>h3{margin:0 0 var(--space-2);font-size:var(--fs-body)}
 .pl-frame .pl-where{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
 .pl-mini{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);
@@ -118,6 +195,16 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .pl-progress span{width:1.1em;height:6px;border-radius:3px;background:var(--rule)}
 .pl-progress span.done{background:var(--accent-fill)}
 .pl-progress span.here{background:var(--accent-fill);height:10px}
+
+/* jobs started on the Pipeline open over it (G15) */
+dialog.pl-pop{width:min(36rem,100vw - 2*var(--space-3));max-height:calc(100vh - 2*var(--space-4));padding:0;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);box-shadow:0 12px 40px rgba(2,3,6,.35)}
+dialog.pl-pop::backdrop{background:rgba(2,3,6,.45)}
+.pl-pop-h{position:sticky;top:0;display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);background:var(--surface-raised);border-bottom:1px solid var(--border)}
+.pl-pop-h h2{flex:1;margin:0;font-size:var(--fs-h2)}
+.pl-pop-b{padding:var(--space-3)}
+.pl-pop-b .pl-form{max-width:none;border:0;padding:0;background:none}
+.pl-pop-note{margin:0 0 var(--space-2);color:var(--text-muted);font-size:var(--fs-label)}
+@media (max-width:30rem){dialog.pl-pop{width:100vw;max-width:100vw;height:100vh;max-height:100vh;border-radius:0;margin:0}}
 </style></head>
 <body>
 <header class="bar"><div class="wrap"><a class="brand" href="#"><span class="brand-org" title="Made-up Group">Made-up Group</span> <span class="brand-app">Volunteer HQ</span></a>
@@ -131,53 +218,66 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <li value="3"><strong>An open stop lists the people waiting at it,</strong> oldest wait first, with what they told us and the one key that moves them to the next stop. Here: Volunteer assigned, where sheets get assigned (step 2 of Lea's list).</li>
 <li value="4"><strong>The numbered disc is the stop marker everywhere.</strong> The same disc and a seven-bar progress strip show on People, the person page and schedule rows, so a person's place in the pipeline reads the same on every screen.</li>
 <li value="5"><strong>Every job ends by pointing to the next stop.</strong> After a save, a line says where that person went and how many are waiting at the next stop.</li>
-</ol><p class="pv-compare">The numbers in circles mark each proposal on the screen. Names, places and counts are made up.</p></details>
+<li value="6"><strong>Jobs open over the Pipeline.</strong> Keys like Plan the drop-off, Choose who picks up, Enter a report or Write a message open their form in a pop-up over this page, so you keep your place. Try one: the keys in the list below and in the dropdowns open it.</li></ol><p class="pv-compare">The numbers in circles mark each proposal on the screen. Names, places and counts are made up.</p></details>
 
 <div class="head"><div class="head-title"><h1>Pipeline</h1></div>
 <div class="tools"><a class="key key-row" href="#">This week</a><a class="key key-row" href="#">Everyone</a></div></div>
-<p class="lead">78 people are somewhere on the line. 11 have waited too long at one stop.</p>
+<p class="lead">The Pipeline follows each volunteer from sign-up until the campaign has their signatures. Each stop below is one step on that way. Open a stop to see who is waiting there and do the one job that moves them on. Red means someone has waited too long.</p>
 
 <section class="pl-line" aria-labelledby="line-h"><h2 id="line-h" class="sr">The seven stops</h2>
 <a class="pv-mark" href="#pv-legend" title="Proposal 1" style="position:absolute;top:-14px;left:8px">1</a>
 <a class="pv-mark" href="#pv-legend" title="Proposal 2" style="position:absolute;top:-14px;left:44px">2</a>
 <ol class="pl-track">
-<li><details class="pl-drop" name="pl-stops" open><summary class="pl-station"><span class="pl-stop">1</span><span class="pl-name">Volunteer signed up</span><span class="pl-n">13</span><span class="pl-next">Next: give them a spot</span><span class="pl-late">5 not called in 3 days</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>13 people</strong></p><p class="pl-sheets">Sheets: none out yet. 4 said they print their own.</p><ul class="pl-peek"><li><a href="#">Casey Sample</a><span class="quiet">signed up Mon Nov 30</span><span class="pl-wait late">Not called, 5 days</span></li><li><a href="#">Morgan Fixture</a><span class="quiet">signed up Tue Dec 1</span><span class="pl-wait late">Not called, 4 days</span></li><li><a href="#">Drew Placeholder</a><span class="quiet">signed up Wed Dec 2</span><span class="pl-wait late">Not called, 3 days</span></li></ul><p class="quiet">and 10 more, longest wait first</p><a class="key key-row" href="#">Open stop 1: all 13 people</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station" aria-current="step"><span class="pl-stop">2</span><span class="pl-name">Volunteer assigned</span><span class="pl-n">9</span><span class="pl-next">Next: assign sheets</span><span class="pl-late">3 shift soon, no sheets</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>9 people</strong></p><p class="pl-sheets">Sheets: none assigned. About 210 needed for their shifts.</p><ul class="pl-peek"><li><a href="#">Rowan Example</a><span class="quiet">Sat Dec 12, needs a drop-off of 40</span><span class="pl-wait late">Shift in 3 days</span></li><li><a href="#">Avery Mockett</a><span class="quiet">Sat Dec 12, has about 20</span><span class="pl-wait">2 days here</span></li><li><a href="#">Jules Specimen</a><span class="quiet">Sun Dec 13, will pick up 30</span><span class="pl-wait">1 day here</span></li></ul><p class="quiet">and 6 more, longest wait first</p><a class="key key-row" href="#stop-h">See all 9 below</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">3</span><span class="pl-name">Sheets assigned to volunteer</span><span class="pl-n">14</span><span class="pl-next">Next: check in 2 days before</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>14 people</strong></p><p class="pl-sheets">Sheets: 380 assigned, 290 already in hand.</p><ul class="pl-peek"><li><a href="#">Parker Dummy</a><span class="quiet">Sat Dec 12, 30 sheets</span><span class="pl-wait">Check in Thu Dec 10</span></li><li><a href="#">Emerson Stub</a><span class="quiet">Sun Dec 13, 25 sheets</span><span class="pl-wait">Check in Fri Dec 11</span></li><li><a href="#">Harper Mock</a><span class="quiet">Sun Dec 13, 40 sheets</span><span class="pl-wait">Check in Fri Dec 11</span></li></ul><p class="quiet">and 11 more, longest wait first</p><a class="key key-row" href="#">Open stop 3: all 14 people</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">4</span><span class="pl-name">Volunteer committed and with sheets</span><span class="pl-n">21</span><span class="pl-next">Next: the shift</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>21 people</strong></p><p class="pl-sheets">Sheets: 560 out with volunteers.</p><ul class="pl-peek"><li><a href="#">Logan Sample</a><span class="quiet">Sat Dec 12, 30 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Finley Fixture</a><span class="quiet">Sat Dec 12, 20 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Rory Example</a><span class="quiet">Sun Dec 13, 40 sheets</span><span class="pl-wait">Said yes Fri</span></li></ul><p class="quiet">and 18 more, longest wait first</p><a class="key key-row" href="#">Open stop 4: all 21 people</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">5</span><span class="pl-name">After action: Volunteer signature collection report</span><span class="pl-n">12</span><span class="pl-next">Next: their report, then how the sheets come back</span><span class="pl-late">2 no report after 2 days</span><span class="pl-late">2 said pickup, no time set</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>12 people</strong>: 6 owe a report, 6 have reported</p><p class="pl-sheets">Sheets: 160 still in the field. 1,240 signatures reported on 48 sheets.</p><ul class="pl-peek"><li><a href="#">Blake Specimen</a><span class="quiet">Shift Sat Dec 5, 30 sheets</span><span class="pl-wait late">No report, 2 days</span></li><li><a href="#">Dakota Dummy</a><span class="quiet">Reported. Will hand off at a pickup, 12 sheets</span><span class="pl-wait late">No time set</span></li><li><a href="#">Remy Placeholder</a><span class="quiet">Reported. Will drop at the office, 9 sheets</span><span class="pl-wait">Reported yesterday</span></li></ul><p class="quiet">and 9 more, longest wait first</p><a class="key key-row" href="#">Open stop 5: all 12 people</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">6</span><span class="pl-name">Sheet return planned</span><span class="pl-n">4</span><span class="pl-next">Next: collect the sheets</span><span class="pl-late">1 pickup has no runner</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>4 people</strong></p><p class="pl-sheets">Sheets: 31 to collect. 3 pickups, 1 drop at the office.</p><ul class="pl-peek"><li><a href="#">Jordan Example</a><span class="quiet">Pickup Tue Dec 8, 12 sheets</span><span class="pl-wait late">No runner yet</span></li><li><a href="#">Shay Fixture</a><span class="quiet">Pickup Wed Dec 9, 6 sheets</span><span class="pl-wait">Runner: Alex Sample</span></li><li><a href="#">Lane Mock</a><span class="quiet">Drop at the office, 9 sheets</span><span class="pl-wait">By Thu Dec 10</span></li></ul><p class="quiet">and 1 more, longest wait first</p><a class="key key-row" href="#">Open stop 6: all 4 people</a></div></details></li>
-<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">7</span><span class="pl-name">Signatures collected by campaign</span><span class="pl-n">5</span><span class="pl-next">Next: book them again</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>5 people</strong></p><p class="pl-sheets">Sheets: 82 back, 2,060 signatures in.</p><ul class="pl-peek"><li><a href="#">Quinn Sample</a><span class="quiet">1 shift done, 14 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Ari Specimen</a><span class="quiet">2 shifts done, 22 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Noel Testa</a><span class="quiet">1 shift done, 10 sheets</span><span class="pl-wait">Ready to book again</span></li></ul><p class="quiet">and 2 more, longest wait first</p><a class="key key-row" href="#">Open stop 7: all 5 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops" open><summary class="pl-station"><span class="pl-stop">1</span><span class="pl-name">Volunteer signed up</span><span class="pl-n">13</span><span class="pl-next">Next: give them a spot</span><span class="pl-late">5 not called in 3 days</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>13 people</strong></p><p class="pl-sheets">Sheets: none out yet. 4 said they print their own.</p><p class="pl-fix"><strong>To fix before you call: 3 records</strong><span>2 have no phone or email. 1 has no part of town.</span><a href="#">Show the 3</a></p><ul class="pl-peek"><li><a href="#">Casey Sample</a><span class="quiet">signed up Mon Nov 30</span><span class="pl-wait late">Not called, 5 days</span></li><li><a href="#">Morgan Fixture</a><span class="quiet">signed up Tue Dec 1</span><span class="pl-wait late">Not called, 4 days</span></li><li><a href="#">Drew Placeholder</a><span class="quiet">signed up Wed Dec 2</span><span class="pl-wait late">Not called, 3 days</span><span class="pl-gap">No phone or email</span></li></ul><p class="quiet">and 10 more, longest wait first</p><a class="key key-row" href="#">Open stop 1: all 13 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station" aria-current="step"><span class="pl-stop">2</span><span class="pl-name">Volunteer assigned</span><span class="pl-n">9</span><span class="pl-next">Next: assign someone to give them sheets</span><span class="pl-late">3 shift soon, no sheets</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>9 people</strong></p><p class="pl-sheets">Sheets: none assigned. About 210 needed for their shifts.</p><p class="pl-fix"><strong>To fix before sheets go out: 2 records</strong><span>1 has no address to deliver to. 1 has no Setup form on file.</span><a href="#">Show the 2</a></p><ul class="pl-peek"><li class="pl-peek-need"><a href="#">Rowan Example</a><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">needed, we drop them off</span></span><span class="quiet pl-when-where"><span>Sat Dec 12</span> · <span class="pl-place" title="Fixture Park">Fixture Park</span></span><span class="pl-wait late">Shift in 3 days</span><a class="key key-row pl-rowkey" href="#plan-drop">Choose who drops them off</a></li><li class="pl-peek-need"><a href="#">Avery Mockett</a><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">their guess</span></span><span class="quiet pl-when-where"><span>Sat Dec 12</span> · <span class="pl-place" title="Sample Farmers Market">Sample Farmers Market</span></span><span class="pl-wait">2 days here</span></li><li class="pl-peek-need"><a href="#">Jules Specimen</a><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">needed, they pick them up</span></span><span class="quiet pl-when-where"><span>Sun Dec 13</span> · <span class="pl-place" title="Specimen Square">Specimen Square</span></span><span class="pl-wait">1 day here</span></li></ul><p class="quiet">and 6 more, longest wait first</p><a class="key key-row" href="#stop-h">See all 9 below</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">3</span><span class="pl-name">Sheets assigned to volunteer</span><span class="pl-n">14</span><span class="pl-next">Next: volunteers have sheets, last check-in confirmation before they are fully committed</span><span class="pl-late">1 handoff overdue</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>14 people</strong>, sheets coming or in hand</p><p class="pl-sheets">Sheets: 380 assigned. 290 in hand, 90 on the way.</p><ul class="pl-peek"><li><a href="#">Parker Dummy</a><span class="pl-from"><span class="pl-face run" aria-hidden="true">MF</span><span><b>Morgan Fixture</b> <span class="pl-kind">runner</span></span></span><span class="quiet pl-when-where"><span>Sat Dec 12</span> · <span class="pl-place" title="Sample Plaza">Sample Plaza</span></span><span class="pl-wait late">Late: due Tue Dec 8, not delivered, 30 sheets</span></li><li><a href="#">Rowan Example</a><span class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><span><b>Alex Sample</b> <span class="pl-kind">runner</span></span></span><span class="quiet pl-when-where"><span>Sat Dec 12</span> · <span class="pl-place" title="Fixture Park">Fixture Park</span></span><span class="pl-wait">Drop Thu Dec 10, 40 sheets</span></li><li><a href="#">Jules Specimen</a><span class="pl-from"><span class="pl-face org" aria-hidden="true">TU</span><span><b>Sample Tenants Union</b> <span class="pl-kind">partner group, front desk</span></span></span><span class="quiet pl-when-where"><span>Sun Dec 13</span> · <span class="pl-place" title="Specimen Square">Specimen Square</span></span><span class="pl-wait">Pickup Fri after 5, 30 sheets</span></li></ul><p class="quiet">and 11 more, longest wait first</p><a class="key key-row" href="#stop3-h">See all 14 below</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">4</span><span class="pl-name">Volunteer committed and with sheets</span><span class="pl-n">21</span><span class="pl-next">Next: they're going to the shift; we need their after-shift report and a person assigned to pick their sheets up</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>21 people</strong></p><p class="pl-sheets">Sheets: 560 out with volunteers.</p><ul class="pl-peek"><li><a href="#">Logan Sample</a><span class="quiet">Sat Dec 12 · Sample Farmers Market, 30 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Finley Fixture</a><span class="quiet">Sat Dec 12 · Fixture Park, 20 sheets</span><span class="pl-wait">Said yes Thu</span></li><li><a href="#">Rory Example</a><span class="quiet">Sun Dec 13 · Specimen Square, 40 sheets</span><span class="pl-wait">Said yes Fri</span></li></ul><p class="quiet">and 18 more, longest wait first</p><a class="key key-row" href="#">Open stop 4: all 21 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">5</span><span class="pl-name">After action: Volunteer signature collection report</span><span class="pl-n">13</span><span class="pl-next">Next: we need to have a final confirmation of how the sheets are coming back to the campaign</span><span class="pl-late">2 no report after 2 days</span><span class="pl-late">2 nobody to collect yet</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>13 people</strong>: 6 owe a report, 7 have reported, and their sheets still need someone to take them</p><p class="pl-sheets">Sheets: 160 still in the field. 1,240 signatures reported on 48 sheets.</p><ul class="pl-peek"><li><a href="#">Blake Specimen</a><span class="quiet">Shift Sat Dec 5 · Sample Farmers Market, 30 sheets</span><span class="pl-wait late">No report, 2 days</span></li><li><a href="#">Jordan Example</a><span class="quiet">Reported. Asked for a pickup Tue Dec 8 after 5, 12 sheets</span><span class="pl-from"><span class="pl-face none" aria-hidden="true">?</span><span><b class="pl-nobody">Nobody to pick up yet</b></span></span><span class="pl-wait late">Late: nobody to pick up after 1 day</span><a class="key key-row pl-rowkey" href="#plan-drop">Choose who picks up</a></li><li><a href="#">Dakota Dummy</a><span class="quiet">Reported. Will hand off at a pickup, 12 sheets</span><span class="pl-from"><span class="pl-face none" aria-hidden="true">?</span><span><b class="pl-nobody">Nobody to pick up yet</b></span></span><span class="pl-wait late">No time set</span><a class="key key-row pl-rowkey" href="#plan-drop">Choose who picks up</a></li></ul><p class="quiet">and 10 more, longest wait first</p><a class="key key-row" href="#">Open stop 5: all 13 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">6</span><span class="pl-name">Sheet return planned</span><span class="pl-n">3</span><span class="pl-next">Next: confirm our sheet collectors received the sheets, and they are coming back to the campaign now</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>3 people</strong>, each with someone named to take their sheets</p><p class="pl-sheets">Sheets: 19 to collect. 1 pickup, 1 drop at the office, 1 with a member.</p><ul class="pl-peek"><li><a href="#">Shay Fixture</a><span class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><span><b>Alex Sample</b> <span class="pl-kind">runner, picks up</span></span></span><span class="quiet">Alex picks up Wed Dec 9, 6 sheets</span></li><li><a href="#">Lane Mock</a><span class="pl-from"><span class="pl-face org" aria-hidden="true">CO</span><span><b>Campaign office</b> <span class="pl-kind">Dana, Petition Keeper, takes sheets here</span></span></span><span class="quiet">Lane drops them off by Thu Dec 10, 9 sheets</span></li><li><a href="#">Kai Sample</a><span class="pl-from"><span class="pl-face me" aria-hidden="true">DO</span><span><b>Dana Organizer</b> <span class="pl-kind">you, handed over at the shift</span></span></span><span class="quiet">Bring in by Fri Dec 11, 4 sheets</span></li></ul><a class="key key-row" href="#">Open stop 6: all 3 people</a></div></details></li>
+<li><details class="pl-drop" name="pl-stops"><summary class="pl-station"><span class="pl-stop">7</span><span class="pl-name">Signatures collected by campaign</span><span class="pl-n">5</span><span class="pl-next">Next: book them again</span><span class="pl-more">Who is here</span></summary><div class="pl-panel"><p class="pl-panel-h"><strong>5 people</strong></p><p class="pl-sheets">Sheets: 82 back, 2,060 signatures in.</p><ul class="pl-peek"><li><a href="#">Quinn Sample</a><span class="quiet">1 shift done, 14 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Ari Specimen</a><span class="quiet">2 shifts done, 22 sheets</span><span class="pl-wait">Ready to book again</span></li><li><a href="#">Noel Testa</a><span class="quiet">1 shift done, 10 sheets</span><span class="pl-wait">Ready to book again</span></li></ul><p class="quiet">and 2 more, longest wait first</p><p class="pl-src">Booking a new shift takes a person off this list and back to 2, Volunteer assigned. Anyone not booked again within 14 days leaves the line.</p><a class="key key-row" href="#">Open stop 7: all 5 people</a></div></details></li>
 </ol>
 <p class="pl-loop"><span class="pl-arrow" aria-hidden="true">&#8634;</span><span>From 7, back to 2: <a href="#">5 people to book again</a>. Someone who books again starts over at Volunteer assigned.</span></p>
 </section>
 
 <section class="pl-stopnow" aria-labelledby="stop-h">
-<header><span class="pl-stop">2</span><h2 id="stop-h">Volunteer assigned: 9 people have a spot and no sheets assigned yet</h2><a class="pv-mark" href="#pv-legend" title="Proposal 3">3</a></header>
-<p>Soonest shift first. What each person told us when they signed up is in color. One key moves them to Sheets assigned to volunteer.</p>
+<header><span class="pl-stop">2</span><h2 id="stop-h">Volunteer assigned: 9 people have a spot and nobody assigned to get them sheets yet</h2><a class="pv-mark" href="#pv-legend" title="Proposal 3">3</a></header>
+<p>Shifts at a priority place (★) first, then the soonest shift. What each person told us when they signed up is in color. One key names who gets them their sheets, and that moves them to Sheets assigned to volunteer.</p>
 <ul class="pl-rows">
-<li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
- <div><p><span class="pl-said drop">Needs a drop-off</span> 40 sheets</p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
- <div class="pl-act"><a class="key key-primary" href="#">Plan the drop-off</a></div></li>
-<li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div>
- <div><p><span class="pl-said have">Has sheets</span> about 20</p><p class="pl-wait">Said so on sign-up, 2 days ago</p></div>
- <div class="pl-act"><a class="key key-action" href="#">Log 20 sheets with Avery</a></div></li>
-<li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div>
- <div><p><span class="pl-said pick">Will pick up</span> 30 sheets</p><p class="quiet">From the office, Friday after 5</p><p class="pl-wait">1 day here</p></div>
- <div class="pl-act"><a class="key key-action" href="#">Sheets are ready for Jules</a></div></li>
-<li><div class="pl-who"><p><a href="#">Robin Testa</a></p><p class="quiet">Mon Dec 14, 10 am · Mock Community Center</p></div>
+<li><div class="pl-who"><p><a href="#">Robin Testa</a></p><p class="quiet">★ Mon Dec 14, 10 am · Mock Community Center</p></div>
  <div><p><span class="pl-said none">No answer yet</span></p><p class="pl-wait">Booked by phone, 1 day ago</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Ask Robin about sheets</a></div></li>
+<li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div>
+ <div><p><span class="pl-said drop">Needs a drop-off</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">needed, we drop them off</span></span></p><p class="quiet">12 Sample St NE, by Thursday</p><p class="pl-src">Rowan chose &ldquo;Please drop some off&rdquo; when signing up, Mon Dec 7</p><p class="pl-wait late">Shift in 3 days. No runner yet.</p></div>
+ <div class="pl-act"><a class="key key-primary" href="#plan-drop">Plan the drop-off</a></div></li>
+<li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div>
+ <div><p><span class="pl-said none">Says they have sheets</span></p><p><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">their guess, not on the record</span></span></p><p class="pl-src">Avery chose &ldquo;Yes, I have sheets&rdquo; when signing up, Mon Dec 7</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Yes, Avery has 20</a></div></li>
+<li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div>
+ <div><p><span class="pl-said pick">Will pick up</span></p><p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">needed, they pick them up</span></span></p><p class="quiet">From the office, Friday after 5</p><p class="pl-src">Jules chose &ldquo;I&rsquo;ll pick some up&rdquo; when signing up, Tue Dec 8</p></div>
+ <div class="pl-act"><a class="key key-action" href="#">Choose who hands Jules the sheets</a></div></li>
 <li><div class="pl-who"><p><a href="#">Sky Placeholder</a></p><p class="quiet">Tue Dec 15, 4 pm · Example Street Fair</p></div>
  <div><p><span class="pl-said stop">Setup form not on file</span></p><p class="quiet">No sheets go out until it is.</p><p class="pl-wait">2 days here</p></div>
  <div class="pl-act"><a class="key key-action" href="#">Send Sky the Setup form</a></div></li>
 <li><div class="pl-who"><p><a href="#">Quinn Fixture</a></p><p class="quiet">Tue Dec 15, 10 am · Fixture Park</p></div>
  <div><p><span class="pl-said have">Prints their own</span></p><p class="pl-wait">Today</p></div>
- <div class="pl-act"><a class="key key-action" href="#">Sheets are assigned</a></div></li>
+ <div class="pl-act"><a class="key key-action" href="#">Yes, Quinn prints their own</a></div></li>
 </ul>
 <p class="pl-more"><a class="key key-row" href="#">Show 3 more</a></p>
 
-<div class="pl-nextstop"><a class="pv-mark" href="#pv-legend" title="Proposal 5">5</a><p>When a row is done, that person moves to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are there, waiting for the check-in two days before their shift.</p><a class="key key-row" href="#">Go to 3, Sheets assigned to volunteer</a></div>
+<div class="pl-nextstop"><a class="pv-mark" href="#pv-legend" title="Proposal 5">5</a><p>When a row is done, that person moves to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are there, each with a named person or group bringing their sheets.</p><a class="key key-row" href="#stop3-h">Go to 3, Sheets assigned to volunteer</a></div>
+</section>
+
+<section class="pl-stopnow" aria-labelledby="stop3-h">
+<header><span class="pl-stop">3</span><h2 id="stop3-h">Sheets assigned to volunteer: 14 people have their sheets coming or in hand</h2><span class="pv-tag">New: the same list at stop 3</span></header>
+<p>Each row shows who brings the sheets, how many, and how far along they are. Someone who has their own needs nobody. Late handoffs first, then the soonest shift. When the sheets are in hand and the volunteer says yes at the check-in, they move to Volunteer committed and with sheets.</p>
+<ul class="pl-rows pl-rows3">
+<li><div class="pl-who"><p><a href="#">Parker Dummy</a></p><p class="quiet">Sat Dec 12, 9 am · Sample Plaza</p></div><div class="pl-hand"><span class="pl-from"><span class="pl-face run" aria-hidden="true">MF</span><span><b>Morgan Fixture</b> <span class="pl-kind">runner, SE</span></span></span><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">drop Tue Dec 8</span></span></div><div><ol class="pl-steps" aria-label="Assigned"><li class="done">Assigned</li><li class="">On the way</li><li class="">In hand</li></ol><p class="pl-wait late">Late: due yesterday, not marked delivered. Morgan said yes Mon.</p></div><div class="pl-act"><a class="key key-action" href="#">Ask Morgan about it</a></div></li>
+<li><div class="pl-who"><p><a href="#">Rowan Example</a></p><p class="quiet">Sat Dec 12, 10 am · Fixture Park</p></div><div class="pl-hand"><span class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><span><b>Alex Sample</b> <span class="pl-kind">runner, NE</span></span></span><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">drop Thu Dec 10</span></span></div><div><ol class="pl-steps" aria-label="On the way"><li class="done">Assigned</li><li class="done">On the way</li><li class="">In hand</li></ol><p class="pl-wait">Alex said yes today. Alex presses Done on their own link, or you can.</p></div><div class="pl-act"><a class="key key-action" href="#">Delivered</a></div></li>
+<li><div class="pl-who"><p><a href="#">Avery Mockett</a></p><p class="quiet">Sat Dec 12, noon · Sample Farmers Market</p></div><div class="pl-hand"><span class="pl-said have">Has their own sheets</span><span class="pl-need have"><span class="pl-stack" aria-hidden="true"></span><b>20</b><span>blank sheets</span><span class="pl-need-what">on the record</span></span></div><div><p class="pl-inhand">Nobody needs to bring them</p><p class="pl-wait">Check in Thu Dec 10.</p></div><div class="pl-act"><a class="key key-action" href="#">Write Avery&rsquo;s check-in</a></div></li>
+<li><div class="pl-who"><p><a href="#">Emerson Stub</a></p><p class="quiet">Sun Dec 13, 11 am · Mock Library</p></div><div class="pl-hand"><span class="pl-from"><span class="pl-face me" aria-hidden="true">DO</span><span><b>Dana Organizer</b> <span class="pl-kind">you, at the shift</span></span></span><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>25</b><span>sheets</span><span class="pl-need-what">handed over at 11 am</span></span></div><div><ol class="pl-steps" aria-label="Assigned"><li class="done">Assigned</li><li class="">On the way</li><li class="">In hand</li></ol><p class="pl-wait">You bring them to the shift.</p></div><div class="pl-act"><a class="key key-action" href="#">Handed over</a></div></li>
+<li><div class="pl-who"><p><a href="#">Jules Specimen</a></p><p class="quiet">Sun Dec 13, 2 pm · Specimen Square</p></div><div class="pl-hand"><span class="pl-from"><span class="pl-face org" aria-hidden="true">TU</span><span><b>Sample Tenants Union</b> <span class="pl-kind">partner group, front desk</span></span></span><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>30</b><span>sheets</span><span class="pl-need-what">pickup Fri after 5</span></span></div><div><ol class="pl-steps" aria-label="On the way"><li class="done">Assigned</li><li class="done">On the way</li><li class="">In hand</li></ol><p class="pl-wait">Set aside at the desk Wed. Jules picks up Friday.</p></div><div class="pl-act"><a class="key key-action" href="#">Jules has them</a></div></li>
+</ul>
+<p class="pl-more"><a class="key key-row" href="#">Show 9 more</a></p>
 </section>
 
 <section aria-labelledby="else-h" style="margin-top:var(--space-6)">
@@ -190,25 +290,178 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 <p class="pl-why">The disc says Rowan is at stop 2. The tag and key say what is missing and fix it from the list.</p></div>
 <div class="pl-frame"><h3>Person page</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow"><strong>Rowan Example</strong><br><span class="quiet">1 shift coming up</span></span></div>
-<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign sheets.</span><a class="key key-row" href="#">See the pipeline</a></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="pl-progress" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span><span class="grow"><span class="pl-stop sm">2</span> Volunteer assigned. Next: assign someone to give them sheets.</span><a class="key key-row" href="#">See the pipeline</a></div>
 <p class="pl-why">Under the name: a strip of seven bars, filled up to Rowan&#39;s stop, and the next step in words.</p></div>
 <div class="pl-frame"><h3>Schedule day</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span></div>
 <p class="pl-label">With this change</p><div class="pl-mini"><a class="grow" href="#"><strong>Rowan Example</strong></a><span class="pv-tag">Tentative</span><span class="pl-said none">No sheets assigned</span></div>
 <p class="pl-why">Looking at a day, you see who would show up with nothing to hand out.</p></div>
+<div class="pl-frame" id="plan-drop"><h3>"Plan the drop-off" (the page you already have, filled in)</h3>
+<p class="pl-where">Petition › Plan a delivery. The key opens it with Rowan's answer already in it; the parts filled from the answer are shaded.</p>
+<form class="pl-form" onsubmit="return false">
+<h4>Plan a delivery to Rowan</h4>
+<p><span class="pl-filled">12 Sample St NE</span> · Ring the side door</p>
+<p>Asked for <span class="pl-filled">40 sheets</span> on sign-up, Mon Dec 7. Shift Sat Dec 12, so <span class="pl-filled">by Thursday</span>.</p>
+<fieldset class="pl-runners"><legend>Who goes?</legend>
+<p class="quiet">People marked "Can deliver and pick up petition sheets" on their page. Nearest to Rowan first.</p>
+<div class="pl-quad" role="img" aria-label="Map of the four parts of town. Rowan is in NE, with Alex. Morgan is in SE. Jordan is in NW. Nobody is in SW, across town.">
+<div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">J</span></div>
+<div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">Rowan</span><span class="pl-dot">A</span></div>
+<div class="pl-q"><span class="pl-q-n">SW</span></div>
+<div class="pl-q"><span class="pl-q-n">SE</span><span class="pl-dot">M</span></div>
+</div>
+<label class="pl-runner near"><input type="radio" name="pl-r" checked><span class="pl-r-name">Alex Sample</span><span class="pl-area near">NE · same part of town</span><span class="pl-r-load">Has 60 blank sheets · 1 run this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-r"><span class="pl-r-name">Morgan Fixture</span><span class="pl-area">SE · next part over</span><span class="pl-r-load">Has 25 blank sheets · 3 runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-r"><span class="pl-r-name">Jordan Stub</span><span class="pl-area">NW · next part over</span><span class="pl-r-load">No sheets in hand · no runs this week</span></label>
+</fieldset>
+<p><label for="pl-other">Someone else (write a name)</label><br><input id="pl-other" type="text"></p>
+<fieldset><legend>When?</legend>
+<p class="pl-shiftnote"><span class="pl-stop sm">2</span> Rowan's shift: <strong>Sat Dec 12, 10 am</strong> · Fixture Park. Rowan asked for the sheets by Thursday.</p>
+<label class="pl-when"><input type="radio" name="pl-d">Today, Wed Dec 9 <span class="pl-r-load">3 days before the shift</span></label>
+<label class="pl-when"><input type="radio" name="pl-d" checked>Tomorrow, Thu Dec 10 <span class="pl-r-load">2 days before · the day Rowan asked for</span></label>
+<label class="pl-when"><input type="radio" name="pl-d">Fri Dec 11 <span class="pl-r-load">the day before · later than Rowan asked</span></label></fieldset>
+<p><label for="pl-n">How many sheets</label><br><input id="pl-n" type="number" value="40"></p>
+<fieldset><legend>Does the runner know yet?</legend>
+<label class="choice"><input type="radio" name="pl-h" checked>No. Save and write the message</label>
+<label class="choice"><input type="radio" name="pl-h">Yes, already told them. Just save</label></fieldset>
+<p><a class="key key-primary" href="#">Save</a></p>
+</form>
+<p class="pl-why">Save writes the run and shows the message for you to copy and send to Alex. Rowan moves to stop 3. In a synced group the key is replaced by the words to type in the Sheet log.</p>
+<p class="pl-label">The message to Alex (the app writes it; you send it)</p>
+<div class="pl-msg">Hi Alex. Could you drop off 40 petition sheets with Rowan on Thursday, Dec 10?<br><br>12 Sample St NE<br>Ring the side door<br><br>Your runs, and others near you: volunteer.example.org/v/&hellip;<br><br>Sample Campaign</div></div>
+<div class="pl-frame" id="runner-link"><h3>Alex's own link: one link, more sections (new)</h3>
+<p class="pl-where">Everyone has one personal link. Alex volunteers and runs sheets, so Alex's link has both. Moved groups only.</p>
+<ul class="pl-roles">
+<li><b>Everyone who volunteers</b> Your shifts, and Your sheets for each shift</li>
+<li><b>A runner</b> adds What you're carrying, Your runs, Sheets to move near you</li>
+<li><b>A Petition Keeper or organizer</b> adds Sheets coming to you, with Got them from &lt;name&gt;</li>
+</ul>
+<div class="pl-form">
+<h4>What you're carrying</h4>
+<div class="pl-carry"><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>60</b><span>blank sheets</span><span class="pl-need-what">on the record</span></span>
+<span class="pl-need signed"><span class="pl-stack" aria-hidden="true"></span><b>10</b><span>signed sheets</span><span class="pl-need-what">from Reese, picked up Mon</span></span></div>
+<p class="pl-carry-note"><strong>Bring the 10 signed sheets to Dana, the Petition Keeper, by Fri Dec 11.</strong> Dana is at the campaign office. They count as back when Dana says they arrived.</p>
+<h4>Your runs</h4>
+<div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Shay</p><p class="quiet">40 Example Rd NE · after 5 · Shay reported 6 sheets</p>
+<p><label for="pl-took">How many signed sheets did you get?</label><br><input id="pl-took" type="number" value="6"></p></div>
+<div class="pl-act"><a class="key key-primary" href="#">Done: I have them</a><a class="key key-action" href="#">I can't do it</a></div></div>
+<div class="pl-runrow"><div><p><strong>Tomorrow, Thu Dec 10</strong> · Drop 40 sheets with Rowan</p><p class="quiet">12 Sample St NE · Ring the side door</p><p class="pl-stock ok">Needs 40. You have 60.</p></div>
+<div class="pl-act"><a class="key key-action" href="#">Done: I delivered them</a><a class="key key-action" href="#">I can't do it</a></div></div>
+<h4>Sheets to move near you</h4>
+<p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
+<div class="pl-quad sm" role="img" aria-label="You are in NE. One pickup is in NE, one drop-off in NW."><div class="pl-q"><span class="pl-q-n">NW</span><span class="pl-dot">1</span></div><div class="pl-q here"><span class="pl-q-n">NE</span><span class="pl-pin">You</span><span class="pl-dot">1</span></div><div class="pl-q"><span class="pl-q-n">SW</span></div><div class="pl-q"><span class="pl-q-n">SE</span></div></div>
+<div class="pl-runrow"><div><p><strong>Today, Wed Dec 9</strong> · Pick up signed sheets from Jordan <span class="pl-area near">NE · near you</span></p><p class="quiet">About 12 sheets · Mock Ave NE, after 5</p></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a><a class="key key-action" href="#recommend">Recommend someone else</a></div></div>
+<div class="pl-runrow"><div><p><strong>Fri Dec 11</strong> · Drop 25 blank sheets with Casey <span class="pl-area">NW · next part over</span></p><p class="quiet">For a shift Sat Dec 12</p><p class="pl-stock short">Needs 25. After Rowan's drop and your own shift you have 5. Get 20 more from Dana first.</p></div>
+<div class="pl-act"><a class="key key-action" href="#">I'll take it</a><a class="key key-action" href="#recommend">Recommend someone else</a></div></div>
+<h4>Your shifts</h4>
+<div class="pl-runrow"><div><p><strong>Sat Dec 12, 10 to 1</strong> · Specimen Square</p><p class="quiet">Your sheets: 15 from the ones you carry</p></div>
+<div class="pl-act"><a class="key key-action" href="#">Can't make it</a></div></div>
+</div>
+<p class="pl-why">One person, one link: the sections follow what the person does, so a runner who also volunteers sees runs and shifts together, and sheets for their own shift come out of what they carry. One key on the page is filled: Done on the next run due, today's pickup. Thursday's Done is outlined until today's is done or it is Thursday, then it fills. A runner sees what they hold, what needs moving and where, and can offer before anyone asks. Signed sheets stay on the runner's list until someone at the campaign takes them. Only addresses of runs they take are shown in full.</p></div>
+<div class="pl-frame" id="recommend"><h3>"Recommend someone else" (pop-up on a runner's link, new)</h3>
+<p class="pl-where">From a run nobody has taken yet, when Alex can't do it but knows who could.</p>
+<form class="pl-form" action="#" method="post">
+<p><strong>Pick up signed sheets from Jordan</strong> · Today, Wed Dec 9, after 5 · Mock Ave NE</p>
+<fieldset><legend>Who would you recommend?</legend>
+<label class="pl-runner"><input type="radio" name="pl-rec" checked><span class="pl-r-name">Morgan Fixture</span><span class="pl-area">SE · next part over</span><span class="pl-r-load">Runs sheets · 3 runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-rec"><span class="pl-r-name">Jordan Stub</span><span class="pl-area">NW · next part over</span><span class="pl-r-load">Runs sheets · no runs this week</span></label>
+<label class="pl-runner"><input type="radio" name="pl-rec"><span class="pl-r-name">Someone else</span><span class="pl-r-load">Write in who</span></label>
+</fieldset>
+<p><label for="pl-rec-name">Their name</label><br><input id="pl-rec-name" type="text" placeholder="Only for someone else"></p>
+<p><label for="pl-rec-phone">Their phone, if you know it</label><br><input id="pl-rec-phone" type="text"></p>
+<p><label for="pl-rec-why">Anything your organizer should know</label><br><input id="pl-rec-why" type="text" value="Lives on Mock Ave"></p>
+<div class="pl-act left"><button class="key key-primary" type="submit">Send to your organizer</button></div>
+<p class="quiet">Nobody is asked yet. Your organizer decides who to contact.</p>
+</form>
+<p class="pl-label">On Updates</p>
+<div class="pl-form">
+<p><strong>Alex recommends Morgan Fixture</strong> for Jordan's pickup, today after 5. "Lives on Mock Ave."</p>
+<div class="pl-act left"><a class="key key-action" href="#">Make Morgan the runner</a><a class="key key-action" href="#">Call Morgan</a></div>
+<p><a href="#">Not now</a></p>
+</div>
+<p class="pl-label">A write-in, on Updates</p>
+<div class="pl-form">
+<p><strong>Alex recommends Sam</strong>, not in Volunteer HQ yet, 202 555 0101, for Jordan's pickup.</p>
+<div class="pl-act left"><a class="key key-action" href="#">Add Sam as a person</a><a class="key key-action" href="#">Call Sam</a></div>
+</div>
+<p class="pl-label">On the Pipeline, stop 5, Jordan's row</p>
+<div class="pl-mini"><span class="grow"><b class="pl-nobody">Nobody to pick up yet</b> · Alex recommends Morgan</span><a class="key key-row" href="#">Choose who picks up</a></div>
+<p class="pl-why">A runner who can't take a run can still point to someone who can. The recommendation only reaches the organizer: nobody is asked or booked until the organizer chooses. "Make Morgan the runner" fills Choose who picks up with Morgan; "Choose who picks up" on the Pipeline lists Morgan first, marked "recommended by Alex". A write-in is not a person until the organizer adds them.</p></div>
+<div class="pl-frame" id="counts-differ"><h3>When two counts differ (person page and Updates, new)</h3>
+<p class="pl-where">After Alex presses Done with a count that is not what Shay reported.</p>
+<div class="pl-form">
+<p><strong>Shay's sheets from Saturday: two counts</strong></p>
+<div class="pl-carry"><span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>6</b><span>sheets</span><span class="pl-need-what">Shay reported, 140 signatures</span></span>
+<span class="pl-need said"><span class="pl-stack" aria-hidden="true"></span><b>5</b><span>sheets</span><span class="pl-need-what">Alex picked up</span></span></div>
+<p class="quiet">Until you choose, totals use the lower count, 5.</p>
+<div class="pl-act left"><a class="key key-action" href="#">Alex's 5 is right</a><a class="key key-action" href="#">Shay's 6 is right</a></div>
+<p><a href="#">A different number</a></p>
+</div>
+<p class="pl-label">After "Alex's 5 is right"</p>
+<div class="pl-form">
+<p><strong>Shay's sheets from Saturday</strong></p>
+<p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>5</b><span>sheets</span><span class="pl-need-what">Alex's count, chosen by you Wed Dec 9, 6:40 pm</span></span></p>
+<p class="quiet">Shay reported 6. That stays in the history. The Updates item is gone.</p>
+<p><a href="#">Undo</a></p>
+</div>
+<p class="pl-label">After "A different number"</p>
+<div class="pl-form">
+<p><label for="pl-other">How many sheets came back?</label><br><input id="pl-other" type="number" value="4"></p>
+<div class="pl-act left"><a class="key key-primary" href="#">Save 4 sheets</a></div>
+<p class="quiet">For when Dana counts them in and both were wrong.</p>
+</div>
+<p class="pl-why">"Shay's 6 is right" works the same way with 6. The signature count stays as Shay reported it, 140; only the sheet count changes. The count you choose is the one every total uses: sheets back, signatures in, the stop 7 line. The other count stays in the history, with who chose and when, and Undo.</p></div>
+<div class="pl-frame" id="volunteer-link"><h3>Rowan's own link, as the volunteer (new)</h3>
+<p class="pl-where">Above Rowan's shifts, once a runner is named for Rowan's sheets.</p>
+<div class="pl-form">
+<h4>Your sheets for Saturday</h4>
+<div class="pl-from"><span class="pl-face run" aria-hidden="true">AS</span><span><b>Alex</b> <span class="pl-kind">brings them</span></span></div>
+<p><span class="pl-need"><span class="pl-stack" aria-hidden="true"></span><b>40</b><span>sheets</span><span class="pl-need-what">Thu Dec 10 to 12 Sample St NE</span></span></p>
+<div class="pl-act left"><a class="key key-primary" href="#">I got them</a></div>
+<p><a href="#">They haven't come</a></p>
+</div>
+<p class="pl-label">After "They haven't come", on Rowan's link</p>
+<div class="pl-form">
+<p><strong>Thanks, we told your organizer.</strong> Alex was due Thu Dec 10. Someone will be in touch before your shift.</p>
+<p><a href="#">They came after all</a></p>
+</div>
+<p class="pl-label">At the same moment, on Updates</p>
+<div class="pl-form pl-alarm">
+<p><strong>Rowan's 40 sheets haven't come.</strong> Alex was due Thu Dec 10. Rowan's shift is Sat Dec 12.</p>
+<div class="pl-act left"><a class="key key-action" href="#">Call Alex</a><a class="key key-action" href="#">Choose who drops them off</a></div>
+</div>
+<p class="pl-label">And on Alex's link, on that run</p>
+<div class="pl-mini"><span class="grow">Rowan says the sheets haven't come. If you delivered them, press Done and your organizer sees both.</span></div>
+<p class="pl-why">Rowan's "I got them" is the one who received the sheets saying so, so it puts the 40 sheets on Rowan's record. Alex's Done does the same if Rowan never presses it. "They haven't come" is shown from the run's date on. Pressing it moves no sheets, since nobody received anything: it puts a red item on Updates at once and marks the run. Choose who drops them off opens the stop 3 pop-up for a new giver. If Rowan never presses anything and nobody presses Done, the same red item comes the day after the run's date.</p></div>
 <div class="pl-frame"><h3>After saving a job (here, planning a drop-off)</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow">Saved.</span></div>
 <p class="pl-label">With this change</p><div class="pl-mini"><span class="grow">Saved. Rowan moved to <span class="pl-stop sm">3</span> Sheets assigned to volunteer. 14 people are waiting at the next stop.</span><a class="key key-row" href="#">Go to 3</a></div>
 <p class="pl-why">Finishing one job points to the next, so the organizer keeps moving down the line.</p></div>
 <div class="pl-frame"><h3>Today panel on Schedule (Stuart&#39;s page)</h3>
 <p class="pl-label">Now</p><div class="pl-mini pl-before"><span class="grow quiet">Nothing about the pipeline.</span></div>
-<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow quiet">11 people have waited too long somewhere on the line.</span><a class="key key-row" href="#">Open the pipeline</a></div>
+<p class="pl-label">With this change</p><div class="pl-mini"><span class="grow quiet">13 people have waited too long somewhere on the line.</span><a class="key key-row" href="#">Open the pipeline</a></div>
 <p class="pl-why">One quiet line at the foot. Nothing else on the panel changes.</p></div>
 </div>
 </section>
 </main>
 <footer class="foot"><div class="wrap"><p class="quiet">Made-up Group, Volunteer HQ</p></div></footer>
 
+<dialog class="pl-pop" id="pl-pop" aria-labelledby="pl-pop-t"><div class="pl-pop-h"><h2 id="pl-pop-t">Plan the drop-off</h2><button class="key key-row" type="button" data-close>Close</button></div><div class="pl-pop-b"><p class="pl-pop-note">Over the Pipeline, which stays where you left it. Save closes this and updates the row.</p><div id="pl-pop-body"></div></div></dialog>
 <div class="rv-bar"><span class="rv-name">Proposed: Pipeline <span class="rv-tag">A new page, with markers on existing screens</span></span></div><div class="rv-toast" role="status"></div><script>{const t=document.querySelector('.rv-toast');let h;const say=m=>{t.textContent=m;t.style.display='block';clearTimeout(h);h=setTimeout(()=>t.style.display='none',2600)};
 document.addEventListener('click',e=>{const a=e.target.closest('a[href="#"]');if(a){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.')}},true)}</script>
+<script>{const d=document.getElementById('pl-pop'),t=document.getElementById('pl-pop-t'),b=document.getElementById('pl-pop-body');
+const form=document.querySelector('#plan-drop form');const n=d.querySelector('.pl-pop-note'),N=n.textContent;
+d.querySelector('[data-close]').addEventListener('click',()=>d.close());
+d.addEventListener('click',e=>{if(e.target===d)d.close()});
+document.addEventListener('click',e=>{const a=e.target.closest('a.key-action,a.key-primary,a.pl-rowkey');if(!a||!a.closest('.pl-rows,.pl-peek'))return;
+const h=a.getAttribute('href');if(h&&h!=='#'&&h!=='#plan-drop')return;
+e.preventDefault();e.stopPropagation();t.textContent=a.textContent.trim();b.innerHTML='';n.textContent=N;
+if(h==='#plan-drop'){const f=form.cloneNode(true);f.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));b.appendChild(f)}
+else{const p=document.createElement('p');p.textContent='This job\u2019s form opens here, over the Pipeline. Save or Close brings you back to the same row.';b.appendChild(p)}
+d.showModal()},true);
+const rec=document.querySelector('#recommend form');
+document.addEventListener('click',e=>{const a=e.target.closest('a[href="#recommend"]');if(!a)return;
+e.preventDefault();e.stopPropagation();t.textContent='Recommend someone else';b.innerHTML='';n.textContent='Over your own link, which stays where you left it. Send closes this.';
+const f=rec.cloneNode(true);f.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));f.querySelectorAll('label[for]').forEach(n=>n.removeAttribute('for'));b.appendChild(f);d.showModal()},true)}</script>
 </body></html>

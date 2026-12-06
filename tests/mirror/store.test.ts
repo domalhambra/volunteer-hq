@@ -266,6 +266,37 @@ describe('applyRead', () => {
 		expect(after.id).toBe(before.id);
 	});
 
+	test('a good read replaces the open Sheet log rows', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const base = makeWorkbook();
+		const open = (ids: string[]) => ({
+			...base,
+			'Sheet log': [
+				...base['Sheet log'],
+				...ids.map((id) => base['Sheet log'][0].map((h) => (h === 'ID' ? id : null)))
+			]
+		});
+		await applyRead(db, a, read(open(['S0005', 'S0006'])), NOW);
+		const rows = () =>
+			forOrg(db, a).select(schema.sheet_log_open).then((r) => r.map((x) => [x.sheet_id, x.row]).sort());
+		expect(await rows()).toEqual([['S0005', 6], ['S0006', 7]]);
+		await applyRead(db, a, read(open(['S0006'])), LATER);
+		expect(await rows()).toEqual([['S0006', 6]]);
+	});
+
+	test('an open Sheet log ID that appears twice is left out', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const base = makeWorkbook();
+		const blank = (id: string) => base['Sheet log'][0].map((h) => (h === 'ID' ? id : null));
+		// S0007 twice open; S0001 is also a real stack's ID, copied onto an empty row.
+		const wb = { ...base, 'Sheet log': [...base['Sheet log'], blank('S0007'), blank('S0007'), blank('S0001'), blank('S0008')] };
+		await applyRead(db, a, read(wb), NOW);
+		const kept = await forOrg(db, a).select(schema.sheet_log_open);
+		expect(kept.map((x) => x.sheet_id)).toEqual(['S0008']);
+	});
+
 	test('a row deleted from the workbook is gone after the next read', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
@@ -451,6 +482,28 @@ describe('row IDs in the mirror', () => {
 		expect(bookings.filter((b) => b.sheet_id === null).length).toBe(bookings.length - 1);
 	});
 
+	test('a booking re-keyed by a read keeps its plan and its report', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const [first] = await forOrg(db, a).select(schema.booking, eq(schema.booking.shift_key, MARKET_THU));
+		const oldKey = first.source_key;
+		expect(oldKey).toMatch(/^booking:/);
+		const scoped = forOrg(db, a);
+		await scoped.insert(schema.sheet_plan, { booking_key: oldKey, person_key: first.person_key, shift_key: MARKET_THU, answered_at: NOW, answered_by: 'dana@example.org', has: 'print' });
+		await scoped.insert(schema.shift_report, { booking_key: oldKey, person_key: first.person_key, shift_key: MARKET_THU, went: 'yes', answered_by: 'dana@example.org' });
+
+		await applyRead(db, a, read(stamped()), LATER);
+
+		const newKey = 'row:abc123';
+		const [moved] = await scoped.select(schema.booking, eq(schema.booking.source_key, newKey));
+		expect(moved.person_key).toBe(first.person_key);
+		const plans = await scoped.select(schema.sheet_plan);
+		const reports = await scoped.select(schema.shift_report);
+		expect(plans.map((p) => p.booking_key)).toEqual([newKey]);
+		expect(reports.map((r) => r.booking_key)).toEqual([newKey]);
+	});
+
 	test('the same ID read twice updates one booking, never two', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
@@ -472,8 +525,22 @@ describe('row IDs in the mirror', () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
 		await applyRead(db, a, read(), NOW);
-		for (const name of NAMES) {
+		// The Sheet log keeps its own IDs (S0001), which its rows carry.
+		for (const name of NAMES.filter((n) => n !== 'sheetRequests')) {
 			for (const row of await rowsOf(db, a, name)) expect(row.sheet_id).toBeNull();
 		}
+	});
+
+	test('a Sheet log row carries its own ID', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const rows = await rowsOf(db, a, 'sheetRequests');
+		expect(rows.map((r) => [r.source_key, r.sheet_id]).sort()).toEqual([
+			['sheetlog:S0001', 'S0001'],
+			['sheetlog:S0002', 'S0002'],
+			['sheetlog:S0003', 'S0003'],
+			['sheetlog:S0004', 'S0004']
+		]);
 	});
 });

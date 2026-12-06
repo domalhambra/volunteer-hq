@@ -1,19 +1,29 @@
-import type { PageServerLoad } from './$types';
+import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
-import { organizer } from '../../../lib/server/app/guard';
+import type { Db } from '../../../lib/server/db/client';
+import { flash, organizer } from '../../../lib/server/app/guard';
+import { flush } from '../../../lib/server/app/book';
+import { clearStackCells, keepStack, linkAgain, type SheetLogResult } from '../../../lib/server/sync/sheetLog';
+import { safeBack } from '../../../lib/server/safeBack';
 import { openUpdates, updatesFor } from '../../../lib/server/app/updates';
 import { dateWords } from '../../../lib/schedule/dates';
 import { readGroup } from '../../../lib/server/mirror/screens';
-import { appEdits } from '../../../lib/server/app/mode';
-import type { NeedItem, NeedKind } from '../../../lib/schedule/needs';
+import { appEdits, writesWorkbook } from '../../../lib/server/app/mode';
+import { ARRANGE_HEADING, type NeedItem, type NeedKind } from '../../../lib/schedule/needs';
 
 /** The headings, in order. A petition group has no count: its rows are already folded. */
 const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
 	{ kind: 'answers', heading: 'Answers to record', counted: true },
+	{ kind: 'sheets', heading: ARRANGE_HEADING, counted: true },
+	{ kind: 'reports', heading: 'Signature collection reports to chase', counted: true },
+	{ kind: 'collect', heading: 'Signatures to collect', counted: true },
+	{ kind: 'coming', heading: 'Sheets coming to you', counted: true },
 	{ kind: 'opened', heading: 'Open spots after a cancel', counted: true },
 	{ kind: 'petition', heading: 'Petition sheets', counted: false },
 	{ kind: 'after', heading: 'Say who showed up', counted: true },
-	{ kind: 'fallback', heading: 'Booked without their link', counted: true }
+	{ kind: 'fallback', heading: 'Booked without their link', counted: true },
+	{ kind: 'sheetlog', heading: 'The Sheet log', counted: true }
 ];
 
 /** Each group shows this many rows, then "Show n more". */
@@ -25,7 +35,7 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
 	const since = await openUpdates(db, member.id, now);
-	const { needs, setAside, days } = await updatesFor(db, group, since, now);
+	const { needs, setAside, days } = await updatesFor(db, group, since, now, member.email);
 	const time = new Intl.DateTimeFormat('en-US', {
 		timeZone: group.time_zone,
 		hour: 'numeric',
@@ -51,7 +61,7 @@ export const load: PageServerLoad = async (event) => {
 			date: d.date,
 			heading: dateWords(d.date),
 			lines: d.lines.map((l) => ({
-				key: l.changeId ?? `signup:${l.id}`,
+				key: l.changeId ?? `${l.kind}:${l.id}`,
 				changeId: l.changeId,
 				kind: l.kind,
 				words: l.words,
@@ -59,8 +69,40 @@ export const load: PageServerLoad = async (event) => {
 				href: l.href,
 				canUndo: l.canUndo,
 				// A sign-up has a date, not a time.
-				meta: l.kind === 'signup' ? 'Sign-up' : `${time.format(l.at)} · ${l.by}`
+				meta: l.kind === 'signup' ? 'Sign-up' : l.kind === 'said' ? 'Report' : `${time.format(l.at)} · ${l.by}`
 			}))
 		}))
 	};
+};
+
+/**
+ * One Sheet log key from an Updates row (W5, W12), for an organizer of a group
+ * that writes its workbook: runs it, sends what it queued once it committed,
+ * and comes back with the words and their Undo.
+ */
+async function sheetLogKey(
+	event: RequestEvent,
+	field: string,
+	run: (db: Db, orgId: string, by: string, value: string) => Promise<SheetLogResult>
+) {
+	const { member, org } = organizer(event);
+	if (!writesWorkbook(org.mode)) error(403, 'Change this in the workbook.');
+	const form = await event.request.formData();
+	const value = String(form.get(field) ?? '');
+	if (!value) return fail(400, { error: 'That item is gone. Refresh the page.' });
+	const db = getDb();
+	const r = await run(db, org.id, member.email, value);
+	if (!r.ok) return fail(400, { error: r.why });
+	if (r.queued) await flush(db, org.id, new Date());
+	flash(event.cookies, r.words, r.change);
+	redirect(303, safeBack(form.get('back'), '/updates'));
+}
+
+export const actions: Actions = {
+	/** "Link again": the stack whose Sheet log row changed is written again (W5). */
+	linkagain: (event) => sheetLogKey(event, 'stack', linkAgain),
+	/** "Clear the app's cells": a cancelled booking's plan leaves its stack and the app's cells are cleared, guarded (W12). */
+	clearcells: (event) => sheetLogKey(event, 'booking', clearStackCells),
+	/** "Keep it": the plan leaves the stack and the Sheet log row stays (W12). */
+	keepstack: (event) => sheetLogKey(event, 'booking', keepStack)
 };

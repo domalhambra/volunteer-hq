@@ -1,0 +1,525 @@
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import * as schema from '../db/schema';
+import { HOLDS_SPOT, type ReportReturn } from '../db/schema';
+import { forOrg } from '../db/scope';
+import { shiftEnd } from '../../workbook/cells';
+import { todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { LATE, nothingToBring, reportLocked } from '../../schedule/custody';
+import { reportNext, type ReportStep } from '../../schedule/sheets';
+import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
+import { syncStack } from '../sync/sheetLog';
+import { flush } from './book';
+import { inGroup, logChange } from './history';
+import { appEdits, canChange, writesWorkbook } from './mode';
+import { handoffEffect, sheetsOutFrom } from '../../schedule/handoffs';
+import { describeShifts } from './schedule';
+import { firstOf } from './signupNote';
+import { publicShift, type PublicShift } from './volunteer';
+
+type Group = typeof schema.org.$inferSelect;
+type Booking = typeof schema.booking.$inferSelect;
+type Shift = typeof schema.shift.$inferSelect;
+type Report = typeof schema.shift_report.$inferSelect;
+
+/** What one report step posts. Each step reads only its own fields. */
+export type ReportValues = {
+	went?: 'yes' | 'no' | null;
+	signatures?: number | null;
+	sheets?: number | null;
+	busy?: 'busy' | 'some' | 'quiet' | null;
+	goBack?: 'yes' | 'maybe' | 'no' | null;
+	note?: string | null;
+	places?: string | null;
+};
+
+/** The steps a volunteer posts: `none` is "I got none" on the count step, `places` the thank-you screen's suggestion. */
+export type ReportPost = 'went' | 'count' | 'none' | 'place' | 'places';
+
+export type ReportResult = { ok: true; next: ReportStep } | { ok: false; why: string };
+
+/** For tests and callers that send the workbook writes themselves. */
+type Options = { now?: Date; writer?: Writer };
+
+const NOT_YOURS = 'That shift is not one of the bookings on your list.';
+const NOT_THEIRS = 'That shift is not yours.';
+const FIRST = 'Answer the first question first.';
+const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
+const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
+const count = (n: number | null | undefined) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+
+/**
+ * Whether the person holds sheets now (R4's "the record or the plan says the
+ * volunteer holds sheets"): sheets out on their own ledger (a runner's stock,
+ * rows where the person is the runner, never counts, C3), or a plan on an open
+ * stack that has them bring their own or names who gives them.
+ */
+export async function holdsSheets(db: Db, orgId: string, personKey: string): Promise<boolean> {
+	const scoped = forOrg(db, orgId);
+	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, personKey));
+	if (sheetsOutFrom(handoffs.filter((h) => h.runner_key !== personKey)) > 0) return true;
+	const st = schema.sheet_stack;
+	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
+	if (open.length === 0) return false;
+	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.stack_id, open.map((s) => s.id)));
+	return plans.some((p) => p.has === 'have' || p.has === 'print' || (p.assigned_at !== null && p.giver_kind !== null));
+}
+
+/**
+ * R6: why the report is read only, or null while it can change. Custody moved
+ * once Retriever, In field hands or Validated is filled, the stack's Picked up
+ * on or Keeper received on is known (synced), a receipt is on the record or a
+ * pickup run is done (on or after the shift's day). Names the day when one is known.
+ */
+export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift | undefined): Promise<string | null> {
+	const scoped = forOrg(t, group.id);
+	const since = shift?.date ?? '';
+	let pickedUpOn: string | null = null;
+	let keeperReceivedOn: string | null = null;
+	if (writesWorkbook(group.mode)) {
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+		const [stack] = plan?.stack_id ? await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id)) : [];
+		if (stack?.sheet_log_id) {
+			pickedUpOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Picked up on'));
+			keeperReceivedOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Keeper received on'));
+		}
+	}
+	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, b.person_key));
+	const received = handoffs.filter((h) => h.date >= since && handoffEffect(h.what_happened) === 'back').sort((x, y) => x.date.localeCompare(y.date))[0];
+	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key));
+	const done = runs.filter((r) => r.kind === 'pickup' && r.done_at !== null && r.date >= since).sort((x, y) => x.date.localeCompare(y.date))[0];
+	const locked = reportLocked({
+		retriever: b.retriever,
+		inFieldHands: b.in_field_hands,
+		validated: b.validated,
+		pickedUpOn,
+		keeperReceivedOn,
+		keeperReceipt: !!received,
+		runDone: !!done
+	});
+	if (!locked) return null;
+	const day = [pickedUpOn, keeperReceivedOn, received?.date, done?.date].find((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+	return day ? `Picked up on ${weekdayWords(day)}. Thank you.` : 'Picked up. Thank you.';
+}
+
+const view = (r: Report | undefined) =>
+	r ? { went: r.went, signatures: r.signatures, return_how: r.return_how, finished: r.finished_at !== null } : null;
+
+async function groupOf(t: Db, orgId: string): Promise<Group | undefined> {
+	// `org` has no org_id, so it is read by its id.
+	return (await t.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+}
+
+async function reportFor(t: Db, orgId: string, bookingKey: string): Promise<Report | undefined> {
+	return (await forOrg(t, orgId).select(schema.shift_report, eq(schema.shift_report.booking_key, bookingKey)))[0];
+}
+
+/** Where a shift is, by name: the place's, or the event's. */
+async function whereOf(t: Db, orgId: string, s: Shift | undefined): Promise<string> {
+	const scoped = forOrg(t, orgId);
+	if (s?.place_key) return (await scoped.select(schema.place, eq(schema.place.source_key, s.place_key)))[0]?.name ?? 'the shift';
+	if (s?.event_key) return (await scoped.select(schema.event, eq(schema.event.source_key, s.event_key)))[0]?.event ?? 'the shift';
+	return 'the shift';
+}
+
+/**
+ * Finishes the report when the step just posted (`after`) leads to thanks and
+ * it is not finished yet (PF17): sets `finished_at` and the booking's
+ * `after_done` (R2), writes the one history line, "Finley reported 34
+ * signatures from Sample Farmers Market.", as an insert-style line on
+ * `shift_report` (before null, PF10), so its Undo removes the report and leaves
+ * the booking as it is. The line's `after` holds only what finishing set (the
+ * id and `finished_at`), so a later answer on the thanks screen does not block
+ * that Undo. A report with nothing to bring back (S13) closes its stack (PF8),
+ * in moved and synced. Called by every step that can end a report. True when
+ * it finished it.
+ */
+export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey: string, after?: ReportStep, now: Date = new Date()): Promise<boolean> {
+	const group = await groupOf(t, orgId);
+	const report = await reportFor(t, orgId, bookingKey);
+	if (!group || !report || report.finished_at) return false;
+	const holds = await holdsSheets(t, orgId, report.person_key);
+	if (reportNext(view(report), holds, group.petition_on, after) !== 'thanks') return false;
+
+	const scoped = forOrg(t, orgId);
+	const sr = schema.shift_report;
+	await scoped.update(sr, { finished_at: now }, eq(sr.id, report.id));
+	await scoped.update(schema.booking, { after_done: true }, eq(schema.booking.source_key, bookingKey));
+	const done = (await reportFor(t, orgId, bookingKey))!;
+
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, report.person_key));
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, report.shift_key));
+	const who = firstOf(person?.name) || 'Someone';
+	const where = await whereOf(t, orgId, shift);
+	const words =
+		done.went === 'no'
+			? `${who} reported not going to ${where}.`
+			: done.signatures === null
+				? `${who} reported on ${where}.`
+				: `${who} reported ${done.signatures} ${done.signatures === 1 ? 'signature' : 'signatures'} from ${where}.`;
+	await logChange(t, orgId, { by, words, table: 'shift_report', key: done.id, before: null, after: { id: done.id, finished_at: done.finished_at } });
+
+	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const nothing = nothingToBring({
+		attendance: booking?.attendance ?? null,
+		withCirculator: booking?.with_circulator ?? null,
+		went: done.went,
+		signatures: done.signatures,
+		returnHow: done.return_how
+	});
+	if (nothing) {
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+		if (plan?.stack_id) {
+			const st = schema.sheet_stack;
+			await scoped.update(st, { closed_at: now }, and(eq(st.id, plan.stack_id), isNull(st.closed_at)));
+		}
+	}
+	return true;
+}
+
+type Opened =
+	| { ok: true; group: Group; booking: Booking; shift: Shift | undefined; report: Report | undefined }
+	| { ok: false; why: string };
+
+/**
+ * The checks every report step makes, in the caller's transaction: the group
+ * can change (not mirror), the booking holds a spot, a volunteer answers only
+ * for their own bookings (an organizer for anyone's), and custody has not
+ * moved (R6).
+ */
+async function opened(t: Db, orgId: string, by: string, bookingKey: string): Promise<Opened> {
+	const no = (why: string) => ({ ok: false as const, why });
+	const group = await groupOf(t, orgId);
+	if (!group || !canChange(group.mode)) return no('Change it in the workbook.');
+	const scoped = forOrg(t, orgId);
+	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	if (!booking || !HOLDS_SPOT.includes(booking.state)) return no(NOT_YOURS);
+	if (by.startsWith('volunteer:') && by.slice('volunteer:'.length) !== booking.person_key) return no(NOT_THEIRS);
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
+	const locked = await lockedWords(t, group, booking, shift);
+	if (locked) return no(locked);
+	return { ok: true, group, booking, shift, report: await reportFor(t, orgId, bookingKey) };
+}
+
+/**
+ * Saves one step of a volunteer's report (6.2), untracked inside `inGroup`
+ * with no history line of its own (PF10): `went` makes the row and the
+ * booking's attendance; `count` the signatures and the sheet count (R3), and
+ * `none` a count of 0. In a moved group the count goes on the booking at once
+ * (signatures, With circulator); in a synced group it stays on the report (R7)
+ * and is queued for With circulator on the booking's own row (W2), the app's
+ * copy of that cell set with it only when the write is queued, the report
+ * marked `w2_skipped` when that write is skipped (W10), and the stack's Sheet
+ * log row written. `place` with nothing is "Skip this" and saves nothing;
+ * `places` is the thank-you screen's suggestion. Every step then finishes the
+ * report when it is done (`finishIfDone`) and answers the next step
+ * (`reportNext`, with the step just posted, PF16). Refused once custody moved
+ * (R6) and in mirror. No step writes a handoff, a Retriever or In field hands (P1).
+ */
+export async function saveReport(
+	db: Db,
+	orgId: string,
+	by: string,
+	bookingKey: string,
+	step: ReportPost,
+	values: ReportValues = {},
+	opts: Options = {}
+): Promise<ReportResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const no = (why: string): ReportResult => ({ ok: false, why });
+	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey);
+		if (!open.ok) return open;
+		const { group, booking, report } = open;
+		const scoped = forOrg(t, orgId);
+		const sr = schema.shift_report;
+		const setReport = (set: Partial<typeof sr.$inferInsert>) => scoped.update(sr, set, eq(sr.booking_key, bookingKey));
+		const setBooking = (set: Partial<typeof schema.booking.$inferInsert>) =>
+			scoped.update(schema.booking, set, eq(schema.booking.source_key, bookingKey));
+		let after: ReportStep | undefined;
+
+		if (step === 'went') {
+			const went = values.went;
+			if (went !== 'yes' && went !== 'no') return no('Choose Yes or No.');
+			if (!report) {
+				await scoped.insert(sr, {
+					booking_key: bookingKey,
+					person_key: booking.person_key,
+					shift_key: booking.shift_key,
+					went,
+					started_at: now,
+					answered_by: by
+				});
+			} else await setReport({ went, answered_by: by });
+			// An organizer's "late" stands when the volunteer says they went.
+			await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
+			after = 'went';
+		} else {
+			if (!report) return no(FIRST);
+			if (step === 'count' || step === 'none') {
+				const signatures = step === 'none' ? 0 : values.signatures;
+				const sheets = step === 'none' ? 0 : (values.sheets ?? null);
+				if (!count(signatures)) return no('Type a number of signatures.');
+				if (sheets !== null && !count(sheets)) return no('Type a number of sheets.');
+				await setReport({ signatures, sheets, answered_by: by });
+				if (appEdits(group.mode)) {
+					await setBooking({ signatures, with_circulator: signatures });
+				} else if (writesWorkbook(group.mode)) {
+					// The app's copy of the row carries the count the write sends, so a read before it lands keeps it.
+					await setBooking({ with_circulator: signatures });
+					const own = await queueOwnRow(t, orgId, bookingKey, { 'With circulator': String(signatures) });
+					if (own.queued.length > 0) sent.queued = true;
+					else await setBooking({ with_circulator: booking.with_circulator });
+					// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
+					await setReport({ w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') });
+					const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+					if (plan?.stack_id) {
+						const log = await syncStack(t, orgId, plan.stack_id);
+						if (log && log.queued.length > 0) sent.queued = true;
+					}
+				}
+				after = 'count';
+			} else if (step === 'place') {
+				const place = { busy: values.busy ?? null, go_back: values.goBack ?? null, note: text(values.note) };
+				if (place.busy !== null || place.go_back !== null || place.note !== null) await setReport({ ...place, answered_by: by });
+				after = 'place';
+			} else {
+				await setReport({ places: text(values.places) });
+			}
+		}
+
+		await finishIfDone(t, orgId, by, bookingKey, after, now);
+		const r = await reportFor(t, orgId, bookingKey);
+		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, after) };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/** R4's way back as a volunteer posts it: who is a member's id or a person key, laterBooking the booking kept for. */
+export type WayBack = { how: ReportReturn; where: string | null; when: string | null; whoKey: string | null; laterBooking: string | null };
+
+type WayBackRow = Pick<Report, 'return_how' | 'return_where' | 'return_who_key' | 'return_when'>;
+
+const WAYS: readonly ReportReturn[] = ['pickup', 'dropoff', 'handover', 'keep', 'unsure'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LATER = 'Choose a later shift of yours.';
+/** The person's address on People, as the sign-up plan reads it. */
+const homeOf = (p: { home_address: string | null; unit: string | null } | undefined) =>
+	p ? [p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null : null;
+/** What the team calls a member, as Settings does. */
+const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
+
+/** A shift's day and start, so a later shift on the same day sorts after an earlier one. */
+const startOf = (s: Shift) => `${s.date} ${s.start_time ?? ''}`;
+
+/**
+ * The person's next booking after this shift that holds a spot, or the one
+ * named when it is such a booking. A shift later the same day counts; with no
+ * shift row on either side, no booking counts as later.
+ */
+async function laterBookingOf(t: Db, orgId: string, booking: Booking, shift: Shift | undefined, named: string | null): Promise<string | null> {
+	if (!shift) return null;
+	const scoped = forOrg(t, orgId);
+	const mine = (await scoped.select(schema.booking, eq(schema.booking.person_key, booking.person_key))).filter(
+		(b) => HOLDS_SPOT.includes(b.state) && b.source_key !== booking.source_key && (named === null || b.source_key === named)
+	);
+	if (mine.length === 0) return null;
+	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, mine.map((b) => b.shift_key)));
+	const since = startOf(shift);
+	const later = mine
+		.flatMap((b) => {
+			const s = shifts.find((x) => x.source_key === b.shift_key);
+			return s ? [{ key: b.source_key, at: startOf(s) }] : [];
+		})
+		.filter((b) => b.at > since)
+		.sort((x, y) => x.at.localeCompare(y.at));
+	return later[0]?.key ?? null;
+}
+
+/**
+ * Checks a way back and answers the report's columns for it (R4, R5): a
+ * pickup takes the People address when none is given and refuses with none;
+ * a drop-off is one of the group's drop spots, by its own name; a handover is
+ * a member chosen from the list (its id, which counts for S7), a person on
+ * People, or a typed name kept in `return_where`; keep names a later booking
+ * of the person's.
+ */
+async function wayBackRow(t: Db, group: Group, booking: Booking, shift: Shift | undefined, w: WayBack): Promise<{ ok: true; row: WayBackRow } | { ok: false; why: string }> {
+	const scoped = forOrg(t, group.id);
+	const no = (why: string) => ({ ok: false as const, why });
+	if (!WAYS.includes(w.how)) return no('Choose how the sheets get back.');
+	const row: WayBackRow = { return_how: w.how, return_where: null, return_who_key: null, return_when: null };
+	if (w.how === 'pickup') {
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, booking.person_key));
+		row.return_where = text(w.where) ?? homeOf(person);
+		if (!row.return_where) return no('We need an address to come to.');
+		row.return_when = text(w.when);
+	} else if (w.how === 'dropoff') {
+		const asked = (text(w.where) ?? '').toLowerCase();
+		const spot = group.drop_spots.find((s) => s.name.trim().toLowerCase() === asked);
+		if (!spot) return no('Choose where you will drop them.');
+		row.return_where = spot.name.trim();
+		row.return_when = text(w.when);
+	} else if (w.how === 'handover') {
+		const who = text(w.whoKey);
+		if (who) {
+			const [member] = UUID.test(who) ? await scoped.select(schema.member, eq(schema.member.id, who)) : [];
+			const [person] = member ? [] : await scoped.select(schema.person, eq(schema.person.source_key, who));
+			if (!member && !person) return no('Choose who has them.');
+			row.return_who_key = who;
+			// The name as People has it, never the raw key.
+			row.return_where = member ? memberName(member) : text(person!.name);
+		} else {
+			row.return_where = text(w.where);
+			if (!row.return_where) return no('Type who has them.');
+		}
+	} else if (w.how === 'keep') {
+		const named = text(w.laterBooking);
+		const later = named ? await laterBookingOf(t, group.id, booking, shift, named) : null;
+		if (!later) return no(LATER);
+		row.return_where = later;
+	}
+	return { ok: true, row };
+}
+
+/**
+ * Saves a way back on the report and its side effects, in the caller's
+ * transaction. Moved: a pickup adds an open pickup run (runner null, C4),
+ * dated the report's day in the group's zone with the place and the
+ * volunteer's time in its words (PF15), or updates the person's open one.
+ * Synced: writes the stack's Sheet log row, so a collector the report names
+ * (a drop spot's keeper, a member) goes out with no press (PF6, W3). True
+ * when a workbook write was queued.
+ */
+async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row: WayBackRow, now: Date): Promise<boolean> {
+	const scoped = forOrg(t, group.id);
+	const sr = schema.shift_report;
+	await scoped.update(sr, { ...row, answered_by: by }, eq(sr.booking_key, booking.source_key));
+	if (appEdits(group.mode)) {
+		const run = schema.sheet_run;
+		// The person's live open pickup: no runner, not done, not flagged. Only a report makes one (C4).
+		const live = and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.runner), isNull(run.done_at), isNull(run.flag));
+		if (row.return_how === 'pickup') {
+			const words = [row.return_where, row.return_when].filter(Boolean).join(', ');
+			const open = (await scoped.select(run, live))[0];
+			if (open) await scoped.update(run, { where_text: words }, eq(run.id, open.id));
+			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: todayIn(group.time_zone, now), where_text: words });
+		} else {
+			// Another way back calls the pickup off, flagged as a cancelled run is, not deleted (S11).
+			await scoped.update(run, { flag: 'cancelled' }, live);
+		}
+	}
+	if (!writesWorkbook(group.mode)) return false;
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
+	if (!plan?.stack_id) return false;
+	const log = await syncStack(t, group.id, plan.stack_id);
+	return !!log && log.queued.length > 0;
+}
+
+/**
+ * R4's way back (6.2): saved on the report untracked, like every report step
+ * (PF10), then the report finishes when this was its last step (PF17). The
+ * same checks as `saveReport`. Never a handoff or a receipt (P1).
+ */
+export async function saveWayBack(db: Db, orgId: string, by: string, bookingKey: string, w: WayBack, opts: Options = {}): Promise<ReportResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey);
+		if (!open.ok) return open;
+		const { group, booking, shift, report } = open;
+		if (!report) return { ok: false, why: FIRST };
+		const way = await wayBackRow(t, group, booking, shift, w);
+		if (!way.ok) return way;
+		if (await putWayBack(t, group, by, booking, way.row, now)) sent.queued = true;
+		await finishIfDone(t, orgId, by, bookingKey, 'back', now);
+		const r = await reportFor(t, orgId, bookingKey);
+		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, 'back') };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/**
+ * "Do you still have the blank sheets?" (R4 with no signatures, C5). `keep`
+ * leaves the sheets out on the record and keeps them for the next shift, when
+ * there is one. `give-back` makes a blank-sheets return from the way back
+ * given; with none given it saves nothing and the way-back rows come next.
+ * `none` saves `return_how` none, which against a record of sheets out is
+ * the `blank-mismatch` item; the record itself is not touched (P1). Refused
+ * when the report has signatures: those take the way back. Ends like every
+ * step (PF17).
+ */
+export async function saveBlank(
+	db: Db,
+	orgId: string,
+	by: string,
+	bookingKey: string,
+	a: 'keep' | 'give-back' | 'none',
+	w?: WayBack,
+	opts: Options = {}
+): Promise<ReportResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey);
+		if (!open.ok) return open;
+		const { group, booking, shift, report } = open;
+		if (!report) return { ok: false, why: FIRST };
+		if (a !== 'keep' && a !== 'give-back' && a !== 'none') return { ok: false, why: 'Choose one.' };
+		if ((report.signatures ?? 0) > 0) return { ok: false, why: 'Tell us how the signed sheets get back.' };
+		const nothing: WayBackRow = { return_how: null, return_where: null, return_who_key: null, return_when: null };
+		let row: WayBackRow | null = null;
+		if (a === 'keep') row = { ...nothing, return_how: 'keep', return_where: await laterBookingOf(t, orgId, booking, shift, null) };
+		else if (a === 'none') row = { ...nothing, return_how: 'none' };
+		else if (w) {
+			// Giving them back is not keeping them: that is its own answer.
+			if (w.how === 'keep') return { ok: false, why: 'Choose how the sheets get back.' };
+			const way = await wayBackRow(t, group, booking, shift, w);
+			if (!way.ok) return way;
+			row = way.row;
+		}
+		if (row && (await putWayBack(t, group, by, booking, row, now))) sent.queued = true;
+		// Giving them back with no way back yet is not the last step: the way-back rows follow.
+		await finishIfDone(t, orgId, by, bookingKey, row ? 'blank' : undefined, now);
+		const v = view(await reportFor(t, orgId, bookingKey));
+		const holds = await holdsSheets(t, orgId, booking.person_key);
+		return { ok: true, next: reportNext(v && { ...v, giveBack: a === 'give-back' }, holds, group.petition_on, 'blank') };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
+}
+
+/**
+ * The reports a person is offered on the own link (6.1, S12): bookings that
+ * held a spot, from the shift's end until `LATE.reportOfferDays` after, with no
+ * finished report, oldest first. `started` when a report is saved part way.
+ * The offer only: the Pipeline keeps everyone until the signatures are back.
+ */
+export async function reportDue(
+	db: Db,
+	group: Group,
+	personKey: string,
+	now: Date
+): Promise<{ bookingKey: string; shift: PublicShift; started: boolean }[]> {
+	const scoped = forOrg(db, group.id);
+	const bookings = (await scoped.select(schema.booking, eq(schema.booking.person_key, personKey))).filter((b) => HOLDS_SPOT.includes(b.state));
+	if (bookings.length === 0) return [];
+	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(bookings.map((b) => b.shift_key))]));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
+	const reports = await scoped.select(schema.shift_report, inArray(schema.shift_report.booking_key, bookings.map((b) => b.source_key)));
+	const offerMs = LATE.reportOfferDays * 86_400_000;
+	const due: { bookingKey: string; shift: PublicShift; started: boolean; end: Date }[] = [];
+	for (const b of bookings) {
+		const s = views.find((v) => v.key === b.shift_key);
+		if (!s) continue;
+		const end = zonedInstant(s.date, shiftEnd(s.start, s.end), group.time_zone);
+		if (end > now || now.getTime() - end.getTime() > offerMs) continue;
+		const r = reports.find((x) => x.booking_key === b.source_key);
+		if (r?.finished_at) continue;
+		due.push({ bookingKey: b.source_key, shift: publicShift(s), started: !!r, end });
+	}
+	return due.sort((a, b) => a.end.getTime() - b.end.getTime()).map(({ end: _end, ...d }) => d);
+}

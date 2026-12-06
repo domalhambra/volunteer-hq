@@ -24,6 +24,7 @@
 		<form method="POST" class="paper card">
 			<input type="hidden" name="kind" value={data.kind} />
 			<input type="hidden" name="person" value={data.personKey} />
+			{#if data.runId}<input type="hidden" name="runId" value={data.runId} />{/if}
 			<fieldset>
 				<legend>Who goes?</legend>
 				{#each data.runners as r, i (r.key)}
@@ -36,12 +37,12 @@
 			<input id="other" type="text" name="other" />
 			<fieldset>
 				<legend>When?</legend>
-				{#each data.dates as d, i (d)}
-					<label class="choice"><input type="radio" name="date" value={d} checked={i === 1} />{dateWords(d)}</label>
+				{#each data.dates as d (d)}
+					<label class="choice"><input type="radio" name="date" value={d} checked={d === data.date} />{dateWords(d)}</label>
 				{/each}
 			</fieldset>
 			<label for="where">Where exactly (you can leave this empty)</label>
-			<input id="where" type="text" name="where" />
+			<input id="where" type="text" name="where" value={data.where ?? ''} />
 			<label for="sheets">How many sheets</label>
 			<input id="sheets" type="number" name="sheets" min="0" value={data.sheets ?? ''} />
 			<fieldset>

@@ -41,15 +41,16 @@ describe('every stack, by stage', () => {
 });
 
 describe('signatures still with shift volunteers', () => {
-	test('listed on Who has sheets with how to reach them', async () => {
+	test('listed on Who has sheets, after shifts, by way back', async () => {
 		await db
 			.update(schema.booking)
 			.set({ with_circulator: 12 })
 			.where(and(eq(schema.booking.person_key, 'email:avery@example.org'), eq(schema.booking.shift_key, 'shift:place:example market:2025-12-04:09:00-12:00')));
 		const data = await sheets.load(await eventFor(db, orgId, { path: '/petition/sheets' }));
 		const body = text(render(sheetsPage as never, { props: { data, form: null } as never }).body);
-		expect(body).toContain('Signatures still with shift volunteers');
-		expect(body).toMatch(/Avery Example .*Example Market.* 12 signatures/);
+		expect(body).toContain('After shifts: signatures to collect · 1');
+		expect(body).toContain('12 signatures from 1 shift are still with shift volunteers.');
+		expect(body).toMatch(/Avery Example .*Example Market.* Avery has 12 signatures\. No way back yet\./);
 		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
 	});
 });

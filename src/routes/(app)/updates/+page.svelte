@@ -22,7 +22,7 @@
 			<ul class="lines">
 				{#each group.rows as item (item.id)}
 					<li>
-						<p class="grow">{item.words}</p>
+						<p class="grow" class:late={item.late}>{item.words}</p>
 						<div class="row">
 							{#each item.actions as action (action.label)}
 								{#if 'href' in action}
@@ -103,5 +103,9 @@
 <style>
 	.undone {
 		text-decoration: line-through;
+	}
+	.late {
+		color: var(--danger);
+		font-weight: 700;
 	}
 </style>

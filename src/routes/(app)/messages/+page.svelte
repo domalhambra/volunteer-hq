@@ -30,6 +30,15 @@
 		contact history.{data.moved ? '' : ' Volunteers answer by replying to you; change the workbook with their answer.'}
 	</p>
 
+	{#if data.one || data.back}
+		{#if data.one}
+			<MessageCard message={data.one} title={`To ${data.one.toName ?? 'one person'}`} sent={data.sent[data.one.about] ?? null} back={data.back} dismissable />
+		{:else}
+			<p class="quiet">There is nothing to send for that now.</p>
+		{/if}
+		<p><Button variant="row" href={data.back}>Back</Button></p>
+	{/if}
+
 	{#each data.days as day (day.date)}
 		<section class="group">
 			<h2>Reminders for {day.title}</h2>
@@ -53,6 +62,15 @@
 			{/each}
 		</section>
 	{/each}
+
+	{#if data.reports.length}
+		<section class="group">
+			<h2>Signature collection reports to ask for · {data.reports.length}</h2>
+			{#each data.reports as m (m.about)}
+				<MessageCard message={m} title={`To ${m.toName ?? 'one person'}`} sent={data.sent[m.about] ?? null} dismissable />
+			{/each}
+		</section>
+	{/if}
 
 	{#if data.others.length}
 		<section class="group">

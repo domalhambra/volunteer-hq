@@ -2,20 +2,28 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { arrangeKey, firstName, cancelRun, finishRun, petitionNeedsFrom, petitionState } from '../../../../lib/server/app/petition';
+import { ARRANGE_HEADING } from '../../../../lib/schedule/needs';
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
-import { appEdits } from '../../../../lib/server/app/mode';
-import { stillOut } from '../../../../lib/server/app/homeNumbers';
+import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
+import { blankSheets, blankWords, callOrText, collectList, stillOut } from '../../../../lib/server/app/homeNumbers';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
+
+/** First name for keys. */
+const first = (name: string) => name.trim().split(/\s+/)[0] || 'Someone';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
 	const group = (await readGroup(getDb(), org.id)) ?? org;
 	const s = await petitionState(getDb(), group, new Date());
+	// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b), by way back (9).
+	const out = await stillOut(getDb(), group.id, s.today, s.overdueDays);
+	const { collect, dropoffs } = collectList(out, group.mode, s.today, group.time_zone);
+	const blanks = group.petition_on ? (await blankSheets(getDb(), group.id)).back : [];
 	const q = event.url.searchParams;
 	const raw = q.get('show') ?? 'all';
 	const show: Show = (SHOWS as readonly string[]).includes(raw) ? (raw as Show) : 'all';
@@ -43,17 +51,69 @@ export const load: PageServerLoad = async (event) => {
 			week: s.holders.filter(pickupThisWeek).length
 		},
 		sheetsOut: s.holders.reduce((n, h) => n + h.sheetsOut, 0),
-		needs: group.petition_on ? petitionNeedsFrom(s, group) : [],
+		// Sheets to arrange is its own section here, so its items stay off the card.
+		needs: group.petition_on ? petitionNeedsFrom(s, group).filter((i) => i.kind === 'petition') : [],
+		arrangeHeading: ARRANGE_HEADING,
+		arrange: group.petition_on
+			? s.toArrange.map((r) => {
+					const { at: _at, ...row } = r;
+					return { ...row, first: firstName(r.name), key: arrangeKey(r, group.mode, '/petition/sheets') };
+				})
+			: [],
+		synced: writesWorkbook(group.mode),
 		holders: show === 'asked' ? [] : holders,
 		waiting: show === 'asked' ? s.waiting.filter((w) => named(w.name)) : [],
-		runs: s.runs.map((r) => ({ id: r.id, kind: r.kind, date: r.date, runner: r.runner, personKey: r.person_key, sheets: r.sheets, due: r.date < s.today })),
-		names: Object.fromEntries([...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
+		runs: s.runs.map((r) => ({
+			id: r.id,
+			kind: r.kind,
+			date: r.date,
+			runner: r.runner,
+			personKey: r.person_key,
+			sheets: r.sheets,
+			due: r.date < s.today,
+			// S2: a delivery goes ahead without a way back, shown in amber.
+			noReturn: s.noReturnRuns.includes(r.id)
+		})),
+		names: Object.fromEntries([...s.toArrange.map((r) => [r.personKey, r.name]), ...s.holders.map((h) => [h.key, h.name]), ...s.waiting.map((w) => [w.personKey, w.name])]),
 		moved: appEdits(group.mode),
 		overdueDays: s.overdueDays,
-		// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b).
-		stillOut: await stillOut(getDb(), group.id, s.today, s.overdueDays)
+		stillOut: { signatures: out.signatures, late: out.late, shifts: out.shifts.length },
+		// After shifts: the collect list, drop-offs to expect, and blank sheets to collect (8.3, 9, C5).
+		collect: collect.map(entry),
+		dropoffs: dropoffs.map(entry),
+		blanks: blanks.map((b) => ({
+			key: b.bookingKey,
+			personKey: b.personKey,
+			name: b.name,
+			words: blankWords(b),
+			keys: [
+				...(appEdits(group.mode)
+					? [{ label: 'Got them', href: `/petition/handoff?person=${encodeURIComponent(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}` }]
+					: []),
+				...(group.mode !== 'mirror' ? [callOrText(first(b.name), b.personKey)] : [])
+			]
+		}))
 	};
 };
+
+/** One entry as the page shows it: the people, the words, the red line and the key. */
+function entry(e: ReturnType<typeof collectList>['collect'][number]) {
+	const o = e.rows[0];
+	return {
+		id: e.id,
+		people: e.rows.map((r) => ({ key: r.personKey, name: r.name })),
+		date: o.date,
+		where: o.where,
+		signatures: e.rows.reduce((n, r) => n + r.signatures, 0),
+		days: Math.max(...e.rows.map((r) => r.days)),
+		overdue: e.rows.some((r) => r.late),
+		reach: e.rows.length === 1 ? { phone: o.phone, email: o.email } : null,
+		words: e.words,
+		late: e.late,
+		keys: e.keys,
+		type: e.type
+	};
+}
 
 export const actions: Actions = {
 	done: async (event) => {

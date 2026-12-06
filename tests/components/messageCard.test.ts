@@ -70,7 +70,7 @@ describe('a message card', () => {
 
 describe('the Messages page tools', () => {
 	test("read \"Write the week's email\" and \"Write an ask-who-is-free email\"", () => {
-		const data = { waiting: 0, days: [], others: [], sent: {}, text: null, moved: true };
+		const data = { waiting: 0, days: [], others: [], reports: [], one: null, sent: {}, text: null, moved: true };
 		const t = text(render(MessagesPage, { props: { data } as never }).body);
 		expect(t).toContain("Write the week's email");
 		expect(t).toContain('Write an ask-who-is-free email');
@@ -82,7 +82,7 @@ describe('the Messages page tools', () => {
 describe('the Messages page, tentative people', () => {
 	test('the reminder note says Tentative, not pencilled', () => {
 		const shift = { key: 'k', where: { name: 'Example Park' }, start: '10:00', end: '12:00', people: [{ state: 'pencilled' }] };
-		const data = { waiting: 0, days: [{ date: '2026-12-05', title: 'Saturday, December 5', groups: [{ shift, each: [], together: null }] }], others: [], sent: {}, text: null, moved: true };
+		const data = { waiting: 0, days: [{ date: '2026-12-05', title: 'Saturday, December 5', groups: [{ shift, each: [], together: null }] }], others: [], reports: [], one: null, sent: {}, text: null, moved: true };
 		const t = text(render(MessagesPage, { props: { data } as never }).body);
 		expect(t).toContain('Tentative people get no reminder until they say yes.');
 		expect(t).not.toContain('Pencilled');

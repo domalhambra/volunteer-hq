@@ -4,6 +4,8 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, findByPhoneOrEmail, groupForJoin, matchOrAdd, mayBook, openSpots, storeAnswers } from '../../../../lib/server/app/volunteer';
 import { inGroup } from '../../../../lib/server/app/history';
 import { placePerson, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { saveSheetPlan } from '../../../../lib/server/app/sheetPlan';
+import type { SheetHas } from '../../../../lib/server/db/schema';
 import { firstOf, rememberSignup, takeSignup } from '../../../../lib/server/app/signupNote';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import type { Db } from '../../../../lib/server/db/client';
@@ -20,6 +22,7 @@ type Group = typeof schema.org.$inferSelect;
 const FULL = 'This shift is full. Every spot is taken.';
 const NOT_FOUND = 'We could not find you. Ask your organizer for the Setup form, or use the link they sent you.';
 
+const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff'];
 const AREAS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
 
 // The fallback's picker: the next 14 days, the same as the personal link. Where, when and how many are open; never who.
@@ -84,14 +87,14 @@ export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(db, event.params.slug);
 	if (!group) error(404, 'This sign-up page is not open.');
 	// A synced group: find yourself by phone or email first (D13). No spots before that.
-	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, notes: [], first: '', took: [] };
+	if (writesWorkbook(group.mode)) return { group: group.name, fallback: true, setupUrl: group.setup_form_url, areas: [], spots: [], total: 0, query: parseSpotQuery(new URLSearchParams()), done: null, notes: [], first: '', took: [], petition: false, printOwn: false, has: null, confirmAddress: false };
 	const now = new Date();
 	const open = await openSpots(db, group, now, 14);
 	const query = parseSpotQuery(event.url.searchParams);
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
 	const done = event.url.searchParams.get('done');
 	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
-	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [] };
+	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false };
 	return {
 		fallback: false,
 		group: group.name,
@@ -103,6 +106,10 @@ export const load: PageServerLoad = async (event) => {
 		done,
 		notes: said.notes,
 		first: said.first,
+		petition: group.petition_on,
+		printOwn: group.print_own,
+		has: said.has,
+		confirmAddress: said.confirmAddress,
 		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
@@ -123,32 +130,65 @@ export const actions: Actions = {
 		const note = String(form.get('note') ?? '').trim().slice(0, 1000);
 		// A filter key is a submit key in this form: it sends back what was typed with the new filter, and books nothing.
 		// (SvelteKit does not mix a default action with named ones, so the key is a field of the default action.)
-		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note });
+		// The optional sheets answer (5.1); asked only with the petition on, and printing only where the group allows it.
+		const asked = group.petition_on ? String(form.get('has') ?? '') : '';
+		const has = HAS.find((h) => h === asked && (h !== 'print' || group.print_own)) ?? null;
+		const countText = String(form.get('sheets') ?? '').trim();
+		const sheets = has && countText ? Number(countText) : null;
+		const address = String(form.get('address') ?? '').trim().slice(0, 300) || null;
+		const typedSheets = { has, sheetsText: countText, address: address ?? '' };
+		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note, ...typedSheets });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
-		if (!name) return fail(400, { error: 'Write your name.', name, email, phone, areas, note, picked });
-		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', name, email, phone, areas, note, picked });
-		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', name, email, phone, areas, note, picked });
+		const typed = { name, email, phone, areas, note, picked, ...typedSheets };
+		if (!name) return fail(400, { error: 'Write your name.', ...typed });
+		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', ...typed });
+		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', ...typed });
+		if (sheets !== null && (!Number.isInteger(sheets) || sheets < 0)) return fail(400, { error: 'Type a number of sheets.', ...typed });
 		const today = todayIn(group.time_zone);
-		const person = await inGroup(db, group.id, async (t) => {
-			const { person } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');
+		const { person, isNew } = await inGroup(db, group.id, async (t) => {
+			const { person, isNew } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');
 			const answers = [
 				...(areas.length ? [{ question: 'Parts of town', answer: areas.join(', ') }] : []),
 				...(note ? [{ question: 'Anything to know', answer: note }] : [])
 			];
 			await storeAnswers(t, group.id, person.source_key, 'Sign-up page', { name, email, phone }, answers, today);
-			return person;
+			return { person, isNew };
 		});
 		// One transaction under the group's lock, the own link's way: overlaps skip, full spots lose, the rest are gone.
-		const asked = [...new Set(picked)];
+		const wanted = [...new Set(picked)];
 		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
-		const offered = asked.filter((k) => open.has(k));
+		const offered = wanted.filter((k) => open.has(k));
 		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, by: `volunteer:${person.source_key}`, source: 'signup' });
-		const full = (await countFull(db, group, asked.filter((k) => !open.has(k)), person.source_key)) + done.full;
-		const other = asked.length - offered.length + done.gone - full;
+		const full = (await countFull(db, group, wanted.filter((k) => !open.has(k)), person.source_key)) + done.full;
+		const other = wanted.length - offered.length + done.gone - full;
 		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
 		const back = new URLSearchParams({ done: String(done.booked.length) });
 		for (const key of done.booked) back.append('s', key);
-		rememberSignup(event.cookies, { first: firstOf(name), notes: takeNotes(done.skipped, full, other) });
+		const notes = takeNotes(done.skipped, full, other);
+		// One answer for every spot just taken. An address is taken only from a new person (S18): anyone matched
+		// by email or phone could otherwise have paper sent to a stranger's address, so theirs is dropped and an organizer confirms.
+		let saved: SheetHas | null = null;
+		let confirmAddress = false;
+		if (has && done.booked.length) {
+			const mine = await forOrg(db, group.id).select(
+				tables.booking,
+				and(eq(tables.booking.person_key, person.source_key), eq(tables.booking.source, 'signup'), inArray(tables.booking.shift_key, done.booked))
+			);
+			const given = has === 'dropoff' && isNew ? address : null;
+			const plan = await saveSheetPlan(db, group.id, `volunteer:${person.source_key}`, mine.map((b) => b.source_key), {
+				has,
+				sheets,
+				deliverTo: given,
+				wantBy: null,
+				pickupAt: null,
+				...(has === 'dropoff' && !given ? { addressLater: true as const } : {})
+			});
+			if (plan.ok) {
+				saved = has;
+				confirmAddress = has === 'dropoff' && !given && !isNew;
+			} else notes.push('Your sheets answer was not saved. Your organizer will ask you about sheets.');
+		}
+		rememberSignup(event.cookies, { first: firstOf(name), notes, has: saved, confirmAddress });
 		redirect(303, `/join/${event.params.slug}?${back}`);
 	}
 };
@@ -157,7 +197,7 @@ export const actions: Actions = {
  * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
  * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
  */
-async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string }) {
+async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; address: string }) {
 	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
 	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
 	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
@@ -171,6 +211,9 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 		phone: typed.phone ?? '',
 		areas: typed.areas,
 		note: typed.note,
+		has: typed.has,
+		sheetsText: typed.sheetsText,
+		address: typed.address,
 		query,
 		spots: shown,
 		total,
@@ -206,5 +249,5 @@ async function fallback(db: Db, group: Group, form: FormData) {
 		const why = done.why === FULL ? `${FULL} Pick another.` : 'That spot could not be booked. Pick another, or use the link your organizer sent you.';
 		return fail(400, { error: why, step: 'pick', who, spots: await spotWords(db, group) });
 	}
-	return { booked: { where: picked.where, words: picked.words } };
+	return { booked: { where: picked.where, words: picked.words }, petition: group.petition_on };
 }

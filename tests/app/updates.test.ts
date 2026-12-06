@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { openUpdates, updatesFor } from '../../src/lib/server/app/updates';
-import { bringBack, needsFor, setAsideItem, snoozeItem } from '../../src/lib/server/app/needs';
+import { bringBack, needsFor, setAsideItem, sheetLogNeeds, snoozeItem } from '../../src/lib/server/app/needs';
 import { petitionNeeds } from '../../src/lib/server/app/petition';
 import { needKind } from '../../src/lib/schedule/needs';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -82,6 +82,18 @@ describe('updatesFor', () => {
 		expect(all.length).toBeGreaterThan(1);
 		const { needs } = await updatesFor(db, g, new Date(WED_EVENING.getTime() - 2 * 86_400_000), WED_EVENING);
 		expect(needs.map((n) => n.id)).toEqual(all.map((n) => n.id));
+	});
+
+	test('the Sheet log items are a kind of their own, and only a synced group has them', async () => {
+		for (const id of ['stack-changed:s1', 'stack-cancelled:b1', 'sheetlog-kept:c1', 'sheetlog-words:s1:Who delivers']) expect(needKind(id)).toBe('sheetlog');
+		expect(needKind('sheets-none:b1')).toBe('sheets');
+		const [p] = await forOrg(db, orgId).select(schema.person);
+		await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: p.source_key, sheets: 40, opened_at: NOW, unlinked_at: NOW });
+		expect(await sheetLogNeeds(db, await group(), NOW)).toEqual([]);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const items = await sheetLogNeeds(db, await group(), NOW);
+		expect(items.map((i) => i.kind)).toEqual(['sheetlog']);
+		expect(items[0].words).toMatch(/^.+'s stack on the Sheet log changed\. The app stopped writing to it\.$/);
 	});
 
 	test('every item has a kind from its id', async () => {
@@ -236,3 +248,20 @@ describe('petition requests fold into one row', () => {
 		expect(hidden.setAside.filter((i) => i.id === 'petition-deliver')).toHaveLength(1);
 	});
 });
+
+describe('a suggested place', () => {
+	test('a suggested place is a feed line, not an item', async () => {
+		const g = await group();
+		const base = { org_id: orgId, person_key: 'email:casey@example.org', shift_key: 'shift:made-up', went: 'yes' as const, answered_by: 'volunteer:x' };
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:a', places: 'near the Sample library', finished_at: new Date(NOW.getTime() - HOUR) });
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:b', places: null, finished_at: new Date(NOW.getTime() - HOUR) });
+		await db.insert(schema.shift_report).values({ ...base, booking_key: 'booking:c', places: 'too old', finished_at: new Date(NOW.getTime() - 5 * 86_400_000) });
+		const since = new Date(NOW.getTime() - 2 * 86_400_000);
+		const { days, needs } = await updatesFor(db, g, since, NOW);
+		const lines = days.flatMap((d) => d.lines).filter((l) => l.words.includes('suggested a place'));
+		expect(lines.map((l) => l.words)).toEqual(['Casey suggested a place: near the Sample library.']);
+		expect(lines[0]).toMatchObject({ canUndo: false, changeId: null, href: '/people/email%3Acasey%40example.org' });
+		expect(JSON.stringify(needs)).not.toContain('Sample library');
+	});
+});
+

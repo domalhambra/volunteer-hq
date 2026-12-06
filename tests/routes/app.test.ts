@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
+import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
 import { TABS } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -15,6 +16,8 @@ import * as schedule from '../../src/routes/(app)/schedule/+page.server';
 import * as people from '../../src/routes/(app)/people/+page.server';
 import * as callPage from '../../src/routes/(app)/people/call/+page.server';
 import * as person from '../../src/routes/(app)/people/[key]/+page.server';
+import * as personSheets from '../../src/routes/(app)/people/[key]/sheets/+page.server';
+import * as personReport from '../../src/routes/(app)/people/[key]/report/+page.server';
 import * as newPerson from '../../src/routes/(app)/people/new/+page.server';
 import * as places from '../../src/routes/(app)/places/+page.server';
 import * as place from '../../src/routes/(app)/places/[key]/+page.server';
@@ -28,6 +31,10 @@ import * as after from '../../src/routes/(app)/after/+page.server';
 import * as petition from '../../src/routes/(app)/petition/+page.server';
 import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
 import * as plan from '../../src/routes/(app)/petition/plan/+page.server';
+import * as giver from '../../src/routes/(app)/petition/giver/+page.server';
+import giverPage from '../../src/routes/(app)/petition/giver/+page.svelte';
+import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { forOrg } from '../../src/lib/server/db/scope';
 import * as handoff from '../../src/routes/(app)/petition/handoff/+page.server';
 import * as importPage from '../../src/routes/(app)/import/+page.server';
 import * as messages from '../../src/routes/(app)/messages/+page.server';
@@ -41,12 +48,14 @@ import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
-import { moveOver } from '../../src/lib/server/app/settings';
+import { members, moveOver, spotKeeper } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
+import personSheetsPage from '../../src/routes/(app)/people/[key]/sheets/+page.svelte';
+import personReportPage from '../../src/routes/(app)/people/[key]/report/+page.svelte';
 import newPersonPage from '../../src/routes/(app)/people/new/+page.svelte';
 import placesPage from '../../src/routes/(app)/places/+page.svelte';
 import placePage from '../../src/routes/(app)/places/[key]/+page.svelte';
@@ -64,6 +73,7 @@ import updatesPage from '../../src/routes/(app)/updates/+page.svelte';
 import petitionPage from '../../src/routes/(app)/petition/+page.svelte';
 import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
 import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
+import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
 import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
 import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
@@ -178,6 +188,44 @@ describe('placing someone on /book by mode', () => {
 		expect(load.thrown?.status).toBe(403);
 		const act = await outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI, move: 'b:x' } })));
 		expect(act.thrown?.status).toBe(403);
+	});
+});
+
+describe('a run with no runner (PF20)', () => {
+	test('the plan page sends a run with no runner back to Who has sheets', async () => {
+		await moveOver(db, orgId, new Date());
+		const [run] = await db
+			.insert(schema.sheet_run)
+			.values({ org_id: orgId, kind: 'pickup', person_key: BLAKE, runner: null, date: '2025-12-03' })
+			.returning();
+		const r = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` })));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+
+	test('fill= opens the plan form prefilled from the open run; run= still shows the words for the runner', async () => {
+		await moveOver(db, orgId, new Date());
+		const [run] = await db
+			.insert(schema.sheet_run)
+			.values({ org_id: orgId, kind: 'delivery', person_key: BLAKE, runner: null, date: '2025-12-20', where_text: '12 Sample St NE', sheets: 40 })
+			.returning();
+		const data = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` }))) as Record<string, unknown>;
+		expect(data).toMatchObject({ stage: 'plan', kind: 'delivery', personKey: BLAKE, runId: run.id, date: '2025-12-20', where: '12 Sample St NE', sheets: 40 });
+		const body = render(planPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(new RegExp(`<input type="hidden" name="runId" value="${run.id}"`));
+		expect(body).toMatch(/<input type="radio" name="date" value="2025-12-20" checked/);
+		expect(body).toMatch(/<input id="where"[^>]*value="12 Sample St NE"/);
+		// A run called off is not opened, like a done one (S11).
+		await db.update(schema.sheet_run).set({ flag: 'cancelled' }).where(eq(schema.sheet_run.id, run.id));
+		const cancelled = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` })));
+		expect(cancelled.thrown?.status).toBe(404);
+		await db.update(schema.sheet_run).set({ flag: null }).where(eq(schema.sheet_run.id, run.id));
+		// Another group's run, or one that already has a runner, is not opened.
+		await db.update(schema.sheet_run).set({ runner: 'Alex Sample' }).where(eq(schema.sheet_run.id, run.id));
+		const filled = await outcome(async () => plan.load(await eventFor(db, orgId, { path: `/petition/plan?fill=${run.id}` })));
+		expect(filled.thrown?.status).toBe(404);
+		// run= keeps its meaning: the words for the runner after a save.
+		const words = (await plan.load(await eventFor(db, orgId, { path: `/petition/plan?run=${run.id}` }))) as { stage: string };
+		expect(words.stage).toBe('words');
 	});
 });
 
@@ -410,7 +458,7 @@ describe('export', () => {
 			...base, source_key, source_row, person_key: 'p', date_asked: null, home_address: null, sheets_needed: 5, who_delivers: null, delivered, who_picks_up: null, next_pickup: null, signatures_on_hand: null, estimate_as_of: null
 		});
 		const hand = (source_key: string, date: string, what_happened: string, signatures: number | null = null) => ({
-			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null
+			...base, source_key, person_key: 'p', date, what_happened, handed_by_or_to: 'Made-up Runner', sheets: 5, signatures, where_text: null, runner_key: null
 		});
 		const lines = sheetLogLines(
 			[req('sheetlog:S0001', 2, true), req('sheetlog:S0002', 3, false)],
@@ -423,6 +471,95 @@ describe('export', () => {
 		// A pickup no stack fits starts a row of its own.
 		const alone = sheetLogLines([], [hand('app:9', '2025-12-06', 'Filled sheets picked up', 3)]);
 		expect(alone).toMatchObject([{ id: null, deliveredOn: null, pickedUpOn: '2025-12-06', signaturesCounted: 3 }]);
+	});
+
+	test('the export writes each stack\'s planned and reported cells', async () => {
+		const SPOT = 'Office front desk';
+		await moveOver(db, orgId, new Date());
+		await forOrg(db, orgId).insert(schema.member, { email: 'dana@example.org', name: 'Dana Organizer', role: 'organizer' });
+		await db.update(schema.org).set({ drop_spots: [{ name: SPOT, taker: 'dana@example.org' }] }).where(eq(schema.org.id, orgId));
+		const booking = await bookingOf(BLAKE, MARKET_THU);
+		expect((await saveSheetPlan(db, orgId, 'o', [booking.source_key], { has: 'pickup', sheets: 8, deliverTo: null, wantBy: null, pickupAt: SPOT })).ok).toBe(true);
+		expect((await markAssigned(db, orgId, 'o', booking.source_key, { kind: 'spot', who: SPOT, day: '2026-12-10' })).ok).toBe(true);
+		await forOrg(db, orgId).insert(schema.shift_report, {
+			booking_key: booking.source_key, person_key: BLAKE, shift_key: booking.shift_key, went: 'yes', signatures: 12,
+			finished_at: new Date('2025-12-04T22:00:00Z'), answered_by: `volunteer:${BLAKE}`
+		});
+		// A run planned for Devon, who has no stack: a row of its own. A cancelled run writes nothing.
+		const run = { kind: 'delivery' as const, person_key: DEVON, runner: 'Made-up Runner', runner_key: null, sheets: 5, runner_knows: true };
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, date: '2025-12-09', where_text: '1 Sample Ave NE' });
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, runner: 'Called-off Runner', date: '2025-12-11', where_text: 'Called off St', flag: 'cancelled' });
+
+		const res = await exportFile(await eventFor(db, orgId, { path: '/export/file' }));
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		const cells = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on'];
+		const pick = (r: Record<string, unknown>) => Object.fromEntries(cells.map((h) => [h, r[h]]));
+		// Blake's stack is the folded S0004 row: the plan and the report replace what the workbook read.
+		expect(pick(rows.find((r) => r.ID === 'S0004')!)).toEqual({
+			Circulator: 'Blake Sample',
+			Sheets: 8,
+			'Plan to deliver': '2026-12-10',
+			'Who delivers': 'Volunteer picks up',
+			'Deliver to': SPOT,
+			'Who picks up': 'Volunteer drops off',
+			'Pick up at': SPOT,
+			'Signatures reported': 12,
+			'Reported on': '2025-12-04'
+		});
+		const [devon] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, DEVON));
+		const devonRows = rows.filter((r) => r.Circulator === devon.name);
+		expect(devonRows.map(pick)).toEqual([
+			{ Circulator: devon.name, Sheets: 5, 'Plan to deliver': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Deliver to': '1 Sample Ave NE', 'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': '' }
+		]);
+		// Rows read from the workbook with no stack keep what was read.
+		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' });
+		// A synced group: the read cells lead (S14), Plan to deliver comes from the stack, and no row is added.
+		const exportRows = async () => {
+			const again = new ExcelJS.Workbook();
+			await again.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+			const sheet = again.getWorksheet('Sheet log')!;
+			return (sheet.getRows(2, sheet.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		};
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const synced = await exportRows();
+		expect(synced).toHaveLength(rows.length - 1);
+		expect(pick(synced.find((r) => r.ID === 'S0004')!)).toEqual({
+			Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': '2026-12-10', 'Who delivers': 'Volunteer picks up', 'Deliver to': '',
+			'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': ''
+		});
+		// A mirror group's Sheet log is what the workbook read.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await exportRows()).find((r) => r.ID === 'S0004')!['Plan to deliver']).toBe('');
+	});
+
+	test('the export puts an old pickup on the stack it collected, never on a returning volunteer\'s new stack', async () => {
+		const AVERY = 'email:avery@example.org';
+		await moveOver(db, orgId, new Date());
+		// Avery's first stack (S0001) had a pickup planned for November 27 and was picked up on December 5; S0002 is out; a new stack opened on December 6.
+		const stack = (opened: string, sheet_log_id: string | null) =>
+			forOrg(db, orgId).insert(schema.sheet_stack, { person_key: AVERY, sheet_log_id, sheets: 4, opened_at: new Date(`${opened}T15:00:00Z`) });
+		await stack('2025-11-25', 'S0001');
+		await stack('2025-11-28', 'S0002');
+		await stack('2025-12-06', null);
+		const run = { person_key: AVERY, runner_key: null, sheets: 4, runner_knows: true };
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, kind: 'pickup', runner: 'Old Runner', date: '2025-11-27', where_text: 'Old Corner' });
+		await forOrg(db, orgId).insert(schema.sheet_run, { ...run, kind: 'delivery', runner: 'New Runner', date: '2025-12-09', where_text: '2 Sample Ct NW' });
+
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		expect(rows.find((r) => r.ID === 'S0001')).toMatchObject({ 'Who picks up': 'Old Runner', 'Pick up at': 'Old Corner' });
+		const fresh = rows.filter((r) => r.ID === '' && r.Circulator === 'Avery Example');
+		expect(fresh).toHaveLength(1);
+		expect(fresh[0]).toMatchObject({ 'Plan to deliver': '2025-12-09', 'Who delivers': 'New Runner', 'Deliver to': '2 Sample Ct NW', 'Who picks up': '', 'Pick up at': '' });
 	});
 
 	test('a viewer cannot take the export', async () => {
@@ -581,6 +718,93 @@ describe('settings', () => {
 		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0]).toMatchObject({ contact_name: null, contact_phone: null, contact_email: null });
 	});
 
+	describe('petition sheets', () => {
+		const addMembers = async () =>
+			db.insert(schema.member).values([
+				{ org_id: orgId, email: 'dana@example.org', name: 'Dana Example', role: 'organizer' },
+				{ org_id: orgId, email: 'lane@example.org', role: 'viewer' }
+			]);
+		const savedSpots = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+		const save = async (form: Record<string, string | string[]>, role: 'organizer' | 'viewer' = 'organizer') =>
+			outcome(async () => settings.actions.sheets(await eventFor(db, orgId, { role, form })));
+
+		test('Settings saves up to five drop spots, each with its taker, and the print switch', async () => {
+			await addMembers();
+			const r = await save({
+				spot_name: [' Sample library  ', 'Office front desk, weekdays 9 to 5', '', 'C', 'D', 'E'],
+				spot_taker: ['dana@example.org', 'lane@example.org', '', '', '', ''],
+				print_own: '1'
+			});
+			expect(r.thrown).toMatchObject({ status: 303, location: '/settings' });
+			const g = await savedSpots();
+			expect(g.drop_spots).toEqual([
+				{ name: 'Sample library', taker: 'dana@example.org' },
+				{ name: 'Office front desk, weekdays 9 to 5', taker: 'lane@example.org' },
+				{ name: 'C', taker: null },
+				{ name: 'D', taker: null },
+				{ name: 'E', taker: null }
+			]);
+			expect(g.print_own).toBe(true);
+			const six = await save({ spot_name: ['1', '2', '3', '4', '5', '6'], spot_taker: ['', '', '', '', '', ''] });
+			expect(six.returned).toMatchObject({ status: 400 });
+			expect((await savedSpots()).drop_spots).toHaveLength(5);
+			const off = await save({ spot_name: ['Sample library'], spot_taker: [''] });
+			expect(off.thrown?.status).toBe(303);
+			expect((await savedSpots()).print_own).toBe(false);
+			const long = await save({ spot_name: ['x'.repeat(121)], spot_taker: [''] });
+			expect(long.returned).toMatchObject({ status: 400 });
+		});
+
+		test('a taker who is not a member is refused', async () => {
+			const r = await save({ spot_name: ['Sample library'], spot_taker: ['stranger@example.org'] });
+			expect(r.returned).toMatchObject({ status: 400, data: { error: 'Choose a member, or Nobody set.' } });
+			expect((await savedSpots()).drop_spots).toEqual([]);
+		});
+
+		test('a viewer cannot save drop spots', async () => {
+			const r = await save({ spot_name: ['Sample library'], spot_taker: [''] }, 'viewer');
+			expect(r.thrown?.status).toBe(403);
+			expect((await savedSpots()).drop_spots).toEqual([]);
+		});
+
+		test('the Petition sheets section shows only with the petition on', async () => {
+			expect(await page()).not.toContain('Petition sheets');
+			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+			const body = await page();
+			for (const w of ['Petition sheets', 'Where volunteers can drop signed sheets', 'Who takes sheets here', 'For example: Office front desk, weekdays 9 to 5', 'Volunteers may print their own sheets', 'Nobody set'])
+				expect(body).toContain(w);
+		});
+
+		test('drop spots save in mirror and synced too', async () => {
+			for (const mode of ['mirror', 'synced'] as const) {
+				await db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
+				const r = await save({ spot_name: [`Sample library ${mode}`], spot_taker: [''] });
+				expect(r.thrown).toMatchObject({ status: 303, location: '/settings' });
+				expect((await savedSpots()).drop_spots).toEqual([{ name: `Sample library ${mode}`, taker: null }]);
+			}
+		});
+
+		test('saving drop spots writes one history line with no Undo', async () => {
+			await save({ spot_name: ['Sample library'], spot_taker: [''] });
+			const lines = await db.select().from(schema.change).where(eq(schema.change.org_id, orgId));
+			expect(lines).toHaveLength(1);
+			expect(lines[0]).toMatchObject({ words: 'Drop spots saved.', before: null, after: null });
+		});
+
+		test('a spot whose keeper is no longer a member reads Nobody takes sheets here', async () => {
+			await addMembers();
+			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+			await save({ spot_name: ['Sample library'], spot_taker: ['dana@example.org'] });
+			expect(await page()).not.toContain('Nobody takes sheets here');
+			const mine = await db.select().from(schema.member).where(eq(schema.member.email, 'dana@example.org'));
+			await db.delete(schema.member).where(eq(schema.member.id, mine[0].id));
+			expect(await page()).toContain('Nobody takes sheets here');
+			expect(spotKeeper({ name: 'Sample library', taker: 'dana@example.org' }, await members(db, orgId))).toBeNull();
+			expect(spotKeeper({ name: 'Sample library', taker: null }, [])).toBeNull();
+			expect(spotKeeper({ name: 'x', taker: 'lane@example.org' }, [{ email: 'lane@example.org', name: null }])).toEqual({ name: 'lane' });
+		});
+	});
+
 	test('a name given on the add form is stored', async () => {
 		const r = await outcome(async () => settings.actions.add(await eventFor(db, orgId, { form: { email: 'New@Example.org', name: '  Sam Rivers ', role: 'viewer' } })));
 		expect(r.thrown?.status).toBe(303);
@@ -603,6 +827,95 @@ describe('messages', () => {
 		for (let i = 0; i < 2; i++)
 			await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'reminder', person: 'email:avery@example.org' } })));
 		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
+	});
+
+	type Page = { reports: { about: string; kind: string; to: string[]; bcc: boolean; body: string }[]; waiting: number; one: { about: string; body: string } | null; back: string };
+	const loadPage = async (path = '/messages') => (await messages.load(await eventFor(db, orgId, { path }))) as Page;
+	// The market on Thu Dec 4 ends at noon in New York.
+	const AFTER_MARKET = new Date('2025-12-04T20:00:00Z');
+	const marketBookings = async () => db.select().from(schema.booking).where(eq(schema.booking.shift_key, MARKET_THU));
+
+	test('the report message carries the volunteer\'s report link', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		expect(data.reports.length).toBeGreaterThan(0);
+		for (const m of data.reports) {
+			expect(m.kind).toBe('report');
+			expect(m.body).toMatch(/\/v\/[^/\s]+\/report\?booking=/);
+		}
+	});
+
+	test('in mirror the report message asks for a reply and carries no link', async () => {
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		expect(data.reports.length).toBeGreaterThan(0);
+		for (const m of data.reports) {
+			expect(m.body).not.toMatch(/https?:/);
+			expect(m.body).toContain('Reply with about how many signatures');
+		}
+	});
+
+	test('each person on a shift gets their own report message, never Bcc', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const data = await loadPage();
+		const held = (await marketBookings()).filter((b) => HOLDS_SPOT.includes(b.state) && b.state !== 'pencilled');
+		expect(held.length).toBeGreaterThan(0);
+		for (const b of held) expect(data.reports.filter((m) => m.about === `report:${b.source_key}`)).toHaveLength(1);
+		for (const m of data.reports) expect(m.bcc).toBe(false);
+	});
+
+	test('a finished report or a dismissed message is not offered; after 3 days neither', async () => {
+		await moveOver(db, orgId, new Date());
+		vi.setSystemTime(AFTER_MARKET);
+		const [first, ...rest] = (await loadPage()).reports;
+		expect(first).toBeDefined();
+		const key = first.about.slice('report:'.length);
+		const b = (await marketBookings()).find((x) => x.source_key === key)!;
+		await db.insert(schema.shift_report).values({
+			org_id: orgId,
+			booking_key: b.source_key,
+			person_key: b.person_key,
+			shift_key: b.shift_key,
+			went: 'yes',
+			answered_by: 'volunteer',
+			finished_at: new Date()
+		});
+		expect((await loadPage()).reports.map((m) => m.about)).not.toContain(first.about);
+		if (rest[0]) {
+			await outcome(async () => messages.actions.dismiss(await eventFor(db, orgId, { form: { about: rest[0].about, kind: 'report' } })));
+			expect((await loadPage()).reports.map((m) => m.about)).not.toContain(rest[0].about);
+		}
+		vi.setSystemTime(new Date('2025-12-10T20:00:00Z'));
+		expect((await loadPage()).reports).toEqual([]);
+	});
+
+	test('Ask about sheets links the sheets question for that booking', async () => {
+		await moveOver(db, orgId, new Date());
+		const b = (await marketBookings())[0];
+		const data = await loadPage(`/messages?only=${encodeURIComponent(`sheets:${b.source_key}`)}`);
+		expect(data.one?.body).toContain(`/sheets?booking=${encodeURIComponent(b.source_key)}`);
+	});
+
+	test('the Setup form message carries the group\'s Setup form link', async () => {
+		await moveOver(db, orgId, new Date());
+		await db.update(schema.org).set({ setup_form_url: 'https://example.org/setup-form' }).where(eq(schema.org.id, orgId));
+		const data = await loadPage(`/messages?only=${encodeURIComponent(`setup:${BLAKE}`)}`);
+		expect(data.one?.body).toContain('https://example.org/setup-form');
+	});
+
+	test('Messages can show one message and return where it came from', async () => {
+		await moveOver(db, orgId, new Date());
+		const b = (await marketBookings())[0];
+		const about = `sheets:${b.source_key}`;
+		const data = await loadPage(`/messages?only=${encodeURIComponent(about)}&from=${encodeURIComponent('/petition/sheets')}`);
+		expect(data.one?.about).toBe(about);
+		expect(data.back).toBe('/petition/sheets');
+		const r = await outcome(async () => messages.actions.sent(await eventFor(db, orgId, { form: { about, kind: 'sheets', person: b.person_key, back: data.back } })));
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+		const bad = await loadPage(`/messages?only=${encodeURIComponent(about)}&from=${encodeURIComponent('//example.org')}`);
+		expect(bad.back).toBe('/messages');
 	});
 });
 
@@ -854,5 +1167,339 @@ describe('petition places (change 35)', () => {
 		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
 		expect([...list.matchAll(/style="width:([^"]*)"/g)].map((m) => m[1])).toEqual(['0%', '0%', '0%']);
 		expect(body).not.toMatch(/NaN|Infinity/);
+	});
+});
+
+describe('sheets to arrange on Who has sheets and Updates (8.3, 8.4)', () => {
+	// Today is Tuesday, December 2; Robin is on Thursday's Example Market shift.
+	const ROBIN = 'email:robin@example.org';
+	const ROBIN_THU = 'booking:robin:thu';
+	const FROM = encodeURIComponent('/petition/sheets');
+	const sheetsData = async () => (await sheets.load(await eventFor(db, orgId, { path: '/petition/sheets' }))) as {
+		arrange: { bookingKey: string; key: { label: string; href?: string } | null }[];
+	};
+	const sheetsBody = async () => render(sheetsPage as never, { props: { data: await sheetsData(), form: null } as never }).body;
+
+	async function robinOnThursday(mode: 'mirror' | 'synced' | 'moved') {
+		await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+		await forOrg(db, orgId).insert(schema.person, { source_key: ROBIN, source_row: 0, name: 'Robin Example', phone: '202-555-0199', home_address: '12 Sample St NE' });
+		await forOrg(db, orgId).insert(schema.booking, { source_key: ROBIN_THU, source_row: 0, person_key: ROBIN, shift_key: MARKET_THU, state: 'booked' });
+	}
+	const answer = (has: 'dropoff' | 'pickup') =>
+		saveSheetPlan(db, orgId, 'o', [ROBIN_THU], { has, sheets: 20, deliverTo: has === 'dropoff' ? '12 Sample St NE' : null, wantBy: null, pickupAt: has === 'pickup' ? 'Office front desk' : null });
+
+	test('Updates and Who has sheets name the window alike', async () => {
+		await robinOnThursday('moved');
+		const n = (await sheetsData()).arrange.length;
+		expect(n).toBeGreaterThan(0);
+		expect(await sheetsBody()).toContain(`Sheets to arrange (next 7 days) · ${n}`);
+		// Updates keeps a window per member, so the member is a stored row.
+		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer' }).returning();
+		const u = (await updates.load(await eventFor(db, orgId, { path: '/updates', memberId: me.id }))) as { groups: { kind: string; heading: string }[] };
+		expect(u.groups.find((g) => g.kind === 'sheets')?.heading).toBe(`Sheets to arrange (next 7 days) · ${n}`);
+		// Sheets to arrange comes right after Answers to record.
+		const kinds = u.groups.map((g) => g.kind);
+		expect(kinds.indexOf('sheets')).toBe(kinds.includes('answers') ? kinds.indexOf('answers') + 1 : 0);
+		// Thursday is within 3 days: red on both.
+		expect(await sheetsBody()).toMatch(/<p class="[^"]*\blate\b[^"]*">Thursday at Example Market<\/p>/);
+		const body = render(updatesPage as never, { props: { data: u, form: null } as never }).body;
+		expect(body).toMatch(/<p class="[^"]*\blate\b[^"]*">Robin has no sheets assigned for Thursday at Example Market\.<\/p>/);
+	});
+
+	test('mirror: the page has no arrange keys', async () => {
+		await robinOnThursday('mirror');
+		const body = await sheetsBody();
+		expect(body).toContain('Robin Example');
+		expect(body).toContain('Change it in the workbook.');
+		expect((await sheetsData()).arrange.every((r) => r.key === null)).toBe(true);
+		for (const key of ['Ask Robin about sheets', '/petition/giver', '/petition/plan?', 'Answer for Robin']) expect(body).not.toContain(key);
+	});
+
+	test('synced: rows say what the app wrote on the Sheet log and offer Sheets are assigned', async () => {
+		await robinOnThursday('synced');
+		expect(await answer('dropoff')).toMatchObject({ ok: true });
+		const [stack] = await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.person_key, ROBIN));
+		await forOrg(db, orgId).update(schema.sheet_stack, { sheet_log_id: 'S0009' }, eq(schema.sheet_stack.id, stack.id));
+		const at = new Date('2025-12-01T15:00:00Z');
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'Sheet log',
+			sheet_id: 'S0009',
+			kind: 'update',
+			cells: { Circulator: 'Robin Example', Sheets: '20' },
+			record_key: `stack:${stack.id}`,
+			created_at: at,
+			written_at: at
+		});
+		const row = (await sheetsData()).arrange.find((r) => r.bookingKey === ROBIN_THU);
+		expect(row?.key).toEqual({ label: 'Sheets are assigned', href: `/petition/giver?booking=${encodeURIComponent(ROBIN_THU)}&from=${FROM}` });
+		const body = await sheetsBody();
+		expect(body).toContain('The app wrote this on the Sheet log: Robin Example, Dec 1');
+		expect(body).toMatch(/When the sheets reach Robin, type Delivered on on Robin(&#39;|')s Sheet log row\./);
+	});
+
+	test('synced: a pickup row offers Sheets are ready for Robin, and the giver page names a drop spot', async () => {
+		await robinOnThursday('synced');
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		await answer('pickup');
+		const row = (await sheetsData()).arrange.find((r) => r.bookingKey === ROBIN_THU);
+		expect(row?.key?.label).toBe('Sheets are ready for Robin');
+		const back = '/pipeline?stop=2';
+		const path = `/petition/giver?booking=${encodeURIComponent(ROBIN_THU)}&from=${encodeURIComponent(back)}`;
+		const data = (await giver.load(await eventFor(db, orgId, { path }))) as { title: string; spots: string[]; from: string };
+		expect(data).toMatchObject({ title: 'Sheets are ready for Robin', spots: ['Office front desk'], from: back });
+		const page = render(giverPage as never, { props: { data, form: null } as never }).body;
+		expect(page).toContain('value="spot:Office front desk"');
+		const save = (from: string) =>
+			outcome(async () => giver.actions.default(await eventFor(db, orgId, { path, form: { booking: ROBIN_THU, giver: 'spot:Office front desk', day: '2025-12-04', from } })));
+		expect((await save(back)).thrown).toMatchObject({ status: 303, location: back });
+		const [p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, ROBIN_THU));
+		expect(p).toMatchObject({ giver_kind: 'spot', giver: 'Office front desk', giver_day: '2025-12-04' });
+		expect((await save('//evil.example')).thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+		// Assigned: the row leaves the list.
+		expect((await sheetsData()).arrange.some((r) => r.bookingKey === ROBIN_THU)).toBe(false);
+		// Mirror has no giver page.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => giver.load(await eventFor(db, orgId, { path })))).thrown?.status).toBe(403);
+	});
+
+	test('moved: Plan the drop-off opens the plan form with the open run', async () => {
+		await robinOnThursday('moved');
+		await answer('dropoff');
+		const [run] = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, ROBIN));
+		const row = (await sheetsData()).arrange.find((r) => r.bookingKey === ROBIN_THU);
+		expect(row?.key).toEqual({ label: 'Plan the drop-off', href: `/petition/plan?fill=${run.id}` });
+		expect(row?.key?.href).not.toMatch(/[?&]run=/);
+		const form = (await plan.load(await eventFor(db, orgId, { path: row!.key!.href! }))) as { stage: string; runId: string | null; personKey: string };
+		expect(form).toMatchObject({ stage: 'plan', runId: run.id, personKey: ROBIN });
+	});
+});
+
+describe('the Petition sheets panel on the person page (8.2)', () => {
+	// Today is Tuesday, December 2; each person is on Thursday's Example Market shift.
+	const FINLEY = 'email:finley@example.org';
+	const FINLEY_THU = 'booking:finley:thu';
+	const AVERY = 'email:avery.sample@example.org';
+	const AVERY_THU = 'booking:avery:thu';
+	const q = encodeURIComponent;
+
+	async function on(mode: 'mirror' | 'synced' | 'moved', who: 'finley' | 'avery' = 'finley') {
+		await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+		const [key, name, booking] = who === 'finley' ? [FINLEY, 'Finley Mock', FINLEY_THU] : [AVERY, 'Avery Sample', AVERY_THU];
+		await forOrg(db, orgId).insert(schema.person, { source_key: key, source_row: 0, name, phone: '202-555-0111', home_address: '12 Sample St NE' });
+		await forOrg(db, orgId).insert(schema.booking, { source_key: booking, source_row: 0, person_key: key, shift_key: MARKET_THU, state: 'booked' });
+		return key;
+	}
+	const load = async (key: string) => (await person.load(await eventFor(db, orgId, { path: `/people/${q(key)}`, params: { key } }))) as never as Record<string, any>;
+	const page = async (key: string) => render(personPage as never, { props: { data: await load(key), form: null } as never }).body;
+
+	test('the panel lists each shift ahead with its tag, return line and key', async () => {
+		const key = await on('moved');
+		await saveSheetPlan(db, orgId, 'o', [FINLEY_THU], { has: 'dropoff', sheets: 20, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null });
+		const data = await load(key);
+		expect(data.sheetsPanel.lines).toHaveLength(1);
+		expect(data.sheetsPanel.lines[0]).toMatchObject({
+			bookingKey: FINLEY_THU,
+			tag: { words: 'Needs a drop-off' },
+			returnLine: 'After: pick up from 12 Sample St NE',
+			key: { label: 'Plan the drop-off' }
+		});
+		const body = await page(key);
+		expect(body).toContain('Petition sheets');
+		expect(body).toContain('Needs a drop-off');
+		expect(body).toContain('After: pick up from 12 Sample St NE');
+		expect(body).toContain('Plan the drop-off');
+		// The petition off: no panel.
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		expect((await load(key)).sheetsPanel).toBeNull();
+		expect(await page(key)).not.toContain('Petition sheets');
+	});
+
+	test('what the person has: the record against what they say, and the red gap line', async () => {
+		const key = await on('moved', 'avery');
+		await saveSheetPlan(db, orgId, 'o', [AVERY_THU], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		await forOrg(db, orgId).insert(schema.handoff, { source_key: 'h1', source_row: 0, person_key: key, date: '2025-11-28', what_happened: 'Blank sheets delivered', sheets: 40 });
+		await forOrg(db, orgId).update(schema.person, { home_address: null }, eq(schema.person.source_key, key));
+		const body = await page(key);
+		expect(body).toContain('What Avery has');
+		expect(body).toContain('Avery says about 20. The record shows 40 out since November 28.');
+		expect(body).toMatch(/<p class="[^"]*\bgap\b[^"]*">Gave sheets with no address on file<\/p>/);
+		// One panel: the line is not also above the shifts.
+		expect(body.match(/Gave sheets with no address on file/g)).toHaveLength(1);
+	});
+
+	test('Answer for Finley saves a plan with the member as author', async () => {
+		const key = await on('moved');
+		const path = `/people/${q(key)}`;
+		const done = await outcome(async () =>
+			person.actions.sheets(await eventFor(db, orgId, { path, params: { key }, form: { booking: FINLEY_THU, has: 'pickup', sheets: '30', pickup_at: 'Office front desk' } }))
+		);
+		expect(done.thrown).toMatchObject({ status: 303, location: path });
+		const [p] = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, FINLEY_THU));
+		expect(p).toMatchObject({ has: 'pickup', sheets: 30, answered_by: 'someone@example.org' });
+		const [line] = await db.select().from(schema.change).where(eq(schema.change.by, 'someone@example.org'));
+		expect(line).toBeDefined();
+		// A booking that is not this person's is refused.
+		await on('moved', 'avery');
+		const bad = await outcome(async () => person.actions.sheets(await eventFor(db, orgId, { path, params: { key }, form: { booking: AVERY_THU, has: 'unsure' } })));
+		expect((bad.returned as { status: number }).status).toBe(400);
+		// Mirror answers 403.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		const m = await outcome(async () => person.actions.sheets(await eventFor(db, orgId, { path, params: { key }, form: { booking: FINLEY_THU, has: 'unsure' } })));
+		expect(m.thrown?.status).toBe(403);
+	});
+
+	test('the job page saves and returns to where it came from', async () => {
+		const key = await on('moved');
+		const path = `/people/${q(key)}/sheets?booking=${q(FINLEY_THU)}&from=${q('/pipeline?stop=2')}`;
+		const data = (await personSheets.load(await eventFor(db, orgId, { path, params: { key } }))) as never as { first: string; from: string; booking: string };
+		expect(data).toMatchObject({ first: 'Finley', from: '/pipeline?stop=2', booking: FINLEY_THU });
+		const body = render(personSheetsPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('Answer for Finley');
+		const save = (from: string) =>
+			outcome(async () => personSheets.actions.default(await eventFor(db, orgId, { path, params: { key }, form: { booking: FINLEY_THU, has: 'unsure', from } })));
+		expect((await save('/pipeline?stop=2')).thrown).toMatchObject({ status: 303, location: '/pipeline?stop=2' });
+		expect((await save('//evil.example')).thrown).toMatchObject({ status: 303, location: `/people/${q(key)}` });
+		// Someone else's booking is a missing page.
+		await on('moved', 'avery');
+		const other = `/people/${q(key)}/sheets?booking=${q(AVERY_THU)}`;
+		expect((await outcome(async () => personSheets.load(await eventFor(db, orgId, { path: other, params: { key } })))).thrown?.status).toBe(404);
+	});
+
+	test('mirror: the panel has no keys and says Change it in the workbook', async () => {
+		const key = await on('mirror');
+		const body = await page(key);
+		expect(body).toContain('Petition sheets');
+		expect(body).toContain('Shift soon, no sheets');
+		expect(body).toContain('Change it in the workbook.');
+		for (const gone of ['Answer for Finley', '/petition/giver', '/petition/plan?', 'Ask Finley about sheets']) expect(body).not.toContain(gone);
+		expect((await load(key)).sheetsPanel.lines.every((l: { key: unknown }) => l.key === null)).toBe(true);
+	});
+
+	test('synced: the panel shows the Sheet log\'s giver and what the app planned', async () => {
+		const key = await on('synced');
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		await saveSheetPlan(db, orgId, 'o', [FINLEY_THU], { has: 'dropoff', sheets: 20, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null });
+		const [stack] = await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.person_key, key));
+		await forOrg(db, orgId).update(schema.sheet_stack, { sheet_log_id: 'S0009' }, eq(schema.sheet_stack.id, stack.id));
+		const at = new Date('2025-12-01T15:00:00Z');
+		await forOrg(db, orgId).insert(schema.sheet_write, {
+			tab: 'Sheet log',
+			sheet_id: 'S0009',
+			kind: 'update',
+			cells: { Circulator: 'Finley Mock', 'Who delivers': 'Alex Sample' },
+			record_key: `stack:${stack.id}`,
+			created_at: at,
+			written_at: at
+		});
+		// A later read shows Morgan, typed over the app's Alex.
+		const read = new Date('2025-12-01T16:00:00Z');
+		const [run] = await forOrg(db, orgId).insert(schema.import_run, { started_at: read, finished_at: read, ok: true, columns: { 'Sheet log': { ID: 0, Circulator: 1, 'Who delivers': 2 } } });
+		await forOrg(db, orgId).insert(schema.import_row, { run_id: run.id, tab: 'Sheet log', row_number: 5, cells: ['S0009', 'Finley Mock', 'Morgan Fixture'] });
+		const body = await page(key);
+		expect(body).toContain('Who delivers reads Morgan Fixture on the Sheet log, the app planned Alex Sample.');
+	});
+
+	test('synced: a dropped link says the app stopped writing, with Link again', async () => {
+		const key = await on('synced');
+		await saveSheetPlan(db, orgId, 'o', [FINLEY_THU], { has: 'dropoff', sheets: 20, deliverTo: '12 Sample St NE', wantBy: null, pickupAt: null });
+		const [stack] = await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.person_key, key));
+		await forOrg(db, orgId).update(schema.sheet_stack, { unlinked_at: new Date() }, eq(schema.sheet_stack.id, stack.id));
+		const body = await page(key);
+		expect(body).toMatch(/The app stopped writing to Finley(&#39;|')s stack/);
+		expect(body).toContain('Link again');
+	});
+
+	test('moved: Yes, Avery has 20 is one press with Undo; A different number opens the handoff form prefilled', async () => {
+		const key = await on('moved', 'avery');
+		await saveSheetPlan(db, orgId, 'o', [AVERY_THU], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		const data = await load(key);
+		const line = data.sheetsPanel.lines[0];
+		expect(line.key).toMatchObject({ label: 'Yes, Avery has 20', post: '/petition/giver?/own', fields: { person: key, count: '20', from: `/people/${q(key)}` } });
+		expect(line.different).toBe(`/petition/handoff?person=${q(key)}&kind=dropped-off&sheets=20`);
+		const body = await page(key);
+		expect(body).toContain('Yes, Avery has 20');
+		expect(body).toContain('A different number');
+		expect(body).toContain(`href="/petition/handoff?person=${q(key)}&amp;kind=dropped-off&amp;sheets=20"`);
+		// The press posts to the giver page's own action, writes one handoff, and returns here with Undo.
+		const press = await outcome(async () => giver.actions.own(await eventFor(db, orgId, { path: '/petition/giver', form: line.key.fields })));
+		expect(press.thrown).toMatchObject({ status: 303, location: `/people/${q(key)}` });
+		expect(await forOrg(db, orgId).select(schema.handoff, eq(schema.handoff.person_key, key))).toHaveLength(1);
+		// The handoff form opens with the count filled in.
+		const start = (await handoff.load(await eventFor(db, orgId, { path: line.different }))) as { start: { sheets: string; what: string; personKey: string } };
+		expect(start.start).toMatchObject({ sheets: '20', what: 'dropped-off', personKey: key });
+	});
+});
+
+describe('Enter <first>\'s report (8.2)', () => {
+	const FINLEY = 'email:finley@example.org';
+	const AVERY = 'email:avery.sample@example.org';
+	const q = encodeURIComponent;
+	const reportOf = async (booking: string) => (await forOrg(db, orgId).select(schema.shift_report, eq(schema.shift_report.booking_key, booking)))[0];
+
+	async function on(mode: 'mirror' | 'synced' | 'moved', key: string, name: string, booking: string) {
+		await db.update(schema.org).set({ mode, petition_on: true }).where(eq(schema.org.id, orgId));
+		await forOrg(db, orgId).insert(schema.person, { source_key: key, source_row: 0, name, phone: '202-555-0111', home_address: '12 Sample St NE' });
+		await forOrg(db, orgId).insert(schema.booking, { source_key: booking, source_row: 0, person_key: key, shift_key: MARKET_THU, state: 'confirmed' });
+	}
+
+	test("Enter Finley's report works in synced and moved, and is refused in mirror", async () => {
+		// Friday: Thursday's Example Market shift is over.
+		vi.setSystemTime(new Date('2025-12-05T15:00:00Z'));
+		await on('moved', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		// The fold on the person page.
+		const data = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(data.sheetsPanel.report.booking).toBe('booking:finley:thu');
+		expect(render(personPage as never, { props: { data, form: null } as never }).body).toContain("Enter Finley's report");
+		// The job page, from Updates.
+		const path = `/people/${q(FINLEY)}/report?booking=${q('booking:finley:thu')}&from=${q('/updates')}`;
+		const page = (await personReport.load(await eventFor(db, orgId, { path, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(page).toMatchObject({ first: 'Finley', from: '/updates', report: { booking: 'booking:finley:thu', locked: null } });
+		const body = render(personReportPage as never, { props: { data: page, form: null } as never }).body;
+		expect(body).toContain("Enter Finley's report");
+		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
+		const save = (form: Record<string, string>, at = path, key = FINLEY) => outcome(async () => personReport.actions.default(await eventFor(db, orgId, { path: at, params: { key }, form })));
+		const done = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: '34', sheets: '6', busy: 'busy', way: 'pickup', pickup_where: '12 Sample St NE', pickup_when: 'after 5 pm', from: '/updates' });
+		expect(done.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect(await reportOf('booking:finley:thu')).toMatchObject({ went: 'yes', signatures: 34, sheets: 6, busy: 'busy', return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm', answered_by: 'someone@example.org' });
+		expect((await reportOf('booking:finley:thu')).finished_at).not.toBeNull();
+		expect((await bookingOf(FINLEY, MARKET_THU)).with_circulator).toBe(34);
+		// A count that is not a number is refused.
+		const bad = await save({ booking: 'booking:finley:thu', went: 'yes', signatures: 'lots' });
+		expect((bad.returned as { status: number }).status).toBe(400);
+
+		// Synced: the fold's action on the person page saves Avery's "did not go".
+		await on('synced', AVERY, 'Avery Sample', 'booking:avery:thu');
+		const fold = await outcome(async () =>
+			person.actions.report(await eventFor(db, orgId, { path: `/people/${q(AVERY)}`, params: { key: AVERY }, form: { booking: 'booking:avery:thu', went: 'no', way: 'blank-none' } }))
+		);
+		expect(fold.thrown).toMatchObject({ status: 303, location: `/people/${q(AVERY)}` });
+		expect(await reportOf('booking:avery:thu')).toMatchObject({ went: 'no', return_how: 'none' });
+		expect((await bookingOf(AVERY, MARKET_THU)).attendance).toBe('no-show');
+		// Someone else's booking is refused.
+		const other = await save({ booking: 'booking:avery:thu', went: 'yes', signatures: '3' });
+		expect((other.returned as { status: number }).status).toBe(400);
+
+		// Mirror: the page, its save and the fold's action answer 403.
+		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+		expect((await outcome(async () => personReport.load(await eventFor(db, orgId, { path, params: { key: FINLEY } })))).thrown?.status).toBe(403);
+		expect((await save({ booking: 'booking:finley:thu', went: 'no' })).thrown?.status).toBe(403);
+		const m = await outcome(async () => person.actions.report(await eventFor(db, orgId, { params: { key: FINLEY }, form: { booking: 'booking:finley:thu', went: 'no' } })));
+		expect(m.thrown?.status).toBe(403);
+		const mirrorData = (await person.load(await eventFor(db, orgId, { path: `/people/${q(FINLEY)}`, params: { key: FINLEY } }))) as never as Record<string, any>;
+		expect(render(personPage as never, { props: { data: mirrorData, form: null } as never }).body).not.toContain('Enter Finley');
+	});
+
+	test('mirror: the collect list has no keys', async () => {
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		await on('mirror', FINLEY, 'Finley Mock', 'booking:finley:thu');
+		await forOrg(db, orgId).update(schema.booking, { with_circulator: 34 }, eq(schema.booking.source_key, 'booking:finley:thu'));
+		const data = (await sheets.load(await eventFor(db, orgId, { path: '/petition/sheets' }))) as never as Record<string, any>;
+		const mine = data.collect.find((e: { people: { key: string }[] }) => e.people[0].key === FINLEY);
+		expect(mine.words).toBe('Finley has 34 signatures. No way back yet.');
+		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
+		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
+		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
+		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });

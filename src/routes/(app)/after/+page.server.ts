@@ -6,7 +6,7 @@ import * as schema from '../../../lib/server/db/schema';
 import { forOrg } from '../../../lib/server/db/scope';
 import { changer, flash } from '../../../lib/server/app/guard';
 import { describeShiftByKey } from '../../../lib/server/app/schedule';
-import { afterHandoffKey, afterQueue, saveAfter, signaturesOn, type AfterEntry } from '../../../lib/server/app/after';
+import { afterHandoffKey, afterQueue, reportSummary, saveAfter, signaturesOn, type AfterEntry } from '../../../lib/server/app/after';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords, todayIn, weekdayWords } from '../../../lib/schedule/dates';
 import { count } from '../../../lib/server/app/forms';
@@ -31,11 +31,21 @@ export const load: PageServerLoad = async (event) => {
 	const saved = s.people.length
 		? await forOrg(db, org.id).select(schema.handoff, inArray(schema.handoff.source_key, s.people.map((p) => afterHandoffKey(p.bookingKey))))
 		: [];
+	// A receipt made elsewhere (Got them, the keeper's, a Retriever from the workbook): the card says who has the sheets.
+	const bookings = s.people.length
+		? await forOrg(db, org.id).select(schema.booking, inArray(schema.booking.source_key, s.people.map((p) => p.bookingKey)))
+		: [];
 	const sheetsOf = (bookingKey: string) => {
 		const h = saved.find((x) => x.source_key === afterHandoffKey(bookingKey));
-		if (!h) return { sheets: null, dropWhere: '' };
-		return h.what_happened === HANDOFF_KINDS['left-at-drop-spot'] ? { sheets: 'dropped', dropWhere: h.where_text ?? '' } : { sheets: 'handed', dropWhere: '' };
+		const retriever = bookings.find((b) => b.source_key === bookingKey)?.retriever?.trim() || null;
+		if (!h) return { sheets: null, dropWhere: '', received: retriever };
+		return h.what_happened === HANDOFF_KINDS['left-at-drop-spot'] ? { sheets: 'dropped', dropWhere: h.where_text ?? '', received: null } : { sheets: 'handed', dropWhere: '', received: null };
 	};
+	// The volunteer's signature collection report, above each card and filling it (8.5).
+	const reports = s.people.length
+		? await forOrg(db, org.id).select(schema.shift_report, inArray(schema.shift_report.booking_key, s.people.map((p) => p.bookingKey)))
+		: [];
+	const reportOf = (bookingKey: string) => reports.find((r) => r.booking_key === bookingKey) ?? null;
 	const thisShift = s.people.reduce((n, p) => n + (p.signatures ?? 0), 0);
 	const day = s.date === todayIn(org.time_zone) ? 'Today' : weekdayWords(s.date);
 	return {
@@ -43,7 +53,19 @@ export const load: PageServerLoad = async (event) => {
 		title: `${s.where.name}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
 		place: at >= 0 ? `Shift ${at + 1} of ${queue.length}` : null,
 		next: await nextAfter(org, s.key),
-		people: s.people.map((p) => ({ key: p.bookingKey, name: p.name, attendance: p.attendance, plusOne: p.plusOne, signatures: p.signatures, ...sheetsOf(p.bookingKey) })),
+		people: s.people.map((p) => {
+			const r = reportOf(p.bookingKey);
+			return {
+				key: p.bookingKey,
+				name: p.name,
+				// The booking's own record first; the report fills what it lacks.
+				attendance: p.attendance ?? (r ? (r.went === 'no' ? 'no-show' : 'showed') : null),
+				plusOne: p.plusOne,
+				signatures: p.signatures ?? r?.signatures ?? null,
+				report: r ? reportSummary(p.name, r) : null,
+				...sheetsOf(p.bookingKey)
+			};
+		}),
 		note: row?.after_note ?? '',
 		total: `This shift: ${thisShift} ${thisShift === 1 ? 'signature' : 'signatures'}. ${day} so far: ${await signaturesOn(db, org.id, s.date, org.time_zone)}.`,
 		petition: group.petition_on

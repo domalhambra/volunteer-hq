@@ -13,6 +13,12 @@ import { hasPendingWrites } from '../sync/outbox';
 /** What the team calls a member: the name, else the part of the email before the @. */
 export const memberName = (m: { name: string | null; email: string }): string => m.name?.trim() || m.email.split('@')[0];
 
+/** The Petition Keeper of a drop spot: the member who takes sheets there, or null for Nobody set or a taker who has left the team. */
+export function spotKeeper(spot: schema.DropSpot, team: { email: string; name: string | null }[]): { name: string } | null {
+	const keeper = spot.taker ? team.find((m) => m.email === spot.taker) : undefined;
+	return keeper ? { name: memberName(keeper) } : null;
+}
+
 export const members = async (db: Db, orgId: string) =>
 	(await forOrg(db, orgId).select(schema.member)).sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
 
@@ -128,17 +134,56 @@ export async function moveOver(db: Db, orgId: string, now: Date = new Date()) {
 		await rulesFromWorkbook(t, orgId, today);
 		await extendShifts(t, orgId, today);
 		await goalFromHome(t, orgId);
+		await foldRequests(t, orgId, now);
 		return true;
 	});
+}
+
+/**
+ * At the move (5.7, W13): each Sheet log request read before it that is not
+ * delivered becomes the person's stack, linked to its row by the row's ID, so
+ * a later sheets answer joins that stack and the waiting list gets no second
+ * `app:plan:` request for the same paper. A request a stack already holds is
+ * left alone: a row with an ID by its `sheet_log_id`; a row with no ID
+ * (`sheetlog:row:N`) by one of the person's open stacks with no Sheet log ID,
+ * one such stack per request, since a stack keeps no request key. System
+ * state, like the move's shifts: no history line.
+ */
+async function foldRequests(t: Db, orgId: string, now: Date) {
+	const scoped = forOrg(t, orgId);
+	const requests = (await scoped.select(schema.sheet_request)).filter((r) => r.source_key.startsWith('sheetlog:') && !r.delivered);
+	const stacks = await scoped.select(schema.sheet_stack);
+	const held = new Set(stacks.map((s) => s.sheet_log_id).filter(Boolean));
+	const unlinked = new Map<string, number>();
+	for (const s of stacks) if (!s.sheet_log_id && !s.closed_at) unlinked.set(s.person_key, (unlinked.get(s.person_key) ?? 0) + 1);
+	for (const r of requests.sort((a, b) => a.source_row - b.source_row)) {
+		if (r.sheet_id && held.has(r.sheet_id)) continue;
+		if (!r.sheet_id) {
+			const open = unlinked.get(r.person_key) ?? 0;
+			if (open > 0) {
+				unlinked.set(r.person_key, open - 1);
+				continue;
+			}
+		}
+		await scoped.insert(schema.sheet_stack, {
+			person_key: r.person_key,
+			sheet_log_id: r.sheet_id,
+			sheets: r.sheets_needed === null ? null : Math.round(r.sheets_needed),
+			opened_at: now
+		});
+		if (r.sheet_id) held.add(r.sheet_id);
+	}
 }
 
 /**
  * Two-way sync: the app is the place to make changes, and each change is also
  * written to the workbook, which is still read. Needs a connected workbook.
  * Shifts are not made ahead here; the workbook's shifts are the ones used.
- * Written to history like the move over. Returns null, or the reason it did not.
+ * Sets `sync_since`, so a value the app wrote before is no longer the app's
+ * until a new write lands (5.7, W13). Written to history like the move over.
+ * Returns null, or the reason it did not.
  */
-export async function turnOnSync(db: Db, orgId: string, by: string) {
+export async function turnOnSync(db: Db, orgId: string, by: string, now: Date = new Date()) {
 	const reason = await db.transaction(async (tx) => {
 		const t = tx as unknown as Db;
 		await lockGroup(t, orgId);
@@ -148,7 +193,7 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 		if (group.mode !== 'mirror') return 'This is for a group that still uses the workbook.';
 		if (!group.workbook_id) return 'Connect the workbook first.';
 		const slug = group.slug ?? `${slugify(group.name)}-${randomBytes(3).toString('hex')}`;
-		await t.update(schema.org).set({ mode: 'synced', slug }).where(eq(schema.org.id, orgId));
+		await t.update(schema.org).set({ mode: 'synced', slug, sync_since: now }).where(eq(schema.org.id, orgId));
 		await logChange(t, orgId, { by, words: 'Turned on writing changes to the workbook.', table: 'person', key: 'sync', before: null, after: null });
 		return null;
 	});
@@ -159,8 +204,10 @@ export async function turnOnSync(db: Db, orgId: string, by: string) {
 
 /**
  * Back to reading the workbook only. Written to history. Refused while a write is
- * still being sent; held and given-up writes do not stop it. Returns null, or the
- * reason it did not.
+ * still being sent; held and given-up writes do not stop it, and stay on
+ * Problems. Plans, reports and stacks stay, read only; each stack keeps its
+ * Sheet log link, unused until sync is on again (5.7, W13). Returns null, or
+ * the reason it did not.
  */
 export async function turnOffSync(db: Db, orgId: string, by: string) {
 	const reason = await db.transaction(async (tx) => {
@@ -181,7 +228,8 @@ export async function turnOffSync(db: Db, orgId: string, by: string) {
 
 /**
  * Moves back to reading the workbook, while nothing has been changed in the app.
- * The repeating shifts made at the move are removed; the next read replaces the rest.
+ * The repeating shifts made at the move are removed, and so are the stacks the
+ * move folded that no plan joined; the next read replaces the rest.
  */
 export async function moveBack(db: Db, orgId: string) {
 	return db.transaction(async (tx) => {
@@ -192,6 +240,12 @@ export async function moveBack(db: Db, orgId: string) {
 		const scoped = forOrg(t, orgId);
 		await scoped.delete(schema.shift_rule);
 		await scoped.delete(schema.shift, eq(schema.shift.source_row, 0));
+		if (group.moved_at) {
+			const st = schema.sheet_stack;
+			const joined = new Set((await scoped.select(schema.sheet_plan)).map((p) => p.stack_id));
+			const folded = (await scoped.select(st, eq(st.opened_at, group.moved_at))).filter((s) => !joined.has(s.id));
+			if (folded.length) await scoped.delete(st, inArray(st.id, folded.map((s) => s.id)));
+		}
 		await t.update(schema.org).set({ mode: 'mirror', moved_at: null }).where(eq(schema.org.id, orgId));
 		return true;
 	});
@@ -221,3 +275,31 @@ export async function upkeep(db: Db, now: Date = new Date()) {
 	}
 }
 
+
+const MAX_DROP_SPOTS = 5;
+const MAX_SPOT_NAME = 120;
+
+/**
+ * Saves where signed sheets can be dropped, with the member who takes them at
+ * each, and whether volunteers may print their own. Blank rows are dropped.
+ * The history line has no Undo: `org` is not a tracked table.
+ */
+export async function saveSheetSettings(
+	db: Db,
+	orgId: string,
+	by: string,
+	s: { spots: schema.DropSpot[]; printOwn: boolean }
+): Promise<{ ok: true; change: string } | { ok: false; why: string }> {
+	const spots = s.spots.map((x) => ({ name: x.name.trim(), taker: x.taker?.trim().toLowerCase() || null })).filter((x) => x.name);
+	if (spots.length > MAX_DROP_SPOTS) return { ok: false, why: 'Up to 5 places.' };
+	if (spots.some((x) => x.name.length > MAX_SPOT_NAME)) return { ok: false, why: 'Keep each place to 120 characters.' };
+	return db.transaction(async (tx) => {
+		const t = tx as unknown as Db;
+		await lockGroup(t, orgId);
+		const team = await members(t, orgId);
+		if (spots.some((x) => x.taker && !team.some((m) => m.email === x.taker))) return { ok: false as const, why: 'Choose a member, or Nobody set.' };
+		await t.update(schema.org).set({ drop_spots: spots, print_own: s.printOwn }).where(eq(schema.org.id, orgId));
+		const change = await logChange(t, orgId, { by, words: 'Drop spots saved.', table: 'person', key: 'sheets', before: null, after: null });
+		return { ok: true as const, change };
+	});
+}

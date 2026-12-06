@@ -2,7 +2,10 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	import Menu from '../../../../lib/components/Menu.svelte';
-	import { dateWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import SheetTag from '../../../../lib/components/SheetTag.svelte';
+	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
+	import ReportForm from '../../../../lib/components/ReportForm.svelte';
+	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
 
 	let { data, form }: PageProps = $props();
 	const p = $derived(data.person);
@@ -180,6 +183,80 @@
 					{/if}
 				</div>
 			</section>
+
+			{#if data.sheetsPanel}
+				{@const sp = data.sheetsPanel}
+				<section class="paper" id="sheets">
+					<div class="plate"><h2>Petition sheets</h2></div>
+					<div class="card">
+						{#if !data.canAnswer}<p class="quiet">Change it in the workbook.</p>{/if}
+						{#if sp.dropped}
+							<p class="gap">{sp.dropped}</p>
+							<form method="POST" action="?/linkagain">
+								<Button variant="row">Link again</Button>
+							</form>
+						{/if}
+						{#each sp.lines as l (l.bookingKey)}
+							<div class="sheetrow">
+								<div>
+									<p><strong>{l.where}</strong>, {dateWords(l.date)}, {timeWords(l.start, l.end)}</p>
+									<p><SheetTag words={l.tag.words} tone={l.tag.tone} /></p>
+									{#if l.returnLine}<p class="quiet">{l.returnLine}</p>{/if}
+								</div>
+								{#if l.key}
+									<div class="row">
+										{#if 'href' in l.key}
+											<Button variant="row" href={l.key.href}>{l.key.label}</Button>
+										{:else}
+											<form method="POST" action={l.key.post}>
+												{#each Object.entries(l.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+												<Button variant="row">{l.key.label}</Button>
+											</form>
+										{/if}
+										{#if l.different}<Button variant="row" href={l.different}>A different number</Button>{/if}
+									</div>
+								{/if}
+							</div>
+						{:else}
+							<p class="quiet">No shifts coming up.</p>
+						{/each}
+						<h3>What {sp.first} has</h3>
+						<p>
+							{#if sp.out > 0}
+								{sp.out} {sp.out === 1 ? 'sheet' : 'sheets'} out on the record{sp.since ? ` since ${monthDayWords(sp.since)}` : ''}.
+							{:else}
+								No sheets out on the record.
+							{/if}
+						</p>
+						{#if sp.says}<p>{sp.says}</p>{/if}
+						{#if data.gaveWithGap}<p class="gap">{data.gaveWithGap}</p>{/if}
+						{#each sp.diffs as d (d)}<p class="ask">{d}</p>{/each}
+						{#if data.canAnswer && sp.form.bookings.length}
+							<details id="answer-for">
+								<summary>Answer for {sp.first}</summary>
+								<SheetsForm id="answer" action="?/sheets" first={sp.first} {...sp.form} />
+							</details>
+						{/if}
+						{#if data.canAnswer && sp.report}
+							<details id="enter-report">
+								<summary>Enter {sp.first}'s report</summary>
+								<p class="quiet">{sp.report.shift}</p>
+								<ReportForm
+									id="report"
+									action="?/report"
+									first={sp.first}
+									booking={sp.report.booking}
+									values={sp.report.values}
+									spots={sp.report.spots}
+									members={sp.report.members}
+									keep={sp.report.keep}
+									petitionOn={sp.report.petitionOn}
+								/>
+							</details>
+						{/if}
+					</div>
+				</section>
+			{/if}
 
 			<section class="paper">
 				<div class="plate"><h2>Notes</h2></div>
@@ -404,6 +481,19 @@
 </main>
 
 <style>
+	.gap {
+		color: var(--danger);
+		font-weight: 700;
+	}
+	.ask {
+		color: var(--limonite-ink);
+	}
+	.sheetrow {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--space-2) var(--gap-item);
+	}
 	.cols {
 		display: grid;
 		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

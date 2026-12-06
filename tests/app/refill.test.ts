@@ -244,6 +244,21 @@ describe('the page', () => {
 		expect(t).not.toContain('pencilled');
 	});
 
+	test("Refill shows each person's sheet tag on this shift", async () => {
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:lane', source_row: 0, person_key: 'p:lane', shift_key: SAT_8AM, state: 'pencilled', source: 'organizer' });
+		// With the petition off no tag shows.
+		const off = await draw('moved');
+		expect(off.t).toContain('Lane M. is tentative.');
+		expect(off.t).not.toMatch(/No sheets assigned|Shift soon, no sheets/);
+		// On, the tag follows the status word. The shift is tomorrow, so the tag is the red one.
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const { data, t } = await draw('moved');
+		expect((data as { onShift: { short: string; sheet: unknown }[] }).onShift).toEqual([expect.objectContaining({ short: 'Lane M.', sheet: { words: 'Shift soon, no sheets', tone: 'act' } })]);
+		expect(t).toMatch(/Lane M\. is tentative Shift soon, no sheets/);
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: 'b:lane', person_key: 'p:lane', shift_key: SAT_8AM, answered_at: CANCELLED_AT, answered_by: 'dana@example.org', has: 'print' });
+		expect((await draw('moved')).t).toMatch(/Lane M\. is tentative Prints their own/);
+	});
+
 	test('New is the New tag, not a pill', async () => {
 		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, 'p:lane'));
 		await db.delete(schema.contact).where(eq(schema.contact.person_key, 'p:lane'));

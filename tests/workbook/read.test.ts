@@ -859,6 +859,29 @@ describe('the Sheet log', () => {
 		expect(result.handoffs.map((h) => h.key)).toContain('sheetlog:S0001#2:out');
 	});
 
+	test('a Sheet log row with only an ID is listed as open, not as a stack', () => {
+		const plain = read(makeWorkbook());
+		const result = read(withAdded('Sheet log', [{ ID: 'S0005', Status: 'Needs a sheet count' }, { ID: ' S0006 ' }]));
+		expect(result.openSheetLogIds).toEqual([
+			{ sheetId: 'S0005', row: 6 },
+			{ sheetId: 'S0006', row: 7 }
+		]);
+		expect(result.sheetRequests).toEqual(plain.sheetRequests);
+		expect(result.counts).toEqual(plain.counts);
+		expect(result.problems).toEqual(plain.problems);
+		expect(plain.openSheetLogIds).toEqual([]);
+	});
+
+	test('a Sheet log ID on two rows is same-id-twice and never restamped', () => {
+		const result = read(withCell('Sheet log', 3, 'ID', 'S0001'));
+		expect(problemsOf(result, 'same-id-twice')).toEqual([
+			{ tab: 'Sheet log', row: 2, column: 'ID' },
+			{ tab: 'Sheet log', row: 3, column: 'ID' }
+		]);
+		expect(result.restampIds.filter((r) => r.tab === 'Sheet log')).toEqual([]);
+		expect(result.missingIds.filter((r) => r.tab === 'Sheet log')).toEqual([]);
+	});
+
 	test('a row with no ID is listed as a problem, not dropped: it is placed, keyed by its row', () => {
 		const result = read(withCell('Sheet log', 4, 'ID', '  '));
 		expect(problemsOf(result, 'no-id')).toEqual([{ tab: 'Sheet log', row: 4, column: 'ID' }]);
