@@ -16,6 +16,7 @@ import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
 import { sheetLine } from '../../../../lib/schedule/sheets';
 import { floating, parseSpotQuery, spotFilter } from '../../../../lib/schedule/spotFilter';
+import { parseCount } from '../../../../lib/schedule/counts';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -161,14 +162,8 @@ async function volunteerPost(event: Parameters<Actions[string]>[0]) {
 	return { group, person, run: String(form.get('run') ?? '') };
 }
 
-/** A count field: blank is null, anything else a whole number 0 or more, or undefined when it is not one. */
-const countOf = (v: FormDataEntryValue | null): number | null | undefined => {
-	const t = String(v ?? '').trim();
-	if (t === '') return null;
-	const n = Number(t);
-	// A ceiling well above any real stack, so a typo cannot throw off the stock totals.
-	return Number.isInteger(n) && n >= 0 && n <= 10_000 ? n : undefined;
-};
+/** A count field, by the shared rule: blank is null, a whole number 0 to 10,000 its number, else undefined. */
+const countOf = (v: FormDataEntryValue | null): number | null | undefined => parseCount(v);
 
 /** Done on a run that is no longer this runner's, already done, or off the plan. */
 const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing was saved.';

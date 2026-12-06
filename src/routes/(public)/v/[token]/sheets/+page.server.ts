@@ -10,6 +10,7 @@ import { plansFor, saveReturn, saveSheetPlan } from '../../../../../lib/server/a
 import { dateWords, timeWords, todayIn } from '../../../../../lib/schedule/dates';
 import { sheetsOutFrom } from '../../../../../lib/schedule/handoffs';
 import { returnLine, sheetLine } from '../../../../../lib/schedule/sheets';
+import { parseCount } from '../../../../../lib/schedule/counts';
 
 const NOT_YOURS = 'That shift is not yours.';
 const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff', 'unsure'];
@@ -134,7 +135,9 @@ export const actions: Actions = {
 		// Skip this keeps the answer and leaves the details out, a drop-off with no address yet; only Next needs one.
 		const skip = form.get('skip') !== null;
 		const typed = text(form.get('sheets'));
-		const sheets = skip || typed === null ? null : Number(typed);
+		// The shared count rule; a bad count reaches saveSheetPlan as NaN, which refuses it.
+		const parsed = skip ? null : parseCount(typed);
+		const sheets = parsed === undefined ? NaN : parsed;
 		const spots = link.group.drop_spots.map((s) => s.name);
 		const spot = text(form.get('pickup_at'));
 		const wantBy = text(form.get('want_by'));

@@ -17,6 +17,7 @@ import { handoffEffect, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { publicShift, type PublicShift } from './volunteer';
+import { isCount } from '../../schedule/counts';
 
 type Group = typeof schema.org.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -62,7 +63,7 @@ const FIRST = 'Answer the first question first.';
 const NOT_YET = 'You can tell us how it went once the shift is over.';
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 const text = (v: string | null | undefined) => (blank(v) ? null : v!.trim());
-const count = (n: number | null | undefined) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+const count = isCount;
 
 /**
  * Whether the person holds sheets now (R4's "the record or the plan says the

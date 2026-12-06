@@ -13,6 +13,7 @@ import { insertHandoff } from './petition';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { replaceFlagged } from './runFlags';
 import { appEdits, writesWorkbook, type Mode } from './mode';
+import { isCount } from '../../schedule/counts';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
 type StackRow = typeof schema.sheet_stack.$inferSelect;
@@ -107,7 +108,7 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 		if (!found.ok) return found;
 		const { group, bookings, person } = found;
 		if (a.has === 'print' && !group.print_own) return { ok: false, why: 'This group does not print its own sheets.' };
-		if (a.sheets !== null && (!Number.isInteger(a.sheets) || a.sheets < 0)) return { ok: false, why: 'Type a number of sheets.' };
+		if (a.sheets !== null && !isCount(a.sheets)) return { ok: false, why: 'Type a number of sheets.' };
 		const deliverTo = a.has === 'dropoff' ? text(a.deliverTo) : null;
 		if (a.has === 'dropoff' && !deliverTo && !a.addressLater) return { ok: false, why: 'We need an address to bring them to.' };
 		const pickupAt = a.has === 'pickup' ? text(a.pickupAt) : null;

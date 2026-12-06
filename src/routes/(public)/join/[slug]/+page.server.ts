@@ -17,6 +17,8 @@ import { describeShifts } from '../../../../lib/server/app/schedule';
 import { forOrg } from '../../../../lib/server/db/scope';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as tables from '../../../../lib/server/db/schema';
+import { parseCount } from '../../../../lib/schedule/counts';
+import { isCount } from '../../../../lib/schedule/counts';
 
 type Group = typeof schema.org.$inferSelect;
 const FULL = 'This shift is full. Every spot is taken.';
@@ -134,7 +136,8 @@ export const actions: Actions = {
 		const asked = group.petition_on ? String(form.get('has') ?? '') : '';
 		const has = HAS.find((h) => h === asked && (h !== 'print' || group.print_own)) ?? null;
 		const countText = String(form.get('sheets') ?? '').trim();
-		const sheets = has && countText ? Number(countText) : null;
+		const parsed = has ? parseCount(countText) : null;
+		const sheets = parsed === undefined ? NaN : parsed;
 		const address = String(form.get('address') ?? '').trim().slice(0, 300) || null;
 		const typedSheets = { has, sheetsText: countText, address: address ?? '' };
 		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note, ...typedSheets });
@@ -143,7 +146,7 @@ export const actions: Actions = {
 		if (!name) return fail(400, { error: 'Write your name.', ...typed });
 		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', ...typed });
 		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', ...typed });
-		if (sheets !== null && (!Number.isInteger(sheets) || sheets < 0)) return fail(400, { error: 'Type a number of sheets.', ...typed });
+		if (sheets !== null && !isCount(sheets)) return fail(400, { error: 'Type a number of sheets.', ...typed });
 		const today = todayIn(group.time_zone);
 		const { person, isNew } = await inGroup(db, group.id, async (t) => {
 			const { person, isNew } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');

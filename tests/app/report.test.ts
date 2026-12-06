@@ -98,6 +98,9 @@ describe('saving a report (moved)', () => {
 			expect(await step('count', { signatures: n })).toEqual({ ok: false, why: 'Type a number of signatures.' });
 		}
 		expect(await step('count', { signatures: 3, sheets: -2 })).toEqual({ ok: false, why: 'Type a number of sheets.' });
+		// The ceiling every public count shares (re-check 4).
+		expect(await step('count', { signatures: 10_001 })).toEqual({ ok: false, why: 'Type a number of signatures.' });
+		expect(await step('count', { signatures: 3, sheets: 10_001 })).toEqual({ ok: false, why: 'Type a number of sheets.' });
 		expect(await step('count', { signatures: 3 })).toMatchObject({ ok: true });
 		expect(await reportOf()).toMatchObject({ signatures: 3, sheets: null });
 	});

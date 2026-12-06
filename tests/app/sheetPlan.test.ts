@@ -440,6 +440,13 @@ describe('naming the giver (G8)', () => {
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ assigned_at: null, giver_kind: null });
 	});
 
+	test('a sheets answer over the shared ceiling is refused (re-check 4)', async () => {
+		await group('moved');
+		const [a] = await bookingsOf(AVERY);
+		expect(await save([a.key], { ...DROP, sheets: 10_001 })).toEqual({ ok: false, why: 'Type a number of sheets.' });
+		expect(await save([a.key], { ...DROP, sheets: 10_000 })).toMatchObject({ ok: true });
+	});
+
 	test('confirming their own sheets needs a count of 1 or more', async () => {
 		await group('moved');
 		const [a] = await bookingsOf(AVERY);
