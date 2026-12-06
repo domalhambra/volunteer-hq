@@ -8,13 +8,14 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
+import { isLiveRun } from '../../schedule/custody';
 import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn, RECEIVED_OFF } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
@@ -50,6 +51,116 @@ export function nearness(a: string | null | undefined, b: string | null | undefi
 	return x[0] === y[0] || x[1] === y[1] ? 'next' : 'across';
 }
 const ORDER = { same: 0, next: 1, across: 2 } as const;
+
+/** "NE": the two letters of a part of town, or null. */
+export const partLetters = (quadrant: string | null | undefined): string | null => letters(quadrant)?.toUpperCase() ?? null;
+
+/** The words for how near a runner is: "same part of town", "next part over", "across town". */
+export const NEAR_WORDS = { same: 'same part of town', next: 'next part over', across: 'across town' } as const;
+
+/** One runner on the plan form's "Who goes?" (G5, G18). */
+export type RunnerChoice = {
+	key: string;
+	name: string;
+	/** The dot on the map: the first letter of the first name. */
+	initial: string;
+	/** "NE", or null with no part of town on file. */
+	part: string | null;
+	/** How near the volunteer; null when either part of town is unknown. */
+	near: 'same' | 'next' | 'across' | null;
+	/** "NE · same part of town", "NE", or null. */
+	area: string | null;
+	/** "Has 60 blank sheets · 1 run this week". */
+	load: string;
+	/** G18: the first names of the runners who recommended this one for the run. */
+	recommendedBy: string[];
+};
+
+export type RunnerMap = {
+	/** NW, NE, SW, SE, in that order (north on top). */
+	quads: { part: string; here: boolean; dots: { initial: string; name: string }[] }[];
+	/** The volunteer's first name, pinned in their part. */
+	pin: string;
+	label: string;
+};
+
+const QUADS = ['NW', 'NE', 'SW', 'SE'] as const;
+const joinAnd = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * "Who goes?" on the plan form (G5): the people marked "Can deliver and pick up
+ * petition sheets", the volunteer's part of town first, then the next part
+ * over, then across town, by name within each; with no part of town for the
+ * volunteer, by name. Each carries blank sheets on the runner ledger (C3) and
+ * the runs dated this week (Monday to Sunday) that are not called off. A
+ * runner recommended for the run (G18) comes first, marked.
+ */
+export async function runnerChoices(
+	db: Db,
+	orgId: string,
+	forPerson: string,
+	today: string,
+	recommended: { personKey: string | null; by: string }[] = []
+): Promise<{ list: RunnerChoice[]; map: RunnerMap | null }> {
+	const scoped = forOrg(db, orgId);
+	const [people, handoffs, runs] = await Promise.all([scoped.select(schema.person, eq(schema.person.archived, false)), scoped.select(schema.handoff), scoped.select(schema.sheet_run)]);
+	const target = people.find((p) => p.source_key === forPerson);
+	const home = partLetters(target?.home_quadrant);
+	const monday = mondayOf(today);
+	const sunday = addDays(monday, 6);
+	const list = people
+		.filter((p) => p.can_run_sheets && p.source_key !== forPerson)
+		.map((p): RunnerChoice => {
+			const name = p.name ?? 'Someone';
+			const part = partLetters(p.home_quadrant);
+			const near = home && part ? nearness(home, part) : null;
+			const blank = runnerStock(handoffs, p.source_key);
+			const week = runs.filter((r) => r.runner_key === p.source_key && r.date >= monday && r.date <= sunday && isLiveRun(r)).length;
+			const sheets = blank > 0 ? `Has ${blank} blank ${blank === 1 ? 'sheet' : 'sheets'}` : 'No sheets in hand';
+			const weekWords = week === 0 ? 'no runs this week' : `${week} ${week === 1 ? 'run' : 'runs'} this week`;
+			return {
+				key: p.source_key,
+				name,
+				initial: (firstName(name)[0] ?? '?').toUpperCase(),
+				part,
+				near,
+				area: part ? (near ? `${part} · ${NEAR_WORDS[near]}` : part) : null,
+				load: `${sheets} · ${weekWords}`,
+				recommendedBy: [...new Set(recommended.filter((x) => x.personKey === p.source_key).map((x) => x.by))]
+			};
+		});
+	const rank = (r: RunnerChoice) => (r.near ? ORDER[r.near] : 3);
+	const recRank = (r: RunnerChoice) => {
+		const i = recommended.findIndex((x) => x.personKey === r.key);
+		return i < 0 ? Infinity : i;
+	};
+	list.sort((a, b) => recRank(a) - recRank(b) || (home ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name));
+	if (list.length === 0) return { list, map: null };
+	const pin = firstName(target?.name);
+	const quads = QUADS.map((part) => ({
+		part,
+		here: part === home,
+		dots: list.filter((r) => r.part === part).map((r) => ({ initial: r.initial, name: firstName(r.name) }))
+	}));
+	const words: string[] = ['Map of the four parts of town.'];
+	const own = quads.find((q) => q.here);
+	if (own) words.push(`${pin} is in ${own.part}${own.dots.length ? `, with ${joinAnd(own.dots.map((d) => d.name))}` : ''}.`);
+	else words.push(`${pin} has no part of town on file.`);
+	// The other parts in the list's order, nearest first, then the empty ones.
+	const seen = new Set(own ? [own.part] : []);
+	for (const r of list) {
+		if (!r.part || seen.has(r.part)) continue;
+		seen.add(r.part);
+		const names = quads.find((q) => q.part === r.part)!.dots.map((d) => d.name);
+		words.push(`${joinAnd(names)} ${names.length === 1 ? 'is' : 'are'} in ${r.part}.`);
+	}
+	for (const q of quads) {
+		if (seen.has(q.part)) continue;
+		const near = home ? NEAR_WORDS[nearness(home, q.part)] : null;
+		words.push(`Nobody is in ${q.part}${near ? `, ${near === NEAR_WORDS.next ? 'the next part over' : near}` : ''}.`);
+	}
+	return { list, map: { quads, pin, label: words.join(' ') } };
+}
 
 /**
  * The street of an address with no house number and no unit (C4):

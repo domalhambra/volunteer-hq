@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import MessageCard from '../../../../lib/components/MessageCard.svelte';
-	import { dateWords } from '../../../../lib/schedule/dates';
+	import StopDisc from '../../../../lib/components/StopDisc.svelte';
 	import Button from '../../../../lib/components/Button.svelte';
 	let { data, form }: PageProps = $props();
 </script>
@@ -26,10 +26,30 @@
 			<input type="hidden" name="person" value={data.personKey} />
 			<input type="hidden" name="from" value={data.from} />
 			{#if data.runId}<input type="hidden" name="runId" value={data.runId} />{/if}
-			<fieldset>
+			<fieldset class="runners">
 				<legend>Who goes?</legend>
+				{#if data.runners.length}
+					<p class="quiet">People marked "Can deliver and pick up petition sheets" on their page.{data.nearFirst ? ` Nearest to ${data.first} first.` : ''}</p>
+				{/if}
+				{#if data.map}
+					<div class="quad" role="img" aria-label={data.map.label}>
+						{#each data.map.quads as q (q.part)}
+							<div class="q" class:here={q.here}>
+								<span class="q-n">{q.part}</span>
+								{#if q.here}<span class="pin">{data.map.pin}</span>{/if}
+								{#each q.dots as d, i (i)}<span class="dot">{d.initial}</span>{/each}
+							</div>
+						{/each}
+					</div>
+				{/if}
 				{#each data.runners as r, i (r.key)}
-					<label class="choice"><input type="radio" name="runner" value={r.key} checked={i === 0} />{r.name}{r.covers ? ' · covers that part of town' : ''}</label>
+					<label class="runner" class:near={r.near === 'same'}>
+						<input type="radio" name="runner" value={r.key} checked={i === 0} />
+						<span class="r-name">{r.name}</span>
+						{#if r.recommendedBy.length}<span class="rec">recommended by {r.recommendedBy.join(' and ')}</span>{/if}
+						{#if r.area}<span class="area" class:near={r.near === 'same'}>{r.area}</span>{/if}
+						<span class="load">{r.load}</span>
+					</label>
 				{:else}
 					<p class="quiet">Nobody is marked "Can deliver and pick up petition sheets" yet. Mark people on their page, or write a name below.</p>
 				{/each}
@@ -38,8 +58,13 @@
 			<input id="other" type="text" name="other" />
 			<fieldset>
 				<legend>When?</legend>
-				{#each data.dates as d (d)}
-					<label class="choice"><input type="radio" name="date" value={d} checked={d === data.date} />{dateWords(d)}</label>
+				{#if data.shift}
+					<p class="shiftnote">
+						{#if data.shift.stop}<StopDisc n={data.shift.stop.n} name={data.shift.stop.name} sm />{' '}{/if}{data.first}'s shift: <strong>{data.shift.when}</strong>{data.shift.where ? ` · ${data.shift.where}` : ''}.{data.shift.by ? ` ${data.first} asked for the sheets by ${data.shift.by}.` : ''}
+					</p>
+				{/if}
+				{#each data.dates as d (d.iso)}
+					<label class="when"><input type="radio" name="date" value={d.iso} checked={d.iso === data.date} /><span>{d.label}</span>{#if d.relation}<span class="load">{d.relation}</span>{/if}</label>
 				{/each}
 			</fieldset>
 			<label for="where">Where exactly (you can leave this empty)</label>
@@ -55,3 +80,136 @@
 		</form>
 	{/if}
 </main>
+
+<style>
+	.runners .quiet {
+		margin: 0;
+	}
+	/* The four parts of town (G5): north on top, the volunteer's part shaded. */
+	.quad {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 3px;
+		width: min(16rem, 100%);
+		margin: var(--space-2) 0;
+		padding: 3px;
+		background: var(--paper-edge);
+		border-radius: var(--radius);
+	}
+	.q {
+		position: relative;
+		min-height: 3.4rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: flex-end;
+		gap: var(--space-1);
+		padding: 1.4em var(--space-2) var(--space-1);
+		background: var(--surface);
+	}
+	.q.here {
+		background: var(--azurite-wash);
+	}
+	.q-n {
+		position: absolute;
+		top: 2px;
+		left: 6px;
+		font-size: var(--fs-label);
+		color: var(--text-muted);
+		font-weight: 700;
+	}
+	.pin {
+		font-size: var(--fs-label);
+		font-weight: 700;
+		color: var(--link);
+	}
+	.pin::before {
+		content: '\25C6';
+		margin-right: 0.25em;
+	}
+	.dot {
+		display: inline-grid;
+		place-items: center;
+		width: 1.5em;
+		height: 1.5em;
+		border-radius: 50%;
+		background: var(--paper);
+		border: 1px solid var(--text-muted);
+		font-size: var(--fs-label);
+		font-weight: 700;
+	}
+	.runner {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		column-gap: var(--space-2);
+		align-items: center;
+		min-height: var(--control-min);
+		padding: var(--space-2);
+		border: 1px solid var(--paper-edge);
+		border-radius: var(--radius);
+		margin-top: var(--space-1);
+		font-weight: 400;
+	}
+	.runner input {
+		width: 20px;
+		height: 20px;
+		margin: 0;
+		grid-row: 1 / span 4;
+	}
+	.runner > span {
+		grid-column: 2;
+	}
+	.runner.near {
+		border-left: 4px solid var(--accent-fill);
+	}
+	.r-name {
+		font-weight: 700;
+	}
+	.rec {
+		justify-self: start;
+		font-size: var(--fs-label);
+		font-weight: 700;
+		color: var(--link);
+	}
+	.area {
+		justify-self: start;
+		padding: 0 0.45em;
+		border-radius: var(--radius);
+		background: var(--surface);
+		border: 1px solid var(--paper-edge);
+		font-size: var(--fs-label);
+		font-weight: 700;
+	}
+	.area.near {
+		background: var(--azurite-wash);
+		color: var(--link);
+		border-color: transparent;
+	}
+	.load {
+		color: var(--text-muted);
+		font-size: var(--fs-label);
+	}
+	.shiftnote {
+		margin: var(--space-1) 0;
+		padding: var(--space-1) var(--space-2);
+		background: var(--azurite-wash);
+		border-radius: var(--radius);
+	}
+	.when {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		column-gap: var(--space-2);
+		align-items: center;
+		min-height: var(--control-min);
+		padding: var(--space-1) 0;
+		font-weight: 400;
+	}
+	.when input {
+		width: 20px;
+		height: 20px;
+		margin: 0;
+		grid-row: 1 / span 2;
+	}
+	.when > span {
+		grid-column: 2;
+	}
+</style>
