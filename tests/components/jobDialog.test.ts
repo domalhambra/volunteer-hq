@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
 
-import { afterSave, focusTarget, getFormUrl, isJobLink, isJobPath, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
+import { afterSave, focusTarget, getFormUrl, isJobLink, isJobPath, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
 import JobDialog from '../../src/lib/components/JobDialog.svelte';
 import NewPerson from '../../src/routes/(app)/people/new/+page.svelte';
 
@@ -102,6 +102,19 @@ describe('a press inside an open job is never swallowed (re-check 1)', () => {
 		await loadOrGo(async () => true, () => went.push('never'));
 		expect(went).toEqual(['/book?person=p1']);
 	});
+	test('job clicks are heard in the capture phase, before the router navigates (D7)', () => {
+		const calls: [string, unknown, unknown][] = [];
+		const doc = {
+			addEventListener: (t: string, f: unknown, o: unknown) => calls.push([`add ${t}`, f, o]),
+			removeEventListener: (t: string, f: unknown, o: unknown) => calls.push([`remove ${t}`, f, o])
+		} as unknown as Document;
+		const handler = () => {};
+		const stop = listenForJobs(doc, handler);
+		expect(calls).toEqual([['add click', handler, true]]);
+		stop();
+		expect(calls[1]).toEqual(['remove click', handler, true]);
+	});
+
 	test('the report ask and the check-in message open as jobs (G15, G23)', () => {
 		expect(isJobPath(`/messages?only=${encodeURIComponent('report:b1')}&from=%2Fpipeline%3Fstop%3D5`)).toBe(true);
 		expect(isJobPath('/messages')).toBe(false);

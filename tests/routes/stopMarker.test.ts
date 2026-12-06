@@ -155,6 +155,21 @@ describe('the stop marker', () => {
 		expect((await nextOf(callList, '/people/call'))?.n).toBe(2);
 	});
 
+	test('a single message points to the stop that message moves people to (D8)', async () => {
+		const nextOf = async (only: string) =>
+			((await messages.load(await eventFor(db, orgId, { path: `/messages?only=${encodeURIComponent(only)}` }) as never)) as { nextStop: { n: number } | null }).nextStop;
+		expect((await nextOf('report:any'))?.n).toBe(6);
+		expect((await nextOf('sheets:any'))?.n).toBe(3);
+		expect((await nextOf('setup:any'))?.n).toBe(3);
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		expect((await nextOf('report:any'))?.n).toBe(5);
+	});
+
+	test('a single message does not say how many are waiting (D8)', async () => {
+		const body = text(await draw(messages, MessagesPage, '/messages?only=report%3Aany'));
+		expect(body).not.toContain('Nothing waiting to send');
+	});
+
 	test('the disc has an accessible name and is never a color-only signal', () => {
 		const body = render(StopDisc as never, { props: { n: 3, name: 'Sheets assigned to volunteer' } as never }).body;
 		expect(body).toContain('role="img"');

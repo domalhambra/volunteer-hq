@@ -17,15 +17,15 @@
 <main class="wrap">
 	<div class="head">
 		<div class="head-title">
-			<p class="quiet">
+			{#if !('single' in data && data.single)}<p class="quiet">
 				{data.waiting === 0 ? 'Nothing waiting to send.' : `${data.waiting} ${data.waiting === 1 ? 'message is' : 'messages are'} waiting.`}
-			</p>
+			</p>{/if}
 			<h1>Messages to send</h1>
 		</div>
-		<div class="tools">
+		{#if !('single' in data && data.single)}<div class="tools">
 			<Button variant="action" href="/week/email">Write the week's email</Button>
 			<Button variant="action" href={withFrom('/people/ask-free', '/messages')} job>Write an ask-who-is-free email</Button>
-		</div>
+		</div>{/if}
 	</div>
 	<p class="quiet">
 		The app writes each message. You send it from your own email. Then tap "I sent it", and the date goes on the person's

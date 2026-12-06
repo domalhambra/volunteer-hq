@@ -84,7 +84,7 @@
 							<StopDisc n={s.n} name={s.name} />
 							<span class="n">{s.count}</span>
 							<span class="name">{s.name}</span>
-							{#if s.late}<span class="late">{s.late} waited too long</span>{/if}
+							{#each s.lateWhy as why (why.words)}<span class="late">{why.n} {why.words}</span>{/each}
 							<span class="next">Next: {s.next}</span>
 						</summary>
 						<div class="panel">

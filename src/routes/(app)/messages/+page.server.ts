@@ -8,7 +8,7 @@ import { dateWords, timeWords } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits } from '../../../lib/server/app/mode';
 import type { Message } from '../../../lib/schedule/messages';
-import { nextStopFor } from '../../../lib/server/app/pipeline';
+import { messageJob, nextStopFor } from '../../../lib/server/app/pipeline';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -17,9 +17,9 @@ export const load: PageServerLoad = async (event) => {
 	const now = new Date();
 	const sent = await sentMarks(db, org.id, org.time_zone);
 	/** Next in the pipeline, at the foot (Task 15). */
-	const nextStop = await nextStopFor(db, group, 'messages', now);
 	// One message, for the job pages that end in "I sent it" (spec 7).
 	const only = event.url.searchParams.get('only');
+	const nextStop = await nextStopFor(db, group, messageJob(only), now);
 	if (only) {
 		return {
 			nextStop,
@@ -31,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
 			sent: Object.fromEntries(sent),
 			waiting: 0,
 			text: '',
+			single: true,
 			moved: appEdits(group.mode)
 		};
 	}

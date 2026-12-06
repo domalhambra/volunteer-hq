@@ -12,7 +12,7 @@ import { forOrg } from '../db/scope';
 import { LATE } from '../../schedule/custody';
 import { daysBetween, dayWords, mondayOf, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
-import { deliveryFor, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
+import { deliveryFor, lateReasons, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
 import { workbookCollectors, workbookGivers } from '../sync/sheetLog';
 import { groupSettings } from './homeNumbers';
@@ -90,6 +90,8 @@ export type PipelineStop = {
 	next: string;
 	count: number;
 	late: number;
+	/** D2: the late rows by reason, "5 not called in 3 days". */
+	lateWhy: { n: number; words: string }[];
 	sheets: string | null;
 	fix: { words: string; n: number } | null;
 	longest: PipelineRow[];
@@ -741,6 +743,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			next: s.next,
 			count: rows.length,
 			late: rows.filter((r) => r.late).length + foldLate,
+			lateWhy: lateReasons([...rows.map((r) => r.late), ...(s.n === 2 ? alsoAt2.map((r) => r.late) : [])]),
 			sheets: group.petition_on ? sheetsWords(s.n, rows, { lines, plans, back: backOf }) : null,
 			fix: fixWords(s.n, rows, group.petition_on),
 			longest: [...rows].sort((x, y) => (x.since?.getTime() ?? Infinity) - (y.since?.getTime() ?? Infinity)).slice(0, 3)
@@ -844,6 +847,18 @@ const JOB_STOP = {
 	after: { on: 6, off: 5 }
 } as const;
 export type JobScreen = keyof typeof JOB_STOP;
+
+/**
+ * The job behind one message on `/messages?only=<about>` (D8): a report ask
+ * moves people as the report does, a sheets ask or the Setup form as the
+ * sheets screen does. Any other message, or the whole page, is `messages`.
+ */
+export function messageJob(only: string | null): JobScreen {
+	const kind = (only ?? '').split(':')[0];
+	if (kind === 'report') return 'after';
+	if (kind === 'sheets' || kind === 'setup') return 'sheets';
+	return 'messages';
+}
 
 /** The "Next in the pipeline" line at the foot of a job screen: the stop, and how many are there. */
 export async function nextStopFor(db: Db, group: Group, job: JobScreen, now = new Date()): Promise<{ n: number; name: string; count: number; href: string } | null> {
