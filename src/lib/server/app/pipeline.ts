@@ -10,7 +10,7 @@ import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { LATE, outFor } from '../../schedule/custody';
-import { addDays, daysBetween, dayWords, mondayOf, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, daysBetween, dayWords, mondayOf, shortDateWords, timeWords, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { droppedSince, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { deliveryFor, lateReasons, pickupFor, stopOf, stopsFor, type LineBooking, type LineRun, type PersonLine, type StopResult, setupFormJob } from '../../schedule/pipeline';
 import type { Tone } from '../../schedule/sheets';
@@ -95,6 +95,10 @@ export type PipelineRow = {
 	key: RowKey | null;
 	/** G10: the key names who moves the paper, so the dropdown carries it too. */
 	peekKey: boolean;
+	/** P3, G10: the dropdown's name for the key when the list names it otherwise ("Choose who drops them off" for "Plan the drop-off"). */
+	peekLabel: string | null;
+	/** P3: stop 2, a drop-off: where and by when, "12 Sample St NE, by Thursday", under the badge. */
+	dropTo: string | null;
 	/** The row as the stop key's dropdown shows it (stops 1, 3, 5, 6); null keeps the plain row. */
 	peek: PeekRow | null;
 	/** Mirror: "Change it in the workbook."; synced: words to type (G24). */
@@ -466,6 +470,17 @@ function lineOf(a: All, ix: Ix, group: Group, p: typeof schema.person.$inferSele
 	};
 }
 
+/**
+ * P3, stop 2, a drop-off: "12 Sample St NE, by Thursday". The day asked for shows only
+ * when it is before the shift, as the plan form says it ("so by Thursday").
+ */
+export function dropToWords(plan: Pick<typeof schema.sheet_plan.$inferSelect, 'has' | 'deliver_to' | 'want_by'> | undefined, shiftDay: string | null): string | null {
+	if (plan?.has !== 'dropoff') return null;
+	const by = plan.want_by && shiftDay && plan.want_by < shiftDay ? (daysBetween(plan.want_by, shiftDay) < 7 ? weekdayWords(plan.want_by) : dayShort(plan.want_by)) : null;
+	const parts = [filled(plan.deliver_to) ? plan.deliver_to.trim() : null, by ? `by ${by}` : null].filter(Boolean);
+	return parts.length ? parts.join(', ') : null;
+}
+
 /** "Rowan chose "Please drop some off" when signing up, Mon Dec 7" (5.1). */
 function toldWords(ix: Ix, name: string, personKey: string, plan: typeof schema.sheet_plan.$inferSelect | undefined, zone: string): string | null {
 	if (!plan || !plan.has) return null;
@@ -611,7 +626,7 @@ function keyFor(
 	res: StopResult,
 	group: Group,
 	today: string
-): { key: RowKey | null; peek: boolean; note: string | null } {
+): { key: RowKey | null; peek: boolean; note: string | null; peekLabel?: string } {
 	if (!canChange(mode)) return { key: null, peek: false, note: 'Change it in the workbook.' };
 	const first = firstName(line.name);
 	const moved = appEdits(mode);
@@ -639,9 +654,9 @@ function keyFor(
 		);
 		if (!action) return { key: null, peek: false, note: null };
 		const giverKey = plan?.has === 'dropoff' || plan?.has === 'pickup';
-		// G10: the key names who moves the paper.
-		const label = action.label === 'Plan the drop-off' ? 'Choose who drops them off' : action.label;
-		if ('href' in action) return { key: job(label, action.href, from), peek: giverKey, note: null };
+		// P3: the list row reads "Plan the drop-off", as the mockup does; G10: the dropdown names who moves the paper.
+		const peekLabel = action.label === 'Plan the drop-off' ? 'Choose who drops them off' : undefined;
+		if ('href' in action) return { key: job(action.label, action.href, from), peek: giverKey, note: null, peekLabel };
 		return { key: { label: action.label, href: null, post: action.post, fields: { ...action.fields, back: from }, job: false, from }, peek: false, note: null };
 	}
 	if (id === 'sheets') {
@@ -921,6 +936,8 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			need: id === 'assigned' && group.petition_on ? needBadge(plan?.has ?? null, plan?.sheets ?? null) : (line3?.need ?? null),
 			key: k.key,
 			peekKey: k.peek,
+			peekLabel: k.peekLabel ?? null,
+			dropTo: id === 'assigned' && group.petition_on ? dropToWords(plan, s?.date ?? null) : null,
 			peek: peekFor(id, {
 				line,
 				b,

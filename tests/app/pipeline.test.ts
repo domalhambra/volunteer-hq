@@ -203,7 +203,7 @@ describe('the Pipeline rows', () => {
 		await db.insert(schema.handoff).values({ ...mirrored('h1'), person_key: 'pc', date: '2026-12-08', what_happened: 'Blank sheets delivered', sheets: 10 });
 		const pl = await pipeline(db, await group(), NOW, 'week');
 		const two = pl.people.get(2)![0];
-		expect(two.key).toMatchObject({ label: 'Choose who drops them off', job: true, from: '/pipeline?stop=2' });
+		expect(two.key).toMatchObject({ label: 'Plan the drop-off', job: true, from: '/pipeline?stop=2' });
 		expect(two.key!.href).toContain(`from=${encodeURIComponent('/pipeline?stop=2')}`);
 		expect(two.peekKey).toBe(true);
 		expect(two.href).toBe('/people/pj');
@@ -481,7 +481,8 @@ describe('B13: a drop-off asked on the volunteer link while older sheets are sti
 		expect(pl.people.get(5)!.map((r) => r.bookingKey)).toEqual(['ba']);
 		const two = pl.alsoAt2.find((r) => r.personKey === 'pa');
 		expect(two?.bookingKey).toBe('ba2');
-		expect(two?.key?.label).toBe('Choose who drops them off');
+		expect(two?.key?.label).toBe('Plan the drop-off');
+		expect(two?.peekLabel).toBe('Choose who drops them off');
 	});
 
 	test('the person page tag reads Needs a drop-off, not Sheets delivered, until the new drop-off is done', async () => {
@@ -499,5 +500,14 @@ describe('B13: a drop-off asked on the volunteer link while older sheets are sti
 		// The new drop-off is logged: now it reads as in hand.
 		handoffs.push({ ...handoffs[0], source_key: 'h-pa2', date: '2026-12-11', sheets: 40 });
 		expect(read().tag.words).toMatch(/delivered/i);
+	});
+});
+
+describe('P3: the drop-off line under the stop 2 badge', () => {
+	test('names the address and, when it is before the shift, the day asked for', async () => {
+		const { dropToWords } = await import('../../src/lib/server/app/pipeline');
+		expect(dropToWords({ has: 'dropoff', deliver_to: '12 Sample St NE', want_by: '2026-12-10' }, '2026-12-12')).toBe('12 Sample St NE, by Thursday');
+		expect(dropToWords({ has: 'dropoff', deliver_to: '12 Sample St NE', want_by: '2026-12-12' }, '2026-12-12')).toBe('12 Sample St NE');
+		expect(dropToWords({ has: 'pickup', deliver_to: '12 Sample St NE', want_by: null }, '2026-12-12')).toBeNull();
 	});
 });
