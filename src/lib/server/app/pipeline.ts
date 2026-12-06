@@ -473,6 +473,7 @@ function toldWords(ix: Ix, name: string, personKey: string, plan: typeof schema.
 	const day = todayIn(zone, plan.answered_at);
 	const when = dayShort(day);
 	const said = SAID[plan.has] ?? plan.has;
+	if (plan.answered_by === 'workbook') return `"${said}", typed on Shifts in the workbook, ${when}`;
 	if (plan.answered_by.startsWith('volunteer:')) {
 		// Where the answer was last given: a sign-up that day, else their own link.
 		const atSignup = (ix.signupsOf.get(personKey) ?? []).some((x) => x.submitted_on === day);
@@ -1062,7 +1063,7 @@ export type StopMove = { n: number; name: string; words: string; href: string };
  * there; no move says where they still are and why. Null when they are on no
  * stop now. The toast shows it with "Go to <n>".
  */
-export async function stopMove(db: Db, group: Group, personKey: string, before: number | null, now = new Date()): Promise<StopMove | null> {
+export async function stopMove(db: Db, group: Group, personKey: string, before: number | null, now = new Date(), bookingKey: string | null = null): Promise<StopMove | null> {
 	const pl = await pipeline(db, group, now, 'everyone');
 	const at = pl.stops.find((s) => (pl.people.get(s.n) ?? []).some((r) => r.personKey === personKey));
 	if (!at) return null;
@@ -1072,10 +1073,15 @@ export async function stopMove(db: Db, group: Group, personKey: string, before: 
 	// At stop 5 the reason is the row's own ("not asked yet", "nobody to pick up yet"): one shift's report can be
 	// in while another shift keeps the person there (Dom, 2026-12-06). Elsewhere the stop's words (10.5).
 	const own = group.petition_on && at.n === 5 && row.tag.words ? row.tag.words[0].toLowerCase() + row.tag.words.slice(1) : null;
+	// B1: a job on one shift, while another shift holds the person at this stop, names that shift and why.
+	const other = bookingKey && row.bookingKey && row.bookingKey !== bookingKey;
+	const why = own ?? (row.late ?? row.tag.words).toLowerCase();
 	const words =
 		before !== at.n
 			? `${first} moved to ${at.n} ${at.name}. Next stop: ${at.count} waiting for ${waiting}.`
-			: `${first} is still at ${at.n} ${at.name}: ${own ?? (group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
+			: other
+				? `Saved for this shift. ${first} is still at ${at.n} ${at.name} for ${row.shift ?? 'another shift'}: ${why}.`
+				: `${first} is still at ${at.n} ${at.name}: ${own ?? (group.petition_on ? STILL : STILL_NO_PETITION)[at.n]}.`;
 	return { n: at.n, name: at.name, words, href: `/pipeline?stop=${at.n}` };
 }
 

@@ -121,6 +121,8 @@ export function sheetTag(i: {
 			? { words: 'Sheets delivered', tone: 'ready' }
 			: { words: 'No return plan', tone: 'ask' };
 	}
+	// B2: someone is named to bring or hand over the sheets; the ask is answered.
+	if (i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
 	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
 	// A drop-off with its giver named is no longer a need: the words stop 3 uses for it (10.1).
@@ -253,6 +255,37 @@ const BUSY_WORDS = { busy: 'busy', some: 'some people', quiet: 'quiet' } as cons
 const GO_BACK_WORDS = { yes: 'worth going back', maybe: 'maybe worth going back', no: 'not worth going back' } as const;
 
 /**
+ * The way back in the person page's words (8.2): "pick up from 12 Sample St NE
+ * after 5 pm", "hands them to Dana Organizer". Null when none is set. `who` is
+ * the member or person a handover names. Updates appends it to a finished
+ * report's line.
+ */
+export function wayBackPart(
+	r: Pick<ReportLike, 'went' | 'signatures' | 'return_how' | 'return_where' | 'return_when'>,
+	who: string | null = null
+): string | null {
+	const blank = r.went === 'no' || r.signatures === 0;
+	const where = r.return_where?.trim() || null;
+	const when = r.return_when?.trim() ? whenPhrase(r.return_when) : null;
+	switch (r.return_how) {
+		case 'pickup':
+			return [`pick up from ${where ?? 'an address not given yet'}`, when].filter(Boolean).join(' ');
+		case 'dropoff':
+			return [`drops them at the ${where ?? 'drop spot'}`, when].filter(Boolean).join(', ');
+		case 'handover':
+			return `hands them to ${who ?? where ?? 'someone'}`;
+		case 'keep':
+			return blank ? 'keeps the blank sheets' : 'keeps them for a later shift';
+		case 'none':
+			return 'has no sheets';
+		case 'unsure':
+			return 'not sure yet';
+		default:
+			return null;
+	}
+}
+
+/**
  * The person page's last report (8.2): "Saturday at Sample Farmers Market:
  * went, 34 signatures, busy, worth going back. Way back: pick up from 12 Sample
  * St NE after 5 pm." `who` is the member or person a handover names; a shift
@@ -264,26 +297,6 @@ export function reportLine(r: ReportLike, shift: { date: string; where: string }
 	if (r.went === 'yes' && r.signatures !== null) parts.push(r.signatures === 0 ? 'no signatures' : `${r.signatures} ${r.signatures === 1 ? 'signature' : 'signatures'}`);
 	if (r.busy) parts.push(BUSY_WORDS[r.busy]);
 	if (r.go_back) parts.push(GO_BACK_WORDS[r.go_back]);
-	const blank = r.went === 'no' || r.signatures === 0;
-	const where = r.return_where?.trim() || null;
-	const when = r.return_when?.trim() ? whenPhrase(r.return_when) : null;
-	const way = (() => {
-		switch (r.return_how) {
-			case 'pickup':
-				return [`pick up from ${where ?? 'an address not given yet'}`, when].filter(Boolean).join(' ');
-			case 'dropoff':
-				return [`drops them at the ${where ?? 'drop spot'}`, when].filter(Boolean).join(', ');
-			case 'handover':
-				return `hands them to ${who ?? where ?? 'someone'}`;
-			case 'keep':
-				return blank ? 'keeps the blank sheets' : 'keeps them for a later shift';
-			case 'none':
-				return 'has no sheets';
-			case 'unsure':
-				return 'not sure yet';
-			default:
-				return null;
-		}
-	})();
+	const way = wayBackPart(r, who);
 	return `${day} at ${shift.where}: ${parts.join(', ')}.${way ? ` Way back: ${way}.` : ''}`;
 }

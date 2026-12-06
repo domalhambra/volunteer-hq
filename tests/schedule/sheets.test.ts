@@ -157,6 +157,11 @@ describe('sheetTag', () => {
 		).toEqual({ words: 'No return plan', tone: 'ask' });
 	});
 
+	test('once someone is named to bring or hand over the sheets, the tag says Sheets assigned (B2)', () => {
+		expect(sheetTag({ ...base, plan: plan({ has: 'dropoff' }), assigned: true })).toEqual({ words: 'Sheets assigned', tone: 'set' });
+		expect(sheetTag({ ...base, plan: plan({ has: 'pickup' }), assigned: true })).toEqual({ words: 'Sheets assigned', tone: 'set' });
+	});
+
 	test('Setup form not on file and No address are red', () => {
 		expect(sheetTag({ ...base, plan: plan({ has: 'dropoff' }), setupOnFile: false })).toEqual({
 			words: 'Setup form not on file',

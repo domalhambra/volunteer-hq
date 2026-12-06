@@ -8,7 +8,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
-import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
+import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { areaWords, partLetters } from '../../schedule/planWords';
 import { isLiveRun } from '../../schedule/custody';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
@@ -453,7 +453,7 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		if (r.kind === 'pickup') {
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
 			const off = await whoCalledOff(db, orgId, r.id);
-			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to the Petition Keeper.`;
+			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to ${keeperWho((await petitionKeeper(db, orgId))?.first ?? null)}.`;
 			out.push({ id: r.id, title: `Pick up signed sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line });
 			continue;
 		}
@@ -725,7 +725,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 		});
 	}
 	// G18: a runner's recommendation, until the organizer decides.
-	items.push(...(await suggestionNeeds(db, group.id)));
+	items.push(...(await suggestionNeeds(db, group.id, today)));
 	// G13: a pickup whose two sheet counts differ, until the organizer chooses.
 	for (const c of (await sheetCounts(db, group.id)).filter((x) => !x.chosen)) {
 		const fields = { booking: c.bookingKey };
@@ -882,13 +882,23 @@ export async function recommendedFor(
 	});
 }
 
+/** ", today after 5 pm": the run's day, and the time the run's own words give, if any (G18). */
+function runWhen(run: Run, today: string): string {
+	const day = whenWords(run.date, today).replace(/^on /, '');
+	const time = /\b(?:after|before|by|around|at)\s+\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/i.exec(run.where_text ?? '')?.[0];
+	return `, ${day}${time ? ` ${time}` : ''}`;
+}
+
+/** A note as a sentence: "Lives on Mock Ave" ends with a period. */
+const sentence = (note: string) => (/[.!?]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`);
+
 /**
  * G18: one Updates item per open recommendation on a run still open with no
  * runner. "Alex recommends Morgan Fixture for Jordan's pickup." with "Make
  * Morgan the runner" and "Call Morgan", or for a write-in "Add Sam as a person"
  * and "Call Sam"; "Not now" closes it.
  */
-async function suggestionNeeds(db: Db, orgId: string): Promise<NeedItem[]> {
+async function suggestionNeeds(db: Db, orgId: string, today: string): Promise<NeedItem[]> {
 	const scoped = forOrg(db, orgId);
 	const open = (await scoped.select(schema.run_suggestion, isNull(schema.run_suggestion.closed_at))).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	if (open.length === 0) return [];
@@ -914,7 +924,7 @@ async function suggestionNeeds(db: Db, orgId: string): Promise<NeedItem[]> {
 			kind: 'sheets',
 			who: forWhom,
 			person: run.person_key,
-			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}.${sg.note ? ` "${sg.note}"` : ''}`,
+			words: `${by} recommends ${named} for ${forWhom}'s ${run.kind}${runWhen(run, today)}.${sg.note ? ` "${sentence(sg.note)}"` : ''}`,
 			actions: [
 				sg.person_key
 					? { label: `Make ${first} the runner`, post: '/updates?/suggestion', fields: { ...fields, how: 'made-runner' } }
@@ -924,7 +934,9 @@ async function suggestionNeeds(db: Db, orgId: string): Promise<NeedItem[]> {
 			],
 			// Dated when it was sent, so a fresh recommendation sits above older rows and is not folded under "Show n more".
 			at: sg.created_at,
-			late: false
+			late: false,
+			// Ahead of the group's other rows: a busy "Sheets to distribute" hid it behind "Show n more".
+			leads: true
 		});
 	}
 	return items;

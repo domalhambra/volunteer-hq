@@ -113,7 +113,8 @@ export const actions: Actions = {
 			when: text('when')
 		});
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
+		const next = personKey ? await stopMove(getDb(), org, personKey, before, new Date(), booking) : null;
+		flash(event.cookies, done.words, done.change, next);
 		redirect(303, safeBack(form.get('from'), BACK));
 	}
 };

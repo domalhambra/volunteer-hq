@@ -156,6 +156,10 @@ describe('the Pipeline rows', () => {
 		await db.insert(schema.run_suggestion).values({ org_id: orgId, run_id: run.id, by: 'alex', person_key: 'morgan', created_at: new Date('2026-12-09T15:00:00Z') });
 		const pl = await pipeline(db, await group(), NOW, 'week');
 		expect(pl.people.get(2)![0].recommends).toBe('Alex recommends Morgan');
+		// B2: once a runner is named, the recommendation is spent and the row no longer shows it.
+		await db.update(schema.sheet_run).set({ runner: 'Morgan Fixture', runner_key: 'morgan' }).where(eq(schema.sheet_run.id, run.id));
+		const after = await pipeline(db, await group(), NOW, 'week');
+		expect([...after.people.values()].flat().find((r) => r.name === 'Rowan Example')!.recommends).toBeNull();
 	});
 
 	test('the recommendation note clears once a runner is named on the run (B2)', async () => {

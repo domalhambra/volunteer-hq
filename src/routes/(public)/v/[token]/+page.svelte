@@ -186,7 +186,7 @@
 						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
 						{#if m.state !== 'cancelled'}
 							<div class="buttons">
-								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Tell us about sheets'}</Button>{/if}
+								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
 								{#if m.canConfirm}
 									<form method="POST" action="?/confirm">
 										<input type="hidden" name="booking" value={m.bookingKey} />

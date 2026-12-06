@@ -18,7 +18,7 @@ const plan = (over: Partial<BookingSheetsPlan> = {}): BookingSheetsPlan => ({
 });
 const base = { plan: plan(), runs: [], sheetsOut: 0, droppedSince: true, workbookGiver: null, readsWorkbook: false, setupOnFile: null, home: '9 Example Ave NW', shiftDate: '2025-12-09', today: '2025-12-08' };
 
-describe('bookingSheets, shared by the tags and Sheets to arrange', () => {
+describe('bookingSheets, shared by the tags and Sheets to distribute', () => {
 	test('a workbook giver counts only where the group still reads the workbook (S14)', () => {
 		expect(bookingSheets({ ...base, workbookGiver: 'Alex Sample', readsWorkbook: false }).assigned).toBe(false);
 		expect(bookingSheets({ ...base, workbookGiver: 'Alex Sample', readsWorkbook: true }).assigned).toBe(true);

@@ -1,5 +1,5 @@
 /**
- * One booking's sheets, as the tags and Sheets to arrange both read them:
+ * One booking's sheets, as the tags and Sheets to distribute both read them:
  * whether a giver is named, and the flat tag (8.1). Pure: no database, no
  * clock. Imports only other pure schedule modules, so either side may use it.
  */

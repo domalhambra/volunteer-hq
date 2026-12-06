@@ -209,4 +209,22 @@ describe('after any job, the note names the move (10.3, I10)', () => {
 		expect(got.next).toMatchObject({ n: 7 });
 		expect(got.next?.words).toMatch(/^Rowan moved to 7 Signatures collected by campaign\./);
 	});
+
+	test('naming who picks up on one shift, while a later shift holds them at 5, says which shift (B1)', async () => {
+		await db.insert(schema.person).values({ org_id: orgId, source_key: 'email:alex@example.org', source_row: 902, name: 'Alex Sample', can_run_sheets: true });
+		await run(book.actions.book as never, { path: '/book', form: { person: ROWAN, shift: THU, how: 'book' } });
+		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.person_key, ROWAN)));
+		const LATER = 'shift:place:test plaza:2025-12-05:17:00-19:00';
+		await db.insert(schema.shift).values({ org_id: orgId, source_key: LATER, source_row: 0, place_key: 'place:test plaza', date: '2025-12-05', start_time: '17:00', end_time: '19:00', spots: 3 });
+		await run(book.actions.book as never, { path: '/book', form: { person: ROWAN, shift: LATER, how: 'book' } });
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		await run(report.actions.default as never, { path: '/people/x/report', params: { key: ROWAN }, form: { booking: b.source_key, went: 'yes', signatures: '20', sheets: '4', way: 'pickup', pickup_where: '12 Sample St NE', pickup_when: 'after 5' } });
+		for (const day of ['2025-12-08', '2025-12-12']) {
+			const named = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'runner:email:alex@example.org', where: '', day } });
+			// Friday evening's shift has no report, so Rowan stays at 5; the note says that, not "no pickup planned".
+			expect(named.next, day).toMatchObject({ n: 5 });
+			expect(named.next?.words, day).toMatch(/^Saved for this shift\. Rowan is still at 5 After action: Volunteer signature collection report for Fri Dec 5 · Test Plaza: /);
+			expect(named.next?.words, day).not.toContain('no pickup planned');
+		}
+	});
 });

@@ -760,7 +760,7 @@ describe('a drop-off planned from its open run (G8, PF13)', () => {
 	});
 });
 
-describe('sheets to arrange, the delivery gate, and Updates (8.3, 8.4, S2, G20)', () => {
+describe('sheets to distribute, the delivery gate, and Updates (8.3, 8.4, S2, G20)', () => {
 	// NOW is Monday, December 8, 10 am in New York.
 	const ROBIN = 'email:robin@example.org';
 	const BLAKE = 'email:blake@example.org';
@@ -787,7 +787,7 @@ describe('sheets to arrange, the delivery gate, and Updates (8.3, 8.4, S2, G20)'
 		return key;
 	}
 
-	test('sheets to arrange lists the next 7 days, pencilled included, soonest first, red within 3', async () => {
+	test('sheets to distribute lists the next 7 days, pencilled included, soonest first, red within 3', async () => {
 		await addRobin();
 		const fri = await booking(ROBIN, '2025-12-12', 'pencilled');
 		const tue = await booking(ROBIN, '2025-12-09');
@@ -968,7 +968,7 @@ describe('Task 8 fix round 1', () => {
 		expect(await confirmOwn(db, orgId, 'o', ROBIN, 0, { now: NOW })).toEqual({ ok: false, why: 'Type a number of sheets.' });
 	});
 
-	test('the schedule tag and Sheets to arrange agree for the same booking', async () => {
+	test('the schedule tag and Sheets to distribute agree for the same booking', async () => {
 		await addRobin();
 		const tue = await booking(ROBIN, '2025-12-09');
 		await saveSheetPlan(db, orgId, 'o', [tue], drop, { now: NOW });

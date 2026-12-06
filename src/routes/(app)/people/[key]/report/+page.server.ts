@@ -43,7 +43,7 @@ export const actions: Actions = {
 		const done = await enterReport(getDb(), group, member.email, key, form);
 		if (!done.ok) return fail(400, { error: done.why });
 		// 10.3: the note names the move.
-		flash(event.cookies, done.words, undefined, await stopMove(getDb(), group, key, before));
+		flash(event.cookies, done.words, undefined, await stopMove(getDb(), group, key, before, new Date(), String(form.get('booking') ?? '') || null));
 		redirect(303, safeBack(form.get('from'), `/people/${encodeURIComponent(key)}`));
 	}
 };

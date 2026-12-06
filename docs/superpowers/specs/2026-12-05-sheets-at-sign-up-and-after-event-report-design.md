@@ -10,7 +10,7 @@ Every name, address and count in this document is made up.
 
 Each choice made here without a ruling from Dom, Lea or Dennis is marked **Decision** with its reason, so it can be overturned. The questions that need their answer are in section 14.
 
-Two red team reviews of 2026-12-05 (a walk of one volunteer and one runner through every stop in each mode, and a review of the two-way sync and the rest of the app) were ruled on the same day. Their rulings are rolled into the sections they concern, and their decisions are listed in section 15 (W4 to W13, S12 to S18, R3 to R7, C2 to C5, G19 to G25). This document is the one authority; where an earlier line and a ruling disagreed, the line was replaced.
+Two red team reviews of 2026-12-05 (a walk of one volunteer and one runner through every stop in each mode, and a review of the two-way sync and the rest of the app) were ruled on the same day. Their rulings are rolled into the sections they concern, and their decisions are listed in section 15 (W4 to W14, S12 to S18, R3 to R7, C2 to C5, G19 to G25). This document is the one authority; where an earlier line and a ruling disagreed, the line was replaced.
 
 ## 1. Why
 
@@ -74,7 +74,7 @@ This design adds the two questions, makes every answer flow onward to the organi
 ### 5.1 When it is asked
 
 - On the own link (`/v/<token>`), right after a successful `take` of one or more spots, when the group has the petition on. The redirect goes to the sheets screen for the bookings just made, not back to the list. The thank-you line for the booking is the screen's first line.
-- On the own link at any time: each shift on "Your shifts" shows its sheet tag and a row key "Change" (or "Tell us about sheets" when there is no answer), which opens the same screens for that booking.
+- On the own link at any time: each shift on "Your shifts" shows its sheet tag and a row key "Change" (or "Do you have sheets for this shift?" when there is no answer; Dom, 2026-12-06), which opens the same screens for that booking.
 - On the moved group's sign-up page (`/join/<slug>`): one optional fieldset under "Pick spots", "Petition sheets (if you picked a spot)", with the same four choices and, under "Please drop some off", the address field. The sign-up page has no link session yet, so it asks in the form itself. Its answer applies to every spot picked. Task 12's "What happens next" step about sheets is worded from the answer (5.6). **Decision S18. On the sign-up page a drop-off address is accepted only for a new person.** When the page matches an existing person by email or phone, the address field is not offered and the drop-off line reads "Your organizer will confirm where to bring them." Why: the same as S1; anyone who knows Avery's email could otherwise send 40 sheets to an address they typed.
 - **Decision S1. Not on the synced fallback** (phone or email, no link). That page shows nothing about the person and only adds a flagged Tentative booking (D13). An address typed there by someone else would send paper to a stranger. The fallback's booked page adds one line: "Your organizer will ask about petition sheets when they check the booking."
 - By an organizer, for a volunteer on the phone (step 1's "a volunteer who enters it by hand"): the person page's "Petition sheets" panel (8.2) has the same questions as one compact form.
@@ -150,9 +150,23 @@ One `sheet_plan` row per booking (section 11). The answer, the count guess, the 
 
 ### 5.5 The workbook (synced groups)
 
-The app already writes the Volunteer and Status cells of a booking's own Shifts row, found by its hidden ID, and appends a reopened row after a cancel. This design adds one cell on that same row, With circulator (W2), and the Sheet log cells of W3. It adds no tab and no column, and changes nothing the workbook's formulas use.
+The app already writes the Volunteer and Status cells of a booking's own Shifts row, found by its hidden ID, and appends a reopened row after a cancel. This design adds cells on that same row, With circulator (W2) and Sheets plan and Return plan (W14), and the Sheet log cells of W3. It adds no tab, and changes nothing the workbook's formulas use.
 
-**Decision W1 (superseded by W3, 2026-12-05). Two optional Shifts columns, "Sheets plan" and "Return plan".** The answer was to go beside the booking on Shifts, so the Sheet log would stay Dennis's record of paper actually moving. Dom chose instead to keep the Sheet log complete (W3) and add no column. Nothing is written to a "Sheets plan" or "Return plan" column, and the reader does not look for them.
+**Decision W1 (superseded by W3, 2026-12-05). Two optional Shifts columns, "Sheets plan" and "Return plan".** The answer was to go beside the booking on Shifts, so the Sheet log would stay Dennis's record of paper actually moving. Dom chose instead to keep the Sheet log complete (W3) and add no column. Nothing is written to a "Sheets plan" or "Return plan" column, and the reader does not look for them. W14 (2026-12-06) brought the two columns back as a two-way copy of the plan, beside the complete Sheet log, not in place of it.
+
+**Decision W14. Sheets plan and Return plan on Shifts, both ways (Dom, 2026-12-06).** Two optional columns at the right end of Shifts carry each booking's plan, so the plan can be set in the app or typed in the workbook. Each cell holds one word from a fixed list, a dropdown in the workbook (`src/lib/schedule/planCells.ts`):
+
+| Column | Words |
+|---|---|
+| Sheets plan | Has sheets, Prints their own, Will pick up, Needs a drop-off, Not sure yet |
+| Return plan | We pick them up, They drop them off, Hand to organizer at shift, Decide after the shift |
+
+- **App to workbook.** Every save of a plan (a sheets answer, a way back, an Undo of either) writes both words on the booking's own row, by the rules for writes to Shifts below. A cell that already says the same is left alone. A cell holding words not on the list is a note typed by hand and is never written over.
+- **Workbook to app.** After each good read, a word from the list that differs from the plan, and that the app did not write itself, was typed in the workbook. The app takes it in through its own saves, answered by "workbook" (the person page says "typed on Shifts in the workbook"). A new Sheets plan keeps the count, address and pickup spot the app has; a drop-off typed with no address saves with none, as a sign-up may (S18). A Return plan of We pick them up uses the address on People, or none. A blank cell, words not on the list, a Return plan with no Sheets plan, and a kind the group does not allow (Prints their own when the group does not print) change nothing.
+- **Which side wins.** The newest change that reaches the workbook. A row with an app write the read cannot show yet is left alone by that read. An app write expects the cell as the app last knew it, so a word typed since the last read is never written over: the write fails as changed, and the next read takes the typed word in. A typed plan cell is not a parity miss.
+- **Nothing breaks.** The columns are optional. A workbook without both reads and writes as before, and the app writes neither cell. The reader finds columns by header name, so their place at the right end moves nothing the formulas use. Mirror groups get no writes and take nothing in; moved groups do not write the workbook.
+
+Why: Dom wants the plan where Dennis already works, without giving up the app's flow. Cost if wrong: two places say the plan; the Sheet log stays the record of paper actually moving (W3).
 
 **Writes to Shifts.** Every Shifts write this design adds (W2's With circulator):
 
@@ -427,7 +441,7 @@ A "Petition sheets" panel, under Shifts, when the petition is on:
 
 ### 8.3 Petition, Who has sheets
 
-**One restructure, and why.** The page today lists holders first. It becomes the custody page in pipeline order, with four sections above the holders: "Sheets to arrange (next 7 days) · <n>", with the 3-day late rule shown in red, "After shifts: signatures to collect · <n>" (the built still-out list, now grouped by way back, 9), "Drop-offs to expect · <n>", and "Blank sheets to collect · <n>" (zero-count reports with a way back, C5). The holders list and the planned runs stay below. Runner stock never shows among the holders (C3); signed sheets with a runner show in the collect section as "with Alex". Why: the page is where paper is handled, and today it starts at the middle of the chain (who holds sheets). Putting the job before the shift first and the job after it second is a real shift toward the pipeline: the organizer works it top to bottom. Nothing is removed.
+**One restructure, and why.** The page today lists holders first. It becomes the custody page in pipeline order, with four sections above the holders: "Sheets to distribute (next 7 days) · <n>", with the 3-day late rule shown in red, "After shifts: signatures to collect · <n>" (the built still-out list, now grouped by way back, 9), "Drop-offs to expect · <n>", and "Blank sheets to collect · <n>" (zero-count reports with a way back, C5). The holders list and the planned runs stay below. Runner stock never shows among the holders (C3); signed sheets with a runner show in the collect section as "with Alex". Why: the page is where paper is handled, and today it starts at the middle of the chain (who holds sheets). Putting the job before the shift first and the job after it second is a real shift toward the pipeline: the organizer works it top to bottom. Nothing is removed.
 
 Each row: name, shift, tag, return line, one key. In a synced group the row keeps the app's keys ("Sheets are assigned", "Sheets are ready for <first>", "Name who picks up"), and a cell the app wrote shows "The app wrote this on the Sheet log: Rowan Example, Dec 7" (the Circulator and the date). Words to type show only for the cells the app never writes (G24): "When the sheets reach Rowan, type Delivered on on Rowan's Sheet log row."
 
@@ -435,7 +449,7 @@ Each row: name, shift, tag, return line, one key. In a synced group the row keep
 
 ### 8.4 Updates
 
-New kinds, beside the screen review's groups, in this order after "Answers to record": "Sheets to arrange (next 7 days) · <n>" (named and counted as on Who has sheets, the 3-day late rule in red), "Signature collection reports to chase · <n>", "Signatures to collect · <n>". Items:
+New kinds, beside the screen review's groups, in this order after "Answers to record": "Sheets to distribute (next 7 days) · <n>" (named and counted as on Who has sheets, the 3-day late rule in red), "Signature collection reports to chase · <n>", "Signatures to collect · <n>". Items:
 
 | Id | Words | Keys |
 |---|---|---|
@@ -798,6 +812,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | W11 | Undo in synced queues the reverse Sheet log writes through the same guards; a refused reverse leaves Dennis's words and says so. | 5.5, 11 |
 | W12 | A synced cancel or move never clears the Sheet log by itself: Updates offers "Clear the app's cells" or "Keep it"; late delivery days are flagged. | 5.5, 9.2 |
 | W13 | Mode changes keep every record and change only who writes; the export writes stacks and runs into the Sheet log sheet. | 5.7 |
+| W14 | Optional Sheets plan and Return plan columns on Shifts carry the plan both ways, one dropdown word each; the newest change that reaches the workbook wins, and a note typed by hand is never written over (Dom). | 5.5 |
 | R1 | The report is on the own link, not a new token. | 6.1 |
 | R2 | A finished report marks the after-record done. | 6.3 |
 | R3 | The report asks about how many sheets have signatures (optional); G13 compares sheet counts. | 6.2 |
@@ -830,7 +845,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | G17 | On screen the drop spot's taker is the Petition Keeper (Dom). | 9.2 |
 | G18 | "Recommend someone else" on an open run: a runner names another runner or writes someone in; it reaches Updates and the Pipeline, and only the organizer asks or books (Dom). | 9.2 |
 | G19 | People rows keep their keys; the Pipeline adds only the disc and tag; the person page strip leads when it disagrees with the panel. | 10.3 |
-| G20 | One Updates item per job: the new items replace the built ones for the same job; G13's item is `sheet-counts-differ`; "Sheets to arrange (next 7 days)" is named alike on Updates and Who has sheets. | 8.4, 8.3 |
+| G20 | One Updates item per job: the new items replace the built ones for the same job; G13's item is `sheet-counts-differ`; "Sheets to distribute (next 7 days)" is named alike on Updates and Who has sheets. | 8.4, 8.3 |
 | G21 | The own link has one filled key: a report due, then "I got them", then Done on the next run, then the open spots. | 6.1 |
 | G22 | `/r/<token>` redirects to the own link; the runner message carries the own link. | 9.2 |
 | G23 | Pop-ups on every organizer screen the screen-review mockups mark, through one `JobDialog`, chosen by `data-job`, with `safeBack` without script. | 10.1 |

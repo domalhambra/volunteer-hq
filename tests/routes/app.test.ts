@@ -1193,7 +1193,7 @@ describe('petition places (change 35)', () => {
 	});
 });
 
-describe('sheets to arrange on Who has sheets and Updates (8.3, 8.4)', () => {
+describe('sheets to distribute on Who has sheets and Updates (8.3, 8.4)', () => {
 	// Today is Tuesday, December 2; Robin is on Thursday's Example Market shift.
 	const ROBIN = 'email:robin@example.org';
 	const ROBIN_THU = 'booking:robin:thu';
@@ -1215,17 +1215,20 @@ describe('sheets to arrange on Who has sheets and Updates (8.3, 8.4)', () => {
 		await robinOnThursday('moved');
 		const n = (await sheetsData()).arrange.length;
 		expect(n).toBeGreaterThan(0);
-		expect(await sheetsBody()).toContain(`Sheets to arrange (next 7 days) · ${n}`);
+		expect(await sheetsBody()).toContain(`Sheets to distribute (next 7 days) · ${n}`);
 		// Updates keeps a window per member, so the member is a stored row.
 		const [me] = await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer' }).returning();
 		const u = (await updates.load(await eventFor(db, orgId, { path: '/updates', memberId: me.id }))) as { groups: { kind: string; heading: string }[] };
-		expect(u.groups.find((g) => g.kind === 'sheets')?.heading).toBe(`Sheets to arrange (next 7 days) · ${n}`);
-		// Sheets to arrange comes right after Answers to record.
+		expect(u.groups.find((g) => g.kind === 'sheets')?.heading).toBe(`Sheets to distribute (next 7 days) · ${n}`);
+		// Sheets to distribute comes right after Answers to record.
 		const kinds = u.groups.map((g) => g.kind);
 		expect(kinds.indexOf('sheets')).toBe(kinds.includes('answers') ? kinds.indexOf('answers') + 1 : 0);
 		// Thursday is within 3 days: red on both.
 		expect(await sheetsBody()).toMatch(/<p class="[^"]*\blate\b[^"]*">Thursday at Example Market<\/p>/);
 		const body = render(updatesPage as never, { props: { data: u, form: null } as never }).body;
+		// The heading reads "distribute", the organizer's word for this job (Dom, 2026-12-06).
+		expect(body).toContain(`Sheets to distribute (next 7 days) · ${n}`);
+		expect(body).not.toContain('Sheets to arrange');
 		expect(body).toMatch(/<p class="[^"]*\blate\b[^"]*">Robin has no sheets assigned for Thursday at Example Market\.<\/p>/);
 	});
 
@@ -1467,6 +1470,8 @@ describe('the Petition sheets panel on the person page (8.2)', () => {
 		expect(body).toContain("Alex's 5 is right");
 		expect(body).toContain("Finley's 6 is right");
 		expect(body).toContain('A different number');
+		// P6: before a choice, the card says what totals use.
+		expect(body).toContain('Until you choose, totals use the lower count, 5.');
 
 		// "A different number": How many sheets came back?
 		const countPath = `/petition/count?booking=${q(FINLEY_THU)}&from=${q(path)}`;
