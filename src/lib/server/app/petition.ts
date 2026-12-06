@@ -784,7 +784,7 @@ export async function finishRun(
 		}
 		// The campaign has them already (red team 4): no second receipt, nothing carried; the run is off.
 		if (await signedAllIn(t, orgId, run.person_key)) {
-			const off = await updateTracked(t, orgId, { by, batch, words: `The pickup from ${name} is off: the campaign has the sheets.` }, 'sheet_run', runId, { flag: 'cancelled' });
+			const off = await updateTracked(t, orgId, { by, batch, words: `The pickup from ${name} is off: ${RECEIVED_OFF}` }, 'sheet_run', runId, { flag: 'cancelled' });
 			return { words: 'Saved. The campaign has these sheets already. Nothing to bring.', change: off?.change };
 		}
 		const words = `${who} picked up sheets from ${name}.`;
@@ -999,11 +999,14 @@ export async function signedAllIn(t: Db, orgId: string, personKey: string): Prom
  * (S11). A pickup a runner has taken stays, for the organizer and the runner
  * to settle. Every receipt calls it: Got them, Got them from Alex, `/after`.
  */
+/** The end of the history line when a receipt calls a pickup off; the runner's line reads it back (C). */
+export const RECEIVED_OFF = 'the campaign has the sheets.';
+
 export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
 	if (!(await signedAllIn(t, orgId, personKey))) return;
 	// A taken pickup is called off too (red team 4): the runner's link says the sheets are in.
 	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r));
-	for (const r of runs) await updateTracked(t, orgId, { ...who, words: 'The pickup is off: the campaign has the sheets.' }, 'sheet_run', r.id, { flag: 'cancelled' });
+	for (const r of runs) await updateTracked(t, orgId, { ...who, words: `The pickup is off: ${RECEIVED_OFF}` }, 'sheet_run', r.id, { flag: 'cancelled' });
 }
 
 /**

@@ -825,3 +825,17 @@ describe('last verification: a new runner after They haven\'t come (A)', () => {
 		}
 	});
 });
+
+describe('last verification: why a pickup was called off is read from what called it off (C)', () => {
+	test('a receipt call-off keeps its line after Finley books a new shift', async () => {
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin', source_row: 0, place_key: 'app:nowhere', date: '2025-12-06', start_time: '10:00', end_time: '12:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin', state: 'booked', with_circulator: 34 });
+		const made = await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 10, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null);
+		// Finley works another shift today, nothing reported yet.
+		await scoped().insert(schema.shift, { source_key: 'app:shift-fin-2', source_row: 0, place_key: 'app:nowhere', date: TODAY, start_time: '09:00', end_time: '11:00', spots: 2 });
+		await scoped().insert(schema.booking, { source_key: 'app:booking-fin-2', source_row: 0, person_key: FINLEY, shift_key: 'app:shift-fin-2', state: 'booked' });
+		expect((await calledOff(db, orgId, ALEX, TODAY)).find((o) => o.id === made.id)?.line).toBe("The campaign has Finley's signed sheets. No pickup needed.");
+	});
+});

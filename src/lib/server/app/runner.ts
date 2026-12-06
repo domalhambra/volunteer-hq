@@ -15,7 +15,7 @@ import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn, signedAllIn } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn, RECEIVED_OFF } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
@@ -427,9 +427,8 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		const first = firstName(p?.name);
 		if (r.kind === 'pickup') {
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
-			const line = (await signedAllIn(db, orgId, r.person_key))
-				? `The campaign has ${first}'s signed sheets. No pickup needed.`
-				: `${await whoCalledOff(db, orgId, r.id)} took this pickup off the plan. Nothing to collect.`;
+			const off = await whoCalledOff(db, orgId, r.id);
+			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect.`;
 			out.push({ id: r.id, title: `Pick up signed sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line });
 			continue;
 		}
@@ -908,13 +907,18 @@ export async function keepForAnotherRun(db: Db, orgId: string, by: string, runId
 	});
 }
 
-/** The member who last flagged a run `cancelled`, by first name, else "Your organizer". */
-async function whoCalledOff(db: Db, orgId: string, runId: string): Promise<string> {
+/**
+ * What called a run off, read from the history line that flagged it
+ * `cancelled` (C): a receipt (its words end with `RECEIVED_OFF`), else the
+ * member who did, by first name, else "Your organizer".
+ */
+async function whoCalledOff(db: Db, orgId: string, runId: string): Promise<{ received: boolean; who: string }> {
 	const scoped = forOrg(db, orgId);
 	const [line] = (await scoped.select(schema.change, eq(schema.change.record_key, runId)))
 		.filter((l) => l.table_name === 'sheet_run' && !l.undone_at && !l.undoes && l.after?.flag === 'cancelled' && l.before?.flag !== 'cancelled')
 		.sort((a, b) => b.at.getTime() - a.at.getTime());
-	if (!line) return 'Your organizer';
+	if (!line) return { received: false, who: 'Your organizer' };
+	if (line.words.endsWith(RECEIVED_OFF)) return { received: true, who: '' };
 	const [m] = await scoped.select(schema.member, eq(schema.member.email, line.by));
-	return m?.name ? firstName(m.name) : 'Your organizer';
+	return { received: false, who: m?.name ? firstName(m.name) : 'Your organizer' };
 }
