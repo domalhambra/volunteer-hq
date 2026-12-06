@@ -3,6 +3,8 @@ import { LATE } from '../../src/lib/schedule/custody';
 import { addDays } from '../../src/lib/schedule/dates';
 import {
 	STOPS,
+	lateReason,
+	lateReasons,
 	stopOf,
 	stopsFor,
 	timeAtStop,
@@ -455,5 +457,25 @@ describe('timeAtStop', () => {
 		expect(timeAtStop(6, booking(ago(3), { report: report() }), planned)).toEqual(at(ago(2)));
 		// A Sheet log date when no receipt time is known.
 		expect(timeAtStop(7, booking(ago(3), { keeperReceivedOn: ago(1) }), null)).toEqual(new Date(`${ago(1)}T00:00:00Z`));
+	});
+});
+
+describe('late reasons on the stop key (D2)', () => {
+	test('each late row has a short reason; rows that differ only by a day or number share one', () => {
+		expect(lateReason('Not called in 3 days')).toBe('not called in 3 days');
+		expect(lateReason('Shift soon, no sheets')).toBe('shift soon, no sheets');
+		expect(lateReason('Handoff day passed, not delivered')).toBe('handoff overdue');
+		expect(lateReason('No report yet')).toBe(`no report after ${LATE.noReportDays} days`);
+		expect(lateReason('Nobody to collect yet')).toBe('nobody to collect yet');
+		expect(lateReason("Kept for Thursday's shift")).toBe(lateReason('Kept for a later shift'));
+		expect(lateReason('Out 9 days')).toBe(lateReason('Out 12 days'));
+	});
+
+	test('reasons are counted, the most first; on-time rows are left out', () => {
+		expect(lateReasons(['No report yet', null, 'Nobody to collect yet', 'No report yet'])).toEqual([
+			{ n: 2, words: `no report after ${LATE.noReportDays} days` },
+			{ n: 1, words: 'nobody to collect yet' }
+		]);
+		expect(lateReasons([null, null])).toEqual([]);
 	});
 });

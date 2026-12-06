@@ -111,6 +111,16 @@ describe('the Pipeline page', () => {
 		expect(panel).toContain('See all 5 below');
 	});
 
+	test('the stop key names why people are late, with how many (D2)', async () => {
+		await newSignup('p1', 'Rowan Example', 9);
+		await newSignup('p2', 'Avery Sample', 8);
+		await newSignup('p3', 'Alex Sample', 1);
+		const html = await page('/pipeline?stop=1');
+		const key = html.slice(html.indexOf('<summary'), html.indexOf('</summary>'));
+		expect(key).toContain('2 not called in 3 days');
+		expect(key).not.toContain('waited too long');
+	});
+
 	test('a dropdown row that needs a giver carries its key; other rows carry none', async () => {
 		await person('pd', 'Rowan Example');
 		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
