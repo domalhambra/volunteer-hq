@@ -1187,15 +1187,15 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect((await handoffsOf(FINLEY)).find((h) => h.what_happened === 'Filled sheets turned in')?.signatures).toBe(34);
 	});
 
-	test('a receipt calls off only a pickup nobody has taken', async () => {
+	test('a receipt calls off a pickup, taken or not (red team 4)', async () => {
 		await reported();
-		// Rowan's pickup has a runner, not done yet: it stays for the organizer and Alex to settle.
+		// Rowan's pickup has a runner, not done yet: the receipt calls it off too, and Alex's link says the sheets are in.
 		const open = (await scoped().select(schema.sheet_run, eq(schema.sheet_run.person_key, ROWAN))).find((r) => r.kind === 'pickup')!;
 		await planRun(db, orgId, DANA, { kind: 'pickup', personKey: ROWAN, runner: 'Alex Sample', runnerKey: ALEX, date: '2025-12-09', where: null, sheets: 10, runnerKnows: true, runId: open.id });
 		await receiveSigned(db, orgId, DANA, [FIN_SAT, ROW_SAT], null);
 		const runs = await scoped().select(schema.sheet_run);
 		expect(runs.find((r) => r.person_key === FINLEY)?.flag).toBe('cancelled');
-		expect(runs.find((r) => r.person_key === ROWAN)).toMatchObject({ flag: null, runner: 'Alex Sample' });
+		expect(runs.find((r) => r.person_key === ROWAN)).toMatchObject({ flag: 'cancelled', runner: 'Alex Sample' });
 	});
 
 	test('Got them from someone who holds nothing of that person is refused', async () => {
