@@ -5,6 +5,7 @@ import { openUpdates, updatesFor } from '../../src/lib/server/app/updates';
 import { bringBack, needsFor, setAsideItem, sheetLogNeeds, snoozeItem } from '../../src/lib/server/app/needs';
 import { petitionNeeds } from '../../src/lib/server/app/petition';
 import { needKind } from '../../src/lib/schedule/needs';
+import { reportLine, wayBackPart } from '../../src/lib/schedule/sheets';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup, WED_EVENING } from '../helpers/seed';
@@ -265,3 +266,81 @@ describe('a suggested place', () => {
 	});
 });
 
+
+describe('a finished report line (Dom, 2026-12-06)', () => {
+	const finishedAt = new Date(NOW.getTime() - HOUR);
+	const report = (booking: string, extra: Partial<typeof schema.shift_report.$inferInsert> = {}) =>
+		db
+			.insert(schema.shift_report)
+			.values({ org_id: orgId, booking_key: booking, person_key: 'email:finley@example.org', shift_key: 'shift:made-up', went: 'yes', signatures: 34, answered_by: 'volunteer:email:finley@example.org', finished_at: finishedAt, ...extra })
+			.returning()
+			.then(([r]) => r);
+	// The history line finishing a report writes (report.ts, finishIfDone).
+	const finishLine = (r: typeof schema.shift_report.$inferSelect, words: string, at = finishedAt, by = 'volunteer:email:finley@example.org') =>
+		addChange(at, words, { by, table_name: 'shift_report', record_key: r.id, before: null, after: { id: r.id, finished_at: r.finished_at?.toISOString() ?? null } });
+	const reportLines = async (since = new Date(NOW.getTime() - 2 * 86_400_000)) =>
+		(await updatesFor(db, await group(), since, NOW)).days.flatMap((d) => d.lines).filter((l) => l.words.includes('reported'));
+
+	test('since the last visit: the existing line gains the way back and a link, and keeps Undo and who answered', async () => {
+		const r = await report('booking:a', { return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.');
+		const lines = await reportLines();
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatchObject({
+			words: 'Finley reported 34 signatures from Sample Farmers Market. Way back: pick up from 12 Sample St NE after 5 pm.',
+			kind: 'change',
+			href: '/people/email%3Afinley%40example.org',
+			by: 'The volunteer',
+			canUndo: true
+		});
+	});
+
+	test('a report finished before the last visit makes no line', async () => {
+		const old = new Date(NOW.getTime() - 5 * 86_400_000);
+		const r = await report('booking:a', { return_how: 'none', finished_at: old });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.', old);
+		expect(await reportLines()).toHaveLength(0);
+	});
+
+	test('an unfinished report adds nothing to a line', async () => {
+		const r = await report('booking:a', { return_how: 'none', finished_at: null });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.');
+		expect((await reportLines())[0]).toMatchObject({ words: 'Finley reported 34 signatures from Sample Farmers Market.', href: null });
+	});
+
+	test('a did-not-go report reads as before, with the link and no way back', async () => {
+		const r = await report('booking:a', { went: 'no', signatures: null, return_how: 'keep' });
+		await finishLine(r, 'Finley reported not going to Sample Farmers Market.', finishedAt, 'organizer@example.org');
+		expect((await reportLines())[0]).toMatchObject({
+			words: 'Finley reported not going to Sample Farmers Market.',
+			href: '/people/email%3Afinley%40example.org',
+			by: 'organizer@example.org'
+		});
+	});
+
+	test('the way back is in the person page words, the handover named as the person page names it', async () => {
+		const [sam] = await db.insert(schema.member).values({ org_id: orgId, email: 'sam@example.org', role: 'organizer', name: 'Sam Member' }).returning();
+		const r = await report('booking:a', { return_how: 'handover', return_who_key: sam.id });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.');
+		const words = (await reportLines())[0].words;
+		const page = reportLine(r, { date: '2025-12-03', where: 'Sample Farmers Market' }, '2025-12-04', 'Sam Member');
+		expect(words).toBe('Finley reported 34 signatures from Sample Farmers Market. Way back: hands them to Sam Member.');
+		expect(page.endsWith(` Way back: ${wayBackPart(r, 'Sam Member')}.`)).toBe(true);
+		expect(words.endsWith(page.slice(page.indexOf(' Way back:')))).toBe(true);
+	});
+
+	test('an undone report, gone from the record, keeps its plain line', async () => {
+		const r = await report('booking:a', { return_how: 'none' });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.', finishedAt, 'volunteer:x');
+		await db.delete(schema.shift_report).where(eq(schema.shift_report.id, r.id));
+		expect((await reportLines())[0]).toMatchObject({ words: 'Finley reported 34 signatures from Sample Farmers Market.', href: null });
+	});
+
+	test('a suggested place stays its own line', async () => {
+		const r = await report('booking:a', { return_how: 'none', places: 'near the Sample library' });
+		await finishLine(r, 'Finley reported 34 signatures from Sample Farmers Market.');
+		const all = (await updatesFor(db, await group(), new Date(NOW.getTime() - 2 * 86_400_000), NOW)).days.flatMap((d) => d.lines).map((l) => l.words);
+		expect(all).toContain('Finley reported 34 signatures from Sample Farmers Market. Way back: has no sheets.');
+		expect(all.filter((w) => w.endsWith('suggested a place: near the Sample library.'))).toHaveLength(1);
+	});
+});
