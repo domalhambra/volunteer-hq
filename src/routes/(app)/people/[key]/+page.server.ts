@@ -17,7 +17,7 @@ import {
 	type PersonField
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
-import { addDays, daysBetween, dateWords, monthDayWords, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
+import { addDays, daysBetween, dateWords, monthDayWords, shortDateWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { spotsFor } from '../../../../lib/server/app/refill';
 import { appEdits, canChange, keepsReading, writesWorkbook } from '../../../../lib/server/app/mode';
 import { arrangeKey, firstName, gaveWithGap, openRun, type ArrangeRow } from '../../../../lib/server/app/petition';
@@ -152,6 +152,13 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 	const counts = await Promise.all(
 		(await sheetCounts(db, org.id, key)).map(async (c) => ({
 			bookingKey: c.bookingKey,
+			// W14: "Shay's sheets from Saturday: two counts", and without ": two counts" once chosen.
+			heading: `${c.first}'s sheets${c.shiftDate ? ` from ${daysBetween(c.shiftDate, todayIn(org.time_zone)) < 7 ? weekdayWords(c.shiftDate) : shortDateWords(c.shiftDate)}` : ''}`,
+			// The two counts as sheet badges, each a guess until one is chosen (limonite edge).
+			badges: [
+				{ n: c.reported, unit: c.reported === 1 ? 'sheet' : 'sheets', what: `${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`, tone: 'said' as const },
+				{ n: c.taken, unit: c.taken === 1 ? 'sheet' : 'sheets', what: `${c.runner} picked up`, tone: 'said' as const }
+			],
 			reported: `${c.reported} ${c.reported === 1 ? 'sheet' : 'sheets'}, ${c.first} reported${c.signatures !== null ? `, ${c.signatures} ${c.signatures === 1 ? 'signature' : 'signatures'}` : ''}`,
 			taken: `${c.taken} ${c.taken === 1 ? 'sheet' : 'sheets'}, ${c.runner} picked up`,
 			// Before a choice, the totals take the lower count (G13); the mockup says so under the badges.

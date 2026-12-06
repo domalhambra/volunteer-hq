@@ -162,13 +162,15 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 			id: r.id,
 			kind: r.kind,
 			date: r.date,
+			// W15, 87510607: "Tomorrow, Thu Dec 10 · Drop 40 sheets with Rowan", then the place, the volunteer's words
+			// and, on a pickup, what they reported: "40 Example Rd NE · after 5 · Shay reported 6 sheets".
 			title:
 				r.kind === 'delivery'
-					? `Drop off ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} to ${r.name}`
-					: `Pick up signed sheets from ${r.name}`,
+					? `Drop ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} with ${r.first}`
+					: `Pick up signed sheets from ${r.first}`,
 			when: dayChoiceWords(r.date, today),
 			address: r.address,
-			note: r.note,
+			detail: [r.address, r.note, r.kind === 'pickup' && r.reported !== null ? `${r.first} reported ${sheetsWord(r.reported)}` : null].filter(Boolean).join(' · ') || null,
 			sheets: r.sheets,
 			reported: r.reported,
 			knows: r.knows,

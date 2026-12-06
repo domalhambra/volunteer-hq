@@ -428,7 +428,8 @@ export async function myRuns(db: Db, orgId: string, personKey: string): Promise<
 
 /** The runner's line on a flagged run (G14, S11), or null. */
 function runLine(r: Run, first: string): string | null {
-	if (r.flag === 'not_come') return `${first} says the sheets haven't come. Your organizer knows.`;
+	// The mockup's words (thread 8a360375): the runner learns what to do if they did deliver.
+	if (r.flag === 'not_come') return `${first} says the sheets haven't come. If you delivered them, press Done and your organizer sees both.`;
 	const to = movedTo(r.flag);
 	return to ? `${first} moved to ${formatDay(to)}. Your organizer may change this run.` : null;
 }
