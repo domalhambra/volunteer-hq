@@ -324,6 +324,19 @@ describe('getting signatures back on Updates (8.4, 9, C5)', () => {
 		expect((await needs()).some((r) => r.id === 'pickup-unplanned:b:finley')).toBe(false);
 	});
 
+	test('blank-back replaces petition-held for a person whose report has no signatures (G20)', async () => {
+		await saturday();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
+		// Held past the overdue days, so petition-held is up.
+		await out(FINLEY, 40, '2025-11-10');
+		expect((await needs()).some((r) => r.id.startsWith(`petition-held:${FINLEY}:`))).toBe(true);
+		await book(FINLEY, 'b:finley');
+		await report(FINLEY, 'b:finley', { signatures: 0, return_how: 'dropoff', return_where: 'office front desk' });
+		const rows = await needs();
+		expect(rows.some((r) => r.id === 'blank-back:b:finley')).toBe(true);
+		expect(rows.some((r) => r.id.startsWith(`petition-held:${FINLEY}:`))).toBe(false);
+	});
+
 	test('blank-back and blank-mismatch carry the spec words', async () => {
 		await saturday();
 		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));

@@ -154,7 +154,8 @@ describe('the collect list (9, C2, C5)', () => {
 		expect(dropoffs).toEqual([]);
 		expect(collect).toHaveLength(1);
 		expect(collect[0].words).toBe('Example Market, Thursday: 3 people, about 85 signatures, all with Casey.');
-		expect(collect[0].keys).toEqual([{ label: 'Got them from Casey', href: `/after?shift=${encodeURIComponent(MARKET_THU)}` }]);
+		expect(collect[0].keys).toEqual([{ label: 'Got them from Casey', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify(collect[0].rows.map((r) => r.bookingKey)) } }]);
+		expect(collect[0].rows).toHaveLength(3);
 		// One way back of its own is its own row.
 		await scoped().update(schema.shift_report, { return_how: 'pickup', return_where: '12 Sample St NE', return_when: 'after 5 pm' }, eq(schema.shift_report.booking_key, 'b:email:finley@example.org'));
 		const two = (await list()).collect;
@@ -178,7 +179,8 @@ describe('the collect list (9, C2, C5)', () => {
 		const entry = (await list()).collect.find((e) => e.rows[0].personKey === FINLEY)!;
 		expect(entry.words).toBe('34 signatures from Finley with Alex, for Dana Organizer.');
 		expect(entry.late).toBeNull();
-		expect(entry.keys.map((k) => k.label)).toEqual(['Got them from Alex']);
+		// The run names no person: the organizer's Got them stands in for the keeper's receipt.
+		expect(entry.keys).toEqual([{ label: 'Got them from Alex', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
 		// A Retriever is the receipt: off the list.
 		await scoped().update(schema.booking, { retriever: 'Dana' }, eq(schema.booking.source_key, `b:${FINLEY}`));
 		expect((await stillOut(db, orgId, MON, 10)).shifts.some((o) => o.personKey === FINLEY)).toBe(false);
@@ -191,7 +193,7 @@ describe('the collect list (9, C2, C5)', () => {
 		await report(FINLEY, { signatures: 34, return_how: 'dropoff', return_where: 'office front desk', return_when: 'Monday' });
 		const { collect, dropoffs } = await list();
 		expect(dropoffs.map((e) => e.words)).toEqual(['Finley drops 34 signatures at the office front desk, Monday.']);
-		expect(dropoffs[0].keys.map((k) => k.label)).toEqual(['Got them']);
+		expect(dropoffs[0].keys).toEqual([{ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
 		expect(collect.some((e) => e.rows[0].personKey === FINLEY)).toBe(false);
 		// Synced: words to type for the cells the app never writes, and no key.
 		const synced = (await list('synced')).dropoffs[0];

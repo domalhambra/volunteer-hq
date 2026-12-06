@@ -12,7 +12,7 @@ import { LATE, reportIn } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
 import { shiftsBetween } from './schedule';
 import { petitionNeeds } from './petition';
-import { blankSheets, callOrText, collectWords, daysSinceAsked, groupSettings, pickupPlanned, stillOut } from './homeNumbers';
+import { blankBackHref, blankSheets, callOrText, collectWords, daysSinceAsked, firstWord, gotFromRunner, groupSettings, pickupPlanned, planPickupHref, sigs, stillOut } from './homeNumbers';
 import { appEdits, canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
@@ -63,8 +63,6 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 }
 
 const q = encodeURIComponent;
-const firstWord = (name: string) => name.trim().split(/\s+/)[0] || 'Someone';
-const sigs = (n: number) => `${n} ${n === 1 ? 'signature' : 'signatures'}`;
 
 /**
  * Getting signatures back (8.4, 9, C5), one item per job (G20). Synced and
@@ -147,7 +145,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 					kind: 'coming',
 					who: first,
 					words: `${runner} is bringing ${sigs(o.signatures)} from ${first}.`,
-					actions: [{ label: `Got them from ${runner}`, href: `/after?shift=${q(o.shiftKey)}` }],
+					actions: [gotFromRunner(o, [o])],
 					at
 				});
 			}
@@ -165,7 +163,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 			});
 		} else if (o.way?.how === 'pickup' && !pickupPlanned(o) && daysSinceAsked(o, today, zone) >= LATE.noCollectorDays) {
 			const plan: NeedAction[] = moved
-				? [{ label: 'Plan the pickup', href: o.run && !o.run.runner ? `/petition/plan?fill=${q(o.run.id)}` : `/petition/plan?kind=pickup&person=${q(o.personKey)}` }]
+				? [{ label: 'Plan the pickup', href: planPickupHref(o) }]
 				: [];
 			items.push({
 				id: `pickup-unplanned:${o.bookingKey}`,
@@ -180,6 +178,8 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 	}
 
 	const blanks = await blankSheets(db, group.id);
+	// G20: a report with no signatures is a report too: its blank-back or blank-mismatch item names the job.
+	for (const b of [...blanks.back, ...blanks.mismatch]) reported.add(b.personKey);
 	for (const b of blanks.back) {
 		const first = firstWord(b.name);
 		const w = b.way;
@@ -192,7 +192,7 @@ async function collectNeeds(db: Db, group: Group, now: Date, viewer?: string) {
 						? `will hand them to ${w.who}`
 						: `gave them to ${w.who}`;
 		const got: NeedAction[] = moved
-			? [{ label: 'Got them', href: `/petition/handoff?person=${q(b.personKey)}&kind=left-at-drop-spot${b.sheets !== null ? `&sheets=${b.sheets}` : ''}` }]
+			? [{ label: 'Got them', href: blankBackHref(b) }]
 			: [];
 		items.push({
 			id: `blank-back:${b.bookingKey}`,

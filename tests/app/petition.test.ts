@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { HANDOFF_KINDS, cancelRun, finishRun, inHandOn, keeperReceived, logHandoff, openRun, petitionNeeds, petitionState, planRun, receiveSigned, recordCheck } from '../../src/lib/server/app/petition';
-import { homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
+import { needsFor } from '../../src/lib/server/app/needs';
+import type { NeedAction } from '../../src/lib/schedule/needs';
 import { saveReport, saveWayBack } from '../../src/lib/server/app/report';
 import { handoffEffect, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { sheetLogLines } from '../../src/lib/server/app/exportBook';
@@ -1216,6 +1218,67 @@ describe('receipts in a moved group (C1, C2)', () => {
 		// The seeded 31, and Finley's 34.
 		expect(direct.turnedIn).toBe(31 + 34);
 	}, 40_000);
+
+	/** Presses a receipt key as the browser posts it: its fields and a back path. */
+	async function press(key: NeedAction, back: string) {
+		if (!('post' in key)) throw new Error(`${key.label} is a link`);
+		const action = key.post.split('?/')[1] as 'received' | 'keeper';
+		const ev = await eventFor(db, orgId, { path: key.post, form: { ...key.fields, back } });
+		const r = await outcome(() => sheetsRoute.actions[action](ev as never));
+		const flash = (ev as unknown as { cookies: { store: Map<string, string> } }).cookies.store.get('vhq_flash');
+		return { r, flash: flash ? (JSON.parse(flash) as { words: string; undo?: string }) : null };
+	}
+	const collectOn = async (today: string) => collectList(await stillOut(db, orgId, today, 10), 'moved', today, 'America/New_York');
+
+	test("the collect list's Got them is the organizer's receipt, and comes back with its Undo", async () => {
+		await reported();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		await scoped().update(schema.shift_report, { return_how: 'dropoff', return_where: 'Office front desk', return_when: null }, eq(schema.shift_report.booking_key, FIN_SAT));
+		const key = (await collectOn('2025-12-08')).dropoffs.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
+		expect(key).toEqual({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([FIN_SAT]) } });
+		const { r, flash } = await press(key, '/petition/sheets#still-out');
+		expect(r.thrown).toMatchObject({ status: 303, location: '/petition/sheets#still-out' });
+		expect(flash).toMatchObject({ words: "Saved. Got Finley M.'s 34 signatures." });
+		expect(flash?.undo).toBeTruthy();
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ with_circulator: null, in_field_hands: 34 });
+		expect((await bookingRow(FIN_SAT)).retriever).toBeTruthy();
+		const back = (await handoffsOf(FINLEY)).filter((h) => h.what_happened === 'Filled sheets dropped off');
+		expect(back).toHaveLength(1);
+		expect(back[0]).toMatchObject({ signatures: 34, where_text: 'Office front desk', runner_key: null });
+		expect(await stillOutKeys()).not.toContain(FIN_SAT);
+		// Pressed again, the sheets are already in: refused in words.
+		expect((await press(key, '/petition/sheets')).r.returned).toMatchObject({ status: 400 });
+		// A back path off the site falls back to Who has sheets; a synced group types its Retriever (403).
+		const rowan = (await collectOn('2025-12-08')).collect.find((e) => e.rows[0].bookingKey === ROW_SAT)!;
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect((await press({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([ROW_SAT]) } }, '/updates')).r.thrown).toMatchObject({ status: 403 });
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		expect(rowan.keys.map((k) => k.label)).toEqual(['Choose who picks up']);
+		expect((await press({ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([ROW_SAT]) } }, '//example.org')).r.thrown).toMatchObject({ status: 303, location: '/petition/sheets' });
+	});
+
+	test("Got them from Alex, on the collect list and on the keeper's Updates, is the keeper's receipt with the runner's key", async () => {
+		await reported();
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		await runnerPicksUp(FINLEY);
+		expect((await stillOut(db, orgId, '2025-12-08', 10)).shifts.find((o) => o.bookingKey === FIN_SAT)).toMatchObject({ withRunner: 'with Alex', runnerKey: ALEX });
+		const key = (await collectOn('2025-12-08')).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
+		expect(key).toEqual({ label: 'Got them from Alex', post: '/petition/sheets?/keeper', fields: { runner: ALEX, bookings: JSON.stringify([FIN_SAT]) } });
+		const coming = (await needsFor(db, await group(), NOW, DANA)).items.find((i) => i.id === `coming:${FIN_SAT}`)!;
+		expect(coming.actions).toEqual([key]);
+		const { r, flash } = await press(coming.actions[0], '/updates');
+		expect(r.thrown).toMatchObject({ status: 303, location: '/updates' });
+		expect(flash).toMatchObject({ words: 'Saved. Got 34 signatures from Alex S.' });
+		expect(flash?.undo).toBeTruthy();
+		const turned = (await handoffsOf(FINLEY)).filter((h) => h.what_happened === 'Filled sheets turned in');
+		expect(turned).toHaveLength(1);
+		expect(turned[0]).toMatchObject({ runner_key: ALEX, handed_by_or_to: 'Alex Sample', signatures: 34, sheets: 10 });
+		expect(await bookingRow(FIN_SAT)).toMatchObject({ with_circulator: null, in_field_hands: 34 });
+		expect(await stillOutKeys()).not.toContain(FIN_SAT);
+		expect((await needsFor(db, await group(), NOW, DANA)).items.some((i) => i.id === `coming:${FIN_SAT}`)).toBe(false);
+		// A runner who holds nothing of that person: refused.
+		expect((await press({ ...key, fields: { runner: ALEX, bookings: JSON.stringify([ROW_SAT]) } } as NeedAction, '/updates')).r.returned).toMatchObject({ status: 400 });
+	});
 
 	test('Signed sheets with runner moves nothing on the ledgers', () => {
 		expect(handoffEffect('Signed sheets with runner')).toBeNull();

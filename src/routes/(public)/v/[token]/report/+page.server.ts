@@ -7,7 +7,7 @@ import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { forOrg } from '../../../../../lib/server/db/scope';
 import { fromPersonLink, linkProblem, myShifts, openSpots } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
-import { holdsSheets, lockedWords, saveBlank, saveReport, saveWayBack, type ReportValues, type WayBack } from '../../../../../lib/server/app/report';
+import { holdsSheets, lockedWords, readWayBack, saveBlank, saveReport, saveWayBack, type ReportValues } from '../../../../../lib/server/app/report';
 import { planFor } from '../../../../../lib/server/app/sheetPlan';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { spotsFor } from '../../../../../lib/server/app/refill';
@@ -183,26 +183,6 @@ async function save(event: Parameters<Actions[string]>[0], step: 'went' | 'count
 	const done = await saveReport(getDb(), link.group.id, `volunteer:${link.person.source_key}`, key, step, read(form));
 	if (!done.ok) return fail(400, { error: done.why });
 	redirect(303, to(event.params.token, key, done.next));
-}
-
-/** The way back as the form posts it: `way` is pickup, dropoff:<spot>, member:<id>, given, keep:<booking> or unsure. */
-function readWayBack(f: FormData, spots: { name: string }[]): WayBack | null {
-	const way = text(f.get('way'));
-	if (!way) return null;
-	const colon = way.indexOf(':');
-	const kind = colon < 0 ? way : way.slice(0, colon);
-	const rest = colon < 0 ? null : text(way.slice(colon + 1));
-	const none = { where: null, when: null, whoKey: null, laterBooking: null };
-	if (kind === 'pickup') return { ...none, how: 'pickup', where: text(f.get('pickup_where')), when: text(f.get('pickup_when')) };
-	if (kind === 'dropoff') {
-		const i = spots.findIndex((s) => s.name === rest);
-		return { ...none, how: 'dropoff', where: rest, when: i < 0 ? null : text(f.get(`dropoff_when_${i}`)) };
-	}
-	if (kind === 'member') return { ...none, how: 'handover', whoKey: rest };
-	if (kind === 'given') return { ...none, how: 'handover', where: text(f.get('given_name')) };
-	if (kind === 'keep') return { ...none, how: 'keep', laterBooking: rest };
-	if (kind === 'unsure') return { ...none, how: 'unsure' };
-	return { ...none, how: kind as WayBack['how'] };
 }
 
 /** Saves the back or blank step, then goes to the step the saver gives. */
