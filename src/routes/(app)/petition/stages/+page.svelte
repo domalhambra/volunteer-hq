@@ -5,6 +5,7 @@
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import { shortDateWords, whenWords } from '../../../../lib/schedule/dates';
 	import type { Stage, StackCard } from '../../../../lib/server/app/stages';
+	import { withFrom } from '../../../../lib/components/jobLink';
 
 	let { data }: PageProps = $props();
 	const tabs = [
@@ -96,7 +97,7 @@
 							{#if pickup(col.stage) && c.due}<p class="label" class:danger={col.stage === 'Pickup overdue'}>Due back {shortDateWords(c.due)}</p>{/if}
 							{#if c.notAssigned}<span class="pill act">Not assigned</span>{:else if c.runner}<p class="label">{deliver(col.stage) ? 'Delivers' : 'Picks up'}: {c.runner}</p>{/if}
 							{#if c.flags.phoneMissing}<span class="pill act">Phone missing</span>{/if}
-							{#if data.moved}<Button variant="row" href={next(c).href}>{next(c).label}</Button>{/if}
+							{#if data.moved}<Button variant="row" href={withFrom(next(c).href, '/petition/stages')} job>{next(c).label}</Button>{/if}
 						</li>
 					{:else}
 						<li class="quiet label">None</li>

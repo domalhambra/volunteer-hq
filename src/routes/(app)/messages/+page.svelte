@@ -4,6 +4,8 @@
 	import CopyBlock from '../../../lib/components/CopyBlock.svelte';
 	import MessageCard from '../../../lib/components/MessageCard.svelte';
 	import { timeWords } from '../../../lib/schedule/dates';
+	import { withFrom } from '../../../lib/components/jobLink';
+	import NextStop from '../../../lib/components/NextStop.svelte';
 	let { data }: PageProps = $props();
 	const titleOf: Record<string, string> = { booked: "You're booked", changed: 'Shift changed' };
 </script>
@@ -21,8 +23,8 @@
 			<h1>Messages to send</h1>
 		</div>
 		<div class="tools">
-			<Button variant="action" href="/week/email">Write the week's email</Button>
-			<Button variant="action" href="/people/ask-free">Write an ask-who-is-free email</Button>
+			<Button variant="action" href={withFrom('/week/email', '/messages')} job>Write the week's email</Button>
+			<Button variant="action" href={withFrom('/people/ask-free', '/messages')} job>Write an ask-who-is-free email</Button>
 		</div>
 	</div>
 	<p class="quiet">
@@ -87,6 +89,7 @@
 			<div class="card"><CopyBlock label="Text" text={data.text} /></div>
 		</section>
 	{/if}
+	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>

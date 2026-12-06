@@ -311,7 +311,7 @@ describe('the People screen after the review', () => {
 	test('the row button reads "Place <first>" and opens the booking screen', async () => {
 		await moveOver(db, orgId, NOW);
 		const body = await html('/people?show=all');
-		expect(body).toMatch(new RegExp(`<a[^>]*href="/book\\?person=${encodeURIComponent(DEVON)}"[^>]*>(<!---->)?Place Devon`));
+		expect(body).toMatch(new RegExp(`<a[^>]*href="/book\\?person=${encodeURIComponent(DEVON)}&amp;from=%2Fpeople" data-job=""[^>]*>(<!---->)?Place Devon`));
 		expect(body).not.toContain('Said yes');
 	});
 

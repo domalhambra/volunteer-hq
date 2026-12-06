@@ -5,6 +5,7 @@
 	import Marks from '../../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords } from '../../../../lib/schedule/dates';
 	import { placeAnchor } from '../../../../lib/schedule/placeAnchor';
+	import { withFrom } from '../../../../lib/components/jobLink';
 	let { data, form }: PageProps = $props();
 	const name = $derived(data.place?.name ?? data.event?.event ?? 'This place');
 	const BUSY: Record<string, string> = { busy: 'Busy', some: 'Some people', quiet: 'Quiet' };
@@ -37,13 +38,14 @@
 			{/if}
 		</div>
 		{#if data.moved && data.place && !data.editing}
-			<div class="tools"><Button variant="action" href="?edit=1">Change days, times or spots</Button></div>
+			<div class="tools"><Button variant="action" href={withFrom(`/places/${encodeURIComponent(data.key)}?edit=1`, `/places/${encodeURIComponent(data.key)}`)} job>Change days, times or spots</Button></div>
 		{/if}
 	</div>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.editing && data.values}
 		<form method="POST" action="?/change" class="paper card">
+			<input type="hidden" name="from" value={data.from} />
 			<PlaceForm values={data.values} changing submit="Save the changes" />
 		</form>
 	{/if}

@@ -12,6 +12,7 @@ import { blankBackHref, blankSheets, blankWords, callOrText, collectList, firstW
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { safeBack } from '../../../../lib/server/safeBack';
+import { nextStopFor } from '../../../../lib/server/app/pipeline';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
@@ -43,6 +44,8 @@ export const load: PageServerLoad = async (event) => {
 		(h) => named(h.name) && (show === 'all' || (show === 'held' && (h.daysHeld ?? 0) > s.overdueDays) || (show === 'week' && pickupThisWeek(h)))
 	);
 	return {
+		/** Next in the pipeline, at the foot (Task 15). */
+		nextStop: await nextStopFor(getDb(), org, 'sheets'),
 		today: s.today,
 		byDate: s.goal?.by_date ?? null,
 		daysLeft: s.goal?.by_date ? daysBetween(s.today, s.goal.by_date) : null,
@@ -164,7 +167,7 @@ export const actions: Actions = {
 		const done = await finishRun(getDb(), org.id, member.email, String(form.get('run') ?? ''), { sheets: count(form.get('sheets')), signatures: count(form.get('signatures')), where: null }, todayIn(org.time_zone));
 		if (!done) return fail(404, { error: 'That plan is not open any more.' });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, '/petition/sheets');
+		redirect(303, safeBack(form.get('back'), '/petition/sheets'));
 	},
 	drop: async (event) => {
 		const { member, org } = changer(event);

@@ -11,6 +11,7 @@ import { readGroup } from '../../../lib/server/mirror/screens';
 import { dateWords, timeWords, todayIn, weekdayWords } from '../../../lib/schedule/dates';
 import { count } from '../../../lib/server/app/forms';
 import { HANDOFF_KINDS } from '../../../lib/server/app/petition';
+import { nextStopFor } from '../../../lib/server/app/pipeline';
 
 /** Where Save goes: the oldest shift still waiting for its after-record, else the schedule. */
 async function nextAfter(org: { id: string; time_zone: string }, besides: string) {
@@ -49,6 +50,8 @@ export const load: PageServerLoad = async (event) => {
 	const thisShift = s.people.reduce((n, p) => n + (p.signatures ?? 0), 0);
 	const day = s.date === todayIn(org.time_zone) ? 'Today' : weekdayWords(s.date);
 	return {
+		/** Next in the pipeline, at the foot (Task 15). */
+		nextStop: await nextStopFor(getDb(), org, 'after'),
 		key: s.key,
 		title: `${s.where.name}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)}`,
 		place: at >= 0 ? `Shift ${at + 1} of ${queue.length}` : null,

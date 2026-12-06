@@ -9,7 +9,7 @@
 </svelte:head>
 
 <main class="wrap narrow">
-	<p><a class="back" href={`/people/${encodeURIComponent(data.key)}`}>Back to {data.name}</a></p>
+	<p><a class="back" href={data.from}>Back to {data.name}</a></p>
 	<h1>Send {data.name?.split(' ')[0]} their link</h1>
-	<MessageCard message={data.message} title="Your link" sent={data.sent} back={`/people/${encodeURIComponent(data.key)}`} />
+	<MessageCard message={data.message} title="Your link" sent={data.sent} back={data.from} />
 </main>

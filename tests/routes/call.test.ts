@@ -60,7 +60,7 @@ describe('the call page', () => {
 
 	test('posting Said yes logs a talk and goes to the booking screen', async () => {
 		const r = await outcome(async () => call.actions.outcome(await event(AVERY, { kind: 'said-yes' }) as never));
-		expect(r.thrown).toMatchObject({ status: 303, location: `/book?person=${encodeURIComponent(AVERY)}` });
+		expect(r.thrown).toMatchObject({ status: 303, location: `/book?person=${encodeURIComponent(AVERY)}&from=${encodeURIComponent(`/people/${encodeURIComponent(AVERY)}`)}` });
 		const lines = await db.select().from(schema.contact).where(eq(schema.contact.person_key, AVERY));
 		expect(lines).toHaveLength(1);
 		expect(lines[0].kind).toBe('talked');
@@ -120,8 +120,9 @@ describe('Call and Text on People', () => {
 	};
 	test('a new person opens the call page; anyone else keeps tel: and sms:', async () => {
 		const body = await people();
-		expect(body).toContain(`href="/people/${encodeURIComponent(AVERY)}/call"`);
-		expect(body).toContain(`href="/people/${encodeURIComponent(AVERY)}/call#text"`);
+		expect(body).toContain(`href="/people/${encodeURIComponent(AVERY)}/call?from=%2Fpeople" data-job`);
+		expect(body).toContain(`href="/people/${encodeURIComponent(AVERY)}/call?from=%2Fpeople#text" data-job`);
+		expect(body).not.toMatch(/href="(tel|sms):[^"]*" data-job/);
 		expect(body).toContain('href="tel:2025550102"');
 		expect(body).toContain('href="sms:2025550102"');
 	});

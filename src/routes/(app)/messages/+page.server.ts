@@ -8,6 +8,7 @@ import { dateWords, timeWords } from '../../../lib/schedule/dates';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits } from '../../../lib/server/app/mode';
 import type { Message } from '../../../lib/schedule/messages';
+import { nextStopFor } from '../../../lib/server/app/pipeline';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -15,10 +16,13 @@ export const load: PageServerLoad = async (event) => {
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
 	const sent = await sentMarks(db, org.id, org.time_zone);
+	/** Next in the pipeline, at the foot (Task 15). */
+	const nextStop = await nextStopFor(db, group, 'messages', now);
 	// One message, for the job pages that end in "I sent it" (spec 7).
 	const only = event.url.searchParams.get('only');
 	if (only) {
 		return {
+			nextStop,
 			one: await oneMessage(db, group, only, now, event.url.origin),
 			back: safeBack(event.url.searchParams.get('from'), '/messages'),
 			days: [] as { date: string; title: string; groups: ReminderGroup[] }[],
@@ -50,6 +54,7 @@ export const load: PageServerLoad = async (event) => {
 		others.filter((m) => !sent.has(m.about)).length +
 		reports.filter((m) => !sent.has(m.about)).length;
 	return {
+		nextStop,
 		days: days.map((d) => ({ ...d, title: dateWords(d.date) })),
 		others,
 		reports,

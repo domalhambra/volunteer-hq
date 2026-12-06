@@ -48,3 +48,15 @@ describe('the Today panel', () => {
 		expect(some).not.toContain('Nothing waiting');
 	});
 });
+
+describe('the Today panel foot line (10.3)', () => {
+	const foot = (late: number | null) => render(TodayBoard as never, { props: { tiles: [tile('call', 'ready', 2)], late } as never }).body;
+
+	test('the foot line counts the late people, or says everyone is on time', () => {
+		expect(foot(11)).toContain('11 people have waited too long somewhere on the line.');
+		expect(foot(1)).toContain('1 person has waited too long somewhere on the line.');
+		expect(foot(0)).toContain('Everyone on the line is on time.');
+		for (const n of [11, 0]) expect(foot(n)).toMatch(/href="\/pipeline"[^>]*>Open the pipeline</);
+		expect(foot(null)).not.toContain('Open the pipeline');
+	});
+});

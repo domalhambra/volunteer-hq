@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { safeBack } from '../../../../lib/server/safeBack';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash } from '../../../../lib/server/app/guard';
@@ -6,7 +7,7 @@ import { addPerson } from '../../../../lib/server/app/personEdit';
 
 export const load: PageServerLoad = async (event) => {
 	changer(event);
-	return {};
+	return { from: safeBack(event.url.searchParams.get('from'), '') };
 };
 
 export const actions: Actions = {
@@ -19,6 +20,6 @@ export const actions: Actions = {
 		if (!name) return fail(400, { error: 'Write the name first.', phone, email });
 		const done = await addPerson(getDb(), org.id, member.email, { name, phone, email });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, `/people/${encodeURIComponent(done.key)}`);
+		redirect(303, safeBack(form.get('from'), `/people/${encodeURIComponent(done.key)}`));
 	}
 };

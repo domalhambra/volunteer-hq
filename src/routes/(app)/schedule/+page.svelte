@@ -9,6 +9,7 @@
 	import SwitchBank from '../../../lib/components/SwitchBank.svelte';
 	import { byPlace } from '../../../lib/schedule/byPlace';
 	import { addDays, dayWords, timeWords } from '../../../lib/schedule/dates';
+	import { withFrom } from '../../../lib/components/jobLink';
 
 	let { data }: PageProps = $props();
 	const onDay = (d: string) => data.shifts.filter((s) => s.date === d);
@@ -47,16 +48,16 @@
 	<div class="row">
 		<p class="lead grow">{data.sentence}</p>
 		{#if data.organizer && data.moved}
-			<Button variant="primary" href={data.zoom === 1 ? `/book?day=${data.from}` : '/book'}>Put someone somewhere</Button>
+			<Button variant="primary" href={withFrom(data.zoom === 1 ? `/book?day=${data.from}` : '/book', data.zoom === 1 ? `/schedule?day=${data.from}` : '/schedule')} job>Put someone somewhere</Button>
 		{/if}
 		{#if data.organizer}
 			<Button variant="action" href="/schedule/open">Open spots, 14 days</Button>
 		{/if}
 	</div>
 
-	{#if data.tiles.length}<TodayBoard tiles={data.tiles} />{/if}
+	{#if data.tiles.length}<TodayBoard tiles={data.tiles} late={data.pipelineLate} />{/if}
 
-	<NeedsCard items={data.needs} />
+	<NeedsCard items={data.needs} from="/schedule" />
 
 	{#if data.zoom === 1}
 		{#if data.shifts.length === 0}
@@ -64,7 +65,7 @@
 		{:else}
 			<div class="places">
 				{#each places as place (place.placeKey)}
-					<DayRow {place} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
+					<DayRow {place} stops={data.stops} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
 				{/each}
 			</div>
 		{/if}
@@ -107,7 +108,7 @@
 	{#if data.organizer}
 		<div class="row">
 			<a href="/week">This week's plan</a>
-			<a href="/week/email">Email the week</a>
+			<a href={withFrom('/week/email', '/schedule')} data-job>Email the week</a>
 		</div>
 	{/if}
 </main>

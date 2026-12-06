@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import NeedMenu from '../../../lib/components/NeedMenu.svelte';
+	import { jobAction } from '../../../lib/components/jobLink';
 	let { data }: PageProps = $props();
 </script>
 
@@ -26,7 +27,8 @@
 						<div class="row">
 							{#each item.actions as action (action.label)}
 								{#if 'href' in action}
-									<Button variant="row" href={action.href}>{action.label}</Button>
+									{@const j = jobAction(action.href, '/updates')}
+									<Button variant="row" href={j.href} job={j.job}>{action.label}</Button>
 								{:else}
 									<form method="POST" action={action.post}>
 										{#each Object.entries(action.fields) as [name, value] (name)}

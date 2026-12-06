@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
+	import NextStop from '../../../lib/components/NextStop.svelte';
 	let { data }: PageProps = $props();
 	const SHEETS = [
 		['kept', 'Still with them'],
@@ -59,6 +60,7 @@
 			<Button variant="row" formaction="?/skip">Skip this shift</Button>
 		</div>
 	</form>
+	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>

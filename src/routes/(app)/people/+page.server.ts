@@ -7,6 +7,7 @@ import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server
 import { todayIn } from '../../../lib/schedule/dates';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { callList } from '../../../lib/server/app/callList';
+import { personStops } from '../../../lib/server/app/pipeline';
 
 const SHOWS = ['contact', 'new', 'free', 'all'] as const;
 type Show = (typeof SHOWS)[number];
@@ -36,7 +37,9 @@ export const load: PageServerLoad = async (event) => {
 			(p.email ?? '').includes(q) ||
 			(p.phone ?? '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000')
 	);
-	const rows = shown.map((p) => ({ ...p, line: personLine(p, today) }));
+	// The stop marker (Task 15): each person's stop and its tag, no new key.
+	const marks = (await personStops(getDb(), org, now)).of;
+	const rows = shown.map((p) => ({ ...p, line: personLine(p, today), stop: marks.get(p.key) ?? null }));
 	// The not-confirmed people are split by shift; everyone else follows in one list.
 	const byShift = show === 'contact' ? tomorrowGroups(rows) : [];
 	const waiting = new Set(byShift.flatMap((g) => g.people.map((p) => p.key)));

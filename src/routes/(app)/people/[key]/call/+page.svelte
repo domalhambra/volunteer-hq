@@ -51,6 +51,7 @@
 				<div class="row">
 					{#each data.outcomes as [kind, label] (kind)}
 						<form method="POST" action="?/outcome">
+							<input type="hidden" name="from" value={data.from} />
 							<input type="hidden" name="kind" value={kind} />
 							<Button variant="row">{label}</Button>
 						</form>
@@ -70,6 +71,7 @@
 			<button class="key key-row" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the text'}</button>
 			{#if data.moved}
 				<form method="POST" action="?/outcome">
+					<input type="hidden" name="from" value={data.from} />
 					<input type="hidden" name="kind" value="texted" />
 					<Button variant="row">I texted</Button>
 				</form>

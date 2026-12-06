@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Button from '#lib/components/Button.svelte';
+	import JobDialog from '#lib/components/JobDialog.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -10,6 +11,7 @@
 		organizer
 			? [
 					{ href: '/schedule', label: 'Schedule' },
+					{ href: '/pipeline', label: 'Pipeline' },
 					{ href: '/people', label: 'People' },
 					{ href: '/places', label: 'Places' },
 					{ href: '/messages', label: 'Messages' },
@@ -54,6 +56,9 @@
 {#if f.flash}
 	<div class="toast wrap" role="status">
 		<p>{f.flash.words}</p>
+		{#if f.flash.next}
+			<p>{f.flash.next.words} <a href={f.flash.next.href}>Go to {f.flash.next.n}</a></p>
+		{/if}
 		{#if f.flash.undo}
 			<form method="POST" action="/changes?/undo">
 				<input type="hidden" name="change" value={f.flash.undo} />
@@ -64,6 +69,8 @@
 {/if}
 
 {@render children()}
+
+{#if organizer}<JobDialog />{/if}
 
 <footer class="foot">
 	<div class="wrap">

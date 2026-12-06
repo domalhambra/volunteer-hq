@@ -41,6 +41,8 @@ export const load: PageServerLoad = async (event) => {
 				}
 			: null,
 		editing: event.url.searchParams.get('edit') === '1' && appEdits(org.mode),
+		/** A job opened from another page returns there (G23). */
+		from: safeBack(event.url.searchParams.get('from'), `/places/${encodeURIComponent(event.params.key)}`),
 		moved: appEdits(org.mode)
 	};
 };
@@ -66,7 +68,7 @@ export const actions: Actions = {
 		}, todayIn(org.time_zone));
 		if (!done) return fail(404, { error: 'That place is not on your list.' });
 		flash(event.cookies, done.words, done.change);
-		redirect(303, back(event.params.key));
+		redirect(303, safeBack(form.get('from'), back(event.params.key)));
 	},
 	spots: async (event) => {
 		const { member, org } = changer(event);

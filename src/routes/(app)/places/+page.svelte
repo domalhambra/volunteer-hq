@@ -4,6 +4,7 @@
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { whenWords } from '../../../lib/schedule/dates';
 	import { placeAnchor } from '../../../lib/schedule/placeAnchor';
+	import { withFrom } from '../../../lib/components/jobLink';
 	let { data }: PageProps = $props();
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 </script>
@@ -66,7 +67,7 @@
 						</p>
 					{:else if data.moved && p.kind === 'place'}
 						<p class="quiet">
-							No shifts coming up. <a href={`/places/${encodeURIComponent(p.key)}?edit=1`}>Add days and times</a>
+							No shifts coming up. <a href={withFrom(`/places/${encodeURIComponent(p.key)}?edit=1`, '/places')} data-job>Add days and times</a>
 						</p>
 					{:else if data.moved}
 						<p class="quiet">No shifts coming up</p>
