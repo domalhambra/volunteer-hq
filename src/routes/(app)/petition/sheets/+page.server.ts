@@ -12,7 +12,7 @@ import { blankBackHref, blankSheets, blankWords, callOrText, collectList, firstW
 import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { safeBack } from '../../../../lib/server/safeBack';
-import { nextStopFor } from '../../../../lib/server/app/pipeline';
+import { bookingPerson, nextStopFor, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
@@ -142,10 +142,14 @@ async function receipt(
 	const { member, org } = changer(event);
 	const form = await event.request.formData();
 	const bookings = bookingsOf(form);
+	// One person's receipt names their move (10.3); a batch of several people does not.
+	const people = bookings ? [...new Set(await Promise.all(bookings.map((k) => bookingPerson(getDb(), org.id, k))))] : [];
+	const personKey = people.length === 1 ? people[0] : null;
+	const before = personKey ? await stopNow(getDb(), org, personKey) : null;
 	const done = bookings ? await take(org.id, member.email, bookings, form) : null;
 	if (!done) return fail(400, { error: 'Those sheets are already in, or the list changed. Refresh the page.' });
 	if (!done.ok) return fail(400, { error: done.why });
-	flash(event.cookies, done.words, done.change);
+	flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
 	redirect(303, safeBack(form.get('back'), '/petition/sheets'));
 }
 

@@ -24,6 +24,9 @@ import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
 import SheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
 import * as after from '../../src/routes/(app)/after/+page.server';
 import * as callList from '../../src/routes/(app)/people/call/+page.server';
+import * as callPage from '../../src/routes/(app)/people/[key]/call/+page.server';
+import * as report from '../../src/routes/(app)/people/[key]/report/+page.server';
+import * as collector from '../../src/routes/(app)/petition/collector/+page.server';
 import DayRow from '../../src/lib/components/DayRow.svelte';
 import StopDisc from '../../src/lib/components/StopDisc.svelte';
 import Layout from '../../src/routes/(app)/+layout.svelte';
@@ -148,7 +151,7 @@ describe('the stop marker', () => {
 		}
 		const nextOf = async (route: { load: (e: never) => unknown }, path: string) =>
 			((await route.load(await eventFor(db, orgId, { path }))) as { nextStop: { n: number } | null }).nextStop;
-		expect((await nextOf(after, `/after?shift=${encodeURIComponent(PLAZA_FRI)}`))?.n).toBe(5);
+		expect((await nextOf(after, `/after?shift=${encodeURIComponent(PLAZA_FRI)}`))?.n).toBe(6);
 		expect((await nextOf(callList, '/people/call'))?.n).toBe(2);
 	});
 
@@ -157,5 +160,38 @@ describe('the stop marker', () => {
 		expect(body).toContain('role="img"');
 		expect(body).toContain('aria-label="Stop 3, Sheets assigned to volunteer"');
 		expect(text(body)).toBe('3');
+	});
+});
+
+describe('after any job, the note names the move (10.3, I10)', () => {
+	const THU = PLAZA_FRI;
+	const noteOf = (ev: unknown) => JSON.parse((ev as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')) as { words: string; next?: { n: number; words: string } };
+	const run = async (fn: (ev: never) => unknown, opts: Parameters<typeof eventFor>[2]) => {
+		const ev = await eventFor(db, orgId, opts);
+		const r = await outcome(() => fn(ev as never));
+		expect(r.thrown?.status, JSON.stringify(r.returned ?? r.thrown)).toBe(303);
+		return noteOf(ev);
+	};
+
+	test('a call outcome that does not move them says where they still are', async () => {
+		const note = await run(callPage.actions.outcome as never, { path: '/people/x/call', params: { key: ROWAN }, form: { kind: 'talked' } });
+		expect(note.next?.words).toBe('Rowan is still at 1 Volunteer signed up: no spot yet.');
+	});
+
+	test('the report, naming who collects, and Got them each name the move', async () => {
+		await run(book.actions.book as never, { path: '/book', form: { person: ROWAN, shift: THU, how: 'book' } });
+		const [b] = await db.select().from(schema.booking).where(and(eq(schema.booking.org_id, orgId), eq(schema.booking.person_key, ROWAN)));
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b.source_key, person_key: ROWAN, shift_key: b.shift_key, has: 'have', sheets: 4, answered_at: new Date('2025-12-02T15:00:00Z'), answered_by: 'volunteer:new:rowan', giver_kind: 'own', giver: 'own', assigned_at: new Date('2025-12-02T15:00:00Z') });
+		// Saturday: Friday's Test Plaza shift is over.
+		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		const reported = await run(report.actions.default as never, { path: '/people/x/report', params: { key: ROWAN }, form: { booking: b.source_key, went: 'yes', signatures: '20', sheets: '4' } });
+		expect(reported.next?.n).toBe(5);
+		expect(reported.next?.words).toMatch(/^Rowan (moved to|is still at) 5 /);
+		const named = await run(collector.actions.default as never, { path: '/petition/collector', form: { booking: b.source_key, who: 'name:', typed: 'Morgan Fixture', where: '12 Sample St NE', day: '2025-12-08' } });
+		expect(named.next).toMatchObject({ n: 6 });
+		expect(named.next?.words).toMatch(/^Rowan moved to 6 Sheet return planned\./);
+		const got = await run(sheets.actions.received as never, { path: '/petition/sheets', form: { bookings: JSON.stringify([b.source_key]) } });
+		expect(got.next).toMatchObject({ n: 7 });
+		expect(got.next?.words).toMatch(/^Rowan moved to 7 Signatures collected by campaign\./);
 	});
 });

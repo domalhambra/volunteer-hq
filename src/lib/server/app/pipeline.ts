@@ -4,7 +4,7 @@
  * (G9), the row's one key by mode (10.4), in priority-place-then-soonest order
  * (G3). Each table is read once.
  */
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type DropSpot } from '../db/schema';
@@ -163,31 +163,43 @@ export function fixWords(n: number, rows: PipelineRow[], petitionOn = true): { w
 }
 
 /** Each table once (P4: nothing stored), then `stopOf` per person. */
-async function readAll(db: Db, group: Group, now: Date) {
+/** The tables whose history lines the Pipeline reads (10.2). */
+const LINE_TABLES = ['booking', 'sheet_run', 'sheet_plan', 'shift_report'];
+
+async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const scoped = forOrg(db, group.id);
 	const reads = keepsReading(group.mode);
-	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, weeks, settings] =
+	// One person's rows only (the stop before a save), else everyone's.
+	const theirs = (col: Parameters<typeof eq>[0]): SQL | undefined => (only ? eq(col, only) : undefined);
+	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, allLines, weeks, settings] =
 		await Promise.all([
-			scoped.select(schema.person),
-			scoped.select(schema.booking),
+			scoped.select(schema.person, theirs(schema.person.source_key)),
+			scoped.select(schema.booking, theirs(schema.booking.person_key)),
 			scoped.select(schema.shift),
 			scoped.select(schema.place),
 			scoped.select(schema.event),
-			scoped.select(schema.sheet_plan),
-			scoped.select(schema.shift_report),
-			scoped.select(schema.sheet_run),
-			scoped.select(schema.handoff),
-			scoped.select(schema.sheet_request),
-			scoped.select(schema.sheet_stack),
-			scoped.select(schema.contact),
-			scoped.select(schema.signup_answer),
+			scoped.select(schema.sheet_plan, theirs(schema.sheet_plan.person_key)),
+			scoped.select(schema.shift_report, theirs(schema.shift_report.person_key)),
+			scoped.select(schema.sheet_run, theirs(schema.sheet_run.person_key)),
+			scoped.select(schema.handoff, theirs(schema.handoff.person_key)),
+			scoped.select(schema.sheet_request, theirs(schema.sheet_request.person_key)),
+			scoped.select(schema.sheet_stack, theirs(schema.sheet_stack.person_key)),
+			scoped.select(schema.contact, theirs(schema.contact.person_key)),
+			scoped.select(schema.signup_answer, theirs(schema.signup_answer.person_key)),
 			scoped.select(schema.priority),
-			scoped.select(schema.run_suggestion),
+			only ? Promise.resolve([] as (typeof schema.run_suggestion.$inferSelect)[]) : scoped.select(schema.run_suggestion),
 			scoped.select(schema.member),
-			scoped.select(schema.change, inArray(schema.change.table_name, ['booking', 'sheet_run', 'sheet_plan', 'shift_report'])),
-			scoped.select(schema.availability),
+			only ? Promise.resolve([] as (typeof schema.change.$inferSelect)[]) : scoped.select(schema.change, inArray(schema.change.table_name, LINE_TABLES)),
+			scoped.select(schema.availability, theirs(schema.availability.person_key)),
 			groupSettings(db, group)
 		]);
+	// One person's history lines: only their own records' (the stop before a save).
+	const keys = [...bookings.map((b) => b.source_key), ...runs.map((x) => x.id), ...plans.map((x) => x.id), ...reports.map((x) => x.id)];
+	const lines = !only
+		? allLines
+		: keys.length
+			? await scoped.select(schema.change, and(inArray(schema.change.table_name, LINE_TABLES), inArray(schema.change.record_key, keys)))
+			: [];
 	// The workbook's givers and collectors from the rows just read, not a second read (I4).
 	const pre = { requests, handoffs, stacks, plans, bookings };
 	const [givers, collectors] = reads
@@ -756,7 +768,9 @@ function stopsOf(pl: Pipeline): { stops: PipelineStop[]; of: Map<string, PersonS
 
 /** The stop one person is at now, or null (archived, or no stop). */
 export async function stopNow(db: Db, group: Group, personKey: string, now = new Date()): Promise<number | null> {
-	return (await personStops(db, group, now)).of.get(personKey)?.n ?? null;
+	// Only this person's rows: the stop before a save costs one small read.
+	const pl = build(await readAll(db, group, now, personKey), group, now, 'everyone');
+	return [...pl.people].find(([, rows]) => rows.some((r) => r.personKey === personKey))?.[0] ?? null;
 }
 
 /** What the people at a stop wait for, for "Next stop: 14 waiting for a check-in." */
@@ -793,7 +807,7 @@ const JOB_STOP = {
 	call: { on: 2, off: 2 },
 	messages: { on: 4, off: 3 },
 	sheets: { on: 3, off: null },
-	after: { on: 5, off: 4 }
+	after: { on: 6, off: 5 }
 } as const;
 export type JobScreen = keyof typeof JOB_STOP;
 
@@ -803,4 +817,11 @@ export async function nextStopFor(db: Db, group: Group, job: JobScreen, now = ne
 	if (n === null) return null;
 	const s = (await pipeline(db, group, now, 'week')).stops.find((x) => x.n === n);
 	return s ? { n: s.n, name: s.name, count: s.count, href: `/pipeline?stop=${s.n}` } : null;
+}
+
+/** The person a booking belongs to, for a save that names one booking (Task 15, I10). */
+export async function bookingPerson(db: Db, orgId: string, bookingKey: string): Promise<string | null> {
+	if (!bookingKey) return null;
+	const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	return b?.person_key ?? null;
 }

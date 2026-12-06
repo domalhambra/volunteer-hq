@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { safeBack } from '../../../../../lib/server/safeBack';
+import { stopMove, stopNow } from '../../../../../lib/server/app/pipeline';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { answerer, flash, organizer } from '../../../../../lib/server/app/guard';
@@ -75,9 +76,10 @@ export const actions: Actions = {
 		const from = safeBack(posted.get('from'), `/people/${encodeURIComponent(key)}`);
 		const logged = kind === 'said-yes' ? 'talked' : kind;
 		if (!(logged in CONTACT_KINDS)) return fail(400, { error: 'Pick what happened.' });
+		const before = await stopNow(getDb(), org, key);
 		const done = await logContact(getDb(), org.id, member.email, key, logged as ContactKind);
 		if (!done) return fail(404, { error: 'That person is not on your list.' });
-		flash(event.cookies, done.words, done.change);
+		flash(event.cookies, done.words, done.change, await stopMove(getDb(), org, key, before));
 		redirect(303, kind === 'said-yes' ? `/book?person=${encodeURIComponent(key)}&from=${encodeURIComponent(from)}` : from);
 	}
 };

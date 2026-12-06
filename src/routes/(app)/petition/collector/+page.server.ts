@@ -12,6 +12,7 @@ import { members } from '../../../../lib/server/app/settings';
 import { writesWorkbook } from '../../../../lib/server/app/mode';
 import { dateField } from '../../../../lib/server/app/forms';
 import { safeBack } from '../../../../lib/server/safeBack';
+import { bookingPerson, stopMove, stopNow } from '../../../../lib/server/app/pipeline';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { weekdayWords } from '../../../../lib/schedule/dates';
 
@@ -89,6 +90,8 @@ export const actions: Actions = {
 		if (job === 'time' && !text('when')) return fail(400, { error: 'Type when the sheets can be collected.' });
 		const who = job === 'time' ? { who: '', whoKind: 'name' as const } : whoFrom(String(form.get('who') ?? ''), String(form.get('typed') ?? ''));
 		if (!who) return fail(400, { error: 'Choose who collects them.' });
+		const personKey = await bookingPerson(getDb(), org.id, booking);
+		const before = personKey ? await stopNow(getDb(), org, personKey) : null;
 		const done = await nameCollector(getDb(), org.id, member.email, booking, {
 			...who,
 			where: job === 'time' ? null : text('where'),
@@ -96,7 +99,7 @@ export const actions: Actions = {
 			when: text('when')
 		});
 		if (!done.ok) return fail(400, { error: done.why });
-		flash(event.cookies, done.words, done.change);
+		flash(event.cookies, done.words, done.change, personKey ? await stopMove(getDb(), org, personKey, before) : null);
 		redirect(303, safeBack(form.get('from'), BACK));
 	}
 };
