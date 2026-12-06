@@ -2,32 +2,31 @@ import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../../lib/server/app/guard';
-import { appWrote, arrangeKey, firstName, cancelRun, finishRun, keeperReceived, petitionNeedsFrom, petitionState, receiveSigned } from '../../../../lib/server/app/petition';
+import { appWroteAll, arrangeKey, firstName, cancelRun, finishRun, keeperReceived, petitionNeedsFrom, petitionState, receiveSigned } from '../../../../lib/server/app/petition';
 import { ARRANGE_HEADING } from '../../../../lib/schedule/needs';
 import { count } from '../../../../lib/server/app/forms';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { addDays, daysBetween, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits, writesWorkbook } from '../../../../lib/server/app/mode';
-import { blankBackHref, blankSheets, blankWords, callOrText, collectList, firstWord, stillOut } from '../../../../lib/server/app/homeNumbers';
+import { blankBackHref, blankSheets, blankWords, callOrText, collectList, firstWord, petitionKeeper, stillOut } from '../../../../lib/server/app/homeNumbers';
+import { forOrg } from '../../../../lib/server/db/scope';
+import * as schema from '../../../../lib/server/db/schema';
 import { safeBack } from '../../../../lib/server/safeBack';
 
 const SHOWS = ['all', 'held', 'asked', 'week'] as const;
 type Show = (typeof SHOWS)[number];
 
 export const load: PageServerLoad = async (event) => {
-	const { org } = organizer(event);
+	const { org, member } = organizer(event);
 	const group = (await readGroup(getDb(), org.id)) ?? org;
 	const s = await petitionState(getDb(), group, new Date());
 	// Signatures still with shift volunteers: a past shift's With circulator, no Retriever (Home section 6b), by way back (9).
 	const out = await stillOut(getDb(), group.id, s.today, s.overdueDays);
-	const { collect, dropoffs } = collectList(out, group.mode, s.today, group.time_zone);
+	const { collect, dropoffs } = collectList(out, group.mode, s.today, group.time_zone, member.email);
 	// G24: a synced row says what the app wrote on the stack's Sheet log row, the Circulator and the day.
-	const wrote = new Map<string, string | null>();
-	if (writesWorkbook(group.mode)) {
-		for (const o of [...collect, ...dropoffs].map((e) => e.rows[0])) {
-			if (o.stackId && !wrote.has(o.stackId)) wrote.set(o.stackId, await appWrote(getDb(), group, o.stackId));
-		}
-	}
+	const wrote = writesWorkbook(group.mode)
+		? await appWroteAll(getDb(), group, [...collect, ...dropoffs].flatMap((e) => (e.rows[0].stackId ? [e.rows[0].stackId] : [])))
+		: new Map<string, string | null>();
 	const entry = (e: (typeof collect)[number]) => ({ ...entryOf(e), wrote: (e.rows[0].stackId && wrote.get(e.rows[0].stackId)) || null });
 	const blanks = group.petition_on ? (await blankSheets(getDb(), group.id)).back : [];
 	const q = event.url.searchParams;
@@ -152,9 +151,13 @@ export const actions: Actions = {
 	received: (event) => receipt(event, (orgId, by, bookings) => receiveSigned(getDb(), orgId, by, bookings, null)),
 	/** "Got them from Alex" (C2): the keeper has what the runner brought, "Filled sheets turned in" with the runner's key. */
 	keeper: (event) =>
-		receipt(event, (orgId, by, bookings, form) =>
-			keeperReceived(getDb(), orgId, by, String(form.get('runner') ?? ''), bookings.map((bookingKey) => ({ bookingKey, sheets: null })))
-		),
+		receipt(event, async (orgId, by, bookings, form) => {
+			// C1, C2: only the keeper's own press is the keeper's receipt; another organizer's is Got them.
+			const group = await readGroup(getDb(), orgId);
+			const keeper = petitionKeeper(group?.drop_spots ?? [], await forOrg(getDb(), orgId).select(schema.member));
+			if (keeper?.email !== by.trim().toLowerCase()) return { ok: false as const, why: 'Only the Petition Keeper presses Got them from the runner. Use Got them.' };
+			return keeperReceived(getDb(), orgId, by, String(form.get('runner') ?? ''), bookings.map((bookingKey) => ({ bookingKey, sheets: null })));
+		}),
 	done: async (event) => {
 		const { member, org } = changer(event);
 		const form = await event.request.formData();

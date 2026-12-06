@@ -653,11 +653,16 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 				note(made.change);
 			}
 		} else if (who) {
-			for (const p of plans) {
+			// The named booking's plan last: lines of one batch get increasing times, so its collector is the
+			// stack's newest and its way back names Who picks up (PF30).
+			const ordered = [...plans.filter((p) => p.booking_key !== bookingKey), ...plans.filter((p) => p.booking_key === bookingKey)];
+			for (const p of ordered) {
 				const set: Partial<typeof schema.sheet_plan.$inferInsert> = { collector: who, collect_on: day };
-				// The plan's way back follows the report's, so the Sheet log names the right Who picks up (W3).
-				if (how) Object.assign(set, { return_how: how, return_where: place ?? (how === p.return_how ? p.return_where : null) });
-				else if (place) set.return_where = place;
+				// Only the named booking's plan follows its report's way back (W3); the stack's other plans keep theirs.
+				if (p.booking_key === bookingKey) {
+					if (how) Object.assign(set, { return_how: how, return_where: place ?? (how === p.return_how ? p.return_where : null) });
+					else if (place) set.return_where = place;
+				}
 				note((await updateTracked(t, orgId, { ...batch, words }, 'sheet_plan', p.id, set))?.change);
 			}
 		}

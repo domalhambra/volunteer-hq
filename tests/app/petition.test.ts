@@ -1228,7 +1228,7 @@ describe('receipts in a moved group (C1, C2)', () => {
 		const flash = (ev as unknown as { cookies: { store: Map<string, string> } }).cookies.store.get('vhq_flash');
 		return { r, flash: flash ? (JSON.parse(flash) as { words: string; undo?: string }) : null };
 	}
-	const collectOn = async (today: string) => collectList(await stillOut(db, orgId, today, 10), 'moved', today, 'America/New_York');
+	const collectOn = async (today: string, viewer: string | null = null) => collectList(await stillOut(db, orgId, today, 10), 'moved', today, 'America/New_York', viewer);
 
 	test("the collect list's Got them is the organizer's receipt, and comes back with its Undo", async () => {
 		await reported();
@@ -1259,12 +1259,25 @@ describe('receipts in a moved group (C1, C2)', () => {
 
 	test("Got them from Alex, on the collect list and on the keeper's Updates, is the keeper's receipt with the runner's key", async () => {
 		await reported();
-		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		// The signed-in member of the test events is the keeper here.
+		const KEEPER = 'someone@example.org';
+		await db.insert(schema.member).values({ org_id: orgId, email: KEEPER, role: 'organizer', name: 'Sam Keeper' });
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: KEEPER }] }).where(eq(schema.org.id, orgId));
 		await runnerPicksUp(FINLEY);
 		expect((await stillOut(db, orgId, '2025-12-08', 10)).shifts.find((o) => o.bookingKey === FIN_SAT)).toMatchObject({ withRunner: 'with Alex', runnerKey: ALEX });
-		const key = (await collectOn('2025-12-08')).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
+		const key = (await collectOn('2025-12-08', KEEPER)).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0];
 		expect(key).toEqual({ label: 'Got them from Alex', post: '/petition/sheets?/keeper', fields: { runner: ALEX, bookings: JSON.stringify([FIN_SAT]) } });
-		const coming = (await needsFor(db, await group(), NOW, DANA)).items.find((i) => i.id === `coming:${FIN_SAT}`)!;
+		// Another organizer sees the organizer's Got them (C1), and cannot press the keeper's receipt.
+		expect((await collectOn('2025-12-08', DANA)).collect.find((e) => e.rows[0].bookingKey === FIN_SAT)!.keys[0]).toEqual({
+			label: 'Got them',
+			post: '/petition/sheets?/received',
+			fields: { bookings: JSON.stringify([FIN_SAT]) }
+		});
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: DANA }] }).where(eq(schema.org.id, orgId));
+		expect((await press(key, '/updates')).r.returned).toMatchObject({ status: 400, data: { error: 'Only the Petition Keeper presses Got them from the runner. Use Got them.' } });
+		expect(await handoffsOf(FINLEY)).not.toContainEqual(expect.objectContaining({ what_happened: 'Filled sheets turned in' }));
+		await db.update(schema.org).set({ drop_spots: [{ name: 'Office front desk', taker: KEEPER }] }).where(eq(schema.org.id, orgId));
+		const coming = (await needsFor(db, await group(), NOW, KEEPER)).items.find((i) => i.id === `coming:${FIN_SAT}`)!;
 		expect(coming.actions).toEqual([key]);
 		const { r, flash } = await press(coming.actions[0], '/updates');
 		expect(r.thrown).toMatchObject({ status: 303, location: '/updates' });
@@ -1275,7 +1288,7 @@ describe('receipts in a moved group (C1, C2)', () => {
 		expect(turned[0]).toMatchObject({ runner_key: ALEX, handed_by_or_to: 'Alex Sample', signatures: 34, sheets: 10 });
 		expect(await bookingRow(FIN_SAT)).toMatchObject({ with_circulator: null, in_field_hands: 34 });
 		expect(await stillOutKeys()).not.toContain(FIN_SAT);
-		expect((await needsFor(db, await group(), NOW, DANA)).items.some((i) => i.id === `coming:${FIN_SAT}`)).toBe(false);
+		expect((await needsFor(db, await group(), NOW, KEEPER)).items.some((i) => i.id === `coming:${FIN_SAT}`)).toBe(false);
 		// A runner who holds nothing of that person: refused.
 		expect((await press({ ...key, fields: { runner: ALEX, bookings: JSON.stringify([ROW_SAT]) } } as NeedAction, '/updates')).r.returned).toMatchObject({ status: 400 });
 	});

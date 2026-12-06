@@ -1585,7 +1585,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 	test('synced: Name who picks up opens the job page and its save names the collector', async () => {
 		await finleyReported('synced');
 		const before = await finleyRow();
-		const path = `/petition/collector?booking=${q(B)}&from=${q('/petition/sheets')}`;
+		const path = `/petition/collector?booking=${q(B)}&from=${q('/petition/sheets#still-out')}`;
 		expect(before.keys).toEqual([{ label: 'Name who picks up', href: path }]);
 		expect(before.type).toBeNull();
 		// Updates: the pickup item has the same key, back to Updates.
@@ -1596,7 +1596,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		expect(item.actions.some((a) => a.label === 'Plan the pickup')).toBe(false);
 
 		const data = (await collector.load(await eventFor(db, orgId, { path }))) as never as Record<string, any>;
-		expect(data).toMatchObject({ title: 'Name who picks up', job: 'pickup', first: 'Finley', where: '12 Sample St NE', from: '/petition/sheets' });
+		expect(data).toMatchObject({ title: 'Name who picks up', job: 'pickup', first: 'Finley', where: '12 Sample St NE', from: '/petition/sheets#still-out' });
 		const page = render(collectorPage as never, { props: { data, form: null } as never }).body;
 		expect(page).toContain('Name who picks up');
 		expect(page).toContain(`value="member:${DANA}"`);
@@ -1624,7 +1624,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		);
 		// No time yet: Add the time, on its own job page.
 		const row = await finleyRow();
-		const time = `/petition/collector?booking=${q(B)}&job=time&from=${q('/petition/sheets')}`;
+		const time = `/petition/collector?booking=${q(B)}&job=time&from=${q('/petition/sheets#still-out')}`;
 		expect(row.keys).toEqual([{ label: 'Add the time', href: time }]);
 		const data = (await collector.load(await eventFor(db, orgId, { path: time }))) as never as Record<string, any>;
 		expect(data).toMatchObject({ title: 'Add the time', job: 'time' });
@@ -1656,12 +1656,28 @@ describe('naming who picks up (9, S10, G24)', () => {
 		for (const gone of ['type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
 	});
 
+	test('moved: Choose who picks up opens the collector page and a runner fills the pickup run', async () => {
+		await finleyReported('moved', 'after 5 pm');
+		await forOrg(db, orgId).insert(schema.person, { source_key: 'email:alex@example.org', source_row: 0, name: 'Alex Sample', can_run_sheets: true });
+		const path = `/petition/collector?booking=${q(B)}&from=${q('/petition/sheets#still-out')}`;
+		expect((await finleyRow()).keys).toEqual([{ label: 'Choose who picks up', href: path }]);
+		const data = (await collector.load(await eventFor(db, orgId, { path }))) as never as Record<string, any>;
+		expect(data).toMatchObject({ title: 'Choose who picks up', job: 'pickup', from: '/petition/sheets#still-out' });
+		expect(render(collectorPage as never, { props: { data, form: null } as never }).body).toContain('value="runner:email:alex@example.org"');
+		const saved = await outcome(async () =>
+			collector.actions.default(await eventFor(db, orgId, { path, form: { booking: B, who: 'runner:email:alex@example.org', day: '2025-12-08', from: '/petition/sheets#still-out' } }))
+		);
+		expect(saved.thrown).toMatchObject({ status: 303, location: '/petition/sheets#still-out' });
+		const runs = await forOrg(db, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, FINLEY));
+		expect(runs).toEqual([expect.objectContaining({ kind: 'pickup', runner: 'Alex Sample', runner_key: 'email:alex@example.org', date: '2025-12-08' })]);
+	});
+
 	test('synced: Choose who receives them names who takes a drop-off at a spot with no keeper', async () => {
 		await finleyReported('synced', 'Monday');
 		await db.update(schema.org).set({ drop_spots: [{ name: 'office front desk', taker: null }] }).where(eq(schema.org.id, orgId));
 		await forOrg(db, orgId).update(schema.shift_report, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.shift_report.booking_key, B));
 		const dropRow = async () => ((await sheetsData()) as never as { dropoffs: Entry[] }).dropoffs.find((e) => e.people[0].key === FINLEY)!;
-		const path = `/petition/collector?booking=${q(B)}&job=receive&from=${q('/petition/sheets')}`;
+		const path = `/petition/collector?booking=${q(B)}&job=receive&from=${q('/petition/sheets#still-out')}`;
 		expect((await dropRow()).keys).toEqual([{ label: 'Choose who receives them', href: path }]);
 		const data = (await collector.load(await eventFor(db, orgId, { path }))) as never as Record<string, any>;
 		expect(data).toMatchObject({ title: 'Choose who receives them', job: 'receive', where: 'office front desk' });

@@ -142,7 +142,8 @@ describe('the collect list (9, C2, C5)', () => {
 	}
 	const report = (key: string, r: Partial<typeof schema.shift_report.$inferInsert>) =>
 		scoped().insert(schema.shift_report, { booking_key: `b:${key}`, person_key: key, shift_key: MARKET_THU, went: 'yes', answered_by: 'o', finished_at: new Date('2025-12-04T20:00:00Z'), ...r });
-	const list = async (mode: 'moved' | 'synced' | 'mirror' = 'moved') => collectList(await stillOut(db, orgId, MON, 10), mode, MON, ZONE);
+	const list = async (mode: 'moved' | 'synced' | 'mirror' = 'moved', viewer: string | null = null) => collectList(await stillOut(db, orgId, MON, 10), mode, MON, ZONE, viewer);
+	const jobHref = (key: string, extra = '') => `/petition/collector?booking=${encodeURIComponent(key)}${extra}&from=${encodeURIComponent('/petition/sheets#still-out')}`;
 
 	test('the collect list groups volunteers whose sheets went to one person', async () => {
 		await onThursday();
@@ -162,7 +163,8 @@ describe('the collect list (9, C2, C5)', () => {
 		expect(two.map((e) => e.words)).toContain('Pick up 34 signatures from Finley at 12 Sample St NE, after 5 pm.');
 		const pickup = two.find((e) => e.words.startsWith('Pick up'))!;
 		expect(pickup.late).toBe('Nobody to pick up yet');
-		expect(pickup.keys).toEqual([{ label: 'Choose who picks up', href: `/petition/plan?kind=pickup&person=${encodeURIComponent('email:finley@example.org')}` }]);
+		// Moved: the collector job page, which fills the open pickup run with a runner.
+		expect(pickup.keys).toEqual([{ label: 'Choose who picks up', href: jobHref('b:email:finley@example.org') }]);
 	});
 
 	test('signed sheets with a runner stay on the collect list as with Alex', async () => {
@@ -179,8 +181,11 @@ describe('the collect list (9, C2, C5)', () => {
 		const entry = (await list()).collect.find((e) => e.rows[0].personKey === FINLEY)!;
 		expect(entry.words).toBe('34 signatures from Finley with Alex, for Dana Organizer.');
 		expect(entry.late).toBeNull();
-		// The run names no person: the organizer's Got them stands in for the keeper's receipt.
-		expect(entry.keys).toEqual([{ label: 'Got them from Alex', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
+		// Another organizer's press is Got them, the organizer's receipt (C1).
+		expect(entry.keys).toEqual([{ label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
+		// The keeper sees Got them from Alex; this run names no person, so it is the organizer's receipt underneath.
+		const kept = (await list('moved', 'dana@example.org')).collect.find((e) => e.rows[0].personKey === FINLEY)!;
+		expect(kept.keys).toEqual([{ label: 'Got them from Alex', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } }]);
 		// A Retriever is the receipt: off the list.
 		await scoped().update(schema.booking, { retriever: 'Dana' }, eq(schema.booking.source_key, `b:${FINLEY}`));
 		expect((await stillOut(db, orgId, MON, 10)).shifts.some((o) => o.personKey === FINLEY)).toBe(false);
@@ -194,7 +199,7 @@ describe('the collect list (9, C2, C5)', () => {
 		const { collect, dropoffs } = await list();
 		expect(dropoffs.map((e) => e.words)).toEqual(['Finley drops 34 signatures at the office front desk, Monday.']);
 		// Nobody takes sheets at that spot (9.1, S10): Choose who receives them, beside the receipt.
-		const receive = { label: 'Choose who receives them', href: `/petition/collector?booking=${encodeURIComponent(`b:${FINLEY}`)}&job=receive&from=${encodeURIComponent('/petition/sheets')}` };
+		const receive = { label: 'Choose who receives them', href: jobHref(`b:${FINLEY}`, '&job=receive') };
 		const got = { label: 'Got them', post: '/petition/sheets?/received', fields: { bookings: JSON.stringify([`b:${FINLEY}`]) } };
 		expect(dropoffs[0].keys).toEqual([receive, got]);
 		expect(dropoffs[0].late).toBe('Nobody to take them at the office front desk');

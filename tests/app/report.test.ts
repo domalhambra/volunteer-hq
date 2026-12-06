@@ -767,6 +767,8 @@ describe('naming the collector', () => {
 		await finleyShift('app:booking-finley-sun', '2025-12-07');
 		const answer = { has: 'have' as const, sheets: 10, deliverTo: null, wantBy: null, pickupAt: null };
 		expect(await saveSheetPlan(db, orgId, DANA, [BOOKING, 'app:booking-finley-sun'], answer, { now: NOW })).toMatchObject({ ok: true });
+		// Sunday's plan keeps its own way back: a drop-off at the office.
+		await scoped().update(schema.sheet_plan, { return_how: 'dropoff', return_where: 'office front desk' }, eq(schema.sheet_plan.booking_key, 'app:booking-finley-sun'));
 		await counted();
 		await back({ how: 'pickup', when: 'after 5 pm' });
 		const done = await nameCollector(db, orgId, DANA, BOOKING, { who: DANA, whoKind: 'member', where: null, day: '2025-12-08', when: null }, { now: NOW });
@@ -775,10 +777,16 @@ describe('naming the collector', () => {
 		expect(plans).toHaveLength(2);
 		expect(new Set(plans.map((p) => p.stack_id)).size).toBe(1);
 		for (const p of plans) expect(p).toMatchObject({ collector: DANA, collect_on: '2025-12-08' });
+		// Only the named booking's plan follows the report's way back.
+		expect(plans.find((p) => p.booking_key === BOOKING)).toMatchObject({ return_how: 'pickup' });
+		expect(plans.find((p) => p.booking_key === 'app:booking-finley-sun')).toMatchObject({ return_how: 'dropoff', return_where: 'office front desk' });
 		// One save, one batch: one Undo clears it on both (PF9).
 		const lines = (await scoped().select(schema.change)).filter((l) => l.table_name === 'sheet_plan' && l.words.includes('picks up'));
 		expect(lines).toHaveLength(2);
 		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
+		// The named booking's plan is set last, so the Sheet log's newest collector is its (PF30).
+		const named = plans.find((p) => p.booking_key === BOOKING)!;
+		expect([...lines].sort((a, b) => a.at.getTime() - b.at.getTime()).at(-1)!.record_key).toBe(named.id);
 		expect(await undo(db, orgId, (done as { change: string }).change, DANA)).toMatchObject({ ok: true });
 		for (const p of await scoped().select(schema.sheet_plan)) expect(p).toMatchObject({ collector: null, collect_on: null });
 	});

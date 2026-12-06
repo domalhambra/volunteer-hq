@@ -251,14 +251,30 @@ async function arrangeRows(
 
 /** G24: the Circulator and day of the app's newest write on a stack's Sheet log row, "Rowan Example, Dec 7", or null. */
 export async function appWrote(db: Db, group: Group, stackId: string): Promise<string | null> {
+	return (await appWroteAll(db, group, [stackId])).get(stackId) ?? null;
+}
+
+/** `appWrote` for several stacks in one read of the outbox: stack id to its words or null. */
+export async function appWroteAll(db: Db, group: Group, stackIds: string[]): Promise<Map<string, string | null>> {
+	const out = new Map<string, string | null>();
+	const ids = [...new Set(stackIds)];
+	if (ids.length === 0) return out;
 	const sw = schema.sheet_write;
-	const mine = (await forOrg(db, group.id).select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${stackId}`), isNull(sw.held_at), isNull(sw.given_up_at))))
-		.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
-	const w = mine[0];
-	if (!w) return null;
-	const circulator = mine.map((x) => x.cells.Circulator).find(filledText) ?? (await knownCell(db, group.id, SHEET_LOG_TAB, w.sheet_id, 'Circulator'));
-	if (!filledText(circulator)) return null;
-	return `${circulator.trim()}, ${shortDateWords(todayIn(group.time_zone, w.written_at ?? w.created_at))}`;
+	const all = await forOrg(db, group.id).select(
+		sw,
+		and(eq(sw.tab, SHEET_LOG_TAB), inArray(sw.record_key, ids.map((id) => `stack:${id}`)), isNull(sw.held_at), isNull(sw.given_up_at))
+	);
+	for (const id of ids) {
+		const mine = all.filter((x) => x.record_key === `stack:${id}`).sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+		const w = mine[0];
+		if (!w) {
+			out.set(id, null);
+			continue;
+		}
+		const circulator = mine.map((x) => x.cells.Circulator).find(filledText) ?? (await knownCell(db, group.id, SHEET_LOG_TAB, w.sheet_id, 'Circulator'));
+		out.set(id, filledText(circulator) ? `${circulator.trim()}, ${shortDateWords(todayIn(group.time_zone, w.written_at ?? w.created_at))}` : null);
+	}
+	return out;
 }
 
 /** Everything the petition screens read, in one pass. */

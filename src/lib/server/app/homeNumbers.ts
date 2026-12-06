@@ -388,7 +388,15 @@ export const daysSinceAsked = (o: StillOut, today: string, zone: string) => days
  * moved group gets the keys that move the job on, a synced group the words to
  * type for the cells the app never writes (G24), mirror nothing.
  */
-export function collectList(out: { shifts: StillOut[]; keeper: { name: string } | null; unwritten?: StillOut[] }, mode: Mode, today: string, zone: string) {
+export function collectList(
+	out: { shifts: StillOut[]; keeper: { name: string; email?: string } | null; unwritten?: StillOut[] },
+	mode: Mode,
+	today: string,
+	zone: string,
+	viewer: string | null = null
+) {
+	// C1, C2: only the keeper's own press is "Got them from Alex" (`keeperReceived`); any other organizer's is Got them (`receiveSigned`).
+	const isKeeper = !!viewer && !!out.keeper?.email && out.keeper.email === viewer.trim().toLowerCase();
 	const groups = new Map<string, StillOut[]>();
 	// A count with no row ID keeps its own row: its words to type are its own.
 	for (const o of [...out.shifts, ...(out.unwritten ?? [])]) {
@@ -423,11 +431,11 @@ export function collectList(out: { shifts: StillOut[]; keeper: { name: string } 
 		const keys: NeedAction[] = [];
 		let type: string | null = null;
 		// The job page that names who collects (9.1, G24), back to Who has sheets.
-		const job = (label: string, extra = '') => ({ label, href: `/petition/collector?booking=${q(o.bookingKey)}${extra}&from=${q('/petition/sheets')}` });
+		const job = (label: string, extra = '') => ({ label, href: `/petition/collector?booking=${q(o.bookingKey)}${extra}&from=${q('/petition/sheets#still-out')}` });
 		const receive = () => job('Choose who receives them', '&job=receive');
 		if (appEdits(mode)) {
-			if (o.withRunner) keys.push(gotFromRunner(o, rows));
-			else if (w?.how === 'pickup' && unplanned) keys.push({ label: 'Choose who picks up', href: planPickupHref(o) });
+			if (o.withRunner) keys.push(isKeeper ? gotFromRunner(o, rows) : gotThem('Got them', rows));
+			else if (w?.how === 'pickup' && unplanned) keys.push(job('Choose who picks up'));
 			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) {
 				if (nobodyTakes) keys.push(receive());
 				keys.push(gotThem('Got them', rows));
