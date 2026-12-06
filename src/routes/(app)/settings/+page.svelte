@@ -189,22 +189,50 @@
 			<div class="plate"><h2>Petition sheets</h2></div>
 			<div class="card">
 				<form method="POST" action="?/sheets" class="stack">
-					<h3>Where volunteers can drop signed sheets</h3>
-					<p class="hint">For example: Office front desk, weekdays 9 to 5</p>
-					{#each data.group.spotRows as row, i (i)}
-						<div class="spot">
-							<label for={`spot-name-${i}`}>Place {i + 1}, and a short note</label>
-							<input id={`spot-name-${i}`} type="text" name="spot_name" maxlength="120" autocomplete="off" value={row.name} />
-							<label for={`spot-taker-${i}`}>Who takes sheets here</label>
-							<select id={`spot-taker-${i}`} name="spot_taker">
-								<option value="" selected={!row.taker || row.orphaned}>Nobody set</option>
-								{#each data.members as m (m.id)}
-									<option value={m.email} selected={m.email === row.taker}>{m.name?.trim() || m.email}</option>
-								{/each}
-							</select>
-							{#if row.orphaned}<span class="tag">Nobody takes sheets here</span>{/if}
-						</div>
-					{/each}
+					<!-- Two roles move sheets (Dom, 2026-12-06): keepers take them at a place and need an app login;
+					     runners carry them between people and use their own link. Side by side so the difference shows. -->
+					<div class="roles">
+						<section class="role" aria-labelledby="role-keepers">
+							<h3 id="role-keepers">Petition Keepers</h3>
+							<p class="role-what">Take signed sheets at a drop spot and confirm them on Updates. <strong class="role-tag login">Needs an app login</strong></p>
+							<h4>Where volunteers can drop signed sheets</h4>
+							<p class="hint">For example: Office front desk, weekdays 9 to 5</p>
+							{#each data.group.spotRows as row, i (i)}
+								<div class="spot">
+									<label for={`spot-name-${i}`}>Place {i + 1}, and a short note</label>
+									<input id={`spot-name-${i}`} type="text" name="spot_name" maxlength="120" autocomplete="off" value={row.name} />
+									<label for={`spot-taker-${i}`}>Who takes sheets here</label>
+									<select id={`spot-taker-${i}`} name="spot_taker">
+										<option value="" selected={!row.taker || row.orphaned}>Nobody set</option>
+										{#each data.members as m (m.id)}
+											<option value={m.email} selected={m.email === row.taker}>{m.name?.trim() || m.email}</option>
+										{/each}
+									</select>
+									{#if row.orphaned}<span class="tag">Nobody takes sheets here</span>{/if}
+								</div>
+							{/each}
+							<p class="hint">Only people on your team are listed. Add someone under Who can sign in to make them a keeper.</p>
+						</section>
+						<section class="role" aria-labelledby="role-runners">
+							<h3 id="role-runners">Runners</h3>
+							<p class="role-what">Carry sheets between volunteers and to the keepers. <strong class="role-tag nologin">No login: they use their own link</strong></p>
+							{#if data.runners.length}
+								<ul class="runners">
+									{#each data.runners as r (r.key)}
+										<li>
+											<span class="disc" aria-hidden="true">{r.initials}</span>
+											<a href={`/people/${encodeURIComponent(r.key)}`}>{r.name}</a>
+											{#if r.part}<span class="quiet">{r.part}</span>{/if}
+										</li>
+									{/each}
+								</ul>
+							{:else}
+								<p class="quiet">Nobody is a runner yet.</p>
+							{/if}
+							<p class="hint">To add a runner, open the person on People and turn on <strong>Can deliver and pick up petition sheets</strong>.</p>
+							<p><a href="/people?show=all">Go to People</a></p>
+						</section>
+					</div>
 					<label class="choice"><input type="checkbox" name="print_own" value="1" checked={data.group.printOwn} />Volunteers may print their own sheets</label>
 					<p><Button variant="action">Save</Button></p>
 				</form>
@@ -215,6 +243,71 @@
 
 <style>
 	/* The name form sits on its own line under the row's words, label above its field, key beside it. */
+	/* The two roles that move sheets, side by side; stacked on a phone. */
+	.roles {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18em), 1fr));
+		gap: var(--space-4);
+	}
+	.role {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 1px solid var(--rule);
+		border-top: 4px solid var(--section-800);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+	}
+	.role h3 {
+		margin: 0;
+	}
+	.role-what {
+		margin: 0;
+	}
+	/* Each role's login need as a tag: graphite for keepers (an app account), malachite for runners (none). */
+	.role-tag {
+		display: block;
+		width: fit-content;
+		margin-top: var(--space-2);
+		padding: var(--space-1) var(--space-2);
+		border-left: 4px solid var(--section-800);
+		border-radius: var(--radius);
+		background: var(--section-150);
+		color: var(--section-800);
+	}
+	.role-tag.nologin {
+		border-left-color: var(--success-fill);
+		background: var(--success-wash);
+		color: var(--success);
+	}
+	.runners {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.runners li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	/* The graphite disc the Pipeline uses for whoever moves the paper (G9). */
+	.disc {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 2em;
+		height: 2em;
+		border-radius: 50%;
+		font-size: var(--fs-label);
+		font-weight: 700;
+		background: var(--section-800);
+		color: var(--on-fill);
+	}
 	.spot {
 		display: flex;
 		flex-direction: column;
