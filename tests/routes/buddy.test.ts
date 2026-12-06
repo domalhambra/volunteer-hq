@@ -106,3 +106,45 @@ describe('Requested buddy on the own link', () => {
 		}
 	});
 });
+
+describe('Requested buddy for organizers (moved group)', () => {
+	const group = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
+
+	test('a name that matches no one is a needs-you item with Pick the right person and Add them to People', async () => {
+		const { needsFor } = await import('../../src/lib/server/app/needs');
+		await save(BLAKE, { buddy: 'Sammy S.' });
+		const items = (await needsFor(db, await group(), new Date())).items.filter((i) => i.kind === 'buddy');
+		const blake = (await nameOf(BLAKE)).name!;
+		expect(items).toHaveLength(1);
+		expect(items[0].words).toBe(`${blake} asked for a buddy named "Sammy S." No one on People has that name.`);
+		expect(items[0].actions.map((a) => a.label)).toEqual(['Pick the right person', 'Add them to People']);
+		expect(items[0].actions[1]).toMatchObject({ href: expect.stringContaining('/people/new?name=Sammy%20S.') });
+	});
+
+	test('a matched name is no item, and fixing the name clears the item', async () => {
+		const { needsFor } = await import('../../src/lib/server/app/needs');
+		await save(BLAKE, { buddy: 'Sammy S.' });
+		await save(BLAKE, { buddy: (await nameOf(DEVON)).name! });
+		expect((await needsFor(db, await group(), new Date())).items.filter((i) => i.kind === 'buddy')).toEqual([]);
+	});
+
+	test('the schedule shows "with <first>" on the asker\'s row, and the booking offer names the buddy', async () => {
+		const { describeShiftByKey } = await import('../../src/lib/server/app/schedule');
+		const { buddyOffer } = await import('../../src/lib/server/app/buddy');
+		const devon = (await nameOf(DEVON)).name!;
+		await save(BLAKE, { buddy: devon });
+		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		const s = await describeShiftByKey(db, orgId, PLAZA_FRI, 'America/New_York');
+		expect(s!.people.find((p) => p.personKey === BLAKE)!.buddy).toBe(devon.split(' ')[0]);
+		const offer = await buddyOffer(db, await group(), BLAKE, PLAZA_FRI, '/schedule');
+		expect(offer).toMatchObject({ book: { label: `Book ${devon.split(' ')[0]} too`, person: DEVON, shift: PLAZA_FRI } });
+		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		expect((await buddyOffer(db, await group(), BLAKE, PLAZA_FRI, '/schedule'))!.words).toContain('is on this shift too');
+	});
+
+	test('no offer when the request matches no one', async () => {
+		const { buddyOffer } = await import('../../src/lib/server/app/buddy');
+		await save(BLAKE, { buddy: 'Sammy S.' });
+		expect(await buddyOffer(db, await group(), BLAKE, PLAZA_FRI, '/schedule')).toBeNull();
+	});
+});

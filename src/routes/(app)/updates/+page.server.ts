@@ -26,7 +26,8 @@ const KINDS: { kind: NeedKind; heading: string; counted: boolean }[] = [
 	{ kind: 'petition', heading: 'Petition sheets', counted: false },
 	{ kind: 'after', heading: 'Say who showed up', counted: true },
 	{ kind: 'fallback', heading: 'Booked without their link', counted: true },
-	{ kind: 'sheetlog', heading: 'The Sheet log', counted: true }
+	{ kind: 'sheetlog', heading: 'The Sheet log', counted: true },
+	{ kind: 'buddy', heading: 'Buddy requests to sort out', counted: true }
 ];
 
 /** Each group shows this many rows, then "Show n more". */

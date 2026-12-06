@@ -15,6 +15,9 @@ import { petitionNeeds } from './petition';
 import { runNeeds } from './runner';
 import { blankBackHref, blankSheets, callOrText, collectWords, daysSinceAsked, firstWord, gotFromRunner, groupSettings, pickupPlanned, planPickupHref, sigs, stillOut } from './homeNumbers';
 import { appEdits, canChange } from './mode';
+import { buddyPeople } from './buddy';
+import { cleanBuddy, unmatchedBuddies } from '../../schedule/buddy';
+import { norm } from '../../workbook/keys';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -50,6 +53,7 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 		...petition.filter((i) => (!i.id.startsWith('petition-deliver:') || !waitingCancelled.has(i.id.slice('petition-deliver:'.length))) && !sameRun(i)),
 		...runs,
 		...(await fallbackNeeds(db, group, now)),
+		...(await buddyNeeds(db, group, now)),
 		...(await sheetLogNeeds(db, group, now)),
 		...back.items
 	];
@@ -292,6 +296,39 @@ async function fallbackNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[
 				at: start
 			});
 		}
+	}
+	return items;
+}
+
+/**
+ * Requested buddy (Dom, 2026-12-06): a name that matches no one, or two people,
+ * is an item until it is fixed. The volunteer is never told. Moved: pick the
+ * right person on the asker's page, or add them. Synced: the fix is on People in
+ * the workbook, which the asker's page links to.
+ */
+async function buddyNeeds(db: Db, group: Group, now: Date): Promise<NeedItem[]> {
+	const people = await buddyPeople(db, group.id);
+	const items: NeedItem[] = [];
+	for (const key of unmatchedBuddies(people)) {
+		const p = people.find((x) => x.key === key)!;
+		const typed = cleanBuddy(p.requestedBuddy)!;
+		const same = people.filter((x) => !x.archived && x.name && norm(x.name) === norm(typed) && x.key !== key).length;
+		const self = p.name && norm(p.name) === norm(typed);
+		const why = self ? 'That is their own name.' : same > 1 ? 'Two people on People have that name.' : 'No one on People has that name.';
+		const page = `/people/${q(key)}#buddy`;
+		items.push({
+			id: `buddy:${key}:${norm(typed)}`,
+			kind: 'buddy',
+			// A name that ends in its own stop ("Sammy S.") takes no second one.
+			words: `${p.name ?? 'Someone'} asked for a buddy named "${typed}"${/[.!?]$/.test(typed) ? '' : '.'} ${why}`,
+			actions: appEdits(group.mode)
+				? [
+						{ label: 'Pick the right person', href: page },
+						...(same > 1 || self ? [] : [{ label: 'Add them to People', href: `/people/new?name=${q(typed)}&from=${q('/updates')}` }])
+					]
+				: [{ label: 'Pick the right person', href: page }],
+			at: now
+		});
 	}
 	return items;
 }

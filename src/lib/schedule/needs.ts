@@ -9,7 +9,7 @@ export type NeedAction =
 	| { label: string; post: string; fields: Record<string, string> };
 
 /** What an item is about, from its id: the Updates page lists one group per kind. */
-export type NeedKind = 'answers' | 'sheets' | 'reports' | 'collect' | 'coming' | 'opened' | 'petition' | 'after' | 'fallback' | 'sheetlog';
+export type NeedKind = 'answers' | 'sheets' | 'reports' | 'collect' | 'coming' | 'opened' | 'petition' | 'after' | 'fallback' | 'sheetlog' | 'buddy';
 
 /** The window for sheets to arrange, named alike on Updates and Who has sheets (8.3, 8.4). */
 export const ARRANGE_HEADING = 'Sheets to arrange (next 7 days)';
@@ -25,6 +25,7 @@ export function needKind(id: string): NeedKind {
 	if (id.startsWith('opened:')) return 'opened';
 	if (id.startsWith('petition-')) return 'petition';
 	if (id.startsWith('after:')) return 'after';
+	if (id.startsWith('buddy:')) return 'buddy';
 	return 'fallback';
 }
 

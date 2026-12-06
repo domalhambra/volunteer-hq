@@ -461,6 +461,39 @@
 				</section>
 			{/if}
 
+			<!-- Requested buddy (Dennis, Dec 6, item 4): saved to People's Requested buddy column. -->
+			<section class="paper" id="buddy">
+				<div class="plate"><h2>Requested buddy</h2></div>
+				<div class="card">
+					{#if data.buddy.typed}
+						<p>
+							{#if data.buddy.match}
+								{first} asked to go with <a href={`/people/${encodeURIComponent(data.buddy.match.key)}`}>{data.buddy.match.name}</a>.
+							{:else}
+								{first} asked for a buddy named "{data.buddy.typed}". It matches no one on People.
+							{/if}
+						</p>
+					{:else}
+						<p class="quiet">No buddy requested.</p>
+					{/if}
+					{#each data.buddy.askedBy as a (a.key)}
+						<p><a href={`/people/${encodeURIComponent(a.key)}`}>{a.name}</a> asked to go with {first}.</p>
+					{/each}
+					{#if data.moved}
+						<form method="POST" action="?/buddy" class="stack">
+							<label class="field" for="buddy-name">Pick from People or type a name<input id="buddy-name" type="text" name="buddy" list="buddy-names" autocomplete="off" value={data.buddy.typed ?? ''} /></label>
+							<datalist id="buddy-names">
+								{#each data.buddy.names as n (n)}<option value={n}></option>{/each}
+							</datalist>
+							<p class="quiet">Leave it empty and save to clear it.</p>
+							<p><Button variant="action">Save</Button></p>
+						</form>
+					{:else if data.buddy.workbook}
+						<p class="quiet">Change it in the workbook, People column Requested buddy. <a href={data.buddy.workbook}>Open the workbook</a></p>
+					{/if}
+				</div>
+			</section>
+
 			<section class="paper" id="file">
 				<div class="plate"><h2>Everything else on file</h2><span class="label">Only organizers see this</span></div>
 				<div class="card">

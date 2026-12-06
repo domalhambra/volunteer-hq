@@ -145,7 +145,7 @@ from the Plateworks color and typography canon when the build starts.
 | Screen | What it does |
 |---|---|
 | 4, 5, 6 Sign up | About you, pick spots, you're in. Each place shows its address. |
-| 3 My shifts | The next shift with two answer buttons, then open spots. |
+| 3 My shifts | The next shift with two answer buttons, then open spots. Under the shifts, "Going with a friend? Type their name (optional)". When someone asked for this volunteer and is on a shift with a spot this volunteer can take, "<First> asked to go out with you" with Take that spot. |
 | 30 Reminder | The day-before message as the volunteer reads it. The organizer sends it. |
 | 31, 32 I can't make it | One check page, then a page that confirms, offers "Put me back", asks why (optional), and offers other spots. |
 | 36 When are you free | Days, time of day, parts of town. |
@@ -240,6 +240,22 @@ first, then oldest.
 "Not now" hides an item until the next day. A new sign-up with no shift is not
 a "needs you" item. It appears in What changed and at the top of People.
 
+**Requested buddy.** Dennis, 2026-12-06; Dom's rulings the same day. A person's
+request is one text, People's "Requested buddy" (column Z); Shifts' column of
+the same name is a workbook formula that looks it up, and the app never writes
+it. A volunteer types it on their own link; an organizer types or picks it on
+the person page in a moved group, and on People in a synced or mirror one. A
+synced group writes the volunteer's text to People by the row's hidden ID. It
+matches when exactly one other person on People has that whole name, ignoring
+case and spaces. A match shows the request on the buddy's own link, "with
+<first>" on the asker's schedule row, and, after an organizer books the asker,
+Book <buddy> too (a spot left), or where the buddy is booked that day (Move
+<buddy> here, moved groups). A name that matches no one, two people, or the
+asker is a row on Problems (`unknown-buddy`) and an item on Updates, "Buddy
+requests to sort out", with Pick the right person and Add them to People. The
+volunteer reads "Thanks. We'll try to put you on the same shift." whether it
+matched or not.
+
 ## 8. Messages
 
 The app sends nothing. It writes each message, and the organizer sends it from
@@ -281,6 +297,7 @@ there", "I can't make it", the ask link and the runner's two buttons.
 ## 9. Privacy
 
 - A volunteer sees their own details and the open spots. A volunteer sees a shift partner's first name only.
+- Requested buddy (Dom, 2026-12-06): a volunteer never sees a name from People. No picker, no suggestions, no "did you mean", and no word on whether the typed name matched. A buddy's own link names the asker by first name only, with the asker's shift. The asker's own page never shows the name they typed.
 - An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's own page and in any calendar view for volunteers. Dom, 2026-12-03.
 - A viewer sees short names. No phones, no addresses, no notes.
 - A runner gets one volunteer's address, in one message, for one errand.
