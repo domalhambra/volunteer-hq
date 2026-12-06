@@ -60,7 +60,7 @@
 								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
 								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
 							</div>
-							{#if data.runner && data.runner.blank > 0}
+							{#if data.runner && (data.runner.blank ?? 0) > 0}
 								<!-- C3: sheets for a runner's own shift come from their stock. -->
 								<form method="POST" action="?/fromstock" class="stock">
 									<input type="hidden" name="booking" value={m.bookingKey} />

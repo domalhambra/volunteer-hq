@@ -10,7 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dateWords, dayWords, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { cantDo, carrying, formatDay, fromStock, gotItIllGo, keeperLine, keeperSpot, myRuns, openRunsNear, stockAfter, takeRun } from '../../../../lib/server/app/runner';
+import { cantDo, carrying, formatDay, fromStock, gotItIllGo, keeperLine, myRuns, petitionKeeper, openRunsNear, stockAfter, takeRun } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { reportDue } from '../../../../lib/server/app/report';
@@ -90,17 +90,20 @@ const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 
 /** What you're carrying, Your runs and Sheets to move near you (9.2). */
 async function runnerView(group: Group, personKey: string, quadrant: string | null, today: string) {
 	const db = getDb();
-	const [carried, runs, near, spot] = await Promise.all([
+	const [carried, runs, near, keeper] = await Promise.all([
 		carrying(db, group.id, personKey),
 		myRuns(db, group.id, personKey),
 		openRunsNear(db, group.id, personKey, today),
-		keeperSpot(db, group.id)
+		petitionKeeper(db, group.id)
 	]);
-	const lines = stockAfter(runs, carried.blank, carried.signed[0]?.keeper ?? null);
+	const spot = keeper?.spot ?? null;
+	// G12: the shortfall names the Petition Keeper, whatever the runner carries.
+	const lines = stockAfter(runs, carried.blank, keeper?.first ?? null);
 	const home = partOfTown(quadrant);
 	return {
 		blank: carried.blank,
-		blankWords: sheetsWord(carried.blank, 'blank '),
+		// A stock the record cannot count yet shows no number (never a negative one).
+		blankWords: carried.blank === null ? 'Blank sheets: not counted yet' : sheetsWord(carried.blank, 'blank '),
 		signed: carried.signed.map((s) => ({
 			words: `${sheetsWord(s.sheets, 'signed ')}, from ${s.from}, picked up ${dayWords(s.since).split(' ')[0]}`,
 			line: keeperLine(s, spot)
@@ -143,6 +146,9 @@ const countOf = (v: FormDataEntryValue | null): number | null | undefined => {
 	return Number.isInteger(n) && n >= 0 ? n : undefined;
 };
 
+/** Done on a run that is no longer this runner's, already done, or off the plan. */
+const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing was saved.';
+
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
 
 export const actions: Actions = {
@@ -168,11 +174,13 @@ export const actions: Actions = {
 	rundone: async (event) => {
 		const { group, person, form, run } = await runnerPost(event);
 		const mine = (await myRuns(getDb(), group.id, person.source_key)).find((r) => r.id === run);
-		if (!mine) return fail(400, { error: 'That run is not yours.' });
+		if (!mine) return fail(400, { error: RUN_GONE });
 		const sheets = countOf(form.get('sheets'));
 		const signatures = countOf(form.get('signatures'));
 		if (sheets === undefined || signatures === undefined) return fail(400, { error: 'Write each count as a number, or leave it blank.' });
-		await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null }, todayIn(group.time_zone));
+		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
+		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null }, todayIn(group.time_zone), { runnerKey: person.source_key });
+		if (!done) return fail(400, { error: RUN_GONE });
 		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to the Petition Keeper.`));
 	},
 	fromstock: async (event) => {

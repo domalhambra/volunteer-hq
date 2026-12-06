@@ -28,7 +28,7 @@ import { forOrg } from '../../../../lib/server/db/scope';
 import * as schema from '../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { bookingSheets } from '../../../../lib/schedule/bookingSheets';
-import { isDrop, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { returnLine } from '../../../../lib/schedule/sheets';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
@@ -54,7 +54,7 @@ async function sheetsPanel(org: Group, key: string, found: NonNullable<Awaited<R
 		scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, key))
 	]);
 	const out = sheetsOutFrom(handoffs);
-	const since = handoffs.filter((h) => isDrop(h.what_happened)).map((h) => h.date).sort().at(-1) ?? null;
+	const since = ownRows(handoffs).filter((h) => isDrop(h.what_happened)).map((h) => h.date).sort().at(-1) ?? null;
 	const reads = keepsReading(org.mode);
 	const givers = reads ? await workbookGivers(db, org.id) : new Map<string, string>();
 	const home = [person.home_address, person.unit].filter(filled).join(', ') || null;

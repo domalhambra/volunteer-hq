@@ -8,6 +8,7 @@ import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib
 import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import { carrying, fromStock, gotItIllGo, openRunsNear, runnerStock, stockAfter, takeRun } from '../../src/lib/server/app/runner';
 import { undo } from '../../src/lib/server/app/history';
+import { sheetLogLines } from '../../src/lib/server/app/exportBook';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -84,6 +85,11 @@ describe('the two ledgers (C3, PF11)', () => {
 		expect(s.holders.find((h) => h.key === ROWAN)?.sheetsOut).toBe(40);
 		expect(s.holders.some((h) => h.key === ALEX)).toBe(false);
 		expect(runnerStock(await handoffs(), ALEX)).toBe(20);
+	});
+
+	test("a runner's stock is no one's Sheet log row", async () => {
+		await stock(60);
+		expect(sheetLogLines([], await handoffs()).filter((l) => l.personKey === ALEX)).toEqual([]);
 	});
 
 	test("a runner's own shift takes sheets from stock", async () => {
@@ -194,5 +200,25 @@ describe("What you're carrying and the stock line (G11, G12)", () => {
 			{ id: 'c', words: "Needs 25. After Rowan's drop you have 20. Get 5 more from Dana first.", short: true }
 		]);
 		expect(stockAfter([runs[0]], 30, null)[0]).toEqual({ id: 'a', words: 'Needs 40. You have 30. Get 10 more from your organizer first.', short: true });
+		// A shortfall carries on: the next run never reads a count below zero.
+		expect(stockAfter([runs[0], { ...runs[2], first: 'Avery' }], 30, 'Dana')[1].words).toBe("Needs 25. After Rowan's drop you have 0. Get 25 more from Dana first.");
+	});
+
+	test('a stock never logged is not counted: no number, never a negative one', async () => {
+		// No stock row for Alex; Alex delivers 40 to Rowan, so the ledger reads -40.
+		const made = await planRun(db, orgId, DANA, { kind: 'delivery', personKey: ROWAN, runner: 'Alex Sample', runnerKey: ALEX, date: TODAY, where: null, sheets: 40, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: null, signatures: null, where: null }, TODAY);
+		expect(runnerStock(await handoffs(), ALEX)).toBe(-40);
+		expect((await carrying(db, orgId, ALEX)).blank).toBeNull();
+		expect(stockAfter([{ id: 'a', kind: 'delivery', first: 'Rowan', sheets: 40 }], null, 'Dana')).toEqual([{ id: 'a', words: 'Needs 40.', short: false }]);
+	});
+
+	test("Done from a runner's link is refused for a run given to someone else", async () => {
+		const made = await planRun(db, orgId, DANA, { kind: 'delivery', personKey: ROWAN, runner: 'Morgan Fixture', runnerKey: MORGAN, date: TODAY, where: null, sheets: 40, runnerKnows: true });
+		if (!made?.ok) throw new Error('not planned');
+		expect(await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: ALEX })).toBeNull();
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, made.id)))[0].done_at).toBeNull();
+		expect(await finishRun(db, orgId, `volunteer:${MORGAN}`, made.id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: MORGAN })).toMatchObject({ words: expect.any(String) });
 	});
 });

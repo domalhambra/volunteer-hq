@@ -13,7 +13,7 @@ import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
-import { memberName } from './settings';
+import { spotKeeper } from './settings';
 import { firstName, HANDOFF_KINDS, isRunId, nameRunnerGiver, openRun } from './petition';
 import { partOfTown } from './volunteer';
 
@@ -200,17 +200,28 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 	});
 }
 
-/** The Petition Keeper a runner brings signed sheets to: the first drop spot with a keeper on the team, or null. */
+/**
+ * The Petition Keeper a runner brings signed sheets to and gets blank sheets
+ * from: the first drop spot whose taker is a member (`spotKeeper`, as Settings
+ * reads it), by first name, with the spot. Null with none.
+ */
 async function keeperOf(t: Db, group: typeof schema.org.$inferSelect): Promise<{ first: string; spot: string } | null> {
 	const team = await forOrg(t, group.id).select(schema.member);
 	for (const spot of group.drop_spots) {
-		const m = spot.taker ? team.find((x) => x.email === spot.taker) : undefined;
-		if (m) return { first: firstName(memberName(m)), spot: spot.name };
+		const k = spotKeeper(spot, team);
+		if (k) return { first: firstName(k.name), spot: spot.name };
 	}
 	return null;
 }
 
-export type Carried = { blank: number; signed: { from: string; sheets: number; since: string; due: string; keeper: string | null }[] };
+/** The group's Petition Keeper (G12, G17), or null. */
+export async function petitionKeeper(db: Db, orgId: string): Promise<{ first: string; spot: string } | null> {
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+	return group ? keeperOf(db, group) : null;
+}
+
+/** A blank count is null when the ledger reads below zero: stock never logged is not known, and never shows negative. */
+export type Carried = { blank: number | null; signed: { from: string; sheets: number; since: string; due: string; keeper: string | null }[] };
 
 /**
  * What you're carrying (G11): blank sheets on the runner ledger (C3), and the
@@ -236,7 +247,8 @@ export async function carrying(db: Db, orgId: string, personKey: string): Promis
 			due: addDays(h.date, overdueDays),
 			keeper: keeper?.first ?? null
 		}));
-	return { blank: runnerStock(handoffs, personKey), signed };
+	const blank = runnerStock(handoffs, personKey);
+	return { blank: blank < 0 ? null : blank, signed };
 }
 
 export type StockLine = { id: string; words: string | null; short: boolean };
@@ -245,14 +257,17 @@ export type StockLine = { id: string; words: string | null; short: boolean };
  * Stock against runs (G12): each delivery ahead with the blank sheets left
  * before it. "Needs 40. You have 60." or, short, "Needs 25. After Rowan's drop
  * you have 20. Get 5 more from Dana first." A pickup needs no blank sheets and
- * has no line. Short is a note, not a refusal.
+ * has no line. Short is a note, not a refusal. With the stock not known
+ * (`blank` null), the line is the need alone: "Needs 40." No count shows below zero.
  */
-export function stockAfter(runs: { id: string; kind: 'delivery' | 'pickup'; first: string; sheets: number | null }[], blank: number, keeper: string | null): StockLine[] {
-	let left = blank;
+export function stockAfter(runs: { id: string; kind: 'delivery' | 'pickup'; first: string; sheets: number | null }[], blank: number | null, keeper: string | null): StockLine[] {
+	let left = blank ?? 0;
 	let after: string | null = null;
 	return runs.map((r) => {
 		if (r.kind !== 'delivery' || r.sheets === null) return { id: r.id, words: null, short: false };
-		const have = after ? `After ${after}'s drop you have ${left}.` : `You have ${left}.`;
+		if (blank === null) return { id: r.id, words: `Needs ${r.sheets}.`, short: false };
+		const shown = Math.max(0, left);
+		const have = after ? `After ${after}'s drop you have ${shown}.` : `You have ${shown}.`;
 		const short = r.sheets > left;
 		const more = short ? ` Get ${r.sheets - Math.max(0, left)} more from ${keeper ?? 'your organizer'} first.` : '';
 		const line = { id: r.id, words: `Needs ${r.sheets}. ${have}${more}`, short };
@@ -275,12 +290,6 @@ export function placeWords(spot: string): string {
 	const words = spot.trim().split(/\s+/);
 	if (words.length > 1 && words.slice(1).every((w) => w === w.toLowerCase())) return `the ${words[0].toLowerCase()} ${words.slice(1).join(' ')}`;
 	return spot.trim();
-}
-
-/** The keeper's drop spot name, for the keeper line. */
-export async function keeperSpot(db: Db, orgId: string): Promise<string | null> {
-	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-	return group ? ((await keeperOf(db, group))?.spot ?? null) : null;
 }
 
 /**

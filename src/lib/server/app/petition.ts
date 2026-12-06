@@ -717,6 +717,7 @@ async function deliveryGap(t: Db, orgId: string, p: typeof schema.person.$inferS
  * with the runner's key: custody to the runner, not a receipt by the campaign,
  * so it sets no Retriever, moves no count and turns nothing in; the person
  * stays at stop 6 "with Alex" until the keeper's `keeperReceived` (C1, C2).
+ * With `runnerKey`, null unless the run is that runner's. Null for a run done or off the plan.
  */
 export async function finishRun(
 	db: Db,
@@ -724,13 +725,16 @@ export async function finishRun(
 	by: string,
 	runId: string,
 	done: { sheets: number | null; signatures: number | null; where: string | null },
-	today: string
+	today: string,
+	opts: { runnerKey?: string } = {}
 ) {
 	return inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		// A cancelled or replaced run is off the plan: a runner link to it cannot mark it done.
 		if (!run || !openRun(run)) return null;
+		// From a runner's own link, under the lock: a run given to someone else is not theirs to finish.
+		if (opts.runnerKey !== undefined && run.runner_key !== opts.runnerKey) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);
 		const who = run.runner ?? NO_RUNNER;
