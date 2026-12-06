@@ -130,3 +130,108 @@ Seeded by `seedFinalCheckCases` in `src/lib/server/devCrowd.ts`, so nothing is s
 Seen in the preview on 2026-12-06, with two findings for Dom:
 - **B4.** "Yes, Hollis has 20" returns a server error: `/petition/giver` has a default action and a named one (`own`), which SvelteKit refuses. Every "Yes, ... has N" and "Yes, ... prints their own" key fails the same way. Fixed 2026-12-06: the page's actions are all named (`assign` and `own`), its form posts to `assign`, and a test fails on any page that mixes a default action with named ones (`tests/routes/namedActions.test.ts`).
 - **B5.** The drop-off message prints the address twice ("14 Sample St NW 14 Sample St NW") when the run's place is the person's home address, which is what a drop-off answer writes. Fixed 2026-12-06: when the run's place and the address hold one another, the message says the longer once (`runnerRequest` in `src/lib/schedule/messages.ts`).
+
+## Final parity check, 2026-12-06, 1280px
+
+Built screen: `/pipeline` and the screens its jobs open, in the local preview (`VHQ_DEV=crowd`, `/pipeline?dev-move` once, the made-up cases from `seedFinalCheckCases`), at 1280 by 900, at commit 60be34b. Mockup: `s/proposed-pipeline.html` served locally at 1280 by 900. Each job was done by clicking, and the clicks were counted. The phone width (390px) is a separate check.
+
+**D3 and D4: the part-1 rows were wrong.** The visuals agent is right on both counts.
+- D3: the mockup's open dropdown floats too. `.pl-panel` is `position:absolute` above the phone breakpoint. At 1280px, stop 1's open panel runs from y 1199 to 1779, over the loop line (y 1201 to 1233) and the stop 2 heading (y 1288). The built panel is also `position:absolute`. They match, so the part-1 "Built" column described a difference that is not there.
+- D4: the "1" and "2" above the key row are `<a class="pv-mark" href="#pv-legend" title="Proposal 1">` and "Proposal 2". They are proposal markers, not a loop bracket. The loop is the "From 7, back to 2" line, which the build has.
+- One real difference sits under D3, listed as W1 below: the build opens the current stop's dropdown on every arrival (`open={s.n === data.stop}`). The mockup presses the current stop (2) and leaves its dropdown closed. Stop 1's open dropdown there is a demonstration.
+
+**Threads now `checked 2026-12-06` at 1280px:**
+- 98da8a7d, e6221f07, c69b68e2, 0df15c95, 39f21a07: all seven next lines match the mockup word for word (D1). 39f21a07 still has Dom's open question about "they are", but the build and the mockup agree.
+- 0e488c85, e4dae98e: the stop 2 sheet badge, "25 sheets needed, we drop them off" (P9).
+- 99fd770d: Hollis's row has the tag, the "their guess, not on the record" badge, and "Yes, Hollis has 20". That is one click, with Undo, and B4 is fixed. One gap remains, W7.
+- 0417d4a3: on the stop 3 list, giver badges are graphite circles with white initials.
+- d75f6d88: replaced by 4d35fdba, which was checked earlier.
+- 06622c4f: replaced by 3a38970f, which was checked earlier.
+- c7b74175: Gale is at stop 6 with Corin named, and Hale is at stop 5 with "?" and "Choose who picks up" (B1, S10).
+- f82a5a6b: the plan form lists runners nearest first, with part of town, sheets in hand, runs this week and the map (P1). The pickup form does not, W10.
+- fbe3b94e: Fenn's drop-off message carries Corin's own link, and the address prints once (B5).
+- 6f8b42c5: the runner link reads What you're carrying, Your runs, Sheets to move near you, then shifts (P5).
+
+**Threads that still differ:** 5ace0b20 (W2 to W4), 6c211ec3 (W5), a8acf896 (W8), 87c56f04 (W3), b18a1ca7 (W12, B12), 6be99818 (W11), 20377144 (W14), a6b23bd7 (B3), 87510607 (W15), 7e9db8ca (B10), 8a360375 (W16, B6) and 62068ac3 (B7). Every other open thread stays in its earlier state.
+
+**Clicks.** Counts are from the first click on the row's key to the saved result.
+
+| Job | Clicks, mockup | Clicks, built | Note |
+|---|---|---|---|
+| "Yes, Hollis has 20" | 1 | 1 | Matches. |
+| Choose who drops them off, Just save | 3 | 3 | Matches. Sol moved to 3. |
+| Plan, Save and write the message, then I sent it | 3 or more | 4 | 4 counts entering the sheet number, which the mockup fills from the answer. Shows "Skyler moved to 3", as P4 says. |
+| Find Ivo a spot, then Book | 3 | 4 | B7 adds the extra Close. |
+| Recommend someone else, Send | 3 | 3 | Matches. |
+| Alex's 5 is right (here Corin's) | 1 | 1 | Matches. |
+
+**Remaining differences:**
+
+| # | Where | Mockup | Built | Proposed |
+|---|---|---|---|---|
+| W1 | Pipeline on arrival | The current stop is pressed and its dropdown is closed, so the list under it is clear | The current stop's dropdown opens on every load and covers the list heading and first rows | Dom's call. The lean is to fix it: the list below already shows that stop, so opening the dropdown too adds nothing. |
+| W2 | Key state while another stop's dropdown is open | The open key stays raised, with an azurite border and an azurite inset ring. The current stop is the only sunk key. | The open key is sunk with a grey border (the shared `details[open]` style), so two keys look pressed | Fix to the mockup. |
+| W3 | Dropdown rows, stops 3, 5, 6 (5ace0b20, 87c56f04) | Stop 3 rows carry the giver badge. Stop 5 rows carry "?" Nobody to pick up yet and a Choose who picks up key. Stop 6 rows carry the collector badge and a line such as "Alex picks up Wed Dec 9, 6 sheets". Stop 2 rows carry their job key. | Name, date and place, and a wait only. No badges and no row keys in any dropdown. | Fix to the mockup. |
+| W4 | Dropdown wording | Stop 1 rows say "signed up Mon Nov 30" and "Not called, 5 days". The more line is "and 10 more, longest wait first". The sheets line starts "Sheets:", for example "290 in hand, 90 on the way". The stop 5 summary is "6 owe a report, 7 have reported…". | "4 days, late". "and 7 more". "90 sheets assigned, 45 already in hand." "88 people". | Spec words. Dom's call. |
+| W5 | To fix box (6c211ec3) | A bold heading line, the counts under it, and a bold Show the 3 on its own line | One run-on line, with an inline Show the 2 | Fix to the mockup. |
+| W6 | Loop line | ↺ arrow, "5 people to book again" as a link, 15px grey, indented to run from under stop 2 to under stop 7 | No arrow, no link, 18px, full width | Fix the arrow, the link and the indent. The 18px follows the repo's type floor: accept. |
+| W7 | After "Yes, Hollis has 20" and after every save over the Pipeline | The row updates in place, and the line says where the person went ("…moved to 3 … Go to 3") | The page reloads to the top, `&all=1` is dropped, and the stop dropdown reopens. "Saved. Hollis has 20 sheets of their own." gives no move line. | Fix: keep the scroll and `all`, and add the move line to the one-press keys. |
+| W8 | Stop 3 own-sheets row (a8acf896) | Sheet badge with a paper icon. "Nobody needs to bring them" in green bold where the progress bar sits. "Check in Thu Dec 10." | A plain green-edged tag "15 blank sheets, on the record". "Nobody needs to bring them" in plain text under it. No check-in date. | Fix to the mockup. |
+| W9 | Stop 3 rows in general | The sheet badge "30 sheets drop Tue Dec 8". Sort is late handoffs first, then soonest. The heading is "14 people have their sheets coming or in hand". | Plain text "20 sheets, Sat Dec 5". Priority ★ first, so a late handoff sits under on-time priority rows. "…have someone assigned to bring their sheets". Skyler's row has no sheets and date line at all. | Badge and sort: fix to the mockup. Heading: spec words. |
+| W10 | Choose who picks up form (`/petition/collector`) | The same plan form as Plan the drop-off: runners nearest first, map, stock, runs | Inline radios that wrap. Accounts listed by role ("organizer", "viewer"). "Jordan Lee" twice. Seven say "covers that part of town" without naming it. No order, map, stock or runs. | Fix: reuse the plan form's runner list (P1). |
+| W11 | Plan form, When? note (6be99818) | One sentence: "Rowan's shift: Sat Dec 12, 10 am · Fixture Park. Rowan asked…" | It breaks after the time, and the place starts its own line with "· " | Fix the wrap. |
+| W12 | Stop 7 (b18a1ca7) | "Booking a new shift takes a person off this list and back to 2… Anyone not booked again within 14 days leaves the line." | The line is missing from the dropdown and the list. Booking again does move Ivo to 2 (checked). | Fix: add the line. See also B12. |
+| W13 | Pop-up content | Only the form, with the job's name in the bar | The page's own back link ("Back to the schedule", "Back to who has sheets", "Back") and its H1 repeat inside the pop-up | Fix: hide the page chrome in the pop-up. |
+| W14 | Two counts card (20377144) | Heading "Shay's sheets from Saturday: two counts" | No heading. The after-choice line matches, and so does Undo. | Fix: add the heading. |
+| W15 | Runner link, run rows (87510607) | "Tomorrow, Thu Dec 10 · Drop 40 sheets with Rowan". Keys "Done: I delivered them" and "Done: I have them". | Title "Drop off 30 sheets to Fenn Casewell", date line "Mon Dec 7· 14 Sample St NW" with no Today or Tomorrow, key "Done". The filled-key rule matches. | Fix the date words. The key words are the spec's: Dom's call. |
+| W16 | They haven't come (8a360375) | "Thanks, we told your organizer. Alex was due Thu Dec 10. Someone will be in touch before your shift." The Updates item adds "Rowan's shift is Sat Dec 12." | "Thanks, we told your organizer." only, shown twice (top and in the section). The Updates item has no shift line. Bryn's Your sheets sits under Your shifts, where the mockup puts it above. | Fix to the mockup. |
+| W17 | Stop key type and disc | Disc 40px. Next, red and Who is here lines at 15px. | Disc 31px. Those lines at 18px. | Disc: fix. Type: the repo's 18px floor: accept. |
+| W18 | Hale's row at stop 5 | Jordan's row: "Reported. Asked for a pickup Tue Dec 8 after 5, 12 sheets" | Hale's pickup time, address and sheet count are not on the row, only "Nobody to pick up yet" | Fix to the mockup. |
+
+**Bugs:**
+- **B3, still open.** Reproduce: on Corin's link, `/v/preview-link-for-a-made-up-runner-000000`, enter 5 on Gale's pickup and press Done. The top line says "Bring the signed sheets to the Petition Keeper". The carrying note under it says "Bring the 5 signed sheets to your organizer by Wed Dec 16".
+- **B6. The Updates stop disc shows the wrong person.** Reproduce: on Bryn's link, `/v/preview-link-for-a-made-up-volunteer-000001`, press They haven't come, then open `/updates`. "Bryn's 20 sheets haven't come" carries the disc "Stop 1, Volunteer signed up", but Bryn is at stop 3. The same happens on "Corin recommends Zoë Ångström for Sol's delivery", which shows 5 for someone at stop 2 or 3. Cause: `needPerson` in `src/lib/server/app/pipeline.ts` takes the first `/people/<key>` href, and the first action is "Call Dell" or "Call Zoë", so the disc is the runner's stop.
+- **B7. Find a spot breaks in the pop-up.** Reproduce: `/pipeline?stop=7&all=1`, then Find Ivo a spot, then click any spot. The page behind the pop-up goes to the full `/book` page, and the pop-up still shows the list. Close leaves you on `/book`, not the Pipeline. The same applies to every "Find X a spot" key.
+- **B8.** `/pipeline?stop=6` shows "Open stop 6: all 1 people". Source: `+page.svelte` line 119.
+- **B9. Raw ISO dates.** On Choose who picks up for Hale, the line reads "…Pick up at 18 Sample St NE. 2026-12-07.". On Gale's person page, Last report reads "Way back: pick up from 17 Sample St NW 2026-12-08.".
+- **B10. Missing spaces.** On the runner link, run dates print as "Mon Dec 7· 14 Sample St NW" and "Fri Dec 11· 25 sheets". On Choose who drops them off for Sol, after a recommendation, the name prints as "Zoë Ångströmrecommended by Corin".
+- **B11. The tab title is wrong after a save.** Reproduce: Choose who drops them off from `/pipeline?stop=2`, then Save. The Pipeline shows, but the tab title stays "Plan a delivery or pickup | Volunteer HQ".
+- **B12. Stop 7 ignores the 14-day rule.** `/pipeline?stop=7&all=1` lists Uma Mockett at "Here 17 days".
+- **Questions, not yet bugs.** At stop 3 (`/pipeline?stop=3&all=1`), Arden, Dakota, Sage and others show "Has sheets, not confirmed" with "? No runner yet", although stop 3 means someone named brings the sheets. After Ivo was booked again, the stop 7 dropdown reads "0 sheets back, 129 signatures in.", which is signatures with no sheets.
+
+**Not seen at 1280 with this data:** stop 2's To fix box (no stop 2 row has a gap), a write-in recommendation, and the Petition Keeper line with a keeper set in Settings.
+
+## Final parity check, 2026-12-06, 390px
+
+Built screens in the local preview (`VHQ_DEV=crowd`, moved, made-up data) at 390px beside the mockup. No page scrolls sideways (`scrollWidth` 390 on every Pipeline address, Updates, both links and all four pop-ups). Every pop-up fills the screen, keeps focus inside and closes on Escape, returning focus to its key. Body text is 18px or more; 15px remains on badge initials, map labels, section tags and the volunteer link's filter labels.
+
+**Differences.**
+
+| # | Where | Mockup | Built | Proposed |
+|---|---|---|---|---|
+| M1 | Stop 1 dropdown, To fix box | Bold heading, reasons, bold "Show the 3" on their own lines | One run-on paragraph | Fix (same as W-list) |
+| M2 | Dropdown rows, stops 1 and 5 | "signed up Mon Nov 30" and a red reason, "Not called, 5 days" | "4 days, late" in grey bold | Fix |
+| M3 | Stop 3 dropdown rows | Giver badge, "Late: due…, 30 sheets" | Date and wait only | Fix |
+| M4 | Stop 6 dropdown rows | Collector badge, "Alex picks up Wed Dec 9, 6 sheets" | Date and wait only | Fix |
+| M5 | Stop 5 dropdown | "13 people: 6 owe a report, 7 have reported…", rows with "?" and Choose who picks up | A count only, no split, no keys | Fix |
+| M6 | Stop 7 (b18a1ca7) | The book-again and 14-day line | Missing; people past 14 days still listed | Fix the line; the 14-day exit is Dom's call |
+| M7 | Stop 3 rows | Sheet badge with the drop date; red late reason under the bar; key on the right | Status tag and plain text; grey reason at top; key on the left | Fix |
+| M8 | Stop 3, own sheets | Badge with a green edge; "Nobody needs to bring them" green bold | Green pill; plain text | Fix |
+| M9 | Stop 3 sort note | "Late handoffs first, then the soonest shift" | The generic note; a late row is not first | Fix |
+| M10 | Stop 1 sort note | Longest wait first | The priority-place note, for people with no shift | Fix the words |
+| M11 | Stop rows, shift date | Date and time, "Mon Dec 14, 10 am · …" | No time | Fix |
+| M12 | Choose who picks up | The plan form's runner cards, recommended first | Plain radios; lists organizer and viewer accounts; one name twice; no map, stock or runs | Fix |
+| M13 | Runner link, runs | "Tomorrow, Thu Dec 10"; "Done: I delivered them", "Done: I have them" | No Today or Tomorrow; "Done" | Fix the day words; key words are Dom's call |
+| M14 | Runner link, Sheets to move | "NE · near you", "For a shift Sat Dec 12", stock warning | None; a run asks for more than the runner holds with no warning | Fix |
+| M15 | Recommend someone else | First runner chosen; Send is the filled key | Nothing chosen; Send outlined | Fix |
+| M16 | Volunteer link, Your sheets | Above Your shifts, banded heading, "Dell brings them", sheet badge, "They haven't come" as a link | Below shifts, plain heading, plain box, a second key | Fix order, band and badge; link or key is Dom's call |
+| M17 | After They haven't come | One thank-you with the giver and date | The thank-you printed twice; the page jumps to the top | Fix |
+
+**Bugs** (numbered after the 1280px list; the 390px check also found the 1280px list's raw dates and tab title):
+- **B13.** A drop-off asked on a volunteer's own link never reaches the Pipeline. Steps: Avery's link, take a spot, choose Please drop some off, 40 sheets. Avery's link says "Needs a drop-off"; the person page says "Sheets delivered"; the Pipeline shows Avery only at 5, not at 2; the run does reach the runner's list.
+- **B14.** Recommend someone else: "Their name" and "Anything your organizer should know" have no `type`, so they render at 13.3px and 22px tall.
+- **B15.** The volunteer's shift card still says "Needs a drop-off… by Tuesday" after a runner is named and after I got them (B2's fix, missing on the volunteer's link).
+- **B16.** The report ask says "Thank you for going to … today." for a shift three days earlier.
+- **B17.** The volunteer's drop-off form radios are named "home" and "other" to a screen reader.
+
+**Smaller:** curly quotes on "Yes, I have sheets"; Bryn's Updates item lacks "Bryn's shift is…"; ", 1 person there." wraps alone after the report ask's link at 390px; job keys drop `&all=1` from `from`.
