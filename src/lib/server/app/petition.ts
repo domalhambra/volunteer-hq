@@ -15,6 +15,7 @@ import { returnLine, sheetsGaps, type Tone } from '../../schedule/sheets';
 import { workbookGivers } from '../sync/sheetLog';
 import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
 import { groupSettings } from './homeNumbers';
 import { notComeDue, replaceFlagged } from './runFlags';
@@ -617,23 +618,25 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * count, an address, a phone or email, or (synced) the Setup form (S2),
  * naming the first gap; a missing way back never blocks it.
  */
-export async function planRun(
-	db: Db,
-	orgId: string,
-	by: string,
-	run: {
-		kind: 'delivery' | 'pickup';
-		personKey: string;
-		runner: string;
-		runnerKey: string | null;
-		date: string;
-		where: string | null;
-		sheets: number | null;
-		runnerKnows: boolean;
-		runId?: string;
-	}
-) {
-	return inGroup(db, orgId, async (t) => {
+type PlannedRun = {
+	kind: 'delivery' | 'pickup';
+	personKey: string;
+	runner: string;
+	runnerKey: string | null;
+	date: string;
+	where: string | null;
+	sheets: number | null;
+	runnerKnows: boolean;
+	runId?: string;
+};
+
+export async function planRun(db: Db, orgId: string, by: string, run: PlannedRun) {
+	return inGroup(db, orgId, (t) => planRunIn(t, orgId, by, run));
+}
+
+/** `planRun` inside the caller's transaction (under its lock), with the caller's `batch` when given, so one Undo reverses both. */
+export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRun, batch: string = newBatch()) {
+	{
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.personKey));
 		if (!p) return null;
@@ -649,7 +652,6 @@ export async function planRun(
 		}
 		const words = `${run.kind === 'delivery' ? 'Delivery' : 'Pickup'} planned: ${run.runner} to ${shortName(p.name)} on ${shortDateWords(run.date)}.`;
 		if (!open) {
-			const batch = newBatch();
 			const { row, change } = await insertTracked(t, orgId, { by, batch, words }, 'sheet_run', {
 				kind: run.kind,
 				person_key: run.personKey,
@@ -665,7 +667,8 @@ export async function planRun(
 			return { ok: true as const, id: String(row.id), words: `Saved. ${words}`, change };
 		}
 
-		const who = { by, batch: newBatch() };
+		const who = { by, batch };
+		await revokeRunnerTokens(t, orgId, open.id);
 		const filled = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', open.id, {
 			runner: run.runner,
 			runner_key: run.runnerKey,
@@ -678,7 +681,7 @@ export async function planRun(
 		});
 		await nameRunnerGiver(t, orgId, who, p, { runner: run.runner, runnerKey: run.runnerKey, date: run.date });
 		return { ok: true as const, id: open.id, words: `Saved. ${words}`, change: filled!.change };
-	});
+	}
 }
 
 /**
@@ -944,6 +947,8 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 			const handover = theirReports.some((r) => r?.return_how === 'handover');
 			const signatures = counted ?? sumOrNull(mine.map((b) => b.with_circulator));
 			const out = await ownSheetsOut(t, orgId, personKey);
+			// G13: two sheet counts for a booking: the chosen, else the lower, is what comes back.
+			const twoCounts = sumOrNull(await Promise.all(mine.map((b) => sheetsBackFor(t, orgId, personKey, b.source_key))));
 			const what = handover ? HANDOFF_KINDS['picked-up'] : HANDOFF_KINDS['dropped-at-office'];
 			await insertTracked(t, orgId, { ...who, words: `Handoff logged for ${shortName(p?.name)}: ${what}.` }, 'handoff', {
 				source_key: `app:${randomUUID()}`,
@@ -953,7 +958,7 @@ export async function receiveSigned(db: Db, orgId: string, by: string, bookingKe
 				what_happened: what,
 				volunteer: p?.name ?? null,
 				handed_by_or_to: retriever,
-				sheets: out > 0 ? out : null,
+				sheets: twoCounts ?? (out > 0 ? out : null),
 				signatures,
 				where_text: theirReports.find((r) => r?.return_how === 'dropoff')?.return_where ?? null
 			});

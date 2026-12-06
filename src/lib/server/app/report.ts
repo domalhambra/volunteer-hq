@@ -11,6 +11,7 @@ import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outb
 import { syncStack } from '../sync/sheetLog';
 import { flush } from './book';
 import { inGroup, insertTracked, logChange, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
 import { handoffEffect, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { describeShifts } from './schedule';
@@ -642,7 +643,10 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 			const at = where ?? live?.where_text ?? ([report?.return_where, report?.return_when].filter(Boolean).join(', ') || null);
 			const runWords = `Pickup planned: ${name} to ${short} on ${shortDateWords(date)}.`;
 			const set = { runner: name, runner_key: runnerKey, date, where_text: at };
-			if (live) note((await updateTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', live.id, set))?.change);
+			if (live) {
+				if (live.runner_key !== runnerKey) await revokeRunnerTokens(t, orgId, live.id);
+				note((await updateTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', live.id, set))?.change);
+			}
 			else {
 				const made = await insertTracked(t, orgId, { ...batch, words: runWords }, 'sheet_run', {
 					...set,

@@ -355,3 +355,11 @@ Dom, reviewing the screen-review mockups: flat buttons read as labels, not as th
 | Pending Dom: the fix leads "To fix before sheets go out" (stop 2) and "To fix before the pickup" (stop 6), and, with the petition off, "To fix before the check-in" (stop 2). Stop 1's "To fix before you call" is the spec's. The words stay until Dom settles them. | G7 names what to fix but gives a lead for stop 1 only. | Words change in one map in `src/lib/server/app/pipeline.ts`. |
 | Keys follow the stop's identity, not its number. With the petition off, stop 2's key is "Write <first>'s check-in" and stop 4's is "Enter <first>'s report"; there is no giver, told line or paper line. | S8 renumbers the five stops by position, so a number names a different stop in each group. | None found. |
 | Each job screen's "Next in the pipeline" is the stop the job moves people to: Who to call 2, Messages 4 (3 with the petition off), Who has sheets 3, the after-shift page 6 (5 off). | 10.3: a job points to the next stop. | One line at the foot of a screen points one stop off. |
+
+## 2026-12-05, runner lane review (G13, G14, G18)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A run carries no booking key. The booking a delivery serves, and the report a pickup collects, are found from the person's shift days: the first held shift on or after the run's day, else the soonest (S2); for a pickup, the latest pickup report with a sheet count on or before the run's day. | Every run already names the person and a day; a booking key would need a migration and a value for every run the workbook brought. | A person with two shifts close together can have a cancel, a move or a count matched to the other shift. |
+| The person page's G13 line says "chosen by you <day>", the day only, not the time. | The history line holds the exact time; the day is what tells the organizer the choice is theirs and recent. | Two choices on one day read alike on the person page; the history tells them apart. |
+| A runner's recommendation on Updates has a third key, "Not now", which closes it (`closed_at`). | The spec closes a suggestion on Not now; without a key the only way to end one was to make someone the runner or add the write-in. | One more key on the row. |

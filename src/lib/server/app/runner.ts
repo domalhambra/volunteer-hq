@@ -11,10 +11,11 @@ import { HOLDS_SPOT } from '../db/schema';
 import { addDays, dayWords, shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
+import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRun } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
@@ -58,8 +59,12 @@ const ORDER = { same: 0, next: 1, across: 2 } as const;
 export function streetOf(address: string | null | undefined): string | null {
 	const first = (address ?? '').split(',')[0].trim();
 	const m = /^\d+[a-z]?(?:-\d+[a-z]?)?\s+(.+)$/i.exec(first);
-	return m ? m[1].trim() : null;
+	// A unit with no comma before it ("Apt 2", "#4", "Unit B") is cut too (M3).
+	return m ? m[1].replace(/\s+(?:apt\.?|apartment|unit|suite|ste\.?|#)\s*\S*.*$/i, '').replace(/\s+#\S*.*$/, '').trim() || null : null;
 }
+
+/** The quadrant an address names ("NE" in "Mock Ave NE"), or null. */
+const quadrantOf = (street: string | null) => /\b(NE|NW|SE|SW)\b/i.exec(street ?? '')?.[1].toUpperCase() ?? null;
 
 /** The person a run is for, and their address: the run's own if it reads as one, else their home. */
 const runAddress = (run: Run, p: Person | undefined) => {
@@ -99,7 +104,9 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 		.map((r): NearRun => {
 			const p = personOf.get(r.person_key);
 			const street = streetOf(runAddress(r, p)) ?? '';
-			const area = partOfTown(p?.home_quadrant) ?? '';
+			// The part of town of the run's own address, else of the volunteer's home (M3).
+			const where = quadrantOf(street) ?? p?.home_quadrant ?? null;
+			const area = partOfTown(where) ?? '';
 			const what = r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
 			return {
 				runId: r.id,
@@ -108,11 +115,11 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				words: [what, street || area].filter(Boolean).join(', '),
 				street,
 				area,
-				near: nearness(home, p?.home_quadrant),
+				near: nearness(home, where),
 				sheets: r.sheets,
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
-					.sort((a, b) => ORDER[nearness(p?.home_quadrant, a.home_quadrant)] - ORDER[nearness(p?.home_quadrant, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
+					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
 					.map((x) => ({ key: x.source_key, name: x.name ?? 'A runner' }))
 			};
 		})
@@ -156,6 +163,7 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const name = person.name ?? 'A runner';
 		const words = `${name} took ${runWords(run, p)}.`;
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
+		await revokeRunnerTokens(t, orgId, run.id);
 		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_run', run.id, { runner: name, runner_key: personKey, runner_knows: true, ...(run.flag === 'dropped' ? { flag: null } : {}) });
 		if (p) await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };
@@ -196,7 +204,8 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
-		// `dropped` keeps the red Updates item up until someone takes the run (S11).
+		// `dropped` keeps the red Updates item up until someone takes the run (S11). The old runner's links stop (C1).
+		await revokeRunnerTokens(t, orgId, run.id);
 		const upd = await updateTracked(t, orgId, { ...who, words: `${found.person.name ?? 'The runner'} can't do ${runWords(run, p)}. It needs a runner again.` }, 'sheet_run', run.id, {
 			runner: null,
 			runner_key: null,
@@ -453,7 +462,10 @@ export async function gotBlank(db: Db, orgId: string, personKey: string, runId: 
 		if (!(await volunteerIn(t, orgId, personKey))) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
 		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
-		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, newBatch());
+		const batch = newBatch();
+		// The volunteer has them: a "haven't come" they said earlier is settled by them (G14).
+		if (run.flag === 'not_come') await updateTracked(t, orgId, { by: `volunteer:${personKey}`, batch, words: `${shortName(run.runner)}'s sheets came after all.` }, 'sheet_run', run.id, { flag: null });
+		const change = await logDelivered(t, orgId, `volunteer:${personKey}`, run.id, batch);
 		return { ok: true as const, words: 'Thank you. Your sheets are on the record.', change };
 	});
 }
@@ -567,7 +579,23 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 	for (const r of runs) {
 		const p = personOf.get(r.person_key);
 		const first = firstName(p?.name);
-		if (notComeDue(r, today)) {
+		if (disputed(r)) {
+			// G14, G13: the volunteer said they haven't come, then the runner pressed Done. Both stand until the organizer settles it.
+			items.push({
+				id: `run-disputed:${r.id}`,
+				kind: 'sheets',
+				who: first,
+				words: `${first} says the ${sheetsWord(r.sheets)} haven't come. ${firstName(r.runner)} marked them delivered ${formatDay(todayIn(group.time_zone, r.done_at!))}.`,
+				actions: [
+					{ label: `${first} has them`, post: '/updates?/settle', fields: { run: r.id } },
+					{ label: `Call ${first}`, href: `/people/${q(r.person_key)}` },
+					call(r),
+					plan(r.person_key)
+				],
+				at,
+				late: true
+			});
+		} else if (notComeDue(r, today)) {
 			items.push({
 				id: `run-not-come:${r.id}`,
 				kind: 'sheets',
@@ -602,7 +630,8 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 				id: `run-flagged:${r.id}`,
 				kind: 'sheets',
 				who: first,
-				words: `${first} cancelled. ${firstName(r.runner)}'s delivery of ${sheetsWord(r.sheets)} for ${formatDay(r.date)} is off. ${firstName(r.runner)} keeps the sheets for another run.`,
+				// The spec's words (M1): the same line the runner sees.
+				words: `${first} cancelled. Keep the ${sheetsWord(r.sheets)} for another run.`,
 				actions: [call(r)],
 				at,
 				late: true
@@ -695,6 +724,7 @@ export async function recommend(
 		let fields: Partial<Suggestion>;
 		if ('personKey' in who) {
 			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, who.personKey));
+			if (r?.source_key === byPersonKey) return { ok: false as const, why: "To do it yourself, press I'll take it." };
 			if (!r || r.archived || !r.can_run_sheets || r.source_key === run.person_key) return { ok: false as const, why: 'Choose a runner from the list.' };
 			named = r.name ?? 'a runner';
 			fields = { person_key: r.source_key };
@@ -720,36 +750,27 @@ export async function recommend(
  */
 export async function closeSuggestion(db: Db, orgId: string, by: string, id: string, how: 'made-runner' | 'added' | 'not-now'): Promise<Saved | null> {
 	if (!isRunId(id)) return null;
-	const [sg] = await forOrg(db, orgId).select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
-	if (!sg || sg.closed_at) return null;
-	let first: { words: string; change: string } | null = null;
-	if (how === 'made-runner') {
-		if (!sg.person_key) return { ok: false, why: 'Add them as a person first.' };
-		const scoped = forOrg(db, orgId);
-		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
-		const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
-		if (!run || !r) return null;
-		const made = await planRun(db, orgId, by, {
-			kind: run.kind,
-			personKey: run.person_key,
-			runner: r.name ?? 'A runner',
-			runnerKey: r.source_key,
-			date: run.date,
-			where: null,
-			sheets: null,
-			runnerKnows: false,
-			runId: run.id
-		});
-		if (!made) return { ok: false, why: TAKEN_FIRST };
-		if (!made.ok) return made;
-		first = { words: made.words, change: made.change };
-	} else if (how === 'added' && !sg.name) return { ok: false, why: 'They are already a person in the group.' };
+	// One transaction under the group's lock: Not now and Make the runner cannot both win (I3).
 	return inGroup(db, orgId, async (t) => {
-		// The close joins the batch of the runner it follows, so Undo reverses both.
-		const batch = (first && (await forOrg(t, orgId).select(schema.change, eq(schema.change.id, first.change)))[0]?.batch) || newBatch();
-		if (how === 'added') {
+		const scoped = forOrg(t, orgId);
+		const [sg] = await scoped.select(schema.run_suggestion, eq(schema.run_suggestion.id, id));
+		if (!sg || sg.closed_at) return null;
+		const batch = newBatch();
+		let first: { words: string; change: string } | null = null;
+		if (how === 'made-runner') {
+			if (!sg.person_key) return { ok: false as const, why: 'Add them as a person first.' };
+			const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, sg.run_id));
+			const [r] = await scoped.select(schema.person, eq(schema.person.source_key, sg.person_key));
+			if (!run) return null;
+			if (!r || r.archived || !r.can_run_sheets) return { ok: false as const, why: `${firstName(r?.name)} does not deliver and pick up sheets any more.` };
+			const made = await planRunIn(t, orgId, by, { kind: run.kind, personKey: run.person_key, runner: r.name ?? 'A runner', runnerKey: r.source_key, date: run.date, where: null, sheets: null, runnerKnows: false, runId: run.id }, batch);
+			if (!made) return { ok: false as const, why: TAKEN_FIRST };
+			if (!made.ok) return made;
+			first = { words: made.words, change: made.change };
+		} else if (how === 'added') {
+			if (!sg.name) return { ok: false as const, why: 'They are already a person in the group.' };
 			// A write-in becomes a person only here, as Add a person would add them.
-			const name = sg.name!.trim();
+			const name = sg.name.trim();
 			const { change } = await insertTracked(t, orgId, { by, batch, words: `Added ${name}.` }, 'person', {
 				source_key: `app:${randomUUID()}`,
 				source_row: 0,
@@ -830,4 +851,24 @@ async function suggestionNeeds(db: Db, orgId: string, at: Date): Promise<NeedIte
 		});
 	}
 	return items;
+}
+
+/** G14: a delivery the volunteer said has not come that the runner then marked done. */
+export const disputed = (r: Pick<Run, 'kind' | 'done_at' | 'flag'>) => r.kind === 'delivery' && !!r.done_at && r.flag === 'not_come';
+
+/**
+ * The organizer settles a disputed delivery (G14): "<first> has them" clears
+ * `not_come`, so the runner's Done stands. Tracked, with Undo. Null for a run
+ * that is not disputed.
+ */
+export async function settleNotCome(db: Db, orgId: string, by: string, runId: string): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	return inGroup(db, orgId, async (t) => {
+		const [run] = await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || !disputed(run)) return null;
+		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, run.person_key));
+		const words = `${shortName(p?.name)} has the sheets ${firstName(run.runner)} delivered.`;
+		const upd = await updateTracked(t, orgId, { by, words }, 'sheet_run', run.id, { flag: null });
+		return { ok: true as const, words: `Saved. ${words}`, change: upd!.change };
+	});
 }

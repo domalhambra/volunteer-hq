@@ -4,9 +4,10 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { finishRun, keeperReceived, petitionState, planRun } from '../../src/lib/server/app/petition';
-import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, takeRun, yourSheets } from '../../src/lib/server/app/runner';
+import { finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
+import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
+import { settleNotCome } from '../../src/lib/server/app/runner';
+import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { answer } from '../../src/lib/server/app/book';
@@ -134,6 +135,17 @@ describe('Sheets to move near you (G6, C4)', () => {
 		for (const word of ['Finley', 'Jordan', 'Casey', 'Mock,', '12 ', '33 ', '9 Fixture', 'Apt']) expect(said).not.toContain(word);
 	});
 
+	test("a unit with no comma is cut, and the part of town comes from the run's own address (M3)", async () => {
+		expect(streetOf('12 Mock Ave NE Apt 2')).toBe('Mock Ave NE');
+		expect(streetOf('12 Mock Ave NE #4')).toBe('Mock Ave NE');
+		expect(streetOf('12 Mock Ave NE Unit B')).toBe('Mock Ave NE');
+		// Finley lives in NE; this pickup is at a Southwest address.
+		await openRunFor(FINLEY, 'pickup', TODAY, '9 Fixture Rd SW Apt 3, after 5 pm');
+		const [run] = await openRunsNear(db, orgId, ALEX, TODAY);
+		expect([run.words, run.area, run.near]).toEqual(['Pick up signed sheets, Fixture Rd SW', 'Southwest', 'across']);
+		expect(JSON.stringify(run)).not.toContain('Apt');
+	});
+
 	test('a taken, done or called-off run is not on the list, nor the runner\'s own', async () => {
 		const taken = await openRunFor(FINLEY, 'pickup');
 		await scoped().update(schema.sheet_run, { runner: 'Morgan Fixture', runner_key: MORGAN }, eq(schema.sheet_run.id, taken.id));
@@ -250,6 +262,31 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await yourSheets(db, orgId, ROWAN, TODAY)).toEqual([]);
 	});
 
+	test("the runner's Done after They haven't come keeps both on Updates until the organizer settles it (G14)", async () => {
+		const id = await deliver();
+		expect(await notCome(db, orgId, ROWAN, id, TODAY)).toMatchObject({ ok: true });
+		await finishRun(db, orgId, `volunteer:${ALEX}`, id, { sheets: null, signatures: null, where: null }, TODAY, { runnerKey: ALEX });
+		const items = (await updates()).filter((i) => i.id.includes(id));
+		expect(items.map((i) => i.id)).toEqual([`run-disputed:${id}`]);
+		expect(items[0].words).toBe("Rowan says the 40 sheets haven't come. Alex marked them delivered Mon Dec 8.");
+		expect(items[0].actions.map((a) => a.label)).toEqual(['Rowan has them', 'Call Rowan', 'Call Alex', 'Choose who drops them off']);
+		const settled = await settleNotCome(db, orgId, DANA, id);
+		expect(settled).toMatchObject({ ok: true });
+		expect((await updates()).filter((i) => i.id.includes(id))).toEqual([]);
+		expect(await settleNotCome(db, orgId, DANA, id)).toBeNull();
+		// Undo puts the dispute back.
+		expect((await undo(db, orgId, (settled as { change: string }).change, DANA)).ok).toBe(true);
+		expect((await updates()).filter((i) => i.id.includes(id)).map((i) => i.id)).toEqual([`run-disputed:${id}`]);
+	});
+
+	test("I got them after They haven't come settles it: no dispute", async () => {
+		const id = await deliver();
+		await notCome(db, orgId, ROWAN, id, TODAY);
+		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: true });
+		expect((await runOf(id)).flag).toBeNull();
+		expect((await updates()).filter((i) => i.id.includes(id))).toEqual([]);
+	});
+
 	test("I got them is Rowan's alone", async () => {
 		const id = await deliver();
 		expect(await gotBlank(db, orgId, FINLEY, id)).toMatchObject({ ok: false });
@@ -344,7 +381,7 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect(await myRuns(db, orgId, ALEX)).toEqual([]);
 		expect(await calledOff(db, orgId, ALEX, TODAY)).toEqual([{ id, title: 'Drop off 40 sheets to Rowan Example', when: 'Wed Dec 10', line: 'Rowan cancelled. Keep the 40 sheets for another run.' }]);
 		const item = (await updates()).find((i) => i.id === `run-flagged:${id}`);
-		expect(item?.words).toBe("Rowan cancelled. Alex's delivery of 40 sheets for Wed Dec 10 is off. Alex keeps the sheets for another run.");
+		expect(item?.words).toBe('Rowan cancelled. Keep the 40 sheets for another run.');
 	});
 
 	test('a cancel whose drop-off has no run yet says a drop-off is still waiting', async () => {
@@ -445,6 +482,27 @@ describe('Two sheet counts for one pickup (G13)', () => {
 		expect(await items()).toEqual([]);
 	});
 
+	test("choosing after the keeper's receipt changes the sheets back; Undo restores", async () => {
+		await pickedUp(5);
+		await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: null }]);
+		const back = async () => (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened)).map((h) => h.sheets);
+		expect(await back()).toEqual([5]);
+		const chose = await chooseCount(db, orgId, DANA, 'app:booking-fin', 'report');
+		expect(await back()).toEqual([6]);
+		expect((await undo(db, orgId, chose!.change, DANA)).ok).toBe(true);
+		expect(await back()).toEqual([5]);
+		expect(await report()).toMatchObject({ count_final: null, signatures: 140 });
+	});
+
+	test("an organizer's Got them takes the lower count, and a later choice moves it", async () => {
+		await pickedUp(5);
+		expect(await receiveSigned(db, orgId, DANA, ['app:booking-fin'], null)).toMatchObject({ ok: true });
+		const back = async () => (await handoffs()).filter((h) => h.person_key === FINLEY && isPick(h.what_happened)).map((h) => ({ sheets: h.sheets, signatures: h.signatures }));
+		expect(await back()).toEqual([{ sheets: 5, signatures: 140 }]);
+		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'other', 7);
+		expect(await back()).toEqual([{ sheets: 7, signatures: 140 }]);
+	});
+
 	test('the signature count stays as the volunteer reported it', async () => {
 		await pickedUp(5);
 		await chooseCount(db, orgId, DANA, 'app:booking-fin', 'run');
@@ -488,6 +546,30 @@ describe('Recommend someone else (G18)', () => {
 		expect(await runOf(run)).toMatchObject({ runner: null });
 		expect((await scoped().select(schema.run_suggestion))[0].closed_at).toBeNull();
 		expect(await items()).toHaveLength(1);
+	});
+
+	test('Make Morgan the runner and Not now cannot both win; one is refused (I3)', async () => {
+		const run = await open();
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		const both = await Promise.all([closeSuggestion(db, orgId, DANA, sg.id, 'not-now'), closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')]);
+		expect(both.filter((x) => x?.ok)).toHaveLength(1);
+		expect(both.filter((x) => x === null)).toHaveLength(1);
+		// Not now went first: the run still has no runner.
+		expect((await runOf(run)).runner).toBeNull();
+	});
+
+	test('Make Morgan the runner is refused once Morgan no longer runs sheets; nobody recommends themselves', async () => {
+		const run = await open();
+		expect(await recommend(db, orgId, ALEX, run, { personKey: ALEX }, null)).toMatchObject({ ok: false });
+		await recommend(db, orgId, ALEX, run, { personKey: MORGAN }, null);
+		const [sg] = await scoped().select(schema.run_suggestion);
+		await scoped().update(schema.person, { can_run_sheets: false }, eq(schema.person.source_key, MORGAN));
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });
+		await scoped().update(schema.person, { can_run_sheets: true, archived: true }, eq(schema.person.source_key, MORGAN));
+		expect(await closeSuggestion(db, orgId, DANA, sg.id, 'made-runner')).toMatchObject({ ok: false });
+		expect((await runOf(run)).runner).toBeNull();
+		expect((await scoped().select(schema.run_suggestion))[0].closed_at).toBeNull();
 	});
 
 	test('a write-in is not a person until the organizer adds them', async () => {

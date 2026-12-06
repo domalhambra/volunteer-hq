@@ -73,14 +73,28 @@ export async function askTokenFor(db: Db, orgId: string, bookingKey: string): Pr
 	return row?.token ?? null;
 }
 
-/** The runner link for one planned run, made once. */
+/**
+ * The runner link for one planned run, made once, issued to the run's runner
+ * at the time (`person_key`), so it only ever leads to that runner's own link.
+ */
 export async function runnerTokenFor(db: Db, orgId: string, runId: string): Promise<string> {
 	const scoped = forOrg(db, orgId);
 	const [row] = await scoped.select(
 		schema.token,
 		and(eq(schema.token.run_id, runId), eq(schema.token.kind, 'runner'), isNull(schema.token.revoked_at))
 	);
-	return row?.token ?? answerToken(db, orgId, 'runner', { runId });
+	if (row) return row.token;
+	const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	return answerToken(db, orgId, 'runner', { runId, personKey: run?.runner_key ?? undefined });
+}
+
+/** C1: a run's runner changed, so its runner links stop working (they were the old runner's). */
+export async function revokeRunnerTokens(t: Db, orgId: string, runId: string): Promise<void> {
+	await forOrg(t, orgId).update(
+		schema.token,
+		{ revoked_at: new Date() },
+		and(eq(schema.token.run_id, runId), eq(schema.token.kind, 'runner'), isNull(schema.token.revoked_at))
+	);
 }
 
 /**

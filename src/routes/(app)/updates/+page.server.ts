@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import type { Db } from '../../../lib/server/db/client';
 import { changer, flash, organizer } from '../../../lib/server/app/guard';
-import { closeSuggestion } from '../../../lib/server/app/runner';
+import { closeSuggestion, settleNotCome } from '../../../lib/server/app/runner';
 import { flush } from '../../../lib/server/app/book';
 import { clearStackCells, keepStack, linkAgain, type SheetLogResult } from '../../../lib/server/sync/sheetLog';
 import { safeBack } from '../../../lib/server/safeBack';
@@ -106,6 +106,15 @@ export const actions: Actions = {
 	clearcells: (event) => sheetLogKey(event, 'booking', clearStackCells),
 	/** "Keep it": the plan leaves the stack and the Sheet log row stays (W12). */
 	keepstack: (event) => sheetLogKey(event, 'booking', keepStack),
+	/** "<first> has them" (G14): settles a delivery the volunteer said had not come and the runner marked done. */
+	settle: async (event) => {
+		const { member, org } = changer(event);
+		const form = await event.request.formData();
+		const r = await settleNotCome(getDb(), org.id, member.email, String(form.get('run') ?? ''));
+		if (!r || !r.ok) return fail(404, { error: 'That is settled already.' });
+		flash(event.cookies, r.words, r.change);
+		redirect(303, safeBack(form.get('back'), '/updates'));
+	},
 	/** A runner's recommendation (G18): Make Morgan the runner, Add Sam as a person, or Not now. */
 	suggestion: async (event) => {
 		const { member, org } = changer(event);

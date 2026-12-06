@@ -55,7 +55,8 @@ export const load: PageServerLoad = async (event) => {
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
 	// G21: one filled key: a report due, then "I got them" due today or past, then Done on the next run due, then the open spots.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
-	const runDue = runner?.runs.find((r) => r.date <= today)?.id ?? null;
+	// The next open run, whatever its date (M2): runs come soonest first.
+	const runDue = runner?.runs[0]?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: !!runDue });
 	return {
 		runner: runner ? { ...runner, runs: runner.runs.map((r) => ({ ...r, primary: key === 'done' && r.id === runDue })) } : null,
