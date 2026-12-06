@@ -18,24 +18,24 @@ import { sheetTag, type Tone } from './sheets';
 
 export type Stop = { n: number; name: string; next: string };
 
-/** The seven stops, as Dom settled them on 2026-12-05 (10.1). */
+/** The seven stops, as Dom settled them on 2026-12-05 (10.1). Each next line is lowercase, as Dom wrote the threads (D1): it follows "Next: ". */
 export const STOPS: readonly Stop[] = [
-	{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' },
-	{ n: 2, name: 'Volunteer assigned', next: 'Assign someone to give them sheets' },
-	{ n: 3, name: 'Sheets assigned to volunteer', next: 'Volunteers have sheets, last check-in confirmation before they are fully committed' },
-	{ n: 4, name: 'Volunteer committed and with sheets', next: "They're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
-	{ n: 5, name: 'After action: Volunteer signature collection report', next: 'We need to have a final confirmation of how the sheets are coming back to the campaign' },
-	{ n: 6, name: 'Sheet return planned', next: 'Confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
-	{ n: 7, name: 'Signatures collected by campaign', next: 'Book them again' }
+	{ n: 1, name: 'Volunteer signed up', next: 'give them a spot' },
+	{ n: 2, name: 'Volunteer assigned', next: 'assign someone to give them sheets' },
+	{ n: 3, name: 'Sheets assigned to volunteer', next: 'volunteers have sheets, last check-in confirmation before they are fully committed' },
+	{ n: 4, name: 'Volunteer committed and with sheets', next: "they're going to the shift; we need their after-shift report and a person assigned to pick their sheets up" },
+	{ n: 5, name: 'After action: Volunteer signature collection report', next: 'we need to have a final confirmation of how the sheets are coming back to the campaign' },
+	{ n: 6, name: 'Sheet return planned', next: 'confirm our sheet collectors received the sheets, and they are coming back to the campaign now' },
+	{ n: 7, name: 'Signatures collected by campaign', next: 'book them again' }
 ];
 
 /** S8: with the petition off, stops 3 and 6 drop and the rest are numbered by position. */
 const STOPS_NO_PETITION: readonly Stop[] = [
-	{ n: 1, name: 'Volunteer signed up', next: 'Give them a spot' },
-	{ n: 2, name: 'Volunteer assigned', next: 'Check in' },
-	{ n: 3, name: 'Volunteer committed', next: "They're going to the shift; we need their after-shift report" },
-	{ n: 4, name: 'After action report', next: 'Their report' },
-	{ n: 5, name: 'Report in', next: 'Book them again' }
+	{ n: 1, name: 'Volunteer signed up', next: 'give them a spot' },
+	{ n: 2, name: 'Volunteer assigned', next: 'check in' },
+	{ n: 3, name: 'Volunteer committed', next: "they're going to the shift; we need their after-shift report" },
+	{ n: 4, name: 'After action report', next: 'their report' },
+	{ n: 5, name: 'Report in', next: 'book them again' }
 ];
 
 /** The line for the group. The loop runs from the last stop back to 2. */

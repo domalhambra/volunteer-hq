@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import StopDisc from '#lib/components/StopDisc.svelte';
 	import SheetTag from '#lib/components/SheetTag.svelte';
+	import SheetBadge from '#lib/components/SheetBadge.svelte';
 	import type { PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
 
 	let { data }: PageProps = $props();
@@ -86,6 +87,7 @@
 							<span class="name">{s.name}</span>
 							{#each s.lateWhy as why (why.words)}<span class="late">{why.n} {why.words}</span>{/each}
 							<span class="next">Next: {s.next}</span>
+							<span class="more">Who is here</span>
 						</summary>
 						<div class="panel">
 							<p><strong>{people(s.count)}</strong></p>
@@ -101,6 +103,7 @@
 									{#each s.longest as r (r.personKey + (r.bookingKey ?? ''))}
 										<li>
 											<a href={r.href}>{r.name}</a>
+											{#if r.need}<SheetBadge badge={r.need} />{/if}
 											{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
 											<span class="wait" class:late={!!r.late}>{r.waited}{r.late ? ', late' : ''}</span>
 											{#each r.gaps as g (g)}<span class="gap">{g}</span>{/each}
@@ -145,6 +148,7 @@
 						</div>
 						<div class="said">
 							<SheetTag words={r.tag.words} tone={r.tag.tone} />
+							{#if r.need}<SheetBadge badge={r.need} />{/if}
 							{#if r.detail}<span>{r.detail}</span>{/if}
 							{#if r.told}<span class="quiet">{r.told}</span>{/if}
 							{@render chip(r)}
@@ -181,7 +185,10 @@
 								<a href={r.href}>{r.name}</a>
 								{#if r.shift}<span class="shift" title={r.place}>{r.shift}</span>{/if}
 							</div>
-							<div class="said"><SheetTag words={r.tag.words} tone={r.tag.tone} /></div>
+							<div class="said">
+								<SheetTag words={r.tag.words} tone={r.tag.tone} />
+								{#if r.need}<SheetBadge badge={r.need} />{/if}
+							</div>
 							<div class="act">
 								{#if r.key}{@render rowKey(r.key)}{:else if r.note}<p class="quiet">{r.note}</p>{/if}
 							</div>
@@ -248,6 +255,13 @@
 	.station::-webkit-details-marker {
 		display: none;
 	}
+	/* D6: Who is here carries the caret, so the shared summary chevron and bold stay off the key. */
+	.station {
+		font-weight: 400;
+	}
+	.station::after {
+		content: none;
+	}
 	.station:hover {
 		background-image: var(--metal-hover);
 	}
@@ -275,6 +289,25 @@
 		font-size: var(--fs-body);
 		color: var(--text-muted);
 		line-height: var(--lh-tight);
+	}
+	/* D6: the toggle reads Who is here, with a caret that turns up when open. */
+	.station .more {
+		margin-top: auto;
+		font-weight: 700;
+		color: var(--link);
+	}
+	.station .more::after {
+		content: '';
+		display: inline-block;
+		margin-left: 0.4em;
+		border: 0.32em solid transparent;
+		border-top-color: currentColor;
+		border-bottom: 0;
+		vertical-align: 0.15em;
+	}
+	.drop[open] > .station .more::after {
+		border-top: 0;
+		border-bottom: 0.32em solid currentColor;
 	}
 	.late {
 		color: var(--danger);
@@ -510,12 +543,28 @@
 			column-gap: var(--space-3);
 			padding: var(--space-2) var(--space-3);
 		}
+		/* D6: on a phone the count sits at the right end of the title row. */
 		.station .name {
 			flex: 1 1 8em;
+			order: 1;
+		}
+		.station .n {
+			order: 2;
+		}
+		.station .late {
+			order: 3;
+		}
+		.station .next {
+			order: 4;
+		}
+		.station .more {
+			order: 5;
 		}
 		.station .next,
-		.station .late {
+		.station .late,
+		.station .more {
 			flex-basis: 100%;
+			padding-left: calc(1.7em + var(--space-3));
 		}
 		.panel {
 			position: static;

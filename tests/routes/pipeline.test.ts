@@ -179,6 +179,41 @@ describe('the Pipeline page', () => {
 		expect(list).not.toContain('data-job');
 	});
 
+	test('each key reads its next line in lowercase and has a Who is here toggle (D1, D6)', async () => {
+		const body = await page('/pipeline');
+		const keys = [...body.matchAll(/<summary[\s\S]*?<\/summary>/g)].map((m) => m[0]);
+		expect(keys).toHaveLength(7);
+		expect(keys[0]).toMatch(/Next: (<!---->)?give them a spot/);
+		expect(keys[6]).toMatch(/Next: (<!---->)?book them again/);
+		for (const k of keys) {
+			expect(k).toMatch(/<span class="more[^"]*">Who is here<\/span>/);
+			// The toggle is the last thing on the key.
+			expect(k.lastIndexOf('Who is here')).toBeGreaterThan(k.lastIndexOf('Next:'));
+		}
+	});
+
+	test('stop 2 rows carry the sheet badge: paper, a large number, the words (P9)', async () => {
+		await person('pd', 'Rowan Example');
+		await booked('pd', ahead(9), { has: 'dropoff', sheets: 40 });
+		await person('ph', 'Avery Sample');
+		await booked('ph', ahead(10), { has: 'have', sheets: 20 });
+		await person('pp', 'Jules Specimen');
+		await booked('pp', ahead(11), { has: 'pickup', sheets: 30 });
+		const body = await page('/pipeline?stop=2');
+		const list = body.slice(body.indexOf('id="stop-list"'));
+		const badge = /<span class="need( said| signed)?[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>(\d+)<\/b>/g;
+		expect([...list.matchAll(badge)].map((m) => m[2])).toEqual(['40', '20', '30']);
+		const words = list.replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+		expect(words).toContain('40 sheets needed, we drop them off');
+		expect(words).toContain('20 blank sheets their guess, not on the record');
+		expect(words).toContain('30 sheets needed, they pick them up');
+		// Their guess is limonite; the rest the quiet azurite edge. Never red.
+		expect(list).toMatch(/<span class="need said[^"]*">\s*<span class="paper-icon[^>]*><\/span>\s*<b[^>]*>20<\/b>/);
+		expect(list).not.toMatch(/class="need[^"]*(late|act|danger)/);
+		// The dropdown's rows carry it too.
+		expect(panelOf(body, 2)).toMatch(/<b[^>]*>40<\/b>/);
+	});
+
 	test('a viewer cannot open the pipeline', async () => {
 		const { thrown } = await outcome(() => load('/pipeline', 'viewer'));
 		expect(thrown?.status).toBe(403);

@@ -4,6 +4,7 @@
 	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
+	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
 	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
@@ -36,110 +37,18 @@
 		</section>
 	{/if}
 
-	{#if data.mine.length}
-		<section class="paper panel">
-			<div class={plate}><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
-			<ul class="shifts">
-				{#each data.mine as m (m.bookingKey)}
-					<li>
-						<div class="head"><strong>{m.shift.where}</strong><span class="state">{stateWord[m.state]}</span></div>
-						<p>{m.words}</p>
-						<p class="quiet">
-							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
-						</p>
-						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
-						{#if m.state !== 'cancelled'}
-							<div class="buttons">
-								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Tell us about sheets'}</Button>{/if}
-								{#if m.canConfirm}
-									<form method="POST" action="?/confirm">
-										<input type="hidden" name="booking" value={m.bookingKey} />
-										<Button variant="row">I'll be there</Button>
-									</form>
-								{/if}
-								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
-								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
-							</div>
-							{#if data.runner && (data.runner.blank ?? 0) > 0}
-								<!-- C3: sheets for a runner's own shift come from their stock. -->
-								<form method="POST" action="?/fromstock" class="stock">
-									<input type="hidden" name="booking" value={m.bookingKey} />
-									<div class="field">
-										<label for={`stock-${m.bookingKey}`}>Sheets from your stock for this shift</label>
-										<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
-										<span class="quiet">A guess is fine.</span>
-									</div>
-									<Button variant="row">Use sheets from my stock</Button>
-								</form>
-							{/if}
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if live}
-				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
-				<form method="POST" action="?/buddy" class="buddy">
-					<div class="field">
-						<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
-						<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
-						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
-					</div>
-					<div class="buttons">
-						<Button variant="row">Save</Button>
-						{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
-					</div>
-				</form>
-			{/if}
-			{#if data.moved && live}
-				<p class="quiet hint">I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else.</p>
-			{/if}
-		</section>
-	{:else}
-		<p class="paper card">You have no shifts coming up.</p>
-	{/if}
-
-	{#if data.sheetsComing.length}
-		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
-		<section class="paper panel">
-			<div class={plate}><h2>Your sheets</h2></div>
-			<ul class="shifts">
-				{#each data.sheetsComing as c (c.id)}
-					<li>
-						<strong>Your sheets for {c.day}</strong>
-						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
-						<span class="badge">{c.badge}</span>
-						{#if c.notCome}
-							<p>Thanks, we told your organizer.</p>
-							<form method="POST" action="?/came" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant="quiet">They came after all</Button>
-							</form>
-						{:else}
-							<form method="POST" action="?/gotblank" class="buttons">
-								<input type="hidden" name="run" value={c.id} />
-								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
-								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
-							</form>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
+	<!-- P5 (thread 6f8b42c5): one link, more sections; a runner's come first, as the mockup orders them. -->
 	{#if data.runner}
 		{@const r = data.runner}
 		<section class="paper panel">
 			<div class="plate band"><h2>What you're carrying</h2></div>
-			<ul class="shifts">
-				<li><span class="badge">{r.blankWords}</span></li>
-				{#each r.signed as s, i (i)}
-					<li>
-						<span class="badge signed">{s.words}</span>
-						<p>{s.line}</p>
-					</li>
-				{/each}
-			</ul>
+			<div class="carry">
+				{#if r.carry.length}
+					<p class="badges">{#each r.carry as b, i (i)}<SheetBadge badge={b} />{/each}</p>
+				{/if}
+				{#if r.blankWords}<p>{r.blankWords}</p>{/if}
+				{#each r.signedLines as line, i (i)}<p class="carry-note">{line}</p>{/each}
+			</div>
 		</section>
 
 		<section class="paper panel">
@@ -248,6 +157,97 @@
 			{:else}
 				<p class="pad">Nothing is waiting for a runner right now.</p>
 			{/if}
+		</section>
+	{/if}
+
+	{#if data.mine.length}
+		<section class="paper panel">
+			<div class={plate}><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
+			<ul class="shifts">
+				{#each data.mine as m (m.bookingKey)}
+					<li>
+						<div class="head"><strong>{m.shift.where}</strong><span class="state">{stateWord[m.state]}</span></div>
+						<p>{m.words}</p>
+						<p class="quiet">
+							{#if m.shift.address}{m.shift.address} · <a href={`https://maps.google.com/?q=${encodeURIComponent(m.shift.address)}`}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
+						</p>
+						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
+						{#if m.state !== 'cancelled'}
+							<div class="buttons">
+								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Tell us about sheets'}</Button>{/if}
+								{#if m.canConfirm}
+									<form method="POST" action="?/confirm">
+										<input type="hidden" name="booking" value={m.bookingKey} />
+										<Button variant="row">I'll be there</Button>
+									</form>
+								{/if}
+								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
+								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
+							</div>
+							{#if data.runner && (data.runner.blank ?? 0) > 0}
+								<!-- C3: sheets for a runner's own shift come from their stock. -->
+								<form method="POST" action="?/fromstock" class="stock">
+									<input type="hidden" name="booking" value={m.bookingKey} />
+									<div class="field">
+										<label for={`stock-${m.bookingKey}`}>Sheets from your stock for this shift</label>
+										<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
+										<span class="quiet">A guess is fine.</span>
+									</div>
+									<Button variant="row">Use sheets from my stock</Button>
+								</form>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if live}
+				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
+				<form method="POST" action="?/buddy" class="buddy">
+					<div class="field">
+						<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
+						<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
+						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
+					</div>
+					<div class="buttons">
+						<Button variant="row">Save</Button>
+						{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
+					</div>
+				</form>
+			{/if}
+			{#if data.moved && live}
+				<p class="quiet hint">I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else.</p>
+			{/if}
+		</section>
+	{:else}
+		<p class="paper card">You have no shifts coming up.</p>
+	{/if}
+
+	{#if data.sheetsComing.length}
+		<!-- G14: who brings the volunteer's sheets, and what to press when they come or do not. -->
+		<section class="paper panel">
+			<div class={plate}><h2>Your sheets</h2></div>
+			<ul class="shifts">
+				{#each data.sheetsComing as c (c.id)}
+					<li>
+						<strong>Your sheets for {c.day}</strong>
+						<span class="giver"><span class="disc" aria-hidden="true">{c.initials}</span><strong>{c.giver}</strong><span class="quiet">runner</span></span>
+						<span class="badge">{c.badge}</span>
+						{#if c.notCome}
+							<p>Thanks, we told your organizer.</p>
+							<form method="POST" action="?/came" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant="quiet">They came after all</Button>
+							</form>
+						{:else}
+							<form method="POST" action="?/gotblank" class="buttons">
+								<input type="hidden" name="run" value={c.id} />
+								<Button variant={c.primary ? 'primary' : 'row'}>I got them</Button>
+								{#if c.canSayNotCome}<Button variant="quiet" formaction="?/notcome">They haven't come</Button>{/if}
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
@@ -370,9 +370,22 @@
 		border-radius: var(--radius-key);
 		background: var(--surface-raised);
 	}
-	/* Signed sheets: a graphite edge. */
-	.badge.signed {
-		border-left: 4px solid var(--section-800);
+	/* P10: What you're carrying, each stack a sheet badge with the number large. */
+	.carry {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+	}
+	.badges {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.carry-note {
+		padding: var(--space-1) var(--space-2);
+		background: var(--azurite-wash);
+		border-radius: var(--radius);
 	}
 	/* The giver chip (G9): a graphite disc with initials, the name in bold, what they are in small words. */
 	.giver {

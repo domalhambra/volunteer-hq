@@ -19,6 +19,7 @@ import { floating, overlapsHeld, parseSpotQuery, spotFilter } from '../../../../
 import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
+import { carriedBadges } from '../../../../lib/schedule/sheetBadge';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -131,12 +132,14 @@ async function runnerView(group: Group, personKey: string, quadrant: string | nu
 	const home = partOfTown(quadrant);
 	return {
 		blank: carried.blank,
-		// A stock the record cannot count yet shows no number (never a negative one).
-		blankWords: carried.blank === null ? 'Blank sheets: not counted yet' : sheetsWord(carried.blank, 'blank '),
-		signed: carried.signed.map((s) => ({
-			words: `${sheetsWord(s.sheets, 'signed ')}, from ${s.from}, picked up ${dayWords(s.since).split(' ')[0]}`,
-			line: keeperLine(s, spot)
-		})),
+		// P10: each stack as a badge, the number large. A stock the record cannot count yet shows no number (never a negative one).
+		carry: carriedBadges(
+			carried.blank,
+			carried.signed.map((s) => ({ sheets: s.sheets, from: s.from, since: dayWords(s.since).split(' ')[0] }))
+		),
+		blankWords: carried.blank === null ? 'Blank sheets: not counted yet' : null,
+		/** Where each signed stack goes, and by when. */
+		signedLines: carried.signed.map((s) => keeperLine(s, spot)),
 		runs: runs.map((r, i) => ({
 			id: r.id,
 			kind: r.kind,

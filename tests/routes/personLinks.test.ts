@@ -1235,11 +1235,11 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 	const runOf = async (id: string) => (await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, id)))[0];
 	const RUNNER = ["What you're carrying", 'Your runs', 'Sheets to move near you'];
 
-	test('the sections come in order, each with a banded heading', async () => {
+	test('the sections come in the mockup order, runner sections before Your shifts, each with a banded heading (P5)', async () => {
 		await setup();
 		const { body } = await page(CASEY);
 		const words = text(body);
-		const at = ['Your shifts', ...RUNNER].map((h) => words.indexOf(h));
+		const at = [...RUNNER, 'Your shifts'].map((h) => words.indexOf(h));
 		expect(at.every((n) => n >= 0)).toBe(true);
 		expect([...at].sort((a, b) => a - b)).toEqual(at);
 		expect(body.match(/class="plate band\b/g)?.length).toBe(4);
@@ -1375,9 +1375,15 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 
 	test("What you're carrying shows blank and signed sheets, the signed with the keeper line", async () => {
 		await setup();
-		const words = text((await page(CASEY)).body);
-		expect(words).toContain('60 blank sheets');
-		expect(words).toContain('10 signed sheets, from Blake, picked up Mon');
+		const { body } = await page(CASEY);
+		const words = text(body);
+		expect(words).toContain('60 blank sheets on the record');
+		expect(words).toContain('10 signed sheets from Blake, picked up Mon');
+		// P10: a large number with a paper icon, not a small tag; signed sheets on a graphite edge.
+		const carry = body.slice(body.indexOf("What you're carrying"), body.indexOf('Your runs'));
+		expect(carry).toMatch(/<span class="need( svelte-[a-z0-9]+)?">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>60<\/b>/);
+		expect(carry).toMatch(/<span class="need signed[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>10<\/b>/);
+		expect(carry).not.toMatch(/class="badge[ "]/);
 		expect(words).toContain('Bring the 10 signed sheets to Dana, the Petition Keeper, by Thu Dec 11. Dana is at the campaign office. They count as back when Dana says they arrived.');
 	});
 

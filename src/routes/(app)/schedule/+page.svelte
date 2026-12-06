@@ -55,7 +55,7 @@
 		{/if}
 	</div>
 
-	{#if data.tiles.length}<TodayBoard tiles={data.tiles} late={data.pipelineLate} />{/if}
+	{#if data.tiles.length}<TodayBoard tiles={data.tiles} late={data.pipelineLate} signatures={data.signatures} />{/if}
 
 	<NeedsCard items={data.needs} from="/schedule" />
 
