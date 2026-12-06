@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { SETUP_HEADER, TABS } from '../shape';
+import { BUDDY_HEADER, SETUP_HEADER, TABS } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -32,6 +32,8 @@ export type PersonRow = RowBase & {
 	 * reads Yes or Staff. A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;
+	/** People's "Requested buddy", as typed; null when blank or the column is missing. */
+	requestedBuddy: string | null;
 };
 
 export function parsePeople(grid: Grid, columns: Columns) {
@@ -67,7 +69,8 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			dropOffInstructions: r.text('Drop-off instructions'),
 			usualDays: r.text('Usual days'),
 			usualTimes: r.text('Usual times'),
-			setupOnFile: setupOnFile(r)
+			setupOnFile: setupOnFile(r),
+			requestedBuddy: r.has(BUDDY_HEADER) ? r.text(BUDDY_HEADER) : null
 		};
 	});
 }

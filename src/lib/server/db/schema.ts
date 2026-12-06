@@ -171,6 +171,8 @@ export const person = pgTable(
 		can_run_sheets: boolean('can_run_sheets').notNull().default(false),
 		// People's "Setup form on file" (Yes or Staff). A synced group books no one without it.
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
+		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
+		requested_buddy: text('requested_buddy'),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('person_org_source_key_idx').on(t.org_id, t.source_key)]

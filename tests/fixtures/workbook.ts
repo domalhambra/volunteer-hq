@@ -444,3 +444,18 @@ export function withSetupForms(workbook: Workbook, onFile: string[]): Workbook {
 	const name = grid[0].indexOf('Name');
 	return { ...workbook, People: grid.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: onFile.includes(String(row[name])) ? 'Yes' : null }))) };
 }
+
+/**
+ * A copy with People's "Requested buddy" column (column Z in the real
+ * workbook), the typed text for each made-up name in `asked` and blank for the rest.
+ */
+export function withBuddies(workbook: Workbook, asked: Record<string, string>): Workbook {
+	const grid = workbook['People'];
+	const at = grid[0].length;
+	const people = withExtraColumn(workbook, 'People', 'Requested buddy', at)['People'];
+	const name = people[0].indexOf('Name');
+	return {
+		...workbook,
+		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: asked[String(row[name])] ?? null })))
+	};
+}

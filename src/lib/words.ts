@@ -19,7 +19,8 @@ const PROBLEM_WORDS: Record<ProblemKind, string> = {
 	'week-not-monday': 'The week does not start on a Monday. The app used the Monday of that week.',
 	'too-many-places': 'The app shows four places a week. This one is past the fourth.',
 	'event-other-day': 'This event is on a different day. Change the date, or the event on the Places tab.',
-	'unknown-type': 'The Type is not Location or Event. Pick one in that cell.'
+	'unknown-type': 'The Type is not Location or Event. Pick one in that cell.',
+	'unknown-buddy': 'The requested buddy is not a name on the People tab, or two people have it. Type the full name as People has it.'
 };
 
 const FALLBACK_PROBLEM = 'The app could not use this row.';
