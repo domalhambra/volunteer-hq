@@ -269,7 +269,7 @@ describe('the sheets page', () => {
 		today: '2026-12-03', byDate: '2027-02-01', daysLeft: 60, show: 'all', find: '', more: false,
 		counts: { all: 2, held: 1, asked: 0, week: 1 }, sheetsOut: 11, needs: [],
 		holders: [holder({}), holder({ key: 'email:other@example.org', name: 'Grace Kim', sheetsOut: 3, daysHeld: 3, pickup: { id: 'run1', date: '2026-12-05', runner: 'Sam O.' } })],
-		waiting: [], runs: [], arrange: [], arrangeHeading: 'Sheets to arrange (next 7 days)', synced: false, names: {}, moved: true, overdueDays: 10, stillOut: { shifts: 0, signatures: 0, late: 0 }, collect: [], dropoffs: [], blanks: [], ...over
+		waiting: [], runs: [], arrange: [], arrangeHeading: 'Sheets to distribute (next 7 days)', synced: false, names: {}, moved: true, overdueDays: 10, stillOut: { shifts: 0, signatures: 0, late: 0 }, collect: [], dropoffs: [], blanks: [], ...over
 	});
 	const sheets = (over: Record<string, unknown> = {}) => render(SheetsPage as never, { props: { data: sheetsData(over), form: null } as never }).body;
 

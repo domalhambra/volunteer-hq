@@ -185,7 +185,7 @@ describe('needs you', () => {
 		expect(groupPetition(items)).toEqual(items);
 	});
 
-	test('sheets to arrange are never folded, and keep their red mark', () => {
+	test('sheets to distribute are never folded, and keep their red mark', () => {
 		const at = new Date('2025-12-04T14:00:00Z');
 		const items: NeedItem[] = ['b1', 'b2', 'b3'].map((b) => ({ id: `sheets-none:${b}`, kind: 'sheets', who: 'Robin', words: 'x', actions: [], at, late: b === 'b1' }));
 		const out = groupPetition(items);
@@ -197,7 +197,7 @@ describe('needs you', () => {
 	});
 
 	test('the window is named one way', () => {
-		expect(ARRANGE_HEADING).toBe('Sheets to arrange (next 7 days)');
+		expect(ARRANGE_HEADING).toBe('Sheets to distribute (next 7 days)');
 	});
 
 	test('nearest shift first, and Not now hides an item', () => {
