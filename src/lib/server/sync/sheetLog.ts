@@ -859,7 +859,7 @@ export type CancelledStack = {
 	bookingKey: string;
 	personKey: string;
 	stackId: string;
-	/** `cancelled` for a booking that no longer holds its spot, `moved` for one moved away, `late` for a delivery day on or after the shift. */
+	/** `cancelled` for a booking that no longer holds its spot, `moved` for one moved away, `late` for a delivery day after a shift that has not passed. */
 	why: 'cancelled' | 'moved' | 'late';
 	shiftDate: string | null;
 	giverDay: string | null;
@@ -870,8 +870,8 @@ export type CancelledStack = {
 
 /**
  * Plans still on a stack that holds a Sheet log row whose booking no longer
- * holds its spot (cancelled, moved), or whose delivery day is on or after its
- * shift day (the shift moved): the Sheet log is never cleared by itself, so
+ * holds its spot (cancelled, moved), or whose delivery day is after its shift
+ * day while the shift is still ahead (the shift moved): the Sheet log is never cleared by itself, so
  * Updates offers "Clear the app's cells" or "Keep it" (W12). Empty unless the
  * group writes its workbook.
  */
@@ -887,6 +887,7 @@ export async function cancelledOnLog(db: Db, orgId: string): Promise<CancelledSt
 		(await scoped.select(schema.booking, inArray(schema.booking.source_key, plans.map((p) => p.booking_key)))).map((b) => [b.source_key, b])
 	);
 	const names = await namer(db, orgId);
+	const today = todayIn(names.zone);
 	const out: CancelledStack[] = [];
 	for (const p of plans) {
 		const stack = stacks.get(p.stack_id!);
@@ -895,7 +896,10 @@ export async function cancelledOnLog(db: Db, orgId: string): Promise<CancelledSt
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 		const shiftDate = shift?.date ?? null;
 		const holds = schema.HOLDS_SPOT.includes(b.state);
-		const late = holds && filled(p.giver_day) && shiftDate !== null && p.giver_day! >= shiftDate;
+		// Late means a day after the shift: a pickup or a member handing sheets
+		// over at the shift is planned for the shift day itself, which is normal
+		// (S16). Once the shift is past, the item has nothing left to warn about.
+		const late = holds && filled(p.giver_day) && shiftDate !== null && p.giver_day! > shiftDate && shiftDate >= today;
 		if (holds && !late) continue;
 		out.push({
 			bookingKey: p.booking_key,
