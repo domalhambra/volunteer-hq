@@ -39,7 +39,7 @@ First parity check: 2026-12-06, below. Every thread has an answer from the mocku
 | 87c56f04 | open | Pipeline stop 6 dropdown, collector line | Make the person collecting the sheets more visible. | Collector shows as a badge with initials and a bold name; no collector shows a red dashed "?" (G9). | mocked |
 | c7b74175 | open | Pipeline stop 6 dropdown, Jordan's pickup row | How was a pickup time set with no runner? Stop 6 must mean a named person takes the sheets. | Stop 6 now needs a named collector; drop spots get "Who takes sheets here" in Settings; Jordan moved back to stop 5 (S10 replaces S9). | mocked |
 | 24cf6f17 | resolved | Pipeline stop 7 key | Rename the stop to "Signatures collected by campaign". | Renamed on the stop and in the notes at the top. | checked 2026-12-06 |
-| b18a1ca7 | open | Pipeline stop 7 dropdown, "Ready to book again" | Does booking a person again take them off this list? | Yes; a line in the stop 7 dropdown says they go back to stop 2, or drop off the line after 14 days. | checked 2026-12-06 |
+| b18a1ca7 | open | Pipeline stop 7 dropdown, "Ready to book again" | Does booking a person again take them off this list? | Yes; a line in the stop 7 dropdown says they go back to stop 2, or drop off the line after 14 days. | mocked |
 | 62068ac3 | open | Plan the drop-off pop-up, from the stop 2 list key | What does "Plan the drop-off" look like? Job buttons should open pop-ups, not new pages. | Picture of the filled plan form added; every job button opens its form in a pop-up over the Pipeline (G15). | differs (D7) |
 | f82a5a6b | resolved | Plan the drop-off pop-up, Who goes? | Do we already mark circulators who can bring sheets? Show where each one is in town. | Map of the four parts of town and runner rows nearest first, with part of town, sheets in hand and runs this week (G5). | mocked |
 | 6be99818 | resolved | Plan the drop-off pop-up, When? | Remind the reader when the shift is, so they do not scroll back up. | Note with the shift date, time and place; each date says how it sits against the shift. | mocked |
@@ -58,7 +58,7 @@ First parity check: 2026-12-06, below. Every thread has an answer from the mocku
 
 Built screen: `/pipeline` in the local preview (`VHQ_DEV=crowd`, a moved group, made-up data), at 1280px and at a 375px phone. Mockup: `s/proposed-pipeline.html` served locally at the same widths. Neither page scrolls sideways at 375px.
 
-**Matches.** The opening line, the seven stop names and their order, the disc, count, red line and next line on each key, the pressed key for the open stop, the open stop's heading and sort note (priority places with ★, then soonest), place beside the date, the "When a row is done" line with its Go to key, and the loop line from 7 back to 2.
+**Matches.** The opening line, the seven stop names and their order, the disc, count, red line and next line on each key, the pressed key for the open stop, the open stop's heading and sort note (priority places with ★, then soonest), place beside the date, the "When a row is done" line with its Go to key, and the loop line from 7 back to 2. The stop 7 dropdown's 14-day line (thread b18a1ca7) was not seen, so that thread stays `mocked`.
 
 **Differences, for Dom.** The mockup decides layout and clicks; the spec decides words.
 
