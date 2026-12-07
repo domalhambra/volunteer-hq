@@ -4,17 +4,22 @@
 # <name> starts with the parent's name and a hyphen, for example
 # scheduler-fix-dates for the parent watching with watch-requests scheduler.
 #
-# Starts a pi worker on its own git worktree and branch, and waits for it.
+# Starts a worker on its own git worktree and branch, and waits for it.
 # Run it from the parent Claude Code session with Bash run_in_background, so
 # the parent is told when the worker exits.
 #
-#   worktree  $PI_WORKTREE_ROOT/volunteer-hq-pi-<name>  (default ~/Worktrees)
-#   branch    claude/pi-<name>, from origin/main. PI_BASE=<branch> starts it
-#             from another branch, such as the parent's own.
+# WORKER_ENGINE picks the agent:
+#   pi   (default)  pi, billed to the Claude API allotment
+#   agy             Google's Antigravity CLI, on Dom's Gemini subscription
+#
+#   worktree  $PI_WORKTREE_ROOT/volunteer-hq-<engine>-<name>  (default ~/Worktrees)
+#   branch    claude/<engine>-<name>, from origin/main. PI_BASE=<branch> starts
+#             it from another branch, such as the parent's own.
 #   log       .agents/logs/<name>.log in the main checkout
 #   pid       .agents/workers/<name>.pid
 #
-# Extra pi flags go in PI_ARGS, for example PI_ARGS="--model claude-sonnet-5-5".
+# Extra flags go in PI_ARGS for pi (PI_ARGS="--model claude-sonnet-5-5") and
+# AGY_ARGS for agy (AGY_ARGS="--model <slug from agy models>").
 set -euo pipefail
 
 . "$(dirname "$0")/_common.sh"
@@ -29,14 +34,20 @@ fi
 [ -f "$task_file" ] || { echo "No task file at $task_file" >&2; exit 2; }
 task_file=$(cd "$(dirname "$task_file")" && pwd -P)/$(basename "$task_file")
 
+engine=${WORKER_ENGINE:-pi}
+case "$engine" in
+  pi|agy) command -v "$engine" >/dev/null || { echo "$engine is not installed or not on PATH." >&2; exit 1; } ;;
+  *) echo "WORKER_ENGINE must be pi or agy, not $engine." >&2; exit 2 ;;
+esac
+
 bin=$(kit_bin_dir)
 main=$(kit_main_checkout)
 mb=$(kit_mailbox)
 kit_ensure_mailbox "$mb"
 
 root=${PI_WORKTREE_ROOT:-$HOME/Worktrees}
-wt="$root/volunteer-hq-pi-$name"
-branch="claude/pi-$name"
+wt="$root/volunteer-hq-$engine-$name"
+branch="claude/$engine-$name"
 base=${PI_BASE:-origin/main}
 
 if [ -e "$wt" ]; then
@@ -54,23 +65,35 @@ log="$mb/logs/$name.log"
 pidfile="$mb/workers/$name.pid"
 
 {
-  echo "== worker $name started $(date '+%Y-%m-%d %H:%M:%S')"
+  echo "== $engine worker $name started $(date '+%Y-%m-%d %H:%M:%S')"
   echo "== worktree $wt"
   echo "== branch $branch from $base"
 } >> "$log"
+
+rules="$bin/../worker-rules.md"
 
 # shellcheck disable=SC2086
 (
   cd "$wt"
   export AGENT_MAILBOX="$mb" AGENT_WORKER="$name" PATH="$bin:$PATH"
-  exec pi -p --name "pi-$name" \
-    --append-system-prompt "$bin/../worker-rules.md" \
-    ${PI_ARGS:-} \
-    "$(cat "$task_file")"
+  if [ "$engine" = pi ]; then
+    exec pi -p --name "pi-$name" \
+      --append-system-prompt "$rules" \
+      ${PI_ARGS:-} \
+      "$(cat "$task_file")"
+  else
+    # agy has no flag to add to its system prompt, so the worker rules go
+    # ahead of the task. Headless agy skips any action that needs an
+    # approval and still exits 0, so approvals are skipped, as pi's are:
+    # without that it could not run ask-parent, git or npm.
+    exec agy -p "$(cat "$rules"; printf '\n\n# Your task\n\n'; cat "$task_file")" \
+      --dangerously-skip-permissions \
+      ${AGY_ARGS:-}
+  fi
 ) >> "$log" 2>&1 < /dev/null &
 pid=$!
 echo "$pid" > "$pidfile"
-echo "Worker $name started: pid $pid, worktree $wt, branch $branch, log $log"
+echo "$engine worker $name started: pid $pid, worktree $wt, branch $branch, log $log"
 
 set +e
 wait "$pid"
