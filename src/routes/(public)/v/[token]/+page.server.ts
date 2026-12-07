@@ -168,10 +168,14 @@ export const load: PageServerLoad = async (event) => {
 	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group.id, person.source_key) : null;
 	// B1: when blank sheets last reached them. A handoff has only a day, so it counts from that day's start: one logged the day of an ask does not answer it.
 	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened) && h.date <= today).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
+	// "I already have sheets" is the person's answer, not one booking's (4.4): any plan that says have counts for every coming booking.
+	// An ask made at or after that answer, with nothing delivered since, turns them to on the way; an older ask was answered by it.
+	const haveAt = latest(plans.filter((p) => p.has === 'have').map((p) => p.answered_at));
+	const askedAt = moreAsk && (!haveAt || moreAsk.asked_at.getTime() >= haveAt.getTime()) ? moreAsk.asked_at : null;
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered, gotBlank: gotIt, moreAskedAt: moreAsk?.asked_at ?? null, reachedAt });
+		const tag = sheetsTag({ petitionOn: group.petition_on, has: haveAt ? 'have' : (plan?.has ?? null), delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt });
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';

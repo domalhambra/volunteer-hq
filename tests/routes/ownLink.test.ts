@@ -310,7 +310,7 @@ describe('the own link: Your shifts and what is kept', () => {
 });
 
 describe('the status tag (A5)', () => {
-	test('one card says sheets in hand, another says on the way, and the Booked screen carries the tag', async () => {
+	test('a "have" answer counts for the person: both cards read in hand, and the Booked screen carries the tag', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
@@ -319,14 +319,34 @@ describe('the status tag (A5)', () => {
 		const cards = body.split('<li').filter((c) => c.includes('class="state'));
 		const plaza = cards.find((c) => c.includes('Test Plaza'))!;
 		const market = cards.find((c) => c.includes('Example Market'))!;
+		// Person-level (4.4): the pickup booking reads in hand beside the "have" one.
 		expect(text(plaza)).toContain('Booked, sheets in hand');
-		expect(text(plaza)).not.toContain('sheets on the way');
-		expect(text(market)).toContain('Booked, sheets on the way');
-		expect(text(market)).not.toContain('sheets in hand');
+		expect(text(market)).toContain('Booked, sheets in hand');
+		expect(text(body)).not.toContain('sheets on the way');
 		// A label only: no button of its own.
 		expect(body).not.toMatch(/<(a|button)[^>]*>\s*Booked, sheets/);
 		const done = await page(token, `?done=${enc(MARKET_NEXT)}`);
-		expect(text(done.body)).toContain('Booked, sheets on the way');
+		expect(text(done.body)).toContain('Booked, sheets in hand');
+	});
+
+	test('a booking with no plan of its own reads in hand when the person said have on another booking', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
+		const t = text((await page(token)).body);
+		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
+		expect(t).not.toContain('sheets on the way');
+	});
+
+	test('a "have" answer followed by an open ask reads on the way for every booking', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], have: '1' });
+		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'dropoff', asked_at: new Date(Date.now() + 60_000) });
+		const t = text((await page(token)).body);
+		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t).not.toContain('sheets in hand');
 	});
 
 	test('one done delivery turns both coming bookings to in hand', async () => {
