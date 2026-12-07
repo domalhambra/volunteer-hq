@@ -4,7 +4,7 @@ import { getDb, type Db } from '../../../lib/server/db/client';
 import * as schema from '../../../lib/server/db/schema';
 import { flash, organizer } from '../../../lib/server/app/guard';
 import { canChange } from '../../../lib/server/app/mode';
-import { defaultStop, keyFrom, pipeline, sortNote, stopId, type PipelineRow, type Scope } from '../../../lib/server/app/pipeline';
+import { defaultStop, keyFrom, pipeline, sortNote, stopId, type Pipeline, type PipelineRow, type Scope } from '../../../lib/server/app/pipeline';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import { safeBack } from '../../../lib/server/safeBack';
 import { firstName } from '../../../lib/server/app/petition';
@@ -56,9 +56,6 @@ export const load: PageServerLoad = async (event) => {
 	const q = event.url.searchParams;
 	const scope: Scope = q.get('scope') === 'everyone' ? 'everyone' : 'week';
 	const now = new Date();
-	const pl = await pipeline(db, group, now, scope);
-	const asked = Number(q.get('stop'));
-	const known = pl.stops.some((s) => s.n === asked);
 
 	// Which view: rows only with the petition off; else a stop opens the board; else the saved choice.
 	const me = member;
@@ -75,6 +72,10 @@ export const load: PageServerLoad = async (event) => {
 			view = chose;
 		} else view = q.has('stop') ? 'board' : stored;
 	}
+	// Highlights shows no stop key and no rows (M7): skip the Pipeline's work.
+	const pl: Pipeline = view === 'highlights' ? { total: 0, late: 0, stops: [], people: new Map(), alsoAt2: [], loop: 0 } : await pipeline(db, group, now, scope);
+	const asked = Number(q.get('stop'));
+	const known = pl.stops.some((s) => s.n === asked);
 	const board = view === 'board';
 	// The board shows every stop until one is opened; the rows always have one.
 	const stop: number | null = known ? asked : board ? null : defaultStop(pl.stops);
@@ -111,6 +112,8 @@ export const load: PageServerLoad = async (event) => {
 		/** Where a card's form comes back to. */
 		from: `${event.url.pathname}${event.url.search}`,
 		opened,
+		/** Carried on the page's own links while the visit began elsewhere than the saved view, so switching back says nothing (M1). */
+		openedQ: opened !== (group.petition_on && isView(chose) ? chose : stored) ? `&opened=${opened}` : '',
 		savedLine
 	};
 	if (view === 'rows') return { ...rowsData, view, showRows: true, board: null, highlights: null };
@@ -172,6 +175,11 @@ function act(save: (a: { db: Db; group: typeof schema.org.$inferSelect; by: stri
 		const group = (await readGroup(db, org.id)) ?? org;
 		const form = await event.request.formData();
 		const from = safeBack(form.get('from'), '/pipeline');
+		// The board is for groups with the petition on (spec 8.4); a hand-made post is refused too.
+		if (!group.petition_on) {
+			flash(event.cookies, NO_CARD);
+			redirect(303, from);
+		}
 		const done = await save({ db, group, by: member.email, card: String(form.get('card') ?? ''), form });
 		if (done.ok) flash(event.cookies, done.words, done.change);
 		else flash(event.cookies, done.why);
@@ -188,6 +196,7 @@ function choiceOf(raw: FormDataEntryValue | null): { kind: 'runner' | 'spot' | '
 	return { kind, who: s.slice(i + 1) };
 }
 
+const NO_CARD = 'That card has changed. Look again.';
 const NO_CHOICE: Saved = { ok: false, why: 'Choose one of the runners on the list.' };
 
 export const actions: Actions = {

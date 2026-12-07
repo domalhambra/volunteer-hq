@@ -39,7 +39,7 @@
 			<input type="hidden" name="from" value={from} />
 			<label for={field}>When and where?</label>
 			<input id={field} name="when" type="text" maxlength="200" placeholder="Mon 9 am, at Sam's door" value={card.whenWhere ?? ''} />
-			<div class="acts"><button class="key key-action">Save</button><a class="linkb" href={from}>Never mind</a></div>
+			<div class="acts"><button class="key key-action">Save</button><a class="linkb" href={from} data-sveltekit-preload-data="off">Never mind</a></div>
 		</form>
 	</details>
 {/snippet}
@@ -83,7 +83,7 @@
 							<div class="row">
 								{#each a.choices as c (c.kind + c.who)}<button class="key key-row" name="choice" value={`${c.kind}:${c.who}`}>{c.label}</button>{/each}
 							</div>
-							<a class="linkb" href={from}>Never mind</a>
+							<a class="linkb" href={from} data-sveltekit-preload-data="off">Never mind</a>
 						</form>
 					</details>
 				{:else if a.kind === 'self'}

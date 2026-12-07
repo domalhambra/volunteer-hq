@@ -264,6 +264,24 @@ describe('the stop 3 list as the mockup draws it (M7 to M11)', () => {
 		expect(text(list)).toMatch(/Check in \w{3} \w{3} \d+\./);
 	});
 
+	test('the rows under the cards carry the sheet badge: paper, a large number, never red (M2)', async () => {
+		await atThree();
+		const body = await page('/pipeline?stop=3');
+		expect(body.indexOf('id="board"')).toBeLessThan(body.indexOf('id="stop-list"'));
+		const list = body.slice(body.indexOf('id="stop-list"'));
+		const badge = /<span class="need( own)?[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>(\d+)<\/b>/g;
+		expect([...list.matchAll(badge)].map((m) => m[2])).toEqual(['30', '20']);
+		expect(list).not.toMatch(/class="need[^"]*(late|act|danger)/);
+	});
+
+	test("a count only the volunteer gave is limonite in stop 2's dropdown, never red (M2)", async () => {
+		await person('ph', 'Avery Sample');
+		await booked('ph', ahead(10), { has: 'have', sheets: 20 });
+		const panel = panelOf(await page('/pipeline?stop=all'), 2);
+		expect(panel).toMatch(/<span class="need said[^"]*">\s*<span class="paper-icon[^>]*><\/span>\s*<b[^>]*>20<\/b>/);
+		expect(panel).not.toMatch(/class="need[^"]*(late|act|danger)/);
+	});
+
 	test('stop 1 says longest wait first (M10)', async () => {
 		await newSignup('p1', 'Rowan Example', 2);
 		const body = await page('/pipeline?stop=1');
@@ -453,7 +471,7 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		expect(words).toContain('Your runs');
 		expect(words).toMatch(/Mon 14 Dec ?: 3 blank sheets to Priya, Northeast\. When and where: Mon 9 am, at the door/);
 		const body = await pageAs('/pipeline');
-		expect(body).toMatch(/<a class="key key-primary" href="\/pipeline\?view=highlights&amp;card=1">(<!---->)?Show me the first one(<!---->)?<\/a>/);
+		expect(body).toMatch(/<a class="key key-primary" href="\/pipeline\?view=highlights&amp;card=1&amp;opened=highlights"[^>]*>(<!---->)?Show me the first one(<!---->)?<\/a>/);
 		expect(body.match(/key-primary/g)).toHaveLength(1);
 	});
 
@@ -461,9 +479,9 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		const first = await pageAs('/pipeline?view=highlights&card=1');
 		expect(text(first)).toContain('1 of 5 waiting');
 		expect(first.match(/<article class="bcard/g)).toHaveLength(1);
-		expect(first).toMatch(/href="\/pipeline\?view=highlights&amp;card=2"[^>]*>Skip, show the next one</);
+		expect(first).toMatch(/href="\/pipeline\?view=highlights&amp;card=2&amp;opened=highlights"[^>]*>Skip, show the next one</);
 		const last = await pageAs('/pipeline?view=highlights&card=5');
-		expect(last).toMatch(/href="\/pipeline\?view=highlights&amp;card=6"[^>]*>Skip this one</);
+		expect(last).toMatch(/href="\/pipeline\?view=highlights&amp;card=6&amp;opened=highlights"[^>]*>Skip this one</);
 		const end = text(await pageAs('/pipeline?view=highlights&card=6'));
 		expect(end).toContain("That's all of them");
 		expect(end).toContain('5 things you skipped are still waiting, for later or for someone else.');
@@ -572,6 +590,87 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		expect(card).toMatch(/<button class="key key-row" name="choice" value="runner:email:rowan"[^>]*>Rowan · 1 run<\/button>/);
 		expect(card).toContain('action="?/give"');
 		expect(text(card)).toContain('Northeast');
+	});
+
+	test('no link that carries ?view= is preloaded on hover, since its load saves the view (I1)', async () => {
+		const links = (html: string) => [...html.matchAll(/<a [^>]*href="[^"]*view=[^"]*"[^>]*>/g)].map((m) => m[0]);
+		const pages = [await pageAs('/pipeline'), await pageAs('/pipeline?view=highlights&card=1'), await pageAs('/pipeline?view=highlights&card=9'), await pageAs('/pipeline?view=board')];
+		const all = pages.flatMap(links);
+		expect(all.length).toBeGreaterThan(5);
+		for (const a of all) expect(a).toContain('data-sveltekit-preload-data="off"');
+	});
+
+	test('the page\'s own links carry where the visit opened, so switching back says nothing (M1)', async () => {
+		const board = await pageAs('/pipeline?view=board&opened=highlights');
+		expect(board).toMatch(/href="\/pipeline\?stop=3&amp;opened=highlights"/);
+		expect(board).toMatch(/href="\/pipeline\?stop=all&amp;scope=everyone&amp;opened=highlights"/);
+		const three = await pageAs('/pipeline?stop=3&opened=highlights');
+		expect(three).toMatch(/href="\/pipeline\?view=highlights&amp;opened=highlights"/);
+		const back = await pageAs('/pipeline?view=highlights&opened=highlights');
+		expect(back).not.toContain('Saved: Pipeline opens');
+		// Where the visit opened on the saved view, the links stay bare.
+		expect(await pageAs('/pipeline?stop=all')).not.toContain('opened=board&amp;');
+	});
+
+	test('This week and Everyone keep Whose runs (M5)', async () => {
+		const body = await pageAs(`/pipeline?stop=all&who=${encodeURIComponent(K.rowan)}`);
+		expect(body).toContain(`href="/pipeline?stop=all&amp;who=${encodeURIComponent(K.rowan)}"`);
+		expect(body).toContain(`href="/pipeline?stop=all&amp;scope=everyone&amp;who=${encodeURIComponent(K.rowan)}"`);
+	});
+
+	test('a card from another group is refused and nothing changes (M3)', async () => {
+		const other = await makeOrg(db, 'Another Made-up Group');
+		await db.update(schema.org).set({ mode: 'moved', petition_on: true }).where(eq(schema.org.id, other));
+		const [run] = await db.insert(schema.sheet_run).values({ org_id: other, kind: 'delivery', person_key: K.casey, runner: null, runner_key: null, date: '2026-12-15', sheets: 4 }).returning();
+		for (const [name, form] of [
+			['give', { card: `run:${run.id}`, choice: `runner:${K.rowan}` }],
+			['done', { card: `run:${run.id}` }],
+			['self', { card: `run:${run.id}`, when: 'Mon 9 am' }]
+		] as const) {
+			const ev = await eventFor(db, orgId, { path: '/pipeline', memberId, email: LEA, form: { ...form, from: '/pipeline?stop=all' } });
+			const { thrown } = await outcome(() => (pipelineRoute.actions as Record<string, (e: unknown) => unknown>)[name](ev));
+			expect(thrown).toMatchObject({ status: 303, location: '/pipeline?stop=all' });
+			const f = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+			expect(f.undo).toBeUndefined();
+		}
+		const [after] = await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, run.id));
+		expect(after).toMatchObject({ runner: null, runner_key: null, done_at: null, when_where: null });
+	});
+
+	test('a viewer gets 403 on a board action, and a signed-out post goes to sign in (M3)', async () => {
+		const form = { card: 'run:00000000-0000-0000-0000-000000000000', choice: `runner:${K.rowan}`, from: '/pipeline' };
+		const viewer = await outcome(async () => pipelineRoute.actions.give(await eventFor(db, orgId, { path: '/pipeline', role: 'viewer', form })));
+		expect(viewer.thrown?.status).toBe(403);
+		const out = await outcome(async () => pipelineRoute.actions.give(await eventFor(db, orgId, { path: '/pipeline', signedOut: true, form })));
+		expect(out.thrown).toMatchObject({ status: 303, location: '/' });
+	});
+
+	test('with the petition off a board action is refused and nothing changes (M4)', async () => {
+		const casey = ((await loadAs('/pipeline?stop=all')).cards as { id: string; title: string }[]).find((c) => c.title === '4 blank sheets to Casey')!;
+		await setGroup({ petition_on: false });
+		const ev = await eventFor(db, orgId, { path: '/pipeline', memberId, email: LEA, form: { card: casey.id, choice: `runner:${K.rowan}`, from: '/pipeline' } });
+		expect((await outcome(() => pipelineRoute.actions.give(ev))).thrown).toMatchObject({ status: 303, location: '/pipeline' });
+		const f = JSON.parse((ev as unknown as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash'));
+		expect(f.words).toBe('That card has changed. Look again.');
+		const [run] = await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, casey.id.slice(4)));
+		expect(run.runner_key).toBeNull();
+	});
+
+	test('mirror with the petition on: the board is read only, and the rows at 3 and 7 say Change it in the workbook (M2, spec 9)', async () => {
+		await setGroup({ mode: 'mirror' });
+		await person('p3', 'Rowan Example');
+		await bookAt('b-p3', 'p3', 's-casey');
+		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: 'b-p3', person_key: 'p3', shift_key: 's-casey', has: 'dropoff', sheets: 30, deliver_to: '12 Sample St NE', answered_at: new Date(), answered_by: 'volunteer:p3', giver_kind: 'runner', giver: 'Alex Sample', assigned_at: new Date() });
+		for (const n of [3, 7]) {
+			const body = await pageAs(`/pipeline?stop=${n}`);
+			const boardPart = body.slice(body.indexOf('id="board"'), body.indexOf('id="stop-list"'));
+			expect(boardPart).toContain(n === 3 ? '<article class="bcard' : 'Lea picked up 5 signed sheets from Jules');
+			expect(boardPart).not.toContain('<form');
+			const list = body.slice(body.indexOf('id="stop-list"'));
+			expect(list).not.toContain('data-job');
+			expect(list).not.toContain('<form');
+			if (n === 3) expect(list).toContain('Change it in the workbook.');
+		}
 	});
 
 	test('in a synced group a run card carries no run actions', async () => {

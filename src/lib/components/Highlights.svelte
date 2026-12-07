@@ -16,21 +16,25 @@
 		mine: { day: string; what: string; whenWhere: string }[];
 		card: { n: number; of: number; card: Card | null; next: number | null } | null;
 		savedLine: string | null;
+		/** Where this visit opened, carried so switching back says nothing. */
+		opened: 'highlights' | 'board';
 		boardHref: string;
 		from: string;
 	};
-	let { name, today, mine, card, savedLine, boardHref, from }: Props = $props();
+	let { name, today, mine, card, savedLine, opened, boardHref, from }: Props = $props();
 
 	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-	const cardHref = (n: number) => `/pipeline?view=highlights&card=${n}`;
+	/** Every link here carries `?view=`, which saves the view: never preloaded on hover (I1). */
+	const home = $derived(`/pipeline?view=highlights&opened=${opened}`);
+	const cardHref = (n: number) => `/pipeline?view=highlights&card=${n}&opened=${opened}`;
 </script>
 
 {#if card}
-	<p><a class="linkb" href="/pipeline?view=highlights">Back to highlights</a></p>
+	<p><a class="linkb" href={home} data-sveltekit-preload-data="off">Back to highlights</a></p>
 	{#if card.card}
 		<p class="quiet">{card.n} of {card.of} waiting</p>
 		<div class="hcard"><BoardCard card={card.card} {from} big /></div>
-		<p><a class="key key-row" href={cardHref(card.n + 1)}>{card.n < card.of ? 'Skip, show the next one' : 'Skip this one'}</a></p>
+		<p><a class="key key-row" href={cardHref(card.n + 1)} data-sveltekit-preload-data="off">{card.n < card.of ? 'Skip, show the next one' : 'Skip this one'}</a></p>
 	{:else}
 		<h1>That's all of them</h1>
 		<p class="lead-big">
@@ -40,7 +44,7 @@
 				Nothing else is waiting on you.
 			{/if}
 		</p>
-		<p><Button variant="row" href="/pipeline?view=highlights">Back to highlights</Button></p>
+		<p><Button variant="row" href={home} preload="off">Back to highlights</Button></p>
 	{/if}
 {:else}
 	<h1>Hi {name}</h1>
@@ -56,7 +60,7 @@
 		{/if}
 		{#if today.signed}<p class="good"><b>{plural(today.signed, 'signed sheet')}</b> came back this week.</p>{/if}
 		{#if today.waiting}
-			<p><Button variant="primary" href={cardHref(1)}>Show me the first one</Button></p>
+			<p><Button variant="primary" href={cardHref(1)} preload="off">Show me the first one</Button></p>
 			<p class="quiet">{plural(today.waiting, 'thing')} waiting. You see one at a time.</p>
 		{/if}
 	</section>
@@ -68,7 +72,7 @@
 			</ul>
 		</section>
 	{/if}
-	<p><a class="linkb" href={boardHref}>See the full Pipeline</a></p>
+	<p><a class="linkb" href={boardHref} data-sveltekit-preload-data="off">See the full Pipeline</a></p>
 {/if}
 
 <style>

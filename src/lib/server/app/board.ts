@@ -185,6 +185,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		blank?: boolean;
 		done?: string | null;
 		isDisputed?: boolean;
+		/** False for a run whose person has no shift on record: its day is the run's own (I2). */
+		onShift?: boolean;
 		reason: Reason | null;
 		actions: (column: Card['column']) => CardAction[];
 	}) => {
@@ -201,7 +203,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			why: words.why,
 			who,
 			day: f.day ?? today,
-			when: whenWords(f.kind, who, f.day),
+			when: whenWords(f.kind, who, f.day, f.onShift ?? true),
 			place: f.place,
 			runner: f.runner,
 			runnerKey: f.runnerKey,
@@ -270,6 +272,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			blank,
 			done: doneOn,
 			isDisputed,
+			onShift: !!shift,
 			reason,
 			actions: (column) => {
 				if (column === 'done') return [];

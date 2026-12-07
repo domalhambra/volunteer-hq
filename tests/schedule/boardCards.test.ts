@@ -94,6 +94,9 @@ describe("a card's words (spec 8.2)", () => {
 	test('the top line, the day and the load', () => {
 		expect(whenWords('drop', 'Casey', '2026-12-15')).toBe("Before Casey's shift, Tue 15 Dec");
 		expect(whenWords('pick', 'Sam', '2026-12-11')).toBe("From Sam's shift, Fri 11 Dec");
+		// I2: a run whose person has no shift on record never names a shift.
+		expect(whenWords('drop', 'Avery', '2026-12-08', false)).toBe('Run set for Tue 8 Dec');
+		expect(whenWords('pick', 'Avery', '2026-12-08', false)).not.toContain('shift');
 		expect(cardDay('2026-12-11')).toBe('Fri 11 Dec');
 		expect(loadLabel('Lea', 2)).toBe('Lea · 2 runs');
 		expect(loadLabel('Lea', 1)).toBe('Lea · 1 run');

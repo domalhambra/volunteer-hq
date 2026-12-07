@@ -87,6 +87,14 @@ const delivery = async (person: string, runner: string, runnerName: string, shee
 };
 
 describe('cards from runs (spec 8.2)', () => {
+	test('a run whose person has no shift says the run\'s own day, not a shift (F2 fix round, I2)', async () => {
+		const id = await delivery(K.theo, K.rowan, 'Rowan Example', 4, '2026-12-08');
+		at(NOW.toISOString());
+		const c = await card((x) => x.id === `run:${id}`);
+		expect(c?.place.name).toBe('No shift booked yet');
+		expect(c?.when).toBe('Run set for Tue 8 Dec');
+	});
+
 	test('a run given back needs a runner, and the runner who gave it back is not offered', async () => {
 		await shift('app:s-casey', '2026-12-15');
 		await book('app:b-casey', K.casey, 'app:s-casey');

@@ -633,3 +633,14 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | A card's Save (When and where) is an action key, not the mockup's primary, and Highlights' end page Back is a row key. Show me the first one is the only primary. | One primary action per screen; several cards can be open at once. | Slightly less weight on Save. |
 | The card's types moved to `src/lib/schedule/cardShape.ts` (types only), re-exported from `boardCards.ts`. `BoardCard.svelte` and `Highlights.svelte` import the types from there, so the importer rule for `board.ts` and `boardCards.ts` stands unchanged. | F1's note: a type-only path with no server code, without widening the rule. | None known. |
 | With the petition on, stop 2's rows no longer show (the board stands in their place); the earlier tests for stop 2's rows and the W7 move line now run with the petition off, where the rows remain. | Spec 8.4: only stops 1, 3 and 7 keep rows. | Stop 2's row badges show only in its dropdown now. |
+
+### Fix round 1 (review I1, I2, M1 to M7)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Every link that carries `?view=` (the switch links, Show me the first one, Skip, Back to highlights, and a card's Never mind, whose way back may carry it) sets `data-sveltekit-preload-data="off"`. `Button.svelte` takes `preload="off"` for it. | Review I1: the app preloads on hover, and that load saves the view. | A link added later with `?view=` must set it too; a test checks every such link on the page. |
+| A run card whose person has no shift on record reads "Run set for <Tue 8 Dec>" on its top line (the run's own day), never "Before <first>'s shift". `whenWords` takes `onShift`. | Review I2: the card said a shift and "No shift booked yet" at once. New words; the spec has none for it. | One line of words. |
+| The page's own links (the stops, Show every stop, Whose runs, This week, Everyone, Back to highlights) carry `&opened=<view>` while the visit began on a view other than the saved one. Where it began on the saved view, the links stay bare. | Review M1: switching back says nothing on every path. | None known. |
+| This week and Everyone keep the open stop and Whose runs. | Review M5. | None known. |
+| A board action refuses when the petition is off ("That card has changed. Look again."), before any save. | Review M4: the server matches spec 8.4. | None known. |
+| Highlights skips the Pipeline's rows and keys: `pipeline()` runs only for the board and the rows. | Review M7. | None known. |

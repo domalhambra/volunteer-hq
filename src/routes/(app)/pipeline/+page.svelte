@@ -15,7 +15,10 @@
 	let { data }: PageProps = $props();
 
 	const scopeQ = $derived(data.scope === 'everyone' ? '&scope=everyone' : '');
-	const stopHref = (n: number | 'all') => `/pipeline?stop=${n}${scopeQ}`;
+	const stopHref = (n: number | 'all') => `/pipeline?stop=${n}${scopeQ}${data.openedQ}`;
+	/** This week and Everyone keep the open stop, the runner and where the visit opened (M1, M5). */
+	const scopeHref = (everyone: boolean) =>
+		`/pipeline?stop=${data.stop ?? 'all'}${everyone ? '&scope=everyone' : ''}${data.board?.who ? `&who=${encodeURIComponent(data.board.who)}` : ''}${data.openedQ}`;
 	const open = $derived(data.stops.find((s) => s.n === data.stop) ?? data.stops[0]);
 	const nextStop = $derived(data.stop === null ? null : (data.stops.find((s) => s.n === data.stop! + 1) ?? null));
 	const board = $derived(data.board);
@@ -127,6 +130,7 @@
 <main class="wrap">
 	<Highlights
 		{...data.highlights}
+		opened={data.opened}
 		savedLine={data.savedLine}
 		boardHref={`/pipeline?view=board&opened=${data.opened}`}
 		from={data.from}
@@ -136,14 +140,14 @@
 <main class="wrap">
 	{#if board}
 		<p class="switch">
-			<a class="linkb" href={`/pipeline?view=highlights&opened=${data.opened}`}>{data.opened === 'highlights' ? 'Back to highlights' : 'See highlights'}</a>
+			<a class="linkb" href={`/pipeline?view=highlights&opened=${data.opened}`} data-sveltekit-preload-data="off">{data.opened === 'highlights' ? 'Back to highlights' : 'See highlights'}</a>
 		</p>
 	{/if}
 	<div class="head">
 		<div class="head-title"><h1>Pipeline</h1></div>
 		<div class="tools bank">
-			<a href={`/pipeline?stop=${data.stop ?? 'all'}`} aria-current={data.scope === 'week' ? 'true' : undefined}>This week</a>
-			<a href={`/pipeline?stop=${data.stop ?? 'all'}&scope=everyone`} aria-current={data.scope === 'everyone' ? 'true' : undefined}>Everyone</a>
+			<a href={scopeHref(false)} aria-current={data.scope === 'week' ? 'true' : undefined}>This week</a>
+			<a href={scopeHref(true)} aria-current={data.scope === 'everyone' ? 'true' : undefined}>Everyone</a>
 		</div>
 	</div>
 	{#if board}

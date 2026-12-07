@@ -141,9 +141,11 @@ export function cardWords(f: WordFacts): { title: string; why: string | null } {
 	return { title: titleOf(f), why: whyOf(f) };
 }
 
-/** "Before Casey's shift, Tue 15 Dec" (the mockup's line on top of a card). */
-export function whenWords(kind: CardKind, who: string, day: string | null): string {
+/** "Before Casey's shift, Tue 15 Dec" (the mockup's line on top of a card); "Run set for Tue 8 Dec" for a run with no shift. */
+export function whenWords(kind: CardKind, who: string, day: string | null, onShift = true): string {
 	if (!day) return 'No shift booked yet';
+	// A run whose person has no shift on record: the run's own day, never "<first>'s shift" (F2 fix round, I2).
+	if (!onShift) return `Run set for ${cardDay(day)}`;
 	if (kind === 'drop' || kind === 'collect') return `Before ${who}'s shift, ${cardDay(day)}`;
 	if (kind === 'pick' || kind === 'bring') return `From ${who}'s shift, ${cardDay(day)}`;
 	return cardDay(day);
