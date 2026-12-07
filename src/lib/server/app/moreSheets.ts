@@ -149,9 +149,10 @@ export async function askMoreIn(
  * (a moved drop-off), or it has no run and no blank sheets reached the person
  * after it (a done delivery's time, or a "Blank sheets delivered" handoff from
  * the start of its day, as the tag reads them), up to now: a handoff dated
- * ahead has not happened yet.
+ * ahead has not happened yet. The board (section 8) reads the same rule, so an
+ * answered ask left open beside a later one never shows as a card.
  */
-async function unanswered(t: Db, group: Group, ask: SheetAsk, now: Date): Promise<boolean> {
+export async function unanswered(t: Db, group: Group, ask: SheetAsk, now: Date): Promise<boolean> {
 	const scoped = forOrg(t, group.id);
 	if (ask.run_id) {
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, ask.run_id));
