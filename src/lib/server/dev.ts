@@ -8,6 +8,7 @@
  * organizer, or as a viewer with `?as=viewer`; `?dev-move` moves the group over.
  * `/v/preview-link-for-a-made-up-volunteer-000000` is a made-up volunteer's own page, once the group has moved over;
  * `...-000001` is another's, with a follow-up waiting; `...-000002` is a made-up runner's, with Sheet runs (spec 7).
+ * `VHQ_DEV=parity` is `seeded` plus the states a parity check needs (`seedParity`).
  * No real data is involved.
  */
 import { PGlite } from '@electric-sql/pglite';
@@ -63,6 +64,7 @@ async function seed() {
 	await db.insert(schema.token).values({ org_id: group.id, token: 'preview-link-for-a-made-up-volunteer-000001', kind: 'person', person_key: 'email:casey@example.org', created_at: new Date() });
 	await seedRunner(db, group.id);
 	if (crowd) await seedCrowdRecords(db, group.id);
+	if (process.env.VHQ_DEV === 'parity') await seedParity(db, group.id);
 	setDb(db);
 	return { db, orgId: group.id };
 }
@@ -101,6 +103,75 @@ async function seedRunner(db: Db, orgId: string) {
 		run('pickup', 'email:casey@example.org', 3, null),
 		run('delivery', 'email:devon@example.org', 3, 4)
 	]);
+}
+
+/**
+ * The states the parity check of the calendar mockup needs (final review I4),
+ * all made up: Avery (`...-000000`) has two shifts ahead with blank sheets in
+ * hand, so Your shifts reads "Booked, sheets in hand" and offers I need more
+ * sheets; Devon (`...-000003`) has a shift ahead with a drop-off still to
+ * come, so it reads "Booked, sheets on the way"; Blake has had the run to
+ * Devon for 3 days with no when and where (a stuck run); and Casey dropped a
+ * shift ahead and still holds 6 blank sheets (a dropped shift with sheets).
+ */
+async function seedParity(db: Db, orgId: string) {
+	const zone = 'America/New_York';
+	const today = todayIn(zone);
+	const AVERY = 'email:avery@example.org';
+	const DEVON = 'email:devon@example.org';
+	const CASEY = 'email:casey@example.org';
+	const BLAKE = 'email:blake@example.org';
+	const by = 'organizer@example.org';
+	const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+	const shift = (key: string, days: number, start = '11:00', end = '14:00') => ({ org_id: orgId, source_key: key, source_row: 0, place_key: 'place:test plaza', date: addDays(today, days), start_time: start, end_time: end, spots: 3 });
+	await db.insert(schema.shift).values([shift('app:dev-p-a1', 2), shift('app:dev-p-a2', 5, '09:00', '12:00'), shift('app:dev-p-d1', 3, '15:00', '17:00'), shift('app:dev-p-c1', 4)]);
+	const booking = (key: string, person: string, shiftKey: string, state: 'booked' | 'cancelled' = 'booked') => ({ org_id: orgId, source_key: key, source_row: 0, person_key: person, shift_key: shiftKey, state, source: 'organizer' as const });
+	await db.insert(schema.booking).values([
+		booking('app:dev-pb-a1', AVERY, 'app:dev-p-a1'),
+		booking('app:dev-pb-a2', AVERY, 'app:dev-p-a2'),
+		booking('app:dev-pb-d1', DEVON, 'app:dev-p-d1'),
+		booking('app:dev-pb-c1', CASEY, 'app:dev-p-c1', 'cancelled')
+	]);
+	const plan = (bookingKey: string, person: string, shiftKey: string, has: 'pickup' | 'dropoff', sheets: number) => ({
+		org_id: orgId,
+		booking_key: bookingKey,
+		person_key: person,
+		shift_key: shiftKey,
+		has,
+		sheets,
+		answered_at: daysAgo(2),
+		answered_by: `volunteer:${person}`
+	});
+	await db.insert(schema.sheet_plan).values([
+		plan('app:dev-pb-a1', AVERY, 'app:dev-p-a1', 'pickup', 3),
+		plan('app:dev-pb-a2', AVERY, 'app:dev-p-a2', 'pickup', 3),
+		plan('app:dev-pb-d1', DEVON, 'app:dev-p-d1', 'dropoff', 4)
+	]);
+	await db.insert(schema.handoff).values([
+		{ org_id: orgId, source_key: 'app:dev-p-avery', source_row: 0, person_key: AVERY, date: addDays(today, -1), what_happened: 'Blank sheets delivered', volunteer: 'Avery Example', sheets: 3 },
+		{ org_id: orgId, source_key: 'app:dev-p-casey', source_row: 0, person_key: CASEY, date: addDays(today, -2), what_happened: 'Blank sheets delivered', volunteer: 'Casey Placeholder', sheets: 6 }
+	]);
+	await db.insert(schema.token).values({ org_id: orgId, token: 'preview-link-for-a-made-up-volunteer-000003', kind: 'person', person_key: DEVON, created_at: new Date() });
+	// A second runner, and the organizer on People as a runner, so a card can be given to someone else or taken (spec 8.2).
+	await db.insert(schema.person).values([
+		{ org_id: orgId, source_key: 'email:rowan@example.org', source_row: 0, name: 'Rowan Example', email: 'rowan@example.org', home_quadrant: 'NE', can_run_sheets: true },
+		{ org_id: orgId, source_key: 'email:organizer@example.org', source_row: 0, name: 'Morgan Organizer', email: by, home_quadrant: 'NW', can_run_sheets: true }
+	]);
+	// Blake was given the run to Devon 3 days ago and has set no when and where: the board's stuck run.
+	const [toDevon] = (await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.person_key, DEVON))).filter((r) => r.kind === 'delivery');
+	if (toDevon) {
+		await db.update(schema.sheet_run).set({ booking_key: 'app:dev-pb-d1', date: addDays(today, 3) }).where(eq(schema.sheet_run.id, toDevon.id));
+		await db.insert(schema.change).values({
+			org_id: orgId,
+			at: daysAgo(3),
+			by,
+			words: 'Blake Sample takes 4 blank sheets to Devon.',
+			table_name: 'sheet_run',
+			record_key: toDevon.id,
+			before: { runner: null, runner_key: null },
+			after: { runner: 'Blake Sample', runner_key: BLAKE }
+		});
+	}
 }
 
 /** The signed-in member and group for a preview request. */

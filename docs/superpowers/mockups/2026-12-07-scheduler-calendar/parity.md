@@ -120,7 +120,7 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | checked (A4, 2026-12-07) |
 | 523a96c2 | Sign-up line in Dom's words | 5 | checked (C2, 2026-12-07) |
 | c3b9e2ea | Calendar line in Dom's words | 4.1 | checked (A4, 2026-12-07) |
-| f295b57a | Your shifts as a working panel above the calendar | 4.1 | checked (A4, B2, D1, 2026-12-07) |
+| f295b57a | Your shifts as a working panel above the calendar | 4.1 | checked (A4, B2, D1; I need more sheets and the status tags side by side in the final pass, 2026-12-07) |
 | 83b16c0a | "Never mind, remove this shift" | 4.3 | checked (A4, 2026-12-07) |
 | 890907eb | "I already have sheets" vs Next | 4.3 | checked (A4, 2026-12-07) |
 | 3854d24e | Pick up and drop off the same? | 4.3 | answered |
@@ -130,13 +130,13 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | 3b075949 | Make the booking area read as booking more | 4.1 | checked (A4, 2026-12-07) |
 | ce9106a7 | Carrying as a question to update now | 7 | checked (E2, 2026-12-07) |
 | d74f0bfa | Coordination happens by phone | 7 | checked (E2, 2026-12-07) |
-| 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag built in A5 and B1 |
+| 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag and its colours side by side in the final pass, 2026-12-07 |
 | 4d20df48 | Location on board cards | 8.2 | checked (F2, 2026-12-07) |
 | 19c438bb | "When and where" | 7, 8.2 | checked on Sheet runs (E2, 2026-12-07) and on the board (F2, 2026-12-07) |
 | a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | checked (F2, 2026-12-07) |
 | a0194c68 | Phone day as a pop-over | 4.2 | checked (A4, 2026-12-07) |
-| dc3fdef9 | "When and where regarding what?" | 8.3 | checked (F2, 2026-12-07) |
-| 0e095b03 | "Can't make what?" | 8.2, 8.3 | checked (F2, 2026-12-07) |
+| dc3fdef9 | "When and where regarding what?" | 8.3 | checked (the stuck run side by side in the final pass, 2026-12-07) |
+| 0e095b03 | "Can't make what?" | 8.2, 8.3 | checked (the report owed in F2; the dropped shift side by side in the final pass, 2026-12-07) |
 | d7e21674 | White on white on the stop key | 8.1 | checked (F2, 2026-12-07) |
 | a91d08af | White on white on Whose runs | 8.1 | checked (F2, 2026-12-07) |
 | 7d087c10 | Switching views saves the default | 8.1 | checked (F2, 2026-12-07) |
@@ -213,4 +213,60 @@ The order and the clicks match. Highlights: Hi <first>, the Saved line when a sw
 - **One primary:** a card's Save is an action key; Show me the first one is the page's one primary.
 - **No script needed:** Give it to and When and where open in place as dropdowns; Never mind goes back to the same view. A save reloads the page at the top, with the toast and Undo.
 - **Seen, not the build's:** a run card in progress can read "Before Avery's shift, Tue 8 Dec" over "No shift booked yet" when the run's person has no shift on record (the seed's runs); the words come from F1's `cardsFor`.
+
+## Build check: the final parity pass (final review I4, 2026-12-07)
+
+The final review found four threads marked `checked` with no side-by-side check of the states they are about: the status tags and their colours, I need more sheets under Your shifts, the stuck run and the dropped shift. This pass checked them. Built pages ran on `VHQ_DEV=parity npm run dev` (the `seeded` group plus `seedParity` in `src/lib/server/dev.ts`, moved over with `?dev-move`, all made up). The mockup was served locally and clicked in the same browser. Each pair was looked at at 390px and 1280px, with the words read from the page and the tag colours read from the computed styles.
+
+**The states, as seeded:**
+
+- Avery (`/v/preview-link-for-a-made-up-volunteer-000000`) has two shifts ahead with blank sheets in hand.
+- Devon (`...-000003`) has one shift ahead, with Blake bringing the sheets.
+- Blake has had the run to Devon 3 days, with no when and where: the stuck run.
+- Casey dropped Friday's shift and still holds blank sheets: the dropped shift.
+
+**Views compared:** "Own link, coming back", its I need more sheets and its thanks; and "Organizers: Highlights (Dennis)" and "Organizers: Pipeline (Lea)".
+
+**f295b57a and 23ab84f5 (tag half): `checked`.**
+
+- **Tag colours.** They match the mockup exactly:
+  - In hand: text `rgb(45, 109, 63)` on `rgb(218, 230, 220)`, border `rgb(64, 128, 79)`.
+  - On the way: text `rgb(131, 88, 0)` on `rgb(234, 224, 211)`, border `rgb(155, 105, 0)`.
+- **The panel.** Your shifts reads as the mockup's: "N coming up", a date column, the tag above the place, then Change to another shift and I can't make it, and I need more sheets and Going with a friend? under the list. The date column wraps a long weekday at 390px in both.
+- **I need more sheets.** It opens More sheets with the mockup's words and order. Send (5, pick up) comes back with the mockup's thanks word for word. Every coming booking then reads "Booked, sheets on the way". The card's sheets line no longer says "3 in hand" (final review M2).
+
+**Differences in the volunteer pages:**
+
+- The tag is 18px; the mockup's is 15px. The body text rule wins.
+- The tag is the person's, not each booking's (decisions, A5). The mockup shows one booking in hand beside one on the way. The built page shows one person in hand and another on the way.
+- Each card adds what the mockup leaves out:
+  - the state word ("Booked") above the tag;
+  - "You're the first one here.";
+  - the sheets line;
+  - a Change key for the sheets answer.
+
+  It shows the part of town where the mockup shows the street address.
+- "Your sheets for <day>" (G14) sits above Your shifts when a runner is named. The mockup has no such panel.
+- The thanks after Send is a plain notice; the mockup's is a green wash.
+
+**dc3fdef9 and 0e095b03 (dropped-shift half): `checked`.**
+
+- **Highlights** reads, in the spec 8.3 shape the mockup uses:
+  - "Blake is taking 4 blank sheets to Devon, and they haven't picked when and where yet. It's been 3 days."
+  - "Casey can't make the Friday shift at Test Plaza, and still has 11 blank sheets."
+- **The board's stuck card** matches the mockup's. It has the red left rule and "Drop off". Under "Before Devon's shift, Thu 10 Dec" and "4 blank sheets to Devon", it reads "Blake has had this run 3 days, and Blake and Devon haven't picked when and where yet.", then "Runner: Blake" and the red "No when and where yet, 3 days". The keys are Call Blake, the Give it to someone else chooser, and "I set it up myself" as a link.
+- **The board's dropped-shift card** matches too. It has "Shift dropped" and "Casey can't make the Friday 11 Dec shift". It reads "The spot is open again on the calendar. Casey still has 11 blank sheets." The keys are Call Casey, Get the blank sheets back, and "Casey keeps them" as a link.
+- **Layout.** At 390px the cards stack in one column with no sideways scroll. At 1280px they sit in the board's columns.
+
+**Differences in the organizer pages:**
+
+- The card's day is short ("Thu 10 Dec"); the mockup's is long ("Tuesday 15 Dec").
+- The made-up place has no address, so the card has no address and no Open in maps.
+- No call is logged in the seed, so there is no "Last call, from People" line.
+- "Give it to someone else" and "I set it up myself" need a second runner and the organizer on People as a runner. `seedParity` adds both.
+
+**Also seen:**
+
+- **The day sheet on a phone (final review M7).** It is a dialog without `aria-modal`. Close has focus once the page runs. The tray under it is `visibility: hidden`.
+- **At 1280px** the sheet is hidden, the side tray shows, and focus stays put.
 

@@ -27,7 +27,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - The signed-in pages are under `src/routes/(app)/`, the pages with no sign-in under `src/routes/(public)/`. Each page's load reads through a module in `src/lib/server/app/`; a route never imports a table.
 - A page that changes something guards its action with `changer` from `src/lib/server/app/guard.ts`, so mirror mode answers 403. Add the action to the list in `tests/routes/app.test.ts`, which proves every change is refused before the move and works after it.
-- Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases.
+- Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases. `VHQ_DEV=parity` adds the states a parity check of the calendar mockup needs: sheets in hand and on the way, a stuck run and a dropped shift (`seedParity` in `src/lib/server/dev.ts`).
 - Keep the interface rules in `CLAUDE.md`: information first, one primary action, body text 18px or larger, controls 36px or taller, no em dashes, no gendered pronouns.
 
 ## Change how it looks
