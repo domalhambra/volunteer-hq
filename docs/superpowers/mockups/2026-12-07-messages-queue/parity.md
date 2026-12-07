@@ -26,7 +26,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 
 ## Open
 
-- None. Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets" (a verb in front of the form), and the Setup form is called the Onboarding form across the app; "Confirmation: After Booking" stands. The workbook's People column keeps "Setup form on file".
+- None. Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets" (a verb in front of the form), and the Setup form is called the Onboarding form across the app; "Confirmation: After Booking" stands. The workbook's People column is renamed "Onboarding form on file" too; the reader still reads the old name.
 
 ## Comment threads
 

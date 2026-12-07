@@ -8,7 +8,10 @@ export type Workbook = Record<string, Grid>;
 export const ID_HEADER = 'ID';
 
 /** People's column for the Onboarding form: Yes, Staff or "Staff, not needed" means it is on file (D12). */
-export const SETUP_HEADER = 'Setup form on file';
+export const SETUP_HEADER = 'Onboarding form on file';
+
+/** The column's name before 2026-12-07. Still read, so a workbook renamed early or late keeps who is on file. */
+export const SETUP_HEADER_OLD = 'Setup form on file';
 
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed'];
@@ -55,8 +58,8 @@ export const TABS = {
 			'Onboarded',
 			'Collect next'
 		],
-		// Setup form on file (column V) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER]
+		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',
