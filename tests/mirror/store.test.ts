@@ -281,6 +281,16 @@ describe('applyRead', () => {
 		expect(after.reviewed_by).toBe('dana@example.org');
 	});
 
+	test('a place\'s Place to be confirmed flag survives the next read (final review M3)', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const [p] = await forOrg(db, a).select(schema.place);
+		await forOrg(db, a).update(schema.place, { to_confirm: true }, eq(schema.place.source_key, p.source_key));
+		await applyRead(db, a, read(), LATER);
+		expect((await one(forOrg(db, a).select(schema.place, eq(schema.place.source_key, p.source_key)))).to_confirm).toBe(true);
+	});
+
 	test('a good read replaces the open Sheet log rows', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');

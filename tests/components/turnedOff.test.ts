@@ -10,24 +10,25 @@ const text = (s: string) => s.replace(/<!--.*?-->/g, '').replace(/<[^>]*>/g, '')
 const primaries = (body: string) => [...body.matchAll(/<a class="key key-primary"[^>]*>(.*?)<\/a>/g)].map((m) => text(m[1]));
 
 describe('the turned-off link page', () => {
-	it('with only an email, Email is the one primary key and the line does not mention Text', () => {
+	it('with only an email, Email is the one primary key and the line does not mention Message', () => {
 		const body = html({ ...base, phone: null, email });
 		expect(primaries(body)).toEqual(['Email Sam']);
-		expect(text(body)).not.toMatch(/Text/);
+		expect(text(body)).not.toMatch(/Text|Message [A-Z]/);
 		expect(text(body)).toContain('Email starts a message for you, asking for a new link.');
 	});
 
-	it('with only a phone, Call is primary and Text is offered', () => {
+	it('with only a phone, Call is primary and Message is offered (never Text)', () => {
 		const body = html({ ...base, phone, email: null });
 		expect(primaries(body)).toEqual(['Call Sam']);
-		expect(body).toContain('Text Sam');
-		expect(text(body)).toContain('Text starts a message for you, asking for a new link.');
+		expect(body).toContain('Message Sam');
+		expect(text(body)).not.toMatch(/\bText\b/);
+		expect(text(body)).toContain('Message starts one for you, asking for a new link.');
 	});
 
-	it('with both, Call is primary and the line names Text and Email', () => {
+	it('with both, Call is primary and the line names Message and Email', () => {
 		const body = html({ ...base, phone, email });
 		expect(primaries(body)).toEqual(['Call Sam']);
-		expect(text(body)).toContain('Text and Email start a message for you, asking for a new link.');
+		expect(text(body)).toContain('Message and Email start a message for you, asking for a new link.');
 	});
 
 	it('the sign-up link button opens the finder and says so (spec 5)', () => {

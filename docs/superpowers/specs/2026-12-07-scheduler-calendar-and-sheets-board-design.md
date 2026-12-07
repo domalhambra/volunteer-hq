@@ -1,6 +1,6 @@
 # The scheduler as a calendar, sheet runs, and the Pipeline board: design
 
-Status: proposed 2026-12-07; Dom's rulings on the open questions recorded the same day. Awaiting Dom's approval of the whole before the plan.
+Status: approved. Proposed 2026-12-07; Dom's rulings on the open questions recorded the same day, and the plan, `../plans/2026-12-07-scheduler-calendar-and-sheets-board.md`, written from it.
 Builds on: `2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (the sheets questions, the after-event report, runs, the Pipeline), `2026-12-04-two-way-sync-and-self-scheduler-design.md` (synced mode, the self-scheduler) and `2026-12-04-screen-review-changes-design.md` (the own link's several-spots form). Where this document and those disagree, this one wins; each change is named in section 12.
 Sources: the Volunteer HQ review call with Dennis and Lea, 6 December 2026; Lea's to-do doc of the same day; Dom's comment threads and rulings of 7 December on the mockup.
 

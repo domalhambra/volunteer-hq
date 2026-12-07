@@ -55,6 +55,7 @@ import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { members, moveOver, spotKeeper } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
+import { undo } from '../../src/lib/server/app/history';
 import { readFileSync } from 'node:fs';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
@@ -126,6 +127,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['add place', async () => newPlace.actions.default(await eventFor(db, orgId, { form: { name: 'New Place', often: 'weekly', day: '1', start: '09:00', end: '10:00', spots: '2' } }))],
 	['place spots', async () => place.actions.spots(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { shift: PLAZA_FRI, spots: '5' } }))],
 	['place remove', async () => place.actions.remove(await eventFor(db, orgId, { params: { key: 'place:test plaza' } }))],
+	['place to be confirmed', async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } }))],
 	['priorities', async () => priorities.actions.default(await eventFor(db, orgId, { path: '/week/priorities', form: { p1: 'place:test plaza' } }))],
 	['book', async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
 	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
@@ -157,6 +159,30 @@ describe('mirror mode (Review Focus 3)', () => {
 		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as { moved: boolean; needs: { actions: object[] }[] };
 		expect(data.moved).toBe(false);
 		for (const item of data.needs) for (const a of item.actions) expect('post' in a && !(a as { post: string }).post.startsWith('/schedule')).toBe(false);
+	});
+});
+
+describe('Place to be confirmed on the place page (final review M3, question 13.8)', () => {
+	const flat = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+	const pageBody = async () => {
+		const event = await eventFor(db, orgId, { path: '/places/x', params: { key: 'place:test plaza' } });
+		return render(placePage as never, { props: { data: await place.load(event as never), form: null } as never }).body;
+	};
+	test('a synced group turns it on and off with Undo, and a mirror group has no key', async () => {
+		expect(await pageBody()).not.toContain('Place to be confirmed');
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect(await pageBody()).toMatch(/aria-pressed="false"[^>]*>Place to be confirmed</);
+		const r = await outcome(async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } })));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const [p] = await db.select().from(schema.place).where(eq(schema.place.source_key, 'place:test plaza'));
+		expect(p.to_confirm).toBe(true);
+		const body = await pageBody();
+		expect(body).toMatch(/aria-pressed="true"[^>]*>Place to be confirmed</);
+		expect(flat(body)).toContain('Volunteers see "Place to be confirmed" and "We message you the place the day before." They can still book.');
+		const [line] = (await db.select().from(schema.change)).filter((c) => c.table_name === 'place');
+		expect(line.words).toBe('Test Plaza: place to be confirmed.');
+		expect(await undo(db, orgId, line.id, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect((await db.select().from(schema.place).where(eq(schema.place.source_key, 'place:test plaza')))[0].to_confirm).toBe(false);
 	});
 });
 

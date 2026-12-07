@@ -4,20 +4,26 @@
 	// calendar and the browser Back button all go to the address without it.
 	// Escape follows Close when script runs. Wider screens show the day beside the
 	// calendar instead, so the sheet hides there.
-	import type { Snippet } from 'svelte';
+	// It is not modal: the page under it stays in reach, so no aria-modal. When
+	// script runs, focus goes to Close as the sheet opens; on a wide screen the
+	// sheet is hidden and Close cannot take focus, so nothing moves (final review M7).
+	import { onMount, type Snippet } from 'svelte';
 
 	let { label, closeHref, children }: { label: string; closeHref: string; children: Snippet } = $props();
 	let close: HTMLAnchorElement | undefined = $state();
 	const onkeydown = (e: KeyboardEvent) => {
 		if (e.key === 'Escape') close?.click();
 	};
+	onMount(() => {
+		if (close && close.offsetParent !== null) close.focus({ preventScroll: true });
+	});
 </script>
 
 <svelte:window {onkeydown} />
 
 <div class="day-sheet">
 	<a class="scrim" href={closeHref} data-sveltekit-noscroll aria-hidden="true" tabindex="-1"></a>
-	<div class="sheet" role="dialog" aria-modal="true" aria-label={label}>
+	<div class="sheet" role="dialog" aria-label={label}>
 		<div class="sheet-top">
 			<span class="grab" aria-hidden="true"></span>
 			<a class="close" href={closeHref} data-sveltekit-noscroll bind:this={close}>Close</a>
@@ -31,7 +37,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 20;
-		background: rgba(0, 0, 0, 0.45);
+		background: var(--scrim);
 	}
 	.sheet {
 		position: fixed;
@@ -48,7 +54,7 @@
 		background: var(--surface);
 		color: var(--text);
 		border-radius: var(--radius) var(--radius) 0 0;
-		box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+		box-shadow: var(--sheet-shadow);
 	}
 	.sheet-top {
 		position: sticky;

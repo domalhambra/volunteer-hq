@@ -418,7 +418,7 @@ describe('links that are turned off, and When are you free', () => {
 		expect((await offPage(await off())).body).toContain('href="tel:+12025550100"');
 	});
 
-	test('a turned-off own link shows the group, Call, Text and Email keys with the saved contact', async () => {
+	test('a turned-off own link shows the group, Call, Message and Email keys with the saved contact', async () => {
 		await contact({ contact_name: 'Jordan Example', contact_phone: '(202) 555-0100', contact_email: 'organizer@example.org' });
 		const { data, body } = await offPage(await off());
 		expect(data).toMatchObject({ off: true });
@@ -428,7 +428,7 @@ describe('links that are turned off, and When are you free', () => {
 		expect(body).toContain('href="tel:+12025550100"');
 		expect(body).toContain('href="sms:+12025550100?&amp;body=Hi%20Jordan%2C%20my%20Volunteer%20HQ%20link%20for');
 		expect(body).toContain('href="mailto:organizer%40example.org?subject=');
-		for (const k of ['Call Jordan', 'Text Jordan', 'Email Jordan']) expect(text(body)).toContain(k);
+		for (const k of ['Call Jordan', 'Message Jordan', 'Email Jordan']) expect(text(body)).toContain(k);
 		expect((body.match(/class="key key-primary"/g) ?? []).length).toBe(1);
 		// A moved group can send them on to both public pages.
 		expect(body).toContain(`href="/join/${slug}"`);
@@ -1246,7 +1246,9 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 	test('a day opens as a sheet over the calendar on a phone, and Close goes back', async () => {
 		await setup();
 		const { body, data } = await runsPage(CASEY, '&day=2025-12-04');
-		expect(body).toMatch(/<div class="sheet[^"]*" role="dialog" aria-modal="true" aria-label="Runs on Thursday 4 December">/);
+		// Not modal: the page stays in reach, so no aria-modal (final review M7).
+		expect(body).toMatch(/<div class="sheet[^"]*" role="dialog" aria-label="Runs on Thursday 4 December">/);
+		expect(body).not.toContain('aria-modal');
 		expect((data as unknown as { runner: { closeHref: string } }).runner.closeHref).toMatch(/\?cal=runs&month=2025-12$/);
 		// Without a day in the address the sheet stays shut; the desktop still shows the first run day beside the calendar.
 		expect((await runsPage(CASEY)).body).not.toContain('role="dialog"');

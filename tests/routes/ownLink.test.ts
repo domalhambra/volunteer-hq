@@ -100,6 +100,16 @@ describe('the own link: the calendar first', () => {
 		expect(primaries(body)).toBe(1);
 	});
 
+	test('with a day open the tray under the sheet is marked hidden on a phone, and the sheet is not modal (final review M7)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const shut = (await page(token, `?${q(PLAZA_FRI)}`)).body;
+		expect(shut).not.toContain('under-sheet');
+		const { body } = await page(token, `?${q(PLAZA_FRI)}&day=2025-12-05`);
+		expect(body).toMatch(/class="side[^"]*under-sheet/);
+		expect(body).toMatch(/role="dialog" aria-label="Shifts on /);
+		expect(body).not.toContain('aria-modal');
+	});
+
 	test('a pick that is not open, or repeated, is dropped', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const data = await load(token, `?${q(PLAZA_FRI, PLAZA_FRI, 'shift:nope')}`);

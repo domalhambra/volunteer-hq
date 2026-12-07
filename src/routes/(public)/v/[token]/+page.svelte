@@ -518,7 +518,8 @@
 				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
-				<div class="side">
+				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
+				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
 					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 					{#if data.selected}<div class="day-side">{@render dayPanel()}</div>{/if}
 				</div>
@@ -770,6 +771,11 @@
 	.day-side {
 		display: none;
 	}
+	@media (max-width: 767px) {
+		.side.under-sheet {
+			visibility: hidden;
+		}
+	}
 	@media (min-width: 768px) {
 		.two {
 			display: grid;
@@ -835,7 +841,8 @@
 		display: block;
 		font-weight: 400;
 		color: var(--text-muted);
-		font-size: var(--fs-label);
+		/* "Due <day>" is information, so body size (final review M6). */
+		font-size: var(--fs-body);
 	}
 	.what {
 		display: flex;
@@ -944,7 +951,8 @@
 		display: inline-block;
 		margin-left: var(--space-2);
 		padding: 0 var(--space-2);
-		font-size: var(--fs-label);
+		/* "Draft for Dennis to approve" is information, so body size (final review M6). */
+		font-size: var(--fs-body);
 		font-weight: 700;
 		color: var(--limonite-ink);
 		background: var(--limonite-wash);

@@ -437,6 +437,7 @@ export const signup_answer = pgTable(
  */
 export const KEPT_ON_READ: Record<string, readonly string[]> = {
 	person: ['reviewed_at', 'reviewed_by'],
+	place: ['to_confirm'],
 	shift: ['after_note'],
 	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by']
 };

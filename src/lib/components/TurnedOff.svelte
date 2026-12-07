@@ -22,11 +22,11 @@
 				<div class="buttons">
 					{#if off.phone}
 						<Button variant="primary" href={off.phone.tel}>Call {off.who}</Button>
-						<Button variant="action" href={off.phone.sms}>Text {off.who}</Button>
+						<Button variant="action" href={off.phone.sms}>Message {off.who}</Button>
 					{/if}
 					{#if off.email}<Button variant={off.phone ? 'action' : 'primary'} href={off.email.mailto}>Email {off.who}</Button>{/if}
 				</div>
-				<p class="quiet">{off.phone && off.email ? 'Text and Email start' : off.phone ? 'Text starts' : 'Email starts'} a message for you, asking for a new link.</p>
+				<p class="quiet">{off.phone && off.email ? 'Message and Email start a message' : off.phone ? 'Message starts one' : 'Email starts a message'} for you, asking for a new link.</p>
 				{#if off.email}<p class="quiet">Email: <a href={off.email.mailto}>{off.email.address}</a></p>{/if}
 			{/if}
 		</div>
