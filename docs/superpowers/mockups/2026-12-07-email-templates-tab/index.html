@@ -69,16 +69,14 @@ tr.banner p { margin: 0; font-size: 16px; }
 tr.key td.cell { background: #fff; font-size: 14px; color: var(--muted); padding: 8px 16px; }
 .sw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border: 1px solid #bbb; margin: 0 4px 0 14px; }
 .sw:first-child { margin-left: 0; }
-tr.jump td.cell { padding: 10px 16px 12px; }
-.jump .lbl { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.chips .grp { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.chips .grp > span { font-size: 13px; color: var(--muted); }
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 18px; border: 1px solid #c4c7c5; background: #fff; color: #0b57d0; font: inherit; font-size: 15px; cursor: pointer; text-decoration: none; }
-.chip .n { font-weight: bold; color: var(--band); }
-.chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-.chip .dot.warn { background: #e8a200; } .chip .dot.bad { background: var(--bad); }
-.chip:hover { background: #f1f6fe; }
+tr.jump td { padding: 10px 8px; vertical-align: middle; }
+tr.jump td.lab { padding-top: 10px !important; }
+.pick { appearance: none; -webkit-appearance: none; font: inherit; font-size: 16px; color: #0d4f22; background: var(--band-wash) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230d4f22' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; border: 1px solid #93c47d; border-radius: 16px; padding: 7px 36px 7px 14px; min-height: 36px; min-width: 320px; cursor: pointer; }
+.pick:focus { outline: 2px solid var(--sel); outline-offset: 1px; }
+.sum { font-size: 16px; }
+.sum.ok { color: var(--ok); } .sum.bad { color: var(--bad); font-weight: bold; }
+.sum .more { color: var(--muted); font-weight: normal; }
+.sum a { color: #0b57d0; cursor: pointer; text-decoration: underline; }
 tr.step td.cell { background: var(--band-wash); font-weight: bold; font-size: 18px; padding: 10px 16px; color: #0d4f22; }
 tr.step td.cell small { font-weight: normal; font-size: 14px; color: #31593d; margin-left: 10px; }
 tr.head td.cell { padding: 12px 8px 6px; border-bottom-color: transparent; }
@@ -129,11 +127,12 @@ body.open-other tr.other { display: table-row; }
   <div class="in">
     <ul>
       <li><b>What it is.</b> One tab where Dennis keeps the words of every email the web app writes. The app reads it with the rest of the workbook, every 15 minutes, and builds each email from it. Nothing here is sent by the app: an organizer still opens each email and presses send.</li>
-      <li><b>Built like Home.</b> From the Dec 6 call: Dennis found the app "too busy", and asked for pages with nothing to decode. So: one green title band, one line on the colours, numbered jump buttons like Home's "Click a number to jump to its section", and yellow only where he types. The four steps match the Messages tab's four keys, and the numbers are his pipeline stages.</li>
+      <li><b>Built like Home.</b> From the Dec 6 call: Dennis found the app "too busy", and asked for pages with nothing to decode. So: one green title band, one line on the colours, one "Jump to" dropdown instead of a row of buttons, with one line beside it that says all is ready or names the email that needs a look, and yellow only where he types. The four steps match the Messages tab's four keys, and the numbers are his pipeline stages.</li>
       <li><b>Three columns to read.</b> Yellow is the email as Dennis writes it. Grey shows how it reads for a made-up volunteer, Jordan, as he types (a formula in the real tab). The right column lists the fill-ins that email can use, and a check: green the app uses it, amber it uses it with some lines left out, red it uses its own words until fixed.</li>
       <li><b>Fill-ins</b> are words in curly braces that the app swaps for each person: <code>{first name}</code>, <code>{shift}</code>, <code>{your link}</code>. A gold one is one the email cannot go without, such as the link a volunteer taps. Some fill-ins are a whole line or nothing, like <code>{sheets line}</code> and <code>{with line}</code>, so the if-this-then-that stays in the app.</li>
       <li><b>[Square brackets]</b> still mean "not ready": a line holding them is left out of the email, as Settings' held lines are today. Settings › Words in emails and its Mark approved go away; what is on this tab is what goes out.</li>
       <li><b>How the app finds each email:</b> a hidden column A holds a key per row (booked, reminder, report and so on), so Dennis can reword, recolour or move rows; the app reads only the yellow cells. A red check, a blank, or a deleted tab means the app uses its own words for that email and adds one row on Problems saying which and why.</li>
+      <li><b>Jump to</b> is a dropdown cell (Data validation); the workbook's existing onEdit script moves the cursor to the email picked and resets the cell. No new permission. The line beside it is a formula over column E.</li>
       <li><b>Folded:</b> the six emails outside the four steps sit in a row group under Other emails, closed, so the tab opens on the four that matter most.</li>
     </ul>
   </div>
@@ -302,7 +301,7 @@ const all = [];
 let html = '';
 html += `<tr class="banner">${R()}<td class="cell" colspan="4"><h1>Email templates</h1><p>The web app writes its emails from this tab. Type only in the yellow boxes. Your changes reach the app within 15 minutes.</p></td></tr>`;
 html += `<tr class="key">${R()}<td class="cell" colspan="4"><span class="sw" style="background:var(--typing)"></span>Yellow: type here<span class="sw" style="background:var(--preview)"></span>Grey: how it reads for a made-up volunteer, Jordan<span class="sw" style="background:#e8f0fe"></span>Blue: fill-ins the app swaps for each person<span class="sw" style="background:#fde293"></span>Gold: a fill-in the email cannot go without</td></tr>`;
-html += `<tr class="jump">${R()}<td class="cell" colspan="4"><div class="lbl">Click an email to jump to it. The dot turns red if the app cannot use it.</div><div class="chips" id="chips"></div></td></tr>`;
+html += `<tr class="jump">${R()}<td class="lab"><b>Jump to</b></td><td class="cell"><select class="pick" id="pick" aria-label="Jump to an email"></select></td><td class="cell" colspan="2"><span class="sum" id="sum"></span></td></tr>`;
 html += `<tr class="gap">${R()}<td colspan="4"></td></tr>`;
 for (const s of STEPS) {
   const cls = s.other ? 'other' : '';
@@ -329,25 +328,44 @@ function refresh(k) {
   const c = check(e, subject, body);
   const st = document.querySelector(`[data-status="${k}"]`);
   st.className = 'status ' + c.tone; st.textContent = c.words;
-  const dot = document.querySelector(`#chips [data-go="${k}"] .dot`);
-  if (dot) dot.className = 'dot ' + (c.tone === 'ok' ? '' : c.tone);
+  tones[k] = c.tone;
+  summary();
+}
+const tones = {};
+// One line beside the dropdown: all ready, or which email needs a look.
+function summary() {
+  const keys = all.map((a) => a.e.key);
+  if (keys.some((k) => !(k in tones))) return;
+  const bad = keys.filter((k) => tones[k] === 'bad');
+  const held = keys.filter((k) => tones[k] === 'warn').length;
+  const el = document.getElementById('sum');
+  if (!bad.length) {
+    el.className = 'sum ok';
+    el.innerHTML = `✓ All ${keys.length} emails are ready.` + (held ? ` <span class="more">${held} leave out lines still in [square brackets].</span>` : '');
+  } else {
+    el.className = 'sum bad';
+    el.innerHTML = `${bad.length === 1 ? '1 email needs' : bad.length + ' emails need'} a look: ` + bad.map((k) => `<a data-go="${k}">${esc(byKey[k].e.name)}</a>`).join(', ') + (/[?.]$/.test(byKey[bad.at(-1)].e.name) ? '' : '.');
+  }
 }
 
-// Jump buttons, grouped like the steps.
-const chips = document.getElementById('chips');
-chips.innerHTML = STEPS.map((s) => `<div class="grp"><span>${s.other ? 'Other' : esc(s.name.split(':')[0])}</span>${s.emails.map((e) => `<button class="chip" data-go="${e.key}">${e.n ? `<span class="n">${e.n}</span>` : ''}${esc(e.name)}<span class="dot"></span></button>`).join('')}</div>`).join('');
+// The dropdown: every email in order, grouped like the steps. Picking one jumps to it (onEdit, in the real tab).
+const pick = document.getElementById('pick');
+pick.innerHTML = '<option value="">Jump to an email…</option>' + STEPS.map((s) => `<optgroup label="${esc(s.other ? 'Other emails' : s.name.split(':')[0])}">${s.emails.map((e) => `<option value="${e.key}">${e.n ? e.n + '  ' : ''}${esc(e.name)}</option>`).join('')}</optgroup>`).join('');
 const openOther = (on) => { document.body.classList.toggle('open-other', on); const b = document.getElementById('foldBtn'); b.textContent = on ? '−' : '+'; b.setAttribute('aria-expanded', on); };
-chips.addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-go]'); if (!b) return;
-  const a = byKey[b.dataset.go]; if (a.other) openOther(true);
+function go(k) {
+  const a = byKey[k]; if (!a) return;
+  if (a.other) openOther(true);
   requestAnimationFrame(() => {
     const el = document.getElementById(a.id);
-    const wrap = document.getElementById('wrap');
-    wrap.scrollTop = el.offsetTop - 34;
+    document.getElementById('wrap').scrollTop = el.offsetTop - 34;
     const box = document.querySelector(`td.type[data-k="${a.e.key}"][data-f="body"]`);
     box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    const rn = box.parentElement.querySelector('.rn').textContent;
+    document.getElementById('ref').textContent = 'C' + rn;
   });
-});
+}
+pick.addEventListener('change', () => { go(pick.value); pick.value = ''; });
+document.getElementById('sum').addEventListener('click', (ev) => { const a = ev.target.closest('[data-go]'); if (a) go(a.dataset.go); });
 document.getElementById('foldBtn').addEventListener('click', () => openOther(!document.body.classList.contains('open-other')));
 
 // Typing updates the grey column and the check; clicking a cell shows it in the formula bar.
