@@ -1664,6 +1664,23 @@ describe("a runner's own link (G6, G11, G12, C3, C4)", () => {
 		expect(item.words).toMatch(/^Avery's 40 sheets haven't come\. Casey was due Tue Dec 2\. Avery's shift is \w{3} \w{3} \d+\.$/);
 	});
 
+	test('Done asks a sheet count only: a delivery keeps the plan count behind a link, a pickup asks the signed sheets (Dom, 2026-12-06)', async () => {
+		await setup();
+		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
+		const body = (await page(CASEY)).body;
+		// The delivery: the planned 40 goes in unless Casey opens the link.
+		expect(body).toMatch(/<details class="other[^"]*"><summary[^>]*>Dropped a different number\?<\/summary>/);
+		expect(body).toContain(`id="sheets-${averyRun}"`);
+		expect(body).toMatch(new RegExp(`id="sheets-${averyRun}"[^>]*value="40"`));
+		// The pickup: the signed sheets only, no signature guess.
+		expect(text(body)).toContain('How many signed sheets did you get?');
+		expect(text(body)).not.toContain('signatures are on them');
+		// A signature count sent anyway is not stored.
+		expect((await post(CASEY, 'rundone', { run: devonRun, sheets: '5', signatures: '30' })).thrown).toMatchObject({ status: 303 });
+		const [r] = await db.select().from(schema.sheet_run).where(eq(schema.sheet_run.id, devonRun));
+		expect(r).toMatchObject({ taken: 5, signatures: null });
+	});
+
 	test('B3: Done on a pickup and the carrying note name the same Petition Keeper; M16: They haven\'t come is a text link', async () => {
 		await setup();
 		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 303 });
