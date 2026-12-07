@@ -761,7 +761,7 @@ const BOARD=[
  {id:'b1',col:'need',kind:'drop',who:'Casey',sheets:4,day:15,place:'Brookland Metro',runner:null,was:'Stuart',why:'Stuart can\'t do it and gave it back.',phone:'202-555-0141'},
  {id:'b2',col:'need',kind:'drop',who:'Avery',sheets:3,day:17,place:'Eastern Market',runner:null,why:'Avery asked today, in the after-shift follow-up. Picks them up from someone.',phone:'202-555-0142'},
  {id:'b3',col:'need',kind:'pick',who:'Sam',sheets:4,day:11,place:'Dupont Circle farmers market',runner:null,why:'Sam asked to have the signed sheets picked up.',phone:'202-555-0143'},
- {id:'b4',col:'need',kind:'drop',who:'Kai',sheets:5,day:15,place:'The Wharf',runner:'Rowan',since:3,why:'Rowan has had it 3 days and no time is set with Kai.',call:'Lea called Kai, Fri 11 Dec: left a message.',phone:'202-555-0144',rphone:'202-555-0100'},
+ {id:'b4',col:'need',kind:'drop',who:'Kai',sheets:5,day:15,place:'The Wharf',runner:'Rowan',since:3,why:'Rowan has had this run 3 days, and Rowan and Kai haven\'t picked when and where yet.',call:'Lea called Kai, Fri 11 Dec: left a message.',phone:'202-555-0144',rphone:'202-555-0100'},
  {id:'b5',col:'need',kind:'shift',who:'Morgan',sheets:6,day:16,place:'Union Market',why:'The spot is open again on the calendar. Morgan still has 6 blank sheets.',phone:'202-555-0145'},
  {id:'b6',col:'need',kind:'report',who:'Taylor',day:12,place:'Columbia Heights Metro',why:'So we don\'t know how many signatures, or how the signed sheets get back.',phone:'202-555-0146'},
  {id:'b7',col:'prog',kind:'drop',who:'Sam',sheets:5,day:14,place:'Dupont Circle farmers market',runner:'Rowan',agreed:'Mon 9 am, at Sam\'s door',call:'Rowan texted Sam, Sat 12 Dec.'},
@@ -845,7 +845,8 @@ function highHTML(){
  const noRunner=need.filter(x=>(x.kind==='drop'||x.kind==='pick')&&!x.runner).length;
  const lines=[];
  if(noRunner)lines.push(`<b>${plural(noRunner,'sheet run')}</b> ${noRunner===1?'needs':'need'} a runner.`);
- need.filter(x=>x.runner&&x.since>=2).forEach(x=>lines.push(`<b>${x.runner}</b> hasn't set when and where with ${esc(x.who)}. It's been ${plural(x.since,'day')}.`));
+ // Say what the run is, so "when and where" has something to be about.
+ need.filter(x=>x.runner&&x.since>=2).forEach(x=>lines.push(`<b>${x.runner}</b> is ${x.kind==='drop'?`taking ${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`:`picking up ${x.blank?plural(x.sheets,'blank sheet'):`about ${plural(x.sheets,'signed sheet')}`} from ${esc(x.who)}`}, and they haven't picked when and where yet. It's been ${plural(x.since,'day')}.`));
  need.filter(x=>x.kind==='shift').forEach(x=>lines.push(`<b>${esc(x.who)}</b> can't make ${DAYS[new Date(2026,11,x.day).getDay()]}, and has ${plural(x.sheets,'blank sheet')}.`));
  need.filter(x=>x.kind==='report').forEach(x=>lines.push(`<b>${esc(x.who)}</b> hasn't said how ${DAYS[new Date(2026,11,x.day).getDay()]} went.`));
  const signed=done.reduce((a,x)=>a+(x.signed||0),0);
