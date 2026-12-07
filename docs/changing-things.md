@@ -30,6 +30,12 @@ Each section names the file to edit, the test that judges it, and the check that
 - Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases. `VHQ_DEV=parity` adds the states a parity check of the calendar mockup needs: sheets in hand and on the way, a stuck run and a dropped shift (`seedParity` in `src/lib/server/dev.ts`).
 - Keep the interface rules in `CLAUDE.md`: information first, one primary action, body text 18px or larger, controls 36px or taller, no em dashes, no gendered pronouns.
 
+## Change an email's default words
+
+- The words the app uses when the tab is missing or red are `defaultTemplates` in `src/lib/schedule/templates.ts`. Edit them there. Which fill-ins an email may or must use is `EMAILS` in the same file.
+- The tests are `tests/schedule/templates.test.ts` and `tests/schedule/templateDefaults.test.ts`. The equality tests in the second pin each default to the email the builder writes without a template, so a change to one and not the other fails.
+- A live Email templates tab keeps its own copy of the words. Changing the default does not change what Dennis typed.
+
 ## Change how it looks
 
 - Colors, spacing and type are custom properties in `src/lib/styles/tokens.css`. It is the only file in `src/` that holds a hex color. Change a value there; never type a hex in a page, a component or `materials.css`. A new color must be a Plateworks canon value.
