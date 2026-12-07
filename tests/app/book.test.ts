@@ -378,6 +378,15 @@ describe('book every pick and its sheets answer at once', () => {
 		for (const r of rows) expect(r).toMatchObject({ has: 'dropoff', sheets: 3 });
 	});
 
+	test('a refused sheets answer keeps the bookings and says why in planError', async () => {
+		const done = await take(['shift:a', 'shift:b'], { have: false, count: 10_001, how: 'pickup' });
+		expect(done.booked).toEqual(['shift:a', 'shift:b']);
+		expect(done.planError).toBe('Type a number of sheets.');
+		expect(await plans()).toEqual([]);
+		expect((await bookingOf(DEVON, 'shift:a')).state).toBe('booked');
+		expect((await take(['shift:a'], null)).planError).toBeNull();
+	});
+
 	test('sheets null saves no sheet_plan', async () => {
 		const done = await take(['shift:a'], null);
 		expect(done.booked).toEqual(['shift:a']);

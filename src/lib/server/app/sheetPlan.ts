@@ -29,7 +29,7 @@ export type SheetAnswer = {
 	deliverTo: string | null;
 	wantBy: string | null;
 	pickupAt: string | null;
-	/** Only the sign-up page, for a person matched by email or phone (S18, PF14): a drop-off saves with no address. */
+	/** A drop-off saves with no address: the sign-up page for a person matched by email or phone (S18, PF14), and booking all picks at once (`takeSpots`), where the address is asked for later. */
 	addressLater?: true;
 };
 

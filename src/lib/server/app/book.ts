@@ -276,6 +276,8 @@ export type TakeResult = {
 	swapped: boolean;
 	/** Picks the person already holds, in start order. Not booked again, and not counted in `gone`. */
 	already: string[];
+	/** Why the sheets answer was not saved, or null. The bookings stand either way. */
+	planError: string | null;
 };
 
 /**
@@ -314,8 +316,8 @@ function answerOf(pick: SheetsPick): SheetAnswer {
  *
  * `sheets` is the one answer to the sheets question for every spot booked here:
  * it is saved on each new booking through `saveSheetPlanIn`, in the same
- * transaction and batch, so one Undo reverses the bookings and the plans, and a
- * refused plan rolls the whole take back. In a synced group a booking fills an
+ * transaction and batch, so one Undo reverses the bookings and the plans. A
+ * refused plan writes nothing and keeps the bookings: the reason is `planError`. In a synced group a booking fills an
  * open Shifts row and never adds one; the plan's workbook writes are queued and
  * flushed with the booking writes. With no new booking, or `sheets` null, no
  * plan is saved.
@@ -330,7 +332,7 @@ export async function takeSpots(
 	const sent = { queued: false };
 	const result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
 		const scoped = forOrg(t, orgId);
-		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false, already: [] };
+		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false, already: [], planError: null };
 		// One batch for the bookings, the plans and the swap: one Undo reverses the whole save.
 		const batch = newBatch();
 		const bookingKeys: string[] = [];
@@ -390,8 +392,8 @@ export async function takeSpots(
 		}
 		if (p.sheets && bookingKeys.length) {
 			const saved = await saveSheetPlanIn(t, orgId, p.by, bookingKeys, answerOf(p.sheets), now, sent, batch);
-			// Throwing rolls the transaction back: no spot is kept without its sheets answer.
-			if (!saved.ok) throw new Error(`the sheets answer was refused: ${saved.why}`);
+			// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
+			if (!saved.ok) out.planError = saved.why;
 		}
 		return out;
 	});
