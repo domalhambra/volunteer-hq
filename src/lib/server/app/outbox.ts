@@ -385,7 +385,7 @@ async function bookedOffers(db: Db, group: Group, now: Date, origin: string, han
 	const personOf = new Map(people.filter((p) => !p.archived).map((p) => [p.source_key, p]));
 	const offered = live.filter((b) => personOf.has(b.person_key));
 	const tokens = canChange(group.mode) ? await personTokens(db, group.id, offered.map((b) => b.person_key)) : null;
-	const words = dennisWords(group);
+	const words = dennisWords();
 	return offered
 		.map((b) => {
 			const v = viewOf.get(b.shift_key)!;
@@ -461,7 +461,7 @@ async function reminderOffers(
 	sent: Set<string>,
 	templates: GroupTemplates
 ): Promise<Offer[]> {
-	const contact = dennisWords(group).contact;
+	const contact = dennisWords().contact;
 	const days = await reminders(db, group, now, origin, { contact, templates });
 	const keys = days.flatMap((d) => d.groups.flatMap((g) => g.shift.people.map((p) => p.bookingKey)));
 	if (!keys.length) return [];

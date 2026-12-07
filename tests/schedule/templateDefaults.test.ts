@@ -28,7 +28,7 @@ const SHIFT = { where: 'Example Market', address: '100 Example St NW', date: '20
 const NO_ADDRESS = { ...SHIFT, where: 'Sample Library', address: null, date: '2025-12-06', start: '13:30', end: '15:00' };
 const base = { bookingKey: 'b1', personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', shift: SHIFT, group: GROUP };
 /** The default list, as the app's own words carry it once approval is retired. */
-const WORDS = dennisWords({ before_shift_words: null, before_shift_ready: true, day_contact_words: null, day_contact_ready: true });
+const WORDS = dennisWords();
 
 type Build = (link: string | null, template?: Template | null) => Message;
 

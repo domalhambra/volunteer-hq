@@ -1,7 +1,8 @@
 /**
  * The lines only Dennis can supply: the "Before your shift" list in the You're
- * booked email and the campaign contact line in the reminder. Each is held out
- * of the email until Dennis approves it, or while a [bracketed] placeholder is left.
+ * booked email and the campaign contact line in the reminder. The Email templates
+ * tab holds the words now; a line is held out of the email while a [bracketed]
+ * placeholder is left in it.
  */
 export type Line = { text: string; held: boolean };
 
@@ -17,37 +18,30 @@ export const DEFAULT_BEFORE_SHIFT = [
 
 export const DEFAULT_DAY_CONTACT = '[campaign contact name and number]';
 
-const isHeld = (text: string, ready: boolean) => !ready || /\[[^\]]*\]/.test(text);
+const isHeld = (text: string) => /\[[^\]]*\]/.test(text);
 
 /** The list, one line per item: blanks dropped, each trimmed. */
-export function beforeShiftLines(words: string | null, ready: boolean): Line[] {
+export function beforeShiftLines(words: string | null): Line[] {
 	return (words ?? DEFAULT_BEFORE_SHIFT)
 		.split(/\r?\n/)
 		.map((t) => t.trim())
 		.filter(Boolean)
-		.map((text) => ({ text, held: isHeld(text, ready) }));
+		.map((text) => ({ text, held: isHeld(text) }));
 }
 
 /** "Questions on the day: ...", or null when there are no words. */
-export function dayContactLine(words: string | null, ready: boolean): Line | null {
+export function dayContactLine(words: string | null): Line | null {
 	const w = (words ?? '').trim();
 	if (!w) return null;
 	const text = `Questions on the day: ${w}`;
-	return { text, held: isHeld(text, ready) };
+	return { text, held: isHeld(text) };
 }
 
 export type DennisWords = { before: Line[]; contact: Line | null };
 
-export function dennisWords(org: {
-	before_shift_words: string | null;
-	before_shift_ready: boolean;
-	day_contact_words: string | null;
-	day_contact_ready: boolean;
-}): DennisWords {
-	return {
-		before: beforeShiftLines(org.before_shift_words, org.before_shift_ready),
-		contact: dayContactLine(org.day_contact_words, org.day_contact_ready)
-	};
+/** The default list, and no contact line: the app's own words, with nothing set per group. */
+export function dennisWords(): DennisWords {
+	return { before: beforeShiftLines(null), contact: dayContactLine(null) };
 }
 
 export const heldCount = (lines: Line[] | undefined): number => (lines ?? []).filter((l) => l.held).length;
