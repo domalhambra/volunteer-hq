@@ -223,7 +223,7 @@ function spotsHTML(s){
 }
 function shiftLI(s){
  const mine=isMine(s), pk=isPicked(s), full=s.open<=0&&!mine, cl=!mine&&!pk&&!full&&clash(s);
- const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We text you the place the day before.</span>`
+ const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We message you the place the day before.</span>`
   :`<strong>${esc(s.place.name)}</strong><span class="quiet">${esc(s.place.part)} · ${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a></span>`;
  const acts=mine?`${spotsHTML(s)}<span class="tag ok">You're booked</span><button class="linkb" data-mine>Change or cancel</button>`
   :pk?`${spotsHTML(s)}<span class="tag picked">&#10003; Picked</span><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button>`
@@ -256,10 +256,10 @@ function sheetsQs(){
   <div class="q" role="radiogroup" aria-labelledby="howl"><p id="howl" class="l">How do you want to get them?</p><div class="opts">
    <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up from someone <small>We'll figure out who you can get them from.</small></label>
    <label class="choice"><input type="radio" name="how" value="drop" ${how==='drop'?'checked':''}>Please drop them off</label>
-   <p class="quiet">We text you to set when and where.</p>
+   <p class="quiet">We message you to set when and where.</p>
   </div></div>`;
 }
-const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up from someone':'we drop them off'}. We text you to set when and where.`;
+const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up from someone':'we drop them off'}. We message you to set when and where.`;
 function sheetsHTML(){
  const n=S.picked.length;
  const want=S.want??(S.sheetAns?(S.sheetAns.have?'have':'need'):null);
@@ -291,7 +291,7 @@ function doneHTML(){
  return `<h1>You're booked, Rowan</h1>
   ${S.moved?`<p class="notice" role="status">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
   <section class="panel"><header><h2>${n===1?'Your new shift':`Your ${n} new shifts`}</h2></header>
-  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'We text you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div></li>`).join('')}</ul>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'We message you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div></li>`).join('')}</ul>
   ${S.justSheets?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.justSheets)}</p></div>`:''}
   <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':`<p><button class="key key-primary" data-ics>Add ${n===1?'it':'them'} to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before.</p>`}</div>
   <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-home>Back to my page</button></div></section>`;
@@ -370,7 +370,7 @@ function notesHTML(){
  ['Every handoff arranged one-on-one by car or text','L, D','Booking asks only pick up or drop off, and how many sheets, so organizers see every handoff in one list. Lea settles the time and place by text, so booking asks no address. Pick-ups are offered first and go first.','Booking'],
  ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. That waits for after the shift.','After the shift'],
  ['Volunteers on several shifts run out of sheets','L, D','A standing "I need more sheets" button on their page, any time, instead of a sheets question on every shift.','Own page'],
- ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we text you the place the day before." Real places show the address and Open in maps.','Calendar'],
+ ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we message you the place the day before." Real places show the address and Open in maps.','Calendar'],
  ['Intake-form time slots don\'t match the workbook\'s','L','The calendar shows the workbook\'s own shifts, so a volunteer books a real shift, not a free slot. Fixing the intake form is on the spreadsheet side.','Workbook'],
  ['The process changes day to day','D','Booking is three steps (pick shifts, sheets, check and book), each its own screen, so a change touches one screen. Letting organizers edit the questions themselves is a separate decision.','Booking'],
  ['Clicking a choice saved it at once, so nobody could go back','Dom','Nothing is written until the last step, Check and book. Picks and answers stay while going back and forth, and the browser Back button walks back one screen at a time.','Booking'],
@@ -477,7 +477,7 @@ document.addEventListener('click',e=>{
  if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;goTo('cal');return}
  if('more' in ds){S.need=null;S.how=null;goTo('more');return}
  if('moresend' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
-  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we text you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
  if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
 const GOS=['first','back','join','raised'];

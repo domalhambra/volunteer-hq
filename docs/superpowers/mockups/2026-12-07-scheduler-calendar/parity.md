@@ -23,7 +23,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Grano
 | Every handoff arranged one-on-one | Lea, Dennis | Booking asks only pick up or drop off and how many sheets; Lea settles time and place by text, so no address question; pick-ups first | Booking |
 | Returns can't be known in advance | Dennis | Booking no longer asks about returns | After the shift |
 | Volunteers on several shifts run out of sheets | Lea, Dennis | A standing "I need more sheets" button | Own page |
-| Placeholder locations, no spot list from the campaign | Dennis, Lea | "Place to be confirmed: we text you the place the day before"; real places show address and Open in maps | Calendar |
+| Placeholder locations, no spot list from the campaign | Dennis, Lea | "Place to be confirmed: we message you the place the day before"; real places show address and Open in maps | Calendar |
 | Intake-form time slots don't match the workbook's | Lea | The calendar shows the workbook's own shifts | Workbook |
 | The process changes day to day | Dennis | Two or three screens, one question each; organizer-editable questions are a separate decision | Booking |
 | The volunteer page was too busy, unreadable on desktop | Dennis, Lea | No tabs, filters or sections; desktop layout with 20px type | Own page |
@@ -59,6 +59,7 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **The sheets step opens with one choice (Dom, 2026-12-07):** two large buttons, "I need sheets" and "I already have sheets". Only "I need sheets" shows the count question and Next; "I already have sheets" goes straight to Check and book.
 - **The sheets step says why (Dom, 2026-12-07):** "Signatures are collected on official petition sheets, so you need them at every shift."
 - **Pick-up wording (Dom, 2026-12-07):** "I'll pick them up from someone", with "We'll figure out who you can get them from." under it. This keeps the pick-up or drop-off question; the "Pick-ups get their sheets first" line is gone.
+- **"Message", not "text" (Dom, 2026-12-07):** the volunteer may hear back by text or email, so every line says "we message you".
 - **Several shifts in one booking, one sheets question for all (2026-12-07, from the call: signing up for 3 at once).** My call, to meet Dom's ask to return to the picker without anything being chosen.
 - **A day is bookable or not (Dom, 2026-12-07).** Bookable days are a tinted circle with a bold number; the picked day is a filled circle; every other day is plain grey. No per-day counts, no cell borders, no key. A booked day carries a check (and the word Booked on desktop).
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
@@ -66,4 +67,4 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **Sign-up line in Dom's words (2026-12-07).** See the sign-up link above.
 - **Your shifts is a working panel above the calendar (Dom, 2026-12-07),** not a line linking to a separate page. It shows only once the person has a booking.
 - **Calendar line in Dom's words (2026-12-07).** Under "Hi Rowan", at both widths: "Pick a day you're available on the calendar to see shifts."
-- **Proposed, from the second sweep of the call and Lea's to-do doc (2026-12-07), for Dom to confirm:** the delivery step asks no address or time, only pick up or drop off and how many sheets, with "We text you to set when and where" (Lea drives to people and settles it by text); an unreviewed sign-up on the sign-up link is held, not booked.
+- **Proposed, from the second sweep of the call and Lea's to-do doc (2026-12-07), for Dom to confirm:** the delivery step asks no address or time, only pick up or drop off and how many sheets, with "We message you to set when and where" (Lea drives to people and settles it by text); an unreviewed sign-up on the sign-up link is held, not booked.
