@@ -8,14 +8,14 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn, zonedInstant } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
-import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
@@ -155,11 +155,11 @@ export const load: PageServerLoad = async (event) => {
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
 	// Blank sheets that reached the person are theirs for every coming booking (4.4).
 	const delivered = doneRuns.length > 0;
-	// The newest ask still unanswered (moreSheets' one rule, final review I3): a handoff dated the ask's day or later answers it.
+	// The newest ask nothing has reached since, by the tag's rule (`reached` in moreSheets): a done run for a moved
+	// drop-off, else a done delivery or a drop handoff dated the ask's day or later (I3, N1, N6).
 	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
-	// B1: when blank sheets last reached them, for an older answer than the ask. A handoff dated the ask's day or later
-	// answers the ask (I3), so `moreAsk` is null then; any handoff left is from an earlier day and counts from that day's start.
-	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened) && h.date <= today).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
+	// So while `moreAsk` is set, nothing has reached the person since it: the tag reads on the way, and no later
+	// delivery is passed in. Once something reaches them, `moreAsk` is null and the plan's own rule reads the tag.
 	// "I already have sheets" is the person's answer, not one booking's (4.4): any plan that says have counts for every coming booking.
 	// An ask made at or after that answer, with nothing delivered since, turns them to on the way; an older ask was answered by it.
 	const haveAt = latest(plans.filter((p) => p.has === 'have').map((p) => p.answered_at));
@@ -168,14 +168,14 @@ export const load: PageServerLoad = async (event) => {
 	const cardLine = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const coming = sheetsComing.find((x) => x.bookingKey === bookingKey && !x.notCome);
-		const waitingMore = !!askedAt && !(reachedAt && reachedAt.getTime() > askedAt.getTime());
+		const waitingMore = !!askedAt;
 		const inHand = !waitingMore && !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
 		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
 	};
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		const tag = sheetsTag({ petitionOn: group.petition_on, has: haveAt ? 'have' : (plan?.has ?? null), delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt });
+		const tag = sheetsTag({ petitionOn: group.petition_on, has: haveAt ? 'have' : (plan?.has ?? null), delivered, gotBlank: gotIt, moreAskedAt: askedAt, reachedAt: null });
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';

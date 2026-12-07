@@ -132,16 +132,34 @@ describe('I need more sheets (4.5), moved', () => {
 		expect(await asks()).toHaveLength(2);
 	});
 
-	test('a handoff dated the day of the ask answers it: the next ask that day is a new row, and newestOpenAsk says none (final review I3)', async () => {
+	test('a handoff dated the day of the ask answers it for the tag; a revised ask that day still changes the ungiven ask (final review I3, N6)', async () => {
 		await group('synced');
 		const first = await ask(DEVON, 3, 'pickup', new Date('2025-12-02T14:00:00Z'));
 		expect((await newestOpenAsk(db, await theGroup(), DEVON, new Date('2025-12-02T16:00:00Z')))?.id).toBe(first.id);
 		await scoped().insert(schema.handoff, { source_key: 'h-same-day', source_row: 2, person_key: DEVON, date: '2025-12-02', what_happened: 'Blank sheets delivered', sheets: 3 });
 		expect(await newestOpenAsk(db, await theGroup(), DEVON, new Date('2025-12-02T16:00:00Z'))).toBeNull();
+		// Nobody is named for it and the board still shows it, so the revised ask that day changes it: one ask, one lot.
 		const second = await ask(DEVON, 4, 'pickup', new Date('2025-12-02T22:00:00Z'));
-		expect(second.id).not.toBe(first.id);
-		// The accepted inverse: the drop logged that morning also answers this later ask the same day (decisions.md).
+		expect(second.id).toBe(first.id);
+		expect(await asks()).toHaveLength(1);
+		expect((await asks())[0].count).toBe(4);
+		// The accepted inverse: the drop logged that day still reads as answering it for the tag (decisions.md).
 		expect(await newestOpenAsk(db, await theGroup(), DEVON, new Date('2025-12-02T23:00:00Z'))).toBeNull();
+	});
+
+	test('a drop logged that morning does not split a revised same-day drop-off: one waiting run, the new count (N6)', async () => {
+		await group('moved');
+		await devonBooked();
+		await scoped().insert(schema.handoff, { source_key: 'h-morning', source_row: 2, person_key: DEVON, date: '2025-12-02', what_happened: 'Blank sheets delivered', sheets: 5 });
+		const first = await ask(DEVON, 2, 'dropoff', new Date('2025-12-02T18:00:00Z'));
+		const second = await ask(DEVON, 3, 'dropoff', new Date('2025-12-02T20:00:00Z'));
+		expect(second.id).toBe(first.id);
+		expect(await asks()).toHaveLength(1);
+		const runs = await runsOf(DEVON);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({ sheets: 3, runner_key: null, done_at: null });
+		// The tag still waits for that run: the morning drop does not answer it.
+		expect((await newestOpenAsk(db, await theGroup(), DEVON, new Date('2025-12-02T21:00:00Z')))?.id).toBe(first.id);
 	});
 
 	test('a pickup with nothing come since is merged into', async () => {

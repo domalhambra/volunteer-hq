@@ -86,12 +86,9 @@ export async function askMoreIn(
 	const short = shortName(person.name);
 	const open = await newestAsk(t, orgId, personKey);
 	// Review Focus 4: a second ask the same day changes the first only while nobody has taken it on: no giver named
-	// (a synced ask given is its own Sheet log row, fix round 2 N2), still unanswered on the board's sense, and no
-	// blank sheets reached the person since (the tag's sense). Otherwise it is a new ask with its own run or stack.
-	const same =
-		open && todayIn(group.time_zone, open.asked_at) === today && !open.assigned_at && (await unanswered(t, group, open, now)) && !(await reached(t, group, open, now))
-			? open
-			: null;
+	// (a synced ask given is its own Sheet log row, fix round 2 N2) and still unanswered on the board's sense. Such an
+	// ask has no row and no runner, so rewriting it is what the volunteer said last. Otherwise it is a new ask (N6).
+	const same = open && todayIn(group.time_zone, open.asked_at) === today && !open.assigned_at && (await unanswered(t, group, open, now)) ? open : null;
 
 	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
 	let runId = same?.run_id ?? null;
@@ -193,7 +190,8 @@ export function unansweredFrom(
 
 /**
  * The tag's rule (4.4): whether blank sheets reached the person since the ask.
- * A delivery done after it (a runner's Done, an organizer's Mark done, or the
+ * For an ask with a run (a moved drop-off), only that run done (N6). Otherwise
+ * a delivery done after it (a runner's Done, an organizer's Mark done, or the
  * person's own "I got them"), or a "Blank sheets delivered" handoff dated the
  * ask's day or later, up to today: a handoff that day may have come after the
  * ask, so the tag does not hold "on the way" against sheets in hand (final
@@ -206,6 +204,11 @@ export async function reached(t: Db, group: Group, ask: SheetAsk, now: Date): Pr
 
 /** `reached` from rows already loaded. */
 export function reachedFrom(ask: SheetAsk, runs: Run[], handoffs: (typeof schema.handoff.$inferSelect)[], zone: string, now: Date): boolean {
+	// An ask with a run (a moved drop-off): the run's own done time is the exact signal; handoffs are not read (N6).
+	if (ask.run_id) {
+		const run = runs.find((r) => r.id === ask.run_id);
+		return !!run?.done_at && run.done_at <= now;
+	}
 	if (doneSince(ask, runs, now)) return true;
 	const askDay = todayIn(zone, ask.asked_at);
 	const today = todayIn(zone, now);
