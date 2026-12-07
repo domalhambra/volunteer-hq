@@ -37,7 +37,10 @@
 		</a>
 		<nav class="nav" aria-label="Main">
 			{#each links as link (link.href)}
-				<a href={link.href} aria-current={here(link.href) ? 'page' : undefined}>{link.label}</a>
+				<a href={link.href} aria-current={here(link.href) ? 'page' : undefined}
+					>{link.label}{#if link.href === '/messages' && f.waiting}
+						<span class="tag new">{f.waiting}</span><span class="sr"> waiting</span>{/if}</a
+				>
 			{/each}
 		</nav>
 	</div>

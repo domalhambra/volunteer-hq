@@ -9,7 +9,7 @@ import { isLiveRun, LATE } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
 import { dennisWords, type Line } from '../../schedule/dennisWords';
 import { byDue, dueFor, type Due } from '../../schedule/due';
-import { stepOf, type StepSlug } from '../../schedule/steps';
+import { KIND_WORDS, stepOf, type StepSlug } from '../../schedule/steps';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked, logChange } from './history';
 import { personToken, personTokens } from './tokens';
@@ -545,15 +545,6 @@ export async function waitingCount(db: Db, group: Group, now: Date, origin: stri
 /** One line in Sent today or Not sending: "Reminder, to Devon", when, and whether it is the organizer's own. */
 export type Done = { about: string; label: string; at: string; mine: boolean };
 
-const KIND_WORDS: Record<string, string> = {
-	reminder: 'Reminder',
-	booked: "You're booked",
-	changed: 'Shift changed',
-	report: 'How did it go',
-	sheets: 'Ask about sheets',
-	setup: 'Setup form'
-};
-
 /** "Reminder, to Devon", from the `about` prefix and the first name on file. */
 async function labelsFor(db: Db, orgId: string, rows: (typeof schema.message_sent.$inferSelect)[]): Promise<Map<string, string>> {
 	const keys = [...new Set(rows.map((r) => r.person_key).filter((k): k is string => !!k))];
@@ -618,4 +609,10 @@ export async function bringBack(db: Db, orgId: string, by: string, about: string
 		await logChange(t, orgId, { by, words: `Brought back an email: ${label}.`, table: 'person', key: 'messages', before: null, after: null });
 		return true;
 	});
+}
+
+/** Sent today and Not sending, at the foot of every Messages view, in the group's zone. */
+export async function messageFolds(db: Db, group: Group, now: Date, by: string): Promise<{ sentToday: Done[]; notSending: Done[] }> {
+	const [sent, notSent] = await Promise.all([sentToday(db, group.id, group.time_zone, now, by), notSending(db, group.id, now, group.time_zone)]);
+	return { sentToday: sent, notSending: notSent };
 }

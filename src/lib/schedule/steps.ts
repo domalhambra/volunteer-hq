@@ -10,6 +10,16 @@ export const STEPS: readonly { slug: StepSlug; name: string; emails: string }[] 
 	{ slug: 'after', name: 'After-Shift: How Did It Go?', emails: 'after-shift emails' }
 ];
 
+/** What each kind of email is called on Messages: "Reminder", "You're booked". */
+export const KIND_WORDS: Record<string, string> = {
+	reminder: 'Reminder',
+	booked: "You're booked",
+	changed: 'Shift changed',
+	report: 'How did it go',
+	sheets: 'Ask about sheets',
+	setup: 'Setup form'
+};
+
 /** The step a message belongs to, or null for a kind that is in no step. */
 export function stepOf(kind: Message['kind']): StepSlug | null {
 	switch (kind) {
@@ -29,3 +39,16 @@ export function stepOf(kind: Message['kind']): StepSlug | null {
 }
 
 export const isStep = (s: string): s is StepSlug => STEPS.some((step) => step.slug === s);
+
+/** "Rowan and Finley", "Rowan, Finley and Sky": the people one email together goes to. */
+export function togetherNames(names: string[]): string {
+	if (names.length <= 1) return names.join('');
+	return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The step a sent or dismissed `about` belongs to, from its prefix; the per-place reminder is a reminder. */
+export function stepOfAbout(about: string): StepSlug | null {
+	const prefix = about.split(':')[0];
+	if (prefix === 'reminder-place') return 'remind';
+	return stepOf(prefix as Message['kind']);
+}
