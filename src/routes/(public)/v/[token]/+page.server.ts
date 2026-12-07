@@ -80,8 +80,8 @@ export const load: PageServerLoad = async (event) => {
 	const swap = moved && asked.swap && live.some((m) => m.bookingKey === asked.swap) ? asked.swap : null;
 	const day = asked.day && ISO_DAY.test(asked.day) ? asked.day : null;
 	const counted = asked.sheets && !asked.sheets.have && asked.sheets.count > MAX_SHEETS ? null : asked.sheets;
-	// Sheets is skipped for a person with sheets on record, with the petition off, and on a change of shift (the mockup's needSheets).
-	const needsSheets = group.petition_on && !swap && !(await holdsSheets(getDb(), group.id, person.source_key));
+	// Sheets is skipped for a person with sheets on record and with the petition off. A change of shift asks it too (ruling, A4 fix round 1).
+	const needsSheets = group.petition_on && !(await holdsSheets(getDb(), group.id, person.source_key));
 	const sheets = needsSheets ? counted : null;
 	let step = asked.step;
 	if (step === 'sheets' && !needsSheets) step = 'check';
@@ -90,7 +90,8 @@ export const load: PageServerLoad = async (event) => {
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const steps: ('pick' | 'sheets' | 'check')[] = needsSheets ? ['pick', 'sheets', 'check'] : ['pick', 'check'];
 	// A count or a way sent with no usable answer: say what is missing.
-	const sent = step === 'sheets' && (q.has('n') || q.has('how'));
+	// Only an answer that cannot be used (the fallback from Check and book) is an error; a valid one carried back by Back or Change is not.
+	const sent = step === 'sheets' && !counted && (q.has('n') || q.has('how'));
 	const n = Number(q.get('n'));
 	const sheetsError = !sent ? null : !(Number.isInteger(n) && n > 0 && n <= MAX_SHEETS) ? 'Type how many sheets you would like.' : 'Pick how you want to get them.';
 	const want: 'need' | 'have' | null = sheetsError || q.get('want') === 'need' || (sheets && !sheets.have) ? 'need' : sheets?.have ? 'have' : null;
@@ -476,12 +477,12 @@ export const actions: Actions = {
 		const picks = readPicks(q, new Set(posted));
 		const swap = appEdits(group.mode) && picks.swap && mine.some((m) => m.bookingKey === picks.swap) ? picks.swap : null;
 		const counted = picks.sheets && !picks.sheets.have && picks.sheets.count > MAX_SHEETS ? null : picks.sheets;
-		const needsSheets = group.petition_on && !swap && !(await holdsSheets(getDb(), group.id, person.source_key));
+		const needsSheets = group.petition_on && !(await holdsSheets(getDb(), group.id, person.source_key));
 		if (!posted.length) redirect(303, `/v/${token}`);
-		// The sheets question is unanswered: back to it, nothing booked.
-		if (needsSheets && !counted) redirect(303, linkTo(token, { shifts: posted, step: 'sheets', sheets: null, swap, day: null }));
 		// Each posted shift must still be one this person could take; one they hold already is said so.
 		const heldBefore = posted.filter((k) => mine.some((m) => m.shift.key === k));
+		// The sheets question is unanswered: back to it, nothing booked. A double press (every pick held already) goes on to say so.
+		if (needsSheets && !counted && heldBefore.length < posted.length) redirect(303, linkTo(token, { shifts: posted, step: 'sheets', sheets: null, swap, day: null }));
 		const asked = posted.filter((k) => openByKey.has(k));
 		const done = await takeSpots(getDb(), group.id, group.time_zone, {
 			personKey: person.source_key,

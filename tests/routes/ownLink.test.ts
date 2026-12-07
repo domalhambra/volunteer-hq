@@ -307,3 +307,62 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(body).not.toContain('action="?/take"');
 	});
 });
+
+describe('fix round 1: sheets answers carried back, double press on a swap, a swap asks Sheets', () => {
+	beforeEach(async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+	});
+	const devonOnPlaza = async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
+		return { token, old: (await bookingOf(DEVON, PLAZA_FRI)).source_key };
+	};
+
+	test('Back and Change from Check and book carry a valid answer and show no error', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const plain = await page(token, `?${q(PLAZA_FRI)}&step=sheets&n=3&how=pickup`);
+		expect(plain.body).not.toContain('role="alert"');
+		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
+		expect(check.data.screen).toBe('check');
+		const hrefs = [...check.body.matchAll(/href="([^"]*step=sheets[^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+		expect(hrefs.length).toBeGreaterThanOrEqual(2);
+		for (const h of hrefs) {
+			const { data, body } = await page(token, h.slice(h.indexOf('?')));
+			expect(data.screen).toBe('sheets');
+			expect(body).not.toContain('role="alert"');
+			expect(text(body)).not.toContain('Pick how you want to get them.');
+			expect(text(body)).not.toContain('Type how many sheets you would like.');
+		}
+	});
+
+	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
+		const { token, old } = await devonOnPlaza();
+		const data = await load(token, `?${q(MARKET_NEXT)}&step=check&swap=${enc(old)}`);
+		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		expect(data.screen).toBe('sheets');
+		// Book without an answer goes back to it.
+		const unanswered = await book(token, { pick: MARKET_NEXT, swap: old });
+		expect(locationOf(unanswered).searchParams.get('step')).toBe('sheets');
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
+		const r = await book(token, { pick: MARKET_NEXT, swap: old, n: '2', how: 'dropoff' });
+		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
+		const b = await bookingOf(DEVON, MARKET_NEXT);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plan).toMatchObject({ has: 'dropoff', sheets: 2 });
+	});
+
+	test('a double press of Book on a swap lands on the Booked screen and says already booked', async () => {
+		const { token, old } = await devonOnPlaza();
+		await book(token, { pick: MARKET_NEXT, swap: old, n: '3', how: 'pickup' });
+		// The second press: the old booking is gone, and a stale form may carry no answer.
+		for (const form of [{ pick: MARKET_NEXT, swap: old, n: '3', how: 'pickup' }, { pick: MARKET_NEXT, swap: old }] as Record<string, string>[]) {
+			const again = await book(token, form);
+			const to = locationOf(again);
+			expect(to.searchParams.getAll('done')).toEqual([MARKET_NEXT]);
+			const { data, body } = await page(token, to.search);
+			expect(data.screen).toBe('done');
+			expect(text(body)).toContain('That shift is already booked.');
+		}
+	});
+});
