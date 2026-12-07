@@ -1,0 +1,6 @@
+#!/bin/bash
+# Moved to the shared worker kit in ~/.agent-workers, which every project on
+# Dom's Mac uses. This wrapper keeps old instructions working.
+kit="${AGENT_WORKERS_HOME:-$HOME/.agent-workers}"
+[ -x "$kit/bin/spawn-worker" ] || { echo "The worker kit is not installed at $kit. See docs/runbooks/pi-workers.md." >&2; exit 1; }
+exec "$kit/bin/spawn-worker" "$@"

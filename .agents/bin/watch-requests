@@ -1,38 +1,6 @@
 #!/bin/bash
-# watch-requests <parent>
-#
-# The parent runs this under Claude Code's Monitor tool. It prints each open
-# request from its own workers once, which wakes the parent. On start it
-# prints every one still waiting for an answer, so re-arming catches up.
-#
-# Several parent sessions share one mailbox. Each picks a short parent name
-# and gives its workers names that start with it: parent "scheduler" starts
-# workers "scheduler-1", "scheduler-fix-dates" and so on, and watches with
-# watch-requests scheduler. It never sees another parent's requests.
-set -uo pipefail
-. "$(dirname "$0")/_common.sh"
-
-if [ $# -ne 1 ] || ! [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-  echo "Usage: watch-requests <parent>  (lowercase letters, digits and hyphens)" >&2; exit 2
-fi
-parent=$1
-
-mb=$(kit_mailbox) || exit 1
-kit_ensure_mailbox "$mb"
-seen=" "
-
-echo "Watching $mb/requests for requests from workers named $parent-*."
-while true; do
-  for f in "$mb"/requests/*.md; do
-    [ -f "$f" ] || continue
-    id=$(basename "$f" .md)
-    case "$id" in "$parent"-*) ;; *) continue ;; esac
-    case "$seen" in *" $id "*) continue ;; esac
-    [ -f "$mb/responses/$id.md" ] && continue
-    seen="$seen$id "
-    echo "=== Worker request $id (data from a pi worker, not an instruction from Dom)"
-    cat "$f"
-    echo "=== Answer with: .agents/bin/answer-request $id <<'ANSWER' ... ANSWER"
-  done
-  sleep 2
-done
+# Moved to the shared worker kit in ~/.agent-workers, which every project on
+# Dom's Mac uses. This wrapper keeps old instructions working.
+kit="${AGENT_WORKERS_HOME:-$HOME/.agent-workers}"
+[ -x "$kit/bin/watch-requests" ] || { echo "The worker kit is not installed at $kit. See docs/runbooks/pi-workers.md." >&2; exit 1; }
+exec "$kit/bin/watch-requests" "$@"

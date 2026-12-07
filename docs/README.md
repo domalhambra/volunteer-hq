@@ -9,7 +9,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `architecture.md` | You need the shape, the module map, or how the app is delivered. |
 | `changing-things.md` | You are about to change something and want the file, the test and the check. |
 | `runbooks/first-deploy.md` | You are putting the app on the internet for the first time: Neon, Google Cloud, Netlify, the address. |
-| `runbooks/pi-workers.md` | You are a Claude Code session starting pi workers, answering their requests, or reviewing what they made. |
+| `runbooks/pi-workers.md` | You are a Claude Code session starting workers (Gemini through the shared kit in `~/.agent-workers`), answering their requests, or reviewing what they made. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
