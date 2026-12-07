@@ -93,3 +93,4 @@ The sign-up link opens a person's own page from their phone or email alone, so a
   - Actions: Give it to a runner (the runner who gave it back is not offered), I'll do it myself, Set what was agreed, Change runner, Mark done; on a dropped shift, Get the blank sheets back or they keep them.
   - Whose runs filters to one runner's load.
   - Open for Dom: whether the board replaces the whole Pipeline page or only the rows under its stop key. Proposed: the whole page, with Updates keeping the feed.
+- **Every board card shows where (Dom, 2026-12-07: "We'll likely want to see location for these so a person could determine if they could it themselves.").** Under the title: the part of town in bold, then the shift's place and address, and Open in maps. The exact handoff spot is still what the runner and the volunteer agree.

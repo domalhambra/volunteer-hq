@@ -190,6 +190,8 @@ a.key{text-decoration:none}
 .bcard.late{border-left:6px solid var(--danger-fill)}
 .bcard .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
 .bcard h3{font-size:19px}
+.bcard .bwhere{font-size:16px}
+.bcard .bwhere strong{font-size:17px}
 .bcard .why{color:var(--text-strong)}
 .bcard .meta{display:flex;flex-direction:column;gap:2px;font-size:16px}
 .bcard .meta .late{color:var(--danger);font-weight:700}
@@ -756,7 +758,9 @@ function bTitle(x){
  return `${esc(x.who)} hasn't said how ${shortDay(x.day)} went`;
 }
 const bTag={drop:'<span class="tag drop">Drop off</span>',pick:'<span class="tag pick">Pick up</span>',shift:'<span class="tag shift">Shift dropped</span>',report:'<span class="tag report">No report yet</span>'};
-const bWhen=x=>x.kind==='drop'?`Before ${x.who}'s shift, ${shortDay(x.day)}`:x.kind==='pick'?`From ${x.who}'s shift, ${shortDay(x.day)}`:`${shortDay(x.day)}, ${x.place}`;
+// Where the handoff is: part of town first, so an organizer can tell at a glance whether it's on their way.
+const bWhere=x=>{const pl=PLACES.find(p=>p.name===x.place);return `<p class="bwhere"><strong>${pl.part}</strong> · ${x.kind==='pick'?'from the shift at ':x.kind==='drop'?'for the shift at ':''}${esc(pl.name)}, ${esc(pl.addr)} · <a href="#" data-maps>Open in maps</a></p>`};
+const bWhen=x=>x.kind==='drop'?`Before ${x.who}'s shift, ${shortDay(x.day)}`:x.kind==='pick'?`From ${x.who}'s shift, ${shortDay(x.day)}`:shortDay(x.day);
 const telA=(n,ph,w)=>`<a class="key key-action" href="tel:${ph.replace(/-/g,'')}" data-phone="call">Call ${w||n}</a>`;
 function bCard(x){
  const late=x.col==='need'&&x.since>=2;
@@ -780,7 +784,7 @@ function bCard(x){
   acts=`<div class="acts"><button class="key key-action" data-bdone="${x.id}">Mark done</button><button class="linkb" data-bset="${x.id}">${x.agreed?'Change what was agreed':'Set what was agreed'}</button><button class="linkb" data-bgive="${x.id}">Change runner</button></div>`;
  }
  return `<article class="bcard${late?' late':''}"><div class="top">${bTag[x.kind]}<span class="quiet">${esc(bWhen(x))}</span></div>
-  <h3>${bTitle(x)}</h3>${x.col==='need'&&x.why?`<p class="why">${esc(x.why)}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}${acts}</article>`;
+  <h3>${bTitle(x)}</h3>${bWhere(x)}${x.col==='need'&&x.why?`<p class="why">${esc(x.why)}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}${acts}</article>`;
 }
 function boardHTML(){
  const need=S.board.filter(x=>x.col==='need'&&(S.bwho==='all'||x.runner===S.bwho));
