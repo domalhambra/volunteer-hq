@@ -174,7 +174,7 @@ a.key{text-decoration:none}
 
 /* Sheets board (organizers): one card per handoff, moving left to right. */
 .bwho{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.bwho button{font:inherit;font-size:16px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--section-300);background:var(--paper);cursor:pointer}
+.bwho button{font:inherit;color:var(--text-strong);font-size:16px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--section-300);background:var(--paper);cursor:pointer}
 .bwho button[aria-pressed=true]{background:var(--text-strong);color:var(--on-fill);border-color:var(--text-strong);font-weight:700}
 .board{display:flex;flex-direction:column;gap:20px}
 .desk .board{display:grid;grid-template-columns:1.25fr 1fr .8fr;gap:16px;align-items:start}
@@ -222,16 +222,16 @@ a.key{text-decoration:none}
 .sheet-top{position:sticky;top:0;background:var(--surface);display:flex;justify-content:flex-end;align-items:center;padding:6px 0 0;z-index:1}
 .sheet-top .grab{position:absolute;left:50%;top:8px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--section-300)}
 
-.track{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.track button{width:100%;height:100%;font:inherit;text-align:left;display:grid;grid-template-columns:auto 1fr;gap:2px 6px;align-items:center;padding:8px;border:1px solid var(--section-300);border-radius:var(--radius);background:var(--paper);cursor:pointer;min-height:36px}
-.track button[aria-pressed=true]{border:2px solid var(--accent-fill);background:var(--azurite-wash)}
-.track .disc{width:28px;height:28px;border-radius:50%;background:var(--text-strong);color:var(--on-fill);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
-.track .c{font-size:20px;font-weight:700}
-.track .c small{font-size:14px;font-weight:400}
-.track .nm{grid-column:1/-1;font-size:15px;line-height:1.25}
-.track .k{grid-column:1/-1;font-size:14px;color:var(--text-muted)}
-.phone .track{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px}
-.phone .track li{flex:0 0 150px}
+.stopkey{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.stopkey button{width:100%;height:100%;font:inherit;color:var(--text-strong);text-align:left;display:grid;grid-template-columns:auto 1fr;gap:2px 6px;align-items:center;padding:8px;border:1px solid var(--section-300);border-radius:var(--radius);background:var(--paper);cursor:pointer;min-height:36px}
+.stopkey button[aria-pressed=true]{border:2px solid var(--accent-fill);background:var(--azurite-wash)}
+.stopkey .disc{width:28px;height:28px;border-radius:50%;background:var(--text-strong);color:var(--on-fill);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+.stopkey .c{font-size:20px;font-weight:700}
+.stopkey .c small{font-size:14px;font-weight:400}
+.stopkey .nm{grid-column:1/-1;font-size:15px;line-height:1.25}
+.stopkey .k{grid-column:1/-1;font-size:14px;color:var(--text-muted)}
+.phone .stopkey{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px}
+.phone .stopkey li{flex:0 0 150px}
 .stopnow-l{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 </style></head>
 <body>
@@ -833,7 +833,7 @@ function boardHTML(){
  const signed=done.reduce((a,x)=>a+(x.signed||0),0);
  return `<button class="linkb" data-hhome>${S.go==='high'||S.screen!=='cal'?'Back to highlights':'See highlights'}</button><h1>Pipeline</h1>${S.screen==='cal'?'<p class="quiet">Opens on the full Pipeline, since that\'s where you left it.</p>':''}<p class="quiet">Each stop shows how many people are there. The cards below are every sheet handoff; open a stop to see only its cards. Today is Sunday 13 December.</p>
   ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
-  <ol class="track" aria-label="Stops">${STOPS.map(([n,name,c])=>{const k=S.board.filter(x=>x.col!=='gone'&&stopOf(x)===n).length;return `<li><button data-bstop="${n}" aria-pressed="${S.bstop===n}"><span class="disc">${n}</span><span class="c">${c} <small>${c===1?'person':'people'}</small></span><span class="nm">${name}</span><span class="k">${k?plural(k,'card'):'no cards'}</span></button></li>`}).join('')}</ol>
+  <ol class="stopkey" aria-label="Stops">${STOPS.map(([n,name,c])=>{const k=S.board.filter(x=>x.col!=='gone'&&stopOf(x)===n).length;return `<li><button data-bstop="${n}" aria-pressed="${S.bstop===n}"><span class="disc">${n}</span><span class="c">${c} <small>${c===1?'person':'people'}</small></span><span class="nm">${name}</span><span class="k">${k?plural(k,'card'):'no cards'}</span></button></li>`}).join('')}</ol>
   ${S.bstop!=null?`<p class="stopnow-l"><b>Stop ${S.bstop}, ${STOPS[S.bstop-1][1]}:</b> only its cards show. <button class="linkb" data-bstop="all">Show every stop</button></p>`:''}
   <div class="bwho" role="group" aria-label="Whose runs"><span>Whose runs:</span><button data-bwho="all" aria-pressed="${S.bwho==='all'}">Everyone</button>${RUNNERS.map(r=>`<button data-bwho="${r}" aria-pressed="${S.bwho===r}">${r}</button>`).join('')}</div>
   <div class="board">
