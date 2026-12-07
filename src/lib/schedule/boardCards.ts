@@ -3,58 +3,9 @@
  * a card sits at, and its words. `src/lib/server/app/board.ts` gathers the
  * facts from the records and adds the actions. Organizer-only data.
  */
-import { dayMonthWords, dayWords, shortDateWords } from './dates';
-
-export type CardKind = 'drop' | 'collect' | 'pick' | 'bring' | 'shift' | 'report';
-export type Column = 'need' | 'prog' | 'done';
-export type Stop = 2 | 3 | 4 | 5 | 6 | 7;
-
-/** One name in a card's Give it to list: a runner by person key, a drop spot by name, or "At the shift" (a member by email). */
-export type GiveChoice = { kind: 'runner' | 'spot' | 'member'; who: string; label: string };
-
-/** What a card offers. `call` opens the phone; `people` opens the person page; the rest post to the board's actions. */
-export type CardAction =
-	| { kind: 'give'; label: string; choices: GiveChoice[] }
-	| { kind: 'self'; label: string }
-	| { kind: 'call'; label: string; tel: string }
-	| { kind: 'whenWhere'; label: string }
-	| { kind: 'done'; label: string }
-	| { kind: 'fetch'; label: string }
-	| { kind: 'keep'; label: string }
-	| { kind: 'people'; label: string; href: string }
-	| { kind: 'gotThem'; label: string }
-	| { kind: 'hasThem'; label: string };
-
-export type Card = {
-	/** `run:<id>`, `ask:<id>`, `plan:<booking>`, `out:<booking>`, `shift:<booking>` or `report:<booking>`. */
-	id: string;
-	kind: CardKind;
-	column: Column;
-	stop: Stop;
-	title: string;
-	/** The reason line, on a Needs someone card only. */
-	why: string | null;
-	/** The volunteer's first name. */
-	who: string;
-	/** The shift's day (ISO), else the run's day. */
-	day: string;
-	/** "Before Casey's shift, Tue 15 Dec". */
-	when: string;
-	place: { name: string; part: string | null; address: string | null };
-	/** The runner's first name, and their person key for Whose runs. */
-	runner: string | null;
-	runnerKey: string | null;
-	whenWhere: string | null;
-	/** Days a runner has had the run with no when and where; null with a when and where or no runner. */
-	stuckDays: number | null;
-	/** The newest logged contact with the volunteer, in words: "Lea called Kai, Fri 11 Dec: left a message." */
-	lastCall: string | null;
-	/** The sheets the handoff moves, when known. */
-	sheets: number | null;
-	/** A pick-up of blank sheets back (from a dropped shift), not signed sheets. */
-	blank: boolean;
-	actions: CardAction[];
-};
+import { dayMonthWords, dayWords, shortDateWords, weekdayWords } from './dates';
+import type { Card, CardKind, Column, Stop } from './cardShape';
+export type { Card, CardAction, CardKind, Column, GiveChoice, Stop } from './cardShape';
 
 /** A run with a runner and no when and where this many days moves back to Needs someone (spec 8.2). */
 export const STUCK_DAYS = 2;
@@ -221,3 +172,50 @@ export function lastCallWords(c: { by: string; kind: string; who: string; on: st
 
 /** "Lea · 2 runs": a runner in a Give it to list with their load. */
 export const loadLabel = (first: string, runs: number) => `${first} · ${plural(runs, 'run')}`;
+
+/** A Highlights sentence (spec 8.3): the bold part, then the rest. */
+export type Sentence = { bold: string; rest: string };
+
+/** Signed sheets back with the campaign: done pick-ups that are not blank sheets. */
+export const signedBack = (cards: Card[]) =>
+	cards.filter((c) => c.column === 'done' && c.kind === 'pick' && !c.blank).reduce((n, c) => n + (c.sheets ?? 0), 0);
+
+/** What a stuck run moves, for "Rowan is taking 5 blank sheets to Kai". */
+function runWhat(c: Card): string {
+	const n = c.sheets;
+	if (c.kind === 'drop') return `taking ${n !== null ? plural(n, 'blank sheet') : 'blank sheets'} to ${c.who}`;
+	if (c.blank) return `picking up ${n !== null ? plural(n, 'blank sheet') : 'blank sheets'} from ${c.who}`;
+	return `picking up ${n !== null ? `about ${plural(n, 'signed sheet')}` : 'the signed sheets'} from ${c.who}`;
+}
+
+/**
+ * Highlights' Sheets today (spec 8.3): one sentence per waiting thing, in the
+ * mockup's order (runs with no runner, stuck runs, dropped shifts, reports
+ * owed), the signed sheets back this week, and how many cards wait.
+ */
+export function sheetsToday(cards: Card[]): { lines: Sentence[]; signed: number; waiting: number } {
+	const need = cards.filter((c) => c.column === 'need');
+	const lines: Sentence[] = [];
+	const noRunner = need.filter((c) => (c.kind === 'drop' || c.kind === 'pick' || c.kind === 'collect') && !c.runner).length;
+	if (noRunner) lines.push({ bold: plural(noRunner, 'sheet run'), rest: `${noRunner === 1 ? 'needs' : 'need'} a runner.` });
+	for (const c of need)
+		if (c.runner && c.stuckDays !== null && c.stuckDays >= STUCK_DAYS)
+			lines.push({ bold: c.runner, rest: `is ${runWhat(c)}, and they haven't picked when and where yet. It's been ${plural(c.stuckDays, 'day')}.` });
+	for (const c of need)
+		if (c.kind === 'shift')
+			lines.push({ bold: c.who, rest: `can't make the ${weekdayWords(c.day)} shift at ${c.place.name}, and still has ${plural(c.sheets ?? 0, 'blank sheet')}.` });
+	for (const c of need) if (c.kind === 'report') lines.push({ bold: c.who, rest: `hasn't said how the ${weekdayWords(c.day)} shift at ${c.place.name} went.` });
+	return { lines, signed: signedBack(cards), waiting: need.length };
+}
+
+/** Highlights' Your runs (spec 8.3): the organizer's own runs in progress, with the day and the When and where. */
+export function yourRuns(cards: Card[], selfKey: string | null): { day: string; what: string; whenWhere: string }[] {
+	if (!selfKey) return [];
+	return cards
+		.filter((c) => c.column === 'prog' && c.runnerKey === selfKey)
+		.map((c) => ({
+			day: cardDay(c.day),
+			what: `${c.title.replace(/^About/, 'about')}${c.place.part ? `, ${c.place.part}` : ''}.`,
+			whenWhere: c.whenWhere ? `When and where: ${c.whenWhere}` : 'No when and where yet.'
+		}));
+}

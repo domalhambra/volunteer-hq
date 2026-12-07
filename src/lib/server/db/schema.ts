@@ -79,6 +79,8 @@ export const member = pgTable(
 		// When this member last opened Updates, and the start of the list they were shown.
 		updates_seen_at: timestamp('updates_seen_at', { withTimezone: true }),
 		updates_since: timestamp('updates_since', { withTimezone: true }),
+		// The Pipeline view this organizer last chose (spec 8.1); null opens Highlights.
+		pipeline_view: text('pipeline_view', { enum: ['highlights', 'board'] }),
 		// Decides which group an address signs into when it belongs to more than one.
 		created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},

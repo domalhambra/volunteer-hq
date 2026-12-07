@@ -7,15 +7,25 @@
 	import StopDisc from '#lib/components/StopDisc.svelte';
 	import SheetTag from '#lib/components/SheetTag.svelte';
 	import SheetBadge from '#lib/components/SheetBadge.svelte';
+	import BoardCard from '#lib/components/BoardCard.svelte';
+	import Highlights from '#lib/components/Highlights.svelte';
 	import { LATE } from '../../../lib/schedule/custody';
 	import type { GiverChip, PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
 
 	let { data }: PageProps = $props();
 
 	const scopeQ = $derived(data.scope === 'everyone' ? '&scope=everyone' : '');
-	const stopHref = (n: number) => `/pipeline?stop=${n}${scopeQ}`;
-	const open = $derived(data.stops.find((s) => s.n === data.stop)!);
-	const nextStop = $derived(data.stops.find((s) => s.n === data.stop + 1) ?? null);
+	const stopHref = (n: number | 'all') => `/pipeline?stop=${n}${scopeQ}`;
+	const open = $derived(data.stops.find((s) => s.n === data.stop) ?? data.stops[0]);
+	const nextStop = $derived(data.stop === null ? null : (data.stops.find((s) => s.n === data.stop! + 1) ?? null));
+	const board = $derived(data.board);
+	const cardsAt = (n: number) => board?.counts[n] ?? 0;
+	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+	/** Whose runs: Everyone, or one runner's cards, at the stop that is open. */
+	const whoHref = (key: string | null) => `${stopHref(data.stop ?? 'all')}${key ? `&who=${encodeURIComponent(key)}` : ''}`;
+	/** Stop 1 shows its people in place of the board; 3 and 7 their cards, then their people (spec 8.4). */
+	const stopLine = (n: number) => (n === 1 ? 'its people show.' : n === 3 || n === 7 ? 'its cards and its people show.' : 'only its cards show.');
+	const rowsHead = (n: number) => (n === 3 ? 'Check-ins at this stop' : 'People at this stop');
 	const last = $derived(data.stops[data.stops.length - 1]);
 	const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 	/** B8: "all 9 people", but "the 1 person". */
@@ -113,18 +123,41 @@
 	{/if}
 {/snippet}
 
+{#if data.highlights}
 <main class="wrap">
+	<Highlights
+		{...data.highlights}
+		savedLine={data.savedLine}
+		boardHref={`/pipeline?view=board&opened=${data.opened}`}
+		from={data.from}
+	/>
+</main>
+{:else}
+<main class="wrap">
+	{#if board}
+		<p class="switch">
+			<a class="linkb" href={`/pipeline?view=highlights&opened=${data.opened}`}>{data.opened === 'highlights' ? 'Back to highlights' : 'See highlights'}</a>
+		</p>
+	{/if}
 	<div class="head">
 		<div class="head-title"><h1>Pipeline</h1></div>
 		<div class="tools bank">
-			<a href={`/pipeline?stop=${data.stop}`} aria-current={data.scope === 'week' ? 'true' : undefined}>This week</a>
-			<a href={`/pipeline?stop=${data.stop}&scope=everyone`} aria-current={data.scope === 'everyone' ? 'true' : undefined}>Everyone</a>
+			<a href={`/pipeline?stop=${data.stop ?? 'all'}`} aria-current={data.scope === 'week' ? 'true' : undefined}>This week</a>
+			<a href={`/pipeline?stop=${data.stop ?? 'all'}&scope=everyone`} aria-current={data.scope === 'everyone' ? 'true' : undefined}>Everyone</a>
 		</div>
 	</div>
-	<p class="lead">
-		The Pipeline follows each volunteer from sign-up until the campaign has their signatures. Each stop below is one step on that way. Open a
-		stop to see who is waiting there and do the one job that moves them on. Red means someone has waited too long.
-	</p>
+	{#if board}
+		{#if data.savedLine}<p class="quiet">{data.savedLine}</p>{:else if board.leftThere}<p class="quiet">Opens on the full Pipeline, since that's where you left it.</p>{/if}
+		<p class="lead">
+			The Pipeline follows each volunteer from sign-up until the campaign has their signatures. Each stop shows how many people are there. The
+			cards below are every sheet handoff; open a stop to see only its cards. Red means someone has waited too long.
+		</p>
+	{:else}
+		<p class="lead">
+			The Pipeline follows each volunteer from sign-up until the campaign has their signatures. Each stop below is one step on that way. Open a
+			stop to see who is waiting there and do the one job that moves them on. Red means someone has waited too long.
+		</p>
+	{/if}
 
 	<div class="line well">
 		<!-- W1: every dropdown starts closed; only a key someone opens shows its panel. A new stop draws them closed again. -->
@@ -137,6 +170,7 @@
 							<StopDisc n={s.n} name={s.name} />
 							<span class="n">{s.count}</span>
 							<span class="name">{s.name}</span>
+							{#if board}<span class="cards">{cardsAt(s.n) ? plural(cardsAt(s.n), 'card') : 'no cards'}</span>{/if}
 							{#each s.lateWhy as why (why.words)}<span class="late">{why.n} {why.words}</span>{/each}
 							<span class="next">Next: {s.next}</span>
 							<span class="more">Who is here</span>
@@ -180,7 +214,9 @@
 									leaves the line.
 								</p>
 							{/if}
-							{#if s.n === data.stop}
+							{#if s.n === data.stop && !data.showRows}
+								<a class="key key-row" href="#board">See its cards below</a>
+							{:else if s.n === data.stop}
 								<a class="key key-row" href="#stop-list">{s.count === 1 ? 'See the 1 person below' : `See all ${s.count} below`}</a>
 							{:else}
 								<a class="key key-row" href={stopHref(s.n)}>Open stop {s.n}: {allOf(s.count)}</a>
@@ -197,10 +233,53 @@
 		</p>
 	</div>
 
+	{#if board}
+		{#if data.stop !== null}
+			<p class="stopnow-l">
+				<b>Stop {open.n}, {open.name}:</b>
+				{stopLine(open.n)}
+				<a class="linkb" href={stopHref('all')}>Show every stop</a>
+			</p>
+		{/if}
+		{#if data.stop !== 1}
+			<div class="bwho" role="group" aria-label="Whose runs">
+				<span>Whose runs:</span>
+				<a href={whoHref(null)} aria-current={board.who === null ? 'true' : undefined}>Everyone</a>
+				{#each board.runners as r (r.key)}<a href={whoHref(r.key)} aria-current={board.who === r.key ? 'true' : undefined}>{r.name}</a>{/each}
+			</div>
+			<div class="board" id="board">
+				<section class="bcol need" aria-label="Needs someone">
+					<header><h2>Needs someone</h2><span>{board.need.length}</span></header>
+					{#each board.need as c (c.id)}<BoardCard card={c} from={data.from} />{:else}<p class="quiet">Nothing waiting on you.</p>{/each}
+				</section>
+				<section class="bcol prog" aria-label="In progress">
+					<header><h2>In progress</h2><span>{board.prog.length}</span></header>
+					<p class="quiet">Each run shows when and where the runner and the volunteer meet. A run with none after 2 days moves back to Needs someone.</p>
+					{#each board.prog as c (c.id)}<BoardCard card={c} from={data.from} />{:else}<p class="quiet">None.</p>{/each}
+				</section>
+				<section class="bcol done" aria-label="Done this week">
+					<header><h2>Done this week</h2><span>{board.done.length}</span></header>
+					{#if board.signed}<p><strong>{plural(board.signed, 'signed sheet')}</strong> back with the campaign.</p>{/if}
+					<ul class="bdone">
+						{#each board.done as c (c.id)}<li>{c.title}</li>{/each}
+					</ul>
+				</section>
+			</div>
+		{/if}
+		{#if data.stop === null}
+			<p class="quiet">People who need a spot or a check-in keep their rows: open stop 1, 3 or 7.</p>
+		{/if}
+	{/if}
+
+	{#if data.showRows}
 	<section class="stopnow" id="stop-list" aria-labelledby="stop-h">
 		<header>
 			<StopDisc n={open.n} name={open.name} />
-			<h2 id="stop-h">{open.name}: {head(open.name, data.fix ? data.listed : open.count)}</h2>
+			{#if board && open.n !== 1}
+				<h2 id="stop-h">{rowsHead(open.n)}</h2>
+			{:else}
+				<h2 id="stop-h">{open.name}: {head(open.name, data.fix ? data.listed : open.count)}</h2>
+			{/if}
 		</header>
 		{#if data.sheetsStop}
 			<p>
@@ -267,7 +346,7 @@
 				{#if gapAt === data.rows.length}<li class="moved" id="saved" tabindex="-1">{@render moved()}</li>{/if}
 			</ul>
 			{#if data.more}
-				<p><a class="key key-row" href={`${stopHref(data.stop)}${data.fix ? '&fix=1' : ''}&all=1#stop-list`}>Show {data.more} more</a></p>
+				<p><a class="key key-row" href={`${stopHref(data.stop ?? open.n)}${data.fix ? '&fix=1' : ''}&all=1#stop-list`}>Show {data.more} more</a></p>
 			{/if}
 		{:else}
 			<p class="quiet">Nobody is waiting here now.</p>
@@ -307,7 +386,9 @@
 			<a class="key key-action" href={stopHref(nextStop.n)}>Go to {nextStop.n}, {nextStop.name}</a>
 		</div>
 	{/if}
+	{/if}
 </main>
+{/if}
 
 <style>
 	.line {
@@ -702,6 +783,120 @@
 		margin: 0;
 		flex: 1 1 16em;
 	}
+	/* Spec 8.1: the board's view switch, the open stop's line, Whose runs, the three columns. */
+	.switch {
+		margin: 0;
+	}
+	.linkb {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-min);
+		color: var(--link);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.linkb:hover {
+		color: var(--link-hover);
+	}
+	.station .cards {
+		font-size: var(--fs-body);
+		color: var(--text-muted);
+	}
+	.stopnow-l {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
+		margin: var(--space-4) 0 0;
+	}
+	.bwho {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin: var(--space-4) 0 var(--space-3);
+	}
+	/* Each control sets its own text colour, so dark mode never draws white on white (thread a91d08af). */
+	.bwho a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-min);
+		padding: 0 var(--space-3);
+		border-radius: 999px;
+		border: 1px solid var(--section-300);
+		background: var(--paper);
+		color: var(--text-strong);
+		text-decoration: none;
+	}
+	.bwho a:hover {
+		text-decoration: underline;
+	}
+	.bwho a[aria-current] {
+		background: var(--text-strong);
+		border-color: var(--text-strong);
+		color: var(--on-fill);
+		font-weight: 700;
+	}
+	.board {
+		display: grid;
+		grid-template-columns: 1.25fr 1fr 0.8fr;
+		gap: var(--space-4);
+		align-items: start;
+	}
+	.bcol {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+	.bcol > p {
+		margin: 0;
+	}
+	.bcol > header {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius);
+		color: var(--text-strong);
+	}
+	.bcol > header h2 {
+		margin: 0;
+	}
+	.bcol > header span {
+		font-weight: 700;
+	}
+	.bcol.need > header {
+		background: var(--limonite-fill);
+	}
+	.bcol.prog > header {
+		background: var(--azurite-wash);
+		border: 1px solid var(--accent-fill);
+	}
+	.bcol.done > header {
+		background: var(--success-wash);
+		border: 1px solid var(--success-fill);
+	}
+	.bdone {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.bdone li {
+		padding: var(--space-2) var(--space-3);
+		background: var(--paper);
+		border: 1px solid var(--paper-edge);
+		border-radius: var(--radius);
+	}
+	@media (max-width: 60rem) {
+		.board {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 	@media (max-width: 60rem) {
 		.rows3 > li {
 			grid-template-columns: minmax(0, 1fr);
@@ -735,7 +930,8 @@
 		.station .n {
 			order: 2;
 		}
-		.station .late {
+		.station .late,
+		.station .cards {
 			order: 3;
 		}
 		.station .next {
@@ -746,6 +942,7 @@
 		}
 		.station .next,
 		.station .late,
+		.station .cards,
 		.station .more {
 			flex-basis: 100%;
 			padding-left: calc(1.7em + var(--space-3));

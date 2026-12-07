@@ -799,3 +799,23 @@ export async function keepBlank(db: Db, group: Group, by: string, cardId: string
 		return { ok: true, words: `Done. ${first} keeps the sheets for a later shift.`, change: made.change };
 	});
 }
+
+// ---- The saved view (spec 8.1) ----
+
+export type PipelineView = 'highlights' | 'board';
+
+/** The view an organizer's Pipeline opens on: their last choice, else Highlights. */
+export async function viewOf(db: Db, orgId: string, memberId: string): Promise<PipelineView> {
+	const [m] = await forOrg(db, orgId).select(schema.member, eq(schema.member.id, memberId));
+	return m?.pipeline_view ?? 'highlights';
+}
+
+/**
+ * Saves the view an organizer chose, and says whether it changed where the
+ * Pipeline opens. A preference, not a record: untracked, like `updates_seen_at`.
+ */
+export async function saveView(db: Db, orgId: string, memberId: string, view: PipelineView): Promise<boolean> {
+	const was = await viewOf(db, orgId, memberId);
+	await forOrg(db, orgId).update(schema.member, { pipeline_view: view }, eq(schema.member.id, memberId));
+	return was !== view;
+}

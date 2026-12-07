@@ -27,17 +27,20 @@ export async function eventFor(
 		seesPrivate?: boolean;
 		signedOut?: boolean;
 		memberId?: string;
+		email?: string;
 	} = {}
 ) {
 	const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 	const body = new FormData();
 	for (const [k, v] of Object.entries(opts.form ?? {})) for (const x of [v].flat()) body.append(k, x);
 	const url = new URL(`http://localhost${opts.path ?? '/'}`);
+	// A member stored in the group signs in as that row, as the hook loads it (its saved Pipeline view, its name).
+	const [stored] = opts.memberId && /^[0-9a-f-]{36}$/.test(opts.memberId) ? await db.select().from(schema.member).where(eq(schema.member.id, opts.memberId)) : [];
 	return {
 		locals: opts.signedOut
 			? { member: null, org: null, operator: null }
 			: {
-					member: { id: opts.memberId ?? 'm1', org_id: orgId, email: 'someone@example.org', role: opts.role ?? 'organizer', sees_private: !!opts.seesPrivate, created_at: new Date() },
+					member: stored ?? { id: opts.memberId ?? 'm1', org_id: orgId, email: opts.email ?? 'someone@example.org', role: opts.role ?? 'organizer', sees_private: !!opts.seesPrivate, created_at: new Date() },
 					org,
 					operator: null
 				},

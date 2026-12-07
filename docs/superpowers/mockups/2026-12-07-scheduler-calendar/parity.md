@@ -131,15 +131,15 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | ce9106a7 | Carrying as a question to update now | 7 | checked (E2, 2026-12-07) |
 | d74f0bfa | Coordination happens by phone | 7 | checked (E2, 2026-12-07) |
 | 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag built in A5 and B1 |
-| 4d20df48 | Location on board cards | 8.2 | mocked |
-| 19c438bb | "When and where" | 7, 8.2 | checked on Sheet runs (E2, 2026-12-07); the board is Stage F |
-| a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | mocked |
+| 4d20df48 | Location on board cards | 8.2 | checked (F2, 2026-12-07) |
+| 19c438bb | "When and where" | 7, 8.2 | checked on Sheet runs (E2, 2026-12-07) and on the board (F2, 2026-12-07) |
+| a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | checked (F2, 2026-12-07) |
 | a0194c68 | Phone day as a pop-over | 4.2 | built (A4, 2026-12-07) |
-| dc3fdef9 | "When and where regarding what?" | 8.3 | mocked |
-| 0e095b03 | "Can't make what?" | 8.2, 8.3 | mocked |
-| d7e21674 | White on white on the stop key | 8.1 | mocked |
-| a91d08af | White on white on Whose runs | 8.1 | mocked |
-| 7d087c10 | Switching views saves the default | 8.1 | mocked |
+| dc3fdef9 | "When and where regarding what?" | 8.3 | checked (F2, 2026-12-07) |
+| 0e095b03 | "Can't make what?" | 8.2, 8.3 | checked (F2, 2026-12-07) |
+| d7e21674 | White on white on the stop key | 8.1 | checked (F2, 2026-12-07) |
+| a91d08af | White on white on Whose runs | 8.1 | checked (F2, 2026-12-07) |
+| 7d087c10 | Switching views saves the default | 8.1 | checked (F2, 2026-12-07) |
 - **Rows kept for jobs that are not sheet handoffs (Dom, 2026-12-07, answering the spec's question 13.9: "Keep rows for those stops").** Opening stop 1 shows today's rows in place of the board. Opening stop 3 or 7 shows the stop's cards, then its rows ("Check-ins at this stop"; the people to book again). With every stop showing, a line under the board points to stops 1, 3 and 7.
 - **The Runner mark for a synced group is a Runner column on the People tab (Dom, 2026-12-07, question 13.1),** and the spec's other open questions were ruled as proposed, except the runner pool, which is for Lea, Dennis and Stuart.
 
@@ -201,4 +201,16 @@ The order and the clicks match: Hi, the switch (Volunteer shifts, or Sheet runs 
 - **The phone sheet** repeats the notice at its top, since the page's own copy is under the dim.
 - **Asked runs** (pool on) are built and tested, dashed with "<organizer> asked the runners" and I'll call them, but not seen in the browser: nothing turns the pool on (13.2).
 - **Gone from today's page:** Sheets to move near you, its map, Recommend someone else and Got it, I'll go (decisions, E2).
+
+## Build check: the Pipeline board and Highlights (Task F2, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, signed in as the seed's made-up organizer, `/pipeline`, `/pipeline?view=board`, `?stop=all`, `?stop=3`, `?stop=all&who=<runner>`, `?view=highlights&card=1`) against the mockup's "Organizers: Pipeline (Lea)" and "Organizers: Highlights (Dennis)" views (`boardHTML`, `bCard`, `highHTML`, `hcardHTML`, `STOPS`, `stopOf`, `ROWS`, `rowsHTML`), at 390px and 1280px, in light and dark mode. The browser pane would not drive the served mockup (a local file), so the mockup side was read from its source; the built side was clicked in the browser. The seed's waiting cards are five reports owed and three runs in progress; the other card kinds (a run with no runner, a stuck run, a dropped shift, signed sheets to collect, done this week) were checked by `tests/routes/pipeline.test.ts`, not in the browser. Threads 4d20df48, 19c438bb (board side), a5363bb5, dc3fdef9, 0e095b03, d7e21674, a91d08af and 7d087c10: `checked`.
+
+The order and the clicks match. Highlights: Hi <first>, the Saved line when a switch changed the view, Sheets today with one large sentence per waiting thing (the name bold, a limonite rule on the left), the green signed-sheets line, Show me the first one with "N things waiting. You see one at a time.", Your runs, See the full Pipeline; no stop key. Show me the first one: Back to highlights, "1 of N waiting", the card full width and larger with its keys, Skip, show the next one (Skip this one on the last), then That's all of them. The board: Back to highlights or See highlights, Pipeline with This week and Everyone, the Saved line or "Opens on the full Pipeline, since that's where you left it.", the stop key with each stop's people and "N cards", the open stop's line with Show every stop, Whose runs as pills, the three columns (side by side at 1280px, stacked at 390px), and the line pointing to stops 1, 3 and 7. A card: its tag and when, the title, the part of town in bold, the place, address and Open in maps, the reason, Runner and When and where or "No when and where yet, N days" (red after 2), Last call, then its keys. Set or Change when and where opens "When and where?" in place with Save and Never mind; Save came back to the same view with "Saved. Blake sees it on the run too." and Undo. Every control sets its own text colour; in dark mode no control is white on white. Differences:
+
+- **Kept from the app, not in the mockup:** the stop key stays today's dropdowns (each with Who is here and its panel), with the card count added; the loop line under it. The rows under stops 1, 3 and 7 are today's rows, with their headings "Check-ins at this stop" and "People at this stop", not the mockup's sample rows.
+- **Words:** stop 3's line says "its cards and its people show." (decisions, F2); That's all of them says "for later or for someone else." where the mockup names Lea; the card tag for Blank sheets to collect follows spec 8.2.
+- **One primary:** a card's Save is an action key; Show me the first one is the page's one primary.
+- **No script needed:** Give it to and When and where open in place as dropdowns; Never mind goes back to the same view. A save reloads the page at the top, with the toast and Undo.
+- **Seen, not the build's:** a run card in progress can read "Before Avery's shift, Tue 8 Dec" over "No shift booked yet" when the run's person has no shift on record (the seed's runs); the words come from F1's `cardsFor`.
 
