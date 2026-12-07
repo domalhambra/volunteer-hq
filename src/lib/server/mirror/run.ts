@@ -17,6 +17,7 @@ import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
 import { newSheetId, stampIds } from '../sync/sheets';
 import { syncWaitingStacks } from '../sync/sheetLog';
+import { syncPersonLinks } from '../sync/personLinks';
 
 /** Failed runs are kept this long. A good run prunes every older run; a failed one prunes only failed ones. */
 const KEEP_FAILED_RUNS_MS = 7 * 86_400_000;
@@ -183,6 +184,12 @@ async function afterSyncedRead(
 		if (took > 0) console.log(`sheet log rows taken: group ${orgId}, ${took}`);
 	} catch {
 		console.error(`sheet log rows not taken: group ${orgId}`);
+	}
+	try {
+		const linked = await syncPersonLinks(db, orgId, result.people, process.env.ORIGIN ?? '');
+		if (linked > 0) console.log(`web app links queued: group ${orgId}, ${linked}`);
+	} catch {
+		console.error(`web app links not queued: group ${orgId}`);
 	}
 	try {
 		const differs = await parityProblems(db, orgId);

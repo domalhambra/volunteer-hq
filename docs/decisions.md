@@ -720,3 +720,9 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | The sheets count suggests 5 ("Not sure? Most people take 5.", as a placeholder, not a default) (Dom: "a recommendation of maybe 5"). | An unsure volunteer had to guess. A placeholder still asks for a number, so no one books 5 by accident. | A volunteer who wants the suggestion types it. |
 | Dennis's and Lea's task lists are saved filter views on the Sheet log, not app pages. | Dennis works from the workbook only; a filter view needs no code and no new tab. | A filter view does not follow a renamed column; it is set again. |
 
+
+## 2026-12-07, People's Web app link column
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In a synced group the app writes each volunteer's own link into People's optional **Web app link** column, by the row's ID, after each read and at once on New link (Dom, 2026-12-07). It makes a link for anyone who has none. It writes only where the cell differs, and it is the column's only writer: a cell typed over is written back. Archived people and rows without an ID are skipped. Spec: `docs/superpowers/specs/2026-12-07-people-link-column-design.md`. | Dennis works in the workbook; copying a link from the row saves opening the app. The token lives only in the app, so no workbook formula could build it. | Anyone with the workbook can open every volunteer's page. Acceptable while only Dom, Dennis and Lea have it; hide or protect the column before sharing wider. |
