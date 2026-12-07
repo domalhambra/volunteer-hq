@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: Messages, two layouts</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="proposal.css"><style>
+/* Review frame: same as the other mockups. The bar at the foot switches the two layouts. */
+.rv-bar{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+padding:8px 16px;background:var(--text-strong);color:var(--on-fill);font:15px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif}
+.rv-bar .rv-name{flex:1 1 240px;font-weight:700}
+.rv-bar .rv-tag{opacity:.75;font-weight:400}
+.rv-switch{display:flex;gap:4px}
+.rv-switch button{font:inherit;min-height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--section-400);background:transparent;color:var(--on-fill);cursor:pointer}
+.rv-switch button[aria-pressed="true"]{background:var(--on-fill);color:var(--text-strong);font-weight:700}
+body{padding-bottom:72px}
+.rv-toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:9999;background:var(--text-strong);color:var(--on-fill);padding:10px 16px;
+border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display:none;max-width:min(92vw,36rem)}
+
+/* The Messages page itself. */
+.mq-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:var(--space-3);margin-top:var(--space-4)}
+.mq-head h1{margin:0}
+.mq-head p{margin:0}
+.mq-tools{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.mq-list{list-style:none;margin:var(--space-3) 0 0;padding:0;border-top:1px solid var(--rule)}
+.mq-row{display:grid;grid-template-columns:8.5rem minmax(0,1fr) auto;gap:var(--space-2) var(--space-4);align-items:start;padding:var(--space-3) 0;border-bottom:1px solid var(--rule)}
+.mq-row p{margin:0}
+.mq-due{font-weight:700;line-height:var(--lh-tight)}
+.mq-due small{display:block;font-weight:400;font-size:var(--fs-label);color:var(--text-muted)}
+.mq-due.soon{color:var(--limonite-ink)}
+.mq-kind{display:inline-block;padding:0 .45em;margin-right:.3em;border-radius:6px;font-size:var(--fs-label);font-weight:700;background:var(--well);border:1px solid var(--well-edge);white-space:nowrap}
+.mq-acts{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:flex-end}
+.mq-acts .key{white-space:nowrap}
+.mq-open{margin-top:var(--space-2)}
+.mq-open>summary{display:inline-flex;font-size:var(--fs-label)}
+.mq-msg{margin-top:var(--space-2);display:flex;flex-direction:column;gap:var(--space-2)}
+.mq-msg pre{white-space:pre-wrap;font:15px/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;margin:0;padding:var(--space-3);background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius)}
+.mq-ph{background:var(--limonite-wash);color:var(--limonite-ink);font-weight:700;border-radius:4px;padding:0 .25em}
+.mq-line{margin:0;font-size:var(--fs-label)}
+.mq-bcc{grid-column:2 / -1}
+.mq-bcc>summary{font-size:var(--fs-label)}
+.mq-group{margin-top:var(--space-6)}
+.mq-group>h2{margin:0}
+.mq-group>p{margin:var(--space-1) 0 0}
+.mq-group h3{margin:var(--space-4) 0 0;font-size:var(--fs-body)}
+.mq-sent{margin-top:var(--space-6)}
+.mq-sent ul{list-style:none;margin:var(--space-2) 0 0;padding:0}
+.mq-sent li{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3);align-items:center;padding:var(--space-2) 0;border-bottom:1px solid var(--rule)}
+.mq-sent li span{flex:1 1 16rem}
+.mq-empty{margin-top:var(--space-4)}
+.mq-why{margin:var(--space-3) 0 0;padding:var(--space-2) var(--space-3);border:1px dashed var(--paper-edge);border-radius:var(--radius);font-size:var(--fs-label);color:var(--text-muted)}
+@media (max-width:40rem){
+ .mq-row{grid-template-columns:1fr}
+ .mq-acts{justify-content:flex-start}
+ .mq-bcc{grid-column:1}
+}
+</style></head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="#"><span class="brand-org" title="Made-up Group">Made-up Group</span> <span class="brand-app">Volunteer HQ</span></a>
+<nav class="nav" aria-label="Main"><a href="#">Schedule</a><a href="#">Pipeline</a><a href="#">People</a><a href="#">Places</a><a href="#" aria-current="page">Messages <span class="pv-tag pv-new" id="navcount">10</span></a><a href="#">Petition</a><a href="#">Updates</a><a href="#">Settings</a></nav></div></header>
+
+<main class="wrap">
+<details class="pv-legend" id="pv-legend"><summary>What this page proposes</summary>
+<p>Messages becomes the one place to send the right email to a volunteer at the right time. The app still sends nothing: it writes the email, Open in Gmail fills in a draft, the organizer presses Send in Gmail, then taps Sent here. Two layouts of the same ten messages; switch them in the dark bar at the foot. Everyone and everything here is made up. It is Monday, December 7, 6:10 pm.</p>
+<ol>
+<li><strong>One queue.</strong> Every message in one list, the one due soonest first. Work it from the top; done when it is empty. Only the top row's Open in Gmail is blue.</li>
+<li><strong>Grouped by step.</strong> The same messages under Dennis's steps: confirmations (step 4), day-before reminders (step 6), after the shift (step 8), and the Setup form and sheets questions that come before booking.</li>
+</ol>
+<p><strong>When each one is due</strong> (proposed): a reminder by 8 pm the evening before, offered from 5 pm two days before, as now. You're booked and Shift changed, now. The Setup form, the day they sign up. Ask about sheets, 3 days before the shift. How did it go, from the morning after for 5 days (Dom, Dec 7: was 3).</p>
+<p><strong>Gold words</strong> are lines only Dennis can supply: the Before your shift list from the self-scheduler mockup, and the campaign contact. Until he fills them in, the app leaves those lines out of the email.</p>
+<p>Not here on purpose: sheets ready for pickup or overdue. That is an alert for Lea, Dennis or a runner, on Updates and Pipeline (Dom, Dec 7).</p>
+</details>
+
+<div class="mq-head">
+<div><p class="quiet" id="waiting"></p><h1>Messages to send</h1></div>
+<div class="mq-tools"><a class="key key-action" href="#">Write the week's email</a><a class="key key-action" href="#">Write an ask-who-is-free email</a></div>
+</div>
+<p class="quiet">The app writes each message. You send it from your own email, then tap Sent, and the date goes on the person's history.</p>
+
+<div id="view"></div>
+
+<section class="mq-sent" aria-labelledby="sent-h"><details id="sentfold"><summary id="sent-h">Sent today</summary><ul id="sentlist"></ul></details></section>
+
+<p class="mq-why">Clicks to send one message, in both layouts: Open in Gmail, Send in Gmail, then Sent here. Three. Reminders for one place can go as one email in Bcc, because that email carries no personal link.</p>
+</main>
+<footer class="foot"><div class="wrap"><p class="quiet">Made-up Group, Volunteer HQ</p></div></footer>
+<div class="rv-bar"><span class="rv-name">Proposed: Messages <span class="rv-tag">Compare the two layouts</span></span>
+<div class="rv-switch" role="group" aria-label="Layout"><button type="button" data-v="queue">One queue</button><button type="button" data-v="grouped">Grouped by step</button></div></div>
+<div class="rv-toast" role="status"></div>
+
+<script>{
+const G='Made-up Group', LINK='volunteer.example.org/v/8f3k2Q9x';
+const PH=t=>({ph:t});
+const BEFORE=['Before your shift:',
+ '- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.',
+ '- A black pen.',
+ '- Two clipboards, with the campaign QR code on the back.',
+ '- Palm cards and stickers to hand out.',
+ ['- How to collect signatures: ',PH("Dennis's instructions")],
+ ['- The circulator affidavit: ',PH('how to fill it in, from Dennis')],
+ ['- Not registered to vote in DC? ',PH('DC Board of Elections online registration link')],
+ ['- Questions on the day: ',PH('campaign contact name and number')]];
+const CONTACT=['Questions on the day: ',PH('campaign contact name and number')];
+const FX={where:'Fixture Park',addr:'100 Sample Ave NW'}, FM={where:'Sample Farmers Market',addr:'2 Example Pl NE'}, LB={where:'Sample Library',addr:'30 Made-up St SE'};
+const blk=(day,time,p)=>[day,time,p.where,p.addr];
+const remind=(n,conf,day,time,p,partner,sheets)=>[`Hi ${n}. ${conf?'See you tomorrow.':"You're signed up for tomorrow."}`,'',...blk(day,time,p),'',sheets,'',`You'll be with ${partner}.`,'',
+ ...(conf?[`Plans changed? Tap here: ${LINK}`]:['Can you still make it?',`Tap here to say yes or no: ${LINK}`,'Either answer helps. If you cannot come, saying so now gives someone else time to take the spot.']),
+ '',CONTACT,'','Bringing a friend? Just bring them. No need to sign them up.','','Thanks,',G];
+const bookedB=(n,day,time,p)=>[`Hi ${n}. You're booked. Thank you.`,'',...blk(day,time,p),'',...BEFORE,'',`Your shifts, any time: ${LINK}`,"You'll get a reminder the day before.",'','Thanks,',G];
+
+/* step: confirm | remind | after | before. due: sort key, words, small line, soon. */
+const M=[
+ {id:'r-rowan',step:'remind',date:'Tuesday, December 8',ord:1,due:['Before 8 pm','today',1],kind:'Reminder',name:'Rowan',what:'Tue Dec 8, Fixture Park, 10 am to 12 pm',note:'Not confirmed yet',to:'rowan@example.org',
+  subject:'Tomorrow at 10 am: Fixture Park. Can you still make it?',body:remind('Rowan',false,'Tuesday, December 8','10 am to 12 pm',FX,'Finley','Bring your petition sheets and a pen.')},
+ {id:'r-finley',step:'remind',date:'Tuesday, December 8',ord:2,due:['Before 8 pm','today',1],kind:'Reminder',name:'Finley',what:'Tue Dec 8, Fixture Park, 10 am to 12 pm',note:'Confirmed',to:'finley@example.org',
+  subject:'See you tomorrow at Fixture Park',body:remind('Finley',true,'Tuesday, December 8','10 am to 12 pm',FX,'Rowan','Avery drops off 40 sheets at 12 Sample St NE on Monday.'),
+  bcc:{names:'Rowan and Finley',to:'rowan@example.org, finley@example.org',subject:'Tomorrow: Fixture Park, 10 am to 12 pm'}},
+ {id:'c-sam',step:'confirm',ord:3,due:['Now','changed today',0],kind:'Shift changed',name:'Sam',what:'Was Wed Dec 9, Sample Farmers Market. Now Thu Dec 10, Fixture Park',note:'Moved by Lea',to:'sam@example.org',
+  subject:'Your shift changed: Sample Farmers Market, Dec 9',body:['Hi Sam. Your shift changed.','','You were down for Sample Farmers Market, Wednesday, December 9, 4 pm to 6 pm.',"Now you're at:",'',...blk('Thursday, December 10','10 am to 12 pm',FX),'',`Your shifts, any time: ${LINK}`,'','Questions? Reply to this email.','','Thanks,',G]},
+ {id:'b-bryn',step:'confirm',ord:4,due:['Now','booked today',0],kind:"You're booked",name:'Bryn',what:'Sat Dec 12, Fixture Park, 10 am to 12 pm',note:'Typed on Shifts by Lea',to:'bryn@example.org',
+  subject:"You're booked: Fixture Park, Dec 12",body:bookedB('Bryn','Saturday, December 12','10 am to 12 pm',FX)},
+ {id:'b-sky',step:'confirm',ord:5,due:['Now','booked today',0],kind:"You're booked",name:'Sky',what:'Sun Dec 13, Sample Library, 1 pm to 3 pm',note:'Booked on their own link',to:'',phone:'(555) 010-0142',
+  subject:"You're booked: Sample Library, Dec 13",body:bookedB('Sky','Sunday, December 13','1 pm to 3 pm',LB)},
+ {id:'s-jordan',step:'before',ord:6,due:['Now','signed up today',0],kind:'Setup form',name:'Jordan',what:'Signed up today, no Setup form on file',note:'',to:'jordan@example.org',
+  subject:`Please fill in the ${G} Setup form`,body:[`Hi Jordan. Thank you for volunteering with ${G}.`,'','Before you pick a shift, please fill in the Setup form. It takes a few minutes: forms.example.org/setup','','Thanks,',G]},
+ {id:'r-avery',step:'remind',date:'Wednesday, December 9',ord:7,due:['Tomorrow','by 8 pm',0],kind:'Reminder',name:'Avery',what:'Wed Dec 9, Sample Farmers Market, 4 pm to 6 pm',note:'Not confirmed yet',to:'avery@example.org',
+  subject:'Tomorrow at 4 pm: Sample Farmers Market. Can you still make it?',body:remind('Avery',false,'Wednesday, December 9','4 pm to 6 pm',FM,'Casey','Pick up your sheets: Sample Cafe, Tuesday.')},
+ {id:'k-casey',step:'before',ord:8,due:['Tomorrow','3 days before the shift',0],kind:'Ask about sheets',name:'Casey',what:'Thu Dec 10, Sample Farmers Market, 4 pm to 6 pm',note:'No sheets plan yet',to:'casey@example.org',
+  subject:'Petition sheets for Thursday at Sample Farmers Market',body:['Hi Casey. Thanks for taking Thursday at Sample Farmers Market.',`Do you have petition sheets for it? Tell us here, it is three taps: ${LINK}/sheets`,'Thanks,',G]},
+ {id:'h-robin',step:'after',ord:9,due:['3 days left','to ask',0],kind:'How did it go',name:'Robin',what:'Sat Dec 5, Sample Farmers Market',note:'No report yet',to:'robin@example.org',
+  subject:'How did it go at Sample Farmers Market?',body:['Hi Robin. Thank you for going to Sample Farmers Market on Saturday.','',`How did it go? Tell us here, it takes a minute: ${LINK}/report`,'',"We'll ask if you went as planned, about how many signatures you got, what the place was like, and how the signed sheets get back to us.",'','Thanks,',G]},
+ {id:'h-alex',step:'after',ord:10,due:['4 days left','to ask',0],kind:'How did it go',name:'Alex',what:'Sun Dec 6, Fixture Park',note:'No report yet',to:'alex@example.org',
+  subject:'How did it go at Fixture Park?',body:['Hi Alex. Thank you for going to Fixture Park on Sunday.','',`How did it go? Tell us here, it takes a minute: ${LINK}/report`,'',"We'll ask if you went as planned, about how many signatures you got, what the place was like, and how the signed sheets get back to us.",'','Thanks,',G]}
+];
+const sent=[{id:'b-morgan',label:"You're booked, to Morgan",at:'2:14 pm',fixed:true}];
+const done=new Set();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const line=l=>Array.isArray(l)?l.map(p=>typeof p==='string'?esc(p):`<span class="mq-ph">${esc(p.ph)}</span>`).join(''):esc(l);
+const phs=m=>m.body.filter(l=>Array.isArray(l)).length;
+const view=document.getElementById('view'),toast=document.querySelector('.rv-toast');let th;
+const say=t=>{toast.textContent=t;toast.style.display='block';clearTimeout(th);th=setTimeout(()=>toast.style.display='none',3200)};
+
+function row(m,primary){
+ const n=phs(m), email=!!m.to;
+ return `<li class="mq-row" data-id="${m.id}">
+ <div class="mq-due${m.due[2]?' soon':''}">${esc(m.due[0])}<small>${esc(m.due[1])}</small></div>
+ <div><p><span class="mq-kind">${esc(m.kind)}</span><strong>${esc(m.name)}</strong></p>
+  <p class="quiet">${esc(m.what)}${m.note?` · ${esc(m.note)}`:''}</p>
+  ${email?'':`<p class="attention mq-line">No email on file. Text ${esc(m.name)} at ${esc(m.phone)} instead.</p>`}
+  <details class="mq-open"><summary class="key key-row">Show the message</summary><div class="mq-msg">
+   <p class="mq-line quiet">${email?`To: ${esc(m.to)} · `:''}Subject: ${esc(m.subject)}</p>
+   ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until he fills ${n===1?'it':'them'} in.</p>`:''}
+   <pre>${m.body.map(line).join('\n')}</pre>
+   <div class="mq-acts" style="justify-content:flex-start"><button type="button" class="key key-row" data-copy="the message">Copy the message</button><button type="button" class="key key-row" data-copy="the subject">Copy the subject</button>${email?'<button type="button" class="key key-row" data-copy="the address">Copy the address</button>':''}</div>
+  </div></details></div>
+ <div class="mq-acts">${email?`<button type="button" class="key ${primary?'key-primary':'key-row'}" data-gmail>Open in Gmail</button>`:`<button type="button" class="key ${primary?'key-primary':'key-row'}" data-text>Text ${esc(m.name)}</button>`}<button type="button" class="key key-row" data-sent>Sent</button><button type="button" class="key key-quiet" data-dismiss>Dismiss</button></div>
+ ${m.bcc&&!done.has('r-rowan')&&!done.has('r-finley')?`<details class="mq-bcc"><summary class="key key-row">Or one email to ${esc(m.bcc.names)}, in Bcc</summary><div class="mq-msg"><p class="mq-line quiet">Bcc: ${esc(m.bcc.to)} · Subject: ${esc(m.bcc.subject)}</p><div class="mq-acts" style="justify-content:flex-start"><button type="button" class="key key-row" data-bcc>Open in Gmail, in Bcc</button></div><p class="mq-line quiet">Sent marks both. It carries no personal links, so nobody gets a yes or no button.</p></div></details>`:''}
+ </li>`;
+}
+const live=()=>M.filter(m=>!done.has(m.id));
+function queue(){
+ const L=live();
+ if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
+ return `<ol class="mq-list">${L.sort((a,b)=>a.ord-b.ord).map((m,i)=>row(m,i===0)).join('')}</ol>`;
+}
+const STEPS=[['confirm',"You're booked and shift changes","Step 4. Send these the day it happens."],['remind','Reminders for the day before','Step 6. Offered from 5 pm two days before.'],['after','How did it go','Step 8. Offered for 5 days after the shift.'],['before','Setup form and sheets','Before a booking can go ahead.']];
+function grouped(){
+ const L=live();
+ if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
+ return STEPS.map(([k,h,sub])=>{
+  const ms=L.filter(m=>m.step===k).sort((a,b)=>a.ord-b.ord);
+  if(!ms.length) return '';
+  let inner;
+  if(k==='remind'){const days=[...new Set(ms.map(m=>m.date))];inner=days.map(d=>`<h3>${esc(d)}</h3><ul class="mq-list">${ms.filter(m=>m.date===d).map(m=>row(m,false)).join('')}</ul>`).join('');}
+  else inner=`<ul class="mq-list">${ms.map(m=>row(m,false)).join('')}</ul>`;
+  return `<section class="mq-group"><h2>${esc(h)} · ${ms.length}</h2><p class="quiet">${esc(sub)}</p>${inner}</section>`;
+ }).join('');
+}
+function render(){
+ const v=location.hash==='#grouped'?'grouped':'queue';
+ view.innerHTML=v==='grouped'?grouped():queue();
+ document.querySelectorAll('.rv-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
+ const n=live().length;
+ document.getElementById('waiting').textContent=n?`${n} to send. ${sent.length} sent today.`:`Nothing waiting. ${sent.length} sent today.`;
+ document.getElementById('navcount').textContent=String(n);
+ document.getElementById('sentlist').innerHTML=sent.map(s=>`<li><span>${esc(s.label)}, ${esc(s.at)}</span>${s.fixed?'':`<button type="button" class="key key-row" data-undo="${s.id}">Undo</button>`}</li>`).join('');
+}
+const byId=id=>M.find(m=>m.id===id);
+function markSent(ids){
+ ids.forEach(id=>{if(done.has(id))return;done.add(id);const m=byId(id);sent.unshift({id,label:`${m.kind}, to ${m.name}`,at:'6:12 pm'});});
+ render();say('Marked sent. It is on the person\'s history. Undo is under Sent today.');
+}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,a');if(!t)return;
+ const li=t.closest('.mq-row'),id=li&&li.dataset.id;
+ if(t.matches('a[href="#"]')){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.');return;}
+ if(t.dataset.v){location.hash=t.dataset.v;return;}
+ if(t.hasAttribute('data-gmail')){say(`Opens a Gmail draft to ${byId(id).name} with the address, subject and words filled in. Press Send there, then Sent here.`);return;}
+ if(t.hasAttribute('data-text')){say(`Opens a text to ${byId(id).name} with the words filled in, on a phone.`);return;}
+ if(t.hasAttribute('data-bcc')){say('Opens one Gmail draft with both addresses in Bcc. Tap Sent on each row after.');return;}
+ if(t.dataset.copy){say(`Copied ${t.dataset.copy}.`);return;}
+ if(t.hasAttribute('data-sent')){markSent([id]);return;}
+ if(t.hasAttribute('data-dismiss')){done.add(id);render();say("Dismissed. It won't come back, and nothing goes on the person's history.");return;}
+ if(t.dataset.undo){const u=t.dataset.undo;done.delete(u);sent.splice(sent.findIndex(s=>s.id===u),1);render();say('Back on the list.');}
+});
+addEventListener('hashchange',render);
+render();
+}</script>
+</body></html>
