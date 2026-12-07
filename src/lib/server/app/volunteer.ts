@@ -176,11 +176,16 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	// A volunteer booked onto a private event sees it on their own page (spec section 9).
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	return views
-		.flatMap((s) =>
-			[...s.people, ...s.gone]
-				.filter((p) => p.personKey === personKey && p.cancelReason !== 'swapped' && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state))
-				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }))
-		)
+		.flatMap((s) => {
+			const theirs = [...s.people, ...s.gone].filter(
+				(p) => p.personKey === personKey && p.cancelReason !== 'swapped' && ['pencilled', 'booked', 'confirmed', 'cancelled'].includes(p.state)
+			);
+			// Put me back books a new row and leaves the cancelled one as the record: the live booking stands for both (eight-volunteer run, 2026-12-07).
+			const live = theirs.some((p) => p.state !== 'cancelled');
+			return theirs
+				.filter((p) => !(live && p.state === 'cancelled'))
+				.map((p) => ({ shift: publicShift(s), bookingKey: p.bookingKey, state: p.state, plusOne: p.plusOne, start: zonedInstant(s.date, s.start, group.time_zone) }));
+		})
 		.filter((x) => x.start > now)
 		.sort((a, b) => a.start.getTime() - b.start.getTime());
 }

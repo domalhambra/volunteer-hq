@@ -1194,7 +1194,8 @@ describe('the follow-up: fix round 1 (D1)', () => {
 		// The report's count went to Shifts; the Sheet log was written through syncStack.
 		expect((await scoped().select(schema.sheet_write)).length).toBeGreaterThan(0);
 		const lines = (await scoped().select(schema.change)).filter((l) => l.by === `volunteer:${CASEY}`);
-		expect(lines.map((l) => l.table_name).sort()).toEqual(['sheet_ask', 'sheet_stack', 'shift_report']);
+		// "I'll bring them to you" is also the plan's way back (Return plan), in the same batch.
+		expect(lines.map((l) => l.table_name).sort()).toEqual(['sheet_ask', 'sheet_plan', 'sheet_stack', 'shift_report']);
 		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
 	});
 });

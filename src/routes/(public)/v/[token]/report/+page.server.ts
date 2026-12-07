@@ -65,6 +65,10 @@ const PLACE_WORDS = { good: 'Busy. Worth going back.', time: 'Worth going back, 
 const BACK_WORDS = { pickup: 'Please pick them up from me', bring: "I'll bring them to you" } as const;
 const STEP_WORDS = { went: 'Did you go', sheets: 'Sheets', place: 'The place', check: 'Check and send' } as const;
 
+/** Words, then the note as its own sentence: one full stop between, never two ("Busy. Worth going back.. note"). */
+const withNote = (words: string, note: string | null | undefined) =>
+	note ? `${words}${/[.!?]$/.test(words) ? '' : '.'} ${note}` : words;
+
 /** The Check and send rows, in the mockup's words, each with its Change address. */
 function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuStep) => string) {
 	const rows: { label: string; words: string; href: string }[] = [];
@@ -76,7 +80,7 @@ function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuSt
 		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('sheets') });
 		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you pick them up from someone' : 'we drop them off'}`, href: at('sheets') });
 	}
-	if (d.place) rows.push({ label: 'The place', words: PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : '') + (d.note ? `. ${d.note}` : ''), href: at('place') });
+	if (d.place) rows.push({ label: 'The place', words: withNote(PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : ''), d.note), href: at('place') });
 	return rows;
 }
 

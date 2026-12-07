@@ -466,6 +466,35 @@ describe('fix round 1: more card actions (M5)', () => {
 		at(NOW.toISOString());
 	};
 
+	test('synced: a lot given to a runner counts in their load until it is delivered (eight-volunteer run)', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await avery('pickup');
+		// Casey's sheets, already given to Lea on her plan: one lot, not yet delivered.
+		await shift('app:s-casey', '2026-12-18', 'app:place-union');
+		await book('app:b-casey', K.casey, 'app:s-casey');
+		await scoped().insert(schema.sheet_plan, {
+			booking_key: 'app:b-casey',
+			person_key: K.casey,
+			shift_key: 'app:s-casey',
+			has: 'dropoff',
+			sheets: 5,
+			answered_at: NOW,
+			answered_by: `volunteer:${K.casey}`,
+			assigned_at: NOW,
+			assigned_by: LEA,
+			giver_kind: 'runner',
+			giver: K.lea
+		});
+		const labels = async () => {
+			const give = (await card((x) => x.id === 'plan:app:b-avery'))!.actions.find((a) => a.kind === 'give');
+			return give?.kind === 'give' ? give.choices.map((x) => x.label) : [];
+		};
+		expect(await labels()).toEqual(expect.arrayContaining(['Lea · 1 run', 'Rowan · 0 runs']));
+		// Delivered on is typed: the lot is done and leaves the load.
+		await scoped().insert(schema.handoff, { source_key: 'app:h-casey', source_row: 0, person_key: K.casey, date: '2026-12-13', what_happened: 'Blank sheets delivered', volunteer: 'Casey Placeholder', sheets: 5 });
+		expect(await labels()).toEqual(expect.arrayContaining(['Lea · 0 runs']));
+	});
+
 	test('blank sheets to collect at booking go to a drop spot or At the shift through markAssigned', async () => {
 		await avery('pickup');
 		const c = await card((x) => x.id === 'plan:app:b-avery');

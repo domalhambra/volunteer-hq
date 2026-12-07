@@ -15,6 +15,7 @@ import type { SheetsPick } from '../../schedule/picks';
 import { rowKey } from '../../workbook/keys';
 import { ID_HEADER } from '../../workbook/shape';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
+import { queuePlanCells } from '../sync/planCells';
 import { markPending } from '../sync/watch';
 import { newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
@@ -529,6 +530,8 @@ export async function answer(
 			const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
 			await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
 			await queueWrite(t, orgId, filled.write);
+			// The new row carries the plan's Sheets plan and Return plan, as the cancelled row did (eight-volunteer run, 2026-12-07).
+			await queuePlanCells(t, orgId, filled.key);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}

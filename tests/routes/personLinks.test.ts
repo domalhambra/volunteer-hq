@@ -990,6 +990,10 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(text(p.body)).toContain('Type how many sheets you would like.');
 			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=good&step=check`;
 			expect(text((await go(token, at)).body)).toContain('3 sheets, we drop them off');
+			// A note after "Busy. Worth going back." gets one full stop, never two (eight-volunteer run, 2026-12-07).
+			const noted = text((await go(token, `${at}&note=Shady`)).body);
+			expect(noted).toContain('Busy. Worth going back. Shady');
+			expect(noted).not.toContain('..');
 			await sendAt(token, at);
 			expect(await db.select().from(schema.sheet_ask)).toMatchObject([{ person_key: DEVON, count: 3, how: 'dropoff' }]);
 			const thanks = text((await go(token, rbase(token, key))).body);

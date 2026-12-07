@@ -1,15 +1,16 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
-import { HOLDS_SPOT, type ReportReturn } from '../db/schema';
+import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { pickupLink } from './pickupLink';
 import { shiftEnd } from '../../workbook/cells';
 import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '../../schedule/dates';
 import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
-import { reportNext, type ReportStep } from '../../schedule/sheets';
+import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { syncStack } from '../sync/sheetLog';
+import { queuePlanCells } from '../sync/planCells';
 import { flush } from './book';
 import { inGroup, insertTracked, logChange, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
@@ -489,10 +490,22 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	await putPickupRun(t, group, booking, row.return_how === 'pickup' ? row : null, now, track);
 	if (!writesWorkbook(group.mode)) return false;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
-	if (!plan?.stack_id) return false;
+	// The answer is the plan's way back too, so Return plan on the booking's Shifts row says it (eight-volunteer run, 2026-12-07).
+	let queued = false;
+	const how = planReturn(row.return_how);
+	if (plan && how && (plan.return_how !== how || !plan.return_answered_at)) {
+		const set = { return_how: how, return_where: how === 'handover' ? null : row.return_where, return_answered_at: now };
+		if (track) await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `Way back for ${track.short}: ${returnLine(how, set.return_where)}.` }, 'sheet_plan', plan.id, set);
+		else await scoped.update(schema.sheet_plan, set, eq(schema.sheet_plan.id, plan.id));
+		if ((await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
+	}
+	if (!plan?.stack_id) return queued;
 	const log = await syncStack(t, group.id, plan.stack_id);
-	return !!log && log.queued.length > 0;
+	return (!!log && log.queued.length > 0) || queued;
 }
+
+/** A report's way back as a plan's (W14): the three a Return plan word names; keep, none and unsure leave the plan as it is. */
+const planReturn = (how: ReportReturn | null): ReturnHow | null => (how === 'pickup' || how === 'dropoff' || how === 'handover' ? how : null);
 
 /** A tracked save's history: who, the batch, and the person's short name for the lines. */
 type Track = { by: string; batch: string; short: string };
