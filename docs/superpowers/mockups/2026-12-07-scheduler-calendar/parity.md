@@ -109,3 +109,34 @@ The sign-up link opens a person's own page from their phone or email alone, so a
   - My call: Highlights shows no stop key, so it stays plain for Dennis.
 - **Fixed: the stop key showed white text on white (Dom, 2026-12-07).** The stop buttons and the Whose runs buttons set no text colour, so a browser in dark mode drew them white on a white card. Both now use the app's text colour. The key was also renamed from `track` to `stopkey`, since `app.css` already styles `.track` as a progress bar. Checked in dark mode across every view: no white-on-white controls remain.
 - **Switching views saves it, and says so (Dom, 2026-12-07: "If Lea chooses highlights, will it save that as her default look then?").** Yes. Switching away from a person's opening view saves the new one, with a quiet line: "Saved: Pipeline opens on Highlights for you from now on." Switching back saves that view again, with no line.
+
+## Comment threads
+
+The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-board-design.md`. Each thread on the artifact, with its state (`mocked`, `built`, `checked`, or `answered` for a question with no change). The "Left out on purpose" list above predates the runner rulings; the runner calendar is now in scope.
+
+| Thread | Ask | Spec | State |
+|---|---|---|---|
+| 25d4ca11 | Spots more visual | 4.2 | mocked (resolved by Dom before the parity check) |
+| d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | mocked |
+| 523a96c2 | Sign-up line in Dom's words | 5 | mocked |
+| c3b9e2ea | Calendar line in Dom's words | 4.1 | mocked |
+| f295b57a | Your shifts as a working panel above the calendar | 4.1 | mocked |
+| 83b16c0a | "Never mind, remove this shift" | 4.3 | mocked |
+| 890907eb | "I already have sheets" vs Next | 4.3 | mocked |
+| 3854d24e | Pick up and drop off the same? | 4.3 | answered |
+| c6884358 | Say why sheets are needed | 4.3 | mocked |
+| f2db4367 | "I'll pick them up from someone" | 4.3 | mocked |
+| d9455d43 | "Message", not "text" | 4.3, 11 | mocked |
+| 3b075949 | Make the booking area read as booking more | 4.1 | mocked |
+| ce9106a7 | Carrying as a question to update now | 7 | mocked |
+| d74f0bfa | Coordination happens by phone | 7 | mocked |
+| 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | mocked |
+| 4d20df48 | Location on board cards | 8.2 | mocked |
+| 19c438bb | "When and where" | 7, 8.2 | mocked |
+| a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | mocked |
+| a0194c68 | Phone day as a pop-over | 4.2 | mocked |
+| dc3fdef9 | "When and where regarding what?" | 8.3 | mocked |
+| 0e095b03 | "Can't make what?" | 8.2, 8.3 | mocked |
+| d7e21674 | White on white on the stop key | 8.1 | mocked |
+| a91d08af | White on white on Whose runs | 8.1 | mocked |
+| 7d087c10 | Switching views saves the default | 8.1 | mocked |
