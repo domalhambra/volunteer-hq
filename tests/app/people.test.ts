@@ -648,7 +648,7 @@ describe('Reviewed: a new sign-up is held until an organizer looks at it', () =>
 		expect(isHeld(await personOf(added.key))).toBe(false);
 	});
 
-	test('someone from the Setup form or the sign-up page is held; one from People is not', async () => {
+	test('someone from the Onboarding form or the sign-up page is held; one from People is not', async () => {
 		expect(isHeld(await signUp('email:t1@example.org', 'Signups'))).toBe(true);
 		expect(isHeld(await signUp('email:t2@example.org', 'Form responses (raw)'))).toBe(true);
 		expect(isHeld(await signUp('email:t3@example.org', 'Sign-up page'))).toBe(true);

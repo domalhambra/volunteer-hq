@@ -63,7 +63,7 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): 
 	return { personKey: found[0].source_key };
 }
 
-/** A synced group books no one without the Setup form on file (D12). Other groups always can. */
+/** A synced group books no one without the Onboarding form on file (D12). Other groups always can. */
 export async function mayBook(db: Db, group: Group, personKey: string): Promise<boolean> {
 	if (!writesWorkbook(group.mode)) return true;
 	const [p] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
@@ -119,7 +119,7 @@ export type OpenSpot = PublicShift;
 
 /**
  * Open spots a volunteer can take: not private, not started, in the next `days`
- * days. In a synced group, none for a person without the Setup form on file.
+ * days. In a synced group, none for a person without the Onboarding form on file.
  */
 export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
 	return (await bookable(db, group, now, days, self)).filter((s) => s.open > 0);
@@ -189,7 +189,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
  * Finds a person by email, ignoring case, then by phone digits. No match makes
  * a new person marked New. A match overwrites nothing (spec section 7).
  * `firstSeenAt` stamps a new person's `first_seen_at`: the time for a volunteer's
- * own sign-up, null for a list import, which would flood the Setup form step.
+ * own sign-up, null for a list import, which would flood the Onboarding form step.
  */
 export async function matchOrAdd(
 	t: Db,

@@ -1,7 +1,7 @@
 /**
  * Which bookings and people a read sees for the first time, so the app can
  * stamp `booking.booked_seen_at` and `person.first_seen_at`. A stamp is what
- * puts a You're booked or a Setup form email on the Messages tab, so a table
+ * puts a You're booked or a Onboarding form email on the Messages tab, so a table
  * that was empty before the read (a first read, or a reconnect) stamps nothing:
  * otherwise every booking and person already there would be offered an email.
  */

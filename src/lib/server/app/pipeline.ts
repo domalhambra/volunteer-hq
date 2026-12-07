@@ -190,7 +190,7 @@ const GAP_COUNT: Record<string, [string, string]> = {
 	'No phone or email': ['has no phone or email', 'have no phone or email'],
 	'No part of town': ['has no part of town', 'have no part of town'],
 	'No address to deliver to': ['has no address to deliver to', 'have no address to deliver to'],
-	'Setup form not on file': ['has no Setup form on file', 'have no Setup form on file'],
+	'Onboarding form not on file': ['has no Onboarding form on file', 'have no Onboarding form on file'],
 	'No pickup address': ['has no pickup address', 'have no pickup address']
 };
 /** The leads for stops 2 and 6 are pending Dom (docs/decisions.md, 2026-12-05). */
@@ -722,7 +722,7 @@ function gapsFor(id: StopId | null, p: typeof schema.person.$inferSelect, plan: 
 	} else if (id === 'assigned') {
 		if (petitionOn && plan?.has === 'dropoff' && !filled(plan.deliver_to) && !home) out.push('No address to deliver to');
 		if (reach) out.push('No phone or email');
-		if (synced && !p.setup_on_file) out.push('Setup form not on file');
+		if (synced && !p.setup_on_file) out.push('Onboarding form not on file');
 	} else if (id === 'return') {
 		const pickup = b?.report?.returnHow === 'pickup' || (!b?.report && b?.plan?.returnHow === 'pickup');
 		if (pickup && !filled(b?.report?.returnWhere ?? b?.plan?.returnWhere) && !home) out.push('No pickup address');
@@ -1137,7 +1137,7 @@ export type JobScreen = keyof typeof JOB_STOP;
 
 /**
  * The job behind one message on `/messages?only=<about>` (D8): a report ask
- * moves people as the report does, a sheets ask or the Setup form as the
+ * moves people as the report does, a sheets ask or the Onboarding form as the
  * sheets screen does. Any other message, or the whole page, is `messages`.
  */
 export function messageJob(only: string | null): JobScreen {

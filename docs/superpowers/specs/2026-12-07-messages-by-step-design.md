@@ -22,7 +22,7 @@ The app already writes most of these emails. What is missing:
 - **You're booked** carries no "Before your shift" list, and in a synced group it is never offered for a booking typed on Shifts in the workbook. That is most bookings in the live group.
 - **The reminder** has no campaign contact.
 - **How did it go** is offered for 3 days only, and asks for counts and the sheets' way back, not the rest of Dennis's step 8 questions.
-- **Ask about sheets** and **the Setup form** are offered only one at a time from Pipeline and People, never on Messages.
+- **Ask about sheets** and **the Onboarding form** are offered only one at a time from Pipeline and People, never on Messages.
 - The page is a long list of cards with five buttons each. On the call Dennis said the volunteer page was "too busy", "way too much", and that it overwhelms him. He asked for a simple Home Highlights view beside the full one.
 
 ## 2. Goals, non-goals, anti-goals
@@ -65,8 +65,8 @@ The step names are Dom's for steps 6 and 8. The other two are proposed in the sa
 
 | Step | Email | Offered when | Leaves the step when |
 |---|---|---|---|
-| Before Booking: Setup Form and Sheets | Setup form (`setupFormAsk`) | A person with no Setup form on file, not archived, first seen in the last 7 days, and the group has a Setup form link | Sent, not sending, or Setup form on file |
-| Before Booking: Setup Form and Sheets | Ask about sheets (`askSheets`) | Petition on; a booked or confirmed booking with no sheets plan, whose shift is today or later and within `LATE.sheetsSoonDays` (3) days | Sent, not sending, a sheets plan exists, or the shift starts |
+| Before Booking: Send Onboarding Form, Ask About Sheets | Onboarding form (`setupFormAsk`) | A person with no Onboarding form on file, not archived, first seen in the last 7 days, and the group has a Onboarding form link | Sent, not sending, or Onboarding form on file |
+| Before Booking: Send Onboarding Form, Ask About Sheets | Ask about sheets (`askSheets`) | Petition on; a booked or confirmed booking with no sheets plan, whose shift is today or later and within `LATE.sheetsSoonDays` (3) days | Sent, not sending, a sheets plan exists, or the shift starts |
 | Confirmation: After Booking | You're booked (`booked`) | A booking first seen as booked or confirmed after this feature ships, shift in the future, by any source: the app, the volunteer's link, or a row typed on Shifts | Sent, not sending, or the shift starts |
 | Confirmation: After Booking | Shift changed (`changed`) | An organizer moved or took off a person in the app, as now | Sent, not sending, or the shift starts |
 | Reminder: The Day Before | Reminder, per person (`reminder`) and per place in Bcc (`placeReminder`) | As now: tomorrow's shifts, and the day after's from 5 pm today. Never a pencilled-in person | Sent, not sending, or the shift starts |
@@ -74,9 +74,9 @@ The step names are Dom's for steps 6 and 8. The other two are proposed in the sa
 
 **Decision: You're booked wins over a reminder.** When a booking was first seen as booked inside its reminder window (from 5 pm two days before the shift), the reminder for that person is not offered, whether You're booked is waiting, sent or not sending. The You're booked email already names the day, place and list. Why: two emails in one evening for one shift is noise.
 
-**Decision: the Setup form email stops after 7 days.** After that the person keeps the existing Send the Setup form key on People and Pipeline. Why: the step should hold today's work, not a backlog.
+**Decision: the Onboarding form email stops after 7 days.** After that the person keeps the existing Send the Onboarding form key on People and Pipeline. Why: the step should hold today's work, not a backlog.
 
-People reach Before Booking by being added to People by hand: a name and cell from Ankit's list, or someone met at an event. The sign-up link never lets anyone book without a Setup form on file (thread bcb29808).
+People reach Before Booking by being added to People by hand: a name and cell from Ankit's list, or someone met at an event. The sign-up link never lets anyone book without a Onboarding form on file (thread bcb29808).
 
 ### When it is due, and the words
 
@@ -86,7 +86,7 @@ Each email has a due time. Within a step, emails are in due order, then by shift
 |---|---|---|
 | Reminder | 8 pm the evening before the shift | "Send before 8 pm today", or "Send tomorrow, before 8 pm" |
 | You're booked, Shift changed | When first offered | "Send now" |
-| Setup form | When first offered | "Send now" |
+| Onboarding form | When first offered | "Send now" |
 | Ask about sheets | 3 days before the shift, which is when it is first offered | "Send now" |
 | How did it go | The morning after the shift | "N days left to ask" |
 
@@ -110,7 +110,7 @@ The step slugs are `before`, `confirm`, `remind` and `after`.
 - The step name as the page heading, then "Email 1 of 3".
 - One email, on paper, in large type:
   - "To <first name>" at title size.
-  - The shift in words, the due words, and a short note in muted text (for example "Not confirmed yet", "Typed on Shifts by Lea", "No Setup form on file").
+  - The shift in words, the due words, and a short note in muted text (for example "Not confirmed yet", "Typed on Shifts by Lea", "No Onboarding form on file").
   - No email on file: an amber line "No email on file. Text <first> at <phone> instead." and the primary key becomes "Text <first>" (`smsLink`).
   - Two keys: **Open in Gmail** (primary, `gmailLink`) and **Sent, next one**.
   - If Dennis's lines are not ready (section 6): a limonite tag "N lines wait for Dennis" and "Left out of the email until Dennis fills them in."
@@ -166,8 +166,8 @@ A synced read already brings each Shifts row in as a booking. "First seen as boo
 
 - `booking.booked_seen_at` (timestamp, null): the first time the app saw this booking booked or confirmed. Set by the reader and by `src/lib/server/app/book.ts`. A null row is never offered You're booked. This is what stops the flood.
   - The migration leaves workbook rows null. **Decision:** it stamps every booking made by an organizer in the app or at sign-up (source organizer or signup, the bookings the old Messages page offered You're booked for) whose shift is in the future and whose You're booked has no `message_sent` row, so what Messages offers today does not vanish on ship day. A booking on the volunteer's own link (source volunteer) stays null, as the old page never offered it. The stamp is 7 days before the migration time, not the migration time itself: a stamp inside a shift's reminder window (from 5 pm two days before) would make You're booked win and hold back that shift's reminder.
-  - **Decision: a first read stamps nothing.** When a read finds the group's booking table empty (a group's first read, or a reconnect after Stop removed the mirrored tables), it leaves every row it inserts null. The same holds for `person.first_seen_at` and an empty person table. Why: otherwise a reconnect offers You're booked for every future booking and the Setup form to everyone without one.
-- `person.first_seen_at` (timestamp, null): set by the reader when it inserts a People row it has not seen, and by the app when it adds a person. Existing rows stay null and are never offered the Setup form email.
+  - **Decision: a first read stamps nothing.** When a read finds the group's booking table empty (a group's first read, or a reconnect after Stop removed the mirrored tables), it leaves every row it inserts null. The same holds for `person.first_seen_at` and an empty person table. Why: otherwise a reconnect offers You're booked for every future booking and the Onboarding form to everyone without one.
+- `person.first_seen_at` (timestamp, null): set by the reader when it inserts a People row it has not seen, and by the app when it adds a person. Existing rows stay null and are never offered the Onboarding form email.
 - `org.before_shift_words` (text), `org.before_shift_ready` (boolean), `org.day_contact_words` (text), `org.day_contact_ready` (boolean).
 - `LATE.reportAskDays` becomes 5. It is used only by `reportMessages`.
 - A dismissed `message_sent` row keeps its `person_key` (today it is written null), so Not sending can name the person. The kind is read from the `about` prefix (`reminder:`, `booked:`, `report:` and so on).
@@ -186,7 +186,7 @@ Fixtures use made-up rows only.
 - How did it go is offered on day 5 after the shift and not on day 6.
 - A first read into an empty group stamps no booking and no person; a later read stamps only the rows it has not seen.
 - An app booking made before ship, still waiting for You're booked, is still offered after the migration.
-- The Setup form email is offered for a person first seen today with no Setup form, not for a null `first_seen_at`, and not after 7 days.
+- The Onboarding form email is offered for a person first seen today with no Onboarding form, not for a null `first_seen_at`, and not after 7 days.
 - Ask about sheets is offered 3 days before the shift and leaves once a sheets plan exists.
 - Bring it back returns a dismissed email to its step; Undo on Sent today returns a sent one and removes the contact line.
 - The step home lists four steps with counts and the next name; a step view shows one email and "Email 1 of N"; both render on the server without JavaScript.
@@ -203,7 +203,7 @@ Fixtures use made-up rows only.
 
 For Dom:
 
-- The names of the first two steps ("Before Booking: Setup Form and Sheets", "Confirmation: After Booking") are proposed, not confirmed.
+- Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets", and the form is the Onboarding form everywhere the app shows it. The workbook's People column keeps its own name, "Setup form on file".
 
 - Dennis's hand-in checklist (`docs/superpowers/mockups/2026-12-06-dennis-asks/parity.md`, ask 5) was mocked on a workbook Wording tab with a Cleared to send tick. With these words in Settings, it may belong in Words in emails too, so all of Dennis's approved wording sits in one place.
 

@@ -106,7 +106,7 @@ describe('messages', () => {
 	});
 });
 
-describe('the report, sheets and Setup form messages', () => {
+describe('the report, sheets and Onboarding form messages', () => {
 	const link = 'https://example.org/v/abc';
 
 	test("the report message carries the volunteer's report link", () => {
@@ -141,7 +141,7 @@ describe('the report, sheets and Setup form messages', () => {
 		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
 	});
 
-	test("the Setup form message carries the group's Setup form link", () => {
+	test("the Onboarding form message carries the group's Onboarding form link", () => {
 		const m = setupFormAsk({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: 'https://example.org/setup', group: 'Made-up Group' });
 		expect(m).toMatchObject({ about: 'setup:p1', kind: 'setup', to: ['avery@example.org'], bcc: false, toName: 'Avery' });
 		expect(m.body).toContain('https://example.org/setup');

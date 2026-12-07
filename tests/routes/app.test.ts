@@ -192,14 +192,14 @@ describe('placing someone on /book by mode', () => {
 	const place = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
 	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
 
-	test('synced opens /book and the place action answers with the Setup form note, not a 403', async () => {
+	test('synced opens /book and the place action answers with the Onboarding form note, not a 403', async () => {
 		await setMode('synced');
 		const page = await open();
 		expect(page.thrown).toBeUndefined();
 		const r = await place();
-		// The made-up person has no Setup form on file, so the place is refused with that note (D12), not a 403.
+		// The made-up person has no Onboarding form on file, so the place is refused with that note (D12), not a 403.
 		expect(r.thrown).toBeUndefined();
-		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Fill in the Setup form first. Then you can pick a shift.' } });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Fill in the Onboarding form first. Then you can pick a shift.' } });
 	});
 
 	test('a +1 from a synced group is a 403 and writes nothing; moved still takes it', async () => {
@@ -793,7 +793,7 @@ describe('settings', () => {
 		expect(body).toContain('For new volunteers');
 	});
 
-	test('Settings refuses a Setup form link that is not https', async () => {
+	test('Settings refuses a Onboarding form link that is not https', async () => {
 		const r = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'http://forms.example.org/setup' } })));
 		expect(r.returned).toMatchObject({ status: 400 });
 		const ok = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: 'https://forms.example.org/setup' } })));
@@ -1023,7 +1023,7 @@ describe('messages', () => {
 		expect(data.one?.body).toContain(`/sheets?booking=${encodeURIComponent(b.source_key)}`);
 	});
 
-	test('the Setup form message carries the group\'s Setup form link', async () => {
+	test('the Onboarding form message carries the group\'s Onboarding form link', async () => {
 		await moveOver(db, orgId, new Date());
 		await db.update(schema.org).set({ setup_form_url: 'https://example.org/setup-form' }).where(eq(schema.org.id, orgId));
 		const data = await loadPage(`/messages?only=${encodeURIComponent(`setup:${BLAKE}`)}`);

@@ -252,7 +252,7 @@ async function reportItems(db: Db, group: Group, now: Date, origin: string): Pro
 
 /**
  * One message by its `about`, for `/messages?only=` (the job page behind "Write
- * the report ask", "Ask Robin about sheets" and "Send Sky the Setup form").
+ * the report ask", "Ask Robin about sheets" and "Send Sky the Onboarding form").
  * Null when the thing it is about is gone or has nothing to send.
  */
 export async function oneMessage(db: Db, group: Group, about: string, now: Date, origin: string): Promise<Message | null> {
@@ -464,8 +464,8 @@ async function reminderOffers(db: Db, group: Group, now: Date, origin: string, h
 }
 
 /**
- * The Setup form (spec 4): a person first seen in the last 7 days, not
- * archived, with no Setup form on file, when the group has a Setup form link.
+ * The Onboarding form (spec 4): a person first seen in the last 7 days, not
+ * archived, with no Onboarding form on file, when the group has a Onboarding form link.
  */
 async function setupOffers(db: Db, group: Group, now: Date): Promise<Offer[]> {
 	if (!group.setup_form_url) return [];
@@ -480,12 +480,12 @@ async function setupOffers(db: Db, group: Group, now: Date): Promise<Offer[]> {
 			const day = todayIn(group.time_zone, p.first_seen_at!);
 			const message = setupFormAsk({ personKey: p.source_key, name: p.name ?? 'there', email: p.email, link: group.setup_form_url!, group: group.name });
 			const what = day === today ? 'Added to People today' : `Added to People on ${shortDateWords(day)}`;
-			return offer(group, now, { message, offeredAt: p.first_seen_at!, shift: null, what, note: 'No Setup form on file' });
+			return offer(group, now, { message, offeredAt: p.first_seen_at!, shift: null, what, note: 'No Onboarding form on file' });
 		})
 		.filter(present);
 }
 
-/** The Setup form email is offered for this many days after a person is first seen (spec 4). */
+/** The Onboarding form email is offered for this many days after a person is first seen (spec 4). */
 const SETUP_OFFER_DAYS = 7;
 
 /**

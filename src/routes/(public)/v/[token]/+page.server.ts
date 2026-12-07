@@ -65,7 +65,7 @@ export const load: PageServerLoad = async (event) => {
 	const today = todayIn(group.time_zone, now);
 	const mine = await myShifts(getDb(), group, person.source_key, now);
 	const live = mine.filter((m) => m.state !== 'cancelled');
-	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Setup form (D12).
+	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Onboarding form (D12).
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
 	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));

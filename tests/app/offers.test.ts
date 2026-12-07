@@ -300,18 +300,18 @@ describe("You're booked wins over the reminder", () => {
 	});
 });
 
-describe('Setup form', () => {
+describe('Onboarding form', () => {
 	beforeEach(async () => {
 		await setGroup({ setup_form_url: 'https://forms.example.org/setup' });
 		await readAgain(grown(), SECOND_READ);
 	});
 
-	test('a person added on a second read is offered the Setup form that day', async () => {
+	test('a person added on a second read is offered the Onboarding form that day', async () => {
 		const o = (await list(new Date('2025-12-01T22:00:00Z'))).find((x) => x.message.about === `setup:${EMERY}`);
 		expect(o).toBeTruthy();
 		expect(o!.step).toBe('before');
 		expect(o!.what).toBe('Added to People today');
-		expect(o!.note).toBe('No Setup form on file');
+		expect(o!.note).toBe('No Onboarding form on file');
 		expect(o!.due.at).toEqual(SECOND_READ);
 		expect(kinds(await list(new Date('2025-12-01T22:00:00Z')), 'setup')).toHaveLength(1);
 	});
@@ -325,12 +325,12 @@ describe('Setup form', () => {
 		expect(kinds(await list(new Date('2025-12-09T22:00:00Z')), 'setup')).toEqual([]);
 	});
 
-	test('not when the group has no Setup form link', async () => {
+	test('not when the group has no Onboarding form link', async () => {
 		await setGroup({ setup_form_url: null });
 		expect(kinds(await list(new Date('2025-12-01T22:00:00Z')), 'setup')).toEqual([]);
 	});
 
-	test('not once the Setup form is on file', async () => {
+	test('not once the Onboarding form is on file', async () => {
 		await db.update(schema.person).set({ setup_on_file: true }).where(eq(schema.person.source_key, EMERY));
 		expect(kinds(await list(new Date('2025-12-01T22:00:00Z')), 'setup')).toEqual([]);
 	});

@@ -85,8 +85,8 @@ async function personName(t: Db, orgId: string, key: string) {
 	return p && !p.archived ? shortName(p.name ?? p.email) : null;
 }
 
-/** The words a synced group answers someone without the Setup form on file (D12). */
-export const SETUP_FIRST = 'Fill in the Setup form first. Then you can pick a shift.';
+/** The words a synced group answers someone without the Onboarding form on file (D12). */
+export const SETUP_FIRST = 'Fill in the Onboarding form first. Then you can pick a shift.';
 
 /** The group writes its workbook: each change here is queued for Shifts. Read inside the transaction. */
 async function writes(t: Db, orgId: string): Promise<boolean> {
@@ -127,7 +127,7 @@ type Write = Parameters<typeof queueWrite>[2];
  * spot). Open rows are the ones the last read saw with no Volunteer and no
  * Status, in sheet order, plus rows the app cleared or added since. A row a
  * booking still holds is not open, so two bookings before the next read never
- * pick the same row. Needs the Setup form on file (D12).
+ * pick the same row. Needs the Onboarding form on file (D12).
  */
 async function fillOpenRow(
 	t: Db,
@@ -213,7 +213,7 @@ export type Place = {
  * Tentative (Asked for a pencil-in): it fills one of the shift's open rows (one
  * row per spot), taking its ID; with no open row the shift is full. The
  * write is queued in the transaction and sent once it commits. A synced group
- * books no one without the Setup form on file (D12).
+ * books no one without the Onboarding form on file (D12).
  */
 export async function placePerson(db: Db, orgId: string, zone: string, p: Place): Promise<BookResult> {
 	const now = p.now ?? new Date();

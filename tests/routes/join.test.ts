@@ -83,7 +83,7 @@ const WORDS = {
 const HELD = 'email:sam.held@example.org';
 const MODES = ['moved', 'synced'] as const;
 const setMode = (mode: (typeof MODES)[number]) => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
-/** A made-up person who came in through the Setup form and is not yet reviewed (spec 5). */
+/** A made-up person who came in through the Onboarding form and is not yet reviewed (spec 5). */
 const addHeld = () =>
 	db.insert(schema.person).values({ org_id: orgId, source_key: HELD, source_row: 0, name: 'Sam Held', email: 'sam.held@example.org', phone: '2025550199', source_tab: 'Form responses (raw)', is_new: true });
 const people = async () => (await db.select().from(schema.person)).length;
@@ -174,7 +174,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect((r.thrown as { location: string }).location).toMatch(/^\/v\/[A-Za-z0-9_-]{40,}\?first=1$/);
 	});
 
-	test('not found: We couldn\'t find you, with Try again and the Setup form link', async () => {
+	test('not found: We couldn\'t find you, with Try again and the Onboarding form link', async () => {
 		for (const mode of MODES) {
 			await setMode(mode);
 			const r = await find({ who: 'nobody@example.org' });
@@ -183,9 +183,9 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			const t = text(body);
 			expect(t, mode).toContain(WORDS.notFound);
 			expect(t, mode).toContain('nobody@example.org is not on our volunteer list.');
-			expect(t, mode).toContain('Check it and try again. If you are new, fill in the Setup form first. An organizer then sends you your own link.');
+			expect(t, mode).toContain('Check it and try again. If you are new, fill in the Onboarding form first. An organizer then sends you your own link.');
 			expect(body, mode).toMatch(/<form method="POST">\s*<input type="hidden" name="who" value="nobody@example.org"\/?>\s*<input type="hidden" name="retry" value="1"\/?>[\s\S]*?<button type="submit" class="key key-primary"[^>]*>(<!---->)?Try again/);
-			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the Setup form</a>`));
+			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the Onboarding form</a>`));
 			expect(primaries(body), mode).toBe(1);
 		}
 	});
@@ -202,15 +202,15 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(Object.keys(join.actions)).toEqual(['default']);
 	});
 
-	test('a moved group with no Setup form address points new people to its own sign-up form; a synced one says to ask', async () => {
+	test('a moved group with no Onboarding form address points new people to its own sign-up form; a synced one says to ask', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		await setMode('moved');
 		const moved = finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' })));
-		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the Setup form</a>`));
+		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the Onboarding form</a>`));
 		await setMode('synced');
 		const synced = text(finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' }))));
-		expect(synced).toContain('Ask your organizer for the Setup form.');
-		expect(synced).not.toContain('Open the Setup form');
+		expect(synced).toContain('Ask your organizer for the Onboarding form.');
+		expect(synced).not.toContain('Open the Onboarding form');
 	});
 
 	test('an empty find asks again; an archived person, or two with one phone, are not found', async () => {
@@ -224,7 +224,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(text(finderHtml(await loadFinder(), returned(await find({ who: '202-555-0102' }))))).toContain(WORDS.notFound);
 	});
 
-	test('a synced group sends a found person without the Setup form to their own link, which keeps the Setup-form gate (D12)', async () => {
+	test('a synced group sends a found person without the Onboarding form to their own link, which keeps the Setup-form gate (D12)', async () => {
 		const r = await find({ who: 'devon@example.org' });
 		const location = (r.thrown as { location: string }).location;
 		const token = location.split('/')[2].split('?')[0];

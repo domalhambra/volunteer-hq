@@ -296,7 +296,7 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(body).toContain(`?pick=${enc(MARKET_NEXT)}&amp;step=check&amp;swap=${enc(key)}`);
 	});
 
-	test('a synced group: no Change to another shift, and the Setup form gate replaces the booking area', async () => {
+	test('a synced group: no Change to another shift, and the Onboarding form gate replaces the booking area', async () => {
 		db = await testDb();
 		held.db = db;
 		orgId = await seededGroup(db, withSetupForms(makeWorkbook(), ['Blake Sample']));
@@ -304,7 +304,7 @@ describe('the own link: Your shifts and what is kept', () => {
 		const blake = text((await page(await personToken(db, orgId, BLAKE))).body);
 		expect(blake).not.toContain('Change to another shift');
 		const devon = await page(await personToken(db, orgId, DEVON));
-		expect(text(devon.body)).toContain('Fill in the Setup form first.');
+		expect(text(devon.body)).toContain('Fill in the Onboarding form first.');
 		expect(devon.body).not.toMatch(/class="cal[ "]/);
 	});
 

@@ -28,7 +28,7 @@ export type PersonRow = RowBase & {
 	usualDays: string | null;
 	usualTimes: string | null;
 	/**
-	 * The Setup form is on file (D12): "Setup form on file" (People column V)
+	 * The Onboarding form is on file (D12): "Setup form on file" (People column V)
 	 * reads Yes, Staff or "Staff, not needed". A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;

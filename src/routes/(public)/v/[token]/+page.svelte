@@ -486,12 +486,12 @@
 	{/if}
 
 	{#if data.setupNeeded}
-		<!-- A synced group books no one without the Setup form (D12): the gate stands in for the booking area (4.1). -->
+		<!-- A synced group books no one without the Onboarding form (D12): the gate stands in for the booking area (4.1). -->
 		<section class="paper panel" id="open-spots">
 			<div class="plate"><h2>{data.title}</h2></div>
 			<p class="pad">
-				Fill in the Setup form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Setup form</a>{/if}
+				Fill in the Onboarding form first. Then you can pick a shift here.
+				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Onboarding form</a>{/if}
 			</p>
 		</section>
 	{:else}

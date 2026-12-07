@@ -70,7 +70,7 @@ const cellOf = (g: ReturnType<typeof sheetsHolding>, id: string, header: string)
 };
 
 describe('booking in a synced group', () => {
-	test('the reader reads the Setup form: Casey has it on file, Devon does not', async () => {
+	test('the reader reads the Onboarding form: Casey has it on file, Devon does not', async () => {
 		const people = await db.select().from(schema.person);
 		expect(Object.fromEntries(people.map((p) => [p.source_key, p.setup_on_file]))).toMatchObject({ [AVERY]: true, [CASEY]: true, [DEVON]: false });
 	});
@@ -156,14 +156,14 @@ describe('booking in a synced group', () => {
 		expect((await offered())[PLAZA_LATE]).toBe(1);
 	});
 
-	test('a person without the Setup form on file is not offered a booking', async () => {
+	test('a person without the Onboarding form on file is not offered a booking', async () => {
 		expect(await openSpots(db, await group(), NOW, 14, DEVON)).toEqual([]);
 		expect((await openSpots(db, await group(), NOW, 14, CASEY)).map((s) => s.key)).toContain(PLAZA_LATE);
 		expect(await book(DEVON, PLAZA_LATE)).toEqual({ ok: false, why: SETUP_FIRST });
 		expect(await writes()).toHaveLength(0);
 	});
 
-	test('a moved group still books without the Setup form, and writes nothing', async () => {
+	test('a moved group still books without the Onboarding form, and writes nothing', async () => {
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 		const w = scripted();
 		const done = await book(DEVON, PLAZA_LATE, w);

@@ -390,7 +390,7 @@ describe('stopOf', () => {
 		const waited = person({ isNew: true, contacted: false, signedUpAt: at(ago(LATE.notCalledDays)) });
 		expect(stopOf(waited, today, now)).toMatchObject({ stop: 1, late: 'Not called in 3 days', tag: { tone: 'act' } });
 		const noForm = person({ mode: 'synced', setupOnFile: false });
-		expect(stopOf(noForm, today, now).tag).toEqual({ words: 'Setup form not on file', tone: 'act' });
+		expect(stopOf(noForm, today, now).tag).toEqual({ words: 'Onboarding form not on file', tone: 'act' });
 	});
 
 	test('mirror: 5 from a started shift, 6 with Who picks up, 7 with a Retriever or Picked up on', () => {

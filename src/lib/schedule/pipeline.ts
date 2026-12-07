@@ -500,7 +500,7 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 				? `Not called in ${LATE.notCalledDays} days`
 				: null;
 		let tag: { words: string; tone: Tone };
-		if (p.mode === 'synced' && !p.setupOnFile) tag = { words: 'Setup form not on file', tone: 'act' };
+		if (p.mode === 'synced' && !p.setupOnFile) tag = { words: 'Onboarding form not on file', tone: 'act' };
 		else if (late) tag = { words: late, tone: 'act' };
 		else tag = { words: filled(p.canDo) ? p.canDo : 'Signed up', tone: 'set' };
 		return result(1, p.signedUpAt, late, tag);
@@ -511,16 +511,16 @@ export function stopOf(p: PersonLine, today: string, now: Date): StopResult {
 }
 
 /**
- * The job for a synced person whose Setup form is not on file (D12): nobody books
+ * The job for a synced person whose Onboarding form is not on file (D12): nobody books
  * them until it is, so the next job is to send the form, or first to add its link.
  * One source for the People row and the Pipeline's stop 1.
  */
 export function setupFormJob(o: { first: string; personKey: string; formLink: boolean; hasContact: boolean }): { words: string; href: string; note: string } {
-	const why = `${o.first} needs the Setup form on file before a spot.`;
-	if (!o.formLink) return { words: 'Add the Setup form link', href: '/settings#setup', note: `${why} Add the form's link in Settings, then send it.` };
+	const why = `${o.first} needs the Onboarding form on file before a spot.`;
+	if (!o.formLink) return { words: 'Add the Onboarding form link', href: '/settings#setup', note: `${why} Add the form's link in Settings, then send it.` };
 	const href = `/messages?only=${encodeURIComponent(`setup:${o.personKey}`)}`;
-	if (!o.hasContact) return { words: `Send ${o.first} the Setup form`, href, note: `${why} No phone or email yet: copy the message and get it to ${o.first} however you can.` };
-	return { words: `Send ${o.first} the Setup form`, href, note: why };
+	if (!o.hasContact) return { words: `Send ${o.first} the Onboarding form`, href, note: `${why} No phone or email yet: copy the message and get it to ${o.first} however you can.` };
+	return { words: `Send ${o.first} the Onboarding form`, href, note: why };
 }
 
 /**

@@ -44,7 +44,7 @@ export const org = pgTable('org', {
 	first_change_at: timestamp('first_change_at', { withTimezone: true }),
 	// The public sign-up and "when are you free" pages use this in their address.
 	slug: text('slug').unique(),
-	// The Setup form's address. A synced group sends a volunteer it cannot find there.
+	// The Onboarding form's address. A synced group sends a volunteer it cannot find there.
 	setup_form_url: text('setup_form_url'),
 	// How a volunteer reaches the organizer when their link is turned off. Each optional.
 	contact_name: text('contact_name'),

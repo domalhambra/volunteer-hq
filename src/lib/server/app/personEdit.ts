@@ -211,7 +211,7 @@ export async function addPerson(
  */
 export const HELD_SOURCES: readonly string[] = ['Signups', 'Form responses (raw)', 'Sign-up page'];
 
-/** Held on the sign-up link: not yet reviewed, and they came in through the Setup form or the sign-up page. */
+/** Held on the sign-up link: not yet reviewed, and they came in through the Onboarding form or the sign-up page. */
 export function isHeld(p: Pick<typeof schema.person.$inferSelect, 'reviewed_at' | 'source_tab'>): boolean {
 	return !p.reviewed_at && HELD_SOURCES.includes(p.source_tab);
 }

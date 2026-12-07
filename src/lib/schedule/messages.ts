@@ -380,18 +380,18 @@ export function askSheets(o: {
 	};
 }
 
-/** "Send <first> the Setup form": the group's Setup form address, for a person who has not filled it in. */
+/** "Send <first> the Onboarding form": the group's Onboarding form address, for a person who has not filled it in. */
 export function setupFormAsk(o: { personKey: string; name: string; email: string | null; link: string; group: string }): Message {
 	return {
 		about: `setup:${o.personKey}`,
 		kind: 'setup',
 		to: o.email ? [o.email] : [],
 		bcc: false,
-		subject: `Please fill in the ${o.group} Setup form`,
+		subject: `Please fill in the ${o.group} Onboarding form`,
 		body: [
 			`Hi ${first(o.name)}. Thank you for volunteering with ${o.group}.`,
 			'',
-			`Before you pick a shift, please fill in the Setup form. It takes a few minutes: ${o.link}`,
+			`Before you pick a shift, please fill in the Onboarding form. It takes a few minutes: ${o.link}`,
 			'',
 			sign(o.group)
 		].join('\n'),
