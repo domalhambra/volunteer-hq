@@ -6,7 +6,7 @@ import * as schema from '../db/schema';
 import { CLEARED, HOLDS_SPOT, type BookingState } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName, timeWords, todayIn, whenWords, zonedInstant } from '../../schedule/dates';
-import { moveBookingKey } from './bookingKey';
+import { moveBookingKey, releaseBookingKey } from './bookingKey';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { flagForBooking } from './runFlags';
 import { writesWorkbook } from './mode';
@@ -155,6 +155,8 @@ async function fillOpenRow(
 		await moveBookingKey(t, orgId, b.source_key, moved);
 	}
 	const key = rowKey(open);
+	// A plan or report a past volunteer left on this row's key is never the new person's (2026-12-07).
+	await releaseBookingKey(t, orgId, key, personKey);
 	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } } };
 }
 

@@ -379,7 +379,8 @@ export function stackCells(s: StackFacts): SheetLogCells | null {
 		Sheets: s.sheets ?? given.find((p) => p.sheets !== null)?.sheets,
 		'Plan to deliver': giver.giverDay,
 		'Who delivers': pickup ? VOLUNTEER_PICKS_UP : giver.giverName,
-		'Deliver to': pickup ? (giver.pickupAt ?? (giver.giverKind === 'spot' ? giver.giverName : null)) : giver.deliverTo
+		// A pickup names where, or whom, the volunteer gets the sheets from: a drop spot, or the runner or member (2026-12-07).
+		'Deliver to': pickup ? (giver.pickupAt ?? (giver.giverKind === 'spot' ? giver.giverName : giver.giverName ? `From ${giver.giverName}` : null)) : giver.deliverTo
 	});
 
 	const latest = [...s.reports].sort(
@@ -470,6 +471,12 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			.filter((l) => l.record_key === id && JSON.stringify(l.before?.collector ?? null) !== JSON.stringify(l.after?.collector ?? null))
 			.map((l) => l.at)
 			.sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+	// A drop-off with no address given goes to the address on People, with its drop-off note, so a
+	// runner who reads only the Sheet log knows where to go (six-volunteer run, 2026-12-07).
+	const [who] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
+	const home = who ? [who.home_address, who.unit].filter(filled).map((v) => v!.trim()).join(', ') || null : null;
+	const note = who?.drop_off_instructions?.trim() || null;
+	const homeForDrop = home ? (note ? `${home}. ${note}` : home) : null;
 	const plans: StackPlan[] = [];
 	for (const p of rows) {
 		plans.push({
@@ -479,7 +486,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			giverName: await giverOf(p),
 			assignedAt: p.assigned_at,
 			giverDay: p.giver_day,
-			deliverTo: p.deliver_to,
+			deliverTo: p.deliver_to ?? (p.has === 'dropoff' ? homeForDrop : null),
 			pickupAt: p.pickup_at,
 			collectorName: await whoIs(p.collector),
 			collectorSetAt: collectorSetAt(p.id),
@@ -494,8 +501,6 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	const sa = schema.sheet_ask;
 	const asks = await scoped.select(sa, and(eq(sa.stack_id, stack.id), isNotNull(sa.assigned_at)));
 	if (asks.length > 0) {
-		const [who] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
-		const home = who ? [who.home_address, who.unit].filter(filled).map((v) => v!.trim()).join(', ') || null : null;
 		for (const a of asks) {
 			plans.push({
 				has: a.how,
@@ -504,7 +509,7 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 				giverName: !a.giver_kind || a.giver_kind === 'own' ? null : a.giver_kind === 'spot' ? a.giver : await whoIs(a.giver),
 				assignedAt: a.assigned_at,
 				giverDay: a.giver_day,
-				deliverTo: a.how === 'dropoff' ? home : null,
+				deliverTo: a.how === 'dropoff' ? homeForDrop : null,
 				pickupAt: null,
 				collectorName: null,
 				collectorSetAt: null,

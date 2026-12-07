@@ -410,6 +410,21 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		}
 	});
 
+	test('the Sheets step suggests 5, and Check and book shows where a drop-off goes (six-volunteer run)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
+		expect(text(sheets.body)).toContain('Not sure? Most people take 5.');
+		expect(sheets.body).toMatch(/placeholder="5"/);
+		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
+		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
+		expect(text(none.body)).toContain("We don't have your address yet.");
+		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: 'Ring twice' }).where(eq(schema.person.source_key, DEVON));
+		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
+		expect(text(withAddress.body)).toContain('We drop them at 12 Sample St NE, Apt 2. Ring twice.');
+		const pickup = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
+		expect(text(pickup.body)).not.toContain('We drop them at');
+	});
+
 	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
 		const { token, old } = await devonOnPlaza();
 		const data = await load(token, `?${q(MARKET_NEXT)}&step=check&swap=${enc(old)}`);

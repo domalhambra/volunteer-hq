@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { takeTypedPlans } from '../app/sheetPlan';
-import { and, eq, getTableColumns, getTableName, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { keepPendingBuddies } from '../app/buddy';
+import { and, eq, getTableColumns, getTableName, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -159,7 +161,10 @@ async function store(
 
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {
-			if (table === schema.booking) await carryOverKeys(t, orgId, rows as BookingRow[]);
+			if (table === schema.booking) {
+				await carryOverKeys(t, orgId, rows as BookingRow[]);
+				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
+			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
 			await upsert(t, orgId, table, rows);
 			await stampFirstSeen(t, orgId, table, fresh, now);
@@ -226,6 +231,7 @@ async function store(
 		// each stack's Sheet log row is checked against its person (W5).
 		if (writesWorkbook(group.mode)) {
 			await reapplyPending(t, orgId);
+			await keepPendingBuddies(t, orgId);
 			await checkStackLinks(t, orgId, now);
 			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
 			await takeTypedPlans(t, orgId, now);
@@ -275,6 +281,34 @@ async function carryOverKeys(t: Db, orgId: string, incoming: BookingRow[]) {
 		if (!old) continue;
 		dropped.splice(dropped.indexOf(old), 1);
 		await rekey(t, orgId, old.source_key, b.source_key);
+	}
+}
+
+/**
+ * After `carryOverKeys`, before the read stores: a plan or report on a Shifts
+ * row whose volunteer changed moves to a `gone:` key. Otherwise the next person on that Shifts row would take
+ * over the last person's sheets answer. Runs in the read's transaction.
+ */
+async function releaseGoneBookings(t: Db, orgId: string, incoming: BookingRow[], readAt: Date) {
+	const scoped = forOrg(t, orgId);
+	const seen = new Map(incoming.map((b) => [b.source_key, b.person_key]));
+	// A booking whose own write this read cannot show yet (waiting, or landed after it began) is the app's news: it keeps its plan.
+	const sw = schema.sheet_write;
+	const flying = new Set(
+		(await scoped.select(sw, and(isNull(sw.held_at), isNull(sw.given_up_at), or(isNull(sw.written_at), gte(sw.written_at, readAt))))).map((w) => w.record_key)
+	);
+	for (const table of [schema.sheet_plan, schema.shift_report] as const) {
+		for (const row of await scoped.select(table)) {
+			const key = row.booking_key;
+			// Only keys the workbook backs: an app record (`app:`, `gone:`) is the app's own.
+			if (!key.startsWith('row:') && !key.startsWith('booking:')) continue;
+			if (flying.has(key)) continue;
+			const person = seen.get(key);
+			// The row now holds someone else. A booking only gone from the read keeps its plan:
+			// organizers still act on a cleared booking's stack by its key (11).
+			const stale = person !== undefined && person !== row.person_key;
+			if (stale) await scoped.update(table, { booking_key: `gone:${randomUUID()}` }, eq(table.id, row.id));
+		}
 	}
 }
 

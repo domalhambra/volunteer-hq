@@ -261,6 +261,9 @@ export const load: PageServerLoad = async (event) => {
 		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, sheets && !sheets.have ? 'want=need' : ''),
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, sheets && !sheets.have ? 'want=need' : ''),
 		sheetsWords: sheets ? sheetWords(sheets) : null,
+		/** A drop-off goes to the address on file; the volunteer sees it before booking (six-volunteer run, 2026-12-07). */
+		dropTo: sheets && !sheets.have && sheets.how === 'dropoff' ? dropAddress(person) : null,
+		dropAsk: sheets && !sheets.have && sheets.how === 'dropoff',
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
 		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
@@ -651,3 +654,10 @@ export const actions: Actions = {
 	}
 };
 
+/** The home address, unit and drop-off note on the person's row, as one line; null when there is no address. */
+function dropAddress(p: { home_address?: string | null; unit?: string | null; drop_off_instructions?: string | null }): string | null {
+	const home = [p.home_address, p.unit].map((v) => v?.trim()).filter(Boolean).join(', ');
+	if (!home) return null;
+	const note = p.drop_off_instructions?.trim();
+	return note ? `${home}. ${note}` : home;
+}

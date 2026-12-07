@@ -211,6 +211,20 @@
       "when": 1796660948043,
       "tag": "0029_sheet_plan_return_answered",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796663170546,
+      "tag": "0030_release_stale_booking_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796663499931,
+      "tag": "0031_person_buddy_pending",
+      "breakpoints": true
     }
   ]
 }

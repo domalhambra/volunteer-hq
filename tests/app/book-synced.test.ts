@@ -642,3 +642,36 @@ describe('book every pick and its sheets answer in a synced group', () => {
 		expect(await forOrg(db, orgId).select(schema.shift)).toHaveLength(shiftsBefore.length);
 	});
 });
+
+describe('a Shifts row reused by a new volunteer (six-volunteer run, 2026-12-07)', () => {
+	test('the new volunteer never takes over the last one\'s sheets plan, and booking two shifts plans both', async () => {
+		const g = sheetsHolding(wb, compute);
+		const take = (personKey: string, shiftKeys: string[], sheets: { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff' }, at: Date) =>
+			takeSpots(db, orgId, ZONE, { personKey, shiftKeys, sheets, by: `volunteer:${personKey}`, now: at, writer: g.writer });
+		const plans = (personKey: string) => forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, personKey));
+		// Avery takes the one early spot and needs a drop-off.
+		expect((await take(AVERY, [PLAZA_EARLY], { have: false, count: 5, how: 'dropoff' }, NOW)).booked).toEqual([PLAZA_EARLY]);
+		const averys = await bookingOf(AVERY, PLAZA_EARLY);
+		// Dennis clears Avery off the row in the workbook, and the app reads it.
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const row = grid.find((r) => `row:${r[h.indexOf('ID')]}` === averys.source_key)!;
+		row[h.indexOf('Volunteer')] = null;
+		row[h.indexOf('Status')] = null;
+		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
+		// Casey books the same row, and both Friday shifts together, with sheets in hand.
+		const later = new Date(NOW.getTime() + 3_600_000);
+		expect((await take(CASEY, [PLAZA_EARLY, PLAZA_LATE], { have: true }, later)).booked.sort()).toEqual([PLAZA_EARLY, PLAZA_LATE].sort());
+		const caseys = await plans(CASEY);
+		expect(caseys).toHaveLength(2);
+		expect(caseys.every((p) => p.has === 'have')).toBe(true);
+		expect(caseys.map((p) => p.booking_key)).toContain(averys.source_key);
+		// Avery's answer is kept as Avery's, on a key no booking has.
+		const [old] = await plans(AVERY);
+		expect(old).toMatchObject({ has: 'dropoff', sheets: 5 });
+		expect(old.booking_key.startsWith('gone:')).toBe(true);
+		// A read after keeps it so.
+		expect((await runRead(db, orgId, new Date(Date.now() + 120_000), g.fetch, { token })).ok).toBe(true);
+		expect((await plans(CASEY)).map((p) => p.booking_key)).toContain(averys.source_key);
+	});
+});

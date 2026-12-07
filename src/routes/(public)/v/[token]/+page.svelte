@@ -261,6 +261,10 @@
 				<div class="q">
 					<p class="l">Petition sheets</p>
 					<p>{data.sheetsWords}</p>
+					{#if data.dropAsk}
+						{#if data.dropTo}<p>We drop them at {data.dropTo}.</p>
+						{:else}<p class="quiet">We don't have your address yet. We message you to ask for it.</p>{/if}
+					{/if}
 					<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 				</div>
 			{/if}

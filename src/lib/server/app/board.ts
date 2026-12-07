@@ -14,7 +14,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, daysBetween, dayMonthWords, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, daysBetween, dayMonthWords, mondayOf, shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import { isBlankPickup, isLiveRun, isSignedPickup, LATE, reportIn } from '../../schedule/custody';
 import { sheetsOutFrom } from '../../schedule/handoffs';
 import { NO_REPORT_AT } from '../../schedule/followUp';
@@ -128,7 +128,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
 	const bookingOf = new Map(bookings.map((b) => [b.source_key, b]));
 	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
-	const first = (key: string | null | undefined) => firstName(personOf.get(key ?? '')?.name) || 'Someone';
+	// First name and last initial, so two people with one first name read apart (Dom, 2026-12-07).
+	const first = (key: string | null | undefined) => (personOf.get(key ?? '')?.name ? shortName(personOf.get(key ?? '')?.name) : 'Someone');
 	const self = viewer ? await personForOrganizer(db, group.id, viewer) : null;
 	const selfRuns = !!self?.can_run_sheets && moved;
 
@@ -162,7 +163,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		people
 			.filter((p) => p.can_run_sheets && !p.archived && !exclude.includes(p.source_key))
 			.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
-			.map((p) => ({ kind: 'runner' as const, who: p.source_key, label: loadLabel(first(p.source_key), load(p.source_key)) }));
+			.map((p) => ({ kind: 'runner' as const, who: p.source_key, label: loadLabel(firstName(p.name ?? "Someone"), load(p.source_key)) }));
 	const giverChoices = (personKey: string, withPlan: boolean): GiveChoice[] => [
 		...runnerChoices([personKey]),
 		...(withPlan ? group.drop_spots.map((s) => ({ kind: 'spot' as const, who: s.name, label: s.name })) : []),
@@ -313,7 +314,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		const booking = liveBooking(a.booking_key, a.person_key, bookings, shiftOf, today);
 		const plan = booking ? plans.find((p) => p.booking_key === booking.source_key) : undefined;
 		// Planned already: a giver named on the ask (synced, C1) or on its shift's plan after the ask, or a runner on the way with blank sheets.
-		if (a.assigned_at || (plan?.assigned_at && plan.assigned_at >= a.asked_at)) continue;
+		// In a synced group the ask is its own lot of paper (C1): a giver on the shift's plan never answers it (2026-12-07).
+		if (a.assigned_at || (moved && plan?.assigned_at && plan.assigned_at >= a.asked_at)) continue;
 		if (runs.some((r) => r.person_key === a.person_key && r.kind === 'delivery' && openRun(r) && r.runner && r.date >= todayIn(zone, a.asked_at))) continue;
 		const shift = booking ? shiftOf.get(booking.shift_key) : undefined;
 		const pickup = a.how === 'pickup';
