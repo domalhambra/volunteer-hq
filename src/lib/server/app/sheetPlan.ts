@@ -11,6 +11,7 @@ import { syncStack } from '../sync/sheetLog';
 import { queuePlanCells, typedPlans, WORKBOOK_BY } from '../sync/planCells';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
+import { releaseBookingKey } from './bookingKey';
 import { insertHandoff } from './petition';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { replaceFlagged } from './runFlags';
@@ -194,6 +195,8 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 			answered_by: by,
 			stack_id: stack.id
 		};
+		// A plan left on this key by someone the row held before is never written over (2026-12-07).
+		await releaseBookingKey(t, orgId, b.source_key, person.source_key);
 		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
 		// The way back already chosen stays; otherwise it follows how the sheets come (P3).
 		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt }, homeOf(person));

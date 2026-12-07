@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { flush } from './book';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -29,9 +30,10 @@ export async function buddyPeople(db: Db, orgId: string) {
  * to People "Requested buddy" by the row's hidden ID; a row without an ID keeps
  * it in the app until the next read. The answer never says whether it matched.
  */
-export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false) {
+export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, now: Date = new Date()) {
 	const text = cleanBuddy(typed);
-	return inGroup(db, group.id, async (t) => {
+	let queued = false;
+	const result = await inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 		if (!p) return null;
 		const first = (p.name ?? '').split(' ')[0] || 'Someone';
@@ -44,16 +46,54 @@ export async function saveBuddyRequest(db: Db, group: Group, personKey: string, 
 				: `${first} removed their buddy request.`;
 		if ((p.requested_buddy ?? null) !== text) {
 			await updateTracked(t, group.id, { by, words }, 'person', personKey, { requested_buddy: text });
-			if (writesWorkbook(group.mode) && p.sheet_id) {
-				const cells = { [BUDDY_HEADER]: text ?? '' };
-				if (!(await replaceUntried(t, group.id, { tab: 'People', sheetId: p.sheet_id, cells, expect: {} }))) {
-					await queueWrite(t, group.id, { tab: 'People', sheetId: p.sheet_id, kind: 'update', cells, recordKey: personKey, about: `${first}'s buddy request` });
-				}
+			if (writesWorkbook(group.mode)) {
+				// Held in the app until the workbook shows it, so a read never loses it (2026-12-07).
+				await forOrg(t, group.id).update(schema.person, { buddy_pending: text, buddy_pending_at: now }, eq(schema.person.source_key, personKey));
+				if (await queueBuddyCell(t, group.id, { ...p, requested_buddy: text })) queued = true;
 			}
 		}
 		if (organizer) return { words: `Saved. ${words}` };
 		return { words: text ? BUDDY_THANKS : BUDDY_CLEARED };
 	});
+	// Sent at once, as a booking is, not left for the minute check.
+	if (queued) await flush(db, group.id, now);
+	return result;
+}
+
+/** Queues a person's Requested buddy cell, once their People row has an ID. Answers whether it queued. */
+async function queueBuddyCell(t: Db, orgId: string, p: { source_key: string; sheet_id: string | null; name: string | null; requested_buddy: string | null }): Promise<boolean> {
+	if (!p.sheet_id) return false;
+	const first = (p.name ?? '').split(' ')[0] || 'Someone';
+	const cells = { [BUDDY_HEADER]: p.requested_buddy ?? '' };
+	if (!(await replaceUntried(t, orgId, { tab: 'People', sheetId: p.sheet_id, cells, expect: {} }))) {
+		await queueWrite(t, orgId, { tab: 'People', sheetId: p.sheet_id, kind: 'update', cells, recordKey: p.source_key, about: `${first}'s buddy request` });
+	}
+	return true;
+}
+
+/**
+ * In a synced read's transaction, after People is stored: each buddy request
+ * the workbook does not show yet goes back over the cell just read, and is
+ * queued once the row has an ID. A cell that says the same lets it go. Answers
+ * whether anything was queued; the caller drains after it commits.
+ */
+export async function keepPendingBuddies(t: Db, orgId: string): Promise<boolean> {
+	const scoped = forOrg(t, orgId);
+	const people = await scoped.select(schema.person, isNotNull(schema.person.buddy_pending_at));
+	const sw = schema.sheet_write;
+	let queued = false;
+	for (const p of people) {
+		if ((cleanBuddy(p.requested_buddy) ?? null) === (p.buddy_pending ?? null)) {
+			await scoped.update(schema.person, { buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
+			continue;
+		}
+		await scoped.update(schema.person, { requested_buddy: p.buddy_pending }, eq(schema.person.source_key, p.source_key));
+		// A write already on its way is enough.
+		const waiting = await scoped.select(sw, and(eq(sw.tab, 'People'), eq(sw.record_key, p.source_key), isNull(sw.written_at), isNull(sw.given_up_at), isNull(sw.held_at)));
+		if (waiting.some((w) => BUDDY_HEADER in w.cells)) continue;
+		if (await queueBuddyCell(t, orgId, { ...p, requested_buddy: p.buddy_pending })) queued = true;
+	}
+	return queued;
 }
 
 /** Whether this person has a buddy request on file. Their own page says only that, never the name. */
