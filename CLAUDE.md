@@ -16,6 +16,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 | Any task: which file, which test, which check | `docs/changing-things.md` |
 | A screen that has a mockup: its layout, clicks, comments or review | `docs/mockup-parity.md` |
 | A choice that looks odd, or recording a new one | `docs/decisions.md` |
+| Running pi workers from this session, or answering one | `docs/runbooks/pi-workers.md` |
 | Any doc | `docs/README.md` |
 
 ## Rules that will bite you

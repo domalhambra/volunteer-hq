@@ -4,7 +4,7 @@
 	import CopyButton from '../../../../lib/components/CopyButton.svelte';
 	import StepRow from '../../../../lib/components/StepRow.svelte';
 	import MessageFolds from '../../../../lib/components/MessageFolds.svelte';
-	import { gmailLink, smsLink } from '../../../../lib/schedule/messages';
+	import { gmailLink, smsLink, smsText } from '../../../../lib/schedule/messages';
 	import { phoneWords } from '../../../../lib/schedule/dates';
 	import { heldCount } from '../../../../lib/schedule/dennisWords';
 	let { data }: PageProps = $props();
@@ -42,9 +42,9 @@
 				{#if hasEmail}
 					<Button variant="primary" href={gmailLink(m)} target="_blank">Open in Gmail</Button>
 				{:else if data.phone}
-					<Button variant="primary" href={smsLink(data.phone, m.body)}>Text {first}</Button>
+					<Button variant="primary" href={smsLink(data.phone, smsText(m))}>Text {first}</Button>
 				{:else}
-					<CopyButton label="Message" text={m.body} variant="primary" />
+					<CopyButton label="Message" text={smsText(m)} variant="primary" />
 				{/if}
 				<form method="POST" action="/messages?/sent">
 					<input type="hidden" name="about" value={m.about} />

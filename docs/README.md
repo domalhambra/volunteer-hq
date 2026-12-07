@@ -9,6 +9,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `architecture.md` | You need the shape, the module map, or how the app is delivered. |
 | `changing-things.md` | You are about to change something and want the file, the test and the check. |
 | `runbooks/first-deploy.md` | You are putting the app on the internet for the first time: Neon, Google Cloud, Netlify, the address. |
+| `runbooks/pi-workers.md` | You are a Claude Code session starting pi workers, answering their requests, or reviewing what they made. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
@@ -27,9 +28,13 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/specs/2026-12-07-messages-by-step-design.md` | You are changing the Messages tab, an email the app writes, or when one is offered: Messages by step, one email at a time, Dennis's words in Settings, and You're booked for bookings typed in the workbook. Proposed. |
 | `superpowers/specs/2026-12-07-people-link-column-design.md` | You are changing People's Web app link column: when the app writes each volunteer's own link into the workbook, and when it does not. |
 | `superpowers/mockups/2026-12-07-messages-queue/parity.md` | You are building or checking the Messages tab as a place to send the right email at the right time: the two layouts in `superpowers/mockups/2026-12-07-messages-queue/s/proposed-messages.html`, Dom's rulings and open questions. |
+| `superpowers/plans/2026-12-07-email-templates-tab.md` | You are building the Email templates tab: the seven tasks, their tests, and the live tab's setup. |
+| `superpowers/specs/2026-12-07-email-templates-tab-design.md` | You are changing how the app builds an email from the workbook's Email templates tab: the fill-ins, the check, when the app uses its own words, and how the tab is read. |
+| `superpowers/mockups/2026-12-07-email-templates-tab/parity.md` | You are building or checking the workbook's Email templates tab, where Dennis keeps every email the app writes: the mockup in `superpowers/mockups/2026-12-07-email-templates-tab/index.html`, what it shows, and its comment threads. |
 | `superpowers/mockups/2026-12-03-information-first/` | You want to see a screen as designed: static pages with made-up data. Open `index.html`. |
 | `superpowers/specs/2026-12-04-screen-review-changes-design.md` | You are changing People, the person page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets or a volunteer's own link after Dom's screen review. Its mockups are in `superpowers/mockups/2026-12-04-screen-review/`. |
 | `superpowers/mockups/2026-12-04-screen-review/` | You want to see the screen review's proposed screens: static pages with made-up data. Open `index.html`. |
+| `superpowers/specs/2026-12-07-pi-workers-handoff.md` | You want to know why pi workers run the way they do: the rejected Agent Hub, the mailbox design, the checks, and what branch protection can and cannot stop. |
 | `superpowers/plans/2026-12-03-foundation-and-workbook-reader.md` | You are working on stage 1 or stage 2: the foundation and the workbook reader. |
 | `superpowers/plans/2026-12-03-mirror-screens-to-move-over.md` | You are working on stages 3 to 9: the screens, messages, the move over, volunteer pages, the petition add-on. |
 | `superpowers/plans/2026-12-04-two-way-sync-and-self-scheduler.md` | You are building synced mode: row IDs, the workbook writer, the outbox, booking to Shifts, check-ins, Confirmed. |

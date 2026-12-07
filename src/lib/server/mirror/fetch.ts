@@ -2,6 +2,7 @@ import { JWT } from 'google-auth-library';
 import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 import { HOME_DATA } from '../../workbook/tabs/homeData';
+import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
 
 /** The Google scope every mirror-mode read asks for. Writes use `WRITE_SCOPES` (sync/sheets.ts). */
 export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
@@ -158,6 +159,9 @@ export async function fetchWorkbook(
 		// The optional Home data tab (typed counts and Home's Settings), when the workbook has one.
 		const home = sheetTitles.find((t) => norm(t) === norm(HOME_DATA.name));
 		if (home) wanted.push({ name: HOME_DATA.name, title: home });
+		// The optional Email templates tab (the words of each email), when the workbook has one.
+		const emails = sheetTitles.find((t) => norm(t) === norm(EMAIL_TEMPLATES.name));
+		if (emails) wanted.push({ name: EMAIL_TEMPLATES.name, title: emails });
 		// With a Places tab, Locations and Events are not read, so they are not fetched.
 		if (wanted.some((w) => w.name === TABS.places.name)) {
 			const old: string[] = [TABS.locations.name, TABS.events.name];

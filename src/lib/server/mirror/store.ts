@@ -9,6 +9,7 @@ import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
+import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
 import { reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
@@ -77,7 +78,8 @@ type MirroredTable =
 	| typeof schema.signup_answer
 	| typeof schema.count_change
 	| typeof schema.count_source
-	| typeof schema.home_setting;
+	| typeof schema.home_setting
+	| typeof schema.email_template;
 
 type Batch = { table: MirroredTable; rows: { source_key: string }[] };
 /** Pairs a table with its rows so the types check each mapping. */
@@ -439,7 +441,15 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				: []
 		)
 	];
+	const emailBatch = batch(
+		schema.email_template,
+		(r.emailTemplates ?? []).map((e) => {
+			const c = checkTemplate(e.key, { subject: e.subject, body: e.body });
+			return { source_key: e.key, source_row: e.row, sheet_id: null, subject: e.subject, body: e.body, tone: c.tone, check: c.kind };
+		})
+	);
 	return [
+		emailBatch,
 		batch(
 			schema.person,
 			r.people.map((p) => ({

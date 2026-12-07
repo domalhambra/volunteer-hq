@@ -98,6 +98,17 @@
 			</table>
 		{/if}
 
+		<p>
+			{#if !data.emailTemplates.read}
+				No Email templates tab. The app uses its own words.
+			{:else if data.emailTemplates.needLook}
+				Email templates: {data.emailTemplates.read} emails read,
+				<a href="/home/problems">{data.emailTemplates.needLook} {data.emailTemplates.needLook === 1 ? 'needs' : 'need'} a look</a>.
+			{:else}
+				Email templates: {data.emailTemplates.read} emails read, all ready.
+			{/if}
+		</p>
+
 		{#if data.serviceEmail}
 			<form method="POST" action="?/check">
 				<!-- While the stop question is open, its answer is the one primary action. -->

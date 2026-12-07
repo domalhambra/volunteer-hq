@@ -2,6 +2,8 @@ import { error, fail } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { requireMember } from '../../../lib/server/auth/google';
+import { EMAILS } from '../../../lib/schedule/templates';
+import { forOrg } from '../../../lib/server/db/scope';
 import { getDb } from '../../../lib/server/db/client';
 import * as schema from '../../../lib/server/db/schema';
 import {
@@ -21,6 +23,19 @@ import {
 	readErrorWords
 } from '../../../lib/words';
 
+/**
+ * How the Email templates tab read: the rows present, and how many emails need a
+ * look (a red row, or a key with no row once the tab has any row). No rows means
+ * no tab, so the app uses its own words and nothing needs a look.
+ */
+async function emailTemplateLine(orgId: string) {
+	const rows = await forOrg(getDb(), orgId).select(schema.email_template);
+	if (!rows.length) return { read: 0, needLook: 0 };
+	const present = new Set(rows.map((r) => r.source_key));
+	const missing = Object.keys(EMAILS).filter((k) => !present.has(k)).length;
+	return { read: rows.length, needLook: rows.filter((r) => r.tone === 'red').length + missing };
+}
+
 export const load: PageServerLoad = async (event) => {
 	const { org } = requireMember(event, 'organizer');
 	const group = await readGroup(getDb(), org.id);
@@ -34,7 +49,8 @@ export const load: PageServerLoad = async (event) => {
 		serviceEmail: serviceAccountEmailOrNull(),
 		lastMatched: lastMatchedWords(group.last_matched_at, group.time_zone),
 		readError: stored ? readErrorWords(stored.kind, stored.detail) : null,
-		counts: connected ? await newestCounts(getDb(), org.id) : []
+		counts: connected ? await newestCounts(getDb(), org.id) : [],
+		emailTemplates: connected ? await emailTemplateLine(org.id) : { read: 0, needLook: 0 }
 	};
 };
 
