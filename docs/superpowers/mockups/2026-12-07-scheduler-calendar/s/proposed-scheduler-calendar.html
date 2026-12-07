@@ -799,7 +799,9 @@ document.addEventListener('click',e=>{
  if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;goTo('cal');return}
  if('more' in ds){S.need=null;S.how=null;goTo('more');return}
  if('moresend' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
-  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
+  // Asking for more means the person is out: every coming shift goes back to "sheets on the way" until the new sheets are delivered.
+  const upcoming=S.booked.map(of).filter(x=>x.day>=S.today);upcoming.forEach(x=>{S.sheetState[x.id]='way'});
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.${upcoming.length?` Your ${upcoming.length===1?'shift shows':'shifts show'} "sheets on the way" until they reach you.`:''}`;S.need=null;S.how=null;goTo('cal');return}
  if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
 const GOS=['first','back','join','after','runner','raised'];
