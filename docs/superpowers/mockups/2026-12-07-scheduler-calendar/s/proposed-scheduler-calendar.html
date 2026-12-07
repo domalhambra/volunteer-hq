@@ -171,6 +171,35 @@ a.key{text-decoration:none}
 .notes ul.l{list-style:disc;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
 .where{font-size:15px;font-weight:700;white-space:nowrap}
 @media(max-width:700px){.notes table,.notes tbody,.notes tr,.notes td{display:block}.notes thead{display:none}.notes tr{border-top:2px solid var(--section-300);padding:6px 0}.notes td{border:0;padding:4px 12px}.notes td::before{content:attr(data-l);display:block;font-size:13px;color:var(--text-muted)}}
+
+/* Sheets board (organizers): one card per handoff, moving left to right. */
+.bwho{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bwho button{font:inherit;font-size:16px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--section-300);background:var(--paper);cursor:pointer}
+.bwho button[aria-pressed=true]{background:var(--text-strong);color:var(--on-fill);border-color:var(--text-strong);font-weight:700}
+.board{display:flex;flex-direction:column;gap:20px}
+.desk .board{display:grid;grid-template-columns:1.25fr 1fr .8fr;gap:16px;align-items:start}
+.bcol{display:flex;flex-direction:column;gap:10px}
+.bcol>header{border-radius:var(--radius);padding:8px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bcol>header h2{font-size:22px}
+.bcol>header span{font-size:16px;font-weight:700}
+.bcol.need>header{background:var(--limonite-fill)}
+.bcol.prog>header{background:var(--azurite-wash);border:1px solid var(--accent-fill)}
+.bcol.done>header{background:var(--success-wash);border:1px solid var(--success-fill)}
+.bcol>p.quiet{margin-top:-4px}
+.bcard{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px}
+.bcard.late{border-left:6px solid var(--danger-fill)}
+.bcard .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.bcard h3{font-size:19px}
+.bcard .why{color:var(--text-strong)}
+.bcard .meta{display:flex;flex-direction:column;gap:2px;font-size:16px}
+.bcard .meta .late{color:var(--danger);font-weight:700}
+.bcard .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.bcard .pickrun{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--section-600);border-radius:var(--radius)}
+.bcard .pickrun .row{display:flex;flex-wrap:wrap;gap:6px}
+.bcard input[type=text]{width:100%}
+.tag.shift,.tag.report{color:var(--section-800)}
+.bdone{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.bdone li{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:8px 12px;font-size:16px}
 </style></head>
 <body>
 <div id="app"></div>
@@ -182,6 +211,7 @@ a.key{text-decoration:none}
   <button data-go="join">Sign-up link</button>
   <button data-go="after">Own link, after a shift</button>
   <button data-go="runner">Own link, runner</button>
+  <button data-go="board">Organizers: Sheets board</button>
   <button data-go="raised">What they raised</button>
  </nav>
  <nav aria-label="Width">
@@ -233,8 +263,9 @@ const start=go=>{
  S={go,w:S?S.w:(innerWidth<760?'phone':'desk'),screen:go==='join'?'find':'cal',day:null,shift:null,
   booked:back?['12-0','17-0']:[],hasSheets:back,swap:null,notice:null,found:false,typed:'',err:null,need:null,how:null,
   picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
-  today:after?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
+  today:after||go==='board'?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
   runner,cal:'shifts',runsMine:runner?['r8-0','r10-0','r12-1','r14-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null,
+  board:go==='board'?BOARD.map(x=>({...x})):[],bwho:'all',choose:null,bEdit:null,
   pool:false,agreed:runner?{'r8-0':'Mon 9 am, at Sam\'s door'}:{},agreeEdit:null,sheetState:after?{'12-0':'hand','17-0':'hand'}:back?{'12-0':'hand','17-0':'way'}:{}};
  if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
  try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
@@ -252,7 +283,7 @@ const clash=s=>[...S.booked,...S.picked].map(of).some(o=>o.id!==s.id&&o.day===s.
 const needSheets=()=>!S.hasSheets&&!S.swap;
 const isMine=s=>S.booked.includes(s.id);
 const firstOpenDay=()=>{for(let d=S.today;d<=31;d++)if(onDay(d).some(s=>s.open>0&&!isMine(s)))return d;return S.today};
-const url=()=>S.go==='join'&&!S.found?`volunteer.ankitdc.org/join/${SLUG}`:`volunteer.ankitdc.org/v/${TOKEN}`;
+const url=()=>S.go==='board'?'volunteer.ankitdc.org/pipeline':S.go==='join'&&!S.found?`volunteer.ankitdc.org/join/${SLUG}`:`volunteer.ankitdc.org/v/${TOKEN}`;
 const desk=()=>S.w==='desk';
 
 function calHTML(){
@@ -634,6 +665,7 @@ function screenHTML(){
  let sc=S.screen;
  if((sc==='sheets'||sc==='check')&&!S.picked.length)sc=S.screen='cal';
  if(sc==='sheets'&&!needSheets())sc=S.screen='check';
+ if(S.go==='board')return boardHTML();
  if(sc==='find')return findHTML();
  if(sc==='notfound')return notFoundHTML();
  if(sc==='pending')return pendingHTML();
@@ -695,18 +727,99 @@ function notesHTML(){
  <table><thead><tr><th>Question</th><th>Proposal in this mockup</th></tr></thead><tbody>${OPEN.map(r=>`<tr><td data-l="Question"><strong>${r[0]}</strong></td><td data-l="Proposal">${r[1]}</td></tr>`).join('')}</tbody></table>
  <h2>Fix before sending the sign-up link</h2><p>Today\'s live "Find me" makes a new profile instead of opening the person\'s own page. In this design the sign-up link never makes a profile: it opens an existing page, holds an unreviewed sign-up, or turns the person away. A found person lands on their own link, the same page, so the calendar, the steps, Back and Your shifts work exactly the same.</p><h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
 }
+
+// The Sheets board (organizers, proposed to replace Pipeline's rows). It is Sunday 13 December.
+// One card per sheet handoff. A card moves left to right: Needs someone, In progress, Done this week.
+const RUNNERS=['Lea','Dennis','Stuart','Rowan'];
+const BOARD=[
+ {id:'b1',col:'need',kind:'drop',who:'Casey',sheets:4,day:15,place:'Brookland Metro',runner:null,was:'Stuart',why:'Stuart can\'t do it and gave it back.',phone:'202-555-0141'},
+ {id:'b2',col:'need',kind:'drop',who:'Avery',sheets:3,day:17,place:'Eastern Market',runner:null,why:'Avery asked today, in the after-shift follow-up. Picks them up from someone.',phone:'202-555-0142'},
+ {id:'b3',col:'need',kind:'pick',who:'Sam',sheets:4,day:11,place:'Dupont Circle farmers market',runner:null,why:'Sam asked to have the signed sheets picked up.',phone:'202-555-0143'},
+ {id:'b4',col:'need',kind:'drop',who:'Kai',sheets:5,day:15,place:'The Wharf',runner:'Rowan',since:3,why:'Rowan has had it 3 days and no time is set with Kai.',call:'Lea called Kai, Fri 11 Dec: left a message.',phone:'202-555-0144',rphone:'202-555-0100'},
+ {id:'b5',col:'need',kind:'shift',who:'Morgan',sheets:6,day:16,place:'Union Market',why:'The spot is open again on the calendar. Morgan still has 6 blank sheets.',phone:'202-555-0145'},
+ {id:'b6',col:'need',kind:'report',who:'Taylor',day:12,place:'Columbia Heights Metro',why:'So we don\'t know how many signatures, or how the signed sheets get back.',phone:'202-555-0146'},
+ {id:'b7',col:'prog',kind:'drop',who:'Sam',sheets:5,day:14,place:'Dupont Circle farmers market',runner:'Rowan',agreed:'Mon 9 am, at Sam\'s door',call:'Rowan texted Sam, Sat 12 Dec.'},
+ {id:'b8',col:'prog',kind:'pick',who:'Priya',sheets:3,day:14,place:'Union Market',runner:'Dennis',agreed:'Mon 4 pm, at the Union Market entrance'},
+ {id:'b9',col:'prog',kind:'drop',who:'Rowan',sheets:3,day:17,place:'Eastern Market',runner:'Lea',agreed:null,since:1},
+ {id:'b10',col:'prog',kind:'pick',who:'Nia',sheets:2,day:12,place:'Anacostia Library',runner:'Stuart',agreed:'Sun 13 Dec, 6 pm, at the library'},
+ {id:'b11',col:'done',text:'Dennis dropped 4 blank sheets with Theo, Fri 11 Dec.',runner:'Dennis'},
+ {id:'b12',col:'done',text:'Lea picked up 5 signed sheets from Maya, Sat 12 Dec.',runner:'Lea',signed:5},
+ {id:'b13',col:'done',text:'Stuart picked up 3 signed sheets from Jules, Sat 12 Dec.',runner:'Stuart',signed:3}];
+const bOf=id=>S.board.find(x=>x.id===id);
+const bSeen=x=>S.bwho==='all'||x.runner===S.bwho;
+const bCount=r=>S.board.filter(x=>x.col==='prog'&&x.runner===r).length;
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function bTitle(x){
+ if(x.kind==='drop')return `${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`;
+ if(x.kind==='pick')return x.blank?`${plural(x.sheets,'blank sheet')} back from ${esc(x.who)}`:`About ${plural(x.sheets,'signed sheet')} from ${esc(x.who)}`;
+ if(x.kind==='shift')return `${esc(x.who)} can't make ${shortDay(x.day)}`;
+ return `${esc(x.who)} hasn't said how ${shortDay(x.day)} went`;
+}
+const bTag={drop:'<span class="tag drop">Drop off</span>',pick:'<span class="tag pick">Pick up</span>',shift:'<span class="tag shift">Shift dropped</span>',report:'<span class="tag report">No report yet</span>'};
+const bWhen=x=>x.kind==='drop'?`Before ${x.who}'s shift, ${shortDay(x.day)}`:x.kind==='pick'?`From ${x.who}'s shift, ${shortDay(x.day)}`:`${shortDay(x.day)}, ${x.place}`;
+const telA=(n,ph,w)=>`<a class="key key-action" href="tel:${ph.replace(/-/g,'')}" data-phone="call">Call ${w||n}</a>`;
+function bCard(x){
+ const late=x.col==='need'&&x.since>=2;
+ const meta=[];
+ if(x.kind==='drop'||x.kind==='pick'){
+  meta.push(x.runner?`<span>Runner: <strong>${x.runner}</strong></span>`:'<span>No runner yet</span>');
+  if(x.runner)meta.push(x.agreed?`<span>Agreed: <strong>${esc(x.agreed)}</strong></span>`:`<span class="${x.since>=2?'late':''}">Not agreed yet, ${plural(x.since||0,'day')}</span>`);
+ }
+ if(x.call)meta.push(`<span class="quiet">Last call, from People: ${esc(x.call)}</span>`);
+ let acts='';
+ if(S.bEdit===x.id){
+  acts=`<label class="l" for="bag-${x.id}">What was agreed? <span class="quiet">When and where</span></label><input id="bag-${x.id}" type="text" value="${esc(x.agreed||'')}"><div class="acts"><button class="key key-primary" data-bsave="${x.id}">Save</button><button class="linkb" data-bcancel>Never mind</button></div>`;
+ }else if(S.choose===x.id){
+  acts=`<div class="pickrun"><p><strong>Give it to</strong></p><div class="row">${RUNNERS.filter(r=>r!==x.runner&&r!==x.was).map(r=>`<button class="key key-row" data-bto="${x.id}:${r}">${r} <span class="quiet">· ${plural(bCount(r),'run')}</span></button>`).join('')}</div><button class="linkb" data-bcancel>Never mind</button></div>`;
+ }else if(x.col==='need'){
+  if(x.kind==='shift')acts=`<div class="acts">${telA(x.who,x.phone)}<button class="key key-action" data-bfetch="${x.id}">Get the blank sheets back</button><button class="linkb" data-bkeep="${x.id}">${x.who} keeps them</button></div>`;
+  else if(x.kind==='report')acts=`<div class="acts">${telA(x.who,x.phone)}<button class="linkb" data-bpeople>Open ${x.who} in People</button></div>`;
+  else if(x.runner)acts=`<div class="acts">${telA(x.runner,x.rphone)}<button class="key key-action" data-bgive="${x.id}">Give it to someone else</button><button class="linkb" data-bset="${x.id}">I set it up myself</button></div>`;
+  else acts=`<div class="acts"><button class="key key-action" data-bgive="${x.id}">Give it to a runner</button><button class="linkb" data-bset="${x.id}">I'll do it myself</button></div>`;
+ }else{
+  acts=`<div class="acts"><button class="key key-action" data-bdone="${x.id}">Mark done</button><button class="linkb" data-bset="${x.id}">${x.agreed?'Change what was agreed':'Set what was agreed'}</button><button class="linkb" data-bgive="${x.id}">Change runner</button></div>`;
+ }
+ return `<article class="bcard${late?' late':''}"><div class="top">${bTag[x.kind]}<span class="quiet">${esc(bWhen(x))}</span></div>
+  <h3>${bTitle(x)}</h3>${x.col==='need'&&x.why?`<p class="why">${esc(x.why)}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}${acts}</article>`;
+}
+function boardHTML(){
+ const need=S.board.filter(x=>x.col==='need'&&(S.bwho==='all'||x.runner===S.bwho));
+ const prog=S.board.filter(x=>x.col==='prog'&&bSeen(x)), done=S.board.filter(x=>x.col==='done'&&bSeen(x));
+ const signed=done.reduce((a,x)=>a+(x.signed||0),0);
+ return `<h1>Sheets</h1><p class="quiet">Every sheet handoff, from asked to back with the campaign. Today is Sunday 13 December.</p>
+  ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
+  <div class="bwho" role="group" aria-label="Whose runs"><span>Whose runs:</span><button data-bwho="all" aria-pressed="${S.bwho==='all'}">Everyone</button>${RUNNERS.map(r=>`<button data-bwho="${r}" aria-pressed="${S.bwho===r}">${r}</button>`).join('')}</div>
+  <div class="board">
+   <section class="bcol need" aria-label="Needs someone"><header><h2>Needs someone</h2><span>${need.length}</span></header>
+    ${need.length?need.map(bCard).join(''):'<p class="quiet">Nothing waiting on you.</p>'}</section>
+   <section class="bcol prog" aria-label="In progress"><header><h2>In progress</h2><span>${prog.length}</span></header>
+    <p class="quiet">Each run shows what the runner and the volunteer agreed. A run stuck for 2 days moves back to Needs someone.</p>
+    ${prog.length?prog.map(bCard).join(''):'<p class="quiet">None.</p>'}</section>
+   <section class="bcol done" aria-label="Done this week"><header><h2>Done this week</h2><span>${done.length}</span></header>
+    ${signed?`<p><strong>${plural(signed,'signed sheet')}</strong> back with the campaign.</p>`:''}
+    <ul class="bdone">${done.map(x=>`<li>${esc(x.text)}</li>`).join('')}</ul></section>
+  </div>`;
+}
+function boardNoteHTML(){
+ return `<aside class="org-note" aria-label="Where the cards come from"><p class="l">Proposed to replace Pipeline's rows. Where each card comes from:</p>
+  <ul class="l"><li><strong>Needs someone</strong> holds what Updates already lists under Needs you, for sheets only: a run given back, sheets asked for with no runner, signed sheets with nobody to collect them, a dropped shift, a report not in.</li>
+  <li><strong>Agreed</strong> is the line the runner saves on their Sheet runs (see "Own link, runner"), or the one an organizer types after setting it up by phone.</li>
+  <li><strong>Last call</strong> is the latest call logged on the person's page in People.</li>
+  <li>Runners are Lea, Dennis, Stuart and anyone with the Runner tick. Whose runs shows one person's load.</li></ul>
+  <p class="quiet">Open for Dom: does the board replace the whole Pipeline page, or only its rows under the stop key? Proposed: the whole page. Updates keeps the feed, and its sheet items open the board.</p></aside>`;
+}
 let lastScreen=null;
 function render(){
  document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
  document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
- const hint={first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',runner:'Rowan is marked Runner on People, so the page has a second calendar, Sheet runs. No other volunteer ever sees it.',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ const hint={board:'For Lea, Dennis and Stuart. Give a waiting card to a runner, set what was agreed after a call, or pick a name under Whose runs.',first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',runner:'Rowan is marked Runner on People, so the page has a second calendar, Sheet runs. No other volunteer ever sees it.',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
  document.getElementById('hint').textContent=hint;
  const app=document.getElementById('app');
  if(S.go==='raised'){app.innerHTML=notesHTML();return}
  const narrow=['find','notfound','pending','more','cant','sheets','check','done','fu1','fu2','fu3','fucheck','futhanks','runcheck','rundone','runreport'].includes(S.screen);
  app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
-  <div class="vbar"><strong>${GROUP}</strong><span>Volunteer shifts</span></div>
-  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>${S.screen==='futhanks'?orgNoteHTML():''}${S.runner?runnerNoteHTML():''}`;
+  <div class="vbar"><strong>${GROUP}</strong><span>${S.go==='board'?'Organizers · signed in as Lea':'Volunteer shifts'}</span></div>
+  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>${S.screen==='futhanks'?orgNoteHTML():''}${S.runner?runnerNoteHTML():''}${S.go==='board'?boardNoteHTML():''}`;
   if(lastScreen!==S.screen+S.go){if(lastScreen&&(S.w==='phone'||S.screen!=='cal'))scrollTo(0,0);lastScreen=S.screen+S.go}
  if(S.toMine){S.toMine=false;const m=document.getElementById('your-shifts');if(m)m.scrollIntoView({block:'start'})}
  fit();
@@ -744,6 +857,18 @@ document.addEventListener('click',e=>{
  if(ds.go){start(ds.go);return}
  if(ds.w){S.w=ds.w;render();return}
  if('maps' in ds){e.preventDefault();return}
+ if(ds.bwho){S.bwho=ds.bwho;S.choose=null;S.bEdit=null;S.notice=null;render();return}
+ if(ds.bgive){S.choose=S.choose===ds.bgive?null:ds.bgive;S.bEdit=null;render();return}
+ if(ds.bto){const [id,r]=ds.bto.split(':'),x=bOf(id);x.runner=r;x.col='prog';x.since=0;x.agreed=null;x.why=null;S.choose=null;S.notice=`Given to ${r}. It's on ${r}'s Sheet runs now, with ${x.who}'s number.`;render();return}
+ if(ds.bset){S.bEdit=ds.bset;S.choose=null;render();return}
+ if('bcancel' in ds){S.bEdit=null;S.choose=null;render();return}
+ if(ds.bsave){const x=bOf(ds.bsave),v=document.getElementById('bag-'+x.id).value.trim();if(!v){S.notice=null;S.bEdit=null;render();return}
+  const mine=!x.runner;x.agreed=v;if(x.col==='need'){x.col='prog';if(mine)x.runner='Lea'}x.why=null;S.bEdit=null;S.notice=mine?'Saved. It\'s on your runs now, Lea.':x.runner==='Lea'?'Saved.':`Saved. ${x.runner} sees it on the run too.`;render();return}
+ if(ds.bdone){const x=bOf(ds.bdone);x.col='done';x.text=x.kind==='drop'?`${x.runner} dropped ${plural(x.sheets,'blank sheet')} with ${x.who}, today.`:`${x.runner} picked up ${plural(x.sheets,'signed sheet')} from ${x.who}, today.`;if(x.kind==='pick')x.signed=x.sheets;S.notice='Marked done.';render();return}
+ if(ds.bfetch){const x=bOf(ds.bfetch);Object.assign(x,{kind:'pick',blank:true,runner:null,why:`${x.who} dropped the shift, so the sheets can go to someone else.`});S.notice=`A pick-up of ${x.who}'s blank sheets is waiting for a runner.`;render();return}
+ if(ds.bkeep){const x=bOf(ds.bkeep);x.col='gone';S.notice=`Done. ${x.who} keeps the sheets for a later shift.`;render();return}
+ if('bpeople' in ds){S.notice='In the app this opens the person in People, with Log a call.';render();return}
+
  if('back' in ds){goBack();return}
  if(ds.runclaim){const r=ofRun(ds.runclaim);S.runsMine.push(r.id);S.notice=`It's yours. ${r.who}'s number and address are on the run now. Lea and Dennis see that you have it.`;render();return}
  if(ds.phone){e.preventDefault();S.notice=ds.phone==='call'?'In the app this opens your phone to call.':'In the app this opens your messages app.';render();return}
@@ -819,7 +944,7 @@ document.addEventListener('click',e=>{
   S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.${upcoming.length?` Your ${upcoming.length===1?'shift shows':'shifts show'} "sheets on the way" until they reach you.`:''}`;S.need=null;S.how=null;goTo('cal');return}
  if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
-const GOS=['first','back','join','after','runner','raised'];
+const GOS=['first','back','join','after','runner','board','raised'];
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(GOS.includes(h)&&h!==S.go)start(h)});
 const h=location.hash.slice(1);
 start(GOS.includes(h)?h:'first');
