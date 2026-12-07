@@ -64,6 +64,19 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.picked{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
 .shifts li.is-picked{background:var(--azurite-wash)}
 .col{display:flex;flex-direction:column;gap:16px}
+.fu-band{background:var(--limonite-wash);border-left:6px solid var(--limonite-fill);border-radius:var(--radius);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.fu-band h2{font-size:24px}
+.choose.stack-col{flex-direction:column}
+.choose.stack-col .big{flex:none;justify-content:flex-start;text-align:left}
+.field{display:flex;flex-direction:column;gap:6px}
+.field input[type=text],.field textarea{max-width:28rem;width:100%}
+.answers{list-style:none;margin:0;padding:0}
+.answers li{padding:12px 14px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:2px}
+.answers li:first-child{border-top:0}
+.answers .l{font-weight:700;color:var(--text-strong)}
+.err{color:var(--danger);font-weight:700}
+.org-note{max-width:720px;margin:16px auto 0;padding:12px 16px;border:2px dashed var(--section-600);border-radius:var(--radius);background:var(--paper);font-size:16px;display:flex;flex-direction:column;gap:6px}
+.org-note .l{font-weight:700}
 .book-area{display:flex;flex-direction:column;gap:14px;margin-top:12px}
 .book-h{background:var(--accent-fill);border-radius:var(--radius);padding:10px 14px}
 .book-h h2{color:var(--on-fill);font-size:24px}
@@ -135,6 +148,7 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
   <button data-go="first">Own link, first visit</button>
   <button data-go="back">Own link, coming back</button>
   <button data-go="join">Sign-up link</button>
+  <button data-go="after">Own link, after a shift</button>
   <button data-go="raised">What they raised</button>
  </nav>
  <nav aria-label="Width">
@@ -181,10 +195,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let S;
 const start=go=>{
  makeShifts();
- const back=go==='back';
+ const back=go==='back'||go==='after', after=go==='after';
  S={go,w:S?S.w:(innerWidth<760?'phone':'desk'),screen:go==='join'?'find':'cal',day:null,shift:null,
   booked:back?['12-0','17-0']:[],hasSheets:back,swap:null,notice:null,found:false,typed:'',err:null,need:null,how:null,
-  picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null};
+  picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
+  today:after?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{}};
  if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
  try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
  render();
@@ -200,7 +215,7 @@ const isPicked=s=>S.picked.includes(s.id);
 const clash=s=>[...S.booked,...S.picked].map(of).some(o=>o.id!==s.id&&o.day===s.day&&o.from===s.from);
 const needSheets=()=>!S.hasSheets&&!S.swap;
 const isMine=s=>S.booked.includes(s.id);
-const firstOpenDay=()=>{for(let d=TODAY;d<=31;d++)if(onDay(d).some(s=>s.open>0&&!isMine(s)))return d;return TODAY};
+const firstOpenDay=()=>{for(let d=S.today;d<=31;d++)if(onDay(d).some(s=>s.open>0&&!isMine(s)))return d;return S.today};
 const url=()=>S.go==='join'&&!S.found?`volunteer.ankitdc.org/join/${SLUG}`:`volunteer.ankitdc.org/v/${TOKEN}`;
 const desk=()=>S.w==='desk';
 
@@ -211,8 +226,8 @@ function calHTML(){
  const sel=desk()?(S.day||firstOpenDay()):S.day;
  for(let d=1;d<=31;d++){
   const list=onDay(d), open=list.filter(s=>s.open>0&&!isMine(s)).length, mine=list.some(isMine), pk=list.some(isPicked);
-  const past=d<TODAY, can=!past&&(open>0||mine);
-  const cls=['d',past?'past':'',can?'open':'none',d===TODAY?'today':'',pk?'pk':'',sel===d&&can?'sel':''].join(' ');
+  const past=d<S.today, can=!past&&(open>0||mine);
+  const cls=['d',past?'past':'',can?'open':'none',d===S.today?'today':'',pk?'pk':'',sel===d&&can?'sel':''].join(' ');
   const label=`${dayWords(d)}${can?`, ${open} ${open===1?'shift':'shifts'} open`:', no open shifts'}${mine?', you are booked':''}${pk?', picked, not booked yet':''}`;
   const mark=mine?'<span class="b">&#10003;<span class="w"> Booked</span></span>':pk?'<span class="b p">&#9679;<span class="w"> Picked</span></span>':'';
   cells+=can?`<button class="${cls}" data-day="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${mark}</button>`
@@ -301,7 +316,7 @@ function doneHTML(){
   <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-home>Back to my page</button></div></section>`;
 }
 function minePanel(){
- const list=S.booked.map(of).sort((a,b)=>a.day-b.day);
+ const list=S.booked.map(of).filter(s=>s.day>=S.today).sort((a,b)=>a.day-b.day);
  if(!list.length)return '';
  return `<section class="panel mine-panel" id="your-shifts" aria-label="Your shifts"><header><h2>Your shifts</h2><span class="label">${list.length} coming up</span></header>
   <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>
@@ -339,12 +354,83 @@ function notFoundHTML(){
   <p><button class="key key-primary" data-back>Try again</button></p>
   <p><a href="#" data-maps>Open the Setup form</a></p>`;
 }
+// The after-shift follow-up (Lea's step 8). Same rules as booking: one question a screen,
+// answers kept while going back, nothing sent until Send.
+const fuShift=()=>of(S.fuFor);
+function fuBand(){
+ if(!S.fuFor||S.fuDone)return '';
+ const s=fuShift();
+ return `<section class="fu-band" aria-label="How did your shift go"><h2>How did ${shortDay(s.day)} go?</h2>
+  <p>${s.from} to ${s.to} at ${esc(s.place.name)}. Three quick questions.</p>
+  <p><button class="key key-primary" data-fu>Tell us how it went</button></p></section>`;
+}
+function fuSteps(at){
+ const steps=S.fu.went==='no'?['Did you go','Check and send']:['Did you go','Signatures','The place','Check and send'];
+ const idx=at==='fu1'?0:at==='fucheck'?steps.length-1:at==='fu2'?1:2;
+ return `<ol class="steps" aria-label="Steps">${steps.map((t,k)=>`<li class="${k<idx?'was':k===idx?'now':''}"${k===idx?' aria-current="step"':''}><span>${k+1}</span>${t}</li>`).join('')}</ol>`;
+}
+const choice=(key,val,words)=>`<button class="key key-action big" data-fuset="${key}:${val}" aria-pressed="${S.fu[key]===val}">${words}</button>`;
+const fuFoot=next=>`${S.err?`<p class="err" role="alert">${S.err}</p>`:''}<div class="row"><button class="key key-primary" data-funext="${next}">Next</button><button class="linkb" data-back>Back</button></div>`;
+function fu1HTML(){
+ const s=fuShift();
+ return `${fuSteps('fu1')}<h1>Did you go to your shift?</h1>
+  <p class="quiet">${dayWords(s.day)}, ${s.from} to ${s.to}, ${esc(s.place.name)}</p>
+  <div class="choose stack-col">${choice('went','yes','Yes, as planned')}${choice('went','changed','Yes, but at a different time or place')}${choice('went','no','No, I couldn\'t go')}</div>
+  ${S.fu.went==='changed'?`<div class="field"><label for="fuwhat">What was different? <span class="quiet">(you can skip this)</span></label><input id="fuwhat" type="text" value="${esc(S.fu.what||'')}"></div>`:''}
+  ${fuFoot('1')}`;
+}
+function fu2HTML(){
+ return `${fuSteps('fu2')}<h1>Signatures</h1>
+  <div class="field"><label for="fusig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine.</span></label>
+  <input id="fusig" type="number" inputmode="numeric" min="0" value="${esc(S.fu.sig??'')}"></div>
+  <div class="field" role="radiogroup" aria-labelledby="furet"><p id="furet"><strong>Signed sheets are precious. How should they get back to us?</strong></p>
+   <label class="choice"><input type="radio" name="furet" value="pickup" ${S.fu.ret==='pickup'?'checked':''}>Please pick them up from me</label>
+   <label class="choice"><input type="radio" name="furet" value="bring" ${S.fu.ret==='bring'?'checked':''}>I'll bring them to you</label>
+   <p class="quiet">We message you to set when and where. Only an organizer collects signed sheets.</p></div>
+  ${fuFoot('2')}`;
+}
+function fu3HTML(){
+ return `${fuSteps('fu3')}<h1>What was the place like?</h1>
+  <p class="quiet">This tells us whether to schedule it again, and when.</p>
+  <div class="choose stack-col">${choice('place','good','Busy. Worth going back.')}${choice('place','time','Worth going back, at a different time')}${choice('place','no','Not worth going back')}</div>
+  ${S.fu.place==='time'?`<div class="field"><label for="futime">What time would be better? <span class="quiet">(you can skip this)</span></label><input id="futime" type="text" value="${esc(S.fu.time||'')}"></div>`:''}
+  <div class="field"><label for="funote">Anything else about the place? <span class="quiet">(you can skip this)</span></label><textarea id="funote" rows="2">${esc(S.fu.note||'')}</textarea></div>
+  ${fuFoot('3')}`;
+}
+const wentWords={yes:'Yes, as planned',changed:'Yes, but at a different time or place',no:'No, I couldn\'t go'};
+const placeWords={good:'Busy. Worth going back.',time:'Worth going back, at a different time',no:'Not worth going back'};
+const retWords={pickup:'Please pick them up from me',bring:'I\'ll bring them to you'};
+function fuCheckHTML(){
+ const f=S.fu, rows=[['Did you go',wentWords[f.went]+(f.what?`: ${esc(f.what)}`:''),'fu1']];
+ if(f.went!=='no'){
+  rows.push(['Signatures',`${f.sig} ${+f.sig===1?'signature':'signatures'}${+f.sig>0?`. ${retWords[f.ret]}.`:''}`,'fu2']);
+  rows.push(['The place',placeWords[f.place]+(f.time?` (${esc(f.time)})`:'')+(f.note?`. ${esc(f.note)}`:''),'fu3']);
+ }
+ return `${fuSteps('fucheck')}<h1>Check and send</h1>
+  <p class="quiet">Nothing is sent until you press the blue button.</p>
+  <section class="panel"><ul class="answers">${rows.map(r=>`<li><p class="l">${r[0]}</p><p>${r[1]}</p><button class="linkb" data-fugo="${r[2]}">Change</button></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-primary" data-fusend>Send</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+function fuThanksHTML(){
+ const f=S.fu, s=fuShift();
+ const lines=f.went==='no'?['Thanks for telling us.','Keep any blank sheets for your next shift.']
+  :[`We have your ${f.sig} ${+f.sig===1?'signature':'signatures'} from ${esc(s.place.name)}.`,+f.sig>0?'We message you to set when and where for the signed sheets.':'',`Your answer about ${esc(s.place.name)} helps us time the next shift there.`].filter(Boolean);
+ return `<h1>Thanks, Rowan</h1>${lines.map(l=>`<p>${l}</p>`).join('')}
+  <div class="row"><button class="key key-primary" data-home>Book another shift</button><button class="key key-row" data-more>I need more sheets</button></div>`;
+}
+function orgNoteHTML(){
+ const f=S.fu, s=fuShift();
+ const what=f.went==='no'?`Rowan did not go to ${shortDay(s.day)} at ${s.place.name}.`
+  :`Rowan: ${shortDay(s.day)} at ${s.place.name} done. ${f.sig} signatures.${+f.sig>0?` Signed sheets: ${f.ret==='pickup'?'pick up from Rowan':'Rowan brings them'}; message to set a time.`:''} Place: ${placeWords[f.place].toLowerCase()}${f.time?` (${f.time})`:''}.`;
+ return `<aside class="org-note" aria-label="What organizers see"><p class="l">Not on the volunteer's page. What Lea and Dennis see on Updates:</p><p>${esc(what)}</p>
+  <p class="quiet">If Rowan doesn't answer by the next evening, Updates says "Rowan hasn't said how ${shortDay(s.day)} went", so someone can call.</p></aside>`;
+}
 function calScreen(){
  const lines=[];
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
  if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
  else if(!S.picked.length)lines.push(minePanel());
- const top=`<h1>Hi Rowan</h1>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
+ const top=`<h1>Hi Rowan</h1>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${fuBand()}${lines.join('')}`;
  // The booking area opens with its own solid band, so it reads as a separate job from Your shifts.
  const title=S.swap?'Pick your new shift':S.booked.length?'Book more shifts':'Book a shift';
  const bookHead=`<header class="book-h"><h2>${title}</h2></header><p>Pick a day you're available on the calendar to see shifts.</p>${stepsHTML('pick')}`;
@@ -364,18 +450,23 @@ function screenHTML(){
  if(sc==='sheets')return sheetsHTML();
  if(sc==='check')return checkHTML();
  if(sc==='done')return doneHTML();
+ if(sc==='fu1')return fu1HTML();
+ if(sc==='fu2')return fu2HTML();
+ if(sc==='fu3')return fu3HTML();
+ if(sc==='fucheck')return fuCheckHTML();
+ if(sc==='futhanks')return fuThanksHTML();
  if(sc==='day'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${stepsHTML('pick')}${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}${trayHTML()}`;
  return calScreen();
 }
 function notesHTML(){
  const P=[
- ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Did you go as scheduled?" and "What was the place like? Worth going back?" The answers land on the shift and the place, so the next shift there is timed better. Where they are stored is being settled on the spreadsheet side.','After the shift'],
+ ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Did you go as scheduled?" and "What was the place like? Worth going back?" The answers land on the shift and the place, so the next shift there is timed better. Where they are stored is being settled on the spreadsheet side.','After a shift (mocked)'],
  ['Website sign-ups from strangers each need a call','L','The sign-up link asks for a phone or email and only opens the page of someone already on the volunteer list. Someone who signed up but is not yet reviewed sees "Lea or Dennis looks at every new sign-up first" and no calendar. Anyone else is sent to the Setup form. No stranger can book, and nobody gets the link or sheets before review.','Sign-up link'],
  ['A shift can\'t be confirmed until the sheets are in hand','L','Sheets are their own step, asked once for all the shifts picked together, so the handoff starts the day they book. Someone with sheets on record skips the step; anyone can say "I already have sheets".','Booking'],
  ['Confirmations, reminders and instructions sent by hand','L','Not in this mockup. The app sends no email or text today; building that is its own decision.','Not covered'],
- ['Chasing counts and sheets after shifts','L','Moved out of booking. "How will signed sheets get back" is asked in the after-shift follow-up, with the count.','After the shift'],
+ ['Chasing counts and sheets after shifts','L','Moved out of booking. The after-shift follow-up asks how many signatures and how the signed sheets get back, and Updates tells Lea and Dennis who has sheets to collect, or who hasn\'t answered by the next evening.','After a shift (mocked)'],
  ['Every handoff arranged one-on-one by car or text','L, D','Booking asks only pick up or drop off, and how many sheets, so organizers see every handoff in one list. Lea settles the time and place by text, so booking asks no address. Pick-ups are offered first and go first.','Booking'],
- ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. That waits for after the shift.','After the shift'],
+ ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. The follow-up asks it once the shift is over.','After a shift (mocked)'],
  ['Volunteers on several shifts run out of sheets','L, D','A standing "I need more sheets" button on their page, any time, instead of a sheets question on every shift.','Own page'],
  ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we message you the place the day before." Real places show the address and Open in maps.','Calendar'],
  ['Intake-form time slots don\'t match the workbook\'s','L','The calendar shows the workbook\'s own shifts, so a volunteer books a real shift, not a free slot. Fixing the intake form is on the spreadsheet side.','Workbook'],
@@ -411,14 +502,14 @@ let lastScreen=null;
 function render(){
  document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
  document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
- const hint={first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ const hint={first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
  document.getElementById('hint').textContent=hint;
  const app=document.getElementById('app');
  if(S.go==='raised'){app.innerHTML=notesHTML();return}
- const narrow=['find','notfound','pending','more','cant','sheets','check','done'].includes(S.screen);
+ const narrow=['find','notfound','pending','more','cant','sheets','check','done','fu1','fu2','fu3','fucheck','futhanks'].includes(S.screen);
  app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
   <div class="vbar"><strong>${GROUP}</strong><span>Volunteer shifts</span></div>
-  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>`;
+  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>${S.screen==='futhanks'?orgNoteHTML():''}`;
   if(lastScreen!==S.screen+S.go){if(lastScreen&&(S.w==='phone'||S.screen!=='cal'))scrollTo(0,0);lastScreen=S.screen+S.go}
  if(S.toMine){S.toMine=false;const m=document.getElementById('your-shifts');if(m)m.scrollIntoView({block:'start'})}
  fit();
@@ -429,6 +520,11 @@ function fit(){
  dev.style.zoom=room<w?(room/w).toFixed(3):'';
 }
 const ro=new ResizeObserver(fit);ro.observe(document.body);
+function fuRead(){
+ const g=id=>document.getElementById(id), r=document.querySelector('input[name=furet]:checked');
+ if(g('fuwhat'))S.fu.what=g('fuwhat').value; if(g('fusig'))S.fu.sig=g('fusig').value; if(r)S.fu.ret=r.value;
+ if(g('futime'))S.fu.time=g('futime').value; if(g('funote'))S.fu.note=g('funote').value;
+}
 function readSheets(){
  const n=document.getElementById('need'), how=document.querySelector('input[name=how]:checked');
  S.need=n?n.value:S.need;
@@ -451,6 +547,15 @@ document.addEventListener('click',e=>{
  if(ds.w){S.w=ds.w;render();return}
  if('maps' in ds){e.preventDefault();return}
  if('back' in ds){goBack();return}
+ if('fu' in ds){S.fu={};goTo('fu1');return}
+ if(ds.fuset){const [k,v]=ds.fuset.split(':');fuRead();S.fu[k]=v;if(k==='went'&&v!=='changed')S.fu.what='';if(k==='place'&&v!=='time')S.fu.time='';S.err=null;render();return}
+ if(ds.funext){fuRead();const f=S.fu;
+  if(ds.funext==='1'){if(!f.went){S.err='Pick one answer.';render();return}goTo(f.went==='no'?'fucheck':'fu2');return}
+  if(ds.funext==='2'){if(f.sig===''||f.sig==null||+f.sig<0){S.err='Type how many signatures you got. A guess is fine.';render();return}if(+f.sig>0&&!f.ret){S.err='Pick how the signed sheets get back to us.';render();return}goTo('fu3');return}
+  if(ds.funext==='3'){if(!f.place){S.err='Pick one answer about the place.';render();return}goTo('fucheck');return}}
+ if(ds.fugo){goTo(ds.fugo);return}
+ if('fusend' in ds){S.fuDone=true;S.screen='futhanks';try{history.replaceState({go:S.go,screen:'futhanks',day:S.day},'')}catch(e){}render();return}
+
  if(ds.day){S.notice=null;if(desk()){S.day=+ds.day;render()}else goTo('day',+ds.day);return}
  if(ds.pick){S.notice=null;
   if(S.swap){S.picked=[ds.pick];goTo('check');return}
@@ -487,7 +592,7 @@ document.addEventListener('click',e=>{
   S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
  if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
-const GOS=['first','back','join','raised'];
+const GOS=['first','back','join','after','raised'];
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(GOS.includes(h)&&h!==S.go)start(h)});
 const h=location.hash.slice(1);
 start(GOS.includes(h)?h:'first');
