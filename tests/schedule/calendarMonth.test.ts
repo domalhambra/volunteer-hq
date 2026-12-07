@@ -39,6 +39,12 @@ describe('monthDays', () => {
 		expect(d.filter((x) => x.today)).toHaveLength(1);
 	});
 
+	it('counts the open shifts of a day, not the ones held', () => {
+		const d = monthDays('2026-12', '2026-12-07', [spot('2026-12-10', 'a'), spot('2026-12-10', 'b')], ['2026-12-12'], []);
+		expect(d.find((x) => x.date === '2026-12-10')?.open).toBe(2);
+		expect(d.find((x) => x.date === '2026-12-12')?.open).toBe(0);
+	});
+
 	it('follows the picked dates', () => {
 		const d = monthDays('2026-12', '2026-12-07', [spot('2026-12-10')], [], ['2026-12-10']);
 		expect(d.find((x) => x.date === '2026-12-10')?.picked).toBe(true);

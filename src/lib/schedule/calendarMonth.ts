@@ -11,6 +11,8 @@ export type CalDay = {
 	state: 'open' | 'none' | 'past';
 	booked: boolean;
 	picked: boolean;
+	/** Open shifts that day, not counting ones the person holds. */
+	open: number;
 	today: boolean;
 };
 
@@ -18,16 +20,18 @@ export type CalDay = {
 export function monthDays(month: string, today: string, open: OpenSpot[], booked: string[], picked: string[]): CalDay[] {
 	const first = `${month}-01`;
 	const days: CalDay[] = [];
-	const hasOpen = new Set(open.map((s) => s.date));
+	const openOn = new Map<string, number>();
+	for (const s of open) openOn.set(s.date, (openOn.get(s.date) ?? 0) + 1);
 	const hasBooked = new Set(booked);
 	const hasPicked = new Set(picked);
 	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {
-		const live = hasOpen.has(date) || hasBooked.has(date);
+		const live = openOn.has(date) || hasBooked.has(date);
 		days.push({
 			date,
 			state: date < today ? 'past' : live ? 'open' : 'none',
 			booked: hasBooked.has(date),
 			picked: hasPicked.has(date),
+			open: openOn.get(date) ?? 0,
 			today: date === today
 		});
 	}

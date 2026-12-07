@@ -19,7 +19,7 @@ describe('ShiftCalendar', () => {
 	it('links open days with the day in the address, ', () => {
 		const { body } = render(ShiftCalendar, { props: props() });
 		expect(body).toContain('href="?day=2026-12-10"');
-		expect(body).toContain('aria-label="Thu 10, shifts open"');
+		expect(body).toContain('aria-label="Thu 10 December, 1 shift open"');
 		expect(body).toContain('aria-current="date"');
 		expect(body).not.toContain('href="?day=2026-12-11"');
 	});
@@ -33,6 +33,16 @@ describe('ShiftCalendar', () => {
 		expect(body).toContain('picked, not booked yet');
 		expect(body).toContain('Booked');
 		expect(body).toContain('Picked');
+	});
+	it('labels with the count, and past or empty days carry no marks', () => {
+		const days = monthDays('2026-12', '2026-12-07', [spot('2026-12-10'), spot('2026-12-10')], ['2026-12-03'], []);
+		const { body } = render(ShiftCalendar, { props: props({ days }) });
+		expect(body).toContain('aria-label="Thu 10 December, 2 shifts open"');
+		expect(body).toContain('aria-label="Fri 11 December, no open shifts"');
+		const past = body.match(/<div[^>]*aria-label="Thu 3 December[^>]*>.*?<\/div>/s)?.[0] ?? '';
+		expect(past).toContain('you are booked');
+		expect(past).not.toContain('✓');
+		expect(past).not.toContain('Booked');
 	});
 	it('offers this month and the next', () => {
 		const { body } = render(ShiftCalendar, { props: props() });

@@ -3,7 +3,7 @@
 	// tinted circles with a bold number, other days plain grey. Server-rendered;
 	// an open day is a link, so it works without JavaScript.
 	import type { CalDay } from '../schedule/calendarMonth';
-	import { addDays, dayWords } from '../schedule/dates';
+	import { addDays } from '../schedule/dates';
 
 	let {
 		days,
@@ -37,8 +37,13 @@
 	const monthName = (m: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long' }).format(new Date(`${m}-01T00:00:00Z`));
 	/** Blank cells before the 1st: Sunday is the first column, as in the mockup. */
 	const pad = $derived(days.length ? new Date(`${days[0].date}T00:00:00Z`).getUTCDay() : 0);
+	/** "Thu 10 December", as the mockup says it. */
+	const words = (iso: string) => {
+		const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T00:00:00Z`));
+		return `${f({ weekday: 'short' })} ${Number(iso.slice(8, 10))} ${f({ month: 'long' })}`;
+	};
 	const label = (d: CalDay) =>
-		`${dayWords(d.date)}${d.state === 'open' ? ', shifts open' : ', no open shifts'}${d.booked ? ', you are booked' : ''}${d.picked ? ', picked, not booked yet' : ''}`;
+		`${words(d.date)}${d.state === 'open' ? `, ${d.open} ${d.open === 1 ? 'shift' : 'shifts'} open` : ', no open shifts'}${d.booked ? ', you are booked' : ''}${d.picked ? ', picked, not booked yet' : ''}`;
 </script>
 
 <section class="cal" aria-label={title}>
@@ -77,7 +82,6 @@
 			{:else}
 				<div class="d" class:past={d.state === 'past'} class:today={d.today} aria-label={label(d)}>
 					<span class="n">{num}</span>
-					{#if d.booked}<span class="b">✓<span class="w"> Booked</span></span>{/if}
 				</div>
 			{/if}
 		{/each}
@@ -152,6 +156,7 @@
 		width: 2.6rem;
 		height: 2.6rem;
 		border-radius: 50%;
+		font-size: var(--fs-body);
 		line-height: 1;
 	}
 	.d.open {
@@ -198,6 +203,7 @@
 		.n {
 			width: 3.6rem;
 			height: 3.6rem;
+			font-size: calc(var(--fs-body) + 4px);
 		}
 		.w {
 			display: inline;
