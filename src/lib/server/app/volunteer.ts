@@ -297,7 +297,7 @@ export type LinkOff = {
 	/** Keys with a ready message; empty when the organizer saved no contact. */
 	phone: { words: string; tel: string; sms: string } | null;
 	email: { address: string; mailto: string } | null;
-	/** The sign-up page, once the group lets volunteers sign up; When are you free, moved only. */
+	/** The sign-up link (the finder, spec 5), in a moved or synced group; When are you free, moved only. */
 	signup: string | null;
 	free: string | null;
 };

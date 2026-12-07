@@ -184,10 +184,22 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain(WORDS.notFound);
 			expect(t, mode).toContain('nobody@example.org is not on our volunteer list.');
 			expect(t, mode).toContain('Check it and try again. If you are new, fill in the Setup form first. An organizer then sends you your own link.');
-			expect(body, mode).toMatch(new RegExp(`<a class="key key-primary" href="/join/${SLUG}"[^>]*>(<!---->)?Try again`));
+			expect(body, mode).toMatch(/<form method="POST">\s*<input type="hidden" name="who" value="nobody@example.org"\/?>\s*<input type="hidden" name="retry" value="1"\/?>[\s\S]*?<button type="submit" class="key key-primary"[^>]*>(<!---->)?Try again/);
 			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the Setup form</a>`));
 			expect(primaries(body), mode).toBe(1);
 		}
+	});
+
+	test('Try again returns the find step with what was typed, looks nothing up, and keeps it out of the address', async () => {
+		const tokens = (await db.select().from(schema.token)).length;
+		const r = await find({ who: 'avery@example.org', retry: '1' });
+		expect(r.thrown).toBeUndefined();
+		expect(returned(r)).toEqual({ screen: 'find', who: 'avery@example.org' });
+		const body = finderHtml(await loadFinder(), returned(r));
+		expect(text(body)).toContain(WORDS.title);
+		expect(body).toMatch(/<input id="who"[^>]*value="avery@example.org"/);
+		expect((await db.select().from(schema.token)).length).toBe(tokens);
+		expect(Object.keys(join.actions)).toEqual(['default']);
 	});
 
 	test('a moved group with no Setup form address points new people to its own sign-up form; a synced one says to ask', async () => {

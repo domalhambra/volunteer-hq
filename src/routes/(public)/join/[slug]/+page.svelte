@@ -23,7 +23,11 @@
 		<h1>We couldn't find you</h1>
 		<p role="status">{typed} is not on our volunteer list.</p>
 		<p>Check it and try again. If you are new, fill in the Setup form first. An organizer then sends you your own link.</p>
-		<p><Button variant="primary" href={`/join/${data.slug}`}>Try again</Button></p>
+		<form method="POST">
+			<input type="hidden" name="who" value={typed} />
+			<input type="hidden" name="retry" value="1" />
+			<p><Button variant="primary">Try again</Button></p>
+		</form>
 		{#if form.setupUrl}
 			<p><a class="textlink" href={form.setupUrl}>Open the Setup form</a></p>
 		{:else}

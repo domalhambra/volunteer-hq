@@ -29,7 +29,7 @@
 	{#if data.done !== null}
 		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
 		{#each data.notes as n, i (i)}<p class="attention">{n}</p>{/each}
-		{#if data.notes.length}<p class="quiet">Pick another from the sign-up page, or the organizer will find you one.</p>{/if}
+		{#if data.notes.length}<p class="quiet">Pick another from this form, or the organizer will find you one.</p>{/if}
 		{#if data.took.length}
 			<section class="paper panel">
 				<div class="plate"><h2>Your spots</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'spot' : 'spots'}</span></div>

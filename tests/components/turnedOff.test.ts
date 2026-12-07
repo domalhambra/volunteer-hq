@@ -29,4 +29,27 @@ describe('the turned-off link page', () => {
 		expect(primaries(body)).toEqual(['Call Sam']);
 		expect(text(body)).toContain('Text and Email start a message for you, asking for a new link.');
 	});
+
+	it('the sign-up link button opens the finder and says so (spec 5)', () => {
+		const body = html({ ...base, phone, email });
+		const t = text(body);
+		expect(t).toContain('Or find your page now');
+		expect(t).toContain("You don't need the old link. Type the phone number or email you gave us, and you go straight to your own page to book shifts.");
+		expect(body).toMatch(/<a class="key key-action" href="\/join\/made-up"[^>]*>(<!---->)?Find your page/);
+		expect(t).not.toMatch(/See open spots|sign up|Pick an open spot/);
+		expect(t).not.toContain('—');
+	});
+
+	it('with no contact, Find your page is the one primary key; When are you free sits beside it', () => {
+		const body = html({ ...base, phone: null, email: null, free: '/free/made-up' });
+		expect(primaries(body)).toEqual(['Find your page']);
+		expect(text(body)).toContain('Or tell us when you are free and we will match you.');
+		expect(body).toContain('Tell us when you are free');
+	});
+
+	it('with only When are you free, the panel is about that', () => {
+		const t = text(html({ ...base, signup: null, phone, email: null, free: '/free/made-up' }));
+		expect(t).toContain('Or tell us when you are free');
+		expect(t).not.toContain('Find your page');
+	});
 });

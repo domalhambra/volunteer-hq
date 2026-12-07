@@ -8,6 +8,7 @@ import { findByPhoneOrEmail, groupForJoin } from '../../../../lib/server/app/vol
 import { isHeld } from '../../../../lib/server/app/personEdit';
 import { personToken } from '../../../../lib/server/app/tokens';
 import { appEdits } from '../../../../lib/server/app/mode';
+import { inGroup } from '../../../../lib/server/app/history';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -37,6 +38,9 @@ export const actions: Actions = {
 		const who = String(form.get('who') ?? '').trim().slice(0, 200);
 		// A field people never see. A form that fills it is a robot: the find step again, and nothing looked up.
 		if (String(form.get('website') ?? '')) return { screen: 'find' as const, who: '' };
+		// Try again (a field of the one action: SvelteKit does not mix a default action with named ones): the find step,
+		// with what was typed back in the field. It looks nothing up, and the value never goes in the address.
+		if (form.has('retry')) return { screen: 'find' as const, who };
 		if (!who) return fail(400, { screen: 'find' as const, error: 'Type your phone number or email.', who });
 		const found = await findByPhoneOrEmail(db, group.id, who);
 		const [person] = found ? await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, found.personKey)) : [];
@@ -45,7 +49,8 @@ export const actions: Actions = {
 		if (isHeld(person)) return { screen: 'pending' as const };
 		// Their existing own link, or one made the way the app makes them (`personToken`, untracked like every link).
 		// A synced group's Setup-form gate (D12) stays on the own link, which shows it in place of the calendar.
-		const token = await personToken(db, group.id, person.source_key);
+		// Under the group's lock, so two finds at once make one link.
+		const token = await inGroup(db, group.id, (t) => personToken(t, group.id, person.source_key));
 		redirect(303, `/v/${token}?first=1`);
 	}
 };
