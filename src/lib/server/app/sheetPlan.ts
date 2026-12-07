@@ -109,8 +109,8 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 	return result;
 }
 
-/** `saveSheetPlan` inside the caller's transaction; `sent.queued` is set when a workbook write was queued. The read uses it to take in a typed Sheets plan (W14). */
-export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingKeys: string[], a: SheetAnswer, now: Date, sent: { queued: boolean }): Promise<PlanResult> {
+/** `saveSheetPlan` inside the caller's transaction; `batch` joins the save to one the caller opened; `sent.queued` is set when a workbook write was queued. The read uses it to take in a typed Sheets plan (W14). */
+export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingKeys: string[], a: SheetAnswer, now: Date, sent: { queued: boolean }, batch?: string): Promise<PlanResult> {
 	const found = await bookingsFor(t, orgId, bookingKeys);
 	if (!found.ok) return found;
 	const { group, bookings, person } = found;
@@ -121,7 +121,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	const pickupAt = a.has === 'pickup' ? text(a.pickupAt) : null;
 
 	const scoped = forOrg(t, orgId);
-	const who = { by, batch: newBatch() };
+	const who = { by, batch: batch ?? newBatch() };
 	const short = shortName(person.name);
 	const today = todayIn(group.time_zone, now);
 	let first: string | null = null;

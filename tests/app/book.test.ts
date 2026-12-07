@@ -332,3 +332,55 @@ describe('plans change: runs are flagged, never deleted (S11, W12 in moved)', ()
 		expect((await runs(CASEY)).find((r) => r.id === run.id)?.flag).toBe('moved:2025-12-05');
 	});
 });
+
+describe('book every pick and its sheets answer at once', () => {
+	const DROP = { have: false, count: 3, how: 'dropoff' } as const;
+	const plans = () => db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.org_id, orgId));
+	const take = (shiftKeys: string[], sheets: Parameters<typeof takeSpots>[3]['sheets']) =>
+		takeSpots(db, orgId, ZONE, { personKey: DEVON, shiftKeys, sheets, by: `volunteer:${DEVON}`, now: NOW });
+
+	beforeEach(async () => {
+		await addShift('shift:a', '2025-12-06', '09:00', '10:00', 2);
+		await addShift('shift:b', '2025-12-07', '09:00', '10:00', 2);
+	});
+
+	test('takes every pick and saves one sheets answer on each new booking', async () => {
+		const done = await take(['shift:a', 'shift:b'], DROP);
+		expect(done.booked).toEqual(['shift:a', 'shift:b']);
+		const rows = await plans();
+		expect(rows).toHaveLength(2);
+		expect(rows.map((r) => r.shift_key).sort()).toEqual(['shift:a', 'shift:b']);
+		for (const r of rows) expect(r).toMatchObject({ has: 'dropoff', sheets: 3, person_key: DEVON });
+		// One batch: a single Undo takes back both bookings and both plans.
+		const batches = new Set((await db.select().from(schema.change).where(eq(schema.change.org_id, orgId))).map((c) => c.batch));
+		expect(batches.size).toBe(1);
+	});
+
+	test('"have" saves has=have with no count', async () => {
+		await take(['shift:a'], { have: true });
+		expect(await plans()).toMatchObject([{ has: 'have', sheets: null, deliver_to: null }]);
+	});
+
+	test('a pick filled by someone else is counted in full and the rest still book', async () => {
+		await addShift('shift:last', '2025-12-08', '09:00', '10:00', 1);
+		await place(CASEY, 'shift:last');
+		const done = await take(['shift:last', 'shift:a'], DROP);
+		expect(done).toMatchObject({ booked: ['shift:a'], full: 1, gone: 1, already: [] });
+		expect(await plans()).toHaveLength(1);
+	});
+
+	test('booking the same picks twice books nothing new and names them in already', async () => {
+		await take(['shift:a', 'shift:b'], DROP);
+		const again = await take(['shift:a', 'shift:b'], { have: false, count: 9, how: 'pickup' });
+		expect(again).toMatchObject({ booked: [], gone: 0, already: ['shift:a', 'shift:b'] });
+		const rows = await plans();
+		expect(rows).toHaveLength(2);
+		for (const r of rows) expect(r).toMatchObject({ has: 'dropoff', sheets: 3 });
+	});
+
+	test('sheets null saves no sheet_plan', async () => {
+		const done = await take(['shift:a'], null);
+		expect(done.booked).toEqual(['shift:a']);
+		expect(await plans()).toEqual([]);
+	});
+});

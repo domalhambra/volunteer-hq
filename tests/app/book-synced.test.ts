@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { answer, CONFIRM_LATER, lapsePencils, placePerson, SETUP_FIRST } from '../../src/lib/server/app/book';
+import { answer, CONFIRM_LATER, lapsePencils, placePerson, SETUP_FIRST, takeSpots } from '../../src/lib/server/app/book';
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
@@ -584,5 +584,43 @@ describe('written rows read back the same', () => {
 		expect(rows.every((r) => r > 0)).toBe(true);
 		expect(new Set(rows).size).toBe(2);
 		expect(g.overwritten).toEqual([]);
+	});
+});
+
+describe('book every pick and its sheets answer in a synced group', () => {
+	test('a sheets answer with two picks queues the plan writes and fills open rows, adding none', async () => {
+		// The Shifts tab with the two plan columns at its right end.
+		const withPlan = synced();
+		withPlan['Shifts'] = withPlan['Shifts'].map((r, i) => (i === 0 ? [...r, 'Sheets plan', 'Return plan'] : [...r, null, null]));
+		db = await testDb();
+		orgId = await seededGroup(db, shown(withPlan, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const g = sheetsHolding(withPlan, compute);
+		const shiftsBefore = await forOrg(db, orgId).select(schema.shift);
+
+		const done = await takeSpots(db, orgId, ZONE, {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_LATE, PLAZA_EARLY],
+			sheets: { have: false, count: 5, how: 'pickup' },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect([...done.booked].sort()).toEqual([PLAZA_EARLY, PLAZA_LATE].sort());
+		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
+		expect(plans.filter((p) => p.has === 'pickup' && p.sheets === 5)).toHaveLength(2);
+
+		// The plan writes were queued with the bookings and flushed after the commit: each booked row says the plan.
+		const sent = await writes();
+		expect(sent.filter((w) => 'Sheets plan' in w.cells)).toHaveLength(2);
+		for (const shiftKey of [PLAZA_LATE, PLAZA_EARLY]) {
+			const b = await bookingOf(CASEY, shiftKey);
+			expect(b.state).toBe('booked');
+			expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
+			expect(cellOf(g, b.sheet_id!, 'Sheets plan')).toBe('Will pick up');
+		}
+		// A booking fills an open row and never adds one.
+		expect(sent.every((w) => w.kind === 'update')).toBe(true);
+		expect(await forOrg(db, orgId).select(schema.shift)).toHaveLength(shiftsBefore.length);
 	});
 });
