@@ -184,21 +184,23 @@ const EX = {
   'sheets line': 'Pick up your sheets: Example Library, Friday.',
   'with line': "You'll be with Sky and Robin.",
   'old shift': 'Fixture Park, Saturday, December 12, 1 to 3 pm',
-  'new shift': 'Saturday, December 12\n3 to 5 pm\nFixture Park\n100 Example St NW',
+  'new shift': "Now you're at:\n\nSaturday, December 12\n3 to 5 pm\nFixture Park\n100 Example St NW",
+  'long date': 'Saturday, December 12',
+  'sheets': '40',
   'week': 'Dec 14 to Dec 20',
   'free link': 'volunteer.ankitdc.org/free/example',
   'volunteer': 'Jordan',
   'runner': 'Sam',
   'runs link': 'volunteer.ankitdc.org/v/r9Tp4w',
-  'schedule': 'Monday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin'
+  'schedule': 'Here is who is out this week.\n\nMonday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin'
 };
 const SAY = {
   'first name': 'their first name', 'shift': 'date, time, place and address, on four lines', 'place': 'the place', 'date': 'short date', 'day': 'weekday',
   'time': 'start to end', 'start time': 'start only', 'when': '"today", "on Saturday" or a date',
   'your link': 'their own page', 'yes or no link': 'where they say yes or no', 'form link': 'the Onboarding form', 'sheets link': 'the sheets question',
   'report link': 'their after-shift report', 'sheets line': 'how their sheets reach them; one line', 'with line': 'who else is on the shift; left out when no one',
-  'old shift': 'the shift before the change, on one line', 'new shift': 'the shift now, on four lines; or a line saying it is off', 'week': 'Monday to Sunday', 'free link': 'the Who is free page',
-  'volunteer': 'the volunteer, first name', 'runner': 'the runner, first name', 'runs link': "the runner's own page", 'schedule': 'every shift that week, by day'
+  'old shift': 'the shift before the change, on one line', 'new shift': '"Now you\'re at:" and the shift on four lines; or a line saying it is off', 'long date': 'the date written out', 'sheets': 'how many sheets to drop off', 'week': 'Monday to Sunday', 'free link': 'the Who is free page',
+  'volunteer': 'the volunteer, first name', 'runner': 'the runner, first name', 'runs link': "the runner's own page", 'schedule': 'an opening line and every shift that week, by day'
 };
 // Each email: key (hidden column A), stage number, name, when it goes, fill-ins it may use, the ones it must have, subject, body.
 const STEPS = [
@@ -210,27 +212,27 @@ const STEPS = [
     { key: 'sheets', n: 3, name: 'Sheets question', when: 'In the last 3 days before a shift, when we do not know how their sheets reach them.',
       may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'],
       subject: 'Petition sheets for {day} at {place}',
-      body: 'Hi {first name}. Thanks for taking {day} at {place}.\nDo you have petition sheets for it? Tell us here, it is three taps: {sheets link}\n\n' + SIGN }
+      body: 'Hi {first name}. Thanks for taking {day} at {place}.\nDo you have petition sheets for it? Tell us here, it is three taps: {sheets link}\n' + SIGN }
   ]},
   { name: 'Confirmation: After Booking', sub: 'On Messages: the second key', emails: [
     { key: 'booked', n: 4, name: "You're booked", when: 'Right after someone books a shift, in the app or on Shifts.',
       may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [],
       subject: "You're booked: {place}, {date}",
-      body: "Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nBefore your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.\n- Two clipboards, with the campaign QR code on the back.\n- Palm cards and stickers to hand out.\n- How to collect signatures: [Dennis, add your instructions]\n- The circulator affidavit: [how to fill it in]\n- Not registered to vote in DC? [DC Board of Elections link]\n- Questions on the day: [campaign contact name and number]\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n" + SIGN }
+      body: "Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nBefore your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.\n- Two clipboards, with the campaign QR code on the back.\n- Palm cards and stickers to hand out.\n- How to collect signatures: [Dennis\'s instructions]\n- The circulator affidavit: [how to fill it in, from Dennis]\n- Not registered to vote in DC? [DC Board of Elections online registration link]\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n" + SIGN }
   ]},
   { name: 'Reminder: The Day Before', sub: 'On Messages: the third key', emails: [
     { key: 'reminder', n: 6, name: 'Reminder, not confirmed yet', when: 'The evening before, to someone not yet Confirmed. Due by 8 pm.',
       may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link'], must: ['yes or no link'],
       subject: 'Tomorrow at {start time}: {place}. Can you still make it?',
-      body: "Hi {first name}. You're signed up for tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nCan you still make it?\nTap here to say yes or no: {yes or no link}\nEither answer helps. If you cannot come, saying so now gives someone else time to take the spot.\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
+      body: "Hi {first name}. You're signed up for tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nCan you still make it?\nTap here to say yes or no: {yes or no link}\nEither answer helps. If you cannot come, saying so now gives someone else time to take the spot.\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
     { key: 'reminder-confirmed', n: 6, name: 'Reminder, already confirmed', when: 'The evening before, to someone already Confirmed.',
       may: ['first name', 'shift', 'place', 'time', 'sheets line', 'with line', 'your link'], must: [],
       subject: 'See you tomorrow at {place}',
-      body: "Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
+      body: "Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
     { key: 'reminder-place', n: 6, name: 'Reminder to everyone at one place', when: 'One email in Bcc to everyone on a shift. It goes to all, so it has no names or personal links.',
       may: ['shift', 'place', 'time'], must: [], bcc: true,
       subject: 'Tomorrow: {place}, {time}',
-      body: "Hi all. You're signed up for tomorrow.\n\n{shift}\n\nCan you still make it? Reply to this email to say yes or no.\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them.\n\n" + SIGN }
+      body: "Hi all. You're signed up for tomorrow.\n\n{shift}\n\nCan you still make it? Reply to this email to say yes or no.\n\nBringing a friend? Just bring them.\n\n" + SIGN }
   ]},
   { name: 'After-Shift: How Did It Go?', sub: 'On Messages: the fourth key', emails: [
     { key: 'report', n: 8, name: 'How did it go?', when: 'For 5 days after their shift.',
@@ -242,11 +244,11 @@ const STEPS = [
     { key: 'changed', name: 'Shift changed', when: 'When someone is moved to another shift, or their shift is called off.',
       may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'],
       subject: 'Your shift changed: {place}, {date}',
-      body: "Hi {first name}. Your shift changed.\n\nYou were down for {old shift}.\nNow you're at:\n\n{new shift}\n\nYour shifts, any time: {your link}\n\nQuestions? Reply to this email.\n\n" + SIGN },
+      body: "Hi {first name}. Your shift changed.\n\nYou were down for {old shift}.\n{new shift}\n\nYour shifts, any time: {your link}\n\nQuestions? Reply to this email.\n\n" + SIGN },
     { key: 'ask', name: 'A spot opened up', when: 'From Pipeline, to ask one person to take an open spot.',
-      may: ['first name', 'place', 'date', 'time', 'with line', 'yes or no link'], must: ['yes or no link'],
+      may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'], must: ['yes or no link'],
       subject: 'Can you take a spot at {place}?',
-      body: 'Hi {first name}. A spot opened up at {place}, {date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n' + SIGN },
+      body: 'Hi {first name}. A spot opened up at {place}, {long date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n' + SIGN },
     { key: 'free', name: 'Who is free next week', when: 'One email in Bcc to everyone, once a week.', bcc: true,
       may: ['week', 'free link'], must: ['free link'],
       subject: 'Can you help the week of {week}?',
@@ -255,14 +257,14 @@ const STEPS = [
       may: ['first name', 'your link'], must: ['your link'],
       subject: 'Your shifts, in one place',
       body: 'Hi {first name}. This is your own page for volunteering with Ankit Jain for DC. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\nKeep this link to yourself. No password needed.\n\n' + SIGN },
-    { key: 'runner', name: 'Runner: take sheets to someone', when: 'From the Sheet log plan, to the runner who drops off or picks up.',
-      may: ['runner', 'volunteer', 'date', 'place', 'runs link'], must: ['runs link'],
+    { key: 'runner', name: 'Runner: take sheets to someone', when: 'From the Sheet log plan, to the runner who drops off sheets. A pickup keeps the app\'s own words.',
+      may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'],
       subject: 'Petition sheets to {volunteer}, {date}',
-      body: "Hi {runner}. Could you drop off petition sheets to {volunteer} on {date}?\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n" + SIGN },
+      body: "Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n" + SIGN },
     { key: 'week', name: 'The week, for staff', when: 'Messages › Write the week\'s email. Goes to the staff you name.',
       may: ['week', 'schedule'], must: ['schedule'],
       subject: 'Volunteer schedule, {week}',
-      body: 'Here is who is out this week.\n\n{schedule}\n\nSent from Volunteer HQ for Ankit Jain for DC.' }
+      body: '{schedule}\n\nSent from Volunteer HQ for Ankit Jain for DC.' }
   ]}
 ];
 
@@ -277,6 +279,8 @@ function check(e, subject, body) {
   if (unknown.length) return { tone: 'bad', words: `The app does not know {${unknown[0]}}. Check the spelling against the list above. Until then it uses its own words.` };
   const wrong = used.filter((f) => !e.may.includes(f));
   if (wrong.length) return { tone: 'bad', words: e.bcc ? `This one goes to everyone in Bcc, so it cannot use {${wrong[0]}}. Until it is taken out, the app uses its own words.` : `{${wrong[0]}} does not fit this email. Until it is taken out, the app uses its own words.` };
+  const tall = fills(subject).find((f) => ['shift', 'new shift', 'schedule'].includes(f));
+  if (tall) return { tone: 'bad', words: `{${tall}} is several lines, so it cannot go in the subject. Until it is moved, the app uses its own words.` };
   const missing = e.must.filter((f) => !used.includes(f));
   if (missing.length) return { tone: 'bad', words: `Needs {${missing[0]}}: it is the link the volunteer taps. Until it is back, the app uses its own words.` };
   const held = body.split('\n').filter((l) => /\[[^\]]*\]/.test(l)).length;

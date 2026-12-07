@@ -120,7 +120,7 @@ The app never adds a tab. After the app ships, a session builds it on Dom's word
 - `email_template` is written inside the read's transaction, so a failed read leaves it as it was.
 - A key found twice: the first row wins. `{}` or a lone brace counts as an unknown fill-in. Cell text: carriage returns stripped, each line trimmed at the end.
 - [Square brackets] in a subject are not checked; the subject goes as typed.
-- The mockup's check lacks the many-line subject rule; its next revision adds it.
+- The mockup's check has the many-line subject rule since its 2026-12-07 revision (`parity.md`).
 
 ## Tests
 
