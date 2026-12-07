@@ -9,8 +9,11 @@
 # the parent is told when the worker exits.
 #
 # WORKER_ENGINE picks the agent:
-#   pi   (default)  pi, billed to the Claude API allotment
-#   agy             Google's Antigravity CLI, on Dom's Gemini subscription
+#   agy  (default)  Google's Antigravity CLI on Dom's Gemini subscription,
+#                   always a Gemini 4 Hydrogen model, high unless AGY_MODEL
+#                   names another level
+#   pi              pi, billed to the Claude API allotment. Only when Dom
+#                   asks for it, for example when Gemini's quota runs out.
 #
 #   worktree  $PI_WORKTREE_ROOT/volunteer-hq-<engine>-<name>  (default ~/Worktrees)
 #   branch    claude/<engine>-<name>, from origin/main. PI_BASE=<branch> starts
@@ -18,8 +21,9 @@
 #   log       .agents/logs/<name>.log in the main checkout
 #   pid       .agents/workers/<name>.pid
 #
-# Extra flags go in PI_ARGS for pi (PI_ARGS="--model claude-sonnet-5-5") and
-# AGY_ARGS for agy (AGY_ARGS="--model <slug from agy models>").
+# AGY_MODEL picks the Hydrogen level: gemini-4-hydrogen-low, -medium, -high
+# or -xhigh. Any other model is refused. Extra flags go in AGY_ARGS for agy
+# (not --model) and PI_ARGS for pi.
 set -euo pipefail
 
 . "$(dirname "$0")/_common.sh"
@@ -34,11 +38,21 @@ fi
 [ -f "$task_file" ] || { echo "No task file at $task_file" >&2; exit 2; }
 task_file=$(cd "$(dirname "$task_file")" && pwd -P)/$(basename "$task_file")
 
-engine=${WORKER_ENGINE:-pi}
+engine=${WORKER_ENGINE:-agy}
 case "$engine" in
   pi|agy) command -v "$engine" >/dev/null || { echo "$engine is not installed or not on PATH." >&2; exit 1; } ;;
-  *) echo "WORKER_ENGINE must be pi or agy, not $engine." >&2; exit 2 ;;
+  *) echo "WORKER_ENGINE must be agy or pi, not $engine." >&2; exit 2 ;;
 esac
+agy_model=${AGY_MODEL:-gemini-4-hydrogen-high}
+if [ "$engine" = agy ]; then
+  case "$agy_model" in
+    gemini-4-hydrogen-low|gemini-4-hydrogen-medium|gemini-4-hydrogen-high|gemini-4-hydrogen-xhigh) ;;
+    *) echo "Workers run on Gemini 4 Hydrogen only. AGY_MODEL must be gemini-4-hydrogen-low, -medium, -high or -xhigh, not $agy_model." >&2; exit 2 ;;
+  esac
+  case " ${AGY_ARGS:-} " in
+    *" --model"*|*" -m "*) echo "Set the model with AGY_MODEL, not in AGY_ARGS." >&2; exit 2 ;;
+  esac
+fi
 
 bin=$(kit_bin_dir)
 main=$(kit_main_checkout)
@@ -66,6 +80,7 @@ pidfile="$mb/workers/$name.pid"
 
 {
   echo "== $engine worker $name started $(date '+%Y-%m-%d %H:%M:%S')"
+  if [ "$engine" = agy ]; then echo "== model $agy_model"; fi
   echo "== worktree $wt"
   echo "== branch $branch from $base"
 } >> "$log"
@@ -88,6 +103,7 @@ rules="$bin/../worker-rules.md"
     # without that it could not run ask-parent, git or npm.
     exec agy -p "$(cat "$rules"; printf '\n\n# Your task\n\n'; cat "$task_file")" \
       --dangerously-skip-permissions \
+      --model "$agy_model" \
       ${AGY_ARGS:-}
   fi
 ) >> "$log" 2>&1 < /dev/null &

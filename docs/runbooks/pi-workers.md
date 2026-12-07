@@ -1,6 +1,6 @@
-# Running pi workers under Claude Code
+# Running workers under Claude Code
 
-Pi does the heavy work on the Claude API allotment. A Claude Code Desktop session is the parent: it starts workers, answers what they cannot do themselves (anything in Chrome, logins, decisions), reviews their work and opens the pull request. The design and the reasons behind it are in `../superpowers/specs/2026-12-07-pi-workers-handoff.md`.
+Workers do the heavy work: Gemini 4 Hydrogen on Dom's Gemini subscription, through Google's Antigravity CLI (agy), with pi on the Claude API allotment only when Dom asks. A Claude Code Desktop session is the parent: it starts workers, answers what they cannot do themselves (anything in Chrome, logins, decisions), reviews their work and opens the pull request. The design and the reasons behind it are in `../superpowers/specs/2026-12-07-pi-workers-handoff.md`.
 
 ## The pieces
 
@@ -10,20 +10,23 @@ Pi does the heavy work on the Claude API allotment. A Claude Code Desktop sessio
 | `../../.agents/bin/ask-parent` | Pi runs it to ask the parent something. It waits for the answer. |
 | `../../.agents/bin/watch-requests` | The parent runs it under the Monitor tool with its parent name. Each new request from its own workers wakes it. |
 | `../../.agents/bin/answer-request` | The parent's way to answer a request. |
-| `../../.agents/worker-rules.md` | Added to pi's system prompt for every worker. |
+| `../../.agents/worker-rules.md` | The rules every worker gets: at the top of agy's task, in pi's system prompt. |
 
 Worktrees go in `~/Worktrees/volunteer-hq-<engine>-<name>`. The mailbox is the `.agents` folder of the main checkout, shared by every worktree; its working folders stay out of git.
 
-## Two engines
+## Gemini 4 Hydrogen, with pi only when Dom asks
 
-Workers run on one of two agents. Both use the same mailbox, rules and review.
+Every worker runs on agy with a Gemini 4 Hydrogen model, high by default. Dom decided this on 2026-12-07.
 
 | Engine | Billed to | Start with |
 |---|---|---|
-| pi, the default | the Claude API allotment | `.agents/bin/spawn-pi-worker <parent>-<task> <task-file>` |
-| agy, Google's Antigravity CLI | Dom's Gemini subscription | `WORKER_ENGINE=agy .agents/bin/spawn-pi-worker <parent>-<task> <task-file>` |
+| agy, Gemini 4 Hydrogen High, the default | Dom's Gemini subscription | `.agents/bin/spawn-pi-worker <parent>-<task> <task-file>` |
+| agy at another Hydrogen level | Dom's Gemini subscription | `AGY_MODEL=gemini-4-hydrogen-xhigh .agents/bin/spawn-pi-worker ...` (low, medium, high or xhigh) |
+| pi, only when Dom asks for it | the Claude API allotment | `WORKER_ENGINE=pi .agents/bin/spawn-pi-worker ...` |
 
-Pick a model with `PI_ARGS="--model <id>"` or `AGY_ARGS="--model <slug>"`; `agy models` lists agy's. agy runs with its approvals skipped, as pi does: in headless mode it would otherwise skip every command quietly and still report success. agy has no flag for a system prompt, so the worker rules go at the top of its task. The subscription has a usage quota; when agy stops for quota, start the task again on pi.
+The script refuses any other model. When Gemini's quota runs out, ask Dom before starting the task on pi.
+
+agy runs with its approvals skipped, as pi does: in headless mode it would otherwise skip every command quietly and still report success. agy has no flag for a system prompt, so the worker rules go at the top of its task. It loads `AGENTS.md` on its own but not `CLAUDE.md`; the worker rules tell it to read both.
 
 ## Start a session as the parent
 
@@ -65,4 +68,4 @@ ANSWER
 
 ## What this does not protect
 
-Pi runs unrestricted, as Dom's macOS user, with Dom's GitHub and npm logins. The rules tell it not to push `main` or merge, but nothing enforces that yet. Branch protection on `main` makes every change go through a pull request; an agent could still merge its own with `gh pr merge` until pi has a GitHub identity of its own.
+Workers run unrestricted, as Dom's macOS user, with Dom's GitHub and npm logins. The rules tell it not to push `main` or merge, but nothing enforces that yet. Branch protection on `main` makes every change go through a pull request; an agent could still merge its own with `gh pr merge` until workers have a GitHub identity of their own.
