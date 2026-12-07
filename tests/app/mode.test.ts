@@ -92,8 +92,8 @@ describe('a synced group', () => {
 		const edit = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
 		expect(edit.thrown).toMatchObject({ status: 403, body: { message: 'Change this in the workbook.' } });
 		const slug = (await modeOf()).slug!;
-		// The fallback lookup (D13): no sign-up form and no spots until someone is found.
-		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toMatchObject({ fallback: true, spots: [] });
+		// The sign-up link only finds a person (spec 5): no sign-up form and no spots.
+		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toEqual({ group: expect.any(String), slug });
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
 	});
 

@@ -166,3 +166,12 @@ Built page (`VHQ_DEV=seeded`, a made-up volunteer booked on two shifts) against 
 - **"Download it again"** link under the saved notice, not in the mockup: the download starts by itself when the page loads, so there must be a way to repeat it.
 - **Not built, kept from A4:** the "Open in maps" link (the made-up places have no address, so none shows); per-shift calendar keys in Your shifts (spec 4.7; the mockup has none).
 - **Phone:** the "Draft for Dennis to approve" label wraps under the heading at 390px, as in the mockup.
+
+## Build check: the sign-up link (Task C2, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/join/made-up`) against the mockup's "Sign-up link" view (findHTML, pendingHTML, notFoundHTML), at 390px and 1280px. State: `checked`. The words and the order match on every screen: Book a shift, the line under it, the one field and Continue; Thanks, we have your details, its three lines; We couldn't find you, the typed value "is not on our volunteer list.", the check line, Try again (primary) and Open the Setup form (a link). The clicks match: Continue on a found, reviewed person (a made-up phone) lands on their own link with "This is your own page. Bookmark it to come back." under Hi; a held person (a made-up Signups row) gets the pending screen and stays on the sign-up link; anyone else gets We couldn't find you, and Try again goes back to the find step. Differences:
+
+- **Try again clears the field.** The mockup keeps what was typed; the built key is a link back to `/join/<slug>`, so the phone or email never goes in the address and the page needs no script.
+- **No Setup form saved:** a moved group links its own sign-up form (`/join/<slug>/new`) under the same words; a synced group says "Ask your organizer for the Setup form." The mockup has no such state.
+- **Width and type:** the public frame's 36rem column, where the mockup's desktop is 720px; the field is 20px (the section-heading token), where the mockup's is 22px; the frame's bar says "Volunteer HQ" with the group's name above the title, where the mockup's bar names the group and "Volunteer shifts".
+- **The empty-field message** ("Type your phone number or email.") shows only when the browser lets an empty field through; the field is `required`.

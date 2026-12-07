@@ -193,6 +193,8 @@ export const load: PageServerLoad = async (event) => {
 		setupUrl: setupNeeded ? group.setup_form_url : null,
 		token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
+		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */
+		welcome: q.get('first') === '1' && screen === 'cal',
 		mine: mine.map((m) => ({
 			...m,
 			canConfirm: !synced && m.state === 'booked' && m.start.getTime() - now.getTime() < HOURS_48,

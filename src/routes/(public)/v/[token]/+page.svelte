@@ -187,6 +187,7 @@
 	{:else}
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
+	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
