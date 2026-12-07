@@ -681,7 +681,7 @@ export const sheet_run = pgTable('sheet_run', {
 	when_where: text('when_where'),
 	when_where_by: text('when_where_by'),
 	when_where_at: timestamp('when_where_at', { withTimezone: true }),
-	// The organizer who gave the run: their email. "I can't do it" hands the run back to them.
+	// The organizer who gave the run: their `who.by` identity, the member email, lowercased. "I can't do it" hands the run back to them.
 	assigned_by: text('assigned_by'),
 	// "Ask the runners": set on one run when the runner pool is on.
 	asked: boolean('asked').notNull().default(false)

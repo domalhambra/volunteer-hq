@@ -636,6 +636,9 @@ export async function planRun(db: Db, orgId: string, by: string, run: PlannedRun
 	return inGroup(db, orgId, (t) => planRunIn(t, orgId, by, run));
 }
 
+/** Spec 7: who gave a run, as `assigned_by` holds it: an organizer's identity (`who.by`, their email); never a volunteer's. */
+const givenBy = (by: string) => (by.startsWith('volunteer:') ? null : by.trim().toLowerCase() || null);
+
 /** `planRun` inside the caller's transaction (under its lock), with the caller's `batch` when given, so one Undo reverses both. */
 export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRun, batch: string = newBatch()) {
 	{
@@ -663,6 +666,8 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 				where_text: run.where,
 				sheets: run.sheets,
 				runner_knows: run.runnerKnows,
+				// Spec 7: the organizer who gave the run, for "Assigned to you by" and I can't do it.
+				assigned_by: givenBy(by),
 				// A new pickup names its shift and drop-off (Dom, 2026-12-06): the person's shift by the pickup's day.
 				...(run.kind === 'pickup' ? await pickupLink(t, orgId, run.personKey, null, run.date) : {})
 			});
@@ -680,6 +685,9 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 			where_text: run.where ?? open.where_text,
 			sheets: run.sheets ?? open.sheets,
 			runner_knows: run.runnerKnows,
+			// Spec 7: the organizer who gave it; a run given to one runner is no longer asked of them all.
+			assigned_by: givenBy(by) ?? open.assigned_by,
+			asked: false,
 			// S11: a run a runner gave back has its runner again.
 			// A new runner is a new delivery: `not_come` clears too (G14); `moved:` stays.
 			...(open.flag === 'dropped' || open.flag === 'not_come' ? { flag: null } : {})

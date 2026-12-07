@@ -413,6 +413,22 @@ describe('the person page', () => {
 		await book('b:pen', AVERY, 's:pen', 'pencilled');
 	});
 
+	test('the Runner tick: a key in a moved group; in a synced group the workbook\'s Runner column sets it, in words (spec 7, 13.1)', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		await setMode('moved');
+		expect(flat(await html())).toContain('Can deliver and pick up petition sheets');
+		await setMode('synced');
+		const text = flat(await html());
+		expect(text).not.toContain('Can deliver and pick up petition sheets');
+		expect(text).toContain("Avery is not marked as a runner. The Runner column on the workbook's People tab sets this.");
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		expect(flat(await html())).toContain("Avery delivers and picks up petition sheets. The Runner column on the workbook's People tab sets this.");
+		// The action is refused there too (changer: moved groups only), so no tick is undone by the next read.
+		const event = await eventFor(db, orgId, { path: `/people/${AVERY}`, params: { key: AVERY }, form: { on: '0' } });
+		expect((await outcome(() => personRoute.actions.runner(event as never))).thrown).toMatchObject({ status: 403 });
+		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, AVERY)))[0].can_run_sheets).toBe(true);
+	});
+
 	test('each shift has its answers, posting back to the person page', async () => {
 		await setMode('moved');
 		const body = await html();

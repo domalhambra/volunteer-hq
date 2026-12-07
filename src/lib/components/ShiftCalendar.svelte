@@ -12,7 +12,8 @@
 		href,
 		monthHref,
 		selected = null,
-		none = false
+		none = false,
+		kind = 'shifts'
 	}: {
 		days: CalDay[];
 		/** YYYY-MM */
@@ -26,6 +27,8 @@
 		selected?: string | null;
 		/** No open shift in either month. */
 		none?: boolean;
+		/** A runner's Sheet runs calendar (spec 7): amber circles, the days' runs in the labels. */
+		kind?: 'shifts' | 'runs';
 	} = $props();
 
 	const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -42,11 +45,15 @@
 		const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${iso}T00:00:00Z`));
 		return `${f({ weekday: 'short' })} ${Number(iso.slice(8, 10))} ${f({ month: 'long' })}`;
 	};
-	const label = (d: CalDay) =>
+	const shiftLabel = (d: CalDay) =>
 		`${words(d.date)}${d.state === 'open' ? `, ${d.open} ${d.open === 1 ? 'shift' : 'shifts'} open` : ', no open shifts'}${d.booked ? ', you are booked' : ''}${d.picked ? ', picked, not booked yet' : ''}`;
+	/** The mockup's run labels: "Mon 14 December, 2 runs for you, 1 asked of the runners". */
+	const runLabel = (d: CalDay) =>
+		`${words(d.date)}${d.open ? `, ${d.open} ${d.open === 1 ? 'run' : 'runs'} for you` : ''}${d.asked ? `, ${d.asked} asked of the runners` : ''}${d.state === 'open' ? '' : ', no runs for you'}`;
+	const label = (d: CalDay) => (kind === 'runs' ? runLabel(d) : shiftLabel(d));
 </script>
 
-<section class="cal" aria-label={title}>
+<section class="cal" class:runs={kind === 'runs'} aria-label={kind === 'runs' ? `Sheet runs, ${title}` : title}>
 	<div class="top">
 		<h2>{title}</h2>
 		<nav class="months" aria-label="Month">
@@ -56,7 +63,7 @@
 		</nav>
 	</div>
 	{#if none}
-		<p class="empty">No shifts are open yet. Check back soon, or call Lea.</p>
+		<p class="empty">{kind === 'runs' ? 'No runs for you right now.' : 'No shifts are open yet. Check back soon, or call Lea.'}</p>
 	{/if}
 	<div class="days">
 		{#each WEEK as w (w)}<div class="wd" aria-hidden="true">{w}</div>{/each}
@@ -71,13 +78,15 @@
 					class:sel={selected === d.date}
 					class:today={d.today}
 					class:pk={d.picked}
+					class:asked={!!d.asked && !d.open}
 					href={href(d.date)}
 					aria-label={label(d)}
 					aria-current={selected === d.date ? 'date' : undefined}
 				>
 					<span class="n">{num}</span>
 					{#if mark === 'booked'}<span class="b">✓<span class="w"> Booked</span></span>
-					{:else if mark === 'picked'}<span class="b p">●<span class="w"> Picked</span></span>{/if}
+					{:else if mark === 'picked'}<span class="b p">●<span class="w"> Picked</span></span>
+					{:else if d.asked}<span class="b p">●<span class="w"> Asked</span></span>{/if}
 				</a>
 			{:else}
 				<div class="d" class:past={d.state === 'past'} class:today={d.today} aria-label={label(d)}>
@@ -183,6 +192,24 @@
 		text-decoration: underline;
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
+	}
+	/* A runner's calendar (spec 7, the mockup's run days): amber circles. */
+	.runs .d.open {
+		color: var(--limonite-ink);
+	}
+	.runs .d.open .n {
+		background: var(--limonite-wash);
+	}
+	.runs .d.open:hover .n {
+		box-shadow: 0 0 0 2px var(--limonite-fill);
+	}
+	.runs .d.sel .n {
+		background: var(--limonite-fill);
+		color: var(--on-fill);
+	}
+	.runs .d.asked .n {
+		background: var(--surface-raised);
+		border: 2px dashed var(--limonite-fill);
 	}
 	.b {
 		font-size: var(--fs-label);

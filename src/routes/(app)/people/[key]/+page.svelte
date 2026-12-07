@@ -475,6 +475,14 @@
 						</form>
 					</div>
 				</section>
+			{:else if data.petitionOn}
+				<!-- Spec 7, 13.1: outside a moved group the Runner column on People sets the mark; a tick here would be undone by the next read. -->
+				<section class="paper">
+					<div class="plate"><h2>Sheet runs</h2></div>
+					<div class="card">
+						<p>{p.can_run_sheets ? `${first} delivers and picks up petition sheets.` : `${first} is not marked as a runner.`} The Runner column on the workbook's People tab sets this.</p>
+					</div>
+				</section>
 			{/if}
 
 			<!-- Requested buddy (Dennis, Dec 6, item 4): saved to People's Requested buddy column. -->

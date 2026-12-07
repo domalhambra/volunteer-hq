@@ -128,11 +128,11 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | f2db4367 | "I'll pick them up from someone" | 4.3 | built (A4, 2026-12-07) |
 | d9455d43 | "Message", not "text" | 4.3, 11 | built (A4, 2026-12-07) |
 | 3b075949 | Make the booking area read as booking more | 4.1 | built (A4, 2026-12-07) |
-| ce9106a7 | Carrying as a question to update now | 7 | mocked |
-| d74f0bfa | Coordination happens by phone | 7 | mocked |
+| ce9106a7 | Carrying as a question to update now | 7 | checked (E2, 2026-12-07) |
+| d74f0bfa | Coordination happens by phone | 7 | checked (E2, 2026-12-07) |
 | 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag built in A5 and B1 |
 | 4d20df48 | Location on board cards | 8.2 | mocked |
-| 19c438bb | "When and where" | 7, 8.2 | mocked |
+| 19c438bb | "When and where" | 7, 8.2 | checked on Sheet runs (E2, 2026-12-07); the board is Stage F |
 | a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | mocked |
 | a0194c68 | Phone day as a pop-over | 4.2 | built (A4, 2026-12-07) |
 | dc3fdef9 | "When and where regarding what?" | 8.3 | mocked |
@@ -185,3 +185,18 @@ Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/v
 - **Check and send** keeps a little space under the last row inside the panel before Send.
 - **The band** waits for the day after the shift and skips a report custody made read only (Decisions, D1); the mockup has one past shift.
 - **What organizers see (fix round 1):** Updates shows the mockup's org-note line for each Send and "<first> hasn't said how <day> went." from 6 pm the day after (checked by tests in `tests/app/report.test.ts`, not in the browser).
+
+## Build check: Own link, runner (Task E2, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/v/preview-link-for-a-made-up-volunteer-000002`, a made-up runner with three made-up runs and a made-up stock) against the mockup's "Own link, runner" view (`calSwitch`, `carryHTML`, `runsScreen`, `runCalHTML`, `runLI`, `runReportHTML`), at 390px and 1280px. The browser pane would not drive the served mockup, so the mockup side was read from its source; the built side was clicked in the browser. Threads ce9106a7, d74f0bfa and 19c438bb (runner side): `checked`. State: `checked` for the switch, What you're carrying, the band, the calendar, a run and Done.
+
+The order and the clicks match: Hi, the switch (Volunteer shifts, or Sheet runs with "N yours", and ", N asked" with the pool on), the notice, What you're carrying with "How many sheets do you have with you right now?", Blank sheets and Signed sheets filled in, Update and the quiet line under it, then the amber Your sheet runs band, the line under it, and the calendar with amber circles on run days (the chosen day filled amber). Desktop: the calendar left, the day's runs right. Phone: a tap on a run day opens the day as a sheet over the dimmed calendar; Close, the dim or Escape closes it. A run: Drop off or Pick up tag, "Drop off 5 blank sheets for Avery", the volunteer's shift when one is found, the full address and Open in maps, Call and Text (`tel:` and `sms:`) with the number, When and where with "(you can skip this)" and Save, or "When and where: ..." with Change, then Done and I can't do it. Done opens "Dropped off for Avery" with "How many blank sheets did you drop off?", the planned number filled in, its quiet line, Save and Back; Save goes back to the calendar with "Saved. Avery has 5 sheets." and the blank count down by 5. Each control sets its own text colour (the "Whose runs" fix); in dark mode no control is white on white. Differences:
+
+- **Kept from the spec, not in the mockup:** "Assigned to you by <organizer>" on each run (spec 7); Use sheets from my stock under What you're carrying (spec 4.1); the keeper line under the counts, "Bring the N signed sheets to ... by ..." (G11, B3); the run's stock line ("Needs 5. You have 30.", G12) and its flag line (G14, S11); Runs called off as its own panel (S11).
+- **Words:** the line under the band says "Your organizer gives you each run." where the mockup names Lea or Dennis (decisions, E2). The When and where notice names the organizer who gave the run ("Saved. Morgan sees when and where."), where the mockup names Lea and Dennis.
+- **One filled key:** Done on the soonest run is the filled key on Sheet runs (G21, M2); the mockup draws Done as a row key.
+- **The calendar** keeps the app's two month keys (spec 4.2) and the shift calendar's sizes; the mockup shows December only.
+- **The phone sheet** repeats the notice at its top, since the page's own copy is under the dim.
+- **Asked runs** (pool on) are built and tested, dashed with "<organizer> asked the runners" and I'll call them, but not seen in the browser: nothing turns the pool on (13.2).
+- **Gone from today's page:** Sheets to move near you, its map, Recommend someone else and Got it, I'll go (decisions, E2).
+

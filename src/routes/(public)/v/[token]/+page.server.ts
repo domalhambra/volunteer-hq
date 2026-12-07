@@ -8,10 +8,9 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { addDays, dateWords, dayMonthWords, dayWords, daysBetween, timeWords, todayIn, zonedInstant } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn, zonedInstant } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
-import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, keeperWho, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
-import { partOfTown } from '../../../../lib/server/app/volunteer';
+import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
@@ -21,13 +20,11 @@ import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
-import { monthDays, placeLine } from '../../../../lib/schedule/calendarMonth';
+import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
 import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
-import { carriedBadges } from '../../../../lib/schedule/sheetBadge';
-import { nearTag } from '../../../../lib/schedule/nearWords';
 import { shownBefore } from '../../../../lib/schedule/beforeShift';
 
 const HOURS_48 = 48 * 3_600_000;
@@ -126,19 +123,19 @@ export const load: PageServerLoad = async (event) => {
 	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
 	// G21: a report due leads the page; the first one, oldest first. The band shows from the day after the shift (spec 6).
 	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now)).find((d) => d.shift.date < today) : undefined;
-	const runner = runsSheets(group, person) ? await runnerView(group, person.source_key, person.home_quadrant, today) : null;
+	// Spec 7: a runner's second calendar, Sheet runs, behind the switch. A plain volunteer never gets it, whatever the address says.
+	const isRunner = runsSheets(group, person);
+	const runsView = isRunner && q.get('cal') === 'runs';
+	const runner = isRunner ? await runnerView(group, person.source_key, token, today, q, runsView) : null;
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
 	// B15: what the volunteer holds, so a card whose sheets came reads as in hand.
 	const handoffs = group.petition_on ? await forOrg(getDb(), group.id).select(schema.handoff, eq(schema.handoff.person_key, person.source_key)) : [];
 	const out = sheetsOutFrom(handoffs);
-	// G18: Recommend someone else open over the page (by its address): its Send is the screen's one filled key (M15).
-	const recommendOpen = runner?.near.some((n) => n.id === q.get('recommend')) ?? false;
-	// G21: one filled key: a report due, then "I got them" due today or past, then Done on the next run due, then Next on the picked tray.
+	// G21: one filled key: a report due, then "I got them" due today or past, then Next on the picked tray.
+	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
-	// The next open run, whatever its date (M2): runs come soonest first.
-	const runDue = runner?.runs[0]?.id ?? null;
-	const key = recommendOpen ? null : primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: !!runDue });
+	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false });
 	// Requested buddy: whoever asked for this person, on a shift with a spot this person can take.
 	// The asker is named by first name only (spec section 9); nothing else about anyone.
 	const people = await buddyPeople(getDb(), group.id);
@@ -182,7 +179,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		buddyAsks: setupNeeded ? [] : buddyAsks,
 		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
-		runner: runner ? { ...runner, runs: runner.runs.map((r) => ({ ...r, primary: key === 'done' && r.id === runDue })) } : null,
+		runner,
+		runsView,
 		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
 		/** The tray's Next is the filled key when nothing above it is due. */
 		spotsPrimary: key === 'spots',
@@ -277,9 +275,7 @@ export const load: PageServerLoad = async (event) => {
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
-		done: doneKeys.length ? null : q.get('done'),
-		/** G18: the run whose Recommend someone else pop-up is open, from its key's plain link. */
-		recommend: q.get('recommend')
+		done: doneKeys.length ? null : q.get('done')
 	};
 };
 
@@ -297,81 +293,125 @@ const runsSheets = (group: Group, person: Person) => appEdits(group.mode) && gro
 
 const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 'sheets'}`;
 
-/** What you're carrying, Your runs and Sheets to move near you (9.2). */
-async function runnerView(group: Group, personKey: string, quadrant: string | null, today: string) {
+/** "Drop off 5 blank sheets for Sam" or "Pick up about 3 signed sheets from Sam": the mockup's run words. */
+function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | null): string {
+	if (kind === 'delivery') return `Drop off ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} for ${first}`;
+	return `Pick up ${sheets === null ? 'signed sheets' : `about ${sheetsWord(sheets, 'signed ')}`} from ${first}`;
+}
+
+/** "Before Sam's shift, Saturday 12 Dec, 10 am to 1 pm at Union Market": when the run happens against the volunteer's shift. */
+function runWhen(r: MyRun): string | null {
+	if (!r.shift) return null;
+	const at = `${dayMonthWords(r.shift.date)}, ${timeWords(r.shift.start, r.shift.end)}${r.shift.place ? ` at ${r.shift.place}` : ''}`;
+	return `${r.kind === 'delivery' ? 'Before' : 'After'} ${r.first}'s shift, ${at}`;
+}
+
+/**
+ * Sheet runs (spec 7): the switch's count, How many sheets do you have with
+ * you right now, and the run calendar with the chosen day's runs. The address
+ * carries the view (`cal=runs`), the month, the day, the run whose When and
+ * where is open to change (`edit`) and the run being finished (`finish`).
+ */
+async function runnerView(group: Group, personKey: string, token: string, today: string, q: URLSearchParams, shown: boolean) {
 	const db = getDb();
-	const [carried, runs, near, keeper, off] = await Promise.all([
+	const [carried, runs, asked, keeper, off] = await Promise.all([
 		carrying(db, group.id, personKey),
-		myRuns(db, group.id, personKey),
+		myRuns(db, group.id, personKey, today),
 		openRunsNear(db, group.id, personKey, today),
 		petitionKeeper(db, group.id),
 		calledOff(db, group.id, personKey, today)
 	]);
-	const spot = keeper?.spot ?? null;
-	// G12: the shortfall names the Petition Keeper, whatever the runner carries.
+	const askedAhead = asked.filter((a) => a.date >= today);
+	const count = { mine: runs.length, asked: group.runner_pool ? askedAhead.length : null };
+	if (!shown) return { count, shown: false as const };
+	const link = (extra: Record<string, string | null>) => {
+		const p = new URLSearchParams({ cal: 'runs' });
+		for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
+		return `/v/${token}?${p}`;
+	};
+	// The month: asked for, the chosen day's, the soonest run's, else this month (spec 4.2: this month and the next).
+	const thisMonth = today.slice(0, 7);
+	const months = [thisMonth, addDays(`${thisMonth}-01`, 32).slice(0, 7)];
+	const day = q.get('day') && ISO_DAY.test(q.get('day')!) ? q.get('day')! : null;
+	const soonest = [...runs.map((r) => r.date).filter((d) => d >= today), ...askedAhead.map((a) => a.date)].sort()[0] ?? runs[0]?.date ?? null;
+	const askedMonth = q.get('month');
+	const month = askedMonth && months.includes(askedMonth) ? askedMonth : day && months.includes(day.slice(0, 7)) ? day.slice(0, 7) : soonest && months.includes(soonest.slice(0, 7)) ? soonest.slice(0, 7) : thisMonth;
+	const days = runDays(month, today, runs.map((r) => r.date), askedAhead.map((a) => a.date));
+	const firstDay = days.find((d) => d.state === 'open' && d.date >= today)?.date ?? days.find((d) => d.state === 'open')?.date ?? null;
+	const selected = day ?? firstDay;
+	// G12: each delivery's stock line, in the order the runner does them.
 	const lines = stockAfter(runs, carried.blank, keeper?.first ?? null);
-	const home = partOfTown(quadrant);
-	return {
-		blank: carried.blank,
-		// P10: each stack as a badge, the number large. A stock the record cannot count yet shows no number (never a negative one).
-		carry: carriedBadges(
-			carried.blank,
-			carried.signed.map((s) => ({ sheets: s.sheets, from: s.from, since: dayWords(s.since).split(' ')[0] }))
-		),
-		blankWords: carried.blank === null ? 'Blank sheets: not counted yet' : null,
-		/** Where each signed stack goes, and by when. */
-		signedLines: carried.signed.map((s) => keeperLine(s, spot)),
-		runs: runs.map((r, i) => ({
+	const edit = q.get('edit');
+	const here = { month, day: selected };
+	const dayRuns = runs
+		.map((r, i) => ({ r, i }))
+		.filter(({ r }) => r.date === selected)
+		.map(({ r, i }) => ({
 			id: r.id,
 			kind: r.kind,
-			date: r.date,
-			// W15, 87510607: "Tomorrow, Thu Dec 10 · Drop 40 sheets with Rowan", then the place, the volunteer's words
-			// and, on a pickup, what they reported: "40 Example Rd NE · after 5 · Shay reported 6 sheets".
-			title:
-				r.kind === 'delivery'
-					? `Drop ${r.sheets === null ? 'sheets' : sheetsWord(r.sheets)} with ${r.first}`
-					: `Pick up signed sheets from ${r.first}`,
-			when: dayChoiceWords(r.date, today),
+			tag: r.kind === 'delivery' ? 'Drop off' : 'Pick up',
+			what: runWhat(r.kind, r.first, r.kind === 'delivery' ? r.sheets : (r.reported ?? r.sheets)),
+			when: runWhen(r),
 			address: r.address,
-			detail: [r.address, r.note, r.kind === 'pickup' && r.reported !== null ? `${r.first} reported ${sheetsWord(r.reported)}` : null].filter(Boolean).join(' · ') || null,
-			sheets: r.sheets,
-			reported: r.reported,
-			knows: r.knows,
+			note: r.note,
+			giver: r.giver ? `Assigned to you by ${r.giver}` : null,
+			first: r.first,
+			phone: r.phone ? { tel: r.phone.replace(/[^\d+]/g, ''), words: phoneWords(r.phone) } : null,
+			whenWhere: r.whenWhere,
+			editing: !r.whenWhere || edit === r.id,
+			changeHref: link({ ...here, edit: r.id }),
+			stock: lines[i].words ? lines[i] : null,
 			line: r.line,
-			stock: lines[i]
-		})),
-		/** Deliveries called off (S11): a line, no keys. */
+			doneHref: link({ ...here, finish: r.id }),
+			// G21, M2: Done on the next run still to do, soonest first, is the one filled key here.
+			primary: i === 0
+		}));
+	const dayAsked = askedAhead
+		.filter((a) => a.date === selected)
+		.map((a) => ({
+			id: a.runId,
+			tag: a.kind === 'delivery' ? 'Drop off' : 'Pick up',
+			askedBy: `${a.askedBy ?? 'Your organizer'} asked the runners`,
+			what: a.words,
+			area: a.area
+		}));
+	const finishing = runs.find((r) => r.id === q.get('finish')) ?? null;
+	return {
+		count,
+		shown: true as const,
+		/** How many sheets do you have with you right now: filled in from the ledger; a blank stock never counted is left empty. */
+		carry: { blank: carried.blank, signed: carried.signedTotal },
+		/** Where the signed sheets go, and by when (G11, B3). */
+		keeper: carried.signedTotal > 0 && carried.signed.length ? keeperLine({ sheets: carried.signedTotal, due: carried.signed[0].due, keeper: keeper?.first ?? null }, keeper?.spot ?? null) : null,
+		/** Deliveries and pickups called off (S11): a line, no keys. */
 		off,
-		home,
-		/** The four parts of town, with how many open runs are in each (the map). */
-		parts: ['Northwest', 'Northeast', 'Southwest', 'Southeast'].map((part) => ({ part, mine: part === home, open: near.filter((n) => n.area === part).length })),
-		near: near.map((n) => ({
-			id: n.runId,
-			words: n.words,
-			when: dayChoiceWords(n.date, today),
-			sheets: n.sheets,
-			near: n.near,
-			/** "NE · near you", "NW · next part over", "SW · across town" (M14). */
-			// The run's words often end in the part already ("14 Example St NW"), so the tag does not say it twice.
-			tag: n.part ? nearTag(n.words, n.part, n.near) : null,
-			forShift: n.forShift ? `For a shift ${formatDay(n.forShift)}` : null,
-			// M14: warn when the runner's sheets not yet promised to their own runs are fewer than this run asks.
-			stock: n.kind === 'delivery' ? nearStock(runs, carried.blank, n.sheets, keeper?.first ?? null) : null,
-			runners: n.runners
-		}))
+		pool: group.runner_pool,
+		month,
+		days,
+		selected,
+		selectedWords: selected ? dayMonthWords(selected, true) : null,
+		none: runs.length === 0 && askedAhead.length === 0,
+		monthLinks: Object.fromEntries(months.map((m) => [m, link({ month: m })])),
+		dayLinks: Object.fromEntries(days.filter((d) => d.state === 'open').map((d) => [d.date, link({ month, day: d.date })])),
+		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
+		sheetOpen: !!day,
+		closeHref: link({ month }),
+		/** The address a form posts from, so a refusal shows on this view and day. */
+		query: new URLSearchParams(Object.entries({ cal: 'runs', month, day: selected ?? '' }).filter(([, v]) => v)).toString(),
+		runs: dayRuns,
+		asked: dayAsked,
+		finish: finishing
+			? {
+					id: finishing.id,
+					kind: finishing.kind,
+					title: finishing.kind === 'delivery' ? `Dropped off for ${finishing.first}` : `Picked up from ${finishing.first}`,
+					question: finishing.kind === 'delivery' ? 'How many blank sheets did you drop off?' : 'How many signed sheets did you get?',
+					value: finishing.kind === 'delivery' ? (finishing.sheets ?? '') : (finishing.reported ?? ''),
+					hint: finishing.kind === 'delivery' ? 'The planned number is filled in. Change it if it was different.' : 'A guess is fine.',
+					backHref: link(here)
+				}
+			: null
 	};
-}
-
-/**
- * M14: the stock warning on an open delivery, when the runner's sheets not
- * yet promised to their own runs are fewer than it asks: "Needs 25. After
- * Rowan's drop you have 5. Get 20 more from Dana first." Null when they have
- * enough, or the stock is not counted.
- */
-function nearStock(runs: { id: string; kind: 'delivery' | 'pickup'; first: string; sheets: number | null }[], blank: number | null, sheets: number | null, keeper: string | null): string | null {
-	if (blank === null || sheets === null) return null;
-	const line = stockAfter([...runs, { id: '', kind: 'delivery', first: '', sheets }], blank, keeper).at(-1);
-	return line?.short ? line.words : null;
 }
 
 /** A runner's own link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
@@ -399,37 +439,55 @@ const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing
 
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
 
+/**
+ * Back to Sheet runs with a sentence, on the day the form was posted from; with
+ * `leave`, on the month only, as the mockup goes back to the calendar once a
+ * run is off the runner's list (Done, I can't do it).
+ */
+const backToRuns = (event: Parameters<Actions[string]>[0], done: string, leave = false) => {
+	const from = event.url.searchParams;
+	const p = new URLSearchParams({ cal: 'runs' });
+	for (const k of leave ? ['month'] : ['month', 'day']) {
+		const v = from.get(k);
+		if (v && /^\d{4}-\d{2}(-\d{2})?$/.test(v)) p.set(k, v);
+	}
+	return `/v/${event.params.token}?${p}&done=${encodeURIComponent(done)}`;
+};
+
 export const actions: Actions = {
+	/** "I'll call them" on a run asked of the runners (spec 7), with the pool on. */
 	takerun: async (event) => {
 		const { group, person, run } = await runnerPost(event);
 		const done = await takeRun(getDb(), group.id, person.source_key, run);
 		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
 		if (!done.ok) return fail(400, { error: done.why });
-		redirect(303, back(event.params.token, `${done.words} It is under Your runs.`));
+		redirect(303, backToRuns(event, done.words));
 	},
-	/** "Recommend someone else" (G18): to the organizer only; it asks and books nobody. */
-	recommend: async (event) => {
-		const { group, person, form, run } = await runnerPost(event);
-		const pick = String(form.get('who') ?? '');
-		const note = String(form.get('note') ?? '');
-		const who = pick && pick !== 'other' ? { personKey: pick } : { name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? '') || null };
-		if (!pick) return fail(400, { error: 'Choose a runner, or write someone in.' });
-		const done = await recommend(getDb(), group.id, person.source_key, run, who, note);
-		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
-		if (!done.ok) return fail(400, { error: done.why });
-		redirect(303, back(event.params.token, done.words));
-	},
-	going: async (event) => {
-		const { group, person, run } = await runnerPost(event);
-		const done = await gotItIllGo(getDb(), group.id, person.source_key, run);
-		if (!done?.ok) return fail(400, { error: done?.why ?? 'That run is not yours.' });
-		redirect(303, back(event.params.token, done.words));
-	},
+	/** I can't do it (spec 7): the run goes back to the organizer who gave it. */
 	cantdo: async (event) => {
 		const { group, person, run } = await runnerPost(event);
 		const done = await cantDo(getDb(), group.id, person.source_key, run);
 		if (!done?.ok) return fail(400, { error: done?.why ?? 'That run is not yours.' });
-		redirect(303, back(event.params.token, done.words));
+		redirect(303, backToRuns(event, done.words, true));
+	},
+	/** When and where (spec 7): one free-text line on the runner's own run. */
+	whenwhere: async (event) => {
+		const { group, person, form, run } = await runnerPost(event);
+		const done = await setWhenWhere(getDb(), group.id, `volunteer:${person.source_key}`, run, String(form.get('when') ?? ''));
+		if (!done) return fail(404, { error: 'That run is not on the list any more.' });
+		if (!done.ok) return fail(400, { error: done.why, run });
+		redirect(303, backToRuns(event, done.words));
+	},
+	/** How many sheets do you have with you right now (spec 7): the typed counts become the ledger's. */
+	carry: async (event) => {
+		const { group, person, form } = await runnerPost(event);
+		const blank = countOf(form.get('blank'));
+		const signed = countOf(form.get('signed'));
+		if (blank === null || blank === undefined || signed === null || signed === undefined) return fail(400, { error: 'Type both numbers.' });
+		const done = await setCarrying(getDb(), group.id, person.source_key, blank, signed);
+		if (!done) error(404, 'Not found');
+		// The same counts again is no error: say what was kept.
+		redirect(303, backToRuns(event, done.ok ? done.words : `Saved. You have ${blank} blank and ${signed} signed sheets.`));
 	},
 	rundone: async (event) => {
 		const { group, person, form, run } = await runnerPost(event);
@@ -437,20 +495,22 @@ export const actions: Actions = {
 		if (!mine) return fail(400, { error: RUN_GONE });
 		// The runner gives a sheet count only (Dom, 2026-12-06): signatures come from the volunteer's report and the keeper's count.
 		const sheets = countOf(form.get('sheets'));
-		if (sheets === undefined) return fail(400, { error: 'Write the count as a number, or leave it blank.' });
+		if (sheets === undefined) return fail(400, { error: 'Type a number. A guess is fine.' });
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
 		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
-		// B3: the same keeper the carrying note names.
-		const keeper = mine.kind === 'pickup' ? await petitionKeeper(getDb(), group.id) : null;
-		redirect(303, back(event.params.token, mine.kind === 'delivery' ? 'Thank you. The delivery is marked done.' : `Thank you. Bring the signed sheets to ${keeperWho(keeper?.first ?? null)}.`));
+		// The mockup's words: what the volunteer has now, or what the runner carries now.
+		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets ?? mine.sheets ?? 0)}.`, true));
+		const now = await carrying(getDb(), group.id, person.source_key);
+		redirect(303, backToRuns(event, `Saved. You're carrying ${sheetsWord(now.signedTotal, 'signed ')}.`, true));
 	},
+	/** Use sheets from my stock (C3), on Sheet runs (spec 4.1, 7). */
 	fromstock: async (event) => {
 		const { group, person, form } = await runnerPost(event);
 		const sheets = countOf(form.get('sheets'));
 		const done = await fromStock(getDb(), group.id, person.source_key, String(form.get('booking') ?? ''), sheets ?? 0);
 		if (!done?.ok) return fail(400, { error: done?.why ?? 'That shift is not yours.' });
-		redirect(303, back(event.params.token, done.words));
+		redirect(303, backToRuns(event, done.words));
 	},
 	gotblank: async (event) => {
 		const { group, person, run } = await volunteerPost(event);

@@ -11,9 +11,11 @@ export type CalDay = {
 	state: 'open' | 'none' | 'past';
 	booked: boolean;
 	picked: boolean;
-	/** Open shifts that day, not counting ones the person holds. */
+	/** Open shifts that day, not counting ones the person holds. On a runner's calendar: their runs that day. */
 	open: number;
 	today: boolean;
+	/** A runner's calendar only (spec 7): runs that day asked of every runner, with the pool on. */
+	asked?: number;
 };
 
 /** Every day of `month` (YYYY-MM), the 1st first. Leading blanks are not returned; the component pads by weekday. */
@@ -34,6 +36,29 @@ export function monthDays(month: string, today: string, open: OpenSpot[], booked
 			open: openOn.get(date) ?? 0,
 			today: date === today
 		});
+	}
+	return days;
+}
+
+/**
+ * Every day of `month` on a runner's Sheet runs calendar (spec 7): a day with
+ * runs given to this runner is open, past or not, since a run still to do is
+ * theirs until it is done; a day ahead with runs asked of the runners is open
+ * too. `mine` and `asked` are run dates, one per run.
+ */
+export function runDays(month: string, today: string, mine: string[], asked: string[]): CalDay[] {
+	const count = (dates: string[]) => {
+		const m = new Map<string, number>();
+		for (const d of dates) m.set(d, (m.get(d) ?? 0) + 1);
+		return m;
+	};
+	const mineOn = count(mine);
+	const askedOn = count(asked.filter((d) => d >= today));
+	const days: CalDay[] = [];
+	for (let date = `${month}-01`; date.slice(0, 7) === month; date = addDays(date, 1)) {
+		const n = mineOn.get(date) ?? 0;
+		const a = askedOn.get(date) ?? 0;
+		days.push({ date, state: n + a > 0 ? 'open' : date < today ? 'past' : 'none', booked: false, picked: false, open: n, today: date === today, asked: a });
 	}
 	return days;
 }

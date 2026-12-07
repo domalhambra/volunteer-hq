@@ -79,3 +79,20 @@ describe('placeLine', () => {
 		expect(l.note).not.toContain('Main');
 	});
 });
+
+describe('runDays (spec 7: a runner\'s Sheet runs calendar)', () => {
+	it('opens a day with runs given to the runner, past or not, and a day ahead with runs asked of the runners', async () => {
+		const { runDays } = await import('../../src/lib/schedule/calendarMonth');
+		const days = runDays('2026-12', '2026-12-10', ['2026-12-08', '2026-12-12', '2026-12-12'], ['2026-12-09', '2026-12-14']);
+		const on = (d: string) => days.find((x) => x.date === d)!;
+		expect(days).toHaveLength(31);
+		// A run still to do from before today stays open: it is the runner's until it is done.
+		expect(on('2026-12-08')).toMatchObject({ state: 'open', open: 1, asked: 0 });
+		// An asked run from before today is gone.
+		expect(on('2026-12-09')).toMatchObject({ state: 'past', open: 0, asked: 0 });
+		expect(on('2026-12-12')).toMatchObject({ state: 'open', open: 2 });
+		expect(on('2026-12-14')).toMatchObject({ state: 'open', open: 0, asked: 1 });
+		expect(on('2026-12-15')).toMatchObject({ state: 'none' });
+		expect(on('2026-12-10').today).toBe(true);
+	});
+});

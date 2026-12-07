@@ -66,6 +66,14 @@ Each section names the file to edit, the test that judges it, and the check that
 - Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
 - The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/custody.test.ts`, `tests/schedule/followUp.test.ts` and the follow-up screens in `tests/routes/personLinks.test.ts`.
 
+## Change a runner's Sheet runs
+
+- The view is the Sheet runs branch of `src/routes/(public)/v/[token]/+page.svelte` (the switch, What you're carrying, the run calendar, the day's runs, the Done screen); its data is `runnerView` and the runner actions (`takerun`, `cantdo`, `whenwhere`, `carry`, `rundone`, `fromstock`) in `+page.server.ts`.
+- The rules are in `src/lib/server/app/runner.ts`: `setWhenWhere`, `setCarrying` and `signedTotal`, `cantDo` with `giverFirst` and `personForOrganizer`, `openRunsNear` and `takeRun` (the pool). Who gave a run is set by `planRunIn` in `src/lib/server/app/petition.ts`.
+- The calendar is `ShiftCalendar.svelte` with `kind="runs"`, fed by `runDays` in `src/lib/schedule/calendarMonth.ts`; the phone's day is `DaySheet.svelte`.
+- The tests are `tests/app/runner.test.ts`, the Sheet runs block in `tests/routes/personLinks.test.ts`, `tests/schedule/calendarMonth.test.ts` and `tests/components/shiftCalendar.test.ts`.
+- The preview's made-up runner is `/v/preview-link-for-a-made-up-volunteer-000002` (`seedRunner` in `src/lib/server/dev.ts`, after `?dev-move`).
+
 ## Change the pipeline
 
 - Which stop a person is at: `stopOf` in `src/lib/schedule/pipeline.ts` (pure). The rows, keys and counts: `src/lib/server/app/pipeline.ts`. The page: `src/routes/(app)/pipeline/`. The marker on other screens: `StopDisc.svelte`, `StopStrip.svelte` and `NextStop.svelte` in `src/lib/components/`.

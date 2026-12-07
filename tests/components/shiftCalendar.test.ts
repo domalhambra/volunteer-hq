@@ -1,7 +1,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import ShiftCalendar from '../../src/lib/components/ShiftCalendar.svelte';
-import { monthDays } from '../../src/lib/schedule/calendarMonth';
+import { monthDays, runDays } from '../../src/lib/schedule/calendarMonth';
 import { picksQuery } from '../../src/lib/schedule/picks';
 
 const spot = (date: string) => ({ key: `s:${date}`, date, start: '10:00', end: '12:00', where: 'X', address: null, part: null, filled: 0, spots: 2, open: 2, toConfirm: false });
@@ -52,5 +52,16 @@ describe('ShiftCalendar', () => {
 	it('says so when nothing is open', () => {
 		const { body } = render(ShiftCalendar, { props: props({ none: true }) });
 		expect(body).toContain('No shifts are open yet. Check back soon, or call Lea.');
+	});
+	it('a runner\'s Sheet runs: amber, labels in runs, an asked day marked Asked, its own empty words', () => {
+		const days = runDays('2026-12', '2026-12-07', ['2026-12-10', '2026-12-10'], ['2026-12-14']);
+		const { body } = render(ShiftCalendar, { props: props({ days, kind: 'runs', selected: '2026-12-10' }) });
+		expect(body).toMatch(/<section class="cal[^"]* runs[^"]*" aria-label="Sheet runs, December 2026">/);
+		expect(body).toContain('aria-label="Thu 10 December, 2 runs for you"');
+		expect(body).toContain('aria-label="Mon 14 December, 1 asked of the runners"');
+		expect(body).toContain('aria-label="Fri 11 December, no runs for you"');
+		expect(body).toMatch(/class="d open[^"]*asked[^"]*"[^>]*href="\?day=2026-12-14"/);
+		expect(body).toContain('Asked');
+		expect(render(ShiftCalendar, { props: props({ days: runDays('2026-12', '2026-12-07', [], []), kind: 'runs', none: true }) }).body).toContain('No runs for you right now.');
 	});
 });
