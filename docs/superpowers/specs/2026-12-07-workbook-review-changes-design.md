@@ -116,6 +116,8 @@ The six hidden columns are hidden, not deleted: the app requires some of their h
 
 ## 6. Workbook changes, by tab, in build order
 
+Who and when (Dom, 2026-12-07): a Claude Code session builds every step before Dom transfers ownership, so the bound script and its triggers move to Dennis with the file. The session changes formulas, headers, formats and the script through the Sheets API and clasp, reads only headers and formulas, and never copies a cell value into the repo, a log or a chat. Dennis gets a short note of what changed.
+
 Each step: backup copy first, build on "Volunteer HQ (model)" where the step can be tried there, then the live workbook, then check every Home and Problems number against the backup.
 
 1. **Home and Problems lookups** (D4). Rewrite the five position lookups. Check: every Home section and the Problems list read the same as the backup.
