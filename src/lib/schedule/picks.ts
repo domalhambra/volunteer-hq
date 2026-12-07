@@ -1,0 +1,64 @@
+/**
+ * The volunteer's picks, carried in the address until Book. Pure: the page
+ * reads them from the query and writes them back with picksQuery.
+ */
+export type SheetsPick = { have: true } | { have: false; count: number; how: 'pickup' | 'dropoff' };
+export type Picks = {
+	shifts: string[];
+	step: 'pick' | 'sheets' | 'check';
+	sheets: SheetsPick | null;
+	swap: string | null;
+	day: string | null;
+};
+
+const STEPS = ['pick', 'sheets', 'check'] as const;
+const HOW = ['pickup', 'dropoff'] as const;
+
+/** Picks from the address. A key that is empty, repeated or not open is dropped; a step with nothing to show falls back to pick. */
+export function readPicks(q: URLSearchParams, open: Set<string>): Picks {
+	const shifts: string[] = [];
+	for (const key of q.getAll('pick')) {
+		if (key && open.has(key) && !shifts.includes(key)) shifts.push(key);
+	}
+	const asked = STEPS.find((s) => s === q.get('step')) ?? 'pick';
+	const step = shifts.length === 0 ? 'pick' : asked;
+
+	let sheets: SheetsPick | null = null;
+	if (q.get('have') === '1') {
+		sheets = { have: true };
+	} else {
+		const n = q.get('n');
+		const count = n !== null && /^\d+$/.test(n) ? Number(n) : 0;
+		const how = HOW.find((h) => h === q.get('how'));
+		if (count > 0 && how) sheets = { have: false, count, how };
+	}
+	return { shifts, step, sheets, swap: q.get('swap') || null, day: q.get('day') || null };
+}
+
+/** The query string for picks, without a leading "?". Empty values are left out. */
+export function picksQuery(p: Picks): string {
+	const q = new URLSearchParams();
+	for (const key of p.shifts) q.append('pick', key);
+	if (p.step !== 'pick') q.set('step', p.step);
+	if (p.sheets) {
+		if (p.sheets.have) q.set('have', '1');
+		else {
+			q.set('n', String(p.sheets.count));
+			q.set('how', p.sheets.how);
+		}
+	}
+	if (p.swap) q.set('swap', p.swap);
+	if (p.day) q.set('day', p.day);
+	return q.toString();
+}
+
+/** Add a shift once; a repeat changes nothing. */
+export function addPick(p: Picks, key: string): Picks {
+	return !key || p.shifts.includes(key) ? p : { ...p, shifts: [...p.shifts, key] };
+}
+
+/** Take a shift out. With none left, the step goes back to pick. */
+export function removePick(p: Picks, key: string): Picks {
+	const shifts = p.shifts.filter((k) => k !== key);
+	return { ...p, shifts, step: shifts.length === 0 ? 'pick' : p.step };
+}
