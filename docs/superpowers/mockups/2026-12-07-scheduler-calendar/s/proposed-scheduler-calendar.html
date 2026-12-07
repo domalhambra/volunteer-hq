@@ -18,7 +18,7 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 @media(max-width:600px){body{padding-bottom:210px}.rv .hint{display:none}}
 .stage{padding:24px 12px 0;display:flex;justify-content:center}
 .fit{width:100%;max-width:1240px;display:flex;justify-content:center}
-.dev{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18);flex:none}
+.dev{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:clip;box-shadow:0 6px 24px rgba(0,0,0,.18);flex:none}
 .dev.phone{width:390px;min-height:760px}
 .dev.desk{width:1200px;min-height:760px}
 .url{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--section-150);border-bottom:1px solid var(--section-300);font-size:15px;color:var(--text-muted)}
@@ -215,6 +215,12 @@ a.key{text-decoration:none}
 .hcard .bcard h3{font-size:26px}
 .hcard .bcard .why,.hcard .bcard .meta,.hcard .bcard .bwhere{font-size:20px}
 .desk .hcard{max-width:760px}
+
+/* Phone day sheet: slides over the calendar from the bottom of the screen. */
+.scrim{position:absolute;inset:0;background:rgba(20,24,28,.45);z-index:20}
+.sheet{position:sticky;bottom:var(--sb,0);z-index:21;margin:0 -16px -16px;max-height:var(--sh,80vh);overflow:auto;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.25);padding:0 12px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet-top{position:sticky;top:0;background:var(--surface);display:flex;justify-content:flex-end;align-items:center;padding:6px 0 0;z-index:1}
+.sheet-top .grab{position:absolute;left:50%;top:8px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--section-300)}
 </style></head>
 <body>
 <div id="app"></div>
@@ -677,6 +683,7 @@ function calScreen(){
  const d=S.day||firstOpenDay();
  return top+`<section class="book-area" aria-label="${title}">${bookHead}<div class="two">${calHTML()}<div class="col">${trayHTML()}${dayPanel(d)}</div></div></section>`;
 }
+const popSheet=(label,body)=>`<div class="scrim" data-back aria-hidden="true"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${label}"><div class="sheet-top"><span class="grab" aria-hidden="true"></span><button class="linkb" data-back>Close</button></div>${body}</div>`;
 function screenHTML(){
  let sc=S.screen;
  if((sc==='sheets'||sc==='check')&&!S.picked.length)sc=S.screen='cal';
@@ -699,9 +706,10 @@ function screenHTML(){
  if(sc==='fu3')return fu3HTML();
  if(sc==='fucheck')return fuCheckHTML();
  if(sc==='futhanks')return fuThanksHTML();
- if(sc==='rday'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}${runDayPanel(S.day)}`;
+ // Phone: a day opens as a sheet over the calendar, not a new page. Back, Close, Escape or a tap outside closes it.
+ if(sc==='rday'&&!desk())return calScreen()+popSheet(`Sheet runs on ${dayWords(S.day)}`,`${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}${runDayPanel(S.day)}`);
  if(sc==='rday')sc=S.screen='cal';
- if(sc==='day'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${stepsHTML('pick')}${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}${trayHTML()}`;
+ if(sc==='day'&&!desk())return calScreen()+popSheet(`Shifts on ${dayWords(S.day)}`,`${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}${trayHTML()}`);
  return calScreen();
 }
 function notesHTML(){
@@ -878,7 +886,10 @@ function render(){
  app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
   <div class="vbar"><strong>${GROUP}</strong><span>${S.go==='board'||S.go==='high'?`Organizers · signed in as ${me()}`:'Volunteer shifts'}</span></div>
   <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>${S.screen==='futhanks'?orgNoteHTML():''}${S.runner?runnerNoteHTML():''}${S.go==='board'?boardNoteHTML():''}${S.go==='high'?highNoteHTML():''}`;
-  if(lastScreen!==S.screen+S.go){if(lastScreen&&(S.w==='phone'||S.screen!=='cal'))scrollTo(0,0);lastScreen=S.screen+S.go}
+  // Opening or closing a day sheet keeps the calendar where it was.
+  const pop=x=>/^(day|rday)/.test(x||'');
+  if(lastScreen!==S.screen+S.go){if(lastScreen&&!pop(lastScreen)&&!pop(S.screen)&&(S.w==='phone'||S.screen!=='cal'))scrollTo(0,0);lastScreen=S.screen+S.go}
+  const sh=document.querySelector('.sheet');if(sh){const b=sh.querySelector('button.linkb');if(b)b.focus({preventScroll:true})}
  if(S.toMine){S.toMine=false;const m=document.getElementById('your-shifts');if(m)m.scrollIntoView({block:'start'})}
  fit();
 }
@@ -886,7 +897,11 @@ function fit(){
  const dev=document.getElementById('dev');if(!dev)return;
  const room=document.querySelector('.fit').clientWidth, w=S.w==='desk'?1200:390;
  dev.style.zoom=room<w?(room/w).toFixed(3):'';
+ // The day sheet sits on the bottom of the visible screen, above the review bar.
+ const z=+dev.style.zoom||1, rv=document.querySelector('.rv').offsetHeight;
+ dev.style.setProperty('--sb',(rv/z)+'px');dev.style.setProperty('--sh',((innerHeight-rv-24)*0.85/z)+'px');
 }
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sheet'))goBack()});
 const ro=new ResizeObserver(fit);ro.observe(document.body);
 function fuRead(){
  const g=id=>document.getElementById(id), r=document.querySelector('input[name=furet]:checked');
@@ -910,6 +925,7 @@ document.addEventListener('submit',e=>{
  }
 });
 document.addEventListener('click',e=>{
+ if(e.target.classList.contains('scrim')){goBack();return}
  const t=e.target.closest('button,a');if(!t)return;
  const ds=t.dataset;
  if(ds.go){start(ds.go);return}

@@ -100,3 +100,4 @@ The sign-up link opens a person's own page from their phone or email alone, so a
   - One button, "Show me the first one", opens the waiting cards one at a time, full width and larger, with the board's actions, "Skip, show the next one" and Back to highlights. The browser Back button works.
   - "See the full board" is one tap away. Same cards as the board, so nothing is kept twice.
   - Open for Dom: whether the page opens on Highlights for everyone and remembers each person's last choice (proposed).
+- **On a phone, a day opens as a sheet over the calendar (Dom, 2026-12-07: "In the phone view, can this be a pop-over?").** Tapping a day slides its shifts up from the bottom of the screen, over a dimmed calendar that stays where it was. The Picked tray shows inside the sheet. Close, the browser Back button, Escape or a tap on the dimmed calendar closes it. The runner's Sheet runs days open the same way. Desktop keeps the calendar and the day side by side.
