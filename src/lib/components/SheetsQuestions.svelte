@@ -7,7 +7,8 @@
 
 <div class="q">
 	<label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
-	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" value={typed.n} />
+	<p class="quiet" id="need-hint">Not sure? Most people take 5.</p>
+	<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" placeholder="5" aria-describedby="need-hint" value={typed.n} />
 </div>
 <fieldset class="q">
 	<legend class="l">How do you want to get them?</legend>

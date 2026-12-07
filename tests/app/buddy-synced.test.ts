@@ -82,3 +82,24 @@ describe('Requested buddy in a synced group', () => {
 		expect(problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
 });
+
+describe('a buddy request the workbook does not show yet (six-volunteer run, 2026-12-07)', () => {
+	test('saved before the row had an ID, it survives the read, is sent once the ID is known, and lets go when the cell says it', async () => {
+		const g = sheetsHolding(wb, compute);
+		// The app has not learned Blake's row ID yet: nothing can be written.
+		await forOrg(db, orgId).update(schema.person, { sheet_id: null }, eq(schema.person.source_key, BLAKE));
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`);
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toHaveLength(0);
+		expect(await person()).toMatchObject({ requested_buddy: 'Sammy S.', buddy_pending: 'Sammy S.' });
+		// The read finds the row (and its ID) with a blank cell: the request stays, and is queued.
+		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
+		const p = await person();
+		expect(p).toMatchObject({ requested_buddy: 'Sammy S.', buddy_pending: 'Sammy S.' });
+		expect(p.sheet_id).toBeTruthy();
+		await drainWrites(db, orgId, new Date(Date.now() + 90_000), g.writer);
+		expect(peopleCell(g, p.sheet_id!, 'Requested buddy')).toBe('Sammy S.');
+		// The next read sees the cell: the request is the workbook's now.
+		expect((await runRead(db, orgId, new Date(Date.now() + 120_000), g.fetch, { token })).ok).toBe(true);
+		expect(await person()).toMatchObject({ requested_buddy: 'Sammy S.', buddy_pending: null, buddy_pending_at: null });
+	});
+});

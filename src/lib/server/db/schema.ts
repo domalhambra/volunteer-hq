@@ -183,6 +183,10 @@ export const person = pgTable(
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
 		requested_buddy: text('requested_buddy'),
+		// A buddy request the workbook does not show yet: the value saved (null: a removal) and when. App-only:
+		// a read keeps it and puts it back over the cell until the cell says the same (2026-12-07).
+		buddy_pending: text('buddy_pending'),
+		buddy_pending_at: timestamp('buddy_pending_at', { withTimezone: true }),
 		// When an organizer looked at a new sign-up, and who. Null holds a sign-up on the sign-up link. App-only: a read keeps it.
 		reviewed_at: timestamp('reviewed_at', { withTimezone: true }),
 		reviewed_by: text('reviewed_by'),
@@ -459,7 +463,7 @@ export const signup_answer = pgTable(
  * leaves them as they are: the workbook has no place for them.
  */
 export const KEPT_ON_READ: Record<string, readonly string[]> = {
-	person: ['reviewed_at', 'reviewed_by', 'first_seen_at'],
+	person: ['reviewed_at', 'reviewed_by', 'first_seen_at', 'buddy_pending', 'buddy_pending_at'],
 	place: ['to_confirm'],
 	shift: ['after_note'],
 	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by', 'booked_seen_at']

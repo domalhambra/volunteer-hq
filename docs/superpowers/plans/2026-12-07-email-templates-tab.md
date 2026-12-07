@@ -64,7 +64,7 @@ Each has a test in the task that owns the code (Tasks 1 and 2).
 ### Task 2: Read the tab, keep it, report red emails
 
 **Files:**
-- Create: `src/lib/workbook/tabs/emailTemplates.ts`, migration `drizzle/0030_email_template.sql` (from `npx drizzle-kit generate`)
+- Create: `src/lib/workbook/tabs/emailTemplates.ts`, migration `drizzle/0032_email_template.sql` (from `npx drizzle-kit generate`)
 - Modify: `src/lib/server/mirror/fetch.ts` (fetch the optional tab, beside Home data), `src/lib/workbook/read.ts` (`emailTemplates` on the read result, beside `homeData`; red checks as problems), `src/lib/server/db/schema.ts` (table `email_template`), `src/lib/server/mirror/store.ts` (a mirror batch, as `count_source`), `src/lib/words.ts` (problem words)
 - Test: `tests/workbook/emailTemplates.test.ts`, `tests/mirror/emailTemplates.test.ts`
 
@@ -80,7 +80,7 @@ Each has a test in the task that owns the code (Tasks 1 and 2).
   - `tests/workbook/emailTemplates.test.ts`: a made-up grid with all 13 keys reads 13 emails; rows moved, and a note row added between two emails, still read all 13; `{key} subject` found twice: the first wins; `\r\n` becomes `\n`; a grid missing `ask email` reads 12.
   - `tests/mirror/emailTemplates.test.ts` (PGlite, as `tests/workbook/homeData.test.ts` and the mirror tests seed groups): a read with the tab fills `email_template` with 13 rows; a read with one red email lists one problem with `kind` starting `template-` and `column` the email's name; a read without the tab empties the table and lists no template problem; a failed read (fetch returning `google-error`) leaves the table as it was. Assert no `console.log` or `console.error` call carries a subject or body string.
 - [ ] **Step 2: Run** both files. Expected: FAIL.
-- [ ] **Step 3: Implement** the reader, fetch, schema, migration (`npx drizzle-kit generate`, then rename the file to `0030_email_template.sql` and its journal tag to match), store batch, problems and words.
+- [ ] **Step 3: Implement** the reader, fetch, schema, migration (`npx drizzle-kit generate`, then rename the file to `0032_email_template.sql` (renumbered from 0030 when main took 0030 and 0031) and its journal tag to match), store batch, problems and words.
 - [ ] **Step 4: Run** both files, then `npm test`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Read the Email templates tab and list red emails on Problems"`.
 

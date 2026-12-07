@@ -133,7 +133,7 @@ describe('the Pipeline page', () => {
 		// G10: the dropdown's key names who moves the paper, and opens as a job.
 		expect(panel).toMatch(/<a [^>]*data-job[^>]*>(<!---->)?Choose who drops them off/);
 		expect(panel).toMatch(/href="\/petition\/plan\?kind=delivery&amp;person=pd&amp;from=%2Fpipeline%3Fstop%3D2"/);
-		expect(panel).not.toContain('Yes, Avery has 20');
+		expect(panel).not.toContain('Yes, Avery E. has 20');
 		expect(panel).toContain('Open stop 2: all 2 people');
 	});
 
@@ -463,13 +463,13 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		const words = text(await pageAs('/pipeline'));
 		expect(words).toContain('Sheets today');
 		expect(words).toContain('2 sheet runs need a runner.');
-		expect(words).toContain("Rowan is taking 5 blank sheets to Kai, and they haven't picked when and where yet. It's been 3 days.");
-		expect(words).toContain("Morgan can't make the Wednesday shift at Union Market, and still has 6 blank sheets.");
-		expect(words).toContain("Taylor hasn't said how the Saturday shift at Fixture Park went.");
+		expect(words).toContain("Rowan is taking 5 blank sheets to Kai F., and they haven't picked when and where yet. It's been 3 days.");
+		expect(words).toContain("Morgan M. can't make the Wednesday shift at Union Market, and still has 6 blank sheets.");
+		expect(words).toContain("Taylor T. hasn't said how the Saturday shift at Fixture Park went.");
 		expect(words).toContain('5 signed sheets came back this week.');
 		expect(words).toContain('5 things waiting. You see one at a time.');
 		expect(words).toContain('Your runs');
-		expect(words).toMatch(/Mon 14 Dec ?: 3 blank sheets to Priya, Northeast\. When and where: Mon 9 am, at the door/);
+		expect(words).toMatch(/Mon 14 Dec ?: 3 blank sheets to Priya S., Northeast\. When and where: Mon 9 am, at the door/);
 		const body = await pageAs('/pipeline');
 		expect(body).toMatch(/<a class="key key-primary" href="\/pipeline\?view=highlights&amp;card=1&amp;opened=highlights"[^>]*>(<!---->)?Show me the first one(<!---->)?<\/a>/);
 		expect(body.match(/key-primary/g)).toHaveLength(1);
@@ -520,16 +520,16 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		expect(words).toContain('5 signed sheets back with the campaign.');
 		expect(words).toContain('Lea picked up 5 signed sheets from Jules');
 		const keys = [...body.matchAll(/<summary[\s\S]*?<\/summary>/g)].map((m) => text(m[0]));
-		expect(keys[1]).toContain('1 card'); // Casey, at 2
-		expect(keys[2]).toContain('2 cards'); // Kai and Priya, at 3
+		expect(keys[1]).toContain('1 card'); // Casey P., at 2
+		expect(keys[2]).toContain('2 cards'); // Kai F. and Priya, at 3
 		expect(keys[0]).toContain('no cards');
 		expect(body).not.toContain('id="stop-list"');
 	});
 
 	test('Whose runs shows one runner\'s cards', async () => {
 		const words = text(await pageAs(`/pipeline?stop=all&who=${encodeURIComponent(K.rowan)}`));
-		expect(words).toContain('5 blank sheets to Kai');
-		expect(words).not.toContain('4 blank sheets to Casey');
+		expect(words).toContain('5 blank sheets to Kai F.');
+		expect(words).not.toContain('4 blank sheets to Casey P.');
 	});
 
 	test('?stop=1 shows today\'s rows and no board', async () => {
@@ -543,8 +543,8 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		const three = await pageAs('/pipeline?stop=3');
 		expect(three.indexOf('aria-label="Needs someone"')).toBeGreaterThan(0);
 		expect(three.indexOf('aria-label="Needs someone"')).toBeLessThan(three.indexOf('id="stop-list"'));
-		expect(text(three)).toContain('5 blank sheets to Kai');
-		expect(text(three)).not.toContain('4 blank sheets to Casey');
+		expect(text(three)).toContain('5 blank sheets to Kai F.');
+		expect(text(three)).not.toContain('4 blank sheets to Casey P.');
 		expect(text(three)).toContain('Check-ins at this stop');
 		expect(text(three)).toContain('Show every stop');
 		const seven = await pageAs('/pipeline?stop=7');
@@ -569,7 +569,7 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 
 	test('a card action works without script: it saves and returns to the page it came from', async () => {
 		const cards = (await loadAs('/pipeline?stop=all')).cards as { id: string; title: string }[];
-		const casey = cards.find((c) => c.title === '4 blank sheets to Casey')!;
+		const casey = cards.find((c) => c.title === '4 blank sheets to Casey P.')!;
 		const from = '/pipeline?stop=all';
 		const ev = await eventFor(db, orgId, { path: '/pipeline', memberId, email: LEA, form: { card: casey.id, choice: `runner:${K.rowan}`, from } });
 		const { thrown } = await outcome(() => pipelineRoute.actions.give(ev));
@@ -646,7 +646,7 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 	});
 
 	test('with the petition off a board action is refused and nothing changes (M4)', async () => {
-		const casey = ((await loadAs('/pipeline?stop=all')).cards as { id: string; title: string }[]).find((c) => c.title === '4 blank sheets to Casey')!;
+		const casey = ((await loadAs('/pipeline?stop=all')).cards as { id: string; title: string }[]).find((c) => c.title === '4 blank sheets to Casey P.')!;
 		await setGroup({ petition_on: false });
 		const ev = await eventFor(db, orgId, { path: '/pipeline', memberId, email: LEA, form: { card: casey.id, choice: `runner:${K.rowan}`, from: '/pipeline' } });
 		expect((await outcome(() => pipelineRoute.actions.give(ev))).thrown).toMatchObject({ status: 303, location: '/pipeline' });
@@ -677,7 +677,7 @@ describe('the board, Highlights and the saved view (spec 8)', () => {
 		await setGroup({ mode: 'synced' });
 		const body = await pageAs('/pipeline?stop=2');
 		const card = body.slice(body.indexOf('<article class="bcard'), body.indexOf('</article>'));
-		expect(card).toContain('4 blank sheets to Casey');
+		expect(card).toContain('4 blank sheets to Casey P.');
 		expect(card).not.toContain('<form');
 	});
 });
