@@ -1,0 +1,1957 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="text-scale" content="scale" />
+<title>Settings | Volunteer HQ (Questions Mockup)</title>
+<style>
+/* 1. Canon tokens from src/lib/styles/tokens.css --------------------------- */
+:root {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --accent-ring: rgba(73, 115, 179, 0.25);
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+
+  /* Spacing and type */
+  --page-max: 1200px;
+  --gutter: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);
+  --gap-row: var(--space-4);
+  --gap-group: var(--space-6);
+  --pad-card: var(--space-3);
+
+  --font: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+
+  --control-h: 40px;
+  --control-min: 36px;
+  --radius: 6px;
+  --radius-key: 4px;
+  --dot: 14px;
+  --dot-sm: 10px;
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+
+/* 2. Materials from src/lib/styles/materials.css ---------------------------- */
+:root {
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);
+  --control-edge: var(--border);
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);
+
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+}
+
+/* 3. Base ------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, h4, p, ul, dl, dd, fieldset { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+h3 { font-size: var(--fs-body); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.label { font-size: var(--fs-label); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.grow { flex: 1 1 auto; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: var(--gap-item); }
+
+/* 4. Top bar, status line, toast, footer ------------------------------------ */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.bar .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-6); flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong); min-height: var(--control-h); justify-content: center; }
+.brand:hover { color: var(--text-strong); }
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-label); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; scrollbar-width: thin; padding: 2px; }
+.nav a {
+  display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-key); color: var(--text-strong); text-decoration: none; white-space: nowrap;
+}
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; color: var(--text-strong); }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) {
+  .bar .wrap { gap: var(--space-1); }
+  .nav { flex-basis: 100%; margin: 0 calc(-1 * var(--space-2)); }
+}
+
+.status { border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8); }
+.status .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.status p:not(.attention) { color: var(--text-muted); }
+
+.toast {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--gap-row);
+  padding: var(--pad-card) var(--space-4);
+  background: var(--section-800); color: var(--surface-raised); border-radius: var(--radius);
+}
+.toast[hidden] { display: none; }
+.toast p { flex: 1 1 18rem; }
+
+.foot { border-top: 1px solid var(--rule); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8); margin-top: var(--gap-group); }
+.foot .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item); padding-top: var(--space-3); padding-bottom: var(--space-4); }
+
+/* 5. Controls and shared parts ---------------------------------------------- */
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-4);
+  font: inherit; font-weight: 700; line-height: 1.15; text-decoration: none; text-align: center;
+  border-radius: var(--radius); cursor: pointer;
+}
+.key-primary {
+  background: var(--accent-fill); color: var(--accent-on-fill);
+  border: 1px solid var(--accent-fill); box-shadow: var(--primary-shadow);
+}
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-primary:active { box-shadow: var(--inset-key); }
+
+.key-action {
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); color: var(--text-strong);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-action:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.key-action:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+.key-row {
+  min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-row:hover { background-image: var(--metal-hover); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
+.key:disabled { color: var(--text-muted); cursor: not-allowed; text-decoration: none; background-image: none; background: var(--section-050); box-shadow: none; }
+
+.bank {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); max-width: 100%;
+}
+.bank > button, .bank > label {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-min); padding: 0 var(--space-3);
+  font: inherit; font-weight: 400; color: var(--text-strong); cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--metal-edge); border-radius: var(--radius-key);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > button:hover, .bank > label:hover { background-image: var(--metal-hover); }
+.bank > [aria-pressed="true"] {
+  background: var(--sunk); background-image: none; border-color: var(--section-400);
+  box-shadow: var(--inset-key); font-weight: 700;
+}
+.bank > [aria-pressed="true"]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fill);
+  box-shadow: 0 0 0 3px var(--accent-ring); flex: none;
+}
+
+.paper { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.card {
+  padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--gap-item);
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.paper > .card { background: none; border: 0; border-radius: 0; }
+.plate {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-item); flex-wrap: wrap;
+  padding: var(--space-2) var(--pad-card); color: var(--text-strong);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge); box-shadow: var(--bevel-hi), var(--bevel-lo);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.plate h2 { font-size: var(--fs-h2); }
+.plate .label { color: var(--section-800); }
+
+.well {
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); padding: var(--pad-card);
+}
+.window {
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); padding: var(--pad-card);
+}
+.attention {
+  background: var(--limonite-wash); color: var(--limonite-ink);
+  border: 1px solid var(--limonite-fill); border-left-width: 6px; border-radius: var(--radius);
+  padding: var(--pad-card) var(--space-4);
+}
+.pill {
+  display: inline-block; padding: 0 var(--space-2); font-size: var(--fs-label); font-weight: 700;
+  color: var(--link-hover); background: var(--section-100); border: 1px solid var(--section-300); border-radius: var(--radius-key);
+}
+.pill.ready { color: var(--success); background: var(--success-wash); border-color: var(--success-fill); }
+.pill.gap { color: var(--limonite-ink); background: var(--limonite-wash); border-color: var(--limonite-fill); }
+.pill.act { color: var(--danger); background: var(--danger-wash); border-color: var(--danger-fill); }
+
+.tag {
+  display: inline-block; padding: 0 .5em; border-radius: 6px; background: var(--limonite-wash);
+  color: var(--limonite-ink); font-weight: 700; white-space: nowrap; font-size: var(--fs-label);
+}
+.tag.new { background: var(--azurite-wash); color: var(--link); }
+.tag.ok { background: var(--section-050); color: var(--text-muted); }
+
+label { font-weight: 700; cursor: pointer; }
+.choice { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control-min); font-weight: 400; padding-top: 6px; }
+.choice input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent-fill); }
+input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="date"], select {
+  font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); width: 100%; max-width: 100%; min-width: 0;
+}
+input[type="number"] { width: 8rem; max-width: 100%; }
+legend { font-weight: 700; padding: 0; margin-bottom: var(--space-1); }
+fieldset { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.lines { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.lines > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--gap-item); padding: var(--pad-card); border-top: 1px solid var(--rule);
+}
+.lines > li:first-child { border-top: 0; }
+.copy { white-space: pre-wrap; margin: 0; font: inherit; user-select: all; word-break: break-all; }
+
+/* 6. Questions direction layout --------------------------------------------- */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.page-head .lead { max-width: 48rem; }
+
+/* Quick question jump index */
+.q-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.q-index a {
+  display: inline-flex; align-items: center; min-height: var(--control-min);
+  padding: 0 var(--space-3); border-radius: var(--radius);
+  background: var(--paper); border: 1px solid var(--paper-edge);
+  color: var(--link); text-decoration: none; font-size: var(--fs-label); font-weight: 700;
+}
+.q-index a:hover { border-color: var(--link); color: var(--link-hover); text-decoration: underline; }
+.q-index a.is-muted { color: var(--text-muted); background: var(--section-050); }
+
+/* Each Question Section: two-column layout on desktop, stacked at phone width */
+.question-section { scroll-margin-top: 76px; }
+.q-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.92fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-4);
+}
+@media (max-width: 860px) {
+  .q-grid {
+    grid-template-columns: 1fr;
+    padding: var(--pad-card);
+  }
+}
+.q-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-item);
+  min-width: 0;
+}
+.q-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+@media (min-width: 861px) {
+  .q-preview { position: sticky; top: 82px; }
+}
+.preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.preview-kicker {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--section-800);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.preview-paper {
+  background: var(--surface-raised);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  padding: var(--pad-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.preview-surface {
+  background: var(--surface);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  padding: var(--pad-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* One-line "what this changes" note attached to each control */
+.note-line {
+  font-size: var(--fs-label);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Page visibility switch row */
+.page-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.page-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--pad-card);
+  border-top: 1px solid var(--rule);
+}
+.page-row:first-child { border-top: 0; }
+.page-info {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+.page-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.page-row.is-hidden { background: var(--section-050); }
+.page-row.is-hidden .page-name strong { color: var(--text-muted); text-decoration: line-through; }
+
+/* Tactile toggle switch built with canon tokens (>= 36px high) */
+.vis-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  border-radius: var(--radius);
+  cursor: pointer;
+  border: 1px solid var(--control-edge);
+  flex: none;
+}
+.vis-switch[aria-pressed="true"] {
+  background: var(--success-wash);
+  border-color: var(--success-fill);
+  color: var(--success);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.vis-switch[aria-pressed="false"] {
+  background: var(--sunk);
+  border-color: var(--section-400);
+  color: var(--text-strong);
+  box-shadow: var(--inset-key);
+}
+.vis-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.vis-switch[aria-pressed="true"] .vis-dot { background: var(--success-fill); }
+.vis-switch[aria-pressed="false"] .vis-dot { background: var(--section-600); }
+
+/* Preview mini menu bar */
+.mini-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: var(--space-2);
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border: 1px solid var(--metal-edge);
+  border-radius: var(--radius);
+}
+.mini-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-key);
+  font-size: var(--fs-label);
+  background: var(--surface-raised);
+  border: 1px solid var(--paper-edge);
+  color: var(--text-strong);
+}
+.mini-tab.is-off {
+  background: var(--section-100);
+  border-style: dashed;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* Member row & inline rename */
+.member-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+.member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+.rename-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 14rem;
+}
+.rename-inline input { flex: 1 1 9rem; }
+
+/* Two-role petition cards */
+.roles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+.role-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--pad-card);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--section-800);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+.role-tag {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px var(--space-2);
+  border-left: 4px solid var(--section-800);
+  border-radius: var(--radius-key);
+  background: var(--section-150);
+  color: var(--section-800);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.role-tag.nologin {
+  border-left-color: var(--success-fill);
+  background: var(--success-wash);
+  color: var(--success);
+}
+.disc {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  background: var(--section-800);
+  color: var(--on-fill);
+}
+.spot-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+/* Meter for petition goal preview */
+.meter-track {
+  height: 16px;
+  background: var(--well);
+  border: 1px solid var(--well-edge);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--inset);
+}
+.meter-fill {
+  height: 100%;
+  background: var(--accent-fill);
+  transition: width 150ms ease;
+}
+
+/* Sub-panel box inside controls */
+.sub-box {
+  padding: var(--pad-card);
+  background: var(--section-050);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Paused banner when Petition page is hidden */
+.paused-wrap[data-paused="true"] .paused-dim {
+  opacity: 0.55;
+}
+.divider { border: 0; border-top: 1px solid var(--rule); margin: var(--space-1) 0; }
+.impact-list { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-label); }
+.impact-list li { padding-left: var(--space-3); border-left: 3px solid var(--section-300); }
+.impact-list li.is-hidden-impact { border-left-color: var(--limonite-fill); color: var(--limonite-ink); font-weight: 700; }
+
+.big-num { font-size: var(--fs-title); font-weight: 700; line-height: var(--lh-tight); color: var(--text-strong); }
+.buttons-wrap { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+</style>
+</head>
+<body>
+
+<!-- Top bar: updates live when page visibility switches change -->
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top" onclick="return false;">
+      <span class="brand-org">Oakridge Park Coalition</span>
+      <span class="brand-app">Volunteer HQ</span>
+    </a>
+    <nav class="nav" aria-label="Main" id="main-nav"></nav>
+  </div>
+</header>
+
+<div class="status">
+  <div class="wrap">
+    <p id="status-bar-text">Matched workbook 4 minutes ago</p>
+    <p class="label quiet">Design exploration: "Questions" direction (made-up data)</p>
+  </div>
+</div>
+
+<main class="wrap" id="top">
+  <div class="page-head">
+    <h1>Settings</h1>
+    <p class="lead">Every setting below answers one question in plain words. Change anything on the left, and the preview beside it shows what your teammates or volunteers will see.</p>
+  </div>
+
+  <!-- Live toast feedback (like Volunteer HQ's save/undo banner) -->
+  <div class="toast" id="toast" role="status" hidden>
+    <p id="toast-words"></p>
+    <button type="button" class="key key-row" id="toast-undo" hidden>Undo</button>
+    <button type="button" class="key key-row" id="toast-dismiss">Dismiss</button>
+  </div>
+
+  <!-- Quick question jump bar -->
+  <nav class="q-index" aria-label="Jump to a question">
+    <a href="#q-pages">1. Which pages?</a>
+    <a href="#q-signin">2. Who can sign in?</a>
+    <a href="#q-workbook">3. Where you edit</a>
+    <a href="#q-links">4. Links to share</a>
+    <a href="#q-reach">5. How volunteers reach you</a>
+    <a href="#q-zone">6. Time zone</a>
+    <a href="#q-goal" id="jump-goal">7. Signature goal</a>
+    <a href="#q-sheets" id="jump-sheets">8. Petition sheets</a>
+  </nav>
+
+  <!-- ======================================================================= -->
+  <!-- Q1: WHICH PAGES DOES YOUR TEAM USE?                                      -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-pages" aria-labelledby="h-pages">
+    <div class="plate">
+      <h2 id="h-pages">1. Which pages does your team use?</h2>
+      <span class="label" id="pages-count-label">7 of 7 pages shown</span>
+    </div>
+    <div class="q-grid">
+      <div class="q-controls">
+        <p>Turn off any page your team does not need. Turning a page off hides it for everyone on your team, removes links to it across the app, and sends its web address to Schedule. <strong>Nothing is deleted</strong> if you turn a page off.</p>
+
+        <ul class="page-list" id="page-toggles"></ul>
+
+        <div class="page-list" aria-label="Always visible page">
+          <div class="page-row">
+            <div class="page-info">
+              <div class="page-name"><strong>Settings</strong> <span class="tag ok">Always on</span></div>
+              <p class="note-line">Settings can never be hidden, so your team can always turn pages back on.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="well q-preview" aria-label="What this changes preview for pages">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Whole team sees</span>
+        </div>
+
+        <div class="preview-paper">
+          <p class="label quiet"><strong>Organizer menu at the top</strong></p>
+          <div class="mini-bar" id="preview-org-menu"></div>
+          <p class="label quiet" style="margin-top: 4px;"><strong>Viewer menu at the top</strong> (viewers only ever see Schedule and Petition)</p>
+          <div class="mini-bar" id="preview-viewer-menu"></div>
+        </div>
+
+        <div class="preview-paper">
+          <p class="label quiet"><strong>What goes away or changes on other screens</strong></p>
+          <ul class="impact-list" id="preview-page-impacts"></ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q2: WHO CAN SIGN IN?                                                     -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-signin" aria-labelledby="h-signin">
+    <div class="plate">
+      <h2 id="h-signin">2. Who can sign in?</h2>
+      <span class="label" id="team-count-label">3 people on your team</span>
+    </div>
+    <div class="q-grid">
+      <div class="q-controls">
+        <p>Only people listed here can open Volunteer HQ with their Google account. Volunteers do not sign in here; they use their own link.</p>
+
+        <ul class="lines" id="member-list"></ul>
+
+        <form class="sub-box" id="add-member-form">
+          <h3>Add someone to your team</h3>
+          <div class="field-group">
+            <label for="add-email">Their Google email address</label>
+            <input id="add-email" type="email" placeholder="name@oakridge-example.org" />
+            <p class="note-line">What this changes: lets this Google account sign in right away.</p>
+          </div>
+          <div class="field-group">
+            <label for="add-name">Their name</label>
+            <input id="add-name" type="text" placeholder="Optional, for call history and scripts" />
+            <p class="note-line">What this changes: shown on call history and the call script. Leave blank to show the email.</p>
+          </div>
+          <fieldset>
+            <legend>What they can do</legend>
+            <label class="choice">
+              <input type="radio" name="add-role" value="organizer" checked />
+              <span><strong>Organizer</strong>: sees everything, can change settings, and can contact volunteers.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="add-role" value="viewer" />
+              <span><strong>Viewer</strong>: sees Schedule (and Petition if on) with short names only. No phones, no addresses, no changes.</span>
+            </label>
+          </fieldset>
+          <p class="attention" id="add-member-error" hidden></p>
+          <div class="row">
+            <button type="submit" class="key key-action">Let them sign in</button>
+          </div>
+        </form>
+      </div>
+
+      <aside class="well q-preview" aria-label="What this changes preview for sign in">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <div class="bank" role="group" aria-label="Preview team view">
+            <button type="button" id="pv-btn-viewer" aria-pressed="true">Viewer sees</button>
+            <button type="button" id="pv-btn-script" aria-pressed="false">Call script sees</button>
+          </div>
+        </div>
+
+        <div class="preview-paper" id="pv-signin-viewer">
+          <p class="label quiet" id="pv-viewer-who">Previewing as <strong>Casey Brooks</strong> (Viewer)</p>
+          <div class="preview-surface">
+            <p><strong>Saturday, Dec 12 · Oakridge Library</strong></p>
+            <p class="label">10:00 AM to 1:00 PM: Morgan E., Taylor K., 1 open spot</p>
+            <p class="label quiet">No phone numbers, no street addresses, no edit buttons.</p>
+            <div id="pv-private-event" style="padding-top: 6px; border-top: 1px solid var(--rule);"></div>
+          </div>
+        </div>
+
+        <div class="preview-paper" id="pv-signin-script" hidden>
+          <p class="label quiet">Previewing <strong>Who to call</strong> script when signed in as <strong id="pv-caller-name">Sam Rivera</strong></p>
+          <div class="preview-surface">
+            <p>"Hi Morgan, this is <strong id="pv-caller-inline">Sam Rivera</strong> with Oakridge Park Coalition. Can you still make your shift Saturday at Oakridge Library?"</p>
+            <p class="label quiet">Call history logs: <strong id="pv-caller-log">Sam Rivera</strong> called today.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q3: WHERE DOES YOUR TEAM MAKE CHANGES? (YOUR WORKBOOK)                   -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-workbook" aria-labelledby="h-workbook">
+    <div class="plate">
+      <h2 id="h-workbook">3. Where does your team make changes?</h2>
+      <span class="label" id="mode-badge">Two-way sync</span>
+    </div>
+    <div class="q-grid">
+      <div class="q-controls">
+        <div class="field-group">
+          <label>Try how your group works (preview different states)</label>
+          <div class="bank" role="group" aria-label="Workbook mode">
+            <button type="button" class="mode-btn" data-mode="mirror" aria-pressed="false">Workbook only</button>
+            <button type="button" class="mode-btn" data-mode="synced" aria-pressed="true">App + workbook (Synced)</button>
+            <button type="button" class="mode-btn" data-mode="moved" aria-pressed="false">App only (Moved over)</button>
+            <button type="button" class="mode-btn" data-mode="noconnect" aria-pressed="false">No workbook yet</button>
+          </div>
+          <p class="note-line">What this changes: picks whether edits stay in your Google Sheet, write both ways, or live only in Volunteer HQ.</p>
+        </div>
+
+        <div id="workbook-controls-body" class="stack"></div>
+      </div>
+
+      <aside class="well q-preview" aria-label="What this changes preview for workbook">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill" id="pv-mode-pill">Organizers &amp; volunteers see</span>
+        </div>
+        <div class="preview-paper" id="pv-workbook-box"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q4: WHICH LINKS CAN YOU SHARE WITH VOLUNTEERS?                           -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-links" aria-labelledby="h-links">
+    <div class="plate">
+      <h2 id="h-links">4. Which links can you share with volunteers?</h2>
+      <span class="label" id="links-status-label">3 links active</span>
+    </div>
+    <div class="q-grid">
+      <div class="q-controls" id="links-controls-body"></div>
+
+      <aside class="well q-preview" aria-label="What this changes preview for volunteer links">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Volunteers see</span>
+        </div>
+        <div class="preview-paper" id="pv-links-box"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q5: HOW DO VOLUNTEERS REACH YOU IF THEIR LINK IS OFF?                    -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-reach" aria-labelledby="h-reach">
+    <div class="plate">
+      <h2 id="h-reach">5. How do volunteers reach you if their link is off?</h2>
+      <span class="label">Contact card</span>
+    </div>
+    <div class="q-grid">
+      <form class="q-controls" id="reach-form">
+        <p>Shown on a volunteer's page when their personal link is turned off, so they know who to ask for a fresh one. Leave any box empty to hide that way of reaching you.</p>
+
+        <div class="field-group">
+          <label for="cname">Your name, as volunteers know you</label>
+          <input id="cname" type="text" value="Sam Rivera" autocomplete="off" />
+          <p class="note-line">What this changes: sets the name in "Ask Sam Rivera for a new link".</p>
+        </div>
+
+        <div class="field-group">
+          <label for="cphone">Phone for calls and texts</label>
+          <input id="cphone" type="tel" value="(555) 014-2819" autocomplete="off" />
+          <p class="note-line">What this changes: shows Call and Message buttons on the turned-off page. Clear it to hide them.</p>
+        </div>
+
+        <div class="field-group">
+          <label for="cemail">Email</label>
+          <input id="cemail" type="email" value="sam@oakridge-example.org" autocomplete="off" />
+          <p class="note-line">What this changes: shows an Email button and your address. Clear it to hide email.</p>
+        </div>
+
+        <div class="row">
+          <button type="submit" class="key key-action">Save contact info</button>
+        </div>
+      </form>
+
+      <aside class="well q-preview" aria-label="What this changes preview for volunteer contact">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Volunteers see</span>
+        </div>
+        <div class="preview-paper" id="pv-reach-box"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q6: WHAT TIME ZONE ARE YOUR SHIFTS IN?                                   -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section" id="q-zone" aria-labelledby="h-zone">
+    <div class="plate">
+      <h2 id="h-zone">6. What time zone are your shifts in?</h2>
+      <span class="label" id="zone-short-label">Pacific</span>
+    </div>
+    <div class="q-grid">
+      <form class="q-controls" id="zone-form">
+        <div class="field-group">
+          <label for="zone-select">Your group's time zone</label>
+          <select id="zone-select" name="zone">
+            <option value="America/New_York">America/New York (Eastern)</option>
+            <option value="America/Chicago">America/Chicago (Central)</option>
+            <option value="America/Denver">America/Denver (Mountain)</option>
+            <option value="America/Phoenix">America/Phoenix (Arizona, no DST)</option>
+            <option value="America/Los_Angeles" selected>America/Los Angeles (Pacific)</option>
+            <option value="America/Anchorage">America/Anchorage (Alaska)</option>
+            <option value="Pacific/Honolulu">Pacific/Honolulu (Hawaii)</option>
+          </select>
+          <p class="note-line">What this changes: determines what "today" is, when shift check-ins trigger, and the clock shown on timestamps.</p>
+        </div>
+        <div class="row">
+          <button type="submit" class="key key-action">Save time zone</button>
+        </div>
+      </form>
+
+      <aside class="well q-preview" aria-label="What this changes preview for time zone">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Schedule &amp; status bar show</span>
+        </div>
+        <div class="preview-paper" id="pv-zone-box"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q7: WHAT IS YOUR SIGNATURE GOAL?                                         -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section paused-wrap" id="q-goal" aria-labelledby="h-goal" data-paused="false">
+    <div class="plate">
+      <h2 id="h-goal">7. What is your signature goal?</h2>
+      <span class="label" id="goal-status-label">Active on Petition</span>
+    </div>
+    <div class="q-grid">
+      <div class="q-controls">
+        <div class="attention" id="goal-paused-banner" hidden>
+          <p><strong>Petition is turned off in Question 1.</strong> Nothing here is lost, and these numbers are paused until you show Petition again.</p>
+          <p style="margin-top: 8px;"><button type="button" class="key key-row enable-petition-btn">Turn Petition back on</button></p>
+        </div>
+
+        <p class="attention" id="goal-workbook-note">While your workbook is still read, the Settings at the bottom of its Home tab set your live numbers. What you save here takes over after you move over.</p>
+
+        <form class="stack paused-dim" id="goal-form">
+          <div class="field-group">
+            <label for="sig-goal">Signatures needed</label>
+            <input id="sig-goal" type="number" min="1" value="12000" />
+            <p class="note-line">What this changes: sets the target bar and remaining count on the Petition page.</p>
+          </div>
+          <div class="field-group">
+            <label for="sig-by">By this date (leave empty if none)</label>
+            <input id="sig-by" type="date" value="2027-02-15" />
+            <p class="note-line">What this changes: calculates how many signatures per day you need to finish on time.</p>
+          </div>
+          <div class="field-group">
+            <label for="sig-weekly">Signatures a week (leave empty if none)</label>
+            <input id="sig-weekly" type="number" min="1" value="1400" />
+            <p class="note-line">What this changes: draws the weekly target line on the Petition week-by-week chart.</p>
+          </div>
+          <div class="field-group">
+            <label for="sig-overdue">Days sheets can be out before a pickup is overdue (empty means 10)</label>
+            <input id="sig-overdue" type="number" min="1" value="10" />
+            <p class="note-line">What this changes: flags holders on Petition and Pipeline when sheets have been out longer than this.</p>
+          </div>
+          <div class="row">
+            <button type="submit" class="key key-action">Save the goal</button>
+          </div>
+        </form>
+      </div>
+
+      <aside class="well q-preview paused-dim" aria-label="What this changes preview for signature goal">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Petition &amp; Pipeline show</span>
+        </div>
+        <div class="preview-paper" id="pv-goal-box"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- Q8: HOW DO PETITION SHEETS MOVE AND COME BACK?                           -->
+  <!-- ======================================================================= -->
+  <section class="paper question-section paused-wrap" id="q-sheets" aria-labelledby="h-sheets" data-paused="false">
+    <div class="plate">
+      <h2 id="h-sheets">8. How do petition sheets move and come back?</h2>
+      <span class="label" id="sheets-status-label">Active on Petition &amp; Updates</span>
+    </div>
+    <div class="q-grid">
+      <form class="q-controls" id="sheets-form">
+        <div class="attention" id="sheets-paused-banner" hidden>
+          <p><strong>Petition is turned off in Question 1.</strong> Your drop places and runners are saved and paused until you turn Petition back on.</p>
+          <p style="margin-top: 8px;"><button type="button" class="key key-row enable-petition-btn">Turn Petition back on</button></p>
+        </div>
+
+        <div class="roles-grid paused-dim">
+          <section class="role-box" aria-labelledby="role-keepers-h">
+            <h3 id="role-keepers-h">Petition Keepers</h3>
+            <p class="label">Take signed sheets at a drop spot and confirm them on Updates.</p>
+            <span class="role-tag">Needs an app login</span>
+            <p class="label quiet">Where volunteers can drop signed sheets (up to 5):</p>
+            <div class="stack" id="drop-spots-inputs"></div>
+            <p class="note-line">What this changes: listed on every volunteer's own page and tells Updates whose queue gets each drop-off.</p>
+          </section>
+
+          <section class="role-box" aria-labelledby="role-runners-h">
+            <h3 id="role-runners-h">Runners</h3>
+            <p class="label">Carry sheets between volunteers and to the keepers.</p>
+            <span class="role-tag nologin">No login: they use their own link</span>
+            <ul class="stack" style="margin-top: 4px;">
+              <li class="row"><span class="disc" aria-hidden="true">ME</span><span><strong>Morgan Ellis</strong> <span class="quiet label">Northside</span></span></li>
+              <li class="row"><span class="disc" aria-hidden="true">DO</span><span><strong>Devon Ortiz</strong> <span class="quiet label">Downtown</span></span></li>
+            </ul>
+            <p class="note-line">What this changes: runners show in the runner picker on Pipeline and get a Sheet Runs link. Manage runners on <a href="#top" onclick="return false;">People</a>.</p>
+          </section>
+        </div>
+
+        <div class="field-group paused-dim">
+          <label class="choice">
+            <input type="checkbox" id="print-own-check" checked />
+            <span><strong>Volunteers may print their own sheets</strong></span>
+          </label>
+          <p class="note-line">What this changes: lets volunteers choose "I will print my own" when they book a shift.</p>
+        </div>
+
+        <div class="row paused-dim">
+          <button type="submit" class="key key-action">Save sheet settings</button>
+        </div>
+      </form>
+
+      <aside class="well q-preview paused-dim" aria-label="What this changes preview for petition sheets">
+        <div class="preview-head">
+          <span class="preview-kicker">What this changes</span>
+          <span class="pill">Volunteers &amp; keepers see</span>
+        </div>
+        <div class="preview-paper" id="pv-sheets-box"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p class="quiet">Oakridge Park Coalition, Volunteer HQ</p>
+    <button type="button" class="key key-row" id="reset-demo-btn">Reset mockup</button>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // Made-up initial state for interactive mockup
+  const INITIAL_STATE = {
+    pages: {
+      schedule: true,
+      pipeline: true,
+      people: true,
+      places: true,
+      messages: true,
+      petition: true,
+      updates: true
+    },
+    members: [
+      { id: 'm1', name: 'Sam Rivera', email: 'sam@oakridge-example.org', role: 'organizer', isYou: true, seesPrivate: true },
+      { id: 'm2', name: 'Jordan Patel', email: 'jordan@oakridge-example.org', role: 'organizer', isYou: false, seesPrivate: true },
+      { id: 'm3', name: 'Casey Brooks', email: 'casey@oakridge-example.org', role: 'viewer', isYou: false, seesPrivate: false }
+    ],
+    previewMemberMode: 'viewer', // 'viewer' | 'script'
+    mode: 'synced', // 'mirror' | 'synced' | 'moved' | 'noconnect'
+    setupFormUrl: 'https://forms.oakridge-example.org/volunteer-signup',
+    slug: 'oakridge-48a2',
+    activeLinkPreview: 'join', // 'join' | 'new' | 'free'
+    contact: {
+      name: 'Sam Rivera',
+      phone: '(555) 014-2819',
+      email: 'sam@oakridge-example.org'
+    },
+    zone: 'America/Los_Angeles',
+    goal: {
+      signatures: 12000,
+      by: '2027-02-15',
+      weekly: 1400,
+      overdue: 10
+    },
+    spots: [
+      { name: 'Office front desk, weekdays 9 to 5', taker: 'sam@oakridge-example.org' },
+      { name: 'Cedar Market info booth, Sat 10 to 2', taker: 'jordan@oakridge-example.org' },
+      { name: 'Maple Plaza table, Sun noon to 4', taker: 'former@oakridge-example.org' },
+      { name: '', taker: '' },
+      { name: '', taker: '' }
+    ],
+    printOwn: true
+  };
+
+  let state = JSON.parse(JSON.stringify(INITIAL_STATE));
+  let previousState = null;
+
+  const PAGE_META = [
+    {
+      key: 'schedule',
+      label: 'Schedule',
+      viewerGets: true,
+      desc: 'The daily, weekly, and 28-day shift calendar.',
+      onChangeHide: 'Hides the Schedule menu link and calendar. Note: hidden pages normally send people to Schedule, so hiding Schedule sends them to the first open page.',
+      impactHidden: 'Schedule hidden: main calendar and Open Spots link go away from the menu.'
+    },
+    {
+      key: 'pipeline',
+      label: 'Pipeline',
+      viewerGets: false,
+      desc: 'The step-by-step board tracking volunteers from sign-up to report.',
+      onChangeHide: 'Hides Pipeline and removes the "Open the pipeline" link on Schedule.',
+      impactHidden: 'Pipeline hidden: Today\'s board removes "Open the pipeline" and step badges.'
+    },
+    {
+      key: 'people',
+      label: 'People',
+      viewerGets: false,
+      desc: 'Volunteer list, contact history, and who to call.',
+      onChangeHide: 'Hides People and disables clickable volunteer profile links on Schedule and Pipeline.',
+      impactHidden: 'People hidden: volunteer names on Schedule and Pipeline become plain text instead of profile links.'
+    },
+    {
+      key: 'places',
+      label: 'Places',
+      viewerGets: false,
+      desc: 'Regular locations, hours, and one-time events.',
+      onChangeHide: 'Hides Places and removes the place picker in Pipeline and "Add a place" links. Nothing is deleted.',
+      impactHidden: 'Places hidden: the Places page and the place picker in Pipeline go away; nothing is deleted.'
+    },
+    {
+      key: 'messages',
+      label: 'Messages',
+      viewerGets: false,
+      badge: '4',
+      desc: 'Ready-to-send emails grouped by step.',
+      onChangeHide: 'Hides Messages, its waiting badge, "Messages for this day" on Schedule, and send buttons in Pipeline.',
+      impactHidden: 'Messages hidden: "Messages for this day" on Schedule and email step buttons in Pipeline go away.'
+    },
+    {
+      key: 'petition',
+      label: 'Petition',
+      viewerGets: true,
+      desc: 'Signature goal, pace charts, sheet runs, and drop-off tracking.',
+      onChangeHide: 'Turns off the Petition add-on: hides Petition, removes sheet stops from Pipeline, and pauses Questions 7 and 8.',
+      impactHidden: 'Petition hidden: Petition page, sheet stops in Pipeline, and Questions 7 & 8 are paused (nothing deleted).'
+    },
+    {
+      key: 'updates',
+      label: 'Updates',
+      viewerGets: false,
+      desc: 'What happened since your last visit and keeper sheet confirmations.',
+      onChangeHide: 'Hides the Updates feed and keeper drop-off confirmation rows.',
+      impactHidden: 'Updates hidden: the Updates feed goes away; keepers cannot confirm drops from Updates.'
+    }
+  ];
+
+  // Helpers
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function showToast(words, withUndo = false) {
+    const toast = document.getElementById('toast');
+    const msg = document.getElementById('toast-words');
+    const undoBtn = document.getElementById('toast-undo');
+    msg.textContent = words;
+    undoBtn.hidden = !withUndo;
+    toast.hidden = false;
+  }
+
+  function snapshotForUndo() {
+    previousState = JSON.parse(JSON.stringify(state));
+  }
+
+  // 1. Render top navigation + Q1 page visibility & preview
+  function renderPages() {
+    const nav = document.getElementById('main-nav');
+    const orgMenu = document.getElementById('preview-org-menu');
+    const viewerMenu = document.getElementById('preview-viewer-menu');
+    const togglesWrap = document.getElementById('page-toggles');
+    const impactsWrap = document.getElementById('preview-page-impacts');
+    const countLabel = document.getElementById('pages-count-label');
+
+    const visibleCount = PAGE_META.filter((p) => state.pages[p.key]).length;
+    countLabel.textContent = `${visibleCount} of ${PAGE_META.length} pages shown`;
+
+    // Main app bar at top of mockup
+    let navHtml = '';
+    for (const p of PAGE_META) {
+      if (!state.pages[p.key]) continue;
+      navHtml += `<a href="#top" onclick="return false;">${esc(p.label)}${p.badge ? ` <span class="tag new">${p.badge}</span>` : ''}</a>`;
+    }
+    navHtml += `<a href="#q-pages" aria-current="page">Settings</a>`;
+    nav.innerHTML = navHtml;
+
+    // Toggles list
+    togglesWrap.innerHTML = PAGE_META.map((p) => {
+      const on = state.pages[p.key];
+      return `
+        <li class="page-row ${on ? '' : 'is-hidden'}">
+          <div class="page-info">
+            <div class="page-name">
+              <strong>${esc(p.label)}</strong>
+              ${p.key === 'petition' ? '<span class="pill">Add-on</span>' : ''}
+              ${!on ? '<span class="tag">Hidden</span>' : ''}
+            </div>
+            <p class="note-line">${on ? esc(p.desc) : esc(p.onChangeHide)}</p>
+          </div>
+          <button type="button" class="vis-switch" data-page="${p.key}" aria-pressed="${on ? 'true' : 'false'}">
+            <span class="vis-dot" aria-hidden="true"></span>
+            <span>${on ? 'Shown' : 'Hidden'}</span>
+          </button>
+        </li>
+      `;
+    }).join('');
+
+    togglesWrap.querySelectorAll('.vis-switch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-page');
+        snapshotForUndo();
+        state.pages[key] = !state.pages[key];
+        const meta = PAGE_META.find((p) => p.key === key);
+        renderAll();
+        showToast(`${meta.label} is now ${state.pages[key] ? 'shown in the menu' : 'hidden from your team'}.`, true);
+      });
+    });
+
+    // Preview mini bars
+    orgMenu.innerHTML =
+      PAGE_META.map((p) => `<span class="mini-tab ${state.pages[p.key] ? '' : 'is-off'}">${esc(p.label)}</span>`).join('') +
+      `<span class="mini-tab"><strong>Settings</strong></span>`;
+
+    const viewerPages = PAGE_META.filter((p) => p.viewerGets);
+    const anyViewerVisible = viewerPages.some((p) => state.pages[p.key]);
+    viewerMenu.innerHTML = viewerPages.map((p) => `<span class="mini-tab ${state.pages[p.key] ? '' : 'is-off'}">${esc(p.label)}</span>`).join('') +
+      (!anyViewerVisible ? `<span class="label quiet" style="padding: 2px 6px;">No pages left for viewers</span>` : '');
+
+    // Impacts list
+    const hidden = PAGE_META.filter((p) => !state.pages[p.key]);
+    if (hidden.length === 0) {
+      impactsWrap.innerHTML = `<li>All 7 pages are shown. Every menu link and cross-link across Schedule, Pipeline, People, and Petition is active.</li>`;
+    } else {
+      impactsWrap.innerHTML = hidden.map((p) => `<li class="is-hidden-impact">${esc(p.impactHidden)}</li>`).join('') +
+        `<li>Visiting any hidden page address sends teammates to ${state.pages.schedule ? '<strong>Schedule</strong>' : 'the first visible page'}.</li>`;
+    }
+
+    // Also update Petition paused state in Q7 & Q8
+    const petOn = state.pages.petition;
+    document.getElementById('q-goal').setAttribute('data-paused', petOn ? 'false' : 'true');
+    document.getElementById('q-sheets').setAttribute('data-paused', petOn ? 'false' : 'true');
+    document.getElementById('goal-paused-banner').hidden = petOn;
+    document.getElementById('sheets-paused-banner').hidden = petOn;
+    document.getElementById('goal-status-label').textContent = petOn ? 'Active on Petition' : 'Paused (Petition hidden)';
+    document.getElementById('sheets-status-label').textContent = petOn ? 'Active on Petition & Updates' : 'Paused (Petition hidden)';
+    document.getElementById('jump-goal').classList.toggle('is-muted', !petOn);
+    document.getElementById('jump-sheets').classList.toggle('is-muted', !petOn);
+  }
+
+  // 2. Render Who can sign in + preview
+  function renderMembers() {
+    const list = document.getElementById('member-list');
+    const countLabel = document.getElementById('team-count-label');
+    const orgCount = state.members.filter((m) => m.role === 'organizer').length;
+    countLabel.textContent = `${state.members.length} ${state.members.length === 1 ? 'person' : 'people'} on your team`;
+
+    list.innerHTML = state.members.map((m) => {
+      const displayName = m.name.trim() || m.email;
+      const canRemove = !(m.role === 'organizer' && orgCount === 1);
+      return `
+        <li>
+          <div class="member-top">
+            <div>
+              <strong>${esc(displayName)}</strong>
+              ${m.name.trim() ? `<span class="quiet"> · ${esc(m.email)}</span>` : ''}
+              <span class="pill ${m.role === 'organizer' ? '' : 'gap'}" style="margin-left: 6px;">${m.role === 'organizer' ? 'Organizer' : 'Viewer'}${m.isYou ? ' (you)' : ''}</span>
+              ${!canRemove ? `<p class="note-line">The only organizer. Add another organizer before removing this one.</p>` : ''}
+            </div>
+          </div>
+          <div class="member-actions">
+            <form class="rename-inline" data-rename-id="${m.id}">
+              <label for="name-${m.id}" class="sr">${m.isYou ? 'Your name' : 'Their name'}</label>
+              <input id="name-${m.id}" type="text" value="${esc(m.name)}" placeholder="Display name" />
+              <button type="submit" class="key key-row">Save name</button>
+            </form>
+            ${m.role === 'viewer' ? `
+              <button type="button" class="key key-row" data-private-id="${m.id}">
+                ${m.seesPrivate ? 'Sees private events: turn off' : 'Let them see private events'}
+              </button>
+            ` : ''}
+            ${canRemove ? `
+              <button type="button" class="key key-row" data-remove-id="${m.id}">
+                ${m.isYou ? 'Remove me (signs you out)' : 'Remove'}
+              </button>
+            ` : ''}
+          </div>
+        </li>
+      `;
+    }).join('');
+
+    // Wire rename
+    list.querySelectorAll('[data-rename-id]').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = form.getAttribute('data-rename-id');
+        const val = form.querySelector('input').value.trim();
+        snapshotForUndo();
+        const m = state.members.find((x) => x.id === id);
+        if (m) m.name = val;
+        renderAll();
+        showToast('Saved. The display name is updated.', true);
+      });
+    });
+
+    // Wire private toggle
+    list.querySelectorAll('[data-private-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-private-id');
+        snapshotForUndo();
+        const m = state.members.find((x) => x.id === id);
+        if (m) m.seesPrivate = !m.seesPrivate;
+        renderMembersPreview();
+        renderMembers();
+        showToast(`${m.name || m.email} ${m.seesPrivate ? 'can now see private events' : 'no longer sees private events'}.`, true);
+      });
+    });
+
+    // Wire remove
+    list.querySelectorAll('[data-remove-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-remove-id');
+        const m = state.members.find((x) => x.id === id);
+        if (!m) return;
+        snapshotForUndo();
+        state.members = state.members.filter((x) => x.id !== id);
+        renderAll();
+        showToast(`Removed ${m.name || m.email}. That address can no longer sign in.`, true);
+      });
+    });
+
+    renderMembersPreview();
+  }
+
+  function renderMembersPreview() {
+    const isViewerTab = state.previewMemberMode === 'viewer';
+    document.getElementById('pv-btn-viewer').setAttribute('aria-pressed', isViewerTab ? 'true' : 'false');
+    document.getElementById('pv-btn-script').setAttribute('aria-pressed', !isViewerTab ? 'true' : 'false');
+    document.getElementById('pv-signin-viewer').hidden = !isViewerTab;
+    document.getElementById('pv-signin-script').hidden = isViewerTab;
+
+    const viewer = state.members.find((m) => m.role === 'viewer');
+    const you = state.members.find((m) => m.isYou) || state.members[0];
+    const privEl = document.getElementById('pv-private-event');
+    const whoEl = document.getElementById('pv-viewer-who');
+
+    if (viewer) {
+      whoEl.innerHTML = `Previewing as <strong>${esc(viewer.name || viewer.email)}</strong> (Viewer)`;
+      if (viewer.seesPrivate) {
+        privEl.innerHTML = `<p><span class="pill gap">Private</span> <strong>Monday, Dec 14 · Strategy call</strong></p><p class="label quiet">Visible because "Let them see private events" is on.</p>`;
+      } else {
+        privEl.innerHTML = `<p class="label quiet">Private events (like Monday Strategy call) are hidden from this viewer.</p>`;
+      }
+    } else {
+      whoEl.innerHTML = `No viewers on the team right now (sample viewer view shown).`;
+      privEl.innerHTML = `<p class="label quiet">Private events are hidden from viewers by default.</p>`;
+    }
+
+    const caller = you ? (you.name.trim() || you.email) : 'Organizer';
+    document.getElementById('pv-caller-name').textContent = caller;
+    document.getElementById('pv-caller-inline').textContent = caller;
+    document.getElementById('pv-caller-log').textContent = caller;
+  }
+
+  // 3. Render Workbook mode controls & preview
+  function renderWorkbook() {
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-mode') === state.mode ? 'true' : 'false');
+    });
+
+    const badgeMap = {
+      mirror: 'Reading workbook only',
+      synced: 'Two-way sync',
+      moved: 'Moved over to app',
+      noconnect: 'No workbook connected'
+    };
+    document.getElementById('mode-badge').textContent = badgeMap[state.mode];
+    document.getElementById('status-bar-text').textContent =
+      state.mode === 'moved'
+        ? 'You work in the app now. The workbook is no longer read.'
+        : state.mode === 'noconnect'
+          ? 'No workbook connected yet.'
+          : 'Matched workbook 4 minutes ago';
+
+    const body = document.getElementById('workbook-controls-body');
+    const pv = document.getElementById('pv-workbook-box');
+    const goalWbNote = document.getElementById('goal-workbook-note');
+    goalWbNote.hidden = state.mode === 'moved' || state.mode === 'noconnect';
+
+    if (state.mode === 'mirror') {
+      body.innerHTML = `
+        <p><strong>Matched workbook 4 minutes ago.</strong> Your Google Sheet is the only place edits happen; Volunteer HQ reads it every 15 minutes.</p>
+        <div class="sub-box">
+          <h3>Write changes to the workbook too</h3>
+          <p class="note-line">What this changes: turns on volunteer booking links and writes bookings straight back into your Google Sheet.</p>
+          <div><button type="button" class="key key-action" id="btn-sync-on">Write changes to the workbook too</button></div>
+        </div>
+        <div class="row">
+          <button type="button" class="key key-action" onclick="return false;">Workbook settings and counts</button>
+          <button type="button" class="key key-primary" id="btn-move-over">Get ready to move over</button>
+        </div>
+        <p class="note-line">What moving over changes: stops reading the Google Sheet and makes Volunteer HQ your main home, with Undo on every change.</p>
+      `;
+      pv.innerHTML = `
+        <p><strong>Schedule shows:</strong> Read-only view</p>
+        <div class="preview-surface">
+          <p class="label quiet">To change who goes where, change the workbook. The app shows it within 15 minutes.</p>
+          <p class="label"><strong>No "Put someone somewhere" button</strong> in the app yet.</p>
+          <p class="label"><strong>Volunteer links:</strong> Off until you turn on sync or move over.</p>
+        </div>
+      `;
+      document.getElementById('btn-sync-on').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'synced';
+        renderAll();
+        showToast('Changes made here also go into the workbook. The workbook is still read.', true);
+      });
+      document.getElementById('btn-move-over').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'moved';
+        renderAll();
+        showToast('Moved over (preview). You work in the app now.', true);
+      });
+    } else if (state.mode === 'synced') {
+      body.innerHTML = `
+        <p><strong>Matched workbook 4 minutes ago.</strong> Changes made here also go into the workbook. The workbook is still read.</p>
+        <div class="row">
+          <button type="button" class="key key-action" id="btn-sync-off">Stop writing to the workbook</button>
+          <button type="button" class="key key-action" onclick="return false;">Workbook settings and counts</button>
+        </div>
+        <form class="sub-box" id="setup-form">
+          <h3>Volunteers without their link</h3>
+          <p class="label">Anyone can find themself by phone or email and book one shift. Someone not on People goes to your Onboarding form.</p>
+          <label for="setup-url">The Onboarding form's address</label>
+          <input id="setup-url" type="url" value="${esc(state.setupFormUrl)}" placeholder="https://" />
+          <p class="note-line">What this changes: sends unrecognized volunteers on the sign-up link to this form instead of a dead end.</p>
+          <div><button type="submit" class="key key-action">Save form address</button></div>
+        </form>
+        <div class="sub-box">
+          <h3>Move over completely</h3>
+          <p class="note-line">What this changes: stops reading the workbook and opens all public volunteer sign-up pages.</p>
+          <div><button type="button" class="key key-primary" id="btn-move-over">Get ready to move over</button></div>
+        </div>
+      `;
+      const hasUrl = Boolean(state.setupFormUrl.trim());
+      pv.innerHTML = `
+        <p><strong>Schedule &amp; volunteer finder show:</strong></p>
+        <div class="preview-surface">
+          <p class="label"><span class="pill ready">Synced</span> Bookings go straight into an open Shifts row in your Google Sheet.</p>
+          <p class="label"><strong>When a volunteer types an unknown phone or email:</strong></p>
+          <p class="label">${hasUrl
+            ? `Sent to <a href="#top" onclick="return false;">${esc(state.setupFormUrl)}</a>`
+            : `<span class="quiet">No Onboarding form set; shows a note to ask you instead.</span>`}</p>
+        </div>
+      `;
+      document.getElementById('btn-sync-off').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'mirror';
+        renderAll();
+        showToast('The app only reads the workbook now.', true);
+      });
+      document.getElementById('btn-move-over').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'moved';
+        renderAll();
+        showToast('Moved over (preview). You work in the app now.', true);
+      });
+      document.getElementById('setup-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        snapshotForUndo();
+        state.setupFormUrl = document.getElementById('setup-url').value.trim();
+        renderWorkbook();
+        showToast(state.setupFormUrl ? 'Saved. Someone not found goes to the Onboarding form.' : 'Saved. Onboarding form address removed.', true);
+      });
+      document.getElementById('setup-url').addEventListener('input', (e) => {
+        state.setupFormUrl = e.target.value;
+        const pHasUrl = Boolean(state.setupFormUrl.trim());
+        pv.querySelectorAll('.preview-surface p')[2].innerHTML = pHasUrl
+          ? `Sent to <a href="#top" onclick="return false;">${esc(state.setupFormUrl)}</a>`
+          : `<span class="quiet">No Onboarding form set; shows a note to ask you instead.</span>`;
+      });
+    } else if (state.mode === 'moved') {
+      body.innerHTML = `
+        <p><strong>You moved over.</strong> You work in the app now, and the workbook is no longer read.</p>
+        <p class="note-line">What this changes: you can book people, edit places, and undo any change right in Volunteer HQ.</p>
+        <div class="row">
+          <button type="button" class="key key-action" id="btn-move-back">Move back to the workbook</button>
+          <button type="button" class="key key-action" onclick="return false;">Take a copy of everything</button>
+        </div>
+        <p class="note-line">Take a copy downloads your full schedule, people, and sheets as a spreadsheet that opens in Excel or Google Sheets.</p>
+      `;
+      pv.innerHTML = `
+        <p><strong>Schedule &amp; Places show:</strong> Full editing in app</p>
+        <div class="preview-surface">
+          <p class="label"><span class="pill ready">App is home</span> <strong>Put someone somewhere</strong>, <strong>Add a place</strong>, and <strong>Undo</strong> are all on.</p>
+          <p class="label"><strong>All 3 public volunteer links</strong> in Question 4 are active.</p>
+        </div>
+      `;
+      document.getElementById('btn-move-back').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'mirror';
+        renderAll();
+        showToast('Moved back. The app reads the workbook again.', true);
+      });
+    } else {
+      body.innerHTML = `
+        <p>No Google workbook is connected yet. Connect an existing sheet, or start straight in the app and bring in a list of people.</p>
+        <div class="row">
+          <button type="button" class="key key-action" onclick="return false;">Connect your workbook</button>
+          <button type="button" class="key key-primary" id="btn-start-app">Start working in the app</button>
+        </div>
+        <p class="note-line">What this changes: sets up empty schedules so you can import people or add places in Volunteer HQ.</p>
+      `;
+      pv.innerHTML = `
+        <p><strong>Right now:</strong> Waiting for a starting list</p>
+        <div class="preview-surface">
+          <p class="label quiet">Connect a Google Sheet to mirror it, or click "Start working in the app" to begin without a spreadsheet.</p>
+        </div>
+      `;
+      document.getElementById('btn-start-app').addEventListener('click', () => {
+        snapshotForUndo();
+        state.mode = 'moved';
+        renderAll();
+        showToast('Started in the app (preview).', true);
+      });
+    }
+  }
+
+  // 4. Render Links to share & preview
+  function renderLinks() {
+    const controls = document.getElementById('links-controls-body');
+    const pv = document.getElementById('pv-links-box');
+    const statusLabel = document.getElementById('links-status-label');
+
+    const base = 'https://hq.oakridge-example.org';
+    const hasJoin = state.mode === 'synced' || state.mode === 'moved';
+    const hasPublic = state.mode === 'moved';
+
+    if (!hasJoin) {
+      statusLabel.textContent = 'Paused until sync or move over';
+      controls.innerHTML = `
+        <p class="attention">These links turn on when you write changes to the workbook (Synced) or move over to the app in Question 3.</p>
+        <p class="note-line">What this changes: right now, opening a volunteer sign-up link shows a message asking them to contact you.</p>
+      `;
+      pv.innerHTML = `
+        <p><strong>If someone opens a share link today:</strong></p>
+        <div class="preview-surface">
+          <p class="label quiet">Public sign-up links are not open yet while your group only reads the workbook.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const activeCount = hasPublic ? 3 : 1;
+    statusLabel.textContent = `${activeCount} ${activeCount === 1 ? 'link' : 'links'} active`;
+
+    const links = [
+      {
+        id: 'join',
+        label: 'Sign-up link (for volunteers already on People)',
+        url: `${base}/join/${state.slug}`,
+        note: 'What this changes: volunteers type their phone or email and go straight to their own page to book a shift.',
+        enabled: true
+      },
+      {
+        id: 'new',
+        label: 'Sign-up form link (for new volunteers)',
+        url: `${base}/join/${state.slug}/new`,
+        note: hasPublic
+          ? 'What this changes: lets brand-new people sign up and pick spots; each new person waits for you to review them.'
+          : 'Only open after you move over to the app (Question 3). Right now, new people use your Onboarding form.',
+        enabled: hasPublic
+      },
+      {
+        id: 'free',
+        label: 'When are you free link',
+        url: `${base}/free/${state.slug}`,
+        note: hasPublic
+          ? 'What this changes: lets volunteers who cannot make listed shifts tell you which days they are free.'
+          : 'Only open after you move over to the app (Question 3).',
+        enabled: hasPublic
+      }
+    ];
+
+    controls.innerHTML = links.map((l) => `
+      <div class="sub-box" style="${l.enabled ? '' : 'opacity: 0.65;'}">
+        <div class="row" style="justify-content: space-between;">
+          <strong>${esc(l.label)}</strong>
+          ${l.enabled ? `<button type="button" class="key key-row copy-link-btn" data-url="${esc(l.url)}">Copy link</button>` : `<span class="tag">After move over</span>`}
+        </div>
+        ${l.enabled ? `<pre class="window copy">${esc(l.url)}</pre>` : ''}
+        <p class="note-line">${esc(l.note)}</p>
+      </div>
+    `).join('');
+
+    controls.querySelectorAll('.copy-link-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      });
+    });
+
+    if (!hasPublic && state.activeLinkPreview !== 'join') state.activeLinkPreview = 'join';
+
+    const tabsHtml = `
+      <div class="bank" role="group" aria-label="Preview volunteer link">
+        <button type="button" class="pv-link-tab" data-tab="join" aria-pressed="${state.activeLinkPreview === 'join'}">Sign-up link</button>
+        ${hasPublic ? `<button type="button" class="pv-link-tab" data-tab="new" aria-pressed="${state.activeLinkPreview === 'new'}">New volunteer form</button>` : ''}
+        ${hasPublic ? `<button type="button" class="pv-link-tab" data-tab="free" aria-pressed="${state.activeLinkPreview === 'free'}">When free link</button>` : ''}
+      </div>
+    `;
+
+    let bodyHtml = '';
+    if (state.activeLinkPreview === 'join') {
+      bodyHtml = `
+        <div class="preview-surface">
+          <p><strong>Find your volunteer page</strong></p>
+          <p class="label">Type your phone number or email:</p>
+          <p class="window label quiet">(555) 018-7731</p>
+          <p class="label"><span class="key key-primary" style="min-height: 36px; pointer-events: none;">Open my page</span></p>
+        </div>
+      `;
+    } else if (state.activeLinkPreview === 'new') {
+      bodyHtml = `
+        <div class="preview-surface">
+          <p><strong>Sign up to volunteer</strong></p>
+          <p class="label">Name, phone, email, and pick an open shift on the calendar.</p>
+          <p class="label quiet">Wait status: goes to your Updates list for one-tap review.</p>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="preview-surface">
+          <p><strong>Tell us when you are free</strong></p>
+          <p class="label">Pick days and morning/afternoon blocks that work for you, and we will match you to a spot.</p>
+        </div>
+      `;
+    }
+
+    pv.innerHTML = tabsHtml + bodyHtml;
+    pv.querySelectorAll('.pv-link-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeLinkPreview = btn.getAttribute('data-tab');
+        renderLinks();
+      });
+    });
+  }
+
+  // 5. Render How volunteers reach you preview
+  function renderReachPreview() {
+    const pv = document.getElementById('pv-reach-box');
+    const who = state.contact.name.trim() || 'your organizer';
+    const phone = state.contact.phone.trim();
+    const email = state.contact.email.trim();
+    const nobody = !phone && !email;
+
+    let buttons = '';
+    if (phone) {
+      buttons += `<span class="key key-primary" style="min-height: 36px; pointer-events: none;">Call ${esc(who)}</span>`;
+      buttons += `<span class="key key-action" style="min-height: 36px; pointer-events: none;">Message ${esc(who)}</span>`;
+    }
+    if (email) {
+      buttons += `<span class="key ${phone ? 'key-action' : 'key-primary'}" style="min-height: 36px; pointer-events: none;">Email ${esc(who)}</span>`;
+    }
+
+    pv.innerHTML = `
+      <p class="label quiet"><strong>This link is turned off</strong></p>
+      <div class="preview-surface">
+        <h3>Ask ${esc(who)} for a new link</h3>
+        ${nobody
+          ? `<p class="label quiet">Ask your organizer for a new link. (Add a phone or email on the left so volunteers see buttons here.)</p>`
+          : `
+            ${phone ? `<p style="font-size: 22px; font-weight: 700;">${esc(phone)}</p>` : ''}
+            <div class="buttons-wrap">${buttons}</div>
+            ${email ? `<p class="label quiet">Email: ${esc(email)}</p>` : ''}
+          `}
+      </div>
+    `;
+  }
+
+  // 6. Render Time zone preview
+  function renderZonePreview() {
+    const pv = document.getElementById('pv-zone-box');
+    const zoneShort = {
+      'America/New_York': 'Eastern (EST/EDT)',
+      'America/Chicago': 'Central (CST/CDT)',
+      'America/Denver': 'Mountain (MST/MDT)',
+      'America/Phoenix': 'Arizona (MST)',
+      'America/Los_Angeles': 'Pacific (PST/PDT)',
+      'America/Anchorage': 'Alaska (AKST/AKDT)',
+      'Pacific/Honolulu': 'Hawaii (HST)'
+    }[state.zone] || state.zone;
+
+    document.getElementById('zone-short-label').textContent = zoneShort.split(' ')[0];
+
+    let nowClock = '3:40 PM';
+    try {
+      nowClock = new Intl.DateTimeFormat('en-US', {
+        timeZone: state.zone,
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short'
+      }).format(new Date('2026-12-12T18:40:00Z'));
+    } catch {}
+
+    pv.innerHTML = `
+      <div class="preview-surface">
+        <p class="label quiet"><strong>Sample shift check-in &amp; clock</strong></p>
+        <p><strong>Saturday, Dec 12 · Oakridge Library</strong></p>
+        <p class="label">10:00 AM to 1:00 PM (${esc(zoneShort)})</p>
+        <p class="label quiet">Sample timestamp right now in ${esc(zoneShort)}: <strong>${esc(nowClock)}</strong></p>
+      </div>
+    `;
+  }
+
+  // 7. Render Signature goal preview
+  function renderGoalPreview() {
+    const pv = document.getElementById('pv-goal-box');
+    const sig = Math.max(1, Number(state.goal.signatures) || 0);
+    const inHand = 4200;
+    const pct = Math.min(100, Math.round((inHand / sig) * 100));
+    const left = Math.max(0, sig - inHand);
+    const weekly = Number(state.goal.weekly) || 0;
+    const overdue = Number(state.goal.overdue) || 10;
+    const byStr = state.goal.by ? state.goal.by : null;
+
+    let dailyLine = 'Set a deadline date to see the daily pace needed.';
+    if (byStr) {
+      const targetDate = new Date(byStr + 'T00:00:00');
+      const refToday = new Date('2026-12-07T00:00:00');
+      const daysLeft = Math.max(1, Math.round((targetDate - refToday) / 86400000));
+      const perDay = Math.ceil(left / daysLeft);
+      dailyLine = `Need <strong>${perDay.toLocaleString('en-US')} a day</strong> over ${daysLeft} days to reach ${sig.toLocaleString('en-US')} by ${byStr}.`;
+    }
+
+    pv.innerHTML = `
+      <div class="preview-surface">
+        <p class="big-num">${inHand.toLocaleString('en-US')} <span class="label quiet">of ${sig.toLocaleString('en-US')} signatures (${pct}%)</span></p>
+        <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: ${pct}%;"></div></div>
+        <p class="label">${dailyLine}</p>
+        ${weekly ? `<p class="label quiet">Weekly target line: <strong>${weekly.toLocaleString('en-US')} signatures/week</strong></p>` : ''}
+        <p class="label"><span class="pill gap">Overdue rule</span> Sheets out more than <strong>${overdue} ${overdue === 1 ? 'day' : 'days'}</strong> turn amber for pickup.</p>
+      </div>
+    `;
+  }
+
+  // 8. Render Petition sheets drop spots & preview
+  function renderSheets() {
+    const wrap = document.getElementById('drop-spots-inputs');
+    const teamEmails = state.members.map((m) => m.email);
+
+    wrap.innerHTML = state.spots.map((s, i) => {
+      const orphaned = Boolean(s.taker && !teamEmails.includes(s.taker));
+      const options = [
+        `<option value="" ${!s.taker || orphaned ? 'selected' : ''}>Nobody set</option>`,
+        ...state.members.map((m) => `<option value="${esc(m.email)}" ${m.email === s.taker ? 'selected' : ''}>${esc(m.name.trim() || m.email)}</option>`)
+      ].join('');
+      return `
+        <div class="spot-box">
+          <label for="spot-name-${i}" class="label">Place ${i + 1}, and a short note</label>
+          <input id="spot-name-${i}" type="text" class="spot-name-input" data-idx="${i}" value="${esc(s.name)}" placeholder="e.g. Office front desk, weekdays 9 to 5" />
+          <label for="spot-taker-${i}" class="label">Who takes sheets here</label>
+          <select id="spot-taker-${i}" class="spot-taker-select" data-idx="${i}">${options}</select>
+          ${orphaned ? `<span class="tag">Former teammate (${esc(s.taker)}) is no longer on the team; pick a new keeper.</span>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    wrap.querySelectorAll('.spot-name-input').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = Number(inp.getAttribute('data-idx'));
+        state.spots[i].name = inp.value;
+        renderSheetsPreview();
+      });
+    });
+    wrap.querySelectorAll('.spot-taker-select').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const i = Number(sel.getAttribute('data-idx'));
+        state.spots[i].taker = sel.value;
+        renderSheets();
+      });
+    });
+
+    renderSheetsPreview();
+  }
+
+  function renderSheetsPreview() {
+    const pv = document.getElementById('pv-sheets-box');
+    const activeSpots = state.spots.filter((s) => s.name.trim());
+
+    const spotsHtml = activeSpots.length
+      ? `<ul class="stack" style="gap: 6px;">` + activeSpots.map((s) => {
+          const keeper = state.members.find((m) => m.email === s.taker);
+          const keeperWord = keeper ? (keeper.name.trim() || keeper.email) : 'Nobody set yet';
+          return `<li class="label"><strong>${esc(s.name)}</strong><br /><span class="quiet">Keeper on Updates: ${esc(keeperWord)}</span></li>`;
+        }).join('') + `</ul>`
+      : `<p class="label quiet">No drop places listed yet.</p>`;
+
+    pv.innerHTML = `
+      <div class="preview-surface">
+        <p><strong>Volunteer's own page shows:</strong></p>
+        <p class="label">Where to drop signed sheets:</p>
+        ${spotsHtml}
+        <hr class="divider" />
+        <p class="label"><strong>Printing sheets when booking:</strong> ${state.printOwn
+          ? '<span class="pill ready">Allowed</span> Volunteers see "I can print my own sheets".'
+          : '<span class="pill">Campaign delivers</span> Print-own option is hidden; everyone gets sheets delivered.'}</p>
+      </div>
+    `;
+  }
+
+  // Wire static forms & controls
+  document.getElementById('add-member-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const emailInput = document.getElementById('add-email');
+    const nameInput = document.getElementById('add-name');
+    const errEl = document.getElementById('add-member-error');
+    const email = emailInput.value.trim().toLowerCase();
+    const name = nameInput.value.trim();
+    const role = document.querySelector('input[name="add-role"]:checked').value;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errEl.textContent = 'Write a Google email address (for example, alex@oakridge-example.org).';
+      errEl.hidden = false;
+      return;
+    }
+    if (state.members.some((m) => m.email === email)) {
+      errEl.textContent = 'That address can already sign in.';
+      errEl.hidden = false;
+      return;
+    }
+    errEl.hidden = true;
+    snapshotForUndo();
+    state.members.push({
+      id: 'm' + Date.now(),
+      name,
+      email,
+      role,
+      isYou: false,
+      seesPrivate: false
+    });
+    emailInput.value = '';
+    nameInput.value = '';
+    renderAll();
+    showToast(`Saved. ${email} can sign in now as ${role === 'viewer' ? 'a viewer' : 'an organizer'}.`, true);
+  });
+
+  document.getElementById('pv-btn-viewer').addEventListener('click', () => {
+    state.previewMemberMode = 'viewer';
+    renderMembersPreview();
+  });
+  document.getElementById('pv-btn-script').addEventListener('click', () => {
+    state.previewMemberMode = 'script';
+    renderMembersPreview();
+  });
+
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      snapshotForUndo();
+      state.mode = btn.getAttribute('data-mode');
+      renderWorkbook();
+      renderLinks();
+    });
+  });
+
+  ['cname', 'cphone', 'cemail'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => {
+      state.contact.name = document.getElementById('cname').value;
+      state.contact.phone = document.getElementById('cphone').value;
+      state.contact.email = document.getElementById('cemail').value;
+      renderReachPreview();
+    });
+  });
+  document.getElementById('reach-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showToast('Saved. Volunteers see this when their link is turned off.');
+  });
+
+  document.getElementById('zone-select').addEventListener('change', (e) => {
+    state.zone = e.target.value;
+    renderZonePreview();
+  });
+  document.getElementById('zone-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showToast('Saved. The time zone is changed.');
+  });
+
+  ['sig-goal', 'sig-by', 'sig-weekly', 'sig-overdue'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => {
+      state.goal.signatures = document.getElementById('sig-goal').value;
+      state.goal.by = document.getElementById('sig-by').value;
+      state.goal.weekly = document.getElementById('sig-weekly').value;
+      state.goal.overdue = document.getElementById('sig-overdue').value;
+      renderGoalPreview();
+    });
+  });
+  document.getElementById('goal-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showToast('Saved. The petition goal is set.');
+  });
+
+  document.getElementById('print-own-check').addEventListener('change', (e) => {
+    state.printOwn = e.target.checked;
+    renderSheetsPreview();
+  });
+  document.getElementById('sheets-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showToast('Saved. Drop spots and sheet settings updated.');
+  });
+
+  document.querySelectorAll('.enable-petition-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      snapshotForUndo();
+      state.pages.petition = true;
+      renderAll();
+      showToast('Petition is now shown in the menu.', true);
+    });
+  });
+
+  document.getElementById('toast-undo').addEventListener('click', () => {
+    if (!previousState) return;
+    state = previousState;
+    previousState = null;
+    syncInputsFromState();
+    renderAll();
+    showToast('Undid the last change.', false);
+  });
+  document.getElementById('toast-dismiss').addEventListener('click', () => {
+    document.getElementById('toast').hidden = true;
+  });
+
+  document.getElementById('reset-demo-btn').addEventListener('click', () => {
+    state = JSON.parse(JSON.stringify(INITIAL_STATE));
+    previousState = null;
+    syncInputsFromState();
+    renderAll();
+    showToast('Mockup reset to starting state.', false);
+  });
+
+  function syncInputsFromState() {
+    document.getElementById('cname').value = state.contact.name;
+    document.getElementById('cphone').value = state.contact.phone;
+    document.getElementById('cemail').value = state.contact.email;
+    document.getElementById('zone-select').value = state.zone;
+    document.getElementById('sig-goal').value = state.goal.signatures;
+    document.getElementById('sig-by').value = state.goal.by;
+    document.getElementById('sig-weekly').value = state.goal.weekly;
+    document.getElementById('sig-overdue').value = state.goal.overdue;
+    document.getElementById('print-own-check').checked = state.printOwn;
+  }
+
+  function renderAll() {
+    renderPages();
+    renderMembers();
+    renderWorkbook();
+    renderLinks();
+    renderReachPreview();
+    renderZonePreview();
+    renderGoalPreview();
+    renderSheets();
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
