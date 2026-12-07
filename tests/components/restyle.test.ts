@@ -53,7 +53,9 @@ describe('every page is on the tokens and the materials', () => {
 		'src/routes/(public)/join/[slug]/+page.svelte',
 		'src/routes/(public)/v/[token]/+page.svelte',
 		'src/routes/(public)/v/[token]/sheets/+page.svelte',
-		'src/routes/(public)/v/[token]/report/+page.svelte'
+		'src/routes/(public)/v/[token]/report/+page.svelte',
+		// One step of Messages: Open in Gmail, Text, Copy the message or the next step, one per state.
+		'src/routes/(app)/messages/[step=step]/+page.svelte'
 	];
 	it('a page has at most one primary button', () => {
 		for (const f of pages.filter((p) => !ONE_PER_STATE.includes(p))) expect((read(f).match(/variant="primary"/g) ?? []).length, f).toBeLessThanOrEqual(1);

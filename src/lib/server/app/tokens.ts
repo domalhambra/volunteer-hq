@@ -122,3 +122,25 @@ export async function turnedOff(db: Db, token: string) {
 	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
 	return group ? { group } : null;
 }
+
+/**
+ * Each person's own link, in one read: live tokens are found together, and one
+ * is made only for a person who has none yet. Pass only the people a link is
+ * about to be written for.
+ */
+export async function personTokens(db: Db, orgId: string, personKeys: string[]): Promise<Map<string, string>> {
+	const keys = [...new Set(personKeys)];
+	if (!keys.length) return new Map();
+	const scoped = forOrg(db, orgId);
+	const found = await scoped.select(
+		schema.token,
+		and(inArray(schema.token.person_key, keys), eq(schema.token.kind, 'person'), isNull(schema.token.revoked_at))
+	);
+	const out = new Map(found.map((t) => [t.person_key!, t.token]));
+	for (const key of keys) {
+		if (out.has(key)) continue;
+		const [made] = await scoped.insert(schema.token, { token: newToken(), kind: 'person', person_key: key, created_at: new Date() });
+		out.set(key, made.token);
+	}
+	return out;
+}

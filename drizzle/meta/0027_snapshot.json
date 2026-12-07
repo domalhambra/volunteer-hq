@@ -1,6 +1,6 @@
 {
-  "id": "ee757b1c-92e3-4305-b266-6af916aa24e9",
-  "prevId": "38b82b2e-532a-4bfb-bf50-a155c9f205c8",
+  "id": "38b82b2e-532a-4bfb-bf50-a155c9f205c8",
+  "prevId": "f150e4a0-d7f4-4c43-b108-d92a08776e7c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -329,6 +329,12 @@
         "cancel_reason": {
           "name": "cancel_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "booked_seen_at": {
+          "name": "booked_seen_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -2068,6 +2074,32 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "before_shift_words": {
+          "name": "before_shift_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_shift_ready": {
+          "name": "before_shift_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "day_contact_words": {
+          "name": "day_contact_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day_contact_ready": {
+          "name": "day_contact_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -2299,6 +2331,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2983,36 +3021,6 @@
         "stack_id": {
           "name": "stack_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "giver_kind": {
-          "name": "giver_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "giver": {
-          "name": "giver",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "giver_day": {
-          "name": "giver_day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assigned_at": {
-          "name": "assigned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assigned_by": {
-          "name": "assigned_by",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

@@ -1,5 +1,5 @@
 {
-  "id": "f7c75921-d813-4bf7-99b5-cc2e2a47aab3",
+  "id": "1b345e10-da86-47b6-a001-f4355cfbdfce",
   "prevId": "bd9045e3-7c0f-41d5-bd43-8b2b59610a47",
   "version": "7",
   "dialect": "postgresql",
@@ -329,6 +329,12 @@
         "cancel_reason": {
           "name": "cancel_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "booked_seen_at": {
+          "name": "booked_seen_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -2055,6 +2061,32 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "before_shift_words": {
+          "name": "before_shift_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_shift_ready": {
+          "name": "before_shift_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "day_contact_words": {
+          "name": "day_contact_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day_contact_ready": {
+          "name": "day_contact_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -2268,6 +2300,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived": {
           "name": "archived",
           "type": "boolean",
@@ -2455,13 +2493,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "to_confirm": {
-          "name": "to_confirm",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "archived": {
           "name": "archived",

@@ -42,6 +42,7 @@ import * as countRoute from '../../src/routes/(app)/petition/count/+page.server'
 import countPage from '../../src/routes/(app)/petition/count/+page.svelte';
 import * as importPage from '../../src/routes/(app)/import/+page.server';
 import * as messages from '../../src/routes/(app)/messages/+page.server';
+import * as messageStep from '../../src/routes/(app)/messages/[step=step]/+page.server';
 import * as settings from '../../src/routes/(app)/settings/+page.server';
 import * as move from '../../src/routes/(app)/settings/move/+page.server';
 import * as changes from '../../src/routes/(app)/changes/+page.server';
@@ -935,10 +936,15 @@ describe('settings', () => {
 });
 
 describe('messages', () => {
+	/** The emails of one step of Messages by step, in the order they show. */
+	const stepMessages = async (slug: string) =>
+		((await messageStep.load(await eventFor(db, orgId, { path: `/messages/${slug}`, params: { step: slug } }))) as { items: { message: { about: string; kind: string; to: string[]; bcc: boolean; body: string } }[] }).items.map(
+			(o) => o.message
+		);
+
 	test('tomorrow\'s reminders are offered, and I sent it is written once', async () => {
 		vi.setSystemTime(new Date('2025-12-03T15:00:00Z'));
-		const data = (await messages.load(await eventFor(db, orgId, { path: '/messages' }))) as { days: { groups: { each: { about: string; body: string }[] }[] }[] };
-		const each = data.days[0].groups.flatMap((g) => g.each);
+		const each = await stepMessages('remind');
 		expect(each.length).toBeGreaterThan(0);
 		for (const m of each) expect(m.body).not.toMatch(/https?:/);
 		const about = each[0].about;
@@ -947,7 +953,8 @@ describe('messages', () => {
 		expect(await db.select().from(schema.message_sent).where(eq(schema.message_sent.about, about))).toHaveLength(1);
 	});
 
-	type Page = { reports: { about: string; kind: string; to: string[]; bcc: boolean; body: string }[]; waiting: number; one: { about: string; body: string } | null; back: string };
+	type Page = { one: { about: string; body: string } | null; back: string };
+	const reportsNow = async () => ({ reports: await stepMessages('after') });
 	const loadPage = async (path = '/messages') => (await messages.load(await eventFor(db, orgId, { path }))) as Page;
 	// The market on Thu Dec 4 ends at noon in New York.
 	const AFTER_MARKET = new Date('2025-12-04T20:00:00Z');
@@ -956,7 +963,7 @@ describe('messages', () => {
 	test('the report message carries the volunteer\'s report link', async () => {
 		await moveOver(db, orgId, new Date());
 		vi.setSystemTime(AFTER_MARKET);
-		const data = await loadPage();
+		const data = await reportsNow();
 		expect(data.reports.length).toBeGreaterThan(0);
 		for (const m of data.reports) {
 			expect(m.kind).toBe('report');
@@ -966,7 +973,7 @@ describe('messages', () => {
 
 	test('in mirror the report message asks for a reply and carries no link', async () => {
 		vi.setSystemTime(AFTER_MARKET);
-		const data = await loadPage();
+		const data = await reportsNow();
 		expect(data.reports.length).toBeGreaterThan(0);
 		for (const m of data.reports) {
 			expect(m.body).not.toMatch(/https?:/);
@@ -977,17 +984,17 @@ describe('messages', () => {
 	test('each person on a shift gets their own report message, never Bcc', async () => {
 		await moveOver(db, orgId, new Date());
 		vi.setSystemTime(AFTER_MARKET);
-		const data = await loadPage();
+		const data = await reportsNow();
 		const held = (await marketBookings()).filter((b) => HOLDS_SPOT.includes(b.state) && b.state !== 'pencilled');
 		expect(held.length).toBeGreaterThan(0);
 		for (const b of held) expect(data.reports.filter((m) => m.about === `report:${b.source_key}`)).toHaveLength(1);
 		for (const m of data.reports) expect(m.bcc).toBe(false);
 	});
 
-	test('a finished report or a dismissed message is not offered; after 3 days neither', async () => {
+	test('a finished report or a dismissed message is not offered; after 5 days neither', async () => {
 		await moveOver(db, orgId, new Date());
 		vi.setSystemTime(AFTER_MARKET);
-		const [first, ...rest] = (await loadPage()).reports;
+		const [first, ...rest] = (await reportsNow()).reports;
 		expect(first).toBeDefined();
 		const key = first.about.slice('report:'.length);
 		const b = (await marketBookings()).find((x) => x.source_key === key)!;
@@ -1000,13 +1007,13 @@ describe('messages', () => {
 			answered_by: 'volunteer',
 			finished_at: new Date()
 		});
-		expect((await loadPage()).reports.map((m) => m.about)).not.toContain(first.about);
+		expect((await reportsNow()).reports.map((m) => m.about)).not.toContain(first.about);
 		if (rest[0]) {
 			await outcome(async () => messages.actions.dismiss(await eventFor(db, orgId, { form: { about: rest[0].about, kind: 'report' } })));
-			expect((await loadPage()).reports.map((m) => m.about)).not.toContain(rest[0].about);
+			expect((await reportsNow()).reports.map((m) => m.about)).not.toContain(rest[0].about);
 		}
-		vi.setSystemTime(new Date('2025-12-10T20:00:00Z'));
-		expect((await loadPage()).reports).toEqual([]);
+		vi.setSystemTime(new Date('2025-12-12T20:00:00Z'));
+		expect((await reportsNow()).reports).toEqual([]);
 	});
 
 	test('Ask about sheets links the sheets question for that booking', async () => {

@@ -3,6 +3,7 @@ import { member, takeFlash, workbookLink } from '../../lib/server/app/guard';
 import { keepsReading } from '../../lib/server/app/mode';
 import { getDb } from '../../lib/server/db/client';
 import { readGroup, rowsToFix } from '../../lib/server/mirror/screens';
+import { waitingFor } from '../../lib/server/app/waiting';
 import { lastMatchedWords, parseReadError, readErrorWords } from '../../lib/words';
 
 export const load: LayoutServerLoad = async (event) => {
@@ -28,6 +29,8 @@ export const load: LayoutServerLoad = async (event) => {
 					? await rowsToFix(getDb(), org.id)
 					: null,
 			workbook: organizer ? workbookLink(group.workbook_id) : null,
+			/** Emails waiting across the four steps, for the pill after Messages (spec 5.1). Organizers only; no pill when it fails. */
+			waiting: organizer ? await waitingFor(event, group, new Date()) : null,
 			flash: takeFlash(event.cookies)
 		}
 	};

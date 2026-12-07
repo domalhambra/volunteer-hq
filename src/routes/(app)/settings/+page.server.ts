@@ -7,12 +7,16 @@ import { flash, organizer } from '../../../lib/server/app/guard';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import {
 	addMember,
+	approveWords,
 	getGoal,
 	isTimeZone,
 	members,
 	moveBack,
 	removeMember,
 	saveSheetSettings,
+	saveWords,
+	wordsForPage,
+	type WordsBlock,
 	setGoal,
 	setMemberName,
 	setSeesPrivate,
@@ -81,6 +85,7 @@ export const load: PageServerLoad = async (event) => {
 			contact: { name: group.contact_name ?? '', phone: group.contact_phone ?? '', email: group.contact_email ?? '' }
 		},
 		zones: ZONES.includes(group.time_zone) ? ZONES : [group.time_zone, ...ZONES],
+		emailWords: wordsForPage(group),
 		goal: await getGoal(db, org.id),
 		// While the workbook is read, Home's Settings set these; shown so nobody types them twice.
 		settings: await groupSettings(db, group),
@@ -90,6 +95,8 @@ export const load: PageServerLoad = async (event) => {
 };
 
 const back = '/settings';
+
+const blockOf = (v: FormDataEntryValue | null): WordsBlock | null => (v === 'before_shift' || v === 'day_contact' ? v : null);
 
 const NOT_ON_TEAM = 'That member is not on the team.';
 // Member ids are UUIDs; a malformed one would make Postgres throw, so it is refused here.
@@ -191,6 +198,34 @@ export const actions: Actions = {
 		if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return fail(400, { error: 'That email does not look right.' });
 		await updateGroup(getDb(), org.id, { contact_name: name || null, contact_phone: phone || null, contact_email: email || null });
 		flash(event.cookies, 'Saved. Volunteers see this when their link is turned off.');
+		redirect(303, back);
+	},
+	// Dennis's words in the emails: any edit takes the approval back; approval is its own press.
+	words: async (event) => {
+		const { org, member } = organizer(event);
+		const form = await event.request.formData();
+		const block = blockOf(form.get('block'));
+		if (!block) return fail(400, { error: 'Choose which words to save.' });
+		const { changed } = await saveWords(getDb(), org.id, member.email, block, String(form.get('words') ?? ''));
+		flash(event.cookies, changed ? "Saved. These words need Dennis's approval again." : 'Saved. Nothing changed.');
+		redirect(303, back);
+	},
+	approve: async (event) => {
+		const { org, member } = organizer(event);
+		const form = await event.request.formData();
+		const block = blockOf(form.get('block'));
+		if (!block) return fail(400, { error: 'Choose which words to approve.' });
+		const ready = form.get('ready') === '1';
+		const shown = form.get('shown');
+		const { ok } = await approveWords(getDb(), org.id, member.email, block, ready, typeof shown === 'string' ? shown : null);
+		flash(
+			event.cookies,
+			!ok
+				? 'Not marked approved. The words changed since this page opened. Read them again, then mark them approved.'
+				: ready
+					? 'Saved. Marked approved by Dennis.'
+					: "Saved. Dennis's approval is taken back."
+		);
 		redirect(303, back);
 	},
 	sync: async (event) => {

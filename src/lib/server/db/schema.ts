@@ -60,7 +60,13 @@ export const org = pgTable('org', {
 	sync_since: timestamp('sync_since', { withTimezone: true }),
 	// A drain of this group's writes runs until then. A drain takes it only when it
 	// is null or past, so two never run at once, and one stopped mid-run lets go when it ends.
-	drain_until: timestamp('drain_until', { withTimezone: true })
+	drain_until: timestamp('drain_until', { withTimezone: true }),
+	// Dennis's words for the "before the shift" and "day contact" emails (Messages by step).
+	// An edit clears the ready tick.
+	before_shift_words: text('before_shift_words'),
+	before_shift_ready: boolean('before_shift_ready').notNull().default(false),
+	day_contact_words: text('day_contact_words'),
+	day_contact_ready: boolean('day_contact_ready').notNull().default(false)
 });
 
 export const member = pgTable(
@@ -180,6 +186,8 @@ export const person = pgTable(
 		// When an organizer looked at a new sign-up, and who. Null holds a sign-up on the sign-up link. App-only: a read keeps it.
 		reviewed_at: timestamp('reviewed_at', { withTimezone: true }),
 		reviewed_by: text('reviewed_by'),
+		// When the organizer first saw this person on Messages. The app's own: a read never writes it.
+		first_seen_at: timestamp('first_seen_at', { withTimezone: true }),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('person_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -282,7 +290,9 @@ export const booking = pgTable(
 		changed_by: text('changed_by'),
 		// Why a booking was cancelled when the app has a word for it: 'swapped'
 		// is a volunteer's old spot, released when a new one was booked.
-		cancel_reason: text('cancel_reason')
+		cancel_reason: text('cancel_reason'),
+		// When the organizer first saw this booking on Messages. The app's own: a read never writes it.
+		booked_seen_at: timestamp('booked_seen_at', { withTimezone: true })
 	},
 	(t) => [uniqueIndex('booking_org_source_key_idx').on(t.org_id, t.source_key)]
 );
@@ -436,10 +446,10 @@ export const signup_answer = pgTable(
  * leaves them as they are: the workbook has no place for them.
  */
 export const KEPT_ON_READ: Record<string, readonly string[]> = {
-	person: ['reviewed_at', 'reviewed_by'],
+	person: ['reviewed_at', 'reviewed_by', 'first_seen_at'],
 	place: ['to_confirm'],
 	shift: ['after_note'],
-	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by']
+	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by', 'booked_seen_at']
 };
 
 // ---- Reads: each run, its original rows, and the rows that need fixing ----

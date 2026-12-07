@@ -690,7 +690,7 @@ describe('Reviewed: a new sign-up is held until an organizer looks at it', () =>
 	});
 
 	test('the migration backfill marks everyone already there as reviewed', async () => {
-		const sql = readFileSync('drizzle/0023_mushy_hannibal_king.sql', 'utf8')
+		const sql = readFileSync('drizzle/0024_mushy_hannibal_king.sql', 'utf8')
 			.split('--> statement-breakpoint')
 			.map((x) => x.trim())
 			.find((x) => /UPDATE "person"/.test(x))!;

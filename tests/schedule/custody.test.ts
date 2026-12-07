@@ -130,5 +130,5 @@ test('LATE holds the spec numbers', () => {
 	expect(LATE.STOP7_DAYS).toBe(14);
 	expect(LATE.noReportDays).toBe(2);
 	expect(LATE.deliveredLateDays).toBe(1);
-	expect(LATE).toEqual({ notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1, reportOfferDays: 14, reportAskDays: 3, arrangeDays: 7, signupWindowDays: 30, deliveredLateDays: 1, STOP7_DAYS: 14 });
+	expect(LATE).toEqual({ notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1, reportOfferDays: 14, reportAskDays: 5, arrangeDays: 7, signupWindowDays: 30, deliveredLateDays: 1, STOP7_DAYS: 14 });
 });

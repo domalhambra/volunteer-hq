@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Message } from '../schedule/messages';
 	import { gmailLink } from '../schedule/messages';
+	import { heldCount } from '../schedule/dennisWords';
 	import Button from './Button.svelte';
 	import CopyButton from './CopyButton.svelte';
 	let {
@@ -20,6 +21,7 @@
 		before?: string | null;
 	} = $props();
 	const address = $derived(message.to.join(', '));
+	const held = $derived(heldCount(message.lines));
 	const firstLine = $derived(message.body.split('\n').find((l) => l.trim() !== '') ?? '');
 </script>
 
@@ -43,6 +45,7 @@
 				<form method="POST" action="/messages?/dismiss">
 					<input type="hidden" name="about" value={message.about} />
 					<input type="hidden" name="kind" value={message.kind} />
+					<input type="hidden" name="person" value={message.personKey ?? ''} />
 					<input type="hidden" name="back" value={back} />
 					<Button variant="row">Dismiss</Button>
 				</form>
@@ -63,7 +66,12 @@
 		</div>
 		<details class="fold">
 			<summary class="key key-row">Show full message</summary>
-			<pre class="window copy">{message.body}</pre>
+			{#if message.lines && held}
+				<p class="held-note"><span class="held-tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until Dennis fills {held === 1 ? 'it' : 'them'} in.</p>
+				<pre class="window copy">{#each message.lines as l, i}{#if l.held}<span class="held">{l.text}</span>{:else}{l.text}{/if}{i < message.lines.length - 1 ? '\n' : ''}{/each}</pre>
+			{:else}
+				<pre class="window copy">{message.body}</pre>
+			{/if}
 		</details>
 	{/if}
 </article>
@@ -87,6 +95,21 @@
 	}
 	.fold[open] > summary {
 		margin-bottom: var(--space-2);
+	}
+	.held-note {
+		margin: 0 0 var(--space-2);
+	}
+	.held-tag {
+		display: inline-block;
+		padding: 0 0.5em;
+		border-radius: 6px;
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
+		font-weight: 700;
+	}
+	.held {
+		background: var(--limonite-wash);
+		color: var(--limonite-ink);
 	}
 	.done {
 		opacity: 0.85;

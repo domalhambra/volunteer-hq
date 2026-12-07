@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import { dayContactLine, dennisWords } from '../../src/lib/schedule/dennisWords';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
 const SHIFT = { where: 'Example Market', address: '100 Example St NW', date: '2025-12-04', start: '09:00', end: '12:00' };
@@ -169,5 +170,58 @@ describe('the runner message (G22)', () => {
 		// A different place keeps both.
 		const other = runnerRequest({ ...run, address: '14 Sample St NE', where: 'Front desk, Sample Library' });
 		expect(other.body).toContain('Front desk, Sample Library\n14 Sample St NE');
+	});
+});
+
+describe("Dennis's lines in the emails", () => {
+	const org = (o: Partial<Parameters<typeof dennisWords>[0]>) =>
+		dennisWords({ before_shift_words: null, before_shift_ready: false, day_contact_words: null, day_contact_ready: false, ...o });
+
+	test('ready words and a ready contact are in the body, with no held lines', () => {
+		const words = org({
+			before_shift_words: 'Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\nA black pen.',
+			before_shift_ready: true,
+			day_contact_words: 'Sam Example, 555-0100',
+			day_contact_ready: true
+		});
+		const m = booked({ ...base, words });
+		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.');
+		expect(m.body).toContain('Questions on the day: Sam Example, 555-0100');
+		expect(m.lines).toBeUndefined();
+	});
+
+	test('default bracketed words are held out of the body', () => {
+		const m = booked({ ...base, words: org({ before_shift_ready: true }) });
+		expect(m.body).not.toContain('[');
+		expect(m.body).toContain('- A black pen.');
+		expect(m.lines?.filter((l) => l.held)).toHaveLength(3);
+		expect(m.lines?.map((l) => l.text)).toContain('- How to collect signatures: [Dennis\'s instructions]');
+	});
+
+	test('with nothing ready there is no heading and no double blank line', () => {
+		const m = booked({ ...base, words: org({}) });
+		expect(m.body).not.toContain('Before your shift:');
+		expect(m.body).not.toMatch(/\n\n\n/);
+		expect(m.lines?.filter((l) => l.held).length).toBeGreaterThan(0);
+	});
+
+	test('the contact line comes before Bringing a friend?', () => {
+		const contact = dayContactLine('Sam Example, 555-0100', true);
+		const r = reminder({ ...base, partners: [], confirmed: true, contact });
+		expect(r.body.indexOf('Questions on the day: Sam Example, 555-0100')).toBeGreaterThan(-1);
+		expect(r.body.indexOf('Questions on the day')).toBeLessThan(r.body.indexOf('Bringing a friend?'));
+		const p = placeReminder({ shiftKey: 's1', emails: ['a@example.org'], shift: SHIFT, group: 'G', contact });
+		expect(p.body.indexOf('Questions on the day')).toBeLessThan(p.body.indexOf('Bringing a friend?'));
+		const held = reminder({ ...base, partners: [], confirmed: true, contact: dayContactLine('[name]', true) });
+		expect(held.body).not.toContain('Questions on the day');
+		expect(held.lines?.filter((l) => l.held)).toHaveLength(1);
+		expect(held.body).not.toMatch(/\n\n\n/);
+	});
+
+	test('Open in Gmail carries none of the held text', () => {
+		const m = booked({ ...base, words: org({ before_shift_ready: true }) });
+		const url = decodeURIComponent(gmailLink(m).replace(/\+/g, ' '));
+		expect(url).not.toContain('Dennis');
+		expect(url).not.toContain('affidavit');
 	});
 });

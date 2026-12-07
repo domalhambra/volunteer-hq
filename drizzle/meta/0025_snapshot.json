@@ -1,6 +1,6 @@
 {
-  "id": "f150e4a0-d7f4-4c43-b108-d92a08776e7c",
-  "prevId": "e057e324-e57d-4a37-a76a-3d9dbc6ddfcf",
+  "id": "e057e324-e57d-4a37-a76a-3d9dbc6ddfcf",
+  "prevId": "8a380434-9865-43c7-b40e-23b7097b7f24",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -329,6 +329,12 @@
         "cancel_reason": {
           "name": "cancel_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "booked_seen_at": {
+          "name": "booked_seen_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -2062,6 +2068,32 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "before_shift_words": {
+          "name": "before_shift_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_shift_ready": {
+          "name": "before_shift_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "day_contact_words": {
+          "name": "day_contact_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day_contact_ready": {
+          "name": "day_contact_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -2293,6 +2325,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3557,13 +3595,6 @@
         },
         "asked": {
           "name": "asked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "blank": {
-          "name": "blank",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

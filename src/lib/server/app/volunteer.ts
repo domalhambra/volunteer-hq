@@ -188,12 +188,15 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 /**
  * Finds a person by email, ignoring case, then by phone digits. No match makes
  * a new person marked New. A match overwrites nothing (spec section 7).
+ * `firstSeenAt` stamps a new person's `first_seen_at`: the time for a volunteer's
+ * own sign-up, null for a list import, which would flood the Setup form step.
  */
 export async function matchOrAdd(
 	t: Db,
 	orgId: string,
 	who: { name: string; email: string | null; phone: string | null },
-	source: string
+	source: string,
+	firstSeenAt: Date | null
 ): Promise<{ person: Person; isNew: boolean }> {
 	const scoped = forOrg(t, orgId);
 	const people = await scoped.select(schema.person);
@@ -214,7 +217,8 @@ export async function matchOrAdd(
 		email,
 		phone: digits,
 		source_tab: source,
-		is_new: true
+		is_new: true,
+		first_seen_at: firstSeenAt
 	});
 	return { person: made, isNew: true };
 }

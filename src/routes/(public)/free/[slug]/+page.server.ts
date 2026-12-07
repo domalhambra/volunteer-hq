@@ -101,7 +101,7 @@ export const actions: Actions = {
 		const monday = nextMonday(group.time_zone, new Date());
 		await inGroup(db, group.id, async (t) => {
 			if (known) return saveFree(t, group.id, known.person.source_key, known.person.name, monday, { days, times: times.join(', '), areas: areas.join(', ') });
-			const { person } = await matchOrAdd(t, group.id, { name: name || email, email, phone: null }, 'When are you free');
+			const { person } = await matchOrAdd(t, group.id, { name: name || email, email, phone: null }, 'When are you free', new Date());
 			await saveFree(t, group.id, person.source_key, person.name, monday, { days, times: times.join(', '), areas: areas.join(', ') });
 		});
 		const back = new URLSearchParams({ done: '1', days: days.join(',') });

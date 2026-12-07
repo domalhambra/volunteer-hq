@@ -4,6 +4,7 @@ import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { BOOKED } from '../mirror/firstSeen';
 
 /**
  * The tables a history line can name, and the column that identifies a record:
@@ -249,6 +250,22 @@ const SYSTEM_COLUMNS: Partial<Record<Tracked, string[]>> = {
 	sheet_stack: ['sheet_log_id', 'unlinked_at', 'closed_at']
 };
 
+const booked = (state: unknown) => (BOOKED as readonly unknown[]).includes(state);
+
+/**
+ * The first-seen stamps the app sets as it writes (Messages by step): a booking
+ * made booked or confirmed, and a person added. A booking that was booked
+ * already, or carries a stamp, keeps what it has.
+ */
+function withFirstSeen(table: Tracked, values: Row, before: Row | null): Row {
+	if (table === 'booking' && booked(values.state) && values.booked_seen_at == null) {
+		// `== null` covers a stamp not in the values and one set to null: either way the app stamps it.
+		if (!before || (!booked(before.state) && before.booked_seen_at == null)) return { ...values, booked_seen_at: new Date() };
+	}
+	if (table === 'person' && !before && values.first_seen_at == null) return { ...values, first_seen_at: new Date() };
+	return values;
+}
+
 /** Inserts one record and logs it, without its system columns (PF10). */
 export async function insertTracked(
 	t: Db,
@@ -257,6 +274,7 @@ export async function insertTracked(
 	table: Tracked,
 	values: Row
 ): Promise<{ row: Row; change: string }> {
+	values = withFirstSeen(table, values, null);
 	const spec = TRACKED[table];
 	const [row] = (await forOrg(t, orgId).insert(spec.table as never, values as never)) as Row[];
 	const key = String(row[spec.key.name]);
@@ -277,6 +295,7 @@ export async function updateTracked(
 	const spec = TRACKED[table];
 	const before = await findRecord(t, orgId, table, key);
 	if (!before) return null;
+	set = withFirstSeen(table, set, before);
 	await forOrg(t, orgId).update(spec.table as never, set as never, eq(spec.key, key));
 	const after = (await findRecord(t, orgId, table, key))!;
 	const change = await logChange(t, orgId, { ...who, table, key, before, after });

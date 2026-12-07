@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -9,6 +9,7 @@ import { inGroup, lockGroup, logChange } from './history';
 import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
 import { hasPendingWrites } from '../sync/outbox';
+import { DEFAULT_BEFORE_SHIFT, DEFAULT_DAY_CONTACT } from '../../schedule/dennisWords';
 
 /** What the team calls a member: the name, else the part of the email before the @. */
 export const memberName = (m: { name: string | null; email: string }): string => m.name?.trim() || m.email.split('@')[0];
@@ -309,3 +310,79 @@ export async function saveSheetSettings(
 		return { ok: true as const, change };
 	});
 }
+
+export type WordsBlock = 'before_shift' | 'day_contact';
+
+const BLOCKS = {
+	before_shift: { words: 'before_shift_words', ready: 'before_shift_ready', name: 'Before your shift list', fallback: DEFAULT_BEFORE_SHIFT },
+	day_contact: { words: 'day_contact_words', ready: 'day_contact_ready', name: 'campaign contact', fallback: DEFAULT_DAY_CONTACT }
+} as const;
+
+/** Line endings as \n, trailing whitespace of the whole text gone. */
+const tidy = (words: string) => words.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+
+/**
+ * Stores Dennis's words for an email block. Any change from what is stored
+ * (null counts as the default) takes Dennis's approval back (Dom, 2026-12-07).
+ */
+export async function saveWords(db: Db, orgId: string, by: string, block: WordsBlock, words: string): Promise<{ changed: boolean }> {
+	const b = BLOCKS[block];
+	const next = tidy(words);
+	return inGroup(db, orgId, async (t) => {
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const before = tidy(group?.[b.words] ?? b.fallback);
+		if (before === next) return { changed: false };
+		await t.update(schema.org).set({ [b.words]: words.replace(/\r\n?/g, '\n'), [b.ready]: false }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, { by, words: `Changed the ${b.name} in emails. It needs Dennis's approval again.`, table: 'person', key: 'words', before: null, after: null });
+		return { changed: true };
+	});
+}
+
+/**
+ * A short fingerprint of a block's words as the page shows them, so Mark
+ * approved approves exactly the words that were read. Line endings and
+ * trailing whitespace do not count, as in `saveWords`.
+ */
+export const wordsHash = (words: string) => createHash('sha256').update(tidy(words)).digest('hex').slice(0, 32);
+
+/**
+ * Marks a block approved by Dennis, or takes that back. Approving needs the
+ * fingerprint (`wordsHash`) of the words the page showed: when the stored words
+ * differ (changed in another tab, or by another organizer), nothing changes and
+ * `{ ok: false }` says to read them again. Taking back needs no fingerprint.
+ */
+export async function approveWords(
+	db: Db,
+	orgId: string,
+	by: string,
+	block: WordsBlock,
+	ready: boolean,
+	shown: string | null = null
+): Promise<{ ok: boolean }> {
+	const b = BLOCKS[block];
+	return inGroup(db, orgId, async (t) => {
+		if (ready) {
+			const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+			if (!group || shown !== wordsHash(group[b.words] ?? b.fallback)) return { ok: false };
+		}
+		await t.update(schema.org).set({ [b.ready]: ready }).where(eq(schema.org.id, orgId));
+		await logChange(t, orgId, {
+			by,
+			words: ready ? `Marked the ${b.name} approved by Dennis.` : `Took back Dennis's approval of the ${b.name}.`,
+			table: 'person',
+			key: 'words',
+			before: null,
+			after: null
+		});
+		return { ok: true };
+	});
+}
+
+/** What the Settings page shows for each block: the stored words, or the default, and their fingerprint for Mark approved. */
+export const wordsForPage = (g: typeof schema.org.$inferSelect) => {
+	const block = (words: string, ready: boolean) => ({ words, ready, hash: wordsHash(words) });
+	return {
+		before_shift: block(g.before_shift_words ?? DEFAULT_BEFORE_SHIFT, g.before_shift_ready),
+		day_contact: block(g.day_contact_words ?? DEFAULT_DAY_CONTACT, g.day_contact_ready)
+	};
+};

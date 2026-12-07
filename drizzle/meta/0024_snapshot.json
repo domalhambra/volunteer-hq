@@ -1,6 +1,6 @@
 {
-  "id": "e057e324-e57d-4a37-a76a-3d9dbc6ddfcf",
-  "prevId": "8a380434-9865-43c7-b40e-23b7097b7f24",
+  "id": "8a380434-9865-43c7-b40e-23b7097b7f24",
+  "prevId": "077a536c-2c7f-423c-a8d6-2b9d4d1fa346",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -329,6 +329,12 @@
         "cancel_reason": {
           "name": "cancel_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "booked_seen_at": {
+          "name": "booked_seen_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -2044,13 +2050,6 @@
           "notNull": true,
           "default": false
         },
-        "runner_pool": {
-          "name": "runner_pool",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "sync_since": {
           "name": "sync_since",
           "type": "timestamp with time zone",
@@ -2062,6 +2061,32 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "before_shift_words": {
+          "name": "before_shift_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_shift_ready": {
+          "name": "before_shift_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "day_contact_words": {
+          "name": "day_contact_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day_contact_ready": {
+          "name": "day_contact_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -2293,6 +2318,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3530,37 +3561,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "when_where": {
-          "name": "when_where",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "when_where_by": {
-          "name": "when_where_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "when_where_at": {
-          "name": "when_where_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "assigned_by": {
-          "name": "assigned_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked": {
-          "name": "asked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
