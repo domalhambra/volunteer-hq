@@ -12,7 +12,9 @@ Source: Dom, 2026-12-07. Dennis will rely on the workbook more, so every email t
 - Thirteen emails: Onboarding form and Sheets question; You're booked (Dennis's Before your shift list and contact in its text); three reminders (not confirmed, confirmed, everyone at one place in Bcc); How did it go; and six Other emails in a closed row group.
 - Column A, hidden, holds each email's key; the app finds rows by it and reads only column C.
 
-## Proposed rules (not yet in a spec)
+## Rules
+
+Now in `docs/superpowers/specs/2026-12-07-email-templates-tab-design.md`, which owns them. The proposals as first written:
 
 - A line holding [square brackets] is left out of the email.
 - A red check (unknown fill-in, a fill-in that does not fit, a missing required one, or blank), a missing row or a missing tab: the app uses its own words for that email and adds one Problems row saying which and why.
