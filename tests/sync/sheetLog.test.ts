@@ -9,7 +9,7 @@ import { inGroup, logChange, newBatch, updateTracked } from '../../src/lib/serve
 import { needsFor } from '../../src/lib/server/app/needs';
 import { answer } from '../../src/lib/server/app/book';
 import { askMore } from '../../src/lib/server/app/moreSheets';
-import { giveAsk, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { giveAsk, NOT_IN_WORKBOOK_WORDS, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { addDays, weekdayWords, zonedInstant } from '../../src/lib/schedule/dates';
 import {
 	checkStackLinks,
@@ -197,28 +197,38 @@ describe('linking and claiming a Sheet log row', () => {
 		await drain(secs(1));
 		expect(await readAt(secs(2))).toEqual({ ok: true });
 		expect(g.wb[LOG].length).toBe(5);
-		// Rowan's rows are open stacks now, both held: a third stack links neither, and no open row is left.
+		// Rowan's rows are open stacks now, both held: a third stack links neither, and adds a row of its own.
 		const third = await stack('Rowan Example');
-		expect(await queue(third, CLAIM)).toEqual({ sheetId: null, queued: [], skipped: [{ header: null, why: 'no-open-row' }] });
+		const r = await queue(third, CLAIM);
+		expect(r.sheetId).not.toMatch(/^S000/);
+		expect(r.queued).toEqual(['Circulator', 'Sheets']);
 	});
 
-	test('no open row left: nothing is appended and Problems says so', async () => {
-		const { db, orgId, stack, queue, keyOf, all, drain, g } = await logGroup();
+	test('no open row left: the app adds a row with a new ID and writes to it (W6 reversed)', async () => {
+		const { db, orgId, stack, stackRow, queue, all, drain, readAt, cell, g } = await logGroup();
 		await queue(await stack('Rowan Example'), CLAIM);
 		await queue(await stack('Rowan Example'), CLAIM);
-		const waiting = await stack('Rowan Example');
-		await assigned(db, orgId, waiting, await keyOf('Rowan Example'));
-		// A stack whose only giver is the person's own sheets waits for nothing.
-		const own = await stack('Avery Example');
-		await assigned(db, orgId, own, await keyOf('Avery Example'), 'own');
-		expect(await queue(waiting, CLAIM)).toEqual({ sheetId: null, queued: [], skipped: [{ header: null, why: 'no-open-row' }] });
+		const adding = await stack('Rowan Example');
+		const r = await queue(adding, { ...CLAIM, 'Who delivers': 'Alex Sample' });
+		const id = r.sheetId!;
+		expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(r).toEqual({ sheetId: id, queued: ['Circulator', 'Sheets', 'Who delivers'], skipped: [] });
+		expect((await stackRow(adding)).sheet_log_id).toBe(id);
+		const [w] = (await all()).filter((x) => x.sheet_id === id);
+		expect(w).toMatchObject({ tab: LOG, kind: 'append', record_key: `stack:${adding}`, cells: { ...CLAIM, 'Who delivers': 'Alex Sample' }, about: "Rowan's stack, 40 sheets" });
+		// A change before the row lands joins the add, so the row goes out once, whole.
+		await queue(adding, { 'Deliver to': '12 Sample St NE' });
+		expect((await all()).filter((x) => x.sheet_id === id)).toHaveLength(1);
 		await drain(secs(1));
-		expect((await all()).filter((w) => w.kind === 'append')).toEqual([]);
-		expect(g.wb[LOG].length).toBe(5);
-		const problems = (await writeProblems(db, orgId)).filter((p) => p.kind === 'no-row-left');
-		expect(problems).toEqual([
-			{ tab: LOG, recordKey: `stack:${waiting}`, kind: 'no-row-left', about: "Rowan's stack, 40 sheets", words: 'Add Sheet log rows with IDs (no open row left)' }
-		]);
+		expect(g.wb[LOG].length).toBe(6);
+		expect(cell(id, 'Circulator')).toBe('Rowan Example');
+		expect(String(cell(id, 'Sheets'))).toBe('40');
+		expect(cell(id, 'Who delivers')).toBe('Alex Sample');
+		expect(cell(id, 'Deliver to')).toBe('12 Sample St NE');
+		// The next read finds the row as the stack's own: the link holds, and Problems asks for nothing.
+		expect(await readAt(secs(2))).toEqual({ ok: true });
+		expect((await stackRow(adding)).sheet_log_id).toBe(id);
+		expect(await writeProblems(db, orgId)).toEqual([]);
 	});
 
 	test('Problems asks for a count when a waiting stack has none, and stays quiet while a row is free (deferred 4b)', async () => {
@@ -227,24 +237,16 @@ describe('linking and claiming a Sheet log row', () => {
 		await scoped.update(schema.sheet_stack, { sheets: null }, eq(schema.sheet_stack.id, rowan));
 		await assigned(db, orgId, rowan, await keyOf('Rowan Example'));
 		await scoped.update(schema.sheet_plan, { sheets: null }, eq(schema.sheet_plan.stack_id, rowan));
-		const waiting = async () => (await writeProblems(db, orgId)).filter((p) => p.kind === 'no-row-left' || p.kind === 'no-count');
+		const waiting = async () => (await writeProblems(db, orgId)).filter((p) => p.kind === 'no-count');
 		expect(await waiting()).toEqual([
 			{ tab: LOG, recordKey: `stack:${rowan}`, kind: 'no-count', about: "Rowan's stack", words: 'Type a sheet count so the stack can take a Sheet log row' }
 		]);
-		// With a count and an open row free, the stack takes the row on the next read: no item.
+		// With a count the stack takes an open row, or adds one, on its next write: no item, however many wait.
 		await scoped.update(schema.sheet_stack, { sheets: 25 }, eq(schema.sheet_stack.id, rowan));
 		expect(await waiting()).toEqual([]);
-		// More counted stacks than free rows: the oldest take the rows, and only the rest are listed.
 		const free = (await scoped.select(schema.sheet_log_open)).length;
-		expect(free).toBeGreaterThan(0);
-		const extra: string[] = [];
-		for (let i = 0; i < free + 1; i++) {
-			const id = await stack('Rowan Example', 10);
-			await scoped.update(schema.sheet_stack, { opened_at: new Date(Date.now() + (i + 1) * 60_000) }, eq(schema.sheet_stack.id, id));
-			await assigned(db, orgId, id, await keyOf('Rowan Example'));
-			extra.push(id);
-		}
-		expect((await waiting()).map((p) => p.recordKey)).toEqual(extra.slice(free - 1).map((id) => `stack:${id}`));
+		for (let i = 0; i < free + 1; i++) await assigned(db, orgId, await stack('Rowan Example', 10), await keyOf('Rowan Example'));
+		expect(await waiting()).toEqual([]);
 	});
 
 	test('an unlinked stack claims nothing until linked again', async () => {
@@ -797,21 +799,18 @@ describe('the link check on a synced read (W5)', () => {
 		expect(s.unlinked_at).toBeNull();
 	});
 
-	test('a waiting stack claims a row once a read finds one', async () => {
-		const { db, orgId, g, stack, stackRow, queue, keyOf, drain, readAt, pending } = await logGroup();
+	test('a stack given before any write takes its row on the next read, adding one when none is open', async () => {
+		const { db, orgId, stack, stackRow, queue, keyOf, drain, readAt, pending } = await logGroup();
 		await queue(await stack('Rowan Example'), CLAIM);
 		await queue(await stack('Rowan Example'), CLAIM);
+		await drain(secs(1));
 		const waiting = await stack('Rowan Example');
 		await assigned(db, orgId, waiting, await keyOf('Rowan Example'));
-		expect(await queue(waiting, CLAIM)).toMatchObject({ skipped: [{ why: 'no-open-row' }] });
-		await drain(secs(1));
-		// Dom stamps one more row.
-		const h = g.wb[LOG][0] as string[];
-		g.wb[LOG].push(h.map((x) => (x === 'ID' ? 'S0005' : null)));
 		await readAt(secs(2));
-		expect((await stackRow(waiting)).sheet_log_id).toBe('S0005');
+		const id = (await stackRow(waiting)).sheet_log_id!;
+		expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
 		const [w] = await pending();
-		expect(w).toMatchObject({ sheet_id: 'S0005', cells: { Circulator: 'Rowan Example', Sheets: '40' } });
+		expect(w).toMatchObject({ sheet_id: id, kind: 'append', cells: { Circulator: 'Rowan Example', Sheets: '40' } });
 	});
 
 	test('a row typed in other case for the person links, its writes land, and the check keeps it', async () => {
@@ -1322,6 +1321,36 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toMatchObject({ giver_kind: 'runner', giver: morgan, giver_day: '2025-12-04' });
 		// A second Give it to on the same ask is refused: the card has gone.
 		expect(await giveAsk(db, orgId, 'lea@example.org', ask.id, { kind: 'runner', who: morgan, day: null }, { now: NOW_ASK, writer: g.writer })).toMatchObject({ ok: false });
+	});
+
+	test('with no open Sheet log row left, Give it to adds a row and says Saved only once it is in the workbook', async () => {
+		const { db, orgId, g, scoped, ask, morgan, cell, setCell, readAt, stackRow } = await asked();
+		// Dennis fills the last open row by hand: no open row is left.
+		setCell('S0004', 'Circulator', 'Morgan Fixture');
+		setCell('S0004', 'Sheets', 9);
+		expect(await readAt(secs(3))).toEqual({ ok: true });
+		// The read takes the People tab again; Morgan stays a runner, as in `asked`.
+		await scoped.update(schema.person, { can_run_sheets: true }, eq(schema.person.source_key, morgan));
+		const given = await giveAsk(db, orgId, 'lea@example.org', ask.id, { kind: 'runner', who: morgan, day: '2025-12-04' }, { now: NOW_ASK, writer: g.writer });
+		expect(given).toMatchObject({ ok: true, words: 'Saved. Morgan Fixture hands Rowan the sheets.' });
+		const id = (await stackRow(ask.stack_id!)).sheet_log_id!;
+		expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(g.wb[LOG].length).toBe(6);
+		expect(cell(id, 'Circulator')).toBe('Rowan Example');
+		expect(String(cell(id, 'Sheets'))).toBe('7');
+		expect(cell(id, 'Who delivers')).toBe('Morgan Fixture');
+		// The row Dennis filled is left as he typed it.
+		expect(cell('S0004', 'Circulator')).toBe('Morgan Fixture');
+	});
+
+	test('a Give it to whose Sheet log write fails says it is not in the workbook, never just Saved', async () => {
+		const { db, orgId, ask, morgan, all } = await asked();
+		const failing = scripted([{ ok: false, why: 'google-error' }]);
+		const given = await giveAsk(db, orgId, 'lea@example.org', ask.id, { kind: 'runner', who: morgan, day: null }, { now: NOW_ASK, writer: failing });
+		expect(given).toMatchObject({ ok: true, words: `Saved in the app. Morgan Fixture hands Rowan the sheets. ${NOT_IN_WORKBOOK_WORDS}` });
+		// The giver is kept, and the write waits for the next try.
+		const [w] = (await all()).filter((x) => x.record_key === `stack:${ask.stack_id}`);
+		expect(w).toMatchObject({ written_at: null, tries: 1 });
 	});
 
 	test('Undo of Give it to blanks the ask\'s row and nothing else', async () => {

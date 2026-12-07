@@ -19,6 +19,7 @@ import {
 	type PersonField
 } from '../../../../lib/server/app/personEdit';
 import { personToken, replacePersonToken } from '../../../../lib/server/app/tokens';
+import { queueNewLink } from '../../../../lib/server/sync/personLinks';
 import { addDays, daysBetween, dateWords, monthDayWords, shortDateWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
 import { spotsFor } from '../../../../lib/server/app/refill';
 import { appEdits, canChange, keepsReading, writesWorkbook } from '../../../../lib/server/app/mode';
@@ -388,6 +389,8 @@ export const actions: Actions = {
 	newlink: async (event) => {
 		const { org } = linker(event);
 		await replacePersonToken(getDb(), org.id, event.params.key!);
+		// People's Web app link column follows at once (synced groups that have it).
+		await queueNewLink(getDb(), org, event.params.key!, event.url.origin);
 		flash(event.cookies, 'The old link is turned off. Send the new one.');
 		redirect(303, `${back(event.params.key!)}#link`);
 	}

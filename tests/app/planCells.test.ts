@@ -82,11 +82,12 @@ describe('the app writes the plan to Shifts (W14)', () => {
 		const c = await caseysBooking();
 		expect((await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer })).ok).toBe(true);
 		expect(cell(g, c.id, 'Sheets plan')).toBe('Has sheets');
-		// Casey has an address on People, so the way back is a pickup from it (P3).
-		expect(cell(g, c.id, 'Return plan')).toBe('We pick them up');
+		// Casey has an address on People, so the app guesses a pickup from it (P3), and keeps the guess to itself.
+		expect((await planFor(db, orgId, c.key))?.return_how).toBe('pickup');
+		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes.every((w) => w.written_at)).toBe(true);
-		expect(writes.flatMap((w) => Object.keys(w.cells)).sort()).toEqual(['Return plan', 'Sheets plan']);
+		expect(writes.flatMap((w) => Object.keys(w.cells)).sort()).toEqual(['Sheets plan']);
 		// The read after sees the app's own words: nothing changes.
 		const before = await planFor(db, orgId, c.key);
 		expect((await read(g)).ok).toBe(true);
@@ -99,11 +100,13 @@ describe('the app writes the plan to Shifts (W14)', () => {
 		const r = await saveReturn(db, orgId, BY, [c.key], { how: 'handover', where: null }, { now: NOW, writer: g.writer });
 		expect(r.ok).toBe(true);
 		expect(cell(g, c.id, 'Return plan')).toBe('Hand to organizer at shift');
+		expect((await planFor(db, orgId, c.key))?.return_answered_at).not.toBeNull();
 		if (!r.ok) return;
 		await undoWithSheetLog(db, orgId, r.change, BY);
 		expect((await planFor(db, orgId, c.key))?.return_how).toBe('pickup');
+		// The guess is back, unanswered: the app takes its words off the cell.
 		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
-		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': 'We pick them up' }]);
+		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': '' }]);
 	});
 
 	test('a note typed by hand in the column is never written over', async () => {
@@ -128,10 +131,10 @@ describe('the app takes in a plan typed on Shifts (W14)', () => {
 		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
 		expect((await read(g)).ok).toBe(true);
 		const plan = await planFor(db, orgId, c.key);
-		expect(plan).toMatchObject({ has: 'print', answered_by: 'workbook', return_how: 'pickup' });
-		// The default way back goes out to the Return plan cell.
+		expect(plan).toMatchObject({ has: 'print', answered_by: 'workbook', return_how: 'pickup', return_answered_at: null });
+		// The guessed way back stays in the app: nothing goes to the Return plan cell.
 		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
-		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': 'We pick them up' }]);
+		expect(pending).toEqual([]);
 	});
 
 	test('a changed word replaces the kind and keeps the count', async () => {
