@@ -328,6 +328,16 @@ describe('the status tag (A5)', () => {
 		expect(text(done.body)).toContain('Booked, sheets on the way');
 	});
 
+	test('one done delivery turns both coming bookings to in hand', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'dropoff' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-04', sheets: 3, done_at: new Date() });
+		const t = text((await page(token)).body);
+		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
+		expect(t).not.toContain('sheets on the way');
+	});
+
 	test('a done delivery turns the tag to in hand; the petition off reads Booked', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);

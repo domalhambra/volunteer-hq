@@ -16,7 +16,6 @@ import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
-import { bookingsWithDays, servedBy } from '../../../../lib/server/app/runFlags';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
@@ -159,14 +158,13 @@ export const load: PageServerLoad = async (event) => {
 	};
 	// A5: the status tag, worked out from the plan, the done deliveries and the ledger (4.4).
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
-	const dayed = doneRuns.length ? await bookingsWithDays(getDb(), group.id, person.source_key) : [];
-	const deliveredTo = new Set(doneRuns.map((r) => servedBy(r, dayed, today, HOLDS_SPOT)?.source_key).filter((k): k is string => !!k));
-	/** Moved groups: the sheets-in-hand words in the plan's own ledger row. */
+	// Blank sheets that reached the person are theirs for every coming booking (4.4).
+	const delivered = doneRuns.length > 0;
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
 		// Task B1 supplies when the person last asked for more sheets.
-		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered: deliveredTo.has(bookingKey), gotBlank: gotIt, moreAskedAt: null, bookedAt: plan?.answered_at ?? new Date(0) });
+		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered, gotBlank: gotIt, moreAskedAt: null, bookedAt: plan?.answered_at ?? new Date(0) });
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
