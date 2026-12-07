@@ -44,6 +44,25 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .mq-sent li{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3);align-items:center;padding:var(--space-2) 0;border-bottom:1px solid var(--rule)}
 .mq-sent li span{flex:1 1 16rem}
 .mq-empty{margin-top:var(--space-4)}
+.mq-tiles{list-style:none;margin:var(--space-4) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--space-3);max-width:40rem}
+.mq-tile{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);padding:var(--space-4);border:1px solid var(--control-edge);border-radius:var(--radius);background-color:var(--metal-lo);background-image:var(--metal);box-shadow:var(--bevel-hi-control),var(--bevel-lo),var(--drop-control);color:var(--text-strong);text-decoration:none;min-height:64px}
+a.mq-tile:hover{background-image:var(--metal-hover)}
+a.mq-tile:hover .mq-tile-name{text-decoration:underline;text-decoration-color:var(--link)}
+.mq-tile-name{font-size:var(--fs-h2);font-weight:700;flex:1 1 16rem}
+.mq-tile-next{flex:1 1 100%;color:var(--text-muted);font-size:var(--fs-label)}
+.mq-tile-next.soon{color:var(--limonite-ink);font-weight:700}
+.mq-tile.done{background:var(--paper);box-shadow:none;border-color:var(--rule);color:var(--text-muted)}
+.mq-tile.done .mq-tile-name{color:var(--text-muted)}
+.mq-one{max-width:44rem;margin-top:var(--space-3);padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)}
+.mq-one p{margin:0}
+.mq-one-to{font-size:var(--fs-title);font-weight:700;line-height:var(--lh-tight)}
+.mq-one .mq-acts{justify-content:flex-start}
+.mq-one pre{white-space:pre-wrap;font:var(--fs-body)/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;margin:0;padding:var(--space-3);background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius)}
+.mq-small{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);font-size:var(--fs-label)}
+.mq-small button{font:inherit;background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;min-height:36px}
+.mq-done{max-width:44rem;margin-top:var(--space-3);display:flex;flex-direction:column;gap:var(--space-3);align-items:flex-start}
+.mq-done p{margin:0}
+.mq-others{margin-top:var(--space-4);font-size:var(--fs-label)}
 .mq-why{margin:var(--space-3) 0 0;padding:var(--space-2) var(--space-3);border:1px dashed var(--paper-edge);border-radius:var(--radius);font-size:var(--fs-label);color:var(--text-muted)}
 @media (max-width:40rem){
  .mq-row{grid-template-columns:1fr}
@@ -57,31 +76,32 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 
 <main class="wrap">
 <details class="pv-legend" id="pv-legend"><summary>What this page proposes</summary>
-<p>Messages becomes the one place to send the right email to a volunteer at the right time. The app still sends nothing: it writes the email, Open in Gmail fills in a draft, the organizer presses Send in Gmail, then taps Sent here. Two layouts of the same ten messages; switch them in the dark bar at the foot. Everyone and everything here is made up. It is Monday, December 7, 6:10 pm.</p>
+<p>Messages becomes the one place to send the right email to a volunteer at the right time. The app still sends nothing: it writes the email, Open in Gmail fills in a draft, the organizer presses Send in Gmail, then taps Sent here. Everyone and everything here is made up. It is Monday, December 7, 6:10 pm.</p>
 <ol>
-<li><strong>One queue.</strong> Every message in one list, the one due soonest first. Work it from the top; done when it is empty. Only the top row's Open in Gmail is blue.</li>
-<li><strong>Grouped by step.</strong> The same messages under Dennis's steps: confirmations (step 4), day-before reminders (step 6), after the shift (step 8), and the Setup form and sheets questions that come before booking.</li>
+<li><strong>By step</strong> (Dom picked it, Dec 7; the start view). The page opens with four big buttons, one per step of Dennis's pipeline, each with how many emails wait. A step shows one email at a time, in large type: who, when, the email, Open in Gmail, then Sent, next one. Show all lists the step's emails for Lea. Built for Dennis: on the Dec 6 call the volunteer page was &ldquo;too busy&rdquo; and &ldquo;way too much&rdquo;, and he asked for a simple Home Highlights view.</li>
+<li><strong>One queue</strong> (not picked; kept to compare). Every email in one list, the soonest due first.</li>
 </ol>
+<p>The step names follow Dom's two (Reminder: The Day Before, After-Shift: How Did It Go?); the other two are proposed in the same pattern.</p>
 <p><strong>When each one is due</strong> (proposed): a reminder by 8 pm the evening before, offered from 5 pm two days before, as now. You're booked and Shift changed, now. The Setup form, the day they sign up. Ask about sheets, 3 days before the shift. How did it go, from the morning after for 5 days (Dom, Dec 7: was 3).</p>
 <p><strong>Gold words</strong> are lines only Dennis can supply: the Before your shift list from the self-scheduler mockup, and the campaign contact. Until he fills them in, the app leaves those lines out of the email.</p>
 <p>Not here on purpose: sheets ready for pickup or overdue. That is an alert for Lea, Dennis or a runner, on Updates and Pipeline (Dom, Dec 7).</p>
 </details>
 
-<div class="mq-head">
+<div class="mq-head" id="qhead">
 <div><p class="quiet" id="waiting"></p><h1>Messages to send</h1></div>
 <div class="mq-tools"><a class="key key-action" href="#">Write the week's email</a><a class="key key-action" href="#">Write an ask-who-is-free email</a></div>
 </div>
-<p class="quiet">The app writes each message. You send it from your own email, then tap Sent, and the date goes on the person's history.</p>
+<p class="quiet" id="qintro">The app writes each message. You send it from your own email, then tap Sent, and the date goes on the person's history.</p>
 
 <div id="view"></div>
 
 <section class="mq-sent" aria-labelledby="sent-h"><details id="sentfold"><summary id="sent-h">Sent today</summary><ul id="sentlist"></ul></details></section>
 
-<p class="mq-why">Clicks to send one message, in both layouts: Open in Gmail, Send in Gmail, then Sent here. Three. Reminders for one place can go as one email in Bcc, because that email carries no personal link.</p>
+<p class="mq-why">Clicks to send one email, in both layouts: Open in Gmail, Send in Gmail, then Sent here. Three. Reminders for one place can go as one email in Bcc, because that email carries no personal link.</p>
 </main>
 <footer class="foot"><div class="wrap"><p class="quiet">Made-up Group, Volunteer HQ</p></div></footer>
-<div class="rv-bar"><span class="rv-name">Proposed: Messages <span class="rv-tag">Compare the two layouts</span></span>
-<div class="rv-switch" role="group" aria-label="Layout"><button type="button" data-v="queue">One queue</button><button type="button" data-v="grouped">Grouped by step</button></div></div>
+<div class="rv-bar"><span class="rv-name">Proposed: Messages <span class="rv-tag">By step, one email at a time</span></span>
+<div class="rv-switch" role="group" aria-label="Layout"><button type="button" data-v="grouped">By step</button><button type="button" data-v="queue">One queue</button></div></div>
 <div class="rv-toast" role="status"></div>
 
 <script>{
@@ -128,6 +148,7 @@ const M=[
  {id:'h-alex',step:'after',ord:10,due:['4 days left','to ask',0],kind:'How did it go',name:'Alex',what:'Sun Dec 6, Fixture Park',note:'No report yet',to:'alex@example.org',
   subject:'How did it go at Fixture Park?',body:['Hi Alex. Thank you for going to Fixture Park on Sunday.','',`How did it go? Tell us here, it takes a minute: ${LINK}/report`,'',"We'll ask if you went as planned, about how many signatures you got, what the place was like, and how the signed sheets get back to us.",'','Thanks,',G]}
 ];
+const WHEN={'r-rowan':'Send before 8 pm today','r-finley':'Send before 8 pm today','c-sam':'Send now','b-bryn':'Send now','b-sky':'Send now','s-jordan':'Send now','r-avery':'Send tomorrow, before 8 pm','k-casey':'Send tomorrow','h-robin':'3 days left to ask','h-alex':'4 days left to ask'};
 const sent=[{id:'b-morgan',label:"You're booked, to Morgan",at:'2:14 pm',fixed:true}];
 const done=new Set();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -159,27 +180,51 @@ function queue(){
  if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
  return `<ol class="mq-list">${L.sort((a,b)=>a.ord-b.ord).map((m,i)=>row(m,i===0)).join('')}</ol>`;
 }
-const STEPS=[['confirm',"You're booked and shift changes","Step 4. Send these the day it happens."],['remind','Reminder: The Day Before','Step 6. Offered from 5 pm two days before.'],['after','After-Shift: How Did It Go?','Step 8. Offered for 5 days after the shift.'],['before','Setup form and sheets','Before a booking can go ahead.']];
-function grouped(){
- const L=live();
- if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
- return STEPS.map(([k,h,sub])=>{
-  const ms=L.filter(m=>m.step===k).sort((a,b)=>a.ord-b.ord);
-  if(!ms.length) return '';
-  let inner;
-  if(k==='remind'){const days=[...new Set(ms.map(m=>m.date))];inner=days.map(d=>`<h3>${esc(d)}</h3><ul class="mq-list">${ms.filter(m=>m.date===d).map(m=>row(m,false)).join('')}</ul>`).join('');}
-  else inner=`<ul class="mq-list">${ms.map(m=>row(m,false)).join('')}</ul>`;
-  return `<section class="mq-group"><h2>${esc(h)} <span class="mq-count">${ms.length} to send</span></h2><p class="quiet">${esc(sub)}</p>${inner}</section>`;
- }).join('');
+const STEPS=[['before','Before Booking: Setup Form and Sheets','setup forms and sheets questions'],['confirm','Confirmation: After Booking','confirmations'],['remind','Reminder: The Day Before','reminders'],['after','After-Shift: How Did It Go?','after-shift emails']];
+const ptr={};
+const inStep=k=>live().filter(m=>m.step===k).sort((a,b)=>a.ord-b.ord);
+function home(){
+ return `<h1>Messages to send</h1><p class="quiet">Pick a step. You send one email at a time.</p>
+ <ul class="mq-tiles">${STEPS.map(([k,h])=>{const ms=inStep(k);
+  return ms.length?`<li><a class="mq-tile" href="#step-${k}"><span class="mq-tile-name">${esc(h)}</span><span class="mq-count">${ms.length} to send</span><span class="mq-tile-next${ms[0].due[2]?' soon':''}">Next: ${esc(ms[0].name)}. ${esc(WHEN[ms[0].id])}.</span></a></li>`
+  :`<li><div class="mq-tile done"><span class="mq-tile-name">${esc(h)}</span><span>All sent</span></div></li>`}).join('')}</ul>
+ <p class="mq-others quiet">Other emails: <a href="#">Write the week's email</a> · <a href="#">Ask who is free next week</a></p>`;
+}
+function one(k){
+ const st=STEPS.find(x=>x[0]===k), ms=inStep(k);
+ const back='<p><a class="key key-row" href="#grouped">All steps</a></p>';
+ if(!ms.length){
+  const nx=STEPS.find(([j])=>inStep(j).length);
+  return `${back}<h1>${esc(st[1])}</h1><div class="mq-done"><p role="status"><strong>All ${esc(st[2])} are sent.</strong></p>${nx?`<a class="key key-primary" href="#step-${nx[0]}">Next: ${esc(nx[1])}</a>`:'<p>Nothing left to send. You are done for now.</p>'}</div>`;
+ }
+ const i=Math.min(ptr[k]||0,ms.length-1), m=ms[i], n=phs(m), email=!!m.to;
+ const pair=m.bcc&&!done.has('r-rowan')&&!done.has('r-finley');
+ return `${back}<h1>${esc(st[1])}</h1><p class="quiet">Email ${i+1} of ${ms.length}</p>
+ <article class="paper mq-one" data-id="${m.id}">
+  <p class="mq-one-to">To ${esc(m.name)}</p>
+  <p>${esc(m.what)}</p>
+  <p><span class="mq-due${m.due[2]?' soon':''}">${esc(WHEN[m.id])}</span>${m.note?` <span class="quiet">· ${esc(m.note)}</span>`:''}</p>
+  ${email?'':`<p class="attention">No email on file. Text ${esc(m.name)} at ${esc(m.phone)} instead.</p>`}
+  <div class="mq-acts">${email?'<button type="button" class="key key-primary" data-gmail>Open in Gmail</button>':`<button type="button" class="key key-primary" data-text>Text ${esc(m.name)}</button>`}<button type="button" class="key key-row" data-sent>Sent, next one</button></div>
+  ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until he fills ${n===1?'it':'them'} in.</p>`:''}
+  <p class="mq-line quiet">Subject: ${esc(m.subject)}</p>
+  <pre>${m.body.map(line).join('\n')}</pre>
+  <div class="mq-small">${ms.length>1?'<button type="button" data-skip>Skip for now</button>':''}<button type="button" data-dismiss>Don't send this one</button>${pair?`<button type="button" data-bcc>Or one email to ${esc(m.bcc.names)} together</button>`:''}</div>
+ </article>
+ ${ms.length>1?`<details class="mq-group"><summary class="key key-row">Show all ${ms.length}</summary><ul class="mq-list">${ms.map(x=>row(x,false)).join('')}</ul></details>`:''}`;
 }
 function render(){
- const v=location.hash==='#grouped'?'grouped':'queue';
- view.innerHTML=v==='grouped'?grouped():queue();
+ const h=location.hash.slice(1), step=h.startsWith('step-')?h.slice(5):null;
+ const v=h==='queue'?'queue':'grouped';
+ view.innerHTML=v==='queue'?queue():step?one(step):home();
+ document.getElementById('qhead').style.display=v==='queue'?'':'none';
+ document.getElementById('qintro').style.display=v==='queue'?'':'none';
  document.querySelectorAll('.rv-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
  const n=live().length;
  document.getElementById('waiting').textContent=n?`${n} to send. ${sent.length} sent today.`:`Nothing waiting. ${sent.length} sent today.`;
  document.getElementById('navcount').textContent=String(n);
  document.getElementById('sentlist').innerHTML=sent.map(s=>`<li><span>${esc(s.label)}, ${esc(s.at)}</span>${s.fixed?'':`<button type="button" class="key key-row" data-undo="${s.id}">Undo</button>`}</li>`).join('');
+ scrollTo(0,0);
 }
 const byId=id=>M.find(m=>m.id===id);
 function markSent(ids){
@@ -188,13 +233,15 @@ function markSent(ids){
 }
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,a');if(!t)return;
- const li=t.closest('.mq-row'),id=li&&li.dataset.id;
+ const li=t.closest('.mq-row,.mq-one'),id=li&&li.dataset.id;
  if(t.matches('a[href="#"]')){e.preventDefault();say('Links do not go anywhere in this mockup. Leave a comment instead.');return;}
  if(t.dataset.v){location.hash=t.dataset.v;return;}
+ if(t.matches('a[href^="#step-"],a[href="#grouped"]'))return;
  if(t.hasAttribute('data-gmail')){say(`Opens a Gmail draft to ${byId(id).name} with the address, subject and words filled in. Press Send there, then Sent here.`);return;}
  if(t.hasAttribute('data-text')){say(`Opens a text to ${byId(id).name} with the words filled in, on a phone.`);return;}
  if(t.hasAttribute('data-bcc')){say('Opens one Gmail draft with both addresses in Bcc. Tap Sent on each row after.');return;}
  if(t.dataset.copy){say(`Copied ${t.dataset.copy}.`);return;}
+ if(t.hasAttribute('data-skip')){const k=byId(id).step;ptr[k]=((ptr[k]||0)+1)%inStep(k).length;render();say('Skipped for now. It stays on the list.');return;}
  if(t.hasAttribute('data-sent')){markSent([id]);return;}
  if(t.hasAttribute('data-dismiss')){done.add(id);render();say("Dismissed. It won't come back, and nothing goes on the person's history.");return;}
  if(t.dataset.undo){const u=t.dataset.undo;done.delete(u);sent.splice(sent.findIndex(s=>s.id===u),1);render();say('Back on the list.');}
