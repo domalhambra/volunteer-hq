@@ -86,7 +86,7 @@ beforeEach(async () => {
 describe('the stop key dropdowns', () => {
 	test('on arrival the current stop is pressed and every dropdown is closed (W1)', async () => {
 		await newSignup('p1', 'Rowan Example', 9);
-		for (const path of ['/pipeline', '/pipeline?stop=1', '/pipeline?stop=3']) {
+		for (const path of ['/pipeline?stop=1', '/pipeline?stop=3']) {
 			const body = await page(path);
 			expect(body.match(/<details[^>]*name="stops"/g)).toHaveLength(7);
 			expect(body).not.toMatch(/<details[^>]*name="stops"[^>]*\bopen\b/);
@@ -194,13 +194,16 @@ describe('the stop key dropdowns', () => {
 		const other = words(panelOf(await page('/pipeline?stop=2'), 6));
 		expect(other).toContain('Open stop 6: the 1 person');
 		expect(other).not.toContain('all 1 people');
-		const here = words(panelOf(await page('/pipeline?stop=6'), 6));
+		// Stop 6 shows its cards under the key, not rows (spec 8.4); a row stop keeps the singular.
+		expect(words(panelOf(await page('/pipeline?stop=6'), 6))).toContain('See its cards below');
+		await newSignup('p1', 'Rowan Example', 1);
+		const here = words(panelOf(await page('/pipeline?stop=1'), 1));
 		expect(here).toContain('See the 1 person below');
 		expect(here).not.toContain('See all 1');
 	});
 
 	test('stop 7 says booking again takes a person back to 2, and when they leave the line (M6)', async () => {
-		const panel = words(panelOf(await page('/pipeline'), 7));
+		const panel = words(panelOf(await page('/pipeline?stop=all'), 7));
 		expect(panel).toContain(
 			`Booking a new shift takes a person off this list and back to 2, Volunteer assigned. Anyone not booked again within ${LATE.STOP7_DAYS} days leaves the line.`
 		);
@@ -210,12 +213,12 @@ describe('the stop key dropdowns', () => {
 		// In field hands 0 and Validated 50 is 50 signatures, not 0.
 		await person('pv', 'Avery Sample');
 		await booked('pv', day(-6), { state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', in_field_hands: 0, validated: 50 });
-		expect(words(panelOf(await page('/pipeline'), 7))).toMatch(/1 person 50 signatures in\./);
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/1 person 50 signatures in\./);
 		// A report with 5 sheets back adds the sheets part; its stages add to the total.
 		await person('pr', 'Rowan Example');
 		await reported('pr', 5, { signatures: 38, sheets: 5, return_how: 'pickup', return_where: '12 Sample St NE', return_when: day(-4) });
 		await db.update(schema.booking).set({ after_done: true, retriever: 'Casey Placeholder', in_field_hands: 38 }).where(eq(schema.booking.source_key, 'b-pr'));
-		const panel = words(panelOf(await page('/pipeline'), 7));
+		const panel = words(panelOf(await page('/pipeline?stop=all'), 7));
 		expect(panel).toContain('5 sheets back, 88 signatures in.');
 		expect(panel).not.toContain('0 sheets back');
 	});

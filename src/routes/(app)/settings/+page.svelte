@@ -111,9 +111,15 @@
 			<div class="plate"><h2>Links to share</h2></div>
 			<div class="card stack">
 				<div class="stack">
-					<p>{data.group.publicPages ? 'For new volunteers. It signs them up and lets them pick spots.' : 'For volunteers who lost their link. They find themselves by phone or email and book one spot. Someone not on People goes to the Onboarding form.'}</p>
-					<CopyBlock label="Sign-up page link" text={`${data.origin}/join/${data.group.slug}`} />
+					<p>For volunteers already on People. They type their phone number or email and go to their own page to book. Someone not found is sent to the Onboarding form.</p>
+					<CopyBlock label="Sign-up link" text={`${data.origin}/join/${data.group.slug}`} />
 				</div>
+				{#if data.group.publicPages}
+					<div class="stack">
+						<p>For new volunteers. It signs them up and lets them pick spots. Each new sign-up waits for you to mark them reviewed before the sign-up link opens their page.</p>
+						<CopyBlock label="Sign-up form link" text={`${data.origin}/join/${data.group.slug}/new`} />
+					</div>
+				{/if}
 				{#if data.group.publicPages}
 					<div class="stack">
 						<p>For volunteers who have no spot that works. They say which days they are free, and you match them to spots.</p>

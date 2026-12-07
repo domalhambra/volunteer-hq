@@ -1,19 +1,20 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { changer, flash, organizer } from '../../../../lib/server/app/guard';
+import { answerer, changer, flash, organizer } from '../../../../lib/server/app/guard';
 import {
 	addEventShift,
 	archivePlace,
 	changePlaceRules,
 	placeDetail,
 	ruleLines,
+	setPlaceToConfirm,
 	setShiftSpots
 } from '../../../../lib/server/app/places';
 import { timeField, timesFrom } from '../../../../lib/server/app/forms';
 import { timeWords, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
 import { safeBack } from '../../../../lib/server/safeBack';
-import { appEdits } from '../../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../../lib/server/app/mode';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -43,7 +44,9 @@ export const load: PageServerLoad = async (event) => {
 		editing: event.url.searchParams.get('edit') === '1' && appEdits(org.mode),
 		/** A job opened from another page returns there (G23). */
 		from: safeBack(event.url.searchParams.get('from'), `/places/${encodeURIComponent(event.params.key)}`),
-		moved: appEdits(org.mode)
+		moved: appEdits(org.mode),
+		/** The place flag is the app's own, so a synced group sets it too (question 13.8). */
+		canFlag: canChange(org.mode)
 	};
 };
 
@@ -88,6 +91,15 @@ export const actions: Actions = {
 		const done = await addEventShift(getDb(), org.id, member.email, event.params.key, { start, end }, Number(form.get('spots') || 2));
 		if (!done) return fail(404, { error: 'That event is not on your list.' });
 		if ('error' in done) return fail(400, { error: done.error });
+		flash(event.cookies, done.words, done.change);
+		redirect(303, back(event.params.key));
+	},
+	/** "Place to be confirmed" on or off: the app's own flag, so synced and moved groups set it. */
+	confirm: async (event) => {
+		const { member, org } = answerer(event);
+		const form = await event.request.formData();
+		const done = await setPlaceToConfirm(getDb(), org.id, member.email, event.params.key, form.get('on') === '1');
+		if (!done) return fail(404, { error: 'That place is not on your list.' });
 		flash(event.cookies, done.words, done.change);
 		redirect(303, back(event.params.key));
 	},

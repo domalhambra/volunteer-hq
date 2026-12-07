@@ -1,212 +1,333 @@
 <script lang="ts">
+	// The after-shift follow-up (spec 6; mockup "Own link, after a shift",
+	// fu1HTML to fuThanksHTML): three questions, then Check and send, then Thanks.
+	// Each step is a GET form back to this page with every answer in the
+	// address, so nothing is saved before Send and Back walks back a step.
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../../lib/components/TurnedOff.svelte';
+	import SheetsQuestions from '../../../../../lib/components/SheetsQuestions.svelte';
 	let { data, form }: PageProps = $props();
-	const action = (name: string) => (data.off ? '' : `?/${name}&booking=${encodeURIComponent(data.bookingKey)}`);
-	const heads: Record<string, string> = {
-		went: 'Your report',
-		count: 'Signatures',
-		place: 'About the place',
-		back: 'Getting the signed sheets back',
-		blank: 'Your blank sheets',
-		thanks: 'Thank you',
-		locked: 'Your report'
+	const titles: Record<string, string> = {
+		went: 'Did you go',
+		sheets: 'Sheets',
+		place: 'The place',
+		check: 'Check and send',
+		thanks: 'Thanks',
+		locked: 'How it went'
 	};
-	const busy = [
-		['busy', 'Busy, good for signing'],
-		['some', 'Some people'],
-		['quiet', 'Quiet']
+	const self = $derived(data.off ? '' : `/v/${data.token}/report`);
+	const thanksAction = (name: string) => (data.off ? '' : `?/${name}&booking=${encodeURIComponent(data.bookingKey)}`);
+	const WENT = [
+		['yes', 'Yes, as planned'],
+		['changed', 'Yes, but at a different time or place'],
+		['no', "No, I couldn't go"]
 	] as const;
-	const goBack = [
-		['yes', 'Yes'],
-		['maybe', 'Maybe'],
-		['no', 'No']
+	const PLACE = [
+		['good', 'Busy. Worth going back.'],
+		['time', 'Worth going back, at a different time'],
+		['no', 'Not worth going back']
+	] as const;
+	const BLANK = [
+		['enough', 'Yes, I have enough'],
+		['more', 'No, I need more']
 	] as const;
 </script>
 
 <svelte:head>
-	<title>{data.off ? 'This link is turned off' : heads[data.step]} | {data.group}</title>
+	<title>{data.off ? 'This link is turned off' : titles[data.step]} | {data.group}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
+
+{#snippet stepBar()}
+	{#if data.step !== 'thanks' && data.step !== 'locked' && data.steps}
+		{@const idx = data.steps.findIndex((s) => s.key === data.step)}
+		<ol class="steps" aria-label="Steps">
+			{#each data.steps as s, k (s.key)}
+				<li class:was={k < idx} class:now={k === idx} aria-current={k === idx ? 'step' : undefined}><span>{k + 1}</span>{s.words}</li>
+			{/each}
+		</ol>
+	{/if}
+{/snippet}
+
+{#snippet carried()}
+	<input type="hidden" name="booking" value={data.bookingKey} />
+	<input type="hidden" name="step" value={data.step} />
+	{#if data.step !== 'thanks' && data.step !== 'locked'}
+		{#each data.hidden as h (h.name)}<input type="hidden" name={h.name} value={h.value} />{/each}
+	{/if}
+	<!-- Enter in a field means Next, not the first choice key. -->
+	<button class="enter" name="go" value="next" tabindex="-1" aria-hidden="true">Next</button>
+{/snippet}
+
+{#snippet choices(key: string, list: readonly (readonly [string, string])[], now: string | null, labelledBy: string)}
+	<div class="choose" role="group" aria-labelledby={labelledBy}>
+		{#each list as [value, words] (value)}
+			<button class="key key-action big" name="set" value={`${key}:${value}`} aria-pressed={now === value}>{words}</button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet foot()}
+	{#if data.step !== 'thanks' && data.step !== 'locked' && data.problem}<p class="err" role="alert">{data.problem}</p>{/if}
+	<div class="row">
+		<Button variant="primary" name="go" value="next">Next</Button>
+		{#if data.step !== 'thanks' && data.step !== 'locked'}<a class="back" href={data.backHref}>Back</a>{/if}
+	</div>
+{/snippet}
 
 {#if data.off}
 	<TurnedOff off={data} />
 {:else}
-<main class="wrap">
-	<p><a href={`/v/${data.token}`}>Back to your shifts</a></p>
-	<p class="quiet">Your signature collection report</p>
-	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-
-	{#if data.step === 'locked'}
-		<h1>{data.locked}</h1>
-		<p>{data.where}, {data.when}</p>
-	{:else if data.step === 'went'}
-		<h1>How did it go at {data.where} on {data.day}?</h1>
-		<p>{data.when}</p>
-		<h2>Did you go?</h2>
-		<form method="POST" action={action('went')} class="keys">
-			<Button variant="row" name="went" value="yes">Yes, I went</Button>
-			<Button variant="row" name="went" value="no">No, I couldn't go</Button>
-		</form>
-	{:else if data.step === 'count'}
-		<form method="POST" action={action('count')} class="column">
-			<div class="field">
-				<label for="signatures"><h1>About how many signatures did you get?</h1></label>
-				<input id="signatures" type="number" inputmode="numeric" min="0" name="signatures" value={data.signatures ?? ''} required />
-				<span class="quiet">A guess is fine. We count them again when they come back.</span>
+	<main class="wrap">
+		{#if data.step === 'locked'}
+			<h1>{data.locked}</h1>
+			<p>{data.when}</p>
+			<p><a class="back" href={`/v/${data.token}`}>Back to your page</a></p>
+		{:else if data.step === 'thanks'}
+			<h1>Thanks, {data.first}</h1>
+			{#each data.lines as line (line)}<p>{line}</p>{/each}
+			<div class="row">
+				<Button variant="primary" href={`/v/${data.token}`}>Book another shift</Button>
+				{#if data.moreHref}<Button variant="row" href={data.moreHref}>I need more sheets</Button>{/if}
 			</div>
-			<div class="field">
-				<label for="sheets">About how many sheets have signatures? <span class="quiet">(you can skip this)</span></label>
-				<input id="sheets" type="number" inputmode="numeric" min="0" name="sheets" value={data.sheets ?? ''} />
-				<span class="quiet">A guess is fine.</span>
-			</div>
-			<div class="actions">
-				<Button variant="primary">Next</Button>
-				<Button variant="row" formaction={action('none')} formnovalidate>I got none</Button>
-			</div>
-		</form>
-	{:else if data.step === 'place'}
-		<h1>Tell us about the place <span class="quiet">(you can skip this)</span></h1>
-		<form method="POST" action={action('place')} class="column">
-			<fieldset class="field">
-				<legend>How busy was it?</legend>
-				{#each busy as [value, words] (value)}
-					<label class="choice"><input type="radio" name="busy" {value} checked={data.busy === value} />{words}</label>
-				{/each}
-			</fieldset>
-			<fieldset class="field">
-				<legend>Worth going back if it happens again?</legend>
-				{#each goBack as [value, words] (value)}
-					<label class="choice"><input type="radio" name="go_back" {value} checked={data.goBack === value} />{words}</label>
-				{/each}
-			</fieldset>
-			<div class="field">
-				<label for="note">Anything we should know about it?</label>
-				<textarea id="note" name="note" rows="2">{data.note}</textarea>
-			</div>
-			<div class="actions">
-				<Button variant="primary">Next</Button>
-				<Button variant="quiet" name="skip" value="1">Skip this</Button>
-			</div>
-		</form>
-	{:else if data.step === 'back'}
-		<h1>How will the signed sheets get back to us?</h1>
-		<form method="POST" action={action('back')} class="column">
-			<fieldset class="field">
-				<legend class="quiet">Choose one</legend>
-				<label class="choice"><input type="radio" name="way" value="pickup" checked={data.way?.chosen === 'pickup'} />{data.way?.pickupAddress ? `Pick them up from me at ${data.way.pickupAddress}` : 'Pick them up from me'}</label>
-				{#if data.way?.pickupAddress}
-					<input type="hidden" name="pickup_where" value={data.way.pickupAddress} />
-				{:else}
-					<label for="pickup_where" class="quiet">Where should we pick them up?</label>
-					<input id="pickup_where" type="text" name="pickup_where" autocomplete="street-address" />
-				{/if}
-				<label for="pickup_when" class="quiet">When is a good time? (a guess is fine)</label>
-				<input id="pickup_when" type="text" name="pickup_when" />
-				{#each data.way?.spots ?? [] as s, i (s)}
-					<label class="choice"><input type="radio" name="way" value={`dropoff:${s}`} checked={data.way?.chosen === `dropoff:${s}`} />I'll drop them at the {s}</label>
-					<label for={`dropoff_when_${i}`} class="quiet">When?</label>
-					<input id={`dropoff_when_${i}`} type="text" name={`dropoff_when_${i}`} />
-				{/each}
-				{#each data.way?.members ?? [] as m (m.id)}
-					<label class="choice"><input type="radio" name="way" value={`member:${m.id}`} checked={data.way?.chosen === `member:${m.id}`} />I'll hand them to {m.name} at the shift</label>
-				{/each}
-				<label class="choice"><input type="radio" name="way" value="given" />I already gave them to someone</label>
-				<label for="given_name" class="quiet">Who?</label>
-				<input id="given_name" type="text" name="given_name" />
-				{#if data.way?.keep}
-					<label class="choice"><input type="radio" name="way" value={`keep:${data.way.keep.key}`} />Keep them for my shift on {data.way.keep.day}</label>
-				{/if}
-				<label class="choice"><input type="radio" name="way" value="unsure" checked={data.way?.chosen === 'unsure'} />Not sure yet</label>
-			</fieldset>
-			<div class="actions"><Button variant="primary">Save</Button></div>
-		</form>
-	{:else if data.step === 'blank'}
-		<h1>Do you still have the blank sheets?</h1>
-		<form method="POST" action={action('blank')} class="keys">
-			<Button variant="row" name="blank" value="keep">Yes, I'll keep them for my next shift</Button>
-			<Button variant="row" name="blank" value="give-back">Yes, and I'll give them back</Button>
-			<Button variant="row" name="blank" value="none">No, I don't have any</Button>
-		</form>
-	{:else}
-		<h1>{data.went ? `Thank you, ${data.first}.` : "Sorry you couldn't make it. Thanks for telling us."}</h1>
-		{#if data.summary}<p>{data.summary}</p>{/if}
-		{#if data.pickupFrom}<p>{data.pickupFrom}</p>{/if}
-		{#if data.nextWords?.length}
-			<section class="column">
-				<h2>What happens next</h2>
-				<ol>
-					{#each data.nextWords as line (line)}<li>{line}</li>{/each}
-				</ol>
-			</section>
-		{/if}
-		<section class="column">
-			{#if data.ahead}
-				<h2>Your next shift</h2>
-				<p>{data.ahead.where}, {data.ahead.words}</p>
-				<div class="actions"><Button variant="primary" href={`/v/${data.token}`}>See your shifts</Button></div>
-			{:else}
-				<h2>Go again?</h2>
-				{#each data.again ?? [] as s (s.key)}
-					<form method="POST" action={`/v/${data.token}?/take`} class="spot">
-						<input type="hidden" name="shift" value={s.key} />
-						{#if data.kept}<input type="hidden" name="has" value="have" />{/if}
-						<span>{s.words}</span>
-						<Button variant="row">Take this spot</Button>
-					</form>
-				{/each}
-				<div class="actions"><Button variant="primary" href={`/v/${data.token}#open-spots`}>Pick your next shift</Button></div>
-			{/if}
-		</section>
-		<form method="POST" action={action('places')} class="column">
-			<div class="field">
+			<form method="POST" action={thanksAction('places')} class="field more-place">
 				<label for="places">Know a good place to petition? <span class="quiet">(you can skip this)</span></label>
 				<textarea id="places" name="places" rows="2">{data.places}</textarea>
-			</div>
-			<div class="actions"><Button variant="row">Send this place</Button></div>
-		</form>
-	{/if}
-</main>
+				{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
+				{#if data.saved}<p role="status">Saved. Thank you.</p>{/if}
+				<div><Button variant="row">Send this place</Button></div>
+			</form>
+		{:else if data.step === 'check'}
+			{@render stepBar()}
+			<h1>Check and send</h1>
+			<p class="quiet">Nothing is sent until you press the blue button.</p>
+			{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
+			<section class="paper panel">
+				<ul class="answers">
+					{#each data.rows as r (r.label)}
+						<li>
+							<p class="l">{r.label}</p>
+							<p>{r.words}</p>
+							<p><a class="back" href={r.href}>Change</a></p>
+						</li>
+					{/each}
+				</ul>
+				<form method="POST" action={data.sendAction} class="row foot">
+					<Button variant="primary">Send</Button>
+					<a class="back" href={data.backHref}>Back</a>
+				</form>
+			</section>
+		{:else}
+			<form method="GET" action={self} class="flow">
+				{@render carried()}
+				{@render stepBar()}
+				{#if data.step === 'went'}
+					<h1 id="q-went">Did you go to your shift?</h1>
+					<p class="quiet">{data.when}</p>
+					{@render choices('went', WENT, data.draft.went, 'q-went')}
+					{#if data.draft.went === 'changed'}
+						<div class="field">
+							<label for="what">What was different? <span class="quiet">(you can skip this)</span></label>
+							<input id="what" name="what" type="text" maxlength="500" value={data.draft.what ?? ''} />
+						</div>
+					{/if}
+				{:else if data.step === 'sheets'}
+					<h1>Sheets</h1>
+					<div class="field">
+						<label for="sig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine.</span></label>
+						<input id="sig" name="sig" type="number" inputmode="numeric" min="0" max="10000" value={data.draft.sig ?? ''} />
+					</div>
+					<fieldset class="field">
+						<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
+						<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
+						<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
+						<p class="quiet">We message you to set when and where. Only an organizer collects signed sheets.</p>
+					</fieldset>
+					{#if data.nextDay}
+						<div class="field">
+							<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
+							{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
+						</div>
+						{#if data.draft.blank === 'more'}
+							<div class="asks">
+								<SheetsQuestions typed={{ n: data.draft.n === null ? '' : String(data.draft.n), how: data.draft.how ?? '' }} />
+							</div>
+						{/if}
+					{/if}
+				{:else}
+					<h1 id="q-place">What was the place like?</h1>
+					<p class="quiet">This tells us whether to schedule it again, and when.</p>
+					{@render choices('place', PLACE, data.draft.place, 'q-place')}
+					{#if data.draft.place === 'time'}
+						<div class="field">
+							<label for="time">What time would be better? <span class="quiet">(you can skip this)</span></label>
+							<input id="time" name="time" type="text" maxlength="500" value={data.draft.time ?? ''} />
+						</div>
+					{/if}
+					<div class="field">
+						<label for="note">Anything else about the place? <span class="quiet">(you can skip this)</span></label>
+						<textarea id="note" name="note" rows="2" maxlength="500">{data.draft.note ?? ''}</textarea>
+					</div>
+				{/if}
+				{@render foot()}
+			</form>
+		{/if}
+	</main>
 {/if}
 
 <style>
-	main {
+	main,
+	.flow {
 		display: flex;
 		flex-direction: column;
 		gap: var(--gap-row);
 	}
 	p,
-	h1,
-	h2 {
+	h1 {
 		margin: 0;
 	}
-	.keys,
-	.column {
+	h1 + .quiet {
+		margin-top: calc(-1 * var(--space-2));
+	}
+	.steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		color: var(--text-muted);
+	}
+	.steps li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.steps li span {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		border: 2px solid var(--section-400);
+		font-weight: 700;
+		font-size: var(--fs-label);
+	}
+	.steps li.now {
+		color: var(--text-strong);
+		font-weight: 700;
+	}
+	.steps li.now span {
+		background: var(--accent-fill);
+		border-color: var(--accent-fill);
+		color: var(--on-fill);
+	}
+	.steps li.was span {
+		border-color: var(--accent-fill);
+		color: var(--link-hover);
+	}
+	.choose {
 		display: flex;
 		flex-direction: column;
-		gap: var(--gap-item);
+		gap: var(--space-3);
+	}
+	.big {
+		min-height: 56px;
+		font-size: var(--fs-h2);
+		justify-content: flex-start;
+		text-align: left;
+		color: var(--text-strong);
+	}
+	.big[aria-pressed='true'] {
+		background: var(--azurite-wash);
+		border: 2px solid var(--accent-fill);
+		box-shadow: none;
+		color: var(--link-hover);
 	}
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: var(--space-2);
 		margin: 0;
 		min-width: 0;
 		padding: 0;
 		border: 0;
+		color: var(--text);
+	}
+	.field legend {
+		padding: 0;
+		margin-bottom: var(--space-2);
 	}
 	.field input[type='text'],
-	.field input[type='number'],
 	.field textarea {
-		max-width: 100%;
+		width: 100%;
+		max-width: 28rem;
 		box-sizing: border-box;
 	}
-	.actions,
-	.spot {
+	.field input[type='number'] {
+		width: 7rem;
+		font-size: var(--fs-h2);
+	}
+	.choice {
+		color: var(--text);
+	}
+	.row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-3) var(--space-4);
+	}
+	.answers {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.answers li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.answers li:first-child {
+		border-top: 0;
+	}
+	.answers .l {
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.foot {
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.back {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--control-min);
+		color: var(--link);
+	}
+	.err {
+		color: var(--danger);
+		font-weight: 700;
+	}
+	/* The count and how questions open under "No, I need more", in the flow as the mockup has them. */
+	.asks {
+		display: flex;
+		flex-direction: column;
+		margin-inline: calc(-1 * var(--pad-card));
+	}
+	.more-place {
+		padding-top: var(--space-4);
+		border-top: 1px solid var(--rule);
+	}
+	/* The form's default key for Enter: off screen, out of the tab order. */
+	.enter {
+		position: absolute;
+		left: -100vw;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
 	}
 </style>

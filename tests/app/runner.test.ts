@@ -6,7 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { cancelRun, finishRun, keeperReceived, petitionState, planRun, receiveSigned } from '../../src/lib/server/app/petition';
 import { isPick, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
-import { keeperWho, keepForAnotherRun, settleNotCome } from '../../src/lib/server/app/runner';
+import { giverFirst, keeperWho, keepForAnotherRun, personForOrganizer, setCarrying, settleNotCome, setWhenWhere, signedTotal } from '../../src/lib/server/app/runner';
 import { calledOff, cameAfterAll, cantDo, carrying, closeSuggestion, recommend, recommendedFor, fromStock, gotBlank, gotItIllGo, myRuns, notCome, openRunsNear, runNeeds, runnerStock, stockAfter, streetOf, takeRun, yourSheets } from '../../src/lib/server/app/runner';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -38,7 +38,7 @@ beforeEach(async () => {
 	orgId = await seededGroup(db);
 	await db
 		.update(schema.org)
-		.set({ mode: 'moved', petition_on: true, drop_spots: [{ name: 'Campaign office', taker: DANA }] })
+		.set({ mode: 'moved', petition_on: true, runner_pool: true, drop_spots: [{ name: 'Campaign office', taker: DANA }] })
 		.where(eq(schema.org.id, orgId));
 	await scoped().insert(schema.member, { email: DANA, role: 'organizer', name: 'Dana Organizer' });
 	for (const p of [
@@ -67,9 +67,9 @@ const stock = (sheets: number, date = '2025-12-07') =>
 		runner_key: ALEX
 	});
 
-/** An open run with no runner (C4). */
+/** An open run with no runner (C4), asked of the runners (spec 7: the pool is on in these tests). */
 const openRunFor = async (person: string, kind: 'delivery' | 'pickup', date = '2025-12-09', where: string | null = null, sheets: number | null = null) =>
-	(await scoped().insert(schema.sheet_run, { kind, person_key: person, runner: null, date, where_text: where, sheets }))[0];
+	(await scoped().insert(schema.sheet_run, { kind, person_key: person, runner: null, date, where_text: where, sheets, asked: true, assigned_by: DANA }))[0];
 
 describe('the two ledgers (C3, PF11)', () => {
 	test('runner stock is its own ledger and never a holder', async () => {
@@ -206,7 +206,8 @@ describe("What you're carrying and the stock line (G11, G12)", () => {
 		await finishRun(db, orgId, `volunteer:${ALEX}`, made.id, { sheets: 10, signatures: 34, where: null }, TODAY);
 		expect(await carrying(db, orgId, ALEX)).toEqual({
 			blank: 60,
-			signed: [{ from: 'Finley', sheets: 10, since: TODAY, due: '2025-12-18', keeper: 'Dana' }]
+			signed: [{ from: 'Finley', sheets: 10, since: TODAY, due: '2025-12-18', keeper: 'Dana' }],
+			signedTotal: 10
 		});
 		// Once the keeper has them, they are not carried.
 		expect(await keeperReceived(db, orgId, DANA, ALEX, [{ bookingKey: 'app:booking-fin', sheets: 10 }])).toMatchObject({ ok: true });
@@ -370,8 +371,10 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		expect((await updates()).some((i) => i.id === `run-not-come:${id}`)).toBe(false);
 	});
 
-	test("I can't do it puts the run back in the open list", async () => {
+	test("I can't do it puts an asked run back in the open list", async () => {
 		const id = await deliver('2025-12-09');
+		// Dana asked the runners about it (spec 7): it stays asked when Alex gives it back.
+		await scoped().update(schema.sheet_run, { asked: true }, eq(schema.sheet_run.id, id));
 		expect(await cantDo(db, orgId, ALEX, id)).toMatchObject({ ok: true });
 		expect((await runOf(id)).runner).toBeNull();
 		expect((await openRunsNear(db, orgId, MORGAN, TODAY)).map((r) => r.runId)).toContain(id);
@@ -879,5 +882,161 @@ describe('last verification: one Updates item per run (D)', () => {
 			expect(ids).toEqual([`run-dropped:${run.id}`]);
 			await scoped().update(schema.sheet_run, { flag: 'replaced' }, eq(schema.sheet_run.id, run.id));
 		}
+	});
+});
+
+describe('E2: the Sheet runs calendar (spec 7)', () => {
+	const runOf = async (id: string) => (await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, id)))[0];
+	const pool = (on: boolean) => db.update(schema.org).set({ runner_pool: on }).where(eq(schema.org.id, orgId));
+	const given = async (runner = { name: 'Alex Sample', key: ALEX }, by = DANA) => {
+		const made = await planRun(db, orgId, by, { kind: 'delivery', personKey: ROWAN, runner: runner.name, runnerKey: runner.key, date: '2025-12-09', where: null, sheets: 40, runnerKnows: false });
+		if (!made?.ok) throw new Error('not planned');
+		return made.id;
+	};
+
+	test('with the pool off no run shows to the runners, and none can be taken', async () => {
+		await pool(false);
+		const run = await openRunFor(FINLEY, 'pickup', TODAY, '12 Mock Ave NE');
+		expect(await openRunsNear(db, orgId, ALEX, TODAY)).toEqual([]);
+		expect(await takeRun(db, orgId, ALEX, run.id)).toMatchObject({ ok: false });
+		expect((await runOf(run.id)).runner).toBeNull();
+	});
+
+	test('with the pool on only the runs asked of the runners show, and only those can be taken', async () => {
+		const asked = await openRunFor(FINLEY, 'pickup', TODAY, '12 Mock Ave NE');
+		const quiet = (await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: JORDAN, runner: null, date: TODAY, where_text: '9 Fixture Rd SW', sheets: 20 }))[0];
+		expect((await openRunsNear(db, orgId, ALEX, TODAY)).map((r) => r.runId)).toEqual([asked.id]);
+		expect(await takeRun(db, orgId, ALEX, quiet.id)).toMatchObject({ ok: false });
+		const took = await takeRun(db, orgId, ALEX, asked.id);
+		expect(took).toMatchObject({ ok: true, words: "It's yours. Finley's number and address are on the run now. Your organizers see that you have it." });
+	});
+
+	test('a run an organizer gives records who gave it, and is no longer asked', async () => {
+		const id = await given();
+		expect(await runOf(id)).toMatchObject({ assigned_by: DANA, asked: false });
+		// Filling an asked open run names the organizer too.
+		const open = await openRunFor(FINLEY, 'pickup');
+		await scoped().update(schema.sheet_run, { assigned_by: null }, eq(schema.sheet_run.id, open.id));
+		expect(await planRun(db, orgId, DANA, { kind: 'pickup', personKey: FINLEY, runner: 'Morgan Fixture', runnerKey: MORGAN, date: TODAY, where: null, sheets: null, runnerKnows: false, runId: open.id })).toMatchObject({ ok: true });
+		expect(await runOf(open.id)).toMatchObject({ assigned_by: DANA, asked: false });
+		// A runner taking a run is not an organizer giving it.
+		const taken = await openRunFor(JORDAN, 'pickup');
+		await takeRun(db, orgId, ALEX, taken.id);
+		expect((await runOf(taken.id)).assigned_by).toBe(DANA);
+	});
+
+	test('When and where saves the text, who and when; the runner or an organizer, nobody else', async () => {
+		const id = await given();
+		const saved = await setWhenWhere(db, orgId, `volunteer:${ALEX}`, id, "  Mon 9 am,   at Rowan's door ");
+		expect(saved).toMatchObject({ ok: true, words: 'Saved. Dana sees when and where.' });
+		const row = await runOf(id);
+		expect(row).toMatchObject({ when_where: "Mon 9 am, at Rowan's door", when_where_by: `volunteer:${ALEX}`, runner_knows: true });
+		expect(row.when_where_at).toEqual(NOW);
+		// Tracked, with Undo.
+		const [line] = await scoped().select(schema.change, eq(schema.change.id, saved!.ok ? saved!.change : ''));
+		expect(line.words).toBe("When and where for the delivery to Rowan E., Dec 9: Mon 9 am, at Rowan's door");
+		// An organizer changes it.
+		expect(await setWhenWhere(db, orgId, DANA, id, 'Tue 6 pm, at the library')).toMatchObject({ ok: true, words: 'Saved. Alex sees it on the run too.' });
+		expect(await runOf(id)).toMatchObject({ when_where: 'Tue 6 pm, at the library', when_where_by: DANA });
+		// Another runner, a volunteer, an empty line: refused, nothing saved.
+		expect(await setWhenWhere(db, orgId, `volunteer:${MORGAN}`, id, 'Wed')).toMatchObject({ ok: false });
+		expect(await setWhenWhere(db, orgId, `volunteer:${ROWAN}`, id, 'Wed')).toMatchObject({ ok: false });
+		expect(await setWhenWhere(db, orgId, 'stranger@example.org', id, 'Wed')).toMatchObject({ ok: false });
+		expect(await setWhenWhere(db, orgId, `volunteer:${ALEX}`, id, '   ')).toMatchObject({ ok: false });
+		expect((await runOf(id)).when_where).toBe('Tue 6 pm, at the library');
+		await undo(db, orgId, line.id, DANA);
+		// A synced group: none.
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect(await setWhenWhere(db, orgId, `volunteer:${ALEX}`, id, 'Wed')).toBeNull();
+	});
+
+	test('Undo works on a run once When and where is set: a second When and where, and I can\'t do it (final review I1)', async () => {
+		const id = await given();
+		await setWhenWhere(db, orgId, DANA, id, 'Mon 9 am, at the door');
+		const second = await setWhenWhere(db, orgId, DANA, id, 'Tue 6 pm, at the library');
+		if (!second?.ok) throw new Error('not saved');
+		expect(await undo(db, orgId, second.change, DANA)).toMatchObject({ ok: true });
+		const back = await runOf(id);
+		expect(back.when_where).toBe('Mon 9 am, at the door');
+		expect(back.when_where_at).toBeInstanceOf(Date);
+		// Any later change to the run undoes too, with when_where_at put back as a time.
+		const gave = await cantDo(db, orgId, ALEX, id);
+		if (!gave?.ok) throw new Error('not given back');
+		expect(await undo(db, orgId, gave.change, DANA)).toMatchObject({ ok: true });
+		expect(await runOf(id)).toMatchObject({ runner_key: ALEX, when_where: 'Mon 9 am, at the door' });
+	});
+
+	test('setCarrying makes the ledger total equal the typed counts, one handoff each way', async () => {
+		await stock(60);
+		// Alex picked up 10 signed sheets from Finley.
+		await scoped().insert(schema.handoff, { source_key: 'app:fin-pick', source_row: 0, person_key: FINLEY, date: TODAY, what_happened: 'Signed sheets with runner', sheets: 10, runner_key: ALEX });
+		const before = (await handoffs()).length;
+		const up = await setCarrying(db, orgId, ALEX, 72, 13);
+		expect(up).toMatchObject({ ok: true, words: 'Saved. You have 72 blank and 13 signed sheets.' });
+		let rows = await handoffs();
+		expect(rows.length).toBe(before + 2);
+		expect(runnerStock(rows, ALEX)).toBe(72);
+		expect(signedTotal(rows, ALEX)).toBe(13);
+		expect(await carrying(db, orgId, ALEX)).toMatchObject({ blank: 72, signedTotal: 13 });
+		// Fewer: still one row each.
+		expect(await setCarrying(db, orgId, ALEX, 20, 4)).toMatchObject({ ok: true });
+		rows = await handoffs();
+		expect(rows.length).toBe(before + 4);
+		expect(runnerStock(rows, ALEX)).toBe(20);
+		expect(signedTotal(rows, ALEX)).toBe(4);
+		// Only one count changed: one row.
+		expect(await setCarrying(db, orgId, ALEX, 25, 4)).toMatchObject({ ok: true });
+		expect((await handoffs()).length).toBe(before + 5);
+		// The same counts again: nothing written.
+		expect(await setCarrying(db, orgId, ALEX, 25, 4)).toMatchObject({ ok: false });
+		expect((await handoffs()).length).toBe(before + 5);
+		// The stock rows are no one's volunteer ledger: Alex's own sheets out stay 0.
+		expect(sheetsOutFrom((await handoffs()).filter((h) => h.person_key === ALEX))).toBe(0);
+		// Not a runner, or not a count: refused.
+		expect(await setCarrying(db, orgId, ROWAN, 5, 0)).toMatchObject({ ok: false });
+		expect(await setCarrying(db, orgId, ALEX, -1, 0)).toMatchObject({ ok: false });
+		// Undo takes the first save back, both rows in one batch.
+		if (!up?.ok) throw new Error('not saved');
+		const [line] = await scoped().select(schema.change, eq(schema.change.id, up.change));
+		const batch = (await scoped().select(schema.change)).filter((c) => c.batch === line.batch);
+		expect(batch).toHaveLength(2);
+	});
+
+	test('a stock never logged counts from zero, so the typed count stands', async () => {
+		const id = await given({ name: 'Alex Sample', key: ALEX });
+		await finishRun(db, orgId, `volunteer:${ALEX}`, id, { sheets: null, signatures: null, where: null }, TODAY);
+		expect(runnerStock(await handoffs(), ALEX)).toBe(-40);
+		expect(await setCarrying(db, orgId, ALEX, 15, 0)).toMatchObject({ ok: true });
+		expect(runnerStock(await handoffs(), ALEX)).toBe(15);
+	});
+
+	test("I can't do it names the organizer who gave the run, and hands it back", async () => {
+		const id = await given();
+		const done = await cantDo(db, orgId, ALEX, id);
+		expect(done).toMatchObject({ ok: true, words: "Done. Dana gets Tue 9 Dec's run for Rowan back to give to someone else." });
+		expect(await runOf(id)).toMatchObject({ runner: null, runner_key: null, assigned_by: DANA, flag: 'dropped' });
+		const [line] = await scoped().select(schema.change, eq(schema.change.id, done!.ok ? done!.change : ''));
+		expect(line.words).toBe("Alex Sample can't do the delivery to Rowan E., Dec 9. It goes back to Dana.");
+		// A run nobody gave: "Your organizer".
+		const legacy = (await scoped().insert(schema.sheet_run, { kind: 'pickup', person_key: FINLEY, runner: 'Alex Sample', runner_key: ALEX, date: TODAY }))[0];
+		expect(await cantDo(db, orgId, ALEX, legacy.id)).toMatchObject({ words: "Done. Your organizer gets Mon 8 Dec's run for Finley back to give to someone else." });
+	});
+
+	test('an organizer is matched to People by email: their name, and their runs on their own link', async () => {
+		// Jo signs in with no name on file; People has Jo, a runner, by the same email.
+		await scoped().insert(schema.member, { email: 'jo@example.org', role: 'organizer', name: null });
+		await scoped().insert(schema.person, { source_key: 'email:jo@example.org', source_row: 0, name: 'Jo Organizer', email: ' Jo@Example.org ', can_run_sheets: true });
+		expect((await personForOrganizer(db, orgId, 'JO@example.org'))?.source_key).toBe('email:jo@example.org');
+		expect(await personForOrganizer(db, orgId, `volunteer:${ALEX}`)).toBeNull();
+		expect(await giverFirst(db, orgId, 'jo@example.org')).toBe('Jo');
+		expect(await giverFirst(db, orgId, DANA)).toBe('Dana');
+		expect(await giverFirst(db, orgId, 'nobody@example.org')).toBeNull();
+		// Jo gives Alex a run: Alex sees who, and I can't do it goes back to Jo by name.
+		const id = await given({ name: 'Alex Sample', key: ALEX }, 'jo@example.org');
+		expect((await myRuns(db, orgId, ALEX, TODAY)).find((r) => r.id === id)).toMatchObject({ giver: 'Jo', phone: '202-555-0102', whenWhere: null });
+		expect(await cantDo(db, orgId, ALEX, id)).toMatchObject({ words: "Done. Jo gets Tue 9 Dec's run for Rowan back to give to someone else." });
+		// Jo runs sheets as that person: a run given to Jo's person is on Jo's own runs.
+		const own = await given({ name: 'Jo Organizer', key: 'email:jo@example.org' }, DANA);
+		expect((await myRuns(db, orgId, 'email:jo@example.org', TODAY)).map((r) => r.id)).toEqual([own]);
 	});
 });

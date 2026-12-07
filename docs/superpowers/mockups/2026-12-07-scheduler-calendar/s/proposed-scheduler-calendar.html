@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: the scheduler as a calendar</title><link rel="stylesheet" href="app.css"><style>
+/*
+VOICE: plain and calm, for a 63-year-old organizer who was overwhelmed; one thing to do per screen.
+IDEA: a wall calendar with the open shifts pencilled in; tap a day, the day's sheet opens.
+PICTURE: the month grid itself, large, with each day's open-shift count; the browser frame says which link it is.
+COLOUR and TYPE: the app's own tokens (app.css), azurite for days you can book, Atkinson Hyperlegible 18px and up.
+LAYOUT: phone is one screen at a time; desktop is calendar left, the picked day right, as Calendly does it.
+*/
+body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
+.rv{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--text-strong);color:var(--on-fill);font-size:15px}
+.rv .in{max-width:1240px;margin:0 auto;padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.rv b{flex:1 1 220px}
+.rv nav{display:flex;flex-wrap:wrap;gap:4px}
+.rv button{font:inherit;font-size:15px;min-height:36px;padding:0 10px;border-radius:4px;border:1px solid var(--section-600);background:var(--section-800);color:var(--on-fill);cursor:pointer}
+.rv button[aria-pressed=true]{background:var(--on-fill);color:var(--text-strong);font-weight:700}
+.rv .hint{flex-basis:100%;opacity:.8}
+@media(max-width:600px){body{padding-bottom:210px}.rv .hint{display:none}}
+.stage{padding:24px 12px 0;display:flex;justify-content:center}
+.fit{width:100%;max-width:1240px;display:flex;justify-content:center}
+.dev{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:clip;box-shadow:0 6px 24px rgba(0,0,0,.18);flex:none}
+.dev.phone{width:390px;min-height:760px}
+.dev.desk{width:1200px;min-height:760px}
+.url{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--section-150);border-bottom:1px solid var(--section-300);font-size:15px;color:var(--text-muted)}
+.url span{flex:1;background:var(--surface-raised);border:1px solid var(--section-300);border-radius:14px;padding:3px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbar{background-color:var(--metal-lo);background-image:var(--metal);border-bottom:1px solid var(--metal-edge);padding:10px 16px}
+.vbar strong{font-size:20px;color:var(--text-strong)}
+.vbar span{display:block;font-size:15px;color:var(--section-800)}
+.pg{padding:16px;display:flex;flex-direction:column;gap:16px}
+.desk .pg{padding:24px 32px;max-width:1200px}
+.desk .pg.narrow{max-width:720px;margin:0 auto}
+.desk h1{font-size:34px}
+.desk .pg{font-size:20px}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+.cal{display:flex;flex-direction:column;gap:8px}
+.cal h2{font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.grid .wd{text-align:center;font-size:15px;color:var(--text-muted);padding:2px 0}
+/* A day is bookable or not (Calendly): a tinted circle with a bold number, or plain grey. No counts, boxes or key. */
+.d{min-height:52px;background:none;border:0;font:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0;color:var(--text-muted)}
+.desk .d{min-height:78px}
+.d .n{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;font-size:18px;line-height:1}
+.desk .d .n{width:58px;height:58px;font-size:22px}
+.d.open{cursor:pointer;color:var(--link-hover)}
+.d.open .n{background:var(--azurite-wash);font-weight:700}
+.d.open:hover .n{box-shadow:0 0 0 2px var(--accent-fill)}
+.d.sel .n{background:var(--accent-fill);color:var(--on-fill)}
+.d.past{opacity:.45}
+.d.today .n{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.d .b{font-size:13px;font-weight:700;line-height:1;color:var(--success)}
+.d .b .w{display:none}.desk .d .b .w{display:inline}
+.ics{display:flex;flex-direction:column;gap:6px}
+.d .b.p{color:var(--link-hover)}
+.d.pk .n{box-shadow:0 0 0 3px var(--accent-fill)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:16px;color:var(--text-muted)}
+.steps li{display:flex;align-items:center;gap:6px}
+.steps li span{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--section-400);font-weight:700;font-size:14px}
+.steps li.now{color:var(--text-strong);font-weight:700}
+.steps li.now span{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-fill)}
+.steps li.was span{border-color:var(--accent-fill);color:var(--link-hover)}
+.tray{background:var(--azurite-wash);border:2px solid var(--accent-fill);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.tray ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.tray li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px}
+.tag.picked{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
+.shifts li.is-picked{background:var(--azurite-wash)}
+.col{display:flex;flex-direction:column;gap:16px}
+.calswitch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius);box-shadow:var(--inset)}
+.calswitch .key{flex:1 1 10rem;min-height:48px;font-size:19px;background-color:var(--metal-lo);background-image:var(--metal);border:1px solid var(--metal-edge);color:var(--text-strong)}
+.calswitch .key[aria-pressed=true]{background:var(--paper);border:2px solid var(--accent-fill);box-shadow:none}
+.calswitch .key{flex-direction:column;gap:0;line-height:1.2;padding:6px 10px}
+.calswitch .count{display:block;font-size:15px;font-weight:400;color:var(--text-muted)}
+.d.run.open{color:var(--limonite-ink)}
+.d.run.open .n{background:var(--limonite-wash)}
+.d.run.sel .n{background:var(--limonite-fill);color:var(--on-fill)}
+.book-h.run-h{background:var(--limonite-fill)}
+.tag.drop{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
+.tag.pick{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
+.shifts.runs li{grid-template-columns:6.4em minmax(0,1fr)}
+.before ul{margin:4px 0 0;padding-left:1.2em;list-style:disc;display:flex;flex-direction:column;gap:4px}
+.draft{display:inline-block;margin-left:8px;padding:0 6px;font-size:14px;font-weight:700;color:var(--limonite-ink);background:var(--limonite-wash);border:1px dashed var(--limonite-fill);border-radius:4px}
+.ph{display:inline;padding:0 4px;border:1px dashed var(--limonite-fill);border-radius:4px;color:var(--limonite-ink);background:var(--limonite-wash);font-size:16px}
+.ph::before{content:'['}.ph::after{content:']'}
+.tag.way{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill);align-self:flex-start}
+.what>.tag.ok{align-self:flex-start}
+.tag.asked{align-self:flex-start;color:var(--section-800);background:var(--section-100);border-style:dashed}
+.d.run.asked .n{background:var(--paper);border:2px dashed var(--limonite-fill)}
+.org-note .bank button{font-size:15px}
+.agree{display:flex;flex-direction:column;gap:4px}
+.agree .row{gap:8px}
+.agree input{flex:1 1 14rem;max-width:22rem}
+.agreed{margin:0;padding:6px 10px;background:var(--success-wash);border-radius:var(--radius)}
+a.key{text-decoration:none}
+.carryrow{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
+.carryrow input{width:7rem;font-size:22px}
+.carryrow p{margin:0}
+.carrybig{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:20px}
+.carrybig b{font-size:28px;color:var(--text-strong)}
+.mini-person{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 12px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius)}
+.fu-band{background:var(--limonite-wash);border-left:6px solid var(--limonite-fill);border-radius:var(--radius);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.fu-band h2{font-size:24px}
+.choose.stack-col{flex-direction:column}
+.choose.stack-col .big{flex:none;justify-content:flex-start;text-align:left}
+.field{display:flex;flex-direction:column;gap:6px}
+.field input[type=text],.field textarea{max-width:28rem;width:100%}
+.answers{list-style:none;margin:0;padding:0}
+.answers li{padding:12px 14px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:2px}
+.answers li:first-child{border-top:0}
+.answers .l{font-weight:700;color:var(--text-strong)}
+.err{color:var(--danger);font-weight:700}
+.org-note{max-width:720px;margin:16px auto 0;padding:12px 16px;border:2px dashed var(--section-600);border-radius:var(--radius);background:var(--paper);font-size:16px;display:flex;flex-direction:column;gap:6px}
+.org-note .l{font-weight:700}
+.book-area{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.book-h{background:var(--accent-fill);border-radius:var(--radius);padding:10px 14px}
+.book-h h2{color:var(--on-fill);font-size:24px}
+.desk .book-h h2{font-size:26px}
+.choose{display:flex;flex-wrap:wrap;gap:12px}
+.choose .big{min-height:56px;font-size:20px;padding:0 22px;flex:1 1 14rem}
+.choose .key[aria-pressed=true]{background:var(--azurite-wash);border:2px solid var(--accent-fill);box-shadow:none;color:var(--link-hover)}
+.panel{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);display:flex;flex-direction:column}
+.panel>header{padding:10px 14px;border-bottom:1px solid var(--metal-edge);background-color:var(--metal-lo);background-image:var(--metal);border-radius:var(--radius) var(--radius) 0 0}
+.panel>header h2{font-size:22px}
+.desk .panel>header h2{font-size:24px}
+.shifts{list-style:none;margin:0;padding:0}
+.shifts li{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:4px 14px;padding:14px;border-top:1px solid var(--rule)}
+.shifts li:first-child{border-top:0}
+.phone .shifts li{grid-template-columns:4.4em minmax(0,1fr);gap:4px 10px}
+.t{font-weight:700;color:var(--text-strong);line-height:1.25}
+.t small{display:block;font-weight:400;color:var(--text-muted);font-size:15px}
+.what{display:flex;flex-direction:column;gap:6px}
+.what strong{color:var(--text-strong)}
+.what .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tag{display:inline-block;font-size:15px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--section-100);border:1px solid var(--section-300)}
+.tag.ok{color:var(--success);background:var(--success-wash);border-color:var(--success-fill)}
+.tag.tbc{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
+.full{opacity:.6}
+.spots{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex-basis:100%;order:-1;color:var(--text-muted)}
+.spots b{color:var(--text-strong)}
+.spots .marks{gap:5px}
+.spots .dot{width:18px;height:18px}
+.spots .dot.ring{border-width:3px}
+.legend-dots{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;color:var(--text-muted);padding:10px 14px 0}
+.legend-dots .dot{width:14px;height:14px;vertical-align:-2px;margin-right:5px}
+.notice{padding:12px 14px;border-radius:var(--radius);background:var(--success-wash);color:var(--success);border-left:6px solid var(--success-fill)}
+.swap{padding:12px 14px;border-radius:var(--radius);background:var(--azurite-wash);border-left:6px solid var(--accent-fill)}
+.sum{padding:14px;display:flex;flex-direction:column;gap:4px}
+.sum .big{font-size:24px;font-weight:700;color:var(--text-strong)}
+.q{padding:14px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:8px}
+.q .l{font-weight:700;color:var(--text-strong)}
+.q .linkb,.q .key{align-self:flex-start}
+.q .opts{display:flex;flex-direction:column;gap:4px}
+.q .choice small{color:var(--text-muted);font-size:15px;margin-left:4px}
+.q input[type=number]{width:7rem;font-size:22px}
+.q .sub{padding-left:28px;display:flex;flex-direction:column;gap:4px}
+.foot{padding:14px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.err{color:var(--danger);font-weight:700}
+.linkb{align-self:flex-start;text-align:left;font:inherit;background:none;border:0;padding:0;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px}
+.mine-panel>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;background:var(--azurite-wash);background-image:none;border-left:6px solid var(--accent-fill)}
+.mine-panel .foot{border-top:1px solid var(--rule)}
+.desk .mine-panel .shifts li{grid-template-columns:9em minmax(0,1fr)}
+.empty{padding:14px;color:var(--text-muted)}
+.find{display:flex;flex-direction:column;gap:10px}
+.find input{font-size:22px;max-width:22rem;width:100%}
+/* The review notes view */
+.notes{max-width:1100px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:20px}
+.notes h1{font-size:32px}
+.notes h2{font-size:24px;margin-top:8px}
+.notes table{border-collapse:collapse;width:100%;background:var(--paper);border:1px solid var(--paper-edge);font-size:17px}
+.notes th,.notes td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid var(--rule)}
+.notes th{background:var(--section-100);font-size:15px;white-space:nowrap}
+.notes .pp td:nth-child(2){white-space:nowrap}
+.notes ul.l{list-style:disc;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.where{font-size:15px;font-weight:700;white-space:nowrap}
+@media(max-width:700px){.notes table,.notes tbody,.notes tr,.notes td{display:block}.notes thead{display:none}.notes tr{border-top:2px solid var(--section-300);padding:6px 0}.notes td{border:0;padding:4px 12px}.notes td::before{content:attr(data-l);display:block;font-size:13px;color:var(--text-muted)}}
+
+/* Sheets board (organizers): one card per handoff, moving left to right. */
+.bwho{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bwho button{font:inherit;color:var(--text-strong);font-size:16px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--section-300);background:var(--paper);cursor:pointer}
+.bwho button[aria-pressed=true]{background:var(--text-strong);color:var(--on-fill);border-color:var(--text-strong);font-weight:700}
+.board{display:flex;flex-direction:column;gap:20px}
+.desk .board{display:grid;grid-template-columns:1.25fr 1fr .8fr;gap:16px;align-items:start}
+.bcol{display:flex;flex-direction:column;gap:10px}
+.bcol>header{border-radius:var(--radius);padding:8px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bcol>header h2{font-size:22px}
+.bcol>header span{font-size:16px;font-weight:700}
+.bcol.need>header{background:var(--limonite-fill)}
+.bcol.prog>header{background:var(--azurite-wash);border:1px solid var(--accent-fill)}
+.bcol.done>header{background:var(--success-wash);border:1px solid var(--success-fill)}
+.bcol>p.quiet{margin-top:-4px}
+.bcard{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px}
+.bcard.late{border-left:6px solid var(--danger-fill)}
+.bcard .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.bcard h3{font-size:19px}
+.bcard .bwhere{font-size:16px}
+.bcard .bwhere strong{font-size:17px}
+.bcard .why{color:var(--text-strong)}
+.bcard .meta{display:flex;flex-direction:column;gap:2px;font-size:16px}
+.bcard .meta .late{color:var(--danger);font-weight:700}
+.bcard .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.bcard .pickrun{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--section-600);border-radius:var(--radius)}
+.bcard .pickrun .row{display:flex;flex-wrap:wrap;gap:6px}
+.bcard input[type=text]{width:100%}
+.tag.shift,.tag.report{color:var(--section-800)}
+.bdone{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.bdone li{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:8px 12px;font-size:16px}
+
+.hl{display:flex;flex-direction:column;gap:12px;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:16px}
+.hl h2{font-size:24px}
+.hl ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
+.hl li{font-size:22px;line-height:1.35;padding-left:14px;border-left:4px solid var(--limonite-fill)}
+.hl.mine li{font-size:20px;border-left-color:var(--accent-fill)}
+.hl .good{font-size:22px;color:var(--success);padding-left:14px;border-left:4px solid var(--success-fill)}
+.desk .hl{max-width:760px}
+.lead-big{font-size:22px}
+.hcard .bcard{padding:18px}
+.hcard .bcard h3{font-size:26px}
+.hcard .bcard .why,.hcard .bcard .meta,.hcard .bcard .bwhere{font-size:20px}
+.desk .hcard{max-width:760px}
+
+/* Phone day sheet: slides over the calendar from the bottom of the screen. */
+.scrim{position:absolute;inset:0;background:rgba(20,24,28,.45);z-index:20}
+.sheet{position:sticky;bottom:var(--sb,0);z-index:21;margin:0 -16px -16px;max-height:var(--sh,80vh);overflow:auto;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.25);padding:0 12px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet-top{position:sticky;top:0;background:var(--surface);display:flex;justify-content:flex-end;align-items:center;padding:6px 0 0;z-index:1}
+.sheet-top .grab{position:absolute;left:50%;top:8px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--section-300)}
+
+.stopkey{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.stopkey button{width:100%;height:100%;font:inherit;color:var(--text-strong);text-align:left;display:grid;grid-template-columns:auto 1fr;gap:2px 6px;align-items:center;padding:8px;border:1px solid var(--section-300);border-radius:var(--radius);background:var(--paper);cursor:pointer;min-height:36px}
+.stopkey button[aria-pressed=true]{border:2px solid var(--accent-fill);background:var(--azurite-wash)}
+.stopkey .disc{width:28px;height:28px;border-radius:50%;background:var(--text-strong);color:var(--on-fill);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+.stopkey .c{font-size:20px;font-weight:700}
+.stopkey .c small{font-size:14px;font-weight:400}
+.stopkey .nm{grid-column:1/-1;font-size:15px;line-height:1.25}
+.stopkey .k{grid-column:1/-1;font-size:14px;color:var(--text-muted)}
+.phone .stopkey{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px}
+.phone .stopkey li{flex:0 0 150px}
+.stopnow-l{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+
+.prows{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.prows ul{list-style:none;padding:0;display:flex;flex-direction:column}
+.prows li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rule)}
+</style></head>
+<body>
+<div id="app"></div>
+<div class="rv"><div class="in">
+ <b>Proposed: the scheduler as a calendar <span style="opacity:.7;font-weight:400">· made-up shifts and people · Dec 7</span></b>
+ <nav aria-label="Which link">
+  <button data-go="first">Own link, first visit</button>
+  <button data-go="back">Own link, coming back</button>
+  <button data-go="join">Sign-up link</button>
+  <button data-go="after">Own link, after a shift</button>
+  <button data-go="runner">Own link, runner</button>
+  <button data-go="high">Organizers: Highlights (Dennis)</button>
+  <button data-go="board">Organizers: Pipeline (Lea)</button>
+  <button data-go="raised">What they raised</button>
+ </nav>
+ <nav aria-label="Width">
+  <button data-w="phone">Phone</button>
+  <button data-w="desk">Desktop</button>
+ </nav>
+ <span class="hint" id="hint"></span>
+</div></div>
+<script>
+{
+const TOKEN='r7q2m9', SLUG='made-up-group', GROUP='Made-up Group';
+const PLACES=[
+ {name:'Dupont Circle farmers market',part:'Northwest',addr:'20th St and Massachusetts Ave NW'},
+ {name:'Union Market',part:'Northeast',addr:'1309 5th St NE'},
+ {name:'Eastern Market',part:'Southeast',addr:'225 7th St SE'},
+ {name:'The Wharf',part:'Southwest',addr:'Wharf St and Maine Ave SW'},
+ {name:'Columbia Heights Metro',part:'Northwest',addr:'14th St and Irving St NW'},
+ {name:'Brookland Metro',part:'Northeast',addr:'Michigan Ave and 10th St NE'},
+ {name:'Anacostia Library',part:'Southeast',addr:'1800 Good Hope Rd SE'}];
+const TIMES=[['10 am','1 pm'],['1 pm','4 pm'],['4 pm','7 pm'],['10 am','1 pm']];
+const PER_DOW=[3,1,1,1,2,2,4];
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const TODAY=7;
+const SHIFTS=[];
+function makeShifts(){
+SHIFTS.length=0;
+for(let d=TODAY;d<=31;d++){
+ const dow=new Date(2026,11,d).getDay();
+ let n=(d===24||d===25)?0:(d===31?1:PER_DOW[dow]);
+ for(let i=0;i<n;i++){
+  const p=PLACES[(d*3+i*2)%PLACES.length], spots=(d+i)%2?4:6;
+  let open=1+(d*5+i*3)%spots; if((d*3+i)%7===2)open=0;
+  SHIFTS.push({id:`${d}-${i}`,day:d,from:TIMES[i][0],to:TIMES[i][1],place:p,spots,open});
+ }
+}
+SHIFTS.push({id:'19-x',day:19,from:'1 pm',to:'4 pm',place:{name:'Place to be confirmed',part:'Northeast',addr:null},spots:4,open:4,tbc:true});
+}
+const dayWords=d=>`${DAYS[new Date(2026,11,d).getDay()]} ${d} December`;
+const shortDay=d=>`${DAYS[new Date(2026,11,d).getDay()]} ${d} Dec`;
+const of=id=>SHIFTS.find(s=>s.id===id);
+const onDay=d=>SHIFTS.filter(s=>s.day===d).sort((a,b)=>TIMES.findIndex(t=>t[0]===a.from)-TIMES.findIndex(t=>t[0]===b.from));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let S;
+const start=go=>{
+ makeShifts();
+ const runner=go==='runner', back=go==='back'||go==='after'||runner, after=go==='after';
+ makeRuns();
+ S={go,w:S?S.w:(innerWidth<760?'phone':'desk'),screen:go==='join'?'find':'cal',day:null,shift:null,
+  booked:back?['12-0','17-0']:[],hasSheets:back,swap:null,notice:null,found:false,typed:'',err:null,need:null,how:null,
+  picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
+  today:after||go==='board'||go==='high'?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
+  runner,cal:'shifts',runsMine:runner?['r8-0','r10-0','r12-1','r14-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null,
+  board:go==='board'||go==='high'?BOARD.map(x=>({...x})):[],hIdx:0,bstop:null,pref:null,bwho:'all',choose:null,bEdit:null,
+  pool:false,agreed:runner?{'r8-0':'Mon 9 am, at Sam\'s door'}:{},agreeEdit:null,sheetState:after?{'12-0':'hand','17-0':'hand'}:back?{'12-0':'hand','17-0':'way'}:{}};
+ if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
+ try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
+ render();
+};
+// Moving between screens adds a browser history step, so the Back button walks back through the flow.
+// Picks and answers are not history: going back never loses them, and nothing is saved until Book.
+// If this frame refuses history, the in-page Back walks a trail of its own instead.
+let useHist=true;
+const goTo=(screen,day)=>{S.trail.push({screen:S.screen,day:S.day});S.screen=screen;if(day!==undefined)S.day=day;S.err=null;try{history.pushState({go:S.go,screen:S.screen,day:S.day},'')}catch(e){useHist=false}render()};
+const goBack=()=>{if(useHist){history.back();return}const p=S.trail.pop();if(p){S.screen=p.screen;S.day=p.day;S.err=null;render()}};
+addEventListener('popstate',e=>{const st=e.state;if(!st||st.go!==S.go)return;S.trail.pop();S.screen=st.screen;S.day=st.day;S.err=null;render()});
+const isPicked=s=>S.picked.includes(s.id);
+const clash=s=>[...S.booked,...S.picked].map(of).some(o=>o.id!==s.id&&o.day===s.day&&o.from===s.from);
+const needSheets=()=>!S.hasSheets&&!S.swap;
+const isMine=s=>S.booked.includes(s.id);
+const firstOpenDay=()=>{for(let d=S.today;d<=31;d++)if(onDay(d).some(s=>s.open>0&&!isMine(s)))return d;return S.today};
+const url=()=>S.go==='board'||S.go==='high'?'volunteer.ankitdc.org/pipeline':S.go==='join'&&!S.found?`volunteer.ankitdc.org/join/${SLUG}`:`volunteer.ankitdc.org/v/${TOKEN}`;
+const desk=()=>S.w==='desk';
+
+function calHTML(){
+ const first=new Date(2026,11,1).getDay();
+ let cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd" aria-hidden="true">${w}</div>`).join('');
+ for(let i=0;i<first;i++)cells+='<div></div>';
+ const sel=desk()?(S.day||firstOpenDay()):S.day;
+ for(let d=1;d<=31;d++){
+  const list=onDay(d), open=list.filter(s=>s.open>0&&!isMine(s)).length, mine=list.some(isMine), pk=list.some(isPicked);
+  const past=d<S.today, can=!past&&(open>0||mine);
+  const cls=['d',past?'past':'',can?'open':'none',d===S.today?'today':'',pk?'pk':'',sel===d&&can?'sel':''].join(' ');
+  const label=`${dayWords(d)}${can?`, ${open} ${open===1?'shift':'shifts'} open`:', no open shifts'}${mine?', you are booked':''}${pk?', picked, not booked yet':''}`;
+  const mark=mine?'<span class="b">&#10003;<span class="w"> Booked</span></span>':pk?'<span class="b p">&#9679;<span class="w"> Picked</span></span>':'';
+  cells+=can?`<button class="${cls}" data-day="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${mark}</button>`
+   :`<div class="${cls}" aria-label="${label}"><span class="n">${d}</span></div>`;
+ }
+ return `<section class="cal" aria-label="December 2026"><h2>December 2026</h2>
+  <div class="grid">${cells}</div></section>`;
+}
+function spotsHTML(s){
+ const taken=s.spots-Math.max(0,s.open);
+ return `<span class="spots"><span class="marks" role="img" aria-label="${taken} spots taken, ${s.open} open">${'<span class="dot"></span>'.repeat(taken)}${'<span class="dot ring"></span>'.repeat(Math.max(0,s.open))}</span><span><b>${s.open}</b> of ${s.spots} spots open</span></span>`;
+}
+function shiftLI(s){
+ const mine=isMine(s), pk=isPicked(s), full=s.open<=0&&!mine, cl=!mine&&!pk&&!full&&clash(s);
+ const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We message you the place the day before.</span>`
+  :`<strong>${esc(s.place.name)}</strong><span class="quiet">${esc(s.place.part)} · ${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a></span>`;
+ const acts=mine?`${spotsHTML(s)}<span class="tag ok">You're booked</span><button class="linkb" data-mine>Change or cancel</button>`
+  :pk?`${spotsHTML(s)}<span class="tag picked">&#10003; Picked</span><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button>`
+  :full?`${spotsHTML(s)}<span class="tag">Full</span>`
+  :cl?`${spotsHTML(s)}<span class="quiet">You have a shift at this time.</span>`
+  :`<button class="key key-action" data-pick="${s.id}">${S.swap?'Pick this one instead':'Pick this shift'}</button>${spotsHTML(s)}`;
+ return `<li class="${full?'full':''}${pk?' is-picked':''}"><div class="t">${s.from}<small>to ${s.to}</small></div><div class="what">${where}<div class="acts">${acts}</div></div></li>`;
+}
+function dayPanel(d){
+ const list=onDay(d);
+ return `<section class="panel" aria-label="Shifts on ${dayWords(d)}"><header><h2>${dayWords(d)}</h2></header>
+  ${list.length?`<p class="legend-dots"><span><span class="dot"></span>taken</span><span><span class="dot ring"></span>open, yours to pick</span></p><ul class="shifts">${list.map(shiftLI).join('')}</ul>`:'<p class="empty">No shifts this day. Pick another day.</p>'}</section>`;
+}
+function stepsHTML(at){
+ const steps=needSheets()?['Pick shifts','Sheets','Check and book']:['Pick shifts','Check and book'];
+ const idx=at==='pick'?0:at==='sheets'?1:steps.length-1;
+ return `<ol class="steps" aria-label="Steps">${steps.map((t,k)=>`<li class="${k<idx?'was':k===idx?'now':''}"${k===idx?' aria-current="step"':''}><span>${k+1}</span>${t}</li>`).join('')}</ol>`;
+}
+function trayHTML(){
+ if(!S.picked.length)return '';
+ const n=S.picked.length, list=S.picked.map(of).sort((a,b)=>a.day-b.day);
+ return `<section class="tray" aria-label="Picked shifts"><p><b>${n} ${n===1?'shift':'shifts'} picked.</b> Nothing is booked yet.</p>
+  <ul>${list.map(s=>`<li><span>${shortDay(s.day)}, ${s.from} · ${esc(s.place.name)}</span><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button></li>`).join('')}</ul>
+  <p><button class="key key-primary" data-next>Next</button></p></section>`;
+}
+function sheetsQs(n=S.need??'',how=S.how){
+ return `<div class="q"><label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
+   <input id="need" type="number" inputmode="numeric" min="1" value="${esc(n)}"></div>
+  <div class="q" role="radiogroup" aria-labelledby="howl"><p id="howl" class="l">How do you want to get them?</p><div class="opts">
+   <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up from someone <small>We'll figure out who you can get them from.</small></label>
+   <label class="choice"><input type="radio" name="how" value="drop" ${how==='drop'?'checked':''}>Please drop them off</label>
+   <p class="quiet">We message you to set when and where.</p>
+  </div></div>`;
+}
+const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up from someone':'we drop them off'}. We message you to set when and where.`;
+function sheetsHTML(){
+ const n=S.picked.length;
+ const want=S.want??(S.sheetAns?(S.sheetAns.have?'have':'need'):null);
+ return `${stepsHTML('sheets')}<h1>Petition sheets</h1>
+  <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
+  <p class="quiet">This covers your ${n===1?'shift':`${n} shifts`}. You can ask for more any time from your page.</p>
+  <div class="choose" role="group" aria-label="Petition sheets">
+   <button class="key key-action big" data-want="need" aria-pressed="${want==='need'}">I need sheets</button>
+   <button class="key key-action big" data-want="have" aria-pressed="${want==='have'}">I already have sheets</button>
+  </div>
+  ${want==='need'?`<section class="panel">${sheetsQs()}
+  ${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}
+  <div class="foot"><button class="key key-primary" data-sheetsnext>Next</button><button class="linkb" data-back>Back</button></div></section>`
+  :`<p><button class="linkb" data-back>Back</button></p>`}`;
+}
+function checkHTML(){
+ const list=S.picked.map(of).sort((a,b)=>a.day-b.day), n=list.length;
+ const sw=S.swap?of(S.swap):null;
+ return `${stepsHTML('check')}<h1>Check and book</h1>
+  <p class="quiet">Nothing is booked until you press the blue button.</p>
+  <section class="panel"><header><h2>${n===1?'Your shift':`Your ${n} shifts`}</h2></header>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span>${S.swap?'':`<div class="acts"><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button></div>`}</div></li>`).join('')}</ul>
+  ${sw?`<p class="q">This replaces your ${shortDay(sw.day)} shift at ${esc(sw.place.name)}. That spot opens for someone else.</p>`:`<p class="q"><button class="linkb" data-addmore>Add another shift</button></p>`}
+  ${S.sheetAns?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.sheetAns)}</p><p><button class="linkb" data-gosheets>Change</button></p></div>`:''}
+  <div class="foot"><button class="key key-primary" data-confirm>${n===1?'Book this shift':`Book these ${n} shifts`}</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+// "Before your shift": a DRAFT for Dennis to approve (Dom, 2026-12-07), from Dennis's step 4 list.
+// [Brackets] are things only Dennis can supply. One list, so Messages and the calendar file can reuse the same words.
+const BEFORE=[
+ ['Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.'],
+ ['A black pen.'],
+ ['Two clipboards, with the campaign QR code on the back.'],
+ ['Palm cards and stickers to hand out.'],
+ ['How to collect signatures: ','Dennis\'s instructions'],
+ ['The circulator affidavit: ','how to fill it in, from Dennis'],
+ ['Not registered to vote in DC? ','DC Board of Elections online registration link'],
+ ['Questions on the day: ','campaign contact name and number']];
+function beforeHTML(){
+ return `<div class="q before"><p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
+  <ul>${BEFORE.map(([t,ph])=>`<li>${esc(t)}${ph?`<span class="ph">${esc(ph)}</span>`:''}</li>`).join('')}</ul></div>`;
+}
+function doneHTML(){
+ const list=S.justBooked.map(of).sort((a,b)=>a.day-b.day), n=list.length;
+ return `<h1>You're booked, Rowan</h1>
+  ${S.moved?`<p class="notice" role="status">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
+  <section class="panel"><header><h2>${n===1?'Your new shift':`Your ${n} new shifts`}</h2></header>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what">${stateTag(s)}<strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'We message you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div></li>`).join('')}</ul>
+  ${S.justSheets?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.justSheets)}</p></div>`:''}
+  ${beforeHTML()}
+  <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':`<p><button class="key key-primary" data-ics>Add ${n===1?'it':'them'} to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>`}</div>
+  <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-home>Back to my page</button></div></section>`;
+}
+// Lea can't confirm a shift until the person has sheets (step 5b): the booking says so until a runner marks them delivered.
+const stateTag=s=>S.sheetState[s.id]==='way'?'<span class="tag way">Booked, sheets on the way</span>':'<span class="tag ok">Booked, sheets in hand</span>';
+function minePanel(){
+ const list=S.booked.map(of).filter(s=>s.day>=S.today).sort((a,b)=>a.day-b.day);
+ if(!list.length)return '';
+ return `<section class="panel mine-panel" id="your-shifts" aria-label="Your shifts"><header><h2>Your shifts</h2><span class="label">${list.length} coming up</span></header>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what">${stateTag(s)}<strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-row" data-more>I need more sheets</button>${S.bud?'':'<button class="linkb" data-budopen>Going with a friend?</button>'}</div>
+  ${S.bud?'<div class="q"><label for="bud">Going with a friend? Type their name <span class="quiet">(you can skip this)</span></label><input id="bud" type="text" style="max-width:20rem"><p><button class="key key-row" data-buddy>Save</button></p></div>':''}</section>`;
+}
+function moreHTML(){
+ return `<button class="linkb" data-back>Back</button><h1>More sheets</h1>
+  <section class="panel">${sheetsQs()}${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}<div class="foot"><button class="key key-primary" data-moresend>Send</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+function cantHTML(){
+ const s=of(S.shift);
+ return `<button class="linkb" data-back>Back</button><h1>Can't make ${shortDay(s.day)}?</h1>
+  <section class="panel"><div class="sum"><span class="big">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span></div>
+  <p class="q">Your spot opens for someone else. You can book another shift after.</p>
+  <div class="foot"><button class="key key-primary" data-cantyes>Yes, I can't make it</button><button class="linkb" data-back>Keep my spot</button></div></section>`;
+}
+function findHTML(){
+ return `<h1>Book a shift</h1>
+  <p>Type the phone number or email you gave us when you joined. This will take you to a page to see shifts to book and shifts you've already booked.</p>
+  ${S.err?`<p class="attention" role="alert">${S.err}</p>`:''}
+  <form class="find" data-find><label for="who"><strong>Your phone number or email</strong></label>
+  <input id="who" type="text" autocomplete="email" value="${esc(S.typed)}"><p><button class="key key-primary">Continue</button></p></form>`;
+}
+function pendingHTML(){
+ return `<h1>Thanks, we have your details</h1>
+  <p>Lea or Dennis looks at every new sign-up first, and may call you.</p>
+  <p>After that, they send you your own link. You book shifts there, and they get petition sheets to you.</p>
+  <p class="quiet">There is nothing else to do for now.</p>`;
+}
+function notFoundHTML(){
+ return `<h1>We couldn't find you</h1>
+  <p>${esc(S.typed)} is not on our volunteer list.</p>
+  <p>Check it and try again. If you are new, fill in the Setup form first. An organizer then sends you your own link.</p>
+  <p><button class="key key-primary" data-back>Try again</button></p>
+  <p><a href="#" data-maps>Open the Setup form</a></p>`;
+}
+// The after-shift follow-up (Lea's step 8). Same rules as booking: one question a screen,
+// answers kept while going back, nothing sent until Send.
+const fuShift=()=>of(S.fuFor);
+function fuBand(){
+ if(!S.fuFor||S.fuDone)return '';
+ const s=fuShift();
+ return `<section class="fu-band" aria-label="How did your shift go"><h2>How did ${shortDay(s.day)} go?</h2>
+  <p>${s.from} to ${s.to} at ${esc(s.place.name)}. Three quick questions.</p>
+  <p><button class="key key-primary" data-fu>Tell us how it went</button></p></section>`;
+}
+function fuSteps(at){
+ const steps=S.fu.went==='no'?['Did you go','Check and send']:['Did you go','Sheets','The place','Check and send'];
+ const idx=at==='fu1'?0:at==='fucheck'?steps.length-1:at==='fu2'?1:2;
+ return `<ol class="steps" aria-label="Steps">${steps.map((t,k)=>`<li class="${k<idx?'was':k===idx?'now':''}"${k===idx?' aria-current="step"':''}><span>${k+1}</span>${t}</li>`).join('')}</ol>`;
+}
+const choice=(key,val,words)=>`<button class="key key-action big" data-fuset="${key}:${val}" aria-pressed="${S.fu[key]===val}">${words}</button>`;
+const fuFoot=next=>`${S.err?`<p class="err" role="alert">${S.err}</p>`:''}<div class="row"><button class="key key-primary" data-funext="${next}">Next</button><button class="linkb" data-back>Back</button></div>`;
+function fu1HTML(){
+ const s=fuShift();
+ return `${fuSteps('fu1')}<h1>Did you go to your shift?</h1>
+  <p class="quiet">${dayWords(s.day)}, ${s.from} to ${s.to}, ${esc(s.place.name)}</p>
+  <div class="choose stack-col">${choice('went','yes','Yes, as planned')}${choice('went','changed','Yes, but at a different time or place')}${choice('went','no','No, I couldn\'t go')}</div>
+  ${S.fu.went==='changed'?`<div class="field"><label for="fuwhat">What was different? <span class="quiet">(you can skip this)</span></label><input id="fuwhat" type="text" value="${esc(S.fu.what||'')}"></div>`:''}
+  ${fuFoot('1')}`;
+}
+// The next booked shift after the one being reported, if any: the blank-sheets question is about that shift.
+const fuNext=()=>S.booked.map(of).filter(x=>x.day>S.today&&x.id!==S.fuFor).sort((a,b)=>a.day-b.day)[0];
+function fu2HTML(){
+ const nx=fuNext();
+ return `${fuSteps('fu2')}<h1>Sheets</h1>
+  <div class="field"><label for="fusig"><strong>How many signatures did you get?</strong> <span class="quiet">A guess is fine.</span></label>
+  <input id="fusig" type="number" inputmode="numeric" min="0" value="${esc(S.fu.sig??'')}"></div>
+  <div class="field" role="radiogroup" aria-labelledby="furet"><p id="furet"><strong>Signed sheets are precious. How should they get back to us?</strong></p>
+   <label class="choice"><input type="radio" name="furet" value="pickup" ${S.fu.ret==='pickup'?'checked':''}>Please pick them up from me</label>
+   <label class="choice"><input type="radio" name="furet" value="bring" ${S.fu.ret==='bring'?'checked':''}>I'll bring them to you</label>
+   <p class="quiet">We message you to set when and where. Only an organizer collects signed sheets.</p></div>
+  ${nx?`<div class="field"><p><strong>Do you have blank sheets left for your next shift, ${dayWords(nx.day)}?</strong></p>
+   <div class="choose stack-col">${choice('blank','yes','Yes, I have enough')}${choice('blank','no','No, I need more')}</div></div>
+   ${S.fu.blank==='no'?`<div class="field">${sheetsQs(S.fu.need??'',S.fu.how)}</div>`:''}`:''}
+  ${fuFoot('2')}`;
+}
+function fu3HTML(){
+ return `${fuSteps('fu3')}<h1>What was the place like?</h1>
+  <p class="quiet">This tells us whether to schedule it again, and when.</p>
+  <div class="choose stack-col">${choice('place','good','Busy. Worth going back.')}${choice('place','time','Worth going back, at a different time')}${choice('place','no','Not worth going back')}</div>
+  ${S.fu.place==='time'?`<div class="field"><label for="futime">What time would be better? <span class="quiet">(you can skip this)</span></label><input id="futime" type="text" value="${esc(S.fu.time||'')}"></div>`:''}
+  <div class="field"><label for="funote">Anything else about the place? <span class="quiet">(you can skip this)</span></label><textarea id="funote" rows="2">${esc(S.fu.note||'')}</textarea></div>
+  ${fuFoot('3')}`;
+}
+const wentWords={yes:'Yes, as planned',changed:'Yes, but at a different time or place',no:'No, I couldn\'t go'};
+const placeWords={good:'Busy. Worth going back.',time:'Worth going back, at a different time',no:'Not worth going back'};
+const retWords={pickup:'Please pick them up from me',bring:'I\'ll bring them to you'};
+function fuCheckHTML(){
+ const f=S.fu, rows=[['Did you go',wentWords[f.went]+(f.what?`: ${esc(f.what)}`:''),'fu1']];
+ if(f.went!=='no'){
+  rows.push(['Signatures',`${f.sig} ${+f.sig===1?'signature':'signatures'}${+f.sig>0?`. ${retWords[f.ret]}.`:''}`,'fu2']);
+  const nx=fuNext();
+  if(nx&&f.blank)rows.push(['Blank sheets',f.blank==='yes'?`Enough for ${dayWords(nx.day)}`:`${f.need} ${+f.need===1?'sheet':'sheets'}, ${f.how==='pickup'?'you pick them up from someone':'we drop them off'}`,'fu2']);
+  rows.push(['The place',placeWords[f.place]+(f.time?` (${esc(f.time)})`:'')+(f.note?`. ${esc(f.note)}`:''),'fu3']);
+ }
+ return `${fuSteps('fucheck')}<h1>Check and send</h1>
+  <p class="quiet">Nothing is sent until you press the blue button.</p>
+  <section class="panel"><ul class="answers">${rows.map(r=>`<li><p class="l">${r[0]}</p><p>${r[1]}</p><button class="linkb" data-fugo="${r[2]}">Change</button></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-primary" data-fusend>Send</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+function fuThanksHTML(){
+ const f=S.fu, s=fuShift();
+ const lines=f.went==='no'?['Thanks for telling us.','Keep any blank sheets for your next shift.']
+  :[`We have your ${f.sig} ${+f.sig===1?'signature':'signatures'} from ${esc(s.place.name)}.`,+f.sig>0?'We message you to set when and where for the signed sheets.':'',
+    f.blank==='no'?`We get ${f.need} blank ${+f.need===1?'sheet':'sheets'} to you before ${dayWords(fuNext().day)}${+f.sig>0?' too':', and message you to set when and where'}. Your shift shows "sheets on the way" until they reach you.`:'',
+    `Your answer about ${esc(s.place.name)} helps us time the next shift there.`].filter(Boolean);
+ return `<h1>Thanks, Rowan</h1>${lines.map(l=>`<p>${l}</p>`).join('')}
+  <div class="row"><button class="key key-primary" data-home>Book another shift</button>${f.blank==='no'?'':'<button class="key key-row" data-more>I need more sheets</button>'}</div>`;
+}
+function orgNoteHTML(){
+ const f=S.fu, s=fuShift();
+ const what=f.went==='no'?`Rowan did not go to ${shortDay(s.day)} at ${s.place.name}.`
+  :`Rowan: ${shortDay(s.day)} at ${s.place.name} done. ${f.sig} signatures.${+f.sig>0?` Signed sheets: ${f.ret==='pickup'?'pick up from Rowan':'Rowan brings them'}; message to set a time.`:''} Place: ${placeWords[f.place].replace(/\.$/,'')}${f.time?` (${f.time})`:''}.${f.blank==='no'?` Needs ${f.need} blank sheets before ${shortDay(fuNext().day)}: ${f.how==='pickup'?'picks up from someone':'drop off'}.`:''}`;
+ return `<aside class="org-note" aria-label="What organizers see"><p class="l">Not on the volunteer's page. What Lea and Dennis see on Updates:</p><p>${esc(what)}</p>
+  <p class="quiet">If Rowan doesn't answer by the next evening, Updates says "Rowan hasn't said how ${shortDay(s.day)} went", so someone can call.</p></aside>`;
+}
+// Sheet runs: runner-only. A person marked Runner on People gets a second calendar on their own link.
+// Data is made up. An untaken run shows the part of town and street only; the full address and phone show once it's yours.
+const NAMES=['Sam','Priya','Theo','Maya','Jules','Omar','Nia','Ben'];
+const RUNS=[];
+function makeRuns(){
+ RUNS.length=0;
+ for(let d=TODAY;d<=20;d++){
+  const n=[1,2,1,0,2,1,2][new Date(2026,11,d).getDay()];
+  for(let i=0;i<n;i++){
+   const p=PLACES[(d*2+i*3)%PLACES.length], who=NAMES[(d+i*3)%NAMES.length], drop=(d+i)%2===0;
+   RUNS.push({id:`r${d}-${i}`,day:d,kind:drop?'drop':'pick',sheets:drop?3+(d%4):1+((d+i)%5),who,
+    part:p.part,street:p.addr.split(' and ')[0].replace(/^\d+ /,''),addr:`${1100+d*7+i} Example St ${p.addr.slice(-2)}`,
+    phone:`202-555-01${String(10+d+i).padStart(2,'0')}`,
+    when:drop?`Before ${who}'s ${['10 am','1 pm'][i%2]} shift`:`After ${who}'s shift, from ${['1 pm','4 pm'][i%2]}`});
+  }
+ }
+}
+const ofRun=id=>RUNS.find(r=>r.id===id);
+const runsOn=d=>RUNS.filter(r=>r.day===d);
+const runMine=r=>S.runsMine.includes(r.id), runPk=r=>S.runPicked.includes(r.id);
+const runWhat=r=>r.kind==='drop'?`Drop off ${r.sheets} blank ${r.sheets===1?'sheet':'sheets'} for ${r.who}`:`Pick up about ${r.sheets} signed ${r.sheets===1?'sheet':'sheets'} from ${r.who}`;
+// Runs are assigned by Lea or Dennis by default (they arrange each handoff one-on-one).
+// The open pool shows a run only when an organizer chose "Ask the runners" on it, and only when the pool is on.
+const ASKED=['r11-0','r13-0'];
+const runAsked=r=>S.pool&&ASKED.includes(r.id)&&!runMine(r);
+const runSeen=r=>runMine(r)||runAsked(r);
+function calSwitch(){
+ if(!S.runner)return '';
+ const mine=RUNS.filter(r=>runMine(r)&&r.day>=S.today).length;
+ return `<div class="calswitch" role="group" aria-label="Which calendar">
+  <button class="key" data-cal="shifts" aria-pressed="${S.cal==='shifts'}">Volunteer shifts</button>
+  <button class="key" data-cal="runs" aria-pressed="${S.cal==='runs'}">Sheet runs <span class="count">${mine} yours${S.pool?`, ${RUNS.filter(r=>runAsked(r)&&r.day>=S.today).length} asked`:''}</span></button></div>`;
+}
+function firstRunDay(){for(let d=S.today;d<=31;d++)if(runsOn(d).some(runSeen))return d;return S.today}
+function runCalHTML(){
+ const first=new Date(2026,11,1).getDay();
+ let cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd" aria-hidden="true">${w}</div>`).join('');
+ for(let i=0;i<first;i++)cells+='<div></div>';
+ const sel=desk()?(S.day||firstRunDay()):S.day;
+ for(let d=1;d<=31;d++){
+  const list=runsOn(d), mine=list.filter(runMine).length, asked=list.filter(runAsked).length, pk=list.some(runPk);
+  const past=d<S.today, can=!past&&(mine+asked>0);
+  const cls=['d run',past?'past':'',can?'open':'none',d===S.today?'today':'',pk?'pk':'',sel===d&&can?'sel':'',asked&&!mine?'asked':''].join(' ');
+  const label=`${dayWords(d)}${mine?`, ${mine} ${mine===1?'run':'runs'} for you`:''}${asked?`, ${asked} asked of the runners`:''}${can?'':', no runs for you'}`;
+  const mark=asked?'<span class="b p">&#9679;<span class="w"> Asked</span></span>':'';
+  cells+=can?`<button class="${cls}" data-rday="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${mark}</button>`
+   :`<div class="${cls}" aria-label="${label}"><span class="n">${d}</span></div>`;
+ }
+ return `<section class="cal" aria-label="Sheet runs, December 2026"><h2>December 2026</h2><div class="grid">${cells}</div></section>`;
+}
+function runLI(r){
+ const mine=runMine(r);
+ const kind=`<div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div>`;
+ if(mine){
+  const tel=r.phone.replace(/-/g,''), ag=S.agreed[r.id], editing=S.agreeEdit===r.id||!ag;
+  return `<li>${kind}<div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span>
+  <span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a></span>
+  <div class="acts"><a class="key key-action" href="tel:${tel}" data-phone="call">Call ${r.who}</a><a class="key key-action" href="sms:${tel}" data-phone="text">Text ${r.who}</a><span class="quiet">${r.phone}</span></div>
+  ${editing?`<div class="agree"><label for="ag-${r.id}">When and where <span class="quiet">(you can skip this)</span></label><div class="row"><input id="ag-${r.id}" type="text" placeholder="Sat 9 am, Brookland Metro" value="${esc(ag||'')}"><button class="key key-row" data-agree="${r.id}">Save</button></div></div>`
+   :`<p class="agreed"><b>When and where:</b> ${esc(ag)} <button class="linkb" data-agreeedit="${r.id}">Change</button></p>`}
+  <div class="acts"><button class="key key-row" data-rundo="${r.id}">${r.kind==='drop'?'Done: I dropped them off':'Done: I have them'}</button><button class="key key-row" data-runcant="${r.id}">I can't do it</button></div></div></li>`;
+ }
+ return `<li>${kind}<div class="what"><span class="tag asked">Lea asked the runners</span><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts"><button class="key key-action" data-runclaim="${r.id}">I'll call them</button></div></div></li>`;
+}
+function runDayPanel(d){
+ const list=runsOn(d).filter(runSeen);
+ return `<section class="panel" aria-label="Runs on ${dayWords(d)}"><header><h2>${dayWords(d)}</h2></header>
+  ${list.length?`<ul class="shifts runs">${list.map(runLI).join('')}</ul>`:'<p class="empty">No runs for you this day.</p>'}</section>`;
+}
+function runSteps(at){
+ const steps=['Pick runs','Check and take'], idx=at==='check'?1:0;
+ return `<ol class="steps" aria-label="Steps">${steps.map((t,k)=>`<li class="${k<idx?'was':k===idx?'now':''}"${k===idx?' aria-current="step"':''}><span>${k+1}</span>${t}</li>`).join('')}</ol>`;
+}
+function runTray(){
+ if(!S.runPicked.length)return '';
+ const n=S.runPicked.length, list=S.runPicked.map(ofRun).sort((a,b)=>a.day-b.day);
+ return `<section class="tray runtray" aria-label="Picked runs"><p><b>${n} ${n===1?'run':'runs'} picked.</b> Nothing is taken yet.</p>
+  <ul>${list.map(r=>`<li><span>${shortDay(r.day)} · ${r.kind==='drop'?'Drop off for':'Pick up from'} ${r.who}</span><button class="linkb" data-runpick-x="${r.id}">Never mind, remove this run</button></li>`).join('')}</ul>
+  <p><button class="key key-primary" data-runnext>Next</button></p></section>`;
+}
+function carryHTML(){
+ return `<section class="panel carry"><header><h2>What you're carrying</h2></header>
+  <div class="q" style="border:0"><p class="l">How many sheets do you have with you right now?</p>
+  <div class="carryrow"><div class="field"><label for="cblank">Blank sheets</label><input id="cblank" type="number" inputmode="numeric" min="0" value="${S.carry.blank}"></div>
+  <div class="field"><label for="csigned">Signed sheets</label><input id="csigned" type="number" inputmode="numeric" min="0" value="${S.carry.signed}"></div>
+  <p><button class="key key-row" data-carrysave>Update</button></p></div>
+  <p class="quiet">These change by themselves when you finish a run. Fix them here any time they're off.</p></div></section>`;
+}
+function myRunsHTML(){return ''}
+function runsScreen(){
+ const lines=[];
+ if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
+ const top=`<h1>Hi Rowan</h1>${calSwitch()}${lines.join('')}${S.runPicked.length?'':carryHTML()}`;
+ const head=`<header class="book-h run-h"><h2>Your sheet runs</h2></header><p>Lea or Dennis gives you each run. Pick a day to see yours.${S.pool?' Days marked Asked have runs any runner can take: one tap, I\'ll call them.':''}</p>`;
+ if(!desk())return top+`<section class="book-area" aria-label="Your sheet runs">${head}${runCalHTML()}</section>`;
+ const d=S.day||firstRunDay();
+ return top+`<section class="book-area" aria-label="Your sheet runs">${head}<div class="two">${runCalHTML()}<div class="col">${runDayPanel(d)}</div></div></section>`;
+}
+function runCheckHTML(){
+ const list=S.runPicked.map(ofRun).sort((a,b)=>a.day-b.day), n=list.length;
+ return `${runSteps('check')}<h1>Check and take</h1><p class="quiet">Nothing is taken until you press the blue button.</p>
+  <section class="panel"><ul class="shifts runs">${list.map(r=>`<li><div class="t">${shortDay(r.day)}</div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts"><button class="linkb" data-runpick-x="${r.id}">Never mind, remove this run</button></div></div></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-primary" data-runtake>${n===1?'Take this run':`Take these ${n} runs`}</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+function runDoneHTML(){
+ const list=S.justRuns.map(ofRun);
+ return `<h1>${list.length===1?'This run is yours':'These runs are yours'}</h1>
+  <p>Message each volunteer to set a time. The address and number are below, and stay on your page.</p>
+  <section class="panel"><ul class="shifts runs">${list.map(r=>`<li><div class="t">${shortDay(r.day)}</div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span>${esc(r.addr)} · <a href="#" data-maps>Open in maps</a></span><span>${r.who}: ${r.phone}</span></div></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-primary" data-runhome>Back to my page</button></div></section>`;
+}
+function runReportHTML(){
+ const r=ofRun(S.runFor), drop=r.kind==='drop';
+ return `<button class="linkb" data-back>Back</button><h1>${drop?`Dropped off for ${r.who}`:`Picked up from ${r.who}`}</h1>
+  <section class="panel"><div class="q" style="border:0"><label class="l" for="rcount">${drop?'How many blank sheets did you drop off?':'How many signed sheets did you get?'}</label>
+  <input id="rcount" type="number" inputmode="numeric" min="0" value="${drop?r.sheets:''}"><p class="quiet">${drop?'The planned number is filled in. Change it if it was different.':'A guess is fine.'}</p></div>
+  ${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}
+  <div class="foot"><button class="key key-primary" data-runsave>Save</button><button class="linkb" data-back>Back</button></div></section>`;
+}
+function runnerNoteHTML(){
+ return `<aside class="org-note" aria-label="How runs work for organizers"><p class="l">Not on the volunteer's page. How Dennis turns this on, on the person's page in People:</p>
+  <div class="mini-person"><strong>Rowan Example</strong><label class="choice"><input type="checkbox" checked disabled> Runner: can drop off and pick up sheets</label></div>
+  <p>One tick. The next time Rowan opens their link, Sheet runs is there. Untick it and it's gone. Plain volunteers never see runs, other people's counts or addresses.</p>
+  <p class="l">Who gets a run</p>
+  <p>Lea or Dennis gives each run to one person, since they settle every handoff by phone or text. A runner sees only their own runs. On a run, an organizer can choose "Ask the runners" instead; only then does it show to every runner to take.</p>
+  <div class="row"><span>Open question for Lea, Dennis and Stuart, the runner pool:</span><span class="bank"><button data-pool="off" aria-pressed="${!S.pool}">Off (proposed)</button><button data-pool="on" aria-pressed="${S.pool}">On</button></span></div>
+  <p class="quiet">Also open: the live app reads People from the workbook and resets Runner each time, so the tick only sticks after the move over, or with a new Runner column on the People tab.</p></aside>`;
+}
+function calScreen(){
+ const lines=[];
+ if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
+ if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
+ else if(!S.picked.length)lines.push(minePanel());
+ if(S.runner&&S.cal==='runs')return runsScreen();
+ const top=`<h1>Hi Rowan</h1>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${fuBand()}${calSwitch()}${lines.join('')}`;
+ // The booking area opens with its own solid band, so it reads as a separate job from Your shifts.
+ const title=S.swap?'Pick your new shift':S.booked.length?'Book more shifts':'Book a shift';
+ const bookHead=`<header class="book-h"><h2>${title}</h2></header><p>Pick a day you're available on the calendar to see shifts.</p>${stepsHTML('pick')}`;
+ if(!desk())return top+`<section class="book-area" aria-label="${title}">${bookHead}${trayHTML()}${calHTML()}</section>`;
+ const d=S.day||firstOpenDay();
+ return top+`<section class="book-area" aria-label="${title}">${bookHead}<div class="two">${calHTML()}<div class="col">${trayHTML()}${dayPanel(d)}</div></div></section>`;
+}
+const popSheet=(label,body)=>`<div class="scrim" data-back aria-hidden="true"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${label}"><div class="sheet-top"><span class="grab" aria-hidden="true"></span><button class="linkb" data-back>Close</button></div>${body}</div>`;
+function screenHTML(){
+ let sc=S.screen;
+ if((sc==='sheets'||sc==='check')&&!S.picked.length)sc=S.screen='cal';
+ if(sc==='sheets'&&!needSheets())sc=S.screen='check';
+ // Organizers: the page opens on Highlights for everyone and remembers each person's last choice.
+ // Dennis left it on Highlights; Lea left it on the full board, so hers opens there.
+ if(S.go==='board'||S.go==='high'){const v=sc==='cal'?(S.go==='high'?'hl':'board'):sc;return v==='hcard'?hcardHTML():v==='board'?boardHTML():highHTML()}
+ if(sc==='find')return findHTML();
+ if(sc==='notfound')return notFoundHTML();
+ if(sc==='pending')return pendingHTML();
+ if(sc==='more')return moreHTML();
+ if(sc==='cant')return cantHTML();
+ if(sc==='sheets')return sheetsHTML();
+ if(sc==='check')return checkHTML();
+ if(sc==='done')return doneHTML();
+ if(sc==='runcheck')return runCheckHTML();
+ if(sc==='rundone')return runDoneHTML();
+ if(sc==='runreport')return runReportHTML();
+ if(sc==='fu1')return fu1HTML();
+ if(sc==='fu2')return fu2HTML();
+ if(sc==='fu3')return fu3HTML();
+ if(sc==='fucheck')return fuCheckHTML();
+ if(sc==='futhanks')return fuThanksHTML();
+ // Phone: a day opens as a sheet over the calendar, not a new page. Back, Close, Escape or a tap outside closes it.
+ if(sc==='rday'&&!desk())return calScreen()+popSheet(`Sheet runs on ${dayWords(S.day)}`,`${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}${runDayPanel(S.day)}`);
+ if(sc==='rday')sc=S.screen='cal';
+ if(sc==='day'&&!desk())return calScreen()+popSheet(`Shifts on ${dayWords(S.day)}`,`${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}${trayHTML()}`);
+ return calScreen();
+}
+function notesHTML(){
+ const P=[
+ ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Did you go as scheduled?" and "What was the place like? Worth going back?" The answers land on the shift and the place, so the next shift there is timed better. Where they are stored is being settled on the spreadsheet side.','After a shift (mocked)'],
+ ['Website sign-ups from strangers each need a call','L','The sign-up link asks for a phone or email and only opens the page of someone already on the volunteer list. Someone who signed up but is not yet reviewed sees "Lea or Dennis looks at every new sign-up first" and no calendar. Anyone else is sent to the Setup form. No stranger can book, and nobody gets the link or sheets before review.','Sign-up link'],
+ ['A shift can\'t be confirmed until the sheets are in hand','L','Sheets are their own step, asked once for all the shifts picked together, so the handoff starts the day they book. Someone with sheets on record skips the step; anyone can say "I already have sheets".','Booking'],
+ ['Confirmations, reminders and instructions sent by hand','L','Not in this mockup. The app sends no email or text today; building that is its own decision.','Not covered'],
+ ['Chasing counts and sheets after shifts','L','Moved out of booking. The after-shift follow-up asks how many signatures and how the signed sheets get back, and Updates tells Lea and Dennis who has sheets to collect, or who hasn\'t answered by the next evening.','After a shift (mocked)'],
+ ['Every handoff arranged one-on-one by car or text','L, D','Booking asks only pick up or drop off, and how many sheets, so organizers see every handoff in one list. Lea settles the time and place by text, so booking asks no address. Pick-ups are offered first and go first.','Booking'],
+ ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. The follow-up asks it once the shift is over.','After a shift (mocked)'],
+ ['Volunteers on several shifts run out of sheets','L, D','A standing "I need more sheets" button on their page, any time, instead of a sheets question on every shift.','Own page'],
+ ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we message you the place the day before." Real places show the address and Open in maps.','Calendar'],
+ ['Intake-form time slots don\'t match the workbook\'s','L','The calendar shows the workbook\'s own shifts, so a volunteer books a real shift, not a free slot. Fixing the intake form is on the spreadsheet side.','Workbook'],
+ ['The process changes day to day','D','Booking is three steps (pick shifts, sheets, check and book), each its own screen, so a change touches one screen. Letting organizers edit the questions themselves is a separate decision.','Booking'],
+ ['Clicking a choice saved it at once, so nobody could go back','Dom','Nothing is written until the last step, Check and book. Picks and answers stay while going back and forth, and the browser Back button walks back one screen at a time.','Booking'],
+ ['Signing up for 3 shifts at once, with a sheets question on each','L','Pick several shifts in one go; the sheets question comes once for all of them. Running low later is the standing I need more sheets.','Booking'],
+ ['Dennis could not tell where it starts','D','The page opens on the calendar with a step bar: 1 Pick shifts, 2 Sheets, 3 Check and book.','Own page'],
+ ['Pick-up or drop-off can change from one shift to the next','L','Asked each time sheets are asked for, never stored as a standing choice.','Booking'],
+ ['The volunteer page was too busy and unreadable on a desktop','D, L','Tabs, filters and sections are gone. Phone: calendar, then the day. Desktop: calendar and the picked day side by side, type at 20px. A numbered step bar shows where it starts and what comes next.','Own page']];
+ const SETTLED=['Volunteers never sign in. Only organizers use Google.',
+ 'A calendar of open shifts, every day showing at once. Pick a day, see its shifts, book.',
+ 'No morning, afternoon or evening filters. Home location never hides a shift.',
+ 'The first screen always shows bookable shifts.',
+ 'Sheets: "Each sheet has 10 signature rows. How many sheets would you like?" No "about", no number filled in. Then pick up or drop off. No "by when", no print-your-own.',
+ 'Runner work (sheet pick-ups by Lea, Dennis or Stuart) is never shown to volunteers.',
+ 'The own link opens straight on the calendar. A first visit shows open shifts, not history. Coming back, they can change a shift or say they can\'t make it.',
+ 'The sign-up link asks for a phone or email, then lands the person on their own page. People not on the list are turned away.'];
+ const OPEN=[
+ ['One calendar, or one per part of town (NW, NE, SE, SW)?','One calendar, with the part of town on every shift. Four calendars means a choice before the first click, and a volunteer near a border misses shifts next door.'],
+ ['Month, week or list?','Month, as shown: every day at once fits one screen on a phone and a desktop. A list is the fallback if the campaign runs past one month.'],
+ ['How does a full shift look?','Shown greyed with "Full" so the day still makes sense, and not counted on the calendar. Hiding it is the other way.'],
+ ['Can Maryland and Virginia volunteers book DC shifts?','Yes. Home location never hides a shift, so the calendar is the same for everyone.']];
+ return `<div class="notes"><h1>What Dennis and Lea raised, and what the scheduler does about it</h1>
+ <p>From the Volunteer HQ review call, 6 December. L is Lea, D is Dennis. The last column says where each answer lives.</p>
+ <table class="pp"><thead><tr><th>Pain point</th><th>Who</th><th>What the scheduler does</th><th>Where</th></tr></thead><tbody>
+ ${P.map(r=>`<tr><td data-l="Pain point"><strong>${r[0]}</strong></td><td data-l="Who">${r[1]}</td><td data-l="What the scheduler does">${r[2]}</td><td data-l="Where"><span class="where">${r[3]}</span></td></tr>`).join('')}</tbody></table>
+ <h2>What the call settled</h2><ul class="l">${SETTLED.map(s=>`<li>${s}</li>`).join('')}</ul>
+ <h2>Open, for Dom, with a proposal each</h2>
+ <table><thead><tr><th>Question</th><th>Proposal in this mockup</th></tr></thead><tbody>${OPEN.map(r=>`<tr><td data-l="Question"><strong>${r[0]}</strong></td><td data-l="Proposal">${r[1]}</td></tr>`).join('')}</tbody></table>
+ <h2>Fix before sending the sign-up link</h2><p>Today\'s live "Find me" makes a new profile instead of opening the person\'s own page. In this design the sign-up link never makes a profile: it opens an existing page, holds an unreviewed sign-up, or turns the person away. A found person lands on their own link, the same page, so the calendar, the steps, Back and Your shifts work exactly the same.</p><h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
+}
+
+// The Sheets board (organizers, proposed to replace Pipeline's rows). It is Sunday 13 December.
+// One card per sheet handoff. A card moves left to right: Needs someone, In progress, Done this week.
+const RUNNERS=['Lea','Dennis','Stuart','Rowan'];
+const me=()=>S.go==='high'?'Dennis':'Lea';
+const BOARD=[
+ {id:'b1',col:'need',kind:'drop',who:'Casey',sheets:4,day:15,place:'Brookland Metro',runner:null,was:'Stuart',why:'Stuart can\'t do it and gave it back.',phone:'202-555-0141'},
+ {id:'b2',col:'need',kind:'drop',who:'Avery',sheets:3,day:17,place:'Eastern Market',runner:null,why:'Avery asked today, in the after-shift follow-up. Picks them up from someone.',phone:'202-555-0142'},
+ {id:'b3',col:'need',kind:'pick',who:'Sam',sheets:4,day:11,place:'Dupont Circle farmers market',runner:null,why:'Sam asked to have the signed sheets picked up.',phone:'202-555-0143'},
+ {id:'b4',col:'need',kind:'drop',who:'Kai',sheets:5,day:15,place:'The Wharf',runner:'Rowan',since:3,why:'Rowan has had this run 3 days, and Rowan and Kai haven\'t picked when and where yet.',call:'Lea called Kai, Fri 11 Dec: left a message.',phone:'202-555-0144',rphone:'202-555-0100'},
+ {id:'b5',col:'need',kind:'shift',who:'Morgan',sheets:6,day:16,place:'Union Market',why:'The spot is open again on the calendar. Morgan still has 6 blank sheets.',phone:'202-555-0145'},
+ {id:'b6',col:'need',kind:'report',who:'Taylor',day:12,place:'Columbia Heights Metro',why:'So we don\'t know how many signatures, or how the signed sheets get back.',phone:'202-555-0146'},
+ {id:'b7',col:'prog',kind:'drop',who:'Sam',sheets:5,day:14,place:'Dupont Circle farmers market',runner:'Rowan',agreed:'Mon 9 am, at Sam\'s door',call:'Rowan texted Sam, Sat 12 Dec.'},
+ {id:'b8',col:'prog',kind:'pick',who:'Priya',sheets:3,day:14,place:'Union Market',runner:'Dennis',agreed:'Mon 4 pm, at the Union Market entrance'},
+ {id:'b9',col:'prog',kind:'drop',who:'Rowan',sheets:3,day:17,place:'Eastern Market',runner:'Lea',agreed:null,since:1},
+ {id:'b10',col:'prog',kind:'pick',who:'Nia',sheets:2,day:12,place:'Anacostia Library',runner:'Stuart',agreed:'Sun 13 Dec, 6 pm, at the library'},
+ {id:'b11',col:'done',kind:'drop',text:'Dennis dropped 4 blank sheets with Theo, Fri 11 Dec.',runner:'Dennis'},
+ {id:'b12',col:'done',kind:'pick',text:'Lea picked up 5 signed sheets from Maya, Sat 12 Dec.',runner:'Lea',signed:5},
+ {id:'b13',col:'done',kind:'pick',text:'Stuart picked up 3 signed sheets from Jules, Sat 12 Dec.',runner:'Stuart',signed:3}];
+const bOf=id=>S.board.find(x=>x.id===id);
+// Dom, 2026-12-07: the board replaces only Pipeline's rows. The stop key stays on top; opening a stop shows its cards.
+const STOPS=[[1,'Volunteer signed up',4],[2,'Volunteer assigned',3],[3,'Sheets assigned to volunteer',6],[4,'Volunteer committed and with sheets',5],[5,'After action report',2],[6,'Sheet return planned',3],[7,'Signatures collected by campaign',8]];
+// Dom, 2026-12-07: jobs that are not sheet handoffs keep today's rows, shown when their stop is opened.
+const ROWS={1:[{who:'Jordan',line:'Signed up Thursday 10 Dec. No spot yet.',key:'Find Jordan a spot'},{who:'Alex',line:'Signed up Saturday 12 Dec. No spot yet.',key:'Find Alex a spot'}],
+ 3:[{who:'Priya',line:'Monday 14 Dec at Union Market. Last check-in before the shift.',key:'Check in with Priya'}],
+ 7:[{who:'Maya',line:'5 signed sheets in, Saturday 12 Dec. Not booked again.',key:'Find Maya a spot'},{who:'Jules',line:'3 signed sheets in, Saturday 12 Dec. Not booked again.',key:'Find Jules a spot'}]};
+const rowsHTML=n=>(ROWS[n]||[]).length?`<section class="prows" aria-label="People at this stop"><h2>${n===3?'Check-ins at this stop':'People at this stop'}</h2><p class="quiet">Today's rows, as they are now.</p><ul>${ROWS[n].map(r=>`<li><div><strong>${r.who}</strong><p class="quiet">${r.line}</p></div><button class="key key-row" data-prow>${r.key}</button></li>`).join('')}</ul>${STOPS[n-1][2]>ROWS[n].length?`<p class="quiet">and ${STOPS[n-1][2]-ROWS[n].length} more</p>`:''}</section>`:'';
+const stopOf=x=>x.col==='done'?(x.kind==='drop'?4:7):x.kind==='report'?5:x.kind==='shift'?4:x.kind==='drop'?(x.runner?3:2):x.blank?4:x.runner?6:5;
+const stopOk=x=>S.bstop==null||stopOf(x)===S.bstop;
+const bSeen=x=>(S.bwho==='all'||x.runner===S.bwho)&&stopOk(x);
+const bCount=r=>S.board.filter(x=>x.col==='prog'&&x.runner===r).length;
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function bTitle(x){
+ if(x.kind==='drop')return `${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`;
+ if(x.kind==='pick')return x.blank?`${plural(x.sheets,'blank sheet')} back from ${esc(x.who)}`:`About ${plural(x.sheets,'signed sheet')} from ${esc(x.who)}`;
+ if(x.kind==='shift')return `${esc(x.who)} can't make the ${shortDay(x.day)} shift`;
+ return `${esc(x.who)} hasn't said how the ${shortDay(x.day)} shift went`;
+}
+const bTag={drop:'<span class="tag drop">Drop off</span>',pick:'<span class="tag pick">Pick up</span>',shift:'<span class="tag shift">Shift dropped</span>',report:'<span class="tag report">No report yet</span>'};
+// Where the handoff is: part of town first, so an organizer can tell at a glance whether it's on their way.
+const bWhere=x=>{const pl=PLACES.find(p=>p.name===x.place);return `<p class="bwhere"><strong>${pl.part}</strong> · ${x.kind==='pick'?'from the shift at ':x.kind==='drop'?'for the shift at ':''}${esc(pl.name)}, ${esc(pl.addr)} · <a href="#" data-maps>Open in maps</a></p>`};
+const bWhen=x=>x.kind==='drop'?`Before ${x.who}'s shift, ${shortDay(x.day)}`:x.kind==='pick'?`From ${x.who}'s shift, ${shortDay(x.day)}`:shortDay(x.day);
+const telA=(n,ph,w)=>`<a class="key key-action" href="tel:${ph.replace(/-/g,'')}" data-phone="call">Call ${w||n}</a>`;
+function bCard(x){
+ const late=x.col==='need'&&x.since>=2;
+ const meta=[];
+ if(x.kind==='drop'||x.kind==='pick'){
+  meta.push(x.runner?`<span>Runner: <strong>${x.runner}</strong></span>`:'<span>No runner yet</span>');
+  if(x.runner)meta.push(x.agreed?`<span>When and where: <strong>${esc(x.agreed)}</strong></span>`:`<span class="${x.since>=2?'late':''}">No when and where yet, ${plural(x.since||0,'day')}</span>`);
+ }
+ if(x.call)meta.push(`<span class="quiet">Last call, from People: ${esc(x.call)}</span>`);
+ let acts='';
+ if(S.bEdit===x.id){
+  acts=`<label class="l" for="bag-${x.id}">When and where?</label><input id="bag-${x.id}" type="text" placeholder="Mon 9 am, at Sam's door" value="${esc(x.agreed||'')}"><div class="acts"><button class="key key-primary" data-bsave="${x.id}">Save</button><button class="linkb" data-bcancel>Never mind</button></div>`;
+ }else if(S.choose===x.id){
+  acts=`<div class="pickrun"><p><strong>Give it to</strong></p><div class="row">${RUNNERS.filter(r=>r!==x.runner&&r!==x.was).map(r=>`<button class="key key-row" data-bto="${x.id}:${r}">${r} <span class="quiet">· ${plural(bCount(r),'run')}</span></button>`).join('')}</div><button class="linkb" data-bcancel>Never mind</button></div>`;
+ }else if(x.col==='need'){
+  if(x.kind==='shift')acts=`<div class="acts">${telA(x.who,x.phone)}<button class="key key-action" data-bfetch="${x.id}">Get the blank sheets back</button><button class="linkb" data-bkeep="${x.id}">${x.who} keeps them</button></div>`;
+  else if(x.kind==='report')acts=`<div class="acts">${telA(x.who,x.phone)}<button class="linkb" data-bpeople>Open ${x.who} in People</button></div>`;
+  else if(x.runner)acts=`<div class="acts">${telA(x.runner,x.rphone)}<button class="key key-action" data-bgive="${x.id}">Give it to someone else</button><button class="linkb" data-bset="${x.id}">I set it up myself</button></div>`;
+  else acts=`<div class="acts"><button class="key key-action" data-bgive="${x.id}">Give it to a runner</button><button class="linkb" data-bset="${x.id}">I'll do it myself</button></div>`;
+ }else{
+  acts=`<div class="acts"><button class="key key-action" data-bdone="${x.id}">Mark done</button><button class="linkb" data-bset="${x.id}">${x.agreed?'Change when and where':'Set when and where'}</button><button class="linkb" data-bgive="${x.id}">Change runner</button></div>`;
+ }
+ return `<article class="bcard${late?' late':''}"><div class="top">${bTag[x.kind]}<span class="quiet">${esc(bWhen(x))}</span></div>
+  <h3>${bTitle(x)}</h3>${bWhere(x)}${x.col==='need'&&x.why?`<p class="why">${esc(x.why)}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}${acts}</article>`;
+}
+function boardHTML(){
+ const need=S.board.filter(x=>x.col==='need'&&bSeen(x));
+ const prog=S.board.filter(x=>x.col==='prog'&&bSeen(x)), done=S.board.filter(x=>x.col==='done'&&bSeen(x));
+ const signed=done.reduce((a,x)=>a+(x.signed||0),0);
+ return `<button class="linkb" data-hhome>${S.go==='high'||S.screen!=='cal'?'Back to highlights':'See highlights'}</button><h1>Pipeline</h1>${S.screen==='cal'?'<p class="quiet">Opens on the full Pipeline, since that\'s where you left it.</p>':S.pref==='board'&&S.go==='high'?'<p class="quiet">Saved: Pipeline opens on the full board for you from now on.</p>':''}<p class="quiet">Each stop shows how many people are there. The cards below are every sheet handoff; open a stop to see only its cards. Today is Sunday 13 December.</p>
+  ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
+  <ol class="stopkey" aria-label="Stops">${STOPS.map(([n,name,c])=>{const k=S.board.filter(x=>x.col!=='gone'&&stopOf(x)===n).length;return `<li><button data-bstop="${n}" aria-pressed="${S.bstop===n}"><span class="disc">${n}</span><span class="c">${c} <small>${c===1?'person':'people'}</small></span><span class="nm">${name}</span><span class="k">${k?plural(k,'card'):'no cards'}</span></button></li>`}).join('')}</ol>
+  ${S.bstop!=null?`<p class="stopnow-l"><b>Stop ${S.bstop}, ${STOPS[S.bstop-1][1]}:</b> ${S.bstop===1?'its people show.':S.bstop===7?'its cards and its people show.':'only its cards show.'} <button class="linkb" data-bstop="all">Show every stop</button></p>`:''}
+  ${S.bstop===1?rowsHTML(1):`<div class="bwho" role="group" aria-label="Whose runs"><span>Whose runs:</span><button data-bwho="all" aria-pressed="${S.bwho==='all'}">Everyone</button>${RUNNERS.map(r=>`<button data-bwho="${r}" aria-pressed="${S.bwho===r}">${r}</button>`).join('')}</div>
+  <div class="board">
+   <section class="bcol need" aria-label="Needs someone"><header><h2>Needs someone</h2><span>${need.length}</span></header>
+    ${need.length?need.map(bCard).join(''):'<p class="quiet">Nothing waiting on you.</p>'}</section>
+   <section class="bcol prog" aria-label="In progress"><header><h2>In progress</h2><span>${prog.length}</span></header>
+    <p class="quiet">Each run shows when and where the runner and the volunteer meet. A run with none after 2 days moves back to Needs someone.</p>
+    ${prog.length?prog.map(bCard).join(''):'<p class="quiet">None.</p>'}</section>
+   <section class="bcol done" aria-label="Done this week"><header><h2>Done this week</h2><span>${done.length}</span></header>
+    ${signed?`<p><strong>${plural(signed,'signed sheet')}</strong> back with the campaign.</p>`:''}
+    <ul class="bdone">${done.map(x=>`<li>${esc(x.text)}</li>`).join('')}</ul></section>
+  </div>${S.bstop===3||S.bstop===7?rowsHTML(S.bstop):S.bstop==null?'<p class="quiet">People who need a spot or a check-in keep their rows: open stop 1, 3 or 7.</p>':''}`}`;
+}
+function boardNoteHTML(){
+ return `<aside class="org-note" aria-label="Where the cards come from"><p class="l">Replaces the rows under Pipeline's stop key. Where each card comes from:</p>
+  <ul class="l"><li><strong>Needs someone</strong> holds what Updates already lists under Needs you, for sheets only: a run given back, sheets asked for with no runner, signed sheets with nobody to collect them, a dropped shift, a report not in.</li>
+  <li><strong>When and where</strong> is the line the runner saves on their Sheet runs (see "Own link, runner"), or the one an organizer types after setting it up by phone.</li>
+  <li><strong>Last call</strong> is the latest call logged on the person's page in People.</li>
+  <li>Runners are Lea, Dennis, Stuart and anyone with the Runner tick. Whose runs shows one person's load.</li></ul>
+  <p class="quiet">Settled (Dom, Dec 7): jobs that are not sheet handoffs (Find a spot, check-ins, book again) keep today's rows, shown when stop 1, 3 or 7 is opened. Settled (Dom, Dec 7): the board replaces only Pipeline's rows. The stop key stays on top, each stop showing its people, and opening a stop shows just that stop's cards. Highlights shows no stop key, to stay plain (my call).</p></aside>`;
+}
+
+// Highlights (Dennis): what he asked for on the Dec 6 call, "home highlights", a view-only page.
+// A few big sentences, nothing to edit. The waiting cards open one at a time, full width, from one button.
+const hNeed=()=>S.board.filter(x=>x.col==='need');
+function highHTML(){
+ const need=hNeed(), done=S.board.filter(x=>x.col==='done');
+ const noRunner=need.filter(x=>(x.kind==='drop'||x.kind==='pick')&&!x.runner).length;
+ const lines=[];
+ if(noRunner)lines.push(`<b>${plural(noRunner,'sheet run')}</b> ${noRunner===1?'needs':'need'} a runner.`);
+ // Say what the run is, so "when and where" has something to be about.
+ need.filter(x=>x.runner&&x.since>=2).forEach(x=>lines.push(`<b>${x.runner}</b> is ${x.kind==='drop'?`taking ${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`:`picking up ${x.blank?plural(x.sheets,'blank sheet'):`about ${plural(x.sheets,'signed sheet')}`} from ${esc(x.who)}`}, and they haven't picked when and where yet. It's been ${plural(x.since,'day')}.`));
+ need.filter(x=>x.kind==='shift').forEach(x=>lines.push(`<b>${esc(x.who)}</b> can't make the ${DAYS[new Date(2026,11,x.day).getDay()]} shift at ${esc(x.place)}, and still has ${plural(x.sheets,'blank sheet')}.`));
+ need.filter(x=>x.kind==='report').forEach(x=>lines.push(`<b>${esc(x.who)}</b> hasn't said how the ${DAYS[new Date(2026,11,x.day).getDay()]} shift at ${esc(x.place)} went.`));
+ const signed=done.reduce((a,x)=>a+(x.signed||0),0);
+ const mine=S.board.filter(x=>x.col==='prog'&&x.runner===me());
+ const switched=S.pref==='hl'&&S.go==='board';
+ return `<h1>Hi ${me()}</h1>${switched?'<p class="quiet">Saved: Pipeline opens on Highlights for you from now on.</p>':''}
+  ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
+  <section class="hl" aria-label="Sheets today"><h2>Sheets today</h2>
+   ${need.length?`<ul>${lines.map(l=>`<li>${l}</li>`).join('')}</ul>`:'<p>Nothing is waiting on you.</p>'}
+   ${signed?`<p class="good"><b>${plural(signed,'signed sheet')}</b> came back this week.</p>`:''}
+   ${need.length?`<p><button class="key key-primary" data-hfirst>Show me the first one</button></p><p class="quiet">${plural(need.length,'thing')} waiting. You see one at a time.</p>`:''}
+  </section>
+  ${mine.length?`<section class="hl mine" aria-label="Your runs"><h2>Your runs</h2><ul>${mine.map(x=>`<li><b>${shortDay(x.day)}</b>: ${bTitle(x).replace(/^About/,'about')}, ${PLACES.find(p=>p.name===x.place).part}.<br><span class="quiet">${x.agreed?`When and where: ${esc(x.agreed)}`:'No when and where yet.'}</span></li>`).join('')}</ul></section>`:''}
+  <p><button class="linkb" data-hboard>See the full Pipeline</button></p>`;
+}
+function hcardHTML(){
+ const need=hNeed();
+ if(S.hIdx>=need.length)return `<button class="linkb" data-hhome>Back to highlights</button>${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}<h1>That's all of them</h1><p class="lead-big">${need.length?`${plural(need.length,'thing')} you skipped ${need.length===1?'is':'are'} still waiting, for later or for Lea.`:'Nothing else is waiting on you.'}</p><p><button class="key key-primary" data-hhome>Back to highlights</button></p>`;
+ const x=need[S.hIdx];
+ return `<button class="linkb" data-hhome>Back to highlights</button>${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
+  <p class="quiet">${S.hIdx+1} of ${need.length} waiting</p><div class="hcard">${bCard(x)}</div>
+  <p><button class="key key-row" data-hnext>${S.hIdx+1<need.length?'Skip, show the next one':'Skip this one'}</button></p>`;
+}
+function highNoteHTML(){
+ return `<aside class="org-note" aria-label="Why Highlights"><p class="l">Why this view, from the Dec 6 call:</p>
+  <p>Dennis said the busy page "overwhelms me". He and Lea asked for a second, view-only home page of highlights, with nothing to edit, and to see one plain first screen at a time.</p>
+  <p>Same cards as the full board, so nothing is kept twice. Lea can work the board; Dennis reads the sentences and, when he wants to act, takes the cards one at a time.</p>
+  <p class="quiet">Settled (Dom, Dec 7): the page opens on Highlights for everyone and remembers each person's last choice. In this mockup Dennis left it on Highlights; Lea's view opens on the full board because she left it there.</p></aside>`;
+}
+let lastScreen=null;
+function render(){
+ document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
+ document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
+ const hint={high:'Signed in as Dennis. Big sentences, nothing to edit. Show me the first one opens the waiting cards one at a time.',board:'Signed in as Lea, who left the page on the full board, so it opens there. Give a waiting card to a runner, set when and where after a call, or pick a name under Whose runs.',first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',runner:'Rowan is marked Runner on People, so the page has a second calendar, Sheet runs. No other volunteer ever sees it.',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ document.getElementById('hint').textContent=hint;
+ const app=document.getElementById('app');
+ if(S.go==='raised'){app.innerHTML=notesHTML();return}
+ const narrow=['find','notfound','pending','more','cant','sheets','check','done','fu1','fu2','fu3','fucheck','futhanks','runcheck','rundone','runreport'].includes(S.screen);
+ app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
+  <div class="vbar"><strong>${GROUP}</strong><span>${S.go==='board'||S.go==='high'?`Organizers · signed in as ${me()}`:'Volunteer shifts'}</span></div>
+  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>${S.screen==='futhanks'?orgNoteHTML():''}${S.runner?runnerNoteHTML():''}${S.go==='board'?boardNoteHTML():''}${S.go==='high'?highNoteHTML():''}`;
+  // Opening or closing a day sheet keeps the calendar where it was.
+  const pop=x=>/^(day|rday)/.test(x||'');
+  if(lastScreen!==S.screen+S.go){if(lastScreen&&!pop(lastScreen)&&!pop(S.screen)&&(S.w==='phone'||S.screen!=='cal'))scrollTo(0,0);lastScreen=S.screen+S.go}
+  const sh=document.querySelector('.sheet');if(sh){const b=sh.querySelector('button.linkb');if(b)b.focus({preventScroll:true})}
+ if(S.toMine){S.toMine=false;const m=document.getElementById('your-shifts');if(m)m.scrollIntoView({block:'start'})}
+ fit();
+}
+function fit(){
+ const dev=document.getElementById('dev');if(!dev)return;
+ const room=document.querySelector('.fit').clientWidth, w=S.w==='desk'?1200:390;
+ dev.style.zoom=room<w?(room/w).toFixed(3):'';
+ // The day sheet sits on the bottom of the visible screen, above the review bar.
+ const z=+dev.style.zoom||1, rv=document.querySelector('.rv').offsetHeight;
+ dev.style.setProperty('--sb',(rv/z)+'px');dev.style.setProperty('--sh',((innerHeight-rv-24)*0.85/z)+'px');
+}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sheet'))goBack()});
+const ro=new ResizeObserver(fit);ro.observe(document.body);
+function fuRead(){
+ const g=id=>document.getElementById(id), r=document.querySelector('input[name=furet]:checked');
+ if(g('fuwhat'))S.fu.what=g('fuwhat').value; if(g('fusig'))S.fu.sig=g('fusig').value; if(r)S.fu.ret=r.value;
+ if(g('futime'))S.fu.time=g('futime').value; if(g('funote'))S.fu.note=g('funote').value;
+ if(g('need'))S.fu.need=g('need').value; const h=document.querySelector('input[name=how]:checked'); if(h)S.fu.how=h.value;
+}
+function readSheets(){
+ const n=document.getElementById('need'), how=document.querySelector('input[name=how]:checked');
+ S.need=n?n.value:S.need;
+ if(how)S.how=how.value;
+}
+document.addEventListener('change',e=>{if(e.target.name==='how'){readSheets()}});
+document.addEventListener('submit',e=>{
+ e.preventDefault();
+ if(e.target.matches('[data-find]')){
+  S.typed=document.getElementById('who').value.trim();
+  if(!S.typed){S.err='Type your phone number or email.';render();return}
+  S.err=null;
+  if(/555.?0100|rowan@example\.org/i.test(S.typed)){S.found=true;S.welcome=true;goTo('cal')}else goTo(/555.?0199|sam@example\.org/i.test(S.typed)?'pending':'notfound');
+ }
+});
+document.addEventListener('click',e=>{
+ if(e.target.classList.contains('scrim')){goBack();return}
+ const t=e.target.closest('button,a');if(!t)return;
+ const ds=t.dataset;
+ if(ds.go){start(ds.go);return}
+ if(ds.w){S.w=ds.w;render();return}
+ if('maps' in ds){e.preventDefault();return}
+ if('hfirst' in ds){S.hIdx=0;S.notice=null;S.choose=null;S.bEdit=null;goTo('hcard');return}
+ if('hnext' in ds){S.hIdx++;S.notice=null;S.choose=null;S.bEdit=null;render();return}
+ if('hhome' in ds){S.notice=null;S.choose=null;S.bEdit=null;S.pref='hl';goTo(S.go==='high'?'cal':'hl');return}
+ if('hboard' in ds){S.notice=null;S.pref='board';goTo('board');return}
+ if('prow' in ds){S.notice='In the app this opens the row\'s job, as it does today.';render();return}
+ if(ds.bstop){S.bstop=ds.bstop==='all'||+ds.bstop===S.bstop?null:+ds.bstop;S.choose=null;S.bEdit=null;S.notice=null;render();return}
+ if(ds.bwho){S.bwho=ds.bwho;S.choose=null;S.bEdit=null;S.notice=null;render();return}
+ if(ds.bgive){S.choose=S.choose===ds.bgive?null:ds.bgive;S.bEdit=null;render();return}
+ if(ds.bto){const [id,r]=ds.bto.split(':'),x=bOf(id);x.runner=r;x.col='prog';x.since=0;x.agreed=null;x.why=null;S.choose=null;S.notice=`Given to ${r}. It's on ${r}'s Sheet runs now, with ${x.who}'s number.`;render();return}
+ if(ds.bset){S.bEdit=ds.bset;S.choose=null;render();return}
+ if('bcancel' in ds){S.bEdit=null;S.choose=null;render();return}
+ if(ds.bsave){const x=bOf(ds.bsave),v=document.getElementById('bag-'+x.id).value.trim();if(!v){S.notice=null;S.bEdit=null;render();return}
+  const mine=!x.runner;x.agreed=v;if(x.col==='need'){x.col='prog';if(mine)x.runner=me()}x.why=null;S.bEdit=null;S.notice=mine?`Saved. It's on your runs now, ${me()}.`:x.runner===me()?'Saved.':`Saved. ${x.runner} sees it on the run too.`;render();return}
+ if(ds.bdone){const x=bOf(ds.bdone);x.col='done';x.text=x.kind==='drop'?`${x.runner} dropped ${plural(x.sheets,'blank sheet')} with ${x.who}, today.`:`${x.runner} picked up ${plural(x.sheets,'signed sheet')} from ${x.who}, today.`;if(x.kind==='pick')x.signed=x.sheets;S.notice='Marked done.';render();return}
+ if(ds.bfetch){const x=bOf(ds.bfetch);Object.assign(x,{kind:'pick',blank:true,runner:null,why:`${x.who} dropped the shift, so the sheets can go to someone else.`});S.notice=`A pick-up of ${x.who}'s blank sheets is waiting for a runner.`;render();return}
+ if(ds.bkeep){const x=bOf(ds.bkeep);x.col='gone';S.notice=`Done. ${x.who} keeps the sheets for a later shift.`;render();return}
+ if('bpeople' in ds){S.notice='In the app this opens the person in People, with Log a call.';render();return}
+
+ if('back' in ds){goBack();return}
+ if(ds.runclaim){const r=ofRun(ds.runclaim);S.runsMine.push(r.id);S.notice=`It's yours. ${r.who}'s number and address are on the run now. Lea and Dennis see that you have it.`;render();return}
+ if(ds.phone){e.preventDefault();S.notice=ds.phone==='call'?'In the app this opens your phone to call.':'In the app this opens your messages app.';render();return}
+ if(ds.agree){const v=document.getElementById('ag-'+ds.agree).value.trim();if(v){S.agreed[ds.agree]=v;S.notice='Saved. Lea and Dennis see when and where.'}S.agreeEdit=null;render();return}
+ if(ds.agreeedit){S.agreeEdit=ds.agreeedit;render();return}
+ if(ds.pool){S.pool=ds.pool==='on';S.runPicked=[];S.day=null;if(S.screen==='rday')S.screen='cal';S.cal='runs';render();return}
+ if(ds.cal){S.cal=ds.cal;S.day=null;S.notice=null;render();return}
+ if(ds.rday){S.notice=null;if(desk()){S.day=+ds.rday;render()}else goTo('rday',+ds.rday);return}
+ if(ds.runpick){S.runPicked.push(ds.runpick);render();return}
+ if(ds.runpickX){S.runPicked=S.runPicked.filter(x=>x!==ds.runpickX);render();return}
+ if('runnext' in ds){goTo('runcheck');return}
+ if('runtake' in ds){S.justRuns=S.runPicked.slice();S.runsMine.push(...S.runPicked);S.runPicked=[];S.screen='rundone';try{history.replaceState({go:S.go,screen:'rundone',day:S.day},'')}catch(e){}render();return}
+ if('runhome' in ds){S.cal='runs';goTo('cal');return}
+ if(ds.rundo){S.runFor=ds.rundo;goTo('runreport');return}
+ if(ds.runcant){const r=ofRun(ds.runcant);S.runsMine=S.runsMine.filter(x=>x!==r.id);S.notice=`Done. Lea gets ${shortDay(r.day)}'s run for ${r.who} back to give to someone else.`;render();return}
+ if('carrysave' in ds){const b=document.getElementById('cblank').value, g=document.getElementById('csigned').value;
+  if(b===''||g===''||+b<0||+g<0){S.notice=null;S.err='Type both numbers.';render();return}
+  S.carry={blank:+b,signed:+g};S.notice=`Saved. You have ${b} blank and ${g} signed sheets.`;render();return}
+ if('runsave' in ds){const v=document.getElementById('rcount').value, r=ofRun(S.runFor);
+  if(v===''||+v<0){S.err='Type a number. A guess is fine.';render();return}
+  if(r.kind==='drop')S.carry.blank=Math.max(0,S.carry.blank-+v);else S.carry.signed+=+v;
+  S.runsMine=S.runsMine.filter(x=>x!==r.id);S.notice=r.kind==='drop'?`Saved. ${r.who} has ${v} sheets.`:`Saved. You're carrying ${S.carry.signed} signed sheets.`;S.cal='runs';goTo('cal');return}
+
+ if('fu' in ds){S.fu={};goTo('fu1');return}
+ if(ds.fuset){const [k,v]=ds.fuset.split(':');fuRead();S.fu[k]=v;if(k==='went'&&v!=='changed')S.fu.what='';if(k==='place'&&v!=='time')S.fu.time='';S.err=null;render();return}
+ if(ds.funext){fuRead();const f=S.fu;
+  if(ds.funext==='1'){if(!f.went){S.err='Pick one answer.';render();return}goTo(f.went==='no'?'fucheck':'fu2');return}
+  if(ds.funext==='2'){if(f.sig===''||f.sig==null||+f.sig<0){S.err='Type how many signatures you got. A guess is fine.';render();return}if(+f.sig>0&&!f.ret){S.err='Pick how the signed sheets get back to us.';render();return}
+   if(fuNext()){if(!f.blank){S.err='Say whether you have blank sheets left.';render();return}
+    if(f.blank==='no'){if(!(+f.need>0)){S.err='Type how many sheets you would like.';render();return}if(!f.how){S.err='Pick how you want to get them.';render();return}}}
+   goTo('fu3');return}
+  if(ds.funext==='3'){if(!f.place){S.err='Pick one answer about the place.';render();return}goTo('fucheck');return}}
+ if(ds.fugo){goTo(ds.fugo);return}
+ if('fusend' in ds){S.fuDone=true;
+  // Out of blank sheets: the next shifts go back to "sheets on the way" on their own, the same as pressing I need more sheets.
+  if(S.fu.went!=='no'&&S.fu.blank==='no')S.booked.map(of).filter(x=>x.day>S.today).forEach(x=>{S.sheetState[x.id]='way'});S.screen='futhanks';try{history.replaceState({go:S.go,screen:'futhanks',day:S.day},'')}catch(e){}render();return}
+
+ if(ds.day){S.notice=null;if(desk()){S.day=+ds.day;render()}else goTo('day',+ds.day);return}
+ if(ds.pick){S.notice=null;
+  if(S.swap){S.picked=[ds.pick];goTo('check');return}
+  S.picked.push(ds.pick);render();return}
+ if(ds.unpick){S.picked=S.picked.filter(x=>x!==ds.unpick);render();return}
+ if('next' in ds){goTo(needSheets()&&!S.sheetAns?'sheets':'check');return}
+ if(ds.want==='have'){S.want='have';S.sheetAns={have:true};goTo('check');return}
+ if(ds.want==='need'){S.want='need';render();const f=document.getElementById('need');if(f)f.focus();return}
+ if('sheetsnext' in ds){readSheets();
+  if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}
+  if(!S.how){S.err='Pick how you want to get them.';render();return}
+  S.sheetAns={n:+S.need,how:S.how};goTo('check');return}
+ if('gosheets' in ds){goTo('sheets');return}
+ if('addmore' in ds){goTo('cal');return}
+ if('confirm' in ds){
+  // The one moment anything is written: every pick, the sheets answer and a swap, together.
+  S.moved=null;
+  if(S.swap){const o=of(S.swap);S.moved=`${shortDay(o.day)}, ${o.place.name}`;S.booked=S.booked.filter(x=>x!==S.swap);o.open++;S.swap=null}
+  S.picked.forEach(id=>{of(id).open--;S.booked.push(id);S.sheetState[id]=S.sheetAns&&!S.sheetAns.have?'way':'hand'});
+  S.justBooked=S.picked.slice();S.justSheets=S.sheetAns&&!S.sheetAns.have?S.sheetAns:null;
+  if(S.sheetAns)S.hasSheets=true;
+  S.picked=[];S.sheetAns=null;S.want=null;S.need=null;S.how=null;S.ics=false;
+  S.screen='done';history.replaceState({go:S.go,screen:'done',day:S.day},'');render();return}
+ if('home' in ds){S.justBooked=[];goTo('cal');return}
+ if('mine' in ds){S.toMine=true;goTo('cal');return}
+ if('budopen' in ds){S.bud=true;render();document.getElementById('bud').focus();return}
+ if('ics' in ds){S.ics=true;render();return}
+ if(ds.swap){S.swap=ds.swap;S.picked=[];S.notice=null;goTo('cal');return}
+ if('unswap' in ds){S.swap=null;S.picked=[];render();return}
+ if(ds.cant){S.shift=ds.cant;goTo('cant');return}
+ if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;goTo('cal');return}
+ if('more' in ds){S.need=null;S.how=null;goTo('more');return}
+ if('moresend' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
+  // Asking for more means the person is out: every coming shift goes back to "sheets on the way" until the new sheets are delivered.
+  const upcoming=S.booked.map(of).filter(x=>x.day>=S.today);upcoming.forEach(x=>{S.sheetState[x.id]='way'});
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we message you to set when and where.${upcoming.length?` Your ${upcoming.length===1?'shift shows':'shifts show'} "sheets on the way" until they reach you.`:''}`;S.need=null;S.how=null;goTo('cal');return}
+ if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
+});
+const GOS=['first','back','join','after','runner','high','board','raised'];
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(GOS.includes(h)&&h!==S.go)start(h)});
+const h=location.hash.slice(1);
+start(GOS.includes(h)?h:'first');
+}
+</script>
+</body></html>

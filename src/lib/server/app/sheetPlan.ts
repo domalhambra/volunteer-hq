@@ -29,7 +29,7 @@ export type SheetAnswer = {
 	deliverTo: string | null;
 	wantBy: string | null;
 	pickupAt: string | null;
-	/** Only the sign-up page, for a person matched by email or phone (S18, PF14): a drop-off saves with no address. */
+	/** A drop-off saves with no address: the sign-up page for a person matched by email or phone (S18, PF14), and booking all picks at once (`takeSpots`), where the address is asked for later. */
 	addressLater?: true;
 };
 
@@ -70,11 +70,18 @@ async function bookingsFor(
 	return { ok: true, group, bookings, person };
 }
 
-/** The person's open stack (no `closed_at`, PF8), the newest when there are several. */
+/**
+ * The person's open stack (no `closed_at`, PF8), the newest when there are
+ * several. A stack an "I need more sheets" ask made is the ask's alone: no
+ * plan joins it, so the ask's count never surfaces under a later booking and
+ * an Undo of the ask never removes a stack a plan points to (C1, B1 M6).
+ */
 async function openStack(t: Db, orgId: string, personKey: string): Promise<StackRow | null> {
 	const st = schema.sheet_stack;
-	const open = await forOrg(t, orgId).select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
-	return open.sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
+	const scoped = forOrg(t, orgId);
+	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
+	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
+	return open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
 }
 
 /** Writes each stack's Sheet log cells in a synced group (PF5: nothing until a giver is named). Answers whether anything was queued. */
@@ -109,8 +116,8 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 	return result;
 }
 
-/** `saveSheetPlan` inside the caller's transaction; `sent.queued` is set when a workbook write was queued. The read uses it to take in a typed Sheets plan (W14). */
-export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingKeys: string[], a: SheetAnswer, now: Date, sent: { queued: boolean }): Promise<PlanResult> {
+/** `saveSheetPlan` inside the caller's transaction; `batch` joins the save to one the caller opened; `sent.queued` is set when a workbook write was queued. The read uses it to take in a typed Sheets plan (W14). */
+export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingKeys: string[], a: SheetAnswer, now: Date, sent: { queued: boolean }, batch?: string): Promise<PlanResult> {
 	const found = await bookingsFor(t, orgId, bookingKeys);
 	if (!found.ok) return found;
 	const { group, bookings, person } = found;
@@ -121,7 +128,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	const pickupAt = a.has === 'pickup' ? text(a.pickupAt) : null;
 
 	const scoped = forOrg(t, orgId);
-	const who = { by, batch: newBatch() };
+	const who = { by, batch: batch ?? newBatch() };
 	const short = shortName(person.name);
 	const today = todayIn(group.time_zone, now);
 	let first: string | null = null;
@@ -345,23 +352,15 @@ const firstOf = (p: Person) => (p.name ?? '').trim().split(/\s+/)[0] || shortNam
 /** What the team calls a member, as Settings does. */
 const memberName = (m: { name: string | null; email: string }) => m.name?.trim() || m.email.split('@')[0];
 
+type CheckedGiver = { ok: true; stored: string | null; words: string } | { ok: false; why: string };
+
 /**
- * In the caller's transaction: checks the giver and names it on each plan
- * given (G8), one tracked line per plan in the save's batch (PF9). A runner
- * must be a person marked "Can deliver and pick up petition sheets"; a drop
- * spot one of the group's; a member one of the team. Answers the first line
- * and the history words, or a refusal.
+ * Checks a giver (G8) and answers what is stored and the history words. A
+ * runner must be a person marked "Can deliver and pick up petition sheets"; a
+ * drop spot one of the group's; a member one of the team. `prints` words a
+ * giver `own` as printing their own.
  */
-async function nameGiver(
-	t: Db,
-	orgId: string,
-	who: { by: string; batch: string },
-	group: typeof schema.org.$inferSelect,
-	person: Person,
-	plans: SheetPlanRow[],
-	giver: Giver,
-	now: Date
-): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }> {
+async function checkGiver(t: Db, orgId: string, group: typeof schema.org.$inferSelect, person: Person, giver: Giver, prints: boolean): Promise<CheckedGiver> {
 	const first = firstOf(person);
 	const none = { ok: false as const, why: `Choose who gets ${first} the sheets.` };
 	if (!GIVER_KINDS.includes(giver.kind)) return none;
@@ -390,25 +389,81 @@ async function nameGiver(
 			name = memberName(m);
 		}
 	}
-	const words =
-		giver.kind === 'own'
-			? plans.some((p) => p.has === 'print')
-				? `${first} prints their own sheets.`
-				: `${first} has their own sheets.`
-			: `${name} hands ${first} the sheets.`;
+	const words = giver.kind === 'own' ? (prints ? `${first} prints their own sheets.` : `${first} has their own sheets.`) : `${name} hands ${first} the sheets.`;
+	return { ok: true, stored, words };
+}
+
+/**
+ * In the caller's transaction: checks the giver (`checkGiver`) and names it
+ * on each plan given (G8), one tracked line per plan in the save's batch
+ * (PF9). Answers the first line and the history words, or a refusal.
+ */
+async function nameGiver(
+	t: Db,
+	orgId: string,
+	who: { by: string; batch: string },
+	group: typeof schema.org.$inferSelect,
+	person: Person,
+	plans: SheetPlanRow[],
+	giver: Giver,
+	now: Date
+): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }> {
+	const checked = await checkGiver(t, orgId, group, person, giver, plans.some((p) => p.has === 'print'));
+	if (!checked.ok) return checked;
+	const { words } = checked;
 	let change: string | null = null;
 	for (const p of plans) {
 		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', p.id, {
 			assigned_at: now,
 			assigned_by: who.by,
 			giver_kind: giver.kind,
-			giver: stored,
-			giver_day: day
+			giver: checked.stored,
+			giver_day: text(giver.day)
 		});
 		if (upd) change ??= upd.change;
 	}
 	if (!change) throw new Error('naming a giver wrote no history line');
 	return { ok: true, words, change };
+}
+
+/**
+ * Give it to on an "I need more sheets" card in a synced group (C1): names
+ * who gets the person the asked-for sheets on the ask itself, never on a
+ * booking's plan, so the older lot's Sheet log row keeps its Who delivers.
+ * The ask's own stack then writes its Sheet log row (`syncStack` reads a given
+ * ask as a plan of its stack). One batch under the group lock, with Undo.
+ * Synced groups only: a moved group gives an ask through a run. A giver `own`
+ * is refused: the person asked for more.
+ */
+export async function giveAsk(db: Db, orgId: string, by: string, askId: string, giver: Giver, opts: Options = {}): Promise<PlanResult> {
+	const now = opts.now ?? new Date();
+	const sent = { queued: false };
+	const gone = { ok: false as const, why: 'That card has changed. Look again.' };
+	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
+		// `org` has no org_id, so it is read by its id.
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || !writesWorkbook(group.mode)) return { ok: false, why: 'Plan the drop-off to name a runner.' };
+		const scoped = forOrg(t, orgId);
+		const [ask] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, askId));
+		if (!ask || ask.closed_at || ask.assigned_at || !ask.stack_id) return gone;
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, ask.person_key));
+		if (!person) return { ok: false, why: 'That person is not on your list.' };
+		if (giver.kind === 'own') return { ok: false, why: `Choose who gets ${firstOf(person)} the sheets.` };
+		const checked = await checkGiver(t, orgId, group, person, giver, false);
+		if (!checked.ok) return checked;
+		const upd = await updateTracked(t, orgId, { by, batch: newBatch(), words: checked.words }, 'sheet_ask', ask.id, {
+			assigned_at: now,
+			assigned_by: by,
+			giver_kind: giver.kind,
+			giver: checked.stored,
+			giver_day: text(giver.day)
+		});
+		if (!upd) throw new Error('giving an ask wrote no history line');
+		if (await syncStacks(t, orgId, group.mode, [ask.stack_id])) sent.queued = true;
+		return { ok: true, words: `Saved. ${checked.words}`, change: upd.change };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
+	return result;
 }
 
 /** The plans on a plan's stack, the plan itself when it has none. */

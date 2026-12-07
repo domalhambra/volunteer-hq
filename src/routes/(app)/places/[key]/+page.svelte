@@ -36,6 +36,18 @@
 			{:else if data.place?.days}
 				<p>{data.place.days}</p>
 			{/if}
+			{#if data.place && data.canFlag}
+				<!-- Question 13.8, ruled: a flag on the place. Its shifts stay bookable; volunteers read "Place to be confirmed". -->
+				<form method="POST" action="?/confirm" class="confirm">
+					<input type="hidden" name="on" value={data.place.to_confirm ? '0' : '1'} />
+					<button class="key key-row" aria-pressed={data.place.to_confirm} type="submit">Place to be confirmed</button>
+				</form>
+				<p class="quiet">
+					{data.place.to_confirm
+						? 'Volunteers see "Place to be confirmed" and "We message you the place the day before." They can still book.'
+						: 'Turn this on when the place is not set yet. Volunteers can still book.'}
+				</p>
+			{/if}
 		</div>
 		{#if data.moved && data.place && !data.editing}
 			<div class="tools"><Button variant="action" href={withFrom(`/places/${encodeURIComponent(data.key)}?edit=1`, `/places/${encodeURIComponent(data.key)}`)} job>Change days, times or spots</Button></div>

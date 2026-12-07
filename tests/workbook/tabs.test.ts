@@ -8,7 +8,7 @@ import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { parsePriorities } from '../../src/lib/workbook/tabs/priorities';
 import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
 import { parseSignups } from '../../src/lib/workbook/tabs/signups';
-import { makeWorkbook, withLeftoverRows } from '../fixtures/workbook';
+import { makeWorkbook, withLeftoverRows, withRunners } from '../fixtures/workbook';
 
 const PHONE = 'Phone Number -- Only digits please';
 
@@ -165,6 +165,33 @@ describe('People', () => {
 		const result = parsePeople(w['People'], columnsOf(w).people);
 		expect(result.problems).toEqual([]);
 		expect(result.rows[0].phone).toBeNull();
+	});
+
+	test('a Runner of Yes reads as a runner; blank reads as not', () => {
+		const names = parsePeople(makeWorkbook()['People'], columnsOf().people).rows.map((r) => r.name);
+		const w = withRunners(makeWorkbook(), [names[0]]);
+		const { rows, problems } = parsePeople(w['People'], columnsOf(w).people);
+		expect(problems).toEqual([]);
+		expect(rows.map((r) => r.runner)).toEqual(rows.map((r) => r.name === names[0]));
+		expect(rows.some((r) => r.runner)).toBe(true);
+	});
+
+	test('Runner reads case-blind and trimmed; anything but Yes is not a runner', () => {
+		const w = withRunners(makeWorkbook(), []);
+		const col = w['People'][0].indexOf('Runner');
+		const grid = w['People'].map((r) => r.slice());
+		grid[1][col] = ' yes ';
+		grid[2][col] = 'No';
+		grid[3][col] = 'maybe';
+		const w2 = { ...w, People: grid };
+		const { rows } = parsePeople(w2['People'], columnsOf(w2).people);
+		expect(rows.map((r) => r.runner)).toEqual([true, false, false, false]);
+	});
+
+	test('a workbook with no Runner column reads with no runners and no problem', () => {
+		const { rows, problems } = parsePeople(makeWorkbook()['People'], columnsOf().people);
+		expect(problems).toEqual([]);
+		expect(rows.every((r) => r.runner === false)).toBe(true);
 	});
 
 	test('problems never hold a cell value', () => {

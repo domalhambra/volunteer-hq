@@ -84,6 +84,8 @@ export type PublicShift = {
 	filled: number;
 	spots: number;
 	open: number;
+	/** The place is not set yet: show "Place to be confirmed", no address. */
+	toConfirm: boolean;
 };
 
 const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
@@ -107,7 +109,8 @@ export function publicShift(s: ShiftView): PublicShift {
 		part: partOfTown(s.where.quadrant),
 		filled: s.people.length,
 		spots: s.spots,
-		open: s.open
+		open: s.open,
+		toConfirm: !!s.where.toConfirm
 	};
 }
 
@@ -119,6 +122,19 @@ export type OpenSpot = PublicShift;
  * days. In a synced group, none for a person without the Onboarding form on file.
  */
 export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
+	return (await bookable(db, group, now, days, self)).filter((s) => s.open > 0);
+}
+
+/**
+ * The shifts a volunteer could book but that are full now, in the same window
+ * and by the same rules as `openSpots`: the calendar greys them with "Full" (4.2).
+ */
+export async function fullSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<PublicShift[]> {
+	return (await bookable(db, group, now, days, self)).filter((s) => s.open <= 0);
+}
+
+/** Every shift a volunteer may see to book, full or not, that this person does not hold. */
+async function bookable(db: Db, group: Group, now: Date, days: number, self?: string): Promise<PublicShift[]> {
 	if (self && !(await mayBook(db, group, self))) return [];
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
@@ -135,7 +151,7 @@ export async function openSpots(db: Db, group: Group, now: Date, days = 14, self
 	}
 	return views
 		.map((s) => (rowsFree.has(s.key) ? { ...s, open: Math.min(s.open, rowsFree.get(s.key)!) } : s))
-		.filter((s) => s.open > 0 && zonedInstant(s.date, s.start, group.time_zone) > now)
+		.filter((s) => zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
 		.map((s) => publicShift(s));
@@ -285,7 +301,7 @@ export type LinkOff = {
 	/** Keys with a ready message; empty when the organizer saved no contact. */
 	phone: { words: string; tel: string; sms: string } | null;
 	email: { address: string; mailto: string } | null;
-	/** The sign-up page, once the group lets volunteers sign up; When are you free, moved only. */
+	/** The sign-up link (the finder, spec 5), in a moved or synced group; When are you free, moved only. */
 	signup: string | null;
 	free: string | null;
 };

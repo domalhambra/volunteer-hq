@@ -1,0 +1,77 @@
+/**
+ * One month of the volunteer calendar. Pure: the page passes the open spots,
+ * the dates of the shifts the person holds, and the dates of their picks.
+ */
+import { addDays } from './dates';
+import type { OpenSpot } from '../server/app/volunteer';
+
+export type CalDay = {
+	date: string;
+	/** open: a spot to take, or a shift the person holds; past: before today; none: nothing. */
+	state: 'open' | 'none' | 'past';
+	booked: boolean;
+	picked: boolean;
+	/** Open shifts that day, not counting ones the person holds. On a runner's calendar: their runs that day. */
+	open: number;
+	today: boolean;
+	/** A runner's calendar only (spec 7): runs that day asked of every runner, with the pool on. */
+	asked?: number;
+};
+
+/** Every day of `month` (YYYY-MM), the 1st first. Leading blanks are not returned; the component pads by weekday. */
+export function monthDays(month: string, today: string, open: OpenSpot[], booked: string[], picked: string[]): CalDay[] {
+	const first = `${month}-01`;
+	const days: CalDay[] = [];
+	const openOn = new Map<string, number>();
+	for (const s of open) openOn.set(s.date, (openOn.get(s.date) ?? 0) + 1);
+	const hasBooked = new Set(booked);
+	const hasPicked = new Set(picked);
+	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {
+		const live = openOn.has(date) || hasBooked.has(date);
+		days.push({
+			date,
+			state: date < today ? 'past' : live ? 'open' : 'none',
+			booked: hasBooked.has(date),
+			picked: hasPicked.has(date),
+			open: openOn.get(date) ?? 0,
+			today: date === today
+		});
+	}
+	return days;
+}
+
+/**
+ * Every day of `month` on a runner's Sheet runs calendar (spec 7): a day with
+ * runs given to this runner is open, past or not, since a run still to do is
+ * theirs until it is done; a day ahead with runs asked of the runners is open
+ * too. `mine` and `asked` are run dates, one per run.
+ */
+export function runDays(month: string, today: string, mine: string[], asked: string[]): CalDay[] {
+	const count = (dates: string[]) => {
+		const m = new Map<string, number>();
+		for (const d of dates) m.set(d, (m.get(d) ?? 0) + 1);
+		return m;
+	};
+	const mineOn = count(mine);
+	const askedOn = count(asked.filter((d) => d >= today));
+	const days: CalDay[] = [];
+	for (let date = `${month}-01`; date.slice(0, 7) === month; date = addDays(date, 1)) {
+		const n = mineOn.get(date) ?? 0;
+		const a = askedOn.get(date) ?? 0;
+		days.push({ date, state: n + a > 0 ? 'open' : date < today ? 'past' : 'none', booked: false, picked: false, open: n, today: date === today, asked: a });
+	}
+	return days;
+}
+
+/** The first day with something to show; null when there is none. */
+export function firstOpenDay(days: CalDay[]): string | null {
+	return days.find((d) => d.state === 'open')?.date ?? null;
+}
+
+/** The place line of a shift: a place not set yet has no address. */
+export function placeLine(s: Pick<OpenSpot, 'where' | 'address' | 'part' | 'toConfirm'>): { title: string; note: string; confirm: boolean } {
+	if (s.toConfirm) {
+		return { title: 'Place to be confirmed', note: `${s.part ? `${s.part}. ` : ''}We message you the place the day before.`, confirm: true };
+	}
+	return { title: s.where, note: [s.part, s.address].filter(Boolean).join(' · '), confirm: false };
+}

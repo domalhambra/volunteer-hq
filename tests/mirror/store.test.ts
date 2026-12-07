@@ -12,7 +12,7 @@ import {
 } from '../../src/lib/server/mirror/store';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, withExtraColumn, withRunners } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
@@ -264,6 +264,31 @@ describe('applyRead', () => {
 		);
 		expect(after.notes).toBe('Changed later');
 		expect(after.id).toBe(before.id);
+	});
+
+	test('a person\'s reviewed time and reviewer survive the next read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const at = new Date('2025-12-02T12:00:00Z');
+		await forOrg(db, a).update(schema.person, { reviewed_at: at, reviewed_by: 'dana@example.org' }, eq(schema.person.source_key, AVERY));
+
+		await applyRead(db, a, read(withCell('People', 2, 'Notes', 'Changed later')), LATER);
+
+		const after = await one(forOrg(db, a).select(schema.person, eq(schema.person.source_key, AVERY)));
+		expect(after.notes).toBe('Changed later');
+		expect(after.reviewed_at?.getTime()).toBe(at.getTime());
+		expect(after.reviewed_by).toBe('dana@example.org');
+	});
+
+	test('a place\'s Place to be confirmed flag survives the next read (final review M3)', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const [p] = await forOrg(db, a).select(schema.place);
+		await forOrg(db, a).update(schema.place, { to_confirm: true }, eq(schema.place.source_key, p.source_key));
+		await applyRead(db, a, read(), LATER);
+		expect((await one(forOrg(db, a).select(schema.place, eq(schema.place.source_key, p.source_key)))).to_confirm).toBe(true);
 	});
 
 	test('a good read replaces the open Sheet log rows', async () => {
@@ -542,5 +567,28 @@ describe('row IDs in the mirror', () => {
 			['sheetlog:S0003', 'S0003'],
 			['sheetlog:S0004', 'S0004']
 		]);
+	});
+});
+
+describe('the Runner column', () => {
+	const runnerNames = async (db: Db, orgId: string) =>
+		(await forOrg(db, orgId).select(schema.person)).filter((p) => p.can_run_sheets).map((p) => p.name as string).sort();
+	const names = () => read().people.map((p) => p.name as string);
+
+	test('a read sets can_run_sheets from Yes, and clears it when the cell goes blank', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const [first, second] = names();
+		await applyRead(db, a, read(withRunners(makeWorkbook(), [first, second])), NOW);
+		expect(await runnerNames(db, a)).toEqual([first, second].sort());
+		await applyRead(db, a, read(withRunners(makeWorkbook(), [second])), LATER);
+		expect(await runnerNames(db, a)).toEqual([second]);
+	});
+
+	test('a workbook with no Runner column leaves no runners', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		expect(await runnerNames(db, a)).toEqual([]);
 	});
 });

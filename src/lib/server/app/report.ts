@@ -19,6 +19,9 @@ import { describeShifts } from './schedule';
 import { firstOf } from './signupNote';
 import { publicShift, type PublicShift } from './volunteer';
 import { isCount } from '../../schedule/counts';
+import { MAX_TEXT, MISSING, type FollowUp } from '../../schedule/followUp';
+import { askMoreIn } from './moreSheets';
+import { MAX_ASK } from '../../schedule/moreWords';
 
 type Group = typeof schema.org.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
@@ -108,7 +111,7 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key));
 	// A pickup linked to another booking is that booking's (Dom, 2026-12-06); an unlinked old row keeps the date rule.
 	const done = runs
-		.filter((r) => r.kind === 'pickup' && r.done_at !== null && (r.booking_key ? r.booking_key === b.source_key : r.date >= since))
+		.filter((r) => r.kind === 'pickup' && !r.blank && r.done_at !== null && (r.booking_key ? r.booking_key === b.source_key : r.date >= since))
 		.sort((x, y) => x.date.localeCompare(y.date))[0];
 	const locked = reportLocked({
 		retriever: b.retriever,
@@ -162,7 +165,18 @@ export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey:
 	if (!group || !report || report.finished_at) return false;
 	const holds = await holdsSheets(t, orgId, report.person_key);
 	if (reportNext(view(report), holds, group.petition_on, after) !== 'thanks') return false;
+	await finishReport(t, orgId, by, report, now);
+	return true;
+}
 
+/**
+ * Finishes a report that is not finished yet, as `finishIfDone` describes:
+ * `finished_at`, the booking's `after_done`, the one history line (in `batch`
+ * when given, so the follow-up's Send is one Undo, D1), and a stack with
+ * nothing to bring back closed.
+ */
+async function finishReport(t: Db, orgId: string, by: string, report: Report, now: Date, batch?: string): Promise<void> {
+	const bookingKey = report.booking_key;
 	const scoped = forOrg(t, orgId);
 	const sr = schema.shift_report;
 	await scoped.update(sr, { finished_at: now }, eq(sr.id, report.id));
@@ -179,7 +193,7 @@ export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey:
 			: done.signatures === null
 				? `${who} reported on ${where}.`
 				: `${who} reported ${done.signatures} ${done.signatures === 1 ? 'signature' : 'signatures'} from ${where}.`;
-	await logChange(t, orgId, { by, words, table: 'shift_report', key: done.id, before: null, after: { id: done.id, finished_at: done.finished_at } });
+	await logChange(t, orgId, { by, words, batch, table: 'shift_report', key: done.id, before: null, after: { id: done.id, finished_at: done.finished_at } });
 
 	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	const nothing = nothingToBring({
@@ -196,7 +210,6 @@ export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey:
 			await scoped.update(st, { closed_at: now }, and(eq(st.id, plan.stack_id), isNull(st.closed_at)));
 		}
 	}
-	return true;
 }
 
 type Opened =
@@ -222,6 +235,40 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string, now:
 	const locked = await lockedWords(t, group, booking, shift);
 	if (locked) return no(locked);
 	return { ok: true, group, booking, shift, report: await reportFor(t, orgId, bookingKey) };
+}
+
+/**
+ * The count's side of a report, once the report row holds it: in a moved group
+ * it goes on the booking at once (signatures, With circulator); in a synced
+ * group it is queued for With circulator on the booking's own row (W2), the
+ * app's copy set with it only when the write is queued, `w2_skipped` set when
+ * the write is skipped (W10), and the stack's Sheet log row written. True when
+ * a workbook write was queued.
+ */
+async function putCount(t: Db, group: Group, booking: Booking, signatures: number): Promise<boolean> {
+	const orgId = group.id;
+	const bookingKey = booking.source_key;
+	const scoped = forOrg(t, orgId);
+	const setBooking = (set: Partial<typeof schema.booking.$inferInsert>) => scoped.update(schema.booking, set, eq(schema.booking.source_key, bookingKey));
+	let queued = false;
+	if (appEdits(group.mode)) {
+		await setBooking({ signatures, with_circulator: signatures });
+	} else if (writesWorkbook(group.mode)) {
+		// The app's copy of the row carries the count the write sends, so a read before it lands keeps it.
+		await setBooking({ with_circulator: signatures });
+		const own = await queueOwnRow(t, orgId, bookingKey, { 'With circulator': String(signatures) });
+		if (own.queued.length > 0) queued = true;
+		else await setBooking({ with_circulator: booking.with_circulator });
+		// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
+		const sr = schema.shift_report;
+		await scoped.update(sr, { w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') }, eq(sr.booking_key, bookingKey));
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
+		if (plan?.stack_id) {
+			const log = await syncStack(t, orgId, plan.stack_id);
+			if (log && log.queued.length > 0) queued = true;
+		}
+	}
+	return queued;
 }
 
 /**
@@ -293,22 +340,7 @@ export async function saveReport(
 				if (!count(signatures)) return no('Type a number of signatures.');
 				if (sheets !== null && !count(sheets)) return no('Type a number of sheets.');
 				await setReport({ signatures, sheets, answered_by: by });
-				if (appEdits(group.mode)) {
-					await setBooking({ signatures, with_circulator: signatures });
-				} else if (writesWorkbook(group.mode)) {
-					// The app's copy of the row carries the count the write sends, so a read before it lands keeps it.
-					await setBooking({ with_circulator: signatures });
-					const own = await queueOwnRow(t, orgId, bookingKey, { 'With circulator': String(signatures) });
-					if (own.queued.length > 0) sent.queued = true;
-					else await setBooking({ with_circulator: booking.with_circulator });
-					// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
-					await setReport({ w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') });
-					const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
-					if (plan?.stack_id) {
-						const log = await syncStack(t, orgId, plan.stack_id);
-						if (log && log.queued.length > 0) sent.queued = true;
-					}
-				}
+				if (await putCount(t, group, booking, signatures)) sent.queued = true;
 				after = 'count';
 			} else if (step === 'place') {
 				const place = { busy: values.busy ?? null, go_back: values.goBack ?? null, note: text(values.note) };
@@ -450,39 +482,65 @@ async function wayBackRow(t: Db, group: Group, booking: Booking, shift: Shift | 
  * (a drop spot's keeper, a member) goes out with no press (PF6, W3). True
  * when a workbook write was queued.
  */
-async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row: WayBackRow, now: Date): Promise<boolean> {
+async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row: WayBackRow, now: Date, track?: Track): Promise<boolean> {
 	const scoped = forOrg(t, group.id);
 	const sr = schema.shift_report;
 	await scoped.update(sr, { ...row, answered_by: by }, eq(sr.booking_key, booking.source_key));
-	if (appEdits(group.mode)) {
-		const run = schema.sheet_run;
-		// This booking's live open pickup: no runner, not done, not flagged; or an old one with no booking yet. Only a report makes one (C4).
-		const live = and(
-			eq(run.person_key, booking.person_key),
-			eq(run.kind, 'pickup'),
-			isNull(run.runner),
-			isNull(run.done_at),
-			isNull(run.flag),
-			or(eq(run.booking_key, booking.source_key), isNull(run.booking_key))
-		);
-		if (row.return_how === 'pickup') {
-			const words = [row.return_where, row.return_when].filter(Boolean).join(', ');
-			const open = (await scoped.select(run, live))[0];
-			const today = todayIn(group.time_zone, now);
-			// The pickup names this booking and its drop-off (Dom, 2026-12-06).
-			const link = open?.booking_key ? {} : await pickupLink(t, group.id, booking.person_key, booking.source_key, today);
-			if (open) await scoped.update(run, { where_text: words, ...link }, eq(run.id, open.id));
-			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: today, where_text: words, ...link });
-		} else {
-			// Another way back calls the pickup off, flagged as a cancelled run is, not deleted (S11).
-			await scoped.update(run, { flag: 'cancelled' }, live);
-		}
-	}
+	await putPickupRun(t, group, booking, row.return_how === 'pickup' ? row : null, now, track);
 	if (!writesWorkbook(group.mode)) return false;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
 	if (!plan?.stack_id) return false;
 	const log = await syncStack(t, group.id, plan.stack_id);
 	return !!log && log.queued.length > 0;
+}
+
+/** A tracked save's history: who, the batch, and the person's short name for the lines. */
+type Track = { by: string; batch: string; short: string };
+
+/**
+ * Moved only: a pickup way back adds an open pickup run (runner null, C4) or
+ * updates the booking's live one; any other way back, or none (`pickup`
+ * null), calls the live one off, flagged as a cancelled run is (S11). With
+ * `track` every run write is a history line in that batch, so the follow-up's
+ * Undo takes it back (D1 fix round 1); without it the writes stay untracked
+ * like every report step (PF10).
+ */
+async function putPickupRun(t: Db, group: Group, booking: Booking, pickup: WayBackRow | null, now: Date, track?: Track): Promise<void> {
+	const scoped = forOrg(t, group.id);
+	if (!appEdits(group.mode)) return;
+	const run = schema.sheet_run;
+	// This booking's live open pickup: no runner, not done, not flagged; or an old one with no booking yet. Only a report makes one (C4).
+	const live = and(
+		eq(run.person_key, booking.person_key),
+		eq(run.kind, 'pickup'),
+		eq(run.blank, false),
+		isNull(run.runner),
+		isNull(run.done_at),
+		isNull(run.flag),
+		or(eq(run.booking_key, booking.source_key), isNull(run.booking_key))
+	);
+	if (pickup) {
+		const words = [pickup.return_where, pickup.return_when].filter(Boolean).join(', ') || null;
+		const open = (await scoped.select(run, live))[0];
+		const today = todayIn(group.time_zone, now);
+		// The pickup names this booking and its drop-off (Dom, 2026-12-06).
+		const link = open?.booking_key ? {} : await pickupLink(t, group.id, booking.person_key, booking.source_key, today);
+		const set = { where_text: words, ...link };
+		const made = { kind: 'pickup' as const, person_key: booking.person_key, runner: null, date: today, where_text: words, ...link };
+		const line = track ? { by: track.by, batch: track.batch, words: `Pickup from ${track.short}: no runner yet.` } : null;
+		if (open) {
+			if (line) await updateTracked(t, group.id, line, 'sheet_run', open.id, set);
+			else await scoped.update(run, set, eq(run.id, open.id));
+		} else if (line) await insertTracked(t, group.id, line, 'sheet_run', made);
+		else await scoped.insert(run, made);
+	} else if (track) {
+		// Another way back, or none, calls the pickup off, flagged as a cancelled run is, not deleted (S11).
+		for (const r of await scoped.select(run, live)) {
+			await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `The pickup from ${track.short} is off the plan.` }, 'sheet_run', r.id, { flag: 'cancelled' });
+		}
+	} else {
+		await scoped.update(run, { flag: 'cancelled' }, live);
+	}
 }
 
 /**
@@ -556,6 +614,128 @@ export async function saveBlank(
 		return { ok: true, next: reportNext(v && { ...v, giveBack: a === 'give-back' }, holds, group.petition_on, 'blank') };
 	});
 	if (sent.queued) await sendAfter(db, orgId, now, opts);
+	return result;
+}
+
+/** The follow-up's answers Send refuses, in the words its steps use, or null. Only what the group asks is checked. */
+function followUpProblem(r: FollowUp, petitionOn: boolean): string | null {
+	if (r.went !== 'yes' && r.went !== 'changed' && r.went !== 'no') return MISSING.went;
+	if (r.went === 'no') return null;
+	if (petitionOn) {
+		if (!isCount(r.signatures)) return MISSING.signatures;
+		if (r.signatures > 0 && r.back !== 'pickup' && r.back !== 'bring') return MISSING.back;
+		const b = r.blank;
+		if (b !== null && b !== 'enough') {
+			if (typeof b !== 'object') return MISSING.blank;
+			if (!Number.isInteger(b.count) || b.count < 1 || b.count > MAX_ASK) return MISSING.count;
+			if (b.how !== 'pickup' && b.how !== 'dropoff') return MISSING.how;
+		}
+	}
+	if (r.place !== 'good' && r.place !== 'time' && r.place !== 'no') return MISSING.place;
+	return null;
+}
+
+/** Free text as Send keeps it: trimmed, at most `MAX_TEXT` long, or null. */
+const kept = (v: string | null | undefined) => {
+	const t = text(v);
+	return t === null ? null : t.slice(0, MAX_TEXT);
+};
+
+/**
+ * The follow-up's Send (spec 6, D1): every answer in one transaction under the
+ * group's lock, so nothing is saved before it. Did you go: "changed" is a Yes,
+ * with what was different kept in the note; a No saves only that (and takes
+ * back a count an old part-way report put on the booking). Sheets, with the
+ * petition on: the count as a report step saves it (`putCount`); "Please pick
+ * them up from me" is today's pickup (the People address when there is one, no
+ * address otherwise: the organizer messages to set where) and "I'll bring them
+ * to you" today's handover with nobody named; "No, I need more" asks for more
+ * sheets (`askMoreIn`) in this same transaction. The place: good is go back
+ * yes and busy, a different time is go back yes with "Better time: ..." in the
+ * note, not worth it is no. The report then finishes, its line and the ask's
+ * lines in one batch, so one Undo takes back the Send. A report already
+ * finished (Send pressed twice, or Back then Send) writes nothing and answers
+ * thanks. The same refusals as a report step (`opened`), then the answers'
+ * own. Workbook writes go once the transaction commits.
+ */
+export async function sendReport(
+	db: Db,
+	group: Group,
+	personKey: string,
+	bookingKey: string,
+	r: FollowUp,
+	now: Date,
+	opts: { writer?: Writer } = {}
+): Promise<ReportResult> {
+	const by = `volunteer:${personKey}`;
+	const orgId = group.id;
+	const sent = { queued: false };
+	const result = await inGroup(db, orgId, async (t): Promise<ReportResult> => {
+		const open = await opened(t, orgId, by, bookingKey, now);
+		if (!open.ok) return open;
+		const { group: g, booking, report } = open;
+		if (report?.finished_at) return { ok: true, next: 'thanks' };
+		const why = followUpProblem(r, g.petition_on);
+		if (why) return { ok: false, why };
+
+		const scoped = forOrg(t, orgId);
+		const sr = schema.shift_report;
+		const setBooking = (set: Partial<typeof schema.booking.$inferInsert>) => scoped.update(schema.booking, set, eq(schema.booking.source_key, bookingKey));
+		const went: 'yes' | 'no' = r.went === 'no' ? 'no' : 'yes';
+		const sheets = went === 'yes' && g.petition_on;
+		const signatures = sheets ? r.signatures : null;
+		const place = went === 'yes' ? r.place : null;
+		const note = went === 'yes'
+			? [r.went === 'changed' && kept(r.what) ? `What was different: ${kept(r.what)}` : null, place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)]
+					.filter(Boolean)
+					.join(' · ') || null
+			: null;
+		const row = {
+			went,
+			signatures,
+			sheets: null,
+			busy: place === 'good' ? ('busy' as const) : null,
+			go_back: place === 'good' || place === 'time' ? ('yes' as const) : place === 'no' ? ('no' as const) : null,
+			note,
+			return_how: null,
+			return_where: null,
+			return_who_key: null,
+			return_when: null,
+			answered_by: by
+		};
+		if (report) await scoped.update(sr, row, eq(sr.booking_key, bookingKey));
+		else await scoped.insert(sr, { ...row, booking_key: bookingKey, person_key: booking.person_key, shift_key: booking.shift_key, started_at: now });
+		// An organizer's "late" stands when the volunteer says they went.
+		await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
+		// A No takes back what an old part-way report's count put on the booking (moved), and nothing typed there since.
+		const old = report?.signatures ?? null;
+		if (went === 'no' && old !== null && appEdits(g.mode) && booking.signatures === old && booking.with_circulator === old) {
+			await setBooking({ signatures: null, with_circulator: null });
+		}
+
+		if (signatures !== null && (await putCount(t, g, booking, signatures))) sent.queued = true;
+		const batch = newBatch();
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, booking.person_key));
+		const track: Track = { by, batch, short: shortName(person?.name) };
+		if (signatures !== null && signatures > 0) {
+			const way: WayBackRow =
+				r.back === 'pickup'
+					? { return_how: 'pickup', return_where: homeOf(person), return_who_key: null, return_when: null }
+					: { return_how: 'handover', return_where: null, return_who_key: null, return_when: null };
+			if (await putWayBack(t, g, by, booking, way, now, track)) sent.queued = true;
+		} else {
+			// No way back (No, or no signatures): a pickup an old part-way report opened is off the plan (D1 fix round 1).
+			await putPickupRun(t, g, booking, null, now, track);
+		}
+
+		if (sheets && r.blank !== null && typeof r.blank === 'object') {
+			const asked = await askMoreIn(t, g, booking.person_key, r.blank, now, { by, batch });
+			if (asked.queued) sent.queued = true;
+		}
+		await finishReport(t, orgId, by, (await reportFor(t, orgId, bookingKey))!, now, batch);
+		return { ok: true, next: 'thanks' };
+	});
+	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;
 }
 
@@ -651,7 +831,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 
 		if (runFill) {
 			const run = schema.sheet_run;
-			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.done_at))))
+			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), eq(run.blank, false), isNull(run.done_at))))
 				.filter((r) => isLiveRun(r) && !r.runner && (!r.booking_key || r.booking_key === bookingKey))
 				.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey) || a.date.localeCompare(b.date))[0];
 			const date = day ?? live?.date ?? todayIn(group.time_zone, now);
@@ -702,7 +882,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 /**
  * The reports a person is offered on the own link (6.1, S12): bookings that
  * held a spot, from the shift's end until `LATE.reportOfferDays` after, with no
- * finished report, oldest first. `started` when a report is saved part way.
+ * finished report and custody not moved (R6: a read-only report is no ask), oldest first. `started` when a report is saved part way.
  * The offer only: the Pipeline keeps everyone until the signatures are back.
  */
 export async function reportDue(
@@ -726,6 +906,8 @@ export async function reportDue(
 		if (end > now || now.getTime() - end.getTime() > offerMs) continue;
 		const r = reports.find((x) => x.booking_key === b.source_key);
 		if (r?.finished_at) continue;
+		// Custody moved: the report is read only, so it is not offered (D1).
+		if (await lockedWords(db, group, b, shifts.find((x) => x.source_key === b.shift_key))) continue;
 		due.push({ bookingKey: b.source_key, shift: publicShift(s), started: !!r, end });
 	}
 	return due.sort((a, b) => a.end.getTime() - b.end.getTime()).map(({ end: _end, ...d }) => d);

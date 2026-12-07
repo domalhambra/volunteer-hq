@@ -70,14 +70,14 @@ describe('a synced group', () => {
 		await db.update(schema.person).set({ setup_on_file: true }).where(eq(schema.person.source_key, BLAKE));
 		const load = async (key: string) => {
 			const t = await personToken(db, orgId, key);
-			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; slug: string | null; setupNeeded: boolean; setupUrl: string | null; spots: unknown[] };
+			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; setupNeeded: boolean; setupUrl: string | null; days: { state: string }[]; none: boolean };
 		};
 		const blake = await load(BLAKE);
 		expect(blake.mine.every((m) => !m.canConfirm)).toBe(true);
-		expect(blake.slug).toBeNull();
 		expect(blake.setupNeeded).toBe(false);
 		const devon = await load('email:devon@example.org');
-		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', spots: [] });
+		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', none: true });
+		expect(devon.days.some((d) => d.state === 'open')).toBe(false);
 	});
 
 	test('serves a volunteer their own page, and a booking route is open', async () => {
@@ -96,8 +96,8 @@ describe('a synced group', () => {
 		const call = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
 		expect(call.thrown).toMatchObject({ status: 303 });
 		const slug = (await modeOf()).slug!;
-		// The fallback lookup (D13): no sign-up form and no spots until someone is found.
-		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toMatchObject({ fallback: true, spots: [] });
+		// The sign-up link only finds a person (spec 5): no sign-up form and no spots.
+		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toEqual({ group: expect.any(String), slug });
 		expect((await outcome(async () => changer((await eventFor(db, orgId)) as never))).thrown?.status).toBe(403);
 	});
 

@@ -22,11 +22,11 @@
 				<div class="buttons">
 					{#if off.phone}
 						<Button variant="primary" href={off.phone.tel}>Call {off.who}</Button>
-						<Button variant="action" href={off.phone.sms}>Text {off.who}</Button>
+						<Button variant="action" href={off.phone.sms}>Message {off.who}</Button>
 					{/if}
 					{#if off.email}<Button variant={off.phone ? 'action' : 'primary'} href={off.email.mailto}>Email {off.who}</Button>{/if}
 				</div>
-				<p class="quiet">{off.phone && off.email ? 'Text and Email start' : off.phone ? 'Text starts' : 'Email starts'} a message for you, asking for a new link.</p>
+				<p class="quiet">{off.phone && off.email ? 'Message and Email start a message' : off.phone ? 'Message starts one' : 'Email starts a message'} for you, asking for a new link.</p>
 				{#if off.email}<p class="quiet">Email: <a href={off.email.mailto}>{off.email.address}</a></p>{/if}
 			{/if}
 		</div>
@@ -34,11 +34,12 @@
 
 	{#if off.signup || off.free}
 		<section class="paper panel">
-			<div class="plate"><h2>Or pick shifts now</h2></div>
+			<div class="plate"><h2>{off.signup ? 'Or find your page now' : 'Or tell us when you are free'}</h2></div>
 			<div class="card stack">
-				<p>You don't need the old link to help. {off.free ? 'Pick an open spot yourself, or tell us when you are free and we will match you.' : 'Pick an open spot yourself.'}</p>
+				{#if off.signup}<p>You don't need the old link. Type the phone number or email you gave us, and you go straight to your own page to book shifts.</p>{/if}
+				{#if off.free}<p>{off.signup ? 'Or tell us when you are free and we will match you.' : 'Say which days you are free and we will match you to a spot.'}</p>{/if}
 				<div class="buttons">
-					{#if off.signup}<Button variant={nobody ? 'primary' : 'action'} href={off.signup}>See open spots and sign up</Button>{/if}
+					{#if off.signup}<Button variant={nobody ? 'primary' : 'action'} href={off.signup}>Find your page</Button>{/if}
 					{#if off.free}<Button variant="action" href={off.free}>Tell us when you are free</Button>{/if}
 				</div>
 			</div>

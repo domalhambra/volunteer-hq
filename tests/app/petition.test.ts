@@ -82,6 +82,18 @@ describe('petition', () => {
 		expect(items.some((i) => i.words.startsWith('Blake S. asked'))).toBe(false);
 	});
 
+	test('held sheets past the overdue days: a blank pick-up never quiets the nudge, a signed pickup does (F1 fix round 2)', async () => {
+		const avery = 'email:avery@example.org';
+		const later = new Date('2026-01-20T15:00:00Z');
+		const heldItem = async () => (await petitionNeeds(db, await group(), later)).find((i) => i.id.startsWith(`petition-held:${avery}:`));
+		expect((await heldItem())?.words).toContain('No pickup is planned.');
+		const run = { org_id: orgId, kind: 'pickup' as const, person_key: avery, runner: 'Casey Example', date: '2026-01-21', sheets: 6 };
+		await db.insert(schema.sheet_run).values({ ...run, blank: true });
+		expect((await heldItem())?.words).toContain('No pickup is planned.');
+		await db.insert(schema.sheet_run).values(run);
+		expect(await heldItem()).toBeUndefined();
+	});
+
 	test('a delivery with no runner reads "No runner yet", and still needs you', async () => {
 		const blake = 'email:blake@example.org';
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: blake, runner: null, date: '2025-12-10', sheets: 8 });

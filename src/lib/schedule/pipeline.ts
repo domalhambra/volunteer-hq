@@ -299,6 +299,7 @@ function wayBack(p: PersonLine, b: LineBooking, seen: Set<string> = new Set()): 
 	else if (plannedRun) tag = `${first(run!.runner!)} picks up ${dayShort(run!.date)}`;
 	else if (how === 'dropoff') tag = where ? `${first(p.name)} drops at the ${where}` : `${first(p.name)} drops them off`;
 	else if (how === 'handover' && r?.toMember && filled(r.handedTo)) tag = `With ${first(r.handedTo)}`;
+	else if (how === 'handover' && !filled(r?.handedTo) && !filled(plan?.collector) && !filled(p.workbookCollector)) tag = `${first(p.name)} brings them`;
 	else {
 		const who = plan?.collector ?? p.workbookCollector;
 		const on = isIso(plan?.collectOn) ? ` ${dayShort(plan!.collectOn!)}` : '';

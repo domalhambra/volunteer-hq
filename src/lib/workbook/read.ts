@@ -627,6 +627,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		usualDays: null,
 		usualTimes: null,
 		setupOnFile: false,
-		requestedBuddy: null
+		requestedBuddy: null,
+		runner: false
 	};
 }

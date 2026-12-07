@@ -16,6 +16,9 @@ export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed'];
 /** People's column for a buddy request: the name as typed. Shifts' column of the same name is a lookup of it. */
 export const BUDDY_HEADER = 'Requested buddy';
 
+/** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
+export const RUNNER_HEADER = 'Runner';
+
 const PHONE_HEADER = 'Phone Number -- Only digits please';
 
 /**
@@ -53,7 +56,7 @@ export const TABS = {
 			'Collect next'
 		],
 		// Setup form on file (column V) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, ID_HEADER, BUDDY_HEADER]
+		optional: [SETUP_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',

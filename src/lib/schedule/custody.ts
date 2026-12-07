@@ -29,6 +29,16 @@ const filled = (s: string | null | undefined): boolean => s != null && s.trim() 
 export const isLiveRun = (r: { flag: string | null }): boolean => r.flag !== 'cancelled' && r.flag !== 'cancelled-kept' && r.flag !== 'replaced';
 
 /**
+ * A pickup of blank sheets back from a dropped shift (the board's "Get the
+ * blank sheets back", spec 8.2), marked on the run. Every reader of pickups
+ * asks this first: a blank pickup is never signed sheets, never custody of
+ * signatures, and never called off by a receipt.
+ */
+export const isBlankPickup = (r: { kind: string; blank?: boolean | null }): boolean => r.kind === 'pickup' && r.blank === true;
+/** A pickup of signed sheets: any pickup not of blank sheets. */
+export const isSignedPickup = (r: { kind: string; blank?: boolean | null }): boolean => r.kind === 'pickup' && r.blank !== true;
+
+/**
  * B13: the sheets out that count for a shift ahead. A plan that asks for new
  * paper (a drop-off, or a pickup at a spot) is met only by sheets delivered on
  * or after its answer (`droppedSince`), so sheets still out from an earlier
@@ -96,7 +106,9 @@ export function returnPlanned(i: {
 			return no(filled(i.where) ? `Nobody to take them at ${i.where}` : 'Nobody to take them yet');
 		case 'handover':
 			if (i.handoverToMember || filled(i.workbookCollector)) return yes;
-			return no(filled(i.collector) ? `With ${i.collector}, nobody to collect yet` : 'No way back yet');
+			if (filled(i.collector)) return no(`With ${i.collector}, nobody to collect yet`);
+			// Nobody named: "I'll bring them to you" (spec 6), to an organizer once a time is set (D1 fix round 1).
+			return filled(i.when) ? yes : no('Waiting to hear when');
 		case 'keep':
 			return no(filled(i.keptForDay) ? `Kept for ${i.keptForDay}'s shift` : 'Kept for a later shift');
 		case 'none':

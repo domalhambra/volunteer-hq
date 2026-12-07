@@ -5,6 +5,7 @@ import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 const TODAY = '2025-12-02';
 const spot = (key: string, date: string, start: string, end: string, part: string | null = null): OpenSpot => ({
 	key,
+	toConfirm: false,
 	date,
 	start,
 	end,

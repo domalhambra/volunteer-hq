@@ -354,8 +354,9 @@ const isClaim = (tab: string, cells: Cells, expect: Cells | null) =>
 
 /**
  * Stacks that wait for an open Sheet log row (W6): in a synced group, not
- * closed, not unlinked, with no row yet, and a plan of the stack assigned to a
- * giver other than the person's own sheets (the rule of `stackCells`, PF5).
+ * closed, not unlinked, with no row yet, and a plan of the stack (or the ask
+ * that made it) assigned to a giver other than the person's own sheets (the
+ * rule of `stackCells`, PF5).
  */
 export async function stacksWaitingForRow(db: Db, orgId: string): Promise<(typeof schema.sheet_stack.$inferSelect)[]> {
 	const group = await groupOf(db, orgId);
@@ -367,6 +368,9 @@ export async function stacksWaitingForRow(db: Db, orgId: string): Promise<(typeo
 	const sp = schema.sheet_plan;
 	const plans = await scoped.select(sp, and(isNotNull(sp.assigned_at), isNotNull(sp.stack_id)));
 	const given = new Set(plans.filter((p) => p.giver_kind && p.giver_kind !== 'own').map((p) => p.stack_id));
+	// A given "I need more sheets" ask is a plan of its own stack (C1).
+	const sa = schema.sheet_ask;
+	for (const a of await scoped.select(sa, and(isNotNull(sa.assigned_at), isNotNull(sa.stack_id)))) if (a.giver_kind && a.giver_kind !== 'own') given.add(a.stack_id);
 	return stacks.filter((s) => given.has(s.id)).sort((a, b) => a.opened_at.getTime() - b.opened_at.getTime());
 }
 

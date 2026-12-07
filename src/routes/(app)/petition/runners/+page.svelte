@@ -14,7 +14,7 @@
 		{ href: '/schedule/open', label: 'See where spots are open' }
 	];
 	const q = encodeURIComponent;
-	const moving = $derived(data.runners.filter((r) => r.open || r.done || r.signed.length).length);
+	const moving = $derived(data.runners.filter((r) => r.open || r.done || r.signed.length || r.signedCounted).length);
 	const week = (r: (typeof data.runners)[number]) => (r.open || r.done ? `This week: ${r.open} open, ${r.done} done` : 'This week: nothing planned');
 	const blankBadge = (n: number) => ({ n, unit: n === 1 ? 'blank sheet' : 'blank sheets', what: 'on hand', tone: 'own' as const });
 	const signedBadge = (s: (typeof data.runners)[number]['signed'][number]) => ({ n: s.sheets, unit: 'signed', what: `from ${s.from}, since ${shortDateWords(s.since)}`, tone: 'signed' as const });
@@ -54,7 +54,12 @@
 					</div>
 					<div class="carry">
 						{#if r.blank}<SheetBadge badge={blankBadge(r.blank)} />{:else if r.stocked}<span class="short">Out of blank sheets</span>{:else}<span class="quiet label">No blank sheets on record</span>{/if}
-						{#each r.signed as s (s.since + s.from)}<SheetBadge badge={signedBadge(s)} />{:else}<span class="quiet label">No signed sheets held</span>{/each}
+						{#if r.signedCounted !== null}
+							<!-- Spec 7: the runner corrected their signed count on Sheet runs; their count stands for the stacks. -->
+							{#if r.signedCounted > 0}<SheetBadge badge={{ n: r.signedCounted, unit: 'signed', what: `as ${r.first} counted them`, tone: 'signed' }} />{:else}<span class="quiet label">No signed sheets held, as {r.first} counted them</span>{/if}
+						{:else}
+							{#each r.signed as s (s.since + s.from)}<SheetBadge badge={signedBadge(s)} />{:else}<span class="quiet label">No signed sheets held</span>{/each}
+						{/if}
 					</div>
 					<div class="runs">
 						<p class="label quiet">{week(r)}</p>

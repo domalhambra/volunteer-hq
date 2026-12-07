@@ -11,7 +11,9 @@ import * as bookRoute from '../../src/routes/(app)/book/+page.server';
 import * as personRoute from '../../src/routes/(app)/people/[key]/+page.server';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
-import { logContact } from '../../src/lib/server/app/personEdit';
+import { undo } from '../../src/lib/server/app/history';
+import { readFileSync } from 'node:fs';
+import { addPerson, isHeld, logContact, markReviewed } from '../../src/lib/server/app/personEdit';
 import { spotsFor } from '../../src/lib/server/app/refill';
 import { memberName, moveOver } from '../../src/lib/server/app/settings';
 import { eventFor, outcome } from '../helpers/event';
@@ -412,6 +414,22 @@ describe('the person page', () => {
 		await book('b:pen', AVERY, 's:pen', 'pencilled');
 	});
 
+	test('the Runner tick: a key in a moved group; in a synced group the workbook\'s Runner column sets it, in words (spec 7, 13.1)', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		await setMode('moved');
+		expect(flat(await html())).toContain('Can deliver and pick up petition sheets');
+		await setMode('synced');
+		const text = flat(await html());
+		expect(text).not.toContain('Can deliver and pick up petition sheets');
+		expect(text).toContain("Avery is not marked as a runner. The Runner column on the workbook's People tab sets this.");
+		await db.update(schema.person).set({ can_run_sheets: true }).where(eq(schema.person.source_key, AVERY));
+		expect(flat(await html())).toContain("Avery delivers and picks up petition sheets. The Runner column on the workbook's People tab sets this.");
+		// The action is refused there too (changer: moved groups only), so no tick is undone by the next read.
+		const event = await eventFor(db, orgId, { path: `/people/${AVERY}`, params: { key: AVERY }, form: { on: '0' } });
+		expect((await outcome(() => personRoute.actions.runner(event as never))).thrown).toMatchObject({ status: 403 });
+		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, AVERY)))[0].can_run_sheets).toBe(true);
+	});
+
 	test('each shift has its answers, posting back to the person page', async () => {
 		await setMode('moved');
 		const body = await html();
@@ -615,5 +633,86 @@ describe('spots that fit', () => {
 		expect(place.shifts.map((s) => s.key)).toEqual(['s:fri', 's:mon', 's:tue']);
 		const all = (await bookRoute.load(await eventFor(db, orgId, { path: '/book' }).then((e: any) => ({ ...e, url: new URL('http://localhost/book?person=' + encodeURIComponent(AVERY)) })))) as unknown as { fits: { shiftKey: string }[] };
 		expect(all.fits.map((f) => f.shiftKey)).toEqual(['s:fri']);
+	});
+});
+
+describe('Reviewed: a new sign-up is held until an organizer looks at it', () => {
+	const personOf = async (key: string) => (await db.select().from(schema.person).where(eq(schema.person.source_key, key)))[0];
+	const signUp = async (key: string, tab: string) => {
+		await db.insert(schema.person).values({ org_id: orgId, source_key: key, source_row: 0, name: 'Taylor Made', email: 'taylor@example.org', source_tab: tab, is_new: true });
+		return personOf(key);
+	};
+
+	test('a person an organizer adds is not held', async () => {
+		const added = await addPerson(db, orgId, 'o@example.org', { name: 'Robin Made', email: 'robin@example.org' });
+		expect(isHeld(await personOf(added.key))).toBe(false);
+	});
+
+	test('someone from the Onboarding form or the sign-up page is held; one from People is not', async () => {
+		expect(isHeld(await signUp('email:t1@example.org', 'Signups'))).toBe(true);
+		expect(isHeld(await signUp('email:t2@example.org', 'Form responses (raw)'))).toBe(true);
+		expect(isHeld(await signUp('email:t3@example.org', 'Sign-up page'))).toBe(true);
+		expect(isHeld(await signUp('email:t4@example.org', 'Imported list'))).toBe(false);
+		expect(isHeld(await personOf(AVERY))).toBe(false);
+	});
+
+	test('Mark reviewed lets them through, records who, and Undo holds them again', async () => {
+		await signUp('email:t1@example.org', 'Signups');
+		const done = await markReviewed(db, orgId, 'dana@example.org', 'email:t1@example.org');
+		expect(done?.words).toBe('Saved. Marked Taylor M. reviewed.');
+		const after = await personOf('email:t1@example.org');
+		expect(isHeld(after)).toBe(false);
+		expect(after.reviewed_by).toBe('dana@example.org');
+		expect(after.reviewed_at).toBeInstanceOf(Date);
+		expect(await markReviewed(db, orgId, 'dana@example.org', 'email:nobody@example.org')).toBeNull();
+
+		expect(await undo(db, orgId, done!.change!, 'dana@example.org')).toMatchObject({ ok: true });
+		const undone = await personOf('email:t1@example.org');
+		expect(isHeld(undone)).toBe(true);
+		expect(undone.reviewed_at).toBeNull();
+		expect(undone.reviewed_by).toBeNull();
+	});
+
+	test('a second mark writes nothing and keeps the first reviewer', async () => {
+		await signUp('email:t1@example.org', 'Signups');
+		const first = await markReviewed(db, orgId, 'dana@example.org', 'email:t1@example.org');
+		const at = (await personOf('email:t1@example.org')).reviewed_at;
+		const changes = (await db.select().from(schema.change)).length;
+		const again = await markReviewed(db, orgId, 'lea@example.org', 'email:t1@example.org');
+		expect(again).toEqual({ words: 'Taylor M. is already reviewed.' });
+		const after = await personOf('email:t1@example.org');
+		expect(after.reviewed_by).toBe('dana@example.org');
+		expect(after.reviewed_at).toEqual(at);
+		expect((await db.select().from(schema.change)).length).toBe(changes);
+		// The first mark still undoes cleanly.
+		expect(await undo(db, orgId, first!.change!, 'dana@example.org')).toMatchObject({ ok: true });
+		expect(isHeld(await personOf('email:t1@example.org'))).toBe(true);
+	});
+
+	test('the migration backfill marks everyone already there as reviewed', async () => {
+		const sql = readFileSync('drizzle/0024_mushy_hannibal_king.sql', 'utf8')
+			.split('--> statement-breakpoint')
+			.map((x) => x.trim())
+			.find((x) => /UPDATE "person"/.test(x))!;
+		await signUp('email:t1@example.org', 'Signups');
+		await db.update(schema.person).set({ reviewed_at: null, reviewed_by: null });
+		await db.execute(sql.replace(/^--.*\n/gm, ''));
+		for (const p of await db.select().from(schema.person)) expect(p.reviewed_at).toBeInstanceOf(Date);
+		expect(isHeld(await personOf('email:t1@example.org'))).toBe(false);
+	});
+
+	test('the person page offers Mark reviewed as its one primary action while held, and not after', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await signUp('email:t1@example.org', 'Signups');
+		const html = async () => {
+			const event = await eventFor(db, orgId, { path: '/people/x', params: { key: 'email:t1@example.org' } });
+			return render(personPage as never, { props: { data: await personRoute.load(event as never), form: null } as never }).body;
+		};
+		const held = await html();
+		expect(held).toContain('Mark reviewed');
+		expect(held.match(/key-primary/g)).toHaveLength(1);
+		const event = await eventFor(db, orgId, { path: '/people/x', params: { key: 'email:t1@example.org' }, form: {} });
+		expect((await outcome(() => personRoute.actions.reviewed(event as never))).thrown).toMatchObject({ status: 303 });
+		expect(await html()).not.toContain('Mark reviewed');
 	});
 });

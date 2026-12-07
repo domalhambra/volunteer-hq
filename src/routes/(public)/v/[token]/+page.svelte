@@ -3,100 +3,344 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import TurnedOff from '../../../../lib/components/TurnedOff.svelte';
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
-	import OpenSpots from '../../../../lib/components/OpenSpots.svelte';
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
-	import RecommendPop from '../../../../lib/components/RecommendPop.svelte';
+	import ShiftCalendar from '../../../../lib/components/ShiftCalendar.svelte';
+	import Marks from '../../../../lib/components/Marks.svelte';
+	import PickTray from '../../../../lib/components/PickTray.svelte';
+	import DaySheet from '../../../../lib/components/DaySheet.svelte';
+	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
-	const swapping = $derived(data.off ? undefined : data.mine.find((m) => m.bookingKey === data.swap));
 	const stateWord = bookingStateWord;
 	const fill = (filled: number, spots: number, state: string) =>
 		filled === 1 && state !== 'cancelled' ? "You're the first one here." : `${filled} of ${spots} spots filled here.`;
-	const swapHref = (key: string) => `/v/${data.off ? '' : data.token}?swap=${encodeURIComponent(key)}#open-spots`;
-	// A runner's link reads as separate sections: each opens with a banded heading (9.2).
-	const plate = $derived(!data.off && (data.runner || data.sheetsComing.length) ? 'plate band' : 'plate');
+	const STEP_WORDS = { pick: 'Pick shifts', sheets: 'Sheets', check: 'Check and book' } as const;
+	const own = $derived(data.off ? '' : `/v/${data.token}`);
+	const calLink = (extra: string) => (data.off ? '' : `${own}?${[data.calQuery, extra].filter(Boolean).join('&')}`);
+	const runner = $derived(data.off ? null : data.runner);
+	const runs = $derived(runner?.shown ? runner : null);
+	/** A runner's form posts from the view and day it is on, so a refusal shows there (spec 7). */
+	const formRun = $derived(form && 'run' in form ? String(form.run) : null);
+	const runAction = (name: string) => `?${runs?.query ?? 'cal=runs'}&/${name}`;
+	// The mockup hides Your shifts while picking or changing a shift: the booking area is the job then.
+	const showMine = $derived(!data.off && data.mine.length > 0 && !data.picks.swap && data.picks.shifts.length === 0);
 </script>
 
 <svelte:head>
 	<title>{data.off ? 'This link is turned off' : 'Your shifts'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
+	{#if data.screen === 'done' && data.got}<meta http-equiv="refresh" content="0;url={data.icsHref}" />{/if}
 </svelte:head>
+
+{#snippet stepBar(at: 'pick' | 'sheets' | 'check', steps: ('pick' | 'sheets' | 'check')[])}
+	{@const idx = steps.indexOf(at)}
+	<ol class="steps" aria-label="Steps">
+		{#each steps as s, k (s)}
+			<li class:was={k < idx} class:now={k === idx} aria-current={k === idx ? 'step' : undefined}><span>{k + 1}</span>{STEP_WORDS[s]}</li>
+		{/each}
+	</ol>
+{/snippet}
+
+{#snippet spots(r: { spots: number; open: number })}
+	<span class="spots"><Marks booked={r.spots - r.open} pencilled={0} open={r.open} /><span><b>{r.open}</b> of {r.spots} spots open</span></span>
+{/snippet}
+
+{#snippet when(top: string, under: string)}
+	<div class="t">{top}{#if under}<small>{under}</small>{/if}</div>
+{/snippet}
+
+{#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null }, maps = true)}
+	{#if r.place.confirm}
+		<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
+	{:else}
+		<strong>{r.place.title}</strong>
+		{#if r.place.note || r.address}<span class="quiet">{r.place.note}{#if maps && r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a>{/if}</span>{/if}
+	{/if}
+{/snippet}
 
 {#if data.off}
 	<TurnedOff off={data} />
 {:else}
-<main class="wrap">
-	<p class="quiet">{data.group}</p>
-	<h1>Hi {data.first}</h1>
-	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
-	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
-
-	{#if data.report}
-		<section class="paper panel">
-			<div class="plate"><h2>{data.report.question}</h2></div>
-			<div class="pad"><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
-		</section>
-	{/if}
-
-	<!-- P5 (thread 6f8b42c5): one link, more sections; a runner's come first, as the mockup orders them. -->
-	{#if data.runner}
-		{@const r = data.runner}
-		<section class="paper panel">
-			<div class="plate band"><h2>What you're carrying</h2></div>
-			<div class="carry">
-				{#if r.carry.length}
-					<p class="badges">{#each r.carry as b, i (i)}<SheetBadge badge={b} />{/each}</p>
-				{/if}
-				{#if r.blankWords}<p>{r.blankWords}</p>{/if}
-				{#each r.signedLines as line, i (i)}<p class="carry-note">{line}</p>{/each}
-			</div>
-		</section>
-
-		<section class="paper panel">
-			<div class="plate band"><h2>Your runs</h2><span class="label">{r.runs.length} to do</span></div>
-			{#if r.runs.length}
-				<ul class="shifts">
-					{#each r.runs as run (run.id)}
-						<li>
-							<p><strong>{run.when}</strong>{' · '}{run.title}</p>
-							{#if run.detail}<p class="quiet">{run.detail}{#if run.address}{' · '}<a href={mapsUrl(run.address)}>Open in maps</a>{/if}</p>{/if}
-							{#if run.stock.words}<p class="stockline" class:short={run.stock.short}>{run.stock.words}</p>{/if}
-							{#if run.line}<p class="attention">{run.line}</p>{/if}
-							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
-							<form method="POST" action="?/rundone" class="done">
-								<input type="hidden" name="run" value={run.id} />
-								{#if run.kind === 'delivery'}
-									<!-- The planned count goes in unless the runner says otherwise; with no plan count, the field shows. -->
-									<details class="other" open={run.sheets === null}>
-										<summary>{run.sheets === null ? 'How many sheets did you drop off?' : 'Dropped a different number?'}</summary>
-										<div class="field">
-											<label for={`sheets-${run.id}`}>How many sheets did you drop off?</label>
-											<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.sheets ?? ''} />
-										</div>
-									</details>
-								{:else}
-									<div class="field">
-										<label for={`sheets-${run.id}`}>How many signed sheets did you get?</label>
-										<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.reported ?? ''} />
-										<span class="quiet">A guess is fine.</span>
-									</div>
-								{/if}
-								<div class="buttons">
-									{#if !run.knows}<Button variant="row" formaction="?/going">Got it, I'll go</Button>{/if}
-									<Button variant={run.primary ? 'primary' : 'row'}>{run.kind === 'delivery' ? 'Done: I delivered them' : 'Done: I have them'}</Button>
-									<Button variant="row" formaction="?/cantdo">I can't do it</Button>
+<main class="wrap own" class:roomy={data.screen === 'cal' && !runs?.finish}>
+	{#snippet dayPanel()}
+		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`} data-sveltekit-noscroll>
+			<div class="plate"><h2>{data.selectedWords}</h2></div>
+			{#if data.rows.length}
+				<p class="legend"><span><Marks booked={1} pencilled={0} open={0} sm /> taken</span><span><Marks booked={0} pencilled={0} open={1} sm /> open, yours to pick</span></p>
+				<ul class="shift-rows">
+					{#each data.rows as r (r.key)}
+						<li class:full={r.kind === 'full'} class:is-picked={r.kind === 'picked'}>
+							{@render when(r.from, r.to ? `to ${r.to}` : '')}
+							<div class="what">
+								{@render where(r)}
+								<div class="acts">
+									{#if r.kind === 'open'}
+										<Button variant="action" href={r.pickHref}>{data.picks.swap ? 'Pick this one instead' : 'Pick this shift'}</Button>
+										{@render spots(r)}
+									{:else}
+										{@render spots(r)}
+										{#if r.kind === 'mine'}<span class="tag ok">You're booked</span><a class="textlink" href={`${data.closeHref}#your-shifts`}>Change or cancel</a>
+										{:else if r.kind === 'picked'}<span class="tag picked">✓ Picked</span><a class="textlink" href={r.removeHref} data-sveltekit-noscroll>Never mind, remove this shift</a>
+										{:else if r.kind === 'full'}<span class="tag">Full</span>
+										{:else}<span class="quiet">You have a shift at this time.</span>{/if}
+									{/if}
 								</div>
-							</form>
+							</div>
 						</li>
 					{/each}
 				</ul>
 			{:else}
-				<p class="pad">No runs for you right now. Take one from the list below.</p>
+				<p class="pad quiet">No shifts this day. Pick another day.</p>
 			{/if}
-			{#if r.off.length}
+		</section>
+	{/snippet}
+
+
+	{#snippet calSwitch()}
+		<!-- Spec 7: a runner's two calendars. A plain volunteer never sees the switch, runs, counts or addresses. -->
+		{#if runner}
+			<nav class="calswitch" aria-label="Which calendar">
+				<a class="key" href={own} aria-current={runs ? undefined : 'page'}>Volunteer shifts</a>
+				<a class="key" href={`${own}?cal=runs`} aria-current={runs ? 'page' : undefined}
+					>Sheet runs <span class="count">{runner.count.mine} yours{#if runner.count.asked !== null}, {runner.count.asked} asked{/if}</span></a
+				>
+			</nav>
+		{/if}
+	{/snippet}
+
+	{#snippet runItem(r: NonNullable<typeof runs>['runs'][number], at: string, due = false)}
+			<li id={`${at}-run-${r.id}`}>
+				<div class="t"><span class="tag" class:drop={r.kind === 'delivery'} class:pick={r.kind === 'pickup'}>{r.tag}</span>{#if due}<small>{r.due}</small>{/if}</div>
+				<div class="what">
+					<strong>{r.what}</strong>
+					{#if r.when}<span>{r.when}</span>{/if}
+					{#if r.address}<span class="quiet">{r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a></span>{/if}
+					{#if r.note}<span class="quiet">{r.note}</span>{/if}
+					{#if r.giver}<span class="quiet">{r.giver}</span>{/if}
+					{#if r.line}<p class="attention">{r.line}</p>{/if}
+					{#if r.stock}<p class="stockline" class:short={r.stock.short}>{r.stock.words}</p>{/if}
+					{#if r.phone}
+						<div class="acts">
+							<a class="key key-action" href={`tel:${r.phone.tel}`}>Call {r.first}</a>
+							<a class="key key-action" href={`sms:${r.phone.tel}`}>Text {r.first}</a>
+							<span class="quiet">{r.phone.words}</span>
+						</div>
+					{/if}
+					{#if r.editing}
+						<form method="POST" action={runAction('whenwhere')} class="agree">
+							<input type="hidden" name="run" value={r.id} />
+							<label for={`${at}-when-${r.id}`}>When and where <span class="quiet">(you can skip this)</span></label>
+							<div class="acts">
+								<input id={`${at}-when-${r.id}`} name="when" type="text" maxlength="200" placeholder="Sat 9 am, Brookland Metro" value={r.whenWhere ?? ''} />
+								<Button variant="row">Save</Button>
+							</div>
+							{#if form?.error && formRun === r.id}<p class="attention" role="alert">{form.error}</p>{/if}
+						</form>
+					{:else}
+						<p class="agreed"><b>When and where:</b> {r.whenWhere} <a class="textlink" href={r.changeHref} data-sveltekit-noscroll>Change</a></p>
+					{/if}
+					<div class="acts">
+						<Button variant="row" href={r.doneHref}>{r.kind === 'delivery' ? 'Done: I dropped them off' : 'Done: I have them'}</Button>
+						<form method="POST" action={runAction('cantdo')}>
+							<input type="hidden" name="run" value={r.id} />
+							<Button variant="row">I can't do it</Button>
+						</form>
+					</div>
+				</div>
+			</li>
+	{/snippet}
+
+	{#snippet askedItem(a: NonNullable<typeof runs>['asked'][number], due = false)}
+			<li>
+				<div class="t"><span class="tag" class:drop={a.tag === 'Drop off'} class:pick={a.tag === 'Pick up'}>{a.tag}</span>{#if due}<small>{a.due}</small>{/if}</div>
+				<div class="what">
+					<span class="tag asked">{a.askedBy}</span>
+					<strong>{a.what}</strong>
+					{#if a.when}<span>{a.when}</span>{/if}
+					{#if a.where}<span class="quiet">{a.where}</span>{/if}
+					<form method="POST" action={runAction('takerun')} class="acts">
+						<input type="hidden" name="run" value={a.id} />
+						<Button variant="action">I'll call them</Button>
+					</form>
+				</div>
+			</li>
+	{/snippet}
+
+	{#snippet runDay(at: 'side' | 'sheet')}
+		<!-- Rendered twice (beside the calendar, and in the phone's sheet), so each copy's ids carry where it is. -->
+		{#if runs}
+			<section class="paper panel day" aria-label={`Runs on ${runs.selectedWords}`} data-sveltekit-noscroll>
+				<div class="plate"><h2>{runs.selectedWords}</h2></div>
+				{#if runs.runs.length || runs.asked.length}
+					<ul class="shift-rows runs">
+						{#each runs.runs as r (r.id)}{@render runItem(r, at)}{/each}
+						{#each runs.asked as a (a.id)}{@render askedItem(a)}{/each}
+					</ul>
+				{:else}
+					<p class="pad quiet">No runs for you this day.</p>
+				{/if}
+			</section>
+		{/if}
+	{/snippet}
+
+	{#if data.screen === 'done'}
+		<!-- Booked (4.3, 4.6, 4.7). -->
+		<h1>You're booked, {data.first}</h1>
+		{#if data.movedFrom}<p class="notice" role="status">{data.movedFrom}</p>{/if}
+		{#if data.note}<p class="attention" role="status">{data.note}</p>{/if}
+		<section class="paper panel">
+			<div class="plate"><h2>{data.booked.length === 1 ? 'Your new shift' : `Your ${data.booked.length} new shifts`}</h2></div>
+			<ul class="shift-rows">
+				{#each data.booked as b (b.key)}
+					<li>
+						{@render when(b.day, `${b.from}${b.to ? ` to ${b.to}` : ''}`)}
+						<div class="what">
+							<span class="tag sheets" class:hand={b.tag === 'in-hand'} class:way={b.tag === 'on-the-way'}>{b.tagWords}</span>
+							{@render where(b)}
+						</div>
+					</li>
+				{/each}
+			</ul>
+			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
+			<div class="q before">
+				<p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
+				<ul>
+					{#each data.before as line (line)}<li>{line}</li>{/each}
+				</ul>
+			</div>
+			<div class="q ics">
+				{#if data.got}
+					<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>
+					<p><a class="textlink" href={data.icsHref}>Download it again</a></p>
+				{:else}
+					<p><Button variant="primary" href={data.gotHref}>Add {data.booked.length === 1 ? 'it' : 'them'} to my calendar</Button></p>
+					<p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>
+				{/if}
+			</div>
+			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
+		</section>
+	{:else if data.screen === 'sheets'}
+		{@render stepBar('sheets', data.steps)}
+		<SheetsStep
+			action={own}
+			shifts={data.picks.shifts}
+			swap={data.picks.swap}
+			want={data.want}
+			needHref={data.needHref}
+			haveHref={data.haveHref}
+			backHref={data.pickBackHref}
+			typed={data.typed}
+			error={data.sheetsError}
+		/>
+	{:else if data.screen === 'check'}
+		{@render stepBar('check', data.steps)}
+		<h1>Check and book</h1>
+		<p class="quiet">Nothing is booked until you press the blue button.</p>
+		{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
+		<section class="paper panel">
+			<div class="plate"><h2>{data.check.length === 1 ? 'Your shift' : `Your ${data.check.length} shifts`}</h2></div>
+			<ul class="shift-rows">
+				{#each data.check as c (c.key)}
+					<li>
+						{@render when(c.day, `${c.from}${c.to ? ` to ${c.to}` : ''}`)}
+						<div class="what">
+							<strong>{c.place.title}</strong>
+							{#if !c.place.confirm && c.address}<span class="quiet">{c.address}</span>{/if}
+							{#if !data.picks.swap}<div class="acts"><a class="textlink" href={c.removeHref}>Never mind, remove this shift</a></div>{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+			{#if data.swapping}
+				<p class="q">This replaces your {data.swapping.day} shift at {data.swapping.where}. That spot opens for someone else.</p>
+			{:else}
+				<p class="q"><a class="textlink" href={data.addHref}>Add another shift</a></p>
+			{/if}
+			{#if data.sheetsWords}
+				<div class="q">
+					<p class="l">Petition sheets</p>
+					<p>{data.sheetsWords}</p>
+					<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
+				</div>
+			{/if}
+			<form method="POST" action="?/book" class="end">
+				{#each data.picks.shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
+				{#if data.picks.sheets?.have}<input type="hidden" name="have" value="1" />{/if}
+				{#if data.picks.sheets && !data.picks.sheets.have}
+					<input type="hidden" name="n" value={data.picks.sheets.count} />
+					<input type="hidden" name="how" value={data.picks.sheets.how} />
+				{/if}
+				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
+				<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
+				<a class="textlink" href={data.checkBackHref}>Back</a>
+			</form>
+		</section>
+	{:else if runs?.finish}
+		<!-- Done on a run (spec 7, the mockup's run report): the count, then Save. -->
+		{@const f = runs.finish}
+		<a class="textlink" href={f.backHref}>Back</a>
+		<h1>{f.title}</h1>
+		<section class="paper panel">
+			<form method="POST" action={runAction('rundone')}>
+				<input type="hidden" name="run" value={f.id} />
+				<div class="q first">
+					<label class="l" for="run-count">{f.question}</label>
+					<input id="run-count" name="sheets" type="number" inputmode="numeric" min="0" value={f.value} />
+					<p class="quiet">{f.hint}</p>
+					{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
+				</div>
+				<div class="end">
+					<Button variant="primary">Save</Button>
+					<a class="textlink" href={f.backHref}>Back</a>
+				</div>
+			</form>
+		</section>
+	{:else if runs}
+		<!-- Sheet runs (spec 7, the mockup's "Own link, runner"). -->
+		<p class="quiet">{data.group}</p>
+		<h1>Hi {data.first}</h1>
+		{@render calSwitch()}
+		{#if data.done}<p class="notice" role="status">{data.done}</p>{/if}
+		{#if form?.error && !formRun}<p class="attention" role="alert">{form.error}</p>{/if}
+		<section class="paper panel carry-panel">
+			<div class="plate"><h2>What you're carrying</h2></div>
+			<form method="POST" action={runAction('carry')} class="q first">
+				<p class="l">How many sheets do you have with you right now?</p>
+				<div class="carryrow">
+					<div class="field">
+						<label for="carry-blank">Blank sheets</label>
+						<input id="carry-blank" name="blank" type="number" inputmode="numeric" min="0" value={runs.carry.blank ?? ''} />
+					</div>
+					<div class="field">
+						<label for="carry-signed">Signed sheets</label>
+						<input id="carry-signed" name="signed" type="number" inputmode="numeric" min="0" value={runs.carry.signed} />
+					</div>
+					<Button variant="row">Update</Button>
+				</div>
+				<p class="quiet">These change by themselves when you finish a run. Fix them here any time they're off.</p>
+				{#if runs.keeper}<p class="carry-note">{runs.keeper}</p>{/if}
+			</form>
+			{#if (runs.carry.blank ?? 0) > 0 && data.mine.some((m) => m.state !== 'cancelled')}
+				<!-- C3, kept (spec 4.1): sheets for the runner's own shift come from their stock. -->
+				{#each data.mine.filter((m) => m.state !== 'cancelled') as m (m.bookingKey)}
+					<form method="POST" action={runAction('fromstock')} class="q stock">
+						<input type="hidden" name="booking" value={m.bookingKey} />
+						<div class="field">
+							<label for={`stock-${m.bookingKey}`}>Sheets from your stock for your {m.day} shift</label>
+							<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
+							<span class="quiet">A guess is fine.</span>
+						</div>
+						<div><Button variant="row">Use sheets from my stock</Button></div>
+					</form>
+				{/each}
+			{/if}
+		</section>
+		{#if runs.off.length}
+			<section class="paper panel">
+				<div class="plate"><h2>Runs called off</h2></div>
 				<ul class="shifts">
-					{#each r.off as o (o.id)}
+					{#each runs.off as o (o.id)}
 						<li>
 							<strong>{o.title}</strong>
 							<p>{o.when}</p>
@@ -104,42 +348,53 @@
 						</li>
 					{/each}
 				</ul>
-			{/if}
-		</section>
-
-		<section class="paper panel">
-			<div class="plate band"><h2>Sheets to move near you</h2><span class="label">{r.near.length} waiting</span></div>
-			<div class="pad map-wrap">
-				<p class="quiet">Runs nobody has taken yet, your part of town first. Take one and it's yours; your organizer sees it on Updates.</p>
-				<p>{r.home ? `You are in ${r.home}.` : 'Your part of town is not on file. Ask your organizer to add it.'}</p>
-				<ul class="map" aria-label="Runs waiting in each part of town">
-					{#each r.parts as p (p.part)}
-						<li class:mine={p.mine}><strong>{p.part}</strong><span>{p.open} waiting</span></li>
-					{/each}
+			</section>
+		{/if}
+		{#if runs.still.runs.length || runs.still.asked.length}
+			<!-- Review I1, M1: runs with no day on the calendar shown (an earlier month, or asked and past their day). Same rows and keys as a day. -->
+			<section class="paper panel" aria-label="Still to do">
+				<div class="plate"><h2>Still to do</h2></div>
+				<ul class="shift-rows runs">
+					{#each runs.still.runs as r (r.id)}{@render runItem(r, 'still', true)}{/each}
+					{#each runs.still.asked as a (a.id)}{@render askedItem(a, true)}{/each}
 				</ul>
+			</section>
+		{/if}
+		<section class="book-area" aria-label="Your sheet runs">
+			<div class="book-h run-h"><h2>Your sheet runs</h2></div>
+			<p>Your organizer gives you each run. Pick a day to see yours.{#if runs.pool}{' '}Days marked Asked have runs any runner can take: one tap, I'll call them.{/if}</p>
+			<div class="two">
+				<div class="cal-col" class:auto={!runs.sheetOpen} data-sveltekit-noscroll>
+					<ShiftCalendar kind="runs" days={runs.days} month={runs.month} today={data.today} selected={runs.selected} none={runs.none} href={(d) => runs.dayLinks[d] ?? ''} monthHref={(m) => runs.monthLinks[m] ?? ''} />
+				</div>
+				<div class="side">
+					{#if runs.selected}<div class="day-side">{@render runDay('side')}</div>{/if}
+				</div>
 			</div>
-			{#if r.near.length}
-				<ul class="shifts">
-					{#each r.near as n (n.id)}
-						<li>
-							<p><strong>{n.when}</strong>{' · '}{n.words}{#if n.tag}{' '}<span class="area" class:near={n.near === 'same'}>{n.tag}</span>{/if}</p>
-							<p class="quiet">{#if n.forShift}{n.forShift}{/if}{#if n.forShift && n.sheets !== null}{' · '}{/if}{#if n.sheets !== null}{n.sheets} {n.sheets === 1 ? 'sheet' : 'sheets'}{/if}</p>
-							{#if n.stock}<p class="stockline short">{n.stock}</p>{/if}
-							<div class="buttons">
-								<form method="POST" action="?/takerun">
-									<input type="hidden" name="run" value={n.id} />
-									<Button variant="row">I'll take it</Button>
-								</form>
-								<RecommendPop run={n} open={data.recommend === n.id} error={data.recommend === n.id ? (form?.error ?? null) : null} />
-							</div>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="pad">Nothing is waiting for a runner right now.</p>
-			{/if}
+		</section>
+		{#if runs.sheetOpen && runs.selected}
+			<DaySheet label={`Runs on ${runs.selectedWords}`} closeHref={runs.closeHref}>
+				<!-- The sentence from the last action shows in the sheet too: the page's own copy is under the dim. -->
+				{#if data.done}<p class="notice" role="status">{data.done}</p>{/if}
+				{@render runDay('sheet')}
+			</DaySheet>
+		{/if}
+	{:else}
+	<p class="quiet">{data.group}</p>
+	<h1>Hi {data.first}</h1>
+	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
+	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
+	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
+
+	{#if data.report}
+		<section class="fu-band" aria-label="How did your shift go">
+			<h2>{data.report.question}</h2>
+			<p>{data.report.line}</p>
+			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></p>
 		</section>
 	{/if}
+
+	{@render calSwitch()}
 
 	{#if data.sheetsComing.length}
 		<!-- G14, M16: who brings the volunteer's sheets, above the shifts, as the mockup has it. -->
@@ -177,71 +432,63 @@
 		</section>
 	{/if}
 
-	{#if data.mine.length}
-		<section class="paper panel">
-			<div class={plate}><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
-			<ul class="shifts">
+
+	{#if showMine}
+		<section class="paper panel" id="your-shifts">
+			<div class="plate band"><h2>Your shifts</h2><span class="label">{live} coming up</span></div>
+			<ul class="shift-rows mine">
 				{#each data.mine as m (m.bookingKey)}
 					<li>
-						<div class="head"><strong>{m.shift.where}</strong><span class="state">{stateWord[m.state]}</span></div>
-						<p>{m.words}</p>
-						<p class="quiet">
-							{#if m.shift.address}{m.shift.address} · <a href={mapsUrl(m.shift.address)}>Open in maps</a> · {/if}{fill(m.shift.filled, m.shift.spots, m.state)}
-						</p>
-						{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
-						{#if m.state !== 'cancelled'}
-							<div class="buttons">
-								{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
-								{#if m.canConfirm}
-									<form method="POST" action="?/confirm">
-										<input type="hidden" name="booking" value={m.bookingKey} />
-										<Button variant="row">I'll be there</Button>
-									</form>
-								{/if}
-								{#if data.moved}<Button variant="row" href={swapHref(m.bookingKey)}>I want another spot instead</Button>{/if}
-								<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
-							</div>
-							{#if data.runner && (data.runner.blank ?? 0) > 0}
-								<!-- C3: sheets for a runner's own shift come from their stock. -->
-								<form method="POST" action="?/fromstock" class="stock">
-									<input type="hidden" name="booking" value={m.bookingKey} />
-									<div class="field">
-										<label for={`stock-${m.bookingKey}`}>Sheets from your stock for this shift</label>
-										<input id={`stock-${m.bookingKey}`} type="number" inputmode="numeric" min="1" name="sheets" required />
-										<span class="quiet">A guess is fine.</span>
-									</div>
-									<Button variant="row">Use sheets from my stock</Button>
-								</form>
+						{@render when(m.day, `${m.from}${m.to ? ` to ${m.to}` : ''}`)}
+						<div class="what">
+							<span class="state">{stateWord[m.state]}</span>
+							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
+							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
+							<span class="quiet">{fill(m.shift.filled, m.shift.spots, m.state)}</span>
+							{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
+							{#if m.state !== 'cancelled'}
+								<div class="buttons">
+									{#if m.canConfirm}
+										<form method="POST" action="?/confirm">
+											<input type="hidden" name="booking" value={m.bookingKey} />
+											<Button variant="row">I'll be there</Button>
+										</form>
+									{/if}
+									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
+									<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
+									<!-- Kept until a later task: the old sheets page for this booking's answer. -->
+									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
+								</div>
 							{/if}
-						{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>
 			{#if live}
+				{#if data.moreHref}<p class="more"><Button variant="row" href={data.moreHref}>I need more sheets</Button></p>{/if}
 				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
-				<form method="POST" action="?/buddy" class="buddy">
-					<div class="field">
-						<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
-						<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
-						{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
-					</div>
-					<div class="buttons">
-						<Button variant="row">Save</Button>
-						{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
-					</div>
-				</form>
-			{/if}
-			{#if data.moved && live}
-				<p class="quiet hint">I want another spot instead shows the open spots below; your spot stays yours until you pick a new one, then it opens for someone else.</p>
+				<details class="buddy" open={data.hasBuddyRequest || !!form?.error}>
+					<summary>Going with a friend?</summary>
+					<form method="POST" action="?/buddy">
+						<div class="field">
+							<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
+							<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
+							{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
+						</div>
+						<div class="buttons">
+							<Button variant="row">Save</Button>
+							{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
+						</div>
+					</form>
+				</details>
 			{/if}
 		</section>
-	{:else}
-		<p class="paper card">You have no shifts coming up.</p>
 	{/if}
 
 	{#if data.setupNeeded}
+		<!-- A synced group books no one without the Onboarding form (D12): the gate stands in for the booking area (4.1). -->
 		<section class="paper panel" id="open-spots">
-			<div class="plate"><h2>Open spots</h2></div>
+			<div class="plate"><h2>{data.title}</h2></div>
 			<p class="pad">
 				Fill in the Onboarding form first. Then you can pick a shift here.
 				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Onboarding form</a>{/if}
@@ -251,26 +498,41 @@
 		{#each data.buddyAsks as a (a.shiftKey)}
 			<section class="paper panel">
 				<div class="plate"><h2>{a.first} asked to go out with you</h2></div>
-				<form method="POST" action="?/take" class="pad">
+				<div class="pad">
 					<p>{a.first} is on {a.words}. {a.open} {a.open === 1 ? 'spot' : 'spots'} left.</p>
-					<input type="hidden" name="shift" value={a.shiftKey} />
-					<div class="buttons"><Button variant="row">Take that spot</Button></div>
-				</form>
+					<div class="buttons"><Button variant="row" href={a.href}>Take that spot</Button></div>
+				</div>
 			</section>
 		{/each}
-		{#if swapping}
-			<p class="paper card" role="status">
-				You are looking for a spot to take the place of {swapping.shift.where}, {swapping.words}. It stays yours until you pick a new one.
+		{#if data.swapping}
+			<p class="swap">
+				Pick the new shift. Your {data.swapping.day} spot stays yours until you book the new one. <a class="textlink" href={own}>Never mind</a>
 			</p>
 		{/if}
-		<OpenSpots spots={data.spots} total={data.total} held={data.held} query={{ ...data.query, swap: data.swap }} action="?/take" primary={data.spotsPrimary} />
-	{/if}
-
-	{#if data.slug}
-		<section class="paper panel">
-			<div class="plate"><h2>None of these work?</h2></div>
-			<p class="pad"><a href={`/free/${data.slug}?from=${data.token}`}>Tell us when you are free</a> and your organizer will match you to spots.</p>
+		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
+		<section class="book-area" id="open-spots" aria-label={data.title}>
+			<div class="book-h"><h2>{data.title}</h2></div>
+			<p>Pick a day you're available on the calendar to see shifts.</p>
+			{@render stepBar('pick', data.steps)}
+			<div class="two">
+				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
+					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
+				</div>
+				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
+				<div class="side" class:under-sheet={data.sheetOpen && !!data.selected}>
+					<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
+					{#if data.selected}<div class="day-side">{@render dayPanel()}</div>{/if}
+				</div>
+			</div>
 		</section>
+		{#if data.sheetOpen && data.selected}
+			<DaySheet label={`Shifts on ${data.selectedWords}`} closeHref={data.closeHref}>
+				{#if data.swapping}<p class="swap">Pick the new shift for your {data.swapping.day} spot.</p>{/if}
+				{@render dayPanel()}
+				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
+			</DaySheet>
+		{/if}
+	{/if}
 	{/if}
 </main>
 {/if}
@@ -300,11 +562,10 @@
 	.shifts li:first-child {
 		border-top: 0;
 	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--space-1) var(--gap-item);
+	.more {
+		margin: 0;
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
 	}
 	.buddy {
 		display: flex;
@@ -322,8 +583,7 @@
 	.buttons form {
 		display: contents;
 	}
-	.pad,
-	.hint {
+	.pad {
 		padding: var(--pad-card);
 	}
 	/* A banded section heading: azurite wash, azurite edge, space above (9.2). */
@@ -334,24 +594,6 @@
 	}
 	section:has(.band) {
 		margin-top: var(--gap-group);
-	}
-	.choice {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: 36px;
-	}
-	/* P10: What you're carrying, each stack a sheet badge with the number large. */
-	.carry {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		padding: var(--pad-card);
-	}
-	.badges {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
 	}
 	.carry-note {
 		padding: var(--space-1) var(--space-2);
@@ -394,20 +636,6 @@
 	.later {
 		border-top: 1px solid var(--rule);
 	}
-	/* M14: the run's part of town against the runner's, as the plan form's tag. */
-	.area {
-		display: inline-block;
-		padding: 0 var(--space-2);
-		border: 1px solid var(--paper-edge);
-		border-radius: var(--radius);
-		background: var(--surface-raised);
-		font-size: var(--fs-label);
-		font-weight: 700;
-	}
-	.area.near {
-		background: var(--success-wash);
-		color: var(--success);
-	}
 	.stockline {
 		align-self: flex-start;
 		padding: var(--space-1) var(--space-2);
@@ -418,48 +646,428 @@
 		background: var(--limonite-wash);
 		color: var(--limonite-ink);
 	}
-	.done,
 	.stock {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 		padding-top: var(--space-2);
 	}
-	.other summary {
-		cursor: pointer;
-		color: var(--link);
-		text-decoration: underline;
-		width: fit-content;
-	}
-	.other[open] summary {
-		margin-bottom: var(--space-1);
-	}
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	.map-wrap {
+	/* The own link's booking area (spec 4.1 to 4.3), after the mockup's calScreen. A desktop
+	   gets the calendar and the day side by side, so the page is wider than the other public pages,
+	   and its type a step larger (the mockup's 20px). The steps after it stay a reading width. */
+	@media (min-width: 768px) {
+		main.wrap.own.roomy {
+			max-width: var(--page-max);
+		}
+		main.wrap.own {
+			max-width: 48rem;
+		}
+	}
+	@media (min-width: 1024px) {
+		main.wrap.own {
+			font-size: calc(var(--fs-body) + 2px);
+		}
+	}
+	h1 + .quiet {
+		margin-top: calc(-1 * var(--space-2));
+	}
+	/* The after-shift band (spec 6, the mockup's fu-band): limonite wash, a limonite rule on the left. */
+	.fu-band {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		background: var(--limonite-wash);
+		border-left: 6px solid var(--limonite-fill);
+		border-radius: var(--radius);
+		color: var(--text);
 	}
-	.map {
+	.fu-band h2,
+	.fu-band p {
+		margin: 0;
+		color: var(--text-strong);
+	}
+	.steps {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		max-width: 28rem;
-		border: 1px solid var(--rule);
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		color: var(--text-muted);
 	}
-	.map li {
+	.steps li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.steps li span {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		border: 2px solid var(--section-400);
+		font-weight: 700;
+		font-size: var(--fs-label);
+	}
+	.steps li.now {
+		color: var(--text-strong);
+		font-weight: 700;
+	}
+	.steps li.now span {
+		background: var(--accent-fill);
+		border-color: var(--accent-fill);
+		color: var(--on-fill);
+	}
+	.steps li.was span {
+		border-color: var(--accent-fill);
+		color: var(--link-hover);
+	}
+	.book-area {
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-2);
-		border: 1px solid var(--rule);
+		gap: var(--space-3);
+		margin-top: var(--space-3);
 	}
-	.map li.mine {
+	.book-h {
+		padding: var(--space-2) var(--space-3);
+		background: var(--accent-fill);
+		border-radius: var(--radius);
+	}
+	.book-h h2 {
+		margin: 0;
+		color: var(--on-fill);
+	}
+	.two {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.side {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		order: -1;
+	}
+	/* Phone: no day is chosen until one is tapped; the desktop's first day shows plain. */
+	@media (max-width: 767px) {
+		.cal-col.auto :global(.d.sel .n) {
+			background: var(--azurite-wash);
+			color: var(--link-hover);
+		}
+		.cal-col.auto :global(.runs .d.sel .n) {
+			background: var(--limonite-wash);
+			color: var(--limonite-ink);
+		}
+	}
+	/* Phone: the day opens over the calendar (DaySheet), not beside it. */
+	.day-side {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.side.under-sheet {
+			visibility: hidden;
+		}
+	}
+	@media (min-width: 768px) {
+		.two {
+			display: grid;
+			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+			gap: var(--space-6);
+			align-items: start;
+		}
+		.side {
+			order: 0;
+		}
+		.day-side {
+			display: block;
+		}
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		padding: var(--space-2) var(--pad-card) 0;
+		color: var(--text-muted);
+	}
+	.legend span {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.shift-rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.shift-rows li {
+		display: grid;
+		grid-template-columns: 4.4em minmax(0, 1fr);
+		align-items: start;
+		gap: var(--space-1) var(--space-3);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.shift-rows li:first-child {
+		border-top: 0;
+	}
+	@media (min-width: 768px) {
+		.shift-rows li {
+			grid-template-columns: 7.2em minmax(0, 1fr);
+		}
+		.shift-rows.mine li {
+			grid-template-columns: 9em minmax(0, 1fr);
+		}
+	}
+	.shift-rows li.full {
+		opacity: 0.6;
+	}
+	.shift-rows li.is-picked {
 		background: var(--azurite-wash);
+	}
+	.t {
+		font-weight: 700;
+		color: var(--text-strong);
+		line-height: var(--lh-tight);
+	}
+	.t small {
+		display: block;
+		font-weight: 400;
+		color: var(--text-muted);
+		/* "Due <day>" is information, so body size (final review M6). */
+		font-size: var(--fs-body);
+	}
+	.what {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.what strong {
+		color: var(--text-strong);
+	}
+	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		align-items: center;
+	}
+	.spots {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+		flex-basis: 100%;
+		order: -1;
+		color: var(--text-muted);
+	}
+	.spots b {
+		color: var(--text-strong);
+	}
+	.tag {
+		display: inline-block;
+		align-self: flex-start;
+		padding: 0 var(--space-1);
+		border: 1px solid var(--section-300);
+		border-radius: var(--radius-key);
+		background: var(--section-100);
+		color: var(--text-strong);
+		font-weight: 700;
+	}
+	.tag.ok {
+		color: var(--success);
+		background: var(--success-wash);
+		border-color: var(--success-fill);
+	}
+	.tag.picked {
+		color: var(--link-hover);
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+	}
+	.tag.tbc {
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border-color: var(--limonite-fill);
+	}
+	/* A5: a label only. Its own text colour on each wash. */
+	.tag.sheets {
+		font-size: var(--fs-body);
+		min-height: 0;
+	}
+	.tag.sheets.hand {
+		color: var(--success);
+		background: var(--success-wash);
+		border-color: var(--success-fill);
+	}
+	.tag.sheets.way {
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border-color: var(--limonite-fill);
+	}
+	.state {
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.swap {
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: var(--azurite-wash);
+		border-left: 6px solid var(--accent-fill);
+		color: var(--text);
+	}
+	.notice {
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: var(--success-wash);
+		color: var(--success);
+		border-left: 6px solid var(--success-fill);
+	}
+	.q {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	.l {
+		font-weight: 700;
+		color: var(--text-strong);
+	}
+	.before ul {
+		margin: 0;
+		padding-left: 1.2em;
+		list-style: disc;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.draft {
+		display: inline-block;
+		margin-left: var(--space-2);
+		padding: 0 var(--space-2);
+		/* "Draft for Dennis to approve" is information, so body size (final review M6). */
+		font-size: var(--fs-body);
+		font-weight: 700;
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border: 1px dashed var(--limonite-fill);
+		border-radius: var(--radius);
+	}
+	.end .textlink,
+	.acts .textlink {
+		align-self: center;
+	}
+	.end {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
+	}
+	/* Spec 7: the runner's switch, after the mockup's calswitch. Each key sets its own text colour (the "Whose runs" white-on-white fix). */
+	.calswitch {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		padding: var(--space-1);
+		background: var(--section-100);
+		border: 1px solid var(--section-300);
+		border-radius: var(--radius);
+	}
+	.calswitch .key {
+		flex: 1 1 10rem;
+		flex-direction: column;
+		gap: 0;
+		min-height: 48px;
+		padding: var(--space-1) var(--space-3);
+		line-height: 1.2;
+		color: var(--text-strong);
+		background-color: var(--section-050);
+		border: 1px solid var(--section-300);
+	}
+	.calswitch .key[aria-current='page'] {
+		color: var(--text-strong);
+		background: var(--surface-raised);
+		border: 2px solid var(--accent-fill);
+	}
+	.calswitch .count {
+		display: block;
+		font-weight: 400;
+		color: var(--text-muted);
+	}
+	.book-h.run-h {
+		background: var(--limonite-fill);
+	}
+	.tag.drop {
+		color: var(--link-hover);
+		background: var(--azurite-wash);
+		border-color: var(--accent-fill);
+	}
+	.tag.pick {
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border-color: var(--limonite-fill);
+	}
+	.tag.asked {
+		color: var(--section-800);
+		background: var(--section-100);
+		border-style: dashed;
+	}
+	.agree {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.agree input {
+		flex: 1 1 14rem;
+		max-width: 22rem;
+	}
+	.agreed {
+		padding: var(--space-1) var(--space-2);
+		background: var(--success-wash);
+		color: var(--text);
+		border-radius: var(--radius);
+	}
+	/* Change keeps the 36px control height inside the line. */
+	.agreed .textlink {
+		display: inline-flex;
+		align-items: center;
+		vertical-align: middle;
+	}
+	.carryrow {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3) var(--space-4);
+		align-items: flex-end;
+	}
+	.carryrow input {
+		width: 7rem;
+	}
+	.q.first {
+		border-top: 0;
+	}
+	.acts form {
+		display: contents;
+	}
+	.buddy summary {
+		display: flex;
+		align-items: center;
+		min-height: var(--control-min);
+		cursor: pointer;
+		color: var(--link);
+		text-decoration: underline;
+		width: fit-content;
+	}
+	.buddy form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 </style>
