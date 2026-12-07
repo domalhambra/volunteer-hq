@@ -11,7 +11,7 @@ import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
-import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
+import { locate, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import { makeWorkbook } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -84,6 +84,24 @@ describe('booking in a synced group', () => {
 		// Without the column, Onboarded (which three of the four have) does not count: it fails closed.
 		const without = Object.fromEntries((people[0] as string[]).map((h, i) => [h, i]));
 		expect(parsePeople(people, without).rows.map((p) => p.setupOnFile)).toEqual([false, false, false, false]);
+	});
+
+	test('the column renamed "Onboarding form on file" reads the same, and wins when both are there', () => {
+		const people = makeWorkbook()['People'];
+		const answers = ['Yes', 'staff', 'No', null];
+		const grid = people.map((r, i) => [...r, i === 0 ? 'Onboarding form on file' : answers[i - 1]]);
+		const columns = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
+		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
+		const both = people.map((r, i) => [...r, i === 0 ? 'Setup form on file' : 'No', i === 0 ? 'Onboarding form on file' : answers[i - 1]]);
+		const bothColumns = Object.fromEntries((both[0] as string[]).map((h, i) => [h, i]));
+		expect(parsePeople(both, bothColumns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
+	});
+
+	test('locate finds the renamed column as an optional People header', () => {
+		const w = makeWorkbook();
+		w['People'] = w['People'].map((r, i) => [...r, i === 0 ? 'Onboarding form on file' : 'Yes']);
+		const located = locate(w);
+		expect(located.ok && 'Onboarding form on file' in located.columns.people).toBe(true);
 	});
 
 	test('"Staff, not needed", the workbook\'s own staff answer, counts as on file', () => {

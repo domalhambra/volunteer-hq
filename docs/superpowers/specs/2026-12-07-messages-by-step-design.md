@@ -203,7 +203,7 @@ Fixtures use made-up rows only.
 
 For Dom:
 
-- Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets", and the form is the Onboarding form everywhere the app shows it. The workbook's People column keeps its own name, "Setup form on file".
+- Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets", and the form is the Onboarding form everywhere the app shows it. The workbook's People column is renamed "Onboarding form on file" too (Dom, 2026-12-07); the reader still reads the old name.
 
 - Dennis's hand-in checklist (`docs/superpowers/mockups/2026-12-06-dennis-asks/parity.md`, ask 5) was mocked on a workbook Wording tab with a Cleared to send tick. With these words in Settings, it may belong in Words in emails too, so all of Dennis's approved wording sits in one place.
 
