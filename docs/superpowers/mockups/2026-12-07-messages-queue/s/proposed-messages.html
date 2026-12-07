@@ -96,6 +96,7 @@ a.mq-tile:hover .mq-tile-name{text-decoration:underline;text-decoration-color:va
 <div id="view"></div>
 
 <section class="mq-sent" aria-labelledby="sent-h"><details id="sentfold"><summary id="sent-h">Sent today</summary><ul id="sentlist"></ul></details></section>
+<section class="mq-sent" id="notsec" aria-labelledby="not-h"><details id="notfold"><summary id="not-h">Not sending</summary><p class="quiet mq-line">Emails you chose not to send in the last 7 days. Bring one back and it goes back in its step.</p><ul id="notlist"></ul></details></section>
 
 <p class="mq-why">Clicks to send one email, in both layouts: Open in Gmail, Send in Gmail, then Sent here. Three. Reminders for one place can go as one email in Bcc, because that email carries no personal link.</p>
 </main>
@@ -149,6 +150,7 @@ const M=[
   subject:'How did it go at Fixture Park?',body:['Hi Alex. Thank you for going to Fixture Park on Sunday.','',`How did it go? Tell us here, it takes a minute: ${LINK}/report`,'',"We'll ask if you went as planned, about how many signatures you got, what the place was like, and how the signed sheets get back to us.",'','Thanks,',G]}
 ];
 const WHEN={'r-rowan':'Send before 8 pm today','r-finley':'Send before 8 pm today','c-sam':'Send now','b-bryn':'Send now','b-sky':'Send now','s-jordan':'Send now','r-avery':'Send tomorrow, before 8 pm','k-casey':'Send tomorrow','h-robin':'3 days left to ask','h-alex':'4 days left to ask'};
+const notsent=[];
 const sent=[{id:'b-morgan',label:"You're booked, to Morgan",at:'2:14 pm',fixed:true}];
 const done=new Set();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -223,6 +225,9 @@ function render(){
  const n=live().length;
  document.getElementById('waiting').textContent=n?`${n} to send. ${sent.length} sent today.`:`Nothing waiting. ${sent.length} sent today.`;
  document.getElementById('navcount').textContent=String(n);
+ document.getElementById('notsec').style.display=notsent.length?'':'none';
+ document.getElementById('not-h').textContent=`Not sending · ${notsent.length}`;
+ document.getElementById('notlist').innerHTML=notsent.map(s=>`<li><span>${esc(s.label)}, ${esc(s.at)}</span><button type="button" class="key key-row" data-back="${s.id}">Bring it back</button></li>`).join('');
  document.getElementById('sentlist').innerHTML=sent.map(s=>`<li><span>${esc(s.label)}, ${esc(s.at)}</span>${s.fixed?'':`<button type="button" class="key key-row" data-undo="${s.id}">Undo</button>`}</li>`).join('');
  scrollTo(0,0);
 }
@@ -243,7 +248,8 @@ document.addEventListener('click',e=>{
  if(t.dataset.copy){say(`Copied ${t.dataset.copy}.`);return;}
  if(t.hasAttribute('data-skip')){const k=byId(id).step;ptr[k]=((ptr[k]||0)+1)%inStep(k).length;render();say('Skipped for now. It stays on the list.');return;}
  if(t.hasAttribute('data-sent')){markSent([id]);return;}
- if(t.hasAttribute('data-dismiss')){done.add(id);render();say("Dismissed. It won't come back, and nothing goes on the person's history.");return;}
+ if(t.hasAttribute('data-dismiss')){done.add(id);const m=byId(id);notsent.unshift({id,label:`${m.kind}, to ${m.name}`,at:'6:12 pm'});render();say('Not sending this one. Changed your mind? Not sending, at the foot of the page, has Bring it back.');return;}
+ if(t.dataset.back){const u=t.dataset.back;done.delete(u);notsent.splice(notsent.findIndex(x=>x.id===u),1);render();say(`Back in ${STEPS.find(x=>x[0]===byId(u).step)[1]}.`);return;}
  if(t.dataset.undo){const u=t.dataset.undo;done.delete(u);sent.splice(sent.findIndex(s=>s.id===u),1);render();say('Back on the list.');}
 });
 addEventListener('hashchange',render);

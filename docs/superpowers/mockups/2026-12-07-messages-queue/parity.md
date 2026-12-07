@@ -35,3 +35,4 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 | 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked |
 | 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked |
 | bcb29808 | How would people sign up without a Setup form, now that the sign-up link has safeguards? | Setup form email, Jordan | mocked: Jordan is a person Lea added to People by hand; due the day they are added |
+| 11cdc0c2 | After Don't send this one, how do you go back to it? | Every view, foot of the page | mocked: a Not sending fold (last 7 days) with Bring it back; the note after the press says where it is |
