@@ -502,12 +502,17 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect((await card((x) => x.who === 'Theo'))!.actions).toEqual([]);
 	});
 
-	test('an ask answered by a "Blank sheets delivered" handoff dated its own day leaves the board (final review I3)', async () => {
+	test('a handoff dated the ask\'s own day never hides it: it may be the morning\'s drop; one dated after its day does (fix round 2, N3)', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
-		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'pickup' }, new Date('2026-12-13T15:00:00Z'));
-		expect(await card((x) => x.id === `ask:${made.id}`)).toBeDefined();
-		await scoped().insert(schema.handoff, { source_key: 'h-kai', source_row: 2, person_key: K.kai, date: '2026-12-13', what_happened: 'Blank sheets delivered', sheets: 2 });
-		expect(await card((x) => x.id === `ask:${made.id}`)).toBeUndefined();
+		// Kai got sheets this morning (a handoff dated today), runs short, and asks for 2 more in the afternoon.
+		await scoped().insert(schema.handoff, { source_key: 'h-kai-morning', source_row: 2, person_key: K.kai, date: '2026-12-13', what_happened: 'Blank sheets delivered', sheets: 5 });
+		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'pickup' }, new Date('2026-12-13T19:00:00Z'));
+		const c = await card((x) => x.id === `ask:${made.id}`);
+		expect(c).toBeDefined();
+		expect(c!.actions.map((a) => a.label)).toContain('Give it to');
+		// The next day's drop answers it.
+		await scoped().insert(schema.handoff, { source_key: 'h-kai-next', source_row: 3, person_key: K.kai, date: '2026-12-14', what_happened: 'Blank sheets delivered', sheets: 2 });
+		expect(await card((x) => x.id === `ask:${made.id}`, LEA, new Date('2026-12-14T15:00:00Z'))).toBeUndefined();
 	});
 
 	test('synced: a drop-off plan from booking is a card a runner can be named on', async () => {

@@ -1337,6 +1337,29 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
 	});
 
+	test('a second ask the same day never rewrites one already given: it gets its own stack and row (fix round 2, N2)', async () => {
+		const { db, orgId, g, scoped, rowan, morgan, ask, cell, all } = await asked();
+		const given = await giveAsk(db, orgId, 'lea@example.org', ask.id, { kind: 'runner', who: morgan, day: '2025-12-04' }, { now: NOW_ASK, writer: g.writer });
+		expect(given.ok).toBe(true);
+		const [first] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id));
+		const [firstStack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id!));
+		const writes = (await all()).length;
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const again = await askMore(db, group, rowan, { count: 4, how: 'pickup' }, new Date('2025-12-02T19:00:00Z'));
+		expect(again.id).not.toBe(ask.id);
+		// The given ask, its stack and its Sheet log row are as they were.
+		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toEqual(first);
+		expect((await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id!)))[0]).toEqual(firstStack);
+		expect((await all()).length).toBe(writes);
+		expect(String(cell('S0004', 'Sheets'))).toBe('7');
+		expect(cell('S0004', 'Who delivers')).toBe('Morgan Fixture');
+		// The new ask is its own lot, with its count, and waits for its own giver.
+		const [second] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, again.id));
+		expect(second).toMatchObject({ count: 4, how: 'pickup', assigned_at: null });
+		expect(second.stack_id).not.toBe(ask.stack_id);
+		expect((await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, second.stack_id!)))[0]).toMatchObject({ sheets: 4, sheet_log_id: null });
+	});
+
 	test('a later booking\'s plan never joins the ask\'s stack, so Undo of the ask leaves that plan its stack (B1 M6)', async () => {
 		const { db, orgId, scoped, rowan, older, ask } = await asked();
 		await scoped.insert(schema.shift, { source_key: 'shift:made-up-later', source_row: 0, place_key: 'place:test plaza', date: '2025-12-12', start_time: '11:00', end_time: '14:00', spots: 3 });

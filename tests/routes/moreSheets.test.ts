@@ -165,6 +165,23 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(text(await ownBody(token))).toContain('Booked, sheets in hand');
 	});
 
+	test('a moved drop-off ask stays on the way once its run has a runner, until the run is done (fix round 2, N1)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], have: '1' });
+		await send(token, { n: '2', how: 'dropoff' });
+		const [ask] = await db.select().from(schema.sheet_ask);
+		expect(ask.run_id).not.toBeNull();
+		await db.update(schema.sheet_run).set({ runner: 'Rowan Sample', runner_key: 'email:rowan@example.org' }).where(eq(schema.sheet_run.id, ask.run_id!));
+		let t = text(await ownBody(token));
+		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t).not.toContain('in hand');
+		vi.setSystemTime(new Date('2025-12-03T15:00:00Z'));
+		await db.update(schema.sheet_run).set({ done_at: new Date() }).where(eq(schema.sheet_run.id, ask.run_id!));
+		t = text(await ownBody(token));
+		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
+		expect(t).not.toContain('sheets on the way');
+	});
+
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });
