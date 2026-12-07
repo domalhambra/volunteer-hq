@@ -11,6 +11,8 @@ import * as bookRoute from '../../src/routes/(app)/book/+page.server';
 import * as personRoute from '../../src/routes/(app)/people/[key]/+page.server';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
+import { undo } from '../../src/lib/server/app/history';
+import { readFileSync } from 'node:fs';
 import { addPerson, isHeld, logContact, markReviewed } from '../../src/lib/server/app/personEdit';
 import { spotsFor } from '../../src/lib/server/app/refill';
 import { memberName, moveOver } from '../../src/lib/server/app/settings';
@@ -646,6 +648,40 @@ describe('Reviewed: a new sign-up is held until an organizer looks at it', () =>
 		expect(after.reviewed_by).toBe('dana@example.org');
 		expect(after.reviewed_at).toBeInstanceOf(Date);
 		expect(await markReviewed(db, orgId, 'dana@example.org', 'email:nobody@example.org')).toBeNull();
+
+		expect(await undo(db, orgId, done!.change!, 'dana@example.org')).toMatchObject({ ok: true });
+		const undone = await personOf('email:t1@example.org');
+		expect(isHeld(undone)).toBe(true);
+		expect(undone.reviewed_at).toBeNull();
+		expect(undone.reviewed_by).toBeNull();
+	});
+
+	test('a second mark writes nothing and keeps the first reviewer', async () => {
+		await signUp('email:t1@example.org', 'Signups');
+		const first = await markReviewed(db, orgId, 'dana@example.org', 'email:t1@example.org');
+		const at = (await personOf('email:t1@example.org')).reviewed_at;
+		const changes = (await db.select().from(schema.change)).length;
+		const again = await markReviewed(db, orgId, 'lea@example.org', 'email:t1@example.org');
+		expect(again).toEqual({ words: 'Taylor M. is already reviewed.' });
+		const after = await personOf('email:t1@example.org');
+		expect(after.reviewed_by).toBe('dana@example.org');
+		expect(after.reviewed_at).toEqual(at);
+		expect((await db.select().from(schema.change)).length).toBe(changes);
+		// The first mark still undoes cleanly.
+		expect(await undo(db, orgId, first!.change!, 'dana@example.org')).toMatchObject({ ok: true });
+		expect(isHeld(await personOf('email:t1@example.org'))).toBe(true);
+	});
+
+	test('the migration backfill marks everyone already there as reviewed', async () => {
+		const sql = readFileSync('drizzle/0023_mushy_hannibal_king.sql', 'utf8')
+			.split('--> statement-breakpoint')
+			.map((x) => x.trim())
+			.find((x) => /UPDATE "person"/.test(x))!;
+		await signUp('email:t1@example.org', 'Signups');
+		await db.update(schema.person).set({ reviewed_at: null, reviewed_by: null });
+		await db.execute(sql.replace(/^--.*\n/gm, ''));
+		for (const p of await db.select().from(schema.person)) expect(p.reviewed_at).toBeInstanceOf(Date);
+		expect(isHeld(await personOf('email:t1@example.org'))).toBe(false);
 	});
 
 	test('the person page offers Mark reviewed as its one primary action while held, and not after', async () => {

@@ -53,7 +53,8 @@ const DATE_COLUMNS = new Set([
 	'closed_at',
 	'started_at',
 	'finished_at',
-	'unlinked_at'
+	'unlinked_at',
+	'reviewed_at'
 ]);
 
 function plain(row: Row | null | undefined): Row | null {

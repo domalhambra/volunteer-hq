@@ -222,6 +222,8 @@ export async function markReviewed(db: Db, orgId: string, by: string, key: strin
 		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, key));
 		if (!p) return null;
 		const name = shortName(p.name ?? p.email);
+		// A second mark changes nothing: the first reviewer and time stay.
+		if (p.reviewed_at) return { words: `${name} is already reviewed.` };
 		const words = `Marked ${name} reviewed.`;
 		const done = await updateTracked(t, orgId, { by, words, batch: newBatch() }, 'person', key, {
 			reviewed_at: new Date(),
