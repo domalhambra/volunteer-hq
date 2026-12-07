@@ -59,7 +59,7 @@ export function townMap(first: string, home: Part | null, runners: RunnerChoice[
  */
 export async function openPickupRun(db: Db, orgId: string, personKey: string): Promise<string | null> {
 	const run = schema.sheet_run;
-	const live = (await forOrg(db, orgId).select(run, and(eq(run.person_key, personKey), eq(run.kind, 'pickup'), isNull(run.done_at))))
+	const live = (await forOrg(db, orgId).select(run, and(eq(run.person_key, personKey), eq(run.kind, 'pickup'), eq(run.blank, false), isNull(run.done_at))))
 		.filter((r) => isLiveRun(r) && !r.runner)
 		.sort((a, b) => a.date.localeCompare(b.date))[0];
 	return live?.id ?? null;

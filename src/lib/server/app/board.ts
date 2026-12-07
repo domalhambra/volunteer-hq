@@ -8,14 +8,13 @@
  * Organizer-only data: cards carry names and phone numbers. Only routes under
  * `src/routes/(app)` may import this module, never a public one.
  */
-import { and, eq, isNull } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, daysBetween, dayMonthWords, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
-import { isLiveRun, LATE, reportIn } from '../../schedule/custody';
+import { isBlankPickup, isLiveRun, isSignedPickup, LATE, reportIn } from '../../schedule/custody';
 import { sheetsOutFrom } from '../../schedule/handoffs';
 import { NO_REPORT_AT } from '../../schedule/followUp';
 import {
@@ -32,13 +31,13 @@ import {
 	type Reason
 } from '../../schedule/boardCards';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
-import { appEdits, canChange, writesWorkbook } from './mode';
-import { finishRun, firstName, HANDOFF_KINDS, isRunId, openRun, planRunIn, receiveSigned } from './petition';
+import { appEdits, canChange } from './mode';
+import { finishRun, firstName, isRunId, openRun, planRunIn, receiveSigned } from './petition';
 import { disputed, personForOrganizer, setWhenWhere, settleNotCome, WHEN_WHERE_MAX, type Saved } from './runner';
 import { markAssigned } from './sheetPlan';
 import { nameCollector } from './report';
 import { bringsThem, groupSettings, stillOut } from './homeNumbers';
-import { openAsks, unanswered } from './moreSheets';
+import { openAsks, unansweredFrom } from './moreSheets';
 import { servedBy } from './runFlags';
 import { partOfTown } from './volunteer';
 
@@ -102,8 +101,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 	const sunday = addDays(monday, 6);
 	const moved = appEdits(group.mode);
 	const writes = canChange(group.mode);
-	const synced = writesWorkbook(group.mode);
-	const [people, runs, plans, bookings, shifts, places, events, reports, contacts, members, handoffs, notes, lines, asks] = await Promise.all([
+	const [people, runs, plans, bookings, shifts, places, events, reports, contacts, members, handoffs, notes, asks] = await Promise.all([
 		scoped.select(schema.person),
 		scoped.select(schema.sheet_run),
 		scoped.select(schema.sheet_plan),
@@ -116,9 +114,13 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		scoped.select(schema.member),
 		scoped.select(schema.handoff),
 		scoped.select(schema.note),
-		scoped.select(schema.change, eq(schema.change.table_name, 'sheet_run')),
 		openAsks(db, group.id)
 	]);
+	// History only for the live runs the board reads (the gave-back runner, the day a runner was given it).
+	const liveIds = runs.filter(isLiveRun).map((r) => r.id);
+	const lines = liveIds.length
+		? await scoped.select(schema.change, and(eq(schema.change.table_name, 'sheet_run'), inArray(schema.change.record_key, liveIds)))
+		: [];
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
 	const bookingOf = new Map(bookings.map((b) => [b.source_key, b]));
@@ -163,6 +165,9 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		...(withPlan ? group.drop_spots.map((s) => ({ kind: 'spot' as const, who: s.name, label: s.name })) : []),
 		...(withPlan && viewer ? [{ kind: 'member' as const, who: viewer.trim().toLowerCase(), label: AT_THE_SHIFT }] : [])
 	];
+
+	/** A Give it to action, or none when nobody can be chosen: never an empty chooser. */
+	const give = (label: string, choices: GiveChoice[]): CardAction[] => (choices.length ? [{ kind: 'give', label, choices }] : []);
 
 	const cards: Card[] = [];
 	const push = (f: {
@@ -211,7 +216,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 	// The newest open ask per person, unanswered (moreSheets' own rule): an answered ask left open beside a later one never shows.
 	const askOf = new Map<string, (typeof asks)[number]>();
 	for (const a of asks) if (!askOf.has(a.person_key)) askOf.set(a.person_key, a);
-	for (const [key, a] of [...askOf]) if (!(await unanswered(db, group, a, now))) askOf.delete(key);
+	for (const [key, a] of [...askOf]) if (!unansweredFrom(a, runs, handoffs, zone, now)) askOf.delete(key);
 	const askFrom = (a: (typeof asks)[number]): 'followUp' | 'own' => (reports.some((r) => r.person_key === a.person_key && r.finished_at?.getTime() === a.asked_at.getTime()) ? 'followUp' : 'own');
 
 	// ---- Runs: drop-offs and pick-ups ----
@@ -228,7 +233,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			(ask?.booking_key ? bookingOf.get(ask.booking_key) : undefined) ??
 			(r.kind === 'delivery' ? (servedBy(r, heldDays(r.person_key), doneOn ? r.date : today, HOLDS_SPOT) ?? undefined) : undefined);
 		const shift = served ? shiftOf.get(served.shift_key) : undefined;
-		const blank = r.kind === 'pickup' && booked?.state === 'cancelled';
+		const blank = isBlankPickup(r);
 		const runner = r.runner ? firstName(r.runner) : null;
 		const since = r.runner && !filled(r.when_where) && !r.done_at ? givenAt(lines, r) : null;
 		const stuckDays = since ? Math.max(0, daysBetween(todayIn(zone, since), today)) : null;
@@ -267,7 +272,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			reason,
 			actions: (column) => {
 				if (column === 'done') return [];
-				if (isDisputed) return writes ? [...call(r.person_key), { kind: 'hasThem', label: `${first(r.person_key)} has them` }] : call(r.person_key);
+				// "<first> has them" writes the run: moved only (spec 9).
+				if (isDisputed) return moved ? [...call(r.person_key), { kind: 'hasThem', label: `${first(r.person_key)} has them` }] : call(r.person_key);
 				// Runs are moved-only: elsewhere the card is read only, with only the phone.
 				if (!moved) return column === 'need' && r.runner_key ? call(r.runner_key) : [];
 				const choices = runnerChoices([r.person_key, r.runner_key, was?.key]);
@@ -275,15 +281,15 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 					return [
 						{ kind: 'done', label: 'Mark done' },
 						{ kind: 'whenWhere', label: filled(r.when_where) ? 'Change when and where' : 'Set when and where' },
-						{ kind: 'give', label: 'Change runner', choices }
+						...give('Change runner', choices)
 					];
 				if (r.runner)
 					return [
 						...call(r.runner_key),
-						{ kind: 'give', label: 'Give it to someone else', choices },
+						...give('Give it to someone else', choices),
 						...(selfRuns && self!.source_key !== r.runner_key ? [{ kind: 'self' as const, label: 'I set it up myself' }] : [])
 					];
-				return [{ kind: 'give', label: 'Give it to a runner', choices }, ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
+				return [...give('Give it to a runner', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
 	}
@@ -314,9 +320,11 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			reason: { kind: 'asked', on: todayIn(zone, a.asked_at), today, from: askFrom(a), pickup },
 			actions: () => {
 				if (!writes) return [];
-				if (!pickup) return call(a.person_key);
-				const choices = giverChoices(a.person_key, !!plan).filter((c) => moved || c.kind !== 'runner' || !!plan);
-				return [{ kind: 'give', label: 'Give it to', choices }, ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
+				// A synced drop-off ask: a runner named on its shift's plan (markAssigned); with no plan it is read only.
+				if (!pickup) return plan ? give('Give it to a runner', runnerChoices([a.person_key])) : [];
+				// Outside a moved group a giver is named on the plan, so with no plan nothing can be chosen.
+				const choices = moved ? giverChoices(a.person_key, !!plan) : plan ? giverChoices(a.person_key, true) : [];
+				return [...give('Give it to', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
 	}
@@ -346,7 +354,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			actions: () => {
 				if (!writes) return [];
 				const choices = pickup ? giverChoices(p.person_key, true) : runnerChoices([p.person_key]);
-				return [{ kind: 'give', label: pickup ? 'Give it to' : 'Give it to a runner', choices }, ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
+				return [...give(pickup ? 'Give it to' : 'Give it to a runner', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
 	}
@@ -374,10 +382,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			actions: () =>
 				!writes
 					? []
-					: [
-							{ kind: 'give', label: 'Give it to a runner', choices: runnerChoices([o.personKey]) },
-							...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])
-						]
+					: [...give('Give it to a runner', runnerChoices([o.personKey])), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])]
 		});
 	}
 
@@ -393,7 +398,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		if (held <= 0) continue;
 		if (notes.some((n) => n.person_key === b.person_key && n.text === keepNote(s.date))) continue;
 		// Get the blank sheets back made a pick-up for this booking: its run card stands for it.
-		if (runs.some((r) => r.kind === 'pickup' && r.booking_key === b.source_key && isLiveRun(r))) continue;
+		if (runs.some((r) => isBlankPickup(r) && r.booking_key === b.source_key && isLiveRun(r))) continue;
 		shiftCardFor.add(b.person_key);
 		push({
 			id: `shift:${b.source_key}`,
@@ -538,7 +543,7 @@ async function runnerPerson(t: Db, orgId: string, key: string, not: (string | nu
 async function waitingPickup(t: Db, orgId: string, personKey: string, bookingKey: string) {
 	const r = schema.sheet_run;
 	return (await forOrg(t, orgId).select(r, and(eq(r.person_key, personKey), eq(r.kind, 'pickup'), isNull(r.done_at))))
-		.filter((x) => openRun(x) && !x.runner && (!x.booking_key || x.booking_key === bookingKey))
+		.filter((x) => openRun(x) && isSignedPickup(x) && !x.runner && (!x.booking_key || x.booking_key === bookingKey))
 		.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey))[0];
 }
 
@@ -604,7 +609,9 @@ export async function giveTo(db: Db, group: Group, by: string, cardId: string, c
 		let sheets: number | null;
 		if (id.kind === 'ask') {
 			const [a] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, id.key));
-			if (!a || a.closed_at || a.how !== 'pickup') return no(NO_CARD);
+			if (!a || a.closed_at) return no(NO_CARD);
+			// A drop-off ask in a moved group is its run's card; in a synced group only a runner on its shift's plan (markAssigned).
+			if (a.how === 'dropoff' && (appEdits(group.mode) || choice.kind !== 'runner')) return no(NO_CARD);
 			personKey = a.person_key;
 			bookingKey = a.booking_key;
 			sheets = a.count;
@@ -653,13 +660,19 @@ export async function doItMyself(db: Db, group: Group, by: string, cardId: strin
 			runId = run.id;
 		} else if (id.kind === 'out') {
 			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, id.key));
-			if (!b) throw new Refused(NO_CARD);
+			// Checked again under the lock: the signed sheets are still out and nobody collects them yet.
+			if (!b || !(b.with_circulator && b.with_circulator > 0) || filled(b.retriever)) throw new Refused(NO_CARD);
+			const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+			if (filled(plan?.collector)) throw new Refused(NO_CARD);
+			const taken = (await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key))).some((r) => isSignedPickup(r) && openRun(r) && !!r.runner);
+			if (taken) throw new Refused(NO_CARD);
+			const [report] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, b.source_key));
 			const open = await waitingPickup(t, group.id, b.person_key, b.source_key);
 			const made = await planRunIn(
 				t,
 				group.id,
 				by,
-				{ kind: 'pickup', personKey: b.person_key, runner: me.name?.trim() || firstName(me.name), runnerKey: me.source_key, date: todayIn(group.time_zone, now), where: null, sheets: null, runnerKnows: true, ...(open ? { runId: open.id } : {}) },
+				{ kind: 'pickup', personKey: b.person_key, runner: me.name?.trim() || firstName(me.name), runnerKey: me.source_key, date: todayIn(group.time_zone, now), where: null, sheets: report?.sheets ?? null, runnerKnows: true, ...(open ? { runId: open.id } : {}) },
 				who.batch
 			);
 			if (!made) throw new Refused(NO_CARD);
@@ -687,64 +700,26 @@ export async function whenWhereFor(db: Db, group: Group, by: string, cardId: str
 	return (await setWhenWhere(db, group.id, by, id.key, text)) ?? no(NO_CARD);
 }
 
-/** Mark done on a run card: `finishRun` with the run's own count and place. */
+/**
+ * Mark done on a run card: `finishRun` with the run's own count and place. It
+ * checks the run again under the lock, with its runner, so a run taken off its
+ * runner meanwhile is refused; a blank pick-up goes to stock there (I1).
+ */
 export async function markDone(db: Db, group: Group, by: string, cardId: string, now: Date = new Date()): Promise<Saved> {
 	const id = parseCardId(cardId);
 	if (id?.kind !== 'run' || !appEdits(group.mode) || !isRunId(id.key)) return no(NO_CARD);
 	if (!(await organizerOf(db, group.id, by))) return no('Only an organizer can mark a run done.');
 	const [run] = await forOrg(db, group.id).select(schema.sheet_run, eq(schema.sheet_run.id, id.key));
-	if (!run?.runner) return no(NO_CARD);
-	if (run.kind === 'pickup' && run.booking_key) {
-		const [b] = await forOrg(db, group.id).select(schema.booking, eq(schema.booking.source_key, run.booking_key));
-		if (b?.state === 'cancelled') return blankBackDone(db, group, by, run.id, now);
-	}
-	const done = await finishRun(db, group.id, by, id.key, { sheets: null, signatures: null, where: null }, todayIn(group.time_zone, now));
+	if (!run?.runner_key) return no(NO_CARD);
+	const done = await finishRun(db, group.id, by, id.key, { sheets: null, signatures: null, where: null }, todayIn(group.time_zone, now), { runnerKey: run.runner_key });
 	return done?.change ? { ok: true, words: 'Marked done.', change: done.change } : no(NO_CARD);
-}
-
-/**
- * Mark done on blank sheets back from a dropped shift (Get the blank sheets
- * back): never `finishRun`, which logs signed sheets in the runner's car. The
- * sheets leave the volunteer ("Sheets passed to someone else", with the
- * runner) and join the runner's stock ("Blank sheets delivered" on the runner,
- * C3), and the run is done, in one batch with Undo.
- */
-async function blankBackDone(db: Db, group: Group, by: string, runId: string, now: Date): Promise<Saved> {
-	return locked(db, group.id, async (t) => {
-		const run = await runFor(t, group, runId);
-		if (!run.runner_key) throw new Refused(NO_CARD);
-		const scoped = forOrg(t, group.id);
-		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
-		const [r] = await scoped.select(schema.person, eq(schema.person.source_key, run.runner_key));
-		const who = { by, batch: newBatch() };
-		const day = todayIn(group.time_zone, now);
-		const sheets = run.sheets;
-		const first = firstName(p?.name);
-		const runner = firstName(run.runner);
-		const upd = await updateTracked(t, group.id, { ...who, words: `${runner} picked up ${first}'s blank sheets.` }, 'sheet_run', run.id, { done_at: now, taken: sheets });
-		const row = (person: string, what: string, volunteer: string | null | undefined) => ({
-			source_key: `app:${randomUUID()}`,
-			source_row: 0,
-			person_key: person,
-			date: day,
-			what_happened: what,
-			volunteer: volunteer ?? null,
-			handed_by_or_to: run.runner,
-			sheets,
-			signatures: null,
-			where_text: run.where_text,
-			runner_key: run.runner_key
-		});
-		await insertTracked(t, group.id, { ...who, words: `Handoff logged for ${first}: ${HANDOFF_KINDS['passed-on']}.` }, 'handoff', row(run.person_key, HANDOFF_KINDS['passed-on'], p?.name));
-		await insertTracked(t, group.id, { ...who, words: `${runner} has ${first}'s blank sheets in stock.` }, 'handoff', row(run.runner_key, HANDOFF_KINDS['dropped-off'], r?.name));
-		return { ok: true, words: 'Marked done.', change: upd!.change };
-	});
 }
 
 /** "<first> has them" on a delivery the volunteer said never came: `settleNotCome`. */
 export async function hasThem(db: Db, group: Group, by: string, cardId: string): Promise<Saved> {
 	const id = parseCardId(cardId);
-	if (id?.kind !== 'run' || !canChange(group.mode)) return no(NO_CARD);
+	// A run write: moved groups only (spec 9).
+	if (id?.kind !== 'run' || !appEdits(group.mode)) return no(NO_CARD);
 	if (!(await organizerOf(db, group.id, by))) return no(NO_CARD);
 	return (await settleNotCome(db, group.id, by, id.key)) ?? no(NO_CARD);
 }
@@ -758,16 +733,25 @@ export async function gotThemFor(db: Db, group: Group, by: string, cardId: strin
 	return r.ok ? { ok: true, words: r.words, change: r.change } : r;
 }
 
-/** The dropped shift's booking, its shift and its person, for the two shift-card actions. */
-async function droppedShift(t: Db, orgId: string, bookingKey: string) {
-	const scoped = forOrg(t, orgId);
+/**
+ * The dropped shift's booking, its shift and its person, for the two
+ * shift-card actions, checked under the lock as the card reads it: cancelled,
+ * not swapped, today or later, sheets still held, not kept already and with no
+ * live blank pick-up for it.
+ */
+async function droppedShift(t: Db, group: Group, bookingKey: string, now: Date) {
+	const scoped = forOrg(t, group.id);
 	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
-	if (!b || b.state !== 'cancelled') throw new Refused(NO_CARD);
+	if (!b || b.state !== 'cancelled' || b.cancel_reason === 'swapped') throw new Refused(NO_CARD);
 	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, b.person_key));
-	if (!s || !p) throw new Refused(NO_CARD);
+	if (!s || !p || s.date < todayIn(group.time_zone, now)) throw new Refused(NO_CARD);
 	const held = sheetsOutFrom(await scoped.select(schema.handoff, eq(schema.handoff.person_key, p.source_key)));
 	if (held <= 0) throw new Refused(NO_CARD);
+	const notes = await scoped.select(schema.note, eq(schema.note.person_key, p.source_key));
+	if (notes.some((n) => n.text === keepNote(s.date))) throw new Refused(NO_CARD);
+	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.booking_key, b.source_key));
+	if (runs.some((r) => isBlankPickup(r) && isLiveRun(r))) throw new Refused(NO_CARD);
 	return { b, s, p, held };
 }
 
@@ -782,12 +766,11 @@ export async function fetchBlank(db: Db, group: Group, by: string, cardId: strin
 	if (!appEdits(group.mode)) return no(RUNS_MOVED);
 	if (!(await organizerOf(db, group.id, by))) return no(NO_CARD);
 	return locked(db, group.id, async (t) => {
-		const { b, p, held } = await droppedShift(t, group.id, id.key);
-		const live = (await forOrg(t, group.id).select(schema.sheet_run, eq(schema.sheet_run.booking_key, b.source_key))).some((r) => r.kind === 'pickup' && isLiveRun(r));
-		if (live) throw new Refused(NO_CARD);
+		const { b, p, held } = await droppedShift(t, group, id.key, now);
 		const first = firstName(p.name);
 		const made = await insertTracked(t, group.id, { by, batch: newBatch(), words: `Pick up ${first}'s ${held} blank sheets: no runner yet.` }, 'sheet_run', {
 			kind: 'pickup',
+			blank: true,
 			person_key: p.source_key,
 			runner: null,
 			runner_key: null,
@@ -808,7 +791,7 @@ export async function keepBlank(db: Db, group: Group, by: string, cardId: string
 	if (id?.kind !== 'shift' || !canChange(group.mode)) return no(NO_CARD);
 	if (!(await organizerOf(db, group.id, by))) return no(NO_CARD);
 	return locked(db, group.id, async (t) => {
-		const { s, p } = await droppedShift(t, group.id, id.key);
+		const { s, p } = await droppedShift(t, group, id.key, now);
 		const text = keepNote(s.date);
 		const first = firstName(p.name);
 		const made = await insertTracked(t, group.id, { by, batch: newBatch(), words: `${first}: ${text}` }, 'note', { person_key: p.source_key, at: now, by, text });

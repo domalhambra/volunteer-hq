@@ -111,7 +111,7 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, b.person_key));
 	// A pickup linked to another booking is that booking's (Dom, 2026-12-06); an unlinked old row keeps the date rule.
 	const done = runs
-		.filter((r) => r.kind === 'pickup' && r.done_at !== null && (r.booking_key ? r.booking_key === b.source_key : r.date >= since))
+		.filter((r) => r.kind === 'pickup' && !r.blank && r.done_at !== null && (r.booking_key ? r.booking_key === b.source_key : r.date >= since))
 		.sort((x, y) => x.date.localeCompare(y.date))[0];
 	const locked = reportLocked({
 		retriever: b.retriever,
@@ -513,6 +513,7 @@ async function putPickupRun(t: Db, group: Group, booking: Booking, pickup: WayBa
 	const live = and(
 		eq(run.person_key, booking.person_key),
 		eq(run.kind, 'pickup'),
+		eq(run.blank, false),
 		isNull(run.runner),
 		isNull(run.done_at),
 		isNull(run.flag),
@@ -830,7 +831,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 
 		if (runFill) {
 			const run = schema.sheet_run;
-			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), isNull(run.done_at))))
+			const live = (await scoped.select(run, and(eq(run.person_key, booking.person_key), eq(run.kind, 'pickup'), eq(run.blank, false), isNull(run.done_at))))
 				.filter((r) => isLiveRun(r) && !r.runner && (!r.booking_key || r.booking_key === bookingKey))
 				.sort((a, b) => Number(b.booking_key === bookingKey) - Number(a.booking_key === bookingKey) || a.date.localeCompare(b.date))[0];
 			const date = day ?? live?.date ?? todayIn(group.time_zone, now);

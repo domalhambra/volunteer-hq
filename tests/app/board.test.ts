@@ -6,10 +6,11 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { makeOrg, testDb } from '../helpers/db';
 import { planRun } from '../../src/lib/server/app/petition';
-import { cantDo } from '../../src/lib/server/app/runner';
+import { cantDo, openRunsNear } from '../../src/lib/server/app/runner';
+import { stillOut } from '../../src/lib/server/app/homeNumbers';
 import { askMore } from '../../src/lib/server/app/moreSheets';
 import { undo } from '../../src/lib/server/app/history';
-import { cardsFor, doItMyself, fetchBlank, giveTo, keepBlank, keepNote, markDone, whenWhereFor } from '../../src/lib/server/app/board';
+import { cardsFor, doItMyself, fetchBlank, giveTo, gotThemFor, hasThem, keepBlank, keepNote, markDone, whenWhereFor } from '../../src/lib/server/app/board';
 import type { Card } from '../../src/lib/schedule/boardCards';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
@@ -176,7 +177,9 @@ describe('cards from runs (spec 8.2)', () => {
 		expect(await giveTo(db, await group(), LEA, `run:${id}`, { kind: 'runner', who: K.lea }, NOW)).toMatchObject({ ok: false });
 		expect(await doItMyself(db, await group(), LEA, `run:${id}`, 'Mon', NOW)).toMatchObject({ ok: false });
 		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
-		for (const x of await cards()) expect(x.actions.every((a) => a.kind === 'call' || a.kind === 'people')).toBe(true);
+		const mirror = await cards();
+		expect(mirror.length).toBeGreaterThan(0);
+		for (const x of mirror) expect(x.actions.every((a) => a.kind === 'call' || a.kind === 'people')).toBe(true);
 	});
 });
 
@@ -308,6 +311,12 @@ describe('a dropped shift and a report owed (spec 8.2)', () => {
 		expect(await keepBlank(db, await group(), LEA, 'shift:app:b-morgan', NOW)).toMatchObject({ ok: true, words: 'Done. Morgan keeps the sheets for a later shift.' });
 		expect(await card((x) => x.kind === 'shift')).toBeUndefined();
 		expect((await scoped().select(schema.note))[0]).toMatchObject({ person_key: K.morgan, text: keepNote('2026-12-16') });
+		// Checked again under the lock: a second keeps-them and Get the blank sheets back are refused, and so is a past shift.
+		expect(await keepBlank(db, await group(), LEA, 'shift:app:b-morgan', NOW)).toMatchObject({ ok: false });
+		expect(await fetchBlank(db, await group(), LEA, 'shift:app:b-morgan', NOW)).toMatchObject({ ok: false });
+		expect(await scoped().select(schema.note)).toHaveLength(1);
+		await scoped().delete(schema.note);
+		expect(await keepBlank(db, await group(), LEA, 'shift:app:b-morgan', new Date('2026-12-17T15:00:00Z'))).toMatchObject({ ok: false });
 	});
 
 	test('a report not in by the next evening is a card, from 6 pm the day after', async () => {
@@ -337,15 +346,162 @@ describe('a dropped shift and a report owed (spec 8.2)', () => {
 	});
 });
 
-test('no public route reaches the board', () => {
+test('only organizer routes and server modules import the board (M2)', () => {
 	const files: string[] = [];
 	const walk = (dir: string) => {
 		for (const f of readdirSync(dir)) {
 			const p = join(dir, f);
 			if (statSync(p).isDirectory()) walk(p);
-			else files.push(p);
+			else if (/\.(ts|js|svelte)$/.test(p)) files.push(p);
 		}
 	};
-	walk('src/routes/(public)');
-	for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/app\/board|boardCards/);
+	walk('src');
+	const importers = files.filter((f) => /from\s+['"][^'"]*(app\/board|boardCards)['"]/.test(readFileSync(f, 'utf8')));
+	expect(importers.length).toBeGreaterThan(0);
+	for (const f of importers) expect(f.startsWith(join('src', 'routes', '(app)')) || f.startsWith(join('src', 'lib', 'server')), f).toBe(true);
+});
+
+/** Sam reported 40 signatures on 4 sheets from Friday's shift, with a way back. */
+const samReported = async (how: 'pickup' | 'handover') => {
+	await shift('app:s-sam', '2026-12-11');
+	await book('app:b-sam', K.sam, 'app:s-sam', 'booked', { with_circulator: 40 });
+	await scoped().insert(schema.shift_report, {
+		booking_key: 'app:b-sam',
+		person_key: K.sam,
+		shift_key: 'app:s-sam',
+		went: 'yes',
+		signatures: 40,
+		sheets: 4,
+		return_how: how,
+		finished_at: new Date('2026-12-11T22:00:00Z'),
+		answered_by: `volunteer:${K.sam}`
+	});
+};
+/** A blank-sheets pick-up for Sam, open, with or without a runner. */
+const samBlankRun = async (runner: string | null = null) =>
+	(
+		await scoped().insert(schema.sheet_run, {
+			kind: 'pickup',
+			blank: true,
+			person_key: K.sam,
+			runner: runner ? 'Rowan Example' : null,
+			runner_key: runner,
+			date: '2026-12-13',
+			sheets: 3,
+			assigned_by: LEA
+		})
+	)[0].id;
+
+describe('fix round 1: blank pick-ups never read as signed (I1, I2)', () => {
+	test('stillOut and the board keep Sam\'s signed sheets apart from a blank pick-up, open and done', async () => {
+		await samReported('pickup');
+		const blankRun = await samBlankRun(K.rowan);
+		at(NOW.toISOString());
+		const row = async () => (await stillOut(db, orgId, '2026-12-13', 10)).shifts.find((o) => o.bookingKey === 'app:b-sam')!;
+		expect(await row()).toMatchObject({ run: null, withRunner: null });
+		expect(await card((x) => x.id === 'out:app:b-sam')).toMatchObject({ kind: 'pick', column: 'need', stop: 5 });
+		expect(await markDone(db, await group(), LEA, `run:${blankRun}`, NOW)).toMatchObject({ ok: true });
+		expect(await row()).toMatchObject({ run: null, withRunner: null });
+		expect(await card((x) => x.id === 'out:app:b-sam')).toMatchObject({ column: 'need' });
+		expect((await scoped().select(schema.handoff)).some((h) => h.what_happened === 'Signed sheets with runner')).toBe(false);
+	});
+
+	test('the runner pool labels a blank pick-up as blank sheets', async () => {
+		await db.update(schema.org).set({ runner_pool: true }).where(eq(schema.org.id, orgId));
+		const id = await samBlankRun();
+		await scoped().update(schema.sheet_run, { asked: true }, eq(schema.sheet_run.id, id));
+		const near = await openRunsNear(db, orgId, K.rowan, '2026-12-13');
+		expect(near.find((n) => n.runId === id)?.words).toMatch(/^Pick up blank sheets/);
+	});
+
+	test('Got them on Sam\'s signed sheets leaves the blank pick-up alone, and the bring card goes', async () => {
+		await samReported('handover');
+		const blankRun = await samBlankRun();
+		at(NOW.toISOString());
+		expect(await gotThemFor(db, await group(), LEA, 'out:app:b-sam')).toMatchObject({ ok: true });
+		expect(await card((x) => x.id === 'out:app:b-sam')).toBeUndefined();
+		expect((await scoped().select(schema.sheet_run, eq(schema.sheet_run.id, blankRun)))[0]).toMatchObject({ flag: null, done_at: null });
+	});
+});
+
+describe('fix round 1: more card actions (M5)', () => {
+	test('a delivery the volunteer says never came: "<first> has them" settles it in a moved group, never in a synced one', async () => {
+		await shift('app:s-casey', '2026-12-15');
+		await book('app:b-casey', K.casey, 'app:s-casey');
+		const id = await delivery(K.casey, K.rowan, 'Rowan Example');
+		await scoped().update(schema.sheet_run, { done_at: new Date('2026-12-12T15:00:00Z'), flag: 'not_come' }, eq(schema.sheet_run.id, id));
+		at(NOW.toISOString());
+		const c = await card((x) => x.id === `run:${id}`);
+		expect(c).toMatchObject({ column: 'need', stop: 3, why: "Rowan marked it done, and Casey says the sheets haven't come." });
+		expect(c!.actions.map((a) => a.label)).toEqual(['Call Casey', 'Casey has them']);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect((await card((x) => x.id === `run:${id}`))!.actions.map((a) => a.label)).toEqual(['Call Casey']);
+		expect(await hasThem(db, await group(), LEA, `run:${id}`)).toMatchObject({ ok: false });
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		expect(await hasThem(db, await group(), LEA, `run:${id}`)).toMatchObject({ ok: true });
+		expect(await card((x) => x.id === `run:${id}`)).toMatchObject({ column: 'done' });
+	});
+
+	const avery = async (has: 'pickup' | 'dropoff') => {
+		await shift('app:s-avery', '2026-12-17', 'app:place-union');
+		await book('app:b-avery', K.avery, 'app:s-avery');
+		await scoped().insert(schema.sheet_plan, {
+			booking_key: 'app:b-avery',
+			person_key: K.avery,
+			shift_key: 'app:s-avery',
+			has,
+			sheets: 3,
+			answered_at: new Date('2026-12-08T15:00:00Z'),
+			answered_by: `volunteer:${K.avery}`
+		});
+		at(NOW.toISOString());
+	};
+
+	test('blank sheets to collect at booking go to a drop spot or At the shift through markAssigned', async () => {
+		await avery('pickup');
+		const c = await card((x) => x.id === 'plan:app:b-avery');
+		expect(c).toMatchObject({ kind: 'collect', stop: 2, why: 'Avery asked when booking. Picks them up from someone.' });
+		const give = c!.actions.find((a) => a.kind === 'give');
+		expect(give?.kind === 'give' && give.choices.map((x) => x.label)).toEqual(expect.arrayContaining(['Campaign office', 'At the shift']));
+		const saved = await giveTo(db, await group(), LEA, c!.id, { kind: 'spot', who: 'Campaign office' }, NOW);
+		expect(saved).toMatchObject({ ok: true });
+		expect(await card((x) => x.id === 'plan:app:b-avery')).toBeUndefined();
+		if (!saved.ok) throw new Error('not saved');
+		await undo(db, orgId, saved.change, LEA);
+		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'member', who: LEA }, NOW)).toMatchObject({ ok: true });
+		expect((await scoped().select(schema.sheet_plan))[0]).toMatchObject({ giver_kind: 'member', giver: LEA, giver_day: '2026-12-17' });
+	});
+
+	test('synced: a drop-off ask with a plan gives it to a runner on the plan; with no booking it is read only', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await avery('dropoff');
+		await scoped().insert(schema.sheet_ask, { person_key: K.avery, count: 3, how: 'dropoff', asked_at: new Date('2026-12-13T15:00:00Z'), booking_key: 'app:b-avery' });
+		const c = await card((x) => x.kind === 'drop');
+		expect(c).toMatchObject({ id: expect.stringMatching(/^ask:/), stop: 2 });
+		expect(c!.actions.map((a) => a.label)).toEqual(['Give it to a runner']);
+		expect((await cards()).filter((x) => x.who === 'Avery')).toHaveLength(1);
+		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({ ok: true });
+		expect(await card((x) => x.who === 'Avery')).toBeUndefined();
+		// An ask with no booking: no plan to name anyone on, so no chooser at all.
+		await scoped().insert(schema.sheet_ask, { person_key: K.kai, count: 2, how: 'dropoff', asked_at: new Date('2026-12-13T16:00:00Z') });
+		await scoped().insert(schema.sheet_ask, { person_key: K.theo, count: 2, how: 'pickup', asked_at: new Date('2026-12-13T16:00:00Z') });
+		for (const who of ['Kai', 'Theo']) expect((await card((x) => x.who === who))!.actions).toEqual([]);
+	});
+
+	test('synced: a drop-off plan from booking is a card a runner can be named on', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await avery('dropoff');
+		const c = await card((x) => x.id === 'plan:app:b-avery');
+		expect(c).toMatchObject({ kind: 'drop', stop: 2, why: 'Avery asked when booking.' });
+		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({ ok: true });
+		expect(await card((x) => x.id === 'plan:app:b-avery')).toBeUndefined();
+	});
+
+	test('I\'ll do it myself on signed sheets keeps the count, and is refused once someone collects them', async () => {
+		await samReported('pickup');
+		at(NOW.toISOString());
+		expect(await doItMyself(db, await group(), LEA, 'out:app:b-sam', 'Mon 5 pm, at Sam\'s', NOW)).toMatchObject({ ok: true });
+		expect(await card((x) => x.kind === 'pick' && x.runner === 'Lea')).toMatchObject({ sheets: 4, title: 'About 4 signed sheets from Sam', whenWhere: "Mon 5 pm, at Sam's" });
+		expect(await doItMyself(db, await group(), LEA, 'out:app:b-sam', 'again', NOW)).toMatchObject({ ok: false });
+	});
 });

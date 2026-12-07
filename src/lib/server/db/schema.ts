@@ -684,7 +684,9 @@ export const sheet_run = pgTable('sheet_run', {
 	// The organizer who gave the run: their `who.by` identity, the member email, lowercased. "I can't do it" hands the run back to them.
 	assigned_by: text('assigned_by'),
 	// "Ask the runners": set on one run when the runner pool is on.
-	asked: boolean('asked').notNull().default(false)
+	asked: boolean('asked').notNull().default(false),
+	// A pickup of blank sheets back (the board's "Get the blank sheets back", spec 8.2), never signed sheets. Read it through `isBlankPickup`.
+	blank: boolean('blank').notNull().default(false)
 });
 
 /** The plan for the sheets of one booking: what the person has, who gives them, who collects them. */

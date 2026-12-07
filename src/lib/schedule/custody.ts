@@ -29,6 +29,16 @@ const filled = (s: string | null | undefined): boolean => s != null && s.trim() 
 export const isLiveRun = (r: { flag: string | null }): boolean => r.flag !== 'cancelled' && r.flag !== 'cancelled-kept' && r.flag !== 'replaced';
 
 /**
+ * A pickup of blank sheets back from a dropped shift (the board's "Get the
+ * blank sheets back", spec 8.2), marked on the run. Every reader of pickups
+ * asks this first: a blank pickup is never signed sheets, never custody of
+ * signatures, and never called off by a receipt.
+ */
+export const isBlankPickup = (r: { kind: string; blank?: boolean | null }): boolean => r.kind === 'pickup' && r.blank === true;
+/** A pickup of signed sheets: any pickup not of blank sheets. */
+export const isSignedPickup = (r: { kind: string; blank?: boolean | null }): boolean => r.kind === 'pickup' && r.blank !== true;
+
+/**
  * B13: the sheets out that count for a shift ahead. A plan that asks for new
  * paper (a drop-off, or a pickup at a spot) is met only by sheets delivered on
  * or after its answer (`droppedSince`), so sheets still out from an earlier

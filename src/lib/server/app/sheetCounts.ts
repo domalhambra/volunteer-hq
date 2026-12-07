@@ -77,7 +77,7 @@ export async function reportedSheets(t: Db, orgId: string, run: Run): Promise<nu
 export async function sheetCounts(t: Db, orgId: string, personKey?: string): Promise<SheetCounts[]> {
 	const scoped = forOrg(t, orgId);
 	const runs = (personKey ? await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey)) : await scoped.select(schema.sheet_run)).filter(
-		(r) => r.kind === 'pickup' && !!r.done_at && r.taken !== null && isLiveRun(r)
+		(r) => r.kind === 'pickup' && !r.blank && !!r.done_at && r.taken !== null && isLiveRun(r)
 	);
 	if (runs.length === 0) return [];
 	const reports = personKey ? await scoped.select(schema.shift_report, eq(schema.shift_report.person_key, personKey)) : await scoped.select(schema.shift_report);

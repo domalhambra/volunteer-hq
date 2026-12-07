@@ -5,7 +5,7 @@ import type { ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, daysBetween, mondayOf, shortName, todayIn, weekdayWords } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
-import { isLiveRun, LATE } from '../../schedule/custody';
+import { isLiveRun, isSignedPickup, LATE } from '../../schedule/custody';
 import { handoffEffect, isDrop, sheetsOutFrom } from '../../schedule/handoffs';
 import type { NeedAction } from '../../schedule/needs';
 import { appEdits, canChange, writesWorkbook, keepsReading, type Mode } from './mode';
@@ -262,7 +262,8 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 		const days = daysBetween(s.date, today);
 		const way = r?.return_how ? wayShown(r, spots, members, bookings, shiftOf) : null;
 		const toMember = way?.how === 'handover' && !!r?.return_who_key && members.some((m) => m.id === r.return_who_key);
-		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x));
+		// Signed pickups only: blank sheets back from a dropped shift never hold or collect signed sheets (F1 fix I2).
+		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x) && isSignedPickup(x));
 		const done = mine.filter((x) => x.done_at && x.date >= s.date && filled(x.runner)).sort((x, y) => y.date.localeCompare(x.date))[0];
 		const open = mine.find((x) => !x.done_at) ?? null;
 		const what = way && (way.how === 'pickup' || way.how === 'dropoff') ? way.where : way?.how === 'handover' ? (r?.return_who_key ?? way.who) : null;

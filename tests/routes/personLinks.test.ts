@@ -1347,6 +1347,26 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(text((await runsPage(CASEY)).body)).toContain('Bring the 15 signed sheets to the Petition Keeper by');
 	});
 
+	test('blank sheets back read as blank, and Done puts them in the runner stock, never signed custody (F1 fix I1)', async () => {
+		await setup();
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.handoff, { source_key: 'app:devon-blank', source_row: 0, person_key: DEVON, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 6 });
+		const blankRun = (await scoped.insert(schema.sheet_run, { kind: 'pickup', blank: true, person_key: DEVON, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-12-02', sheets: 6, assigned_by: DANA }))[0].id;
+		const body = (await runsPage(CASEY, '&day=2025-12-02')).body;
+		const day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday 2 December"')));
+		expect(day).toContain('Pick up 6 blank sheets from Devon');
+		expect(day).not.toContain('signed sheets from Devon');
+		expect(text((await runsPage(CASEY, `&finish=${blankRun}`)).body)).toContain('How many blank sheets did you get?');
+		const done = await post(CASEY, 'rundone', { run: blankRun, sheets: '6' });
+		expect(decodeURIComponent((done.thrown as { location: string }).location)).toContain('Saved. You have 66 blank sheets.');
+		expect(await runOf(blankRun)).toMatchObject({ taken: 6, flag: null });
+		const rows = await scoped.select(schema.handoff);
+		expect(rows.filter((h) => h.person_key === DEVON && h.what_happened === 'Signed sheets with runner')).toEqual([]);
+		const { sheetsOutFrom, runnerStock } = await import('../../src/lib/schedule/handoffs');
+		expect(sheetsOutFrom(rows.filter((h) => h.person_key === DEVON))).toBe(0);
+		expect(runnerStock(rows, CASEY)).toBe(66);
+	});
+
 	test('a run from last month is Still to do above the calendar, and can be finished and given back (review I1, M1)', async () => {
 		await setup();
 		await db.update(schema.sheet_run).set({ date: '2025-11-26' }).where(eq(schema.sheet_run.id, averyRun));

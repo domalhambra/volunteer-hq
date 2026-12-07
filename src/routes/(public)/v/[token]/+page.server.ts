@@ -294,7 +294,9 @@ const runsSheets = (group: Group, person: Person) => appEdits(group.mode) && gro
 const sheetsWord = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'sheet' : 'sheets'}`;
 
 /** "Drop off 5 blank sheets for Sam" or "Pick up about 3 signed sheets from Sam": the mockup's run words. */
-function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | null): string {
+function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | null, blank = false): string {
+	// Blank sheets back from a dropped shift (spec 8.2): never signed sheets.
+	if (blank) return `Pick up ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} from ${first}`;
 	if (kind === 'delivery') return `Drop off ${sheets === null ? 'blank sheets' : sheetsWord(sheets, 'blank ')} for ${first}`;
 	return `Pick up ${sheets === null ? 'signed sheets' : `about ${sheetsWord(sheets, 'signed ')}`} from ${first}`;
 }
@@ -303,6 +305,8 @@ function runWhat(kind: 'delivery' | 'pickup', first: string, sheets: number | nu
 function runWhen(r: MyRun): string | null {
 	if (!r.shift) return null;
 	const at = `${dayMonthWords(r.shift.date)}, ${timeWords(r.shift.start, r.shift.end)}${r.shift.place ? ` at ${r.shift.place}` : ''}`;
+	// Blank sheets back: the shift was dropped, so the run is not before or after it.
+	if (r.blank) return `${r.first} dropped the shift on ${at}`;
 	return `${r.kind === 'delivery' ? 'Before' : 'After'} ${r.first}'s shift, ${at}`;
 }
 
@@ -348,7 +352,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 		kind: r.kind,
 		tag: r.kind === 'delivery' ? 'Drop off' : 'Pick up',
 		due: `Due ${dayMonthWords(r.date)}`,
-		what: runWhat(r.kind, r.first, r.kind === 'delivery' ? r.sheets : (r.reported ?? r.sheets)),
+		what: runWhat(r.kind, r.first, r.kind === 'delivery' || r.blank ? r.sheets : (r.reported ?? r.sheets), r.blank),
 		when: runWhen(r),
 		address: r.address,
 		note: r.note,
@@ -410,8 +414,8 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 					id: finishing.id,
 					kind: finishing.kind,
 					title: finishing.kind === 'delivery' ? `Dropped off for ${finishing.first}` : `Picked up from ${finishing.first}`,
-					question: finishing.kind === 'delivery' ? 'How many blank sheets did you drop off?' : 'How many signed sheets did you get?',
-					value: finishing.kind === 'delivery' ? (finishing.sheets ?? '') : (finishing.reported ?? ''),
+					question: finishing.kind === 'delivery' ? 'How many blank sheets did you drop off?' : finishing.blank ? 'How many blank sheets did you get?' : 'How many signed sheets did you get?',
+					value: finishing.kind === 'delivery' || finishing.blank ? (finishing.sheets ?? '') : (finishing.reported ?? ''),
 					hint: finishing.kind === 'delivery' ? 'The planned number is filled in. Change it if it was different.' : 'A guess is fine.',
 					backHref: link(here)
 				}
@@ -511,6 +515,8 @@ export const actions: Actions = {
 		// The mockup's words: what the volunteer has now, or what the runner carries now.
 		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets)}.`, true));
 		const now = await carrying(getDb(), group.id, person.source_key);
+		// Blank sheets back join the runner's stock (spec 8.2, C3).
+		if (mine.blank) redirect(303, backToRuns(event, `Saved. You have ${sheetsWord(now.blank ?? sheets, 'blank ')}.`, true));
 		redirect(303, backToRuns(event, `Saved. You're carrying ${sheetsWord(now.signedTotal, 'signed ')}.`, true));
 	},
 	/** Use sheets from my stock (C3), on Sheet runs (spec 4.1, 7). */

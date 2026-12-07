@@ -154,14 +154,30 @@ export async function askMoreIn(
  */
 export async function unanswered(t: Db, group: Group, ask: SheetAsk, now: Date): Promise<boolean> {
 	const scoped = forOrg(t, group.id);
-	if (ask.run_id) {
-		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, ask.run_id));
-		return waiting(run);
-	}
-	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, ask.person_key));
-	if (runs.some((r) => r.kind === 'delivery' && r.done_at && r.done_at > ask.asked_at && r.done_at <= now)) return false;
-	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, ask.person_key));
-	return !ownRows(handoffs).some((h) => isDrop(h.what_happened) && zonedInstant(h.date, '00:00', group.time_zone) > ask.asked_at && h.date <= todayIn(group.time_zone, now));
+	const runs = ask.run_id
+		? await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, ask.run_id))
+		: await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, ask.person_key));
+	const handoffs = ask.run_id ? [] : await scoped.select(schema.handoff, eq(schema.handoff.person_key, ask.person_key));
+	return unansweredFrom(ask, runs, handoffs, group.time_zone, now);
+}
+
+/**
+ * `unanswered` from rows already loaded (the board reads every run and handoff
+ * of the group once): the same rule, no queries. `runs` and `handoffs` may hold
+ * other people's rows; only the ask's person's count.
+ */
+export function unansweredFrom(
+	ask: SheetAsk,
+	runs: Run[],
+	handoffs: (typeof schema.handoff.$inferSelect)[],
+	zone: string,
+	now: Date
+): boolean {
+	if (ask.run_id) return waiting(runs.find((r) => r.id === ask.run_id));
+	const mine = runs.filter((r) => r.person_key === ask.person_key);
+	if (mine.some((r) => r.kind === 'delivery' && r.done_at && r.done_at > ask.asked_at && r.done_at <= now)) return false;
+	const theirs = handoffs.filter((h) => h.person_key === ask.person_key);
+	return !ownRows(theirs).some((h) => isDrop(h.what_happened) && zonedInstant(h.date, '00:00', zone) > ask.asked_at && h.date <= todayIn(zone, now));
 }
 
 /** The group's open asks (no `closed_at`), newest first: the board's "needs a runner" cards (section 8). */

@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { HOLDS_SPOT, type SheetHas } from '../db/schema';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, weekdayWords, zonedInstant } from '../../schedule/dates';
 import type { NeedAction, NeedItem } from '../../schedule/needs';
-import { isLiveRun, signaturesOf } from '../../schedule/custody';
+import { isBlankPickup, isLiveRun, isSignedPickup, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
 import { droppedSince, isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { LATE } from '../../schedule/custody';
@@ -383,7 +383,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const estimate = reported.length ? reported.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0) : null;
 		const estimateAsOf = reported.map((r) => r.estimate_as_of).filter((d): d is string => !!d).sort().at(-1) ?? null;
 		const nextPickup = mineReq.map((r) => r.next_pickup).filter((d): d is string => !!d).sort()[0] ?? null;
-		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && openRun(r));
+		const run = runs.find((r) => r.person_key === key && isSignedPickup(r) && openRun(r));
 		holders.push({
 			key,
 			name: p?.name ?? 'Someone',
@@ -794,6 +794,30 @@ export async function finishRun(
 			const change = await logDelivered(t, orgId, by, runId, batch);
 			return { words: `Saved. ${who} delivered sheets to ${name}.`, change };
 		}
+		// Blank sheets back (spec 8.2): they leave the volunteer and join the runner's stock (C3), never signed custody.
+		if (isBlankPickup(run)) {
+			const words = `${who} picked up ${name}'s blank sheets.`;
+			const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, { done_at: new Date(), sheets, taken: done.taken !== undefined ? done.taken : sheets });
+			const row = (person: string, what: string, volunteer: string | null) => ({
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				person_key: person,
+				date: today,
+				what_happened: what,
+				volunteer,
+				handed_by_or_to: run.runner,
+				sheets,
+				signatures: null,
+				where_text: where,
+				runner_key: run.runner_key
+			});
+			await insertTracked(t, orgId, { by, batch, words: `Handoff logged for ${name}: ${HANDOFF_KINDS['passed-on']}.` }, 'handoff', row(run.person_key, HANDOFF_KINDS['passed-on'], p?.name ?? null));
+			if (run.runner_key) {
+				const [r] = await scoped.select(schema.person, eq(schema.person.source_key, run.runner_key));
+				await insertTracked(t, orgId, { by, batch, words: `${who} has ${name}'s blank sheets in stock.` }, 'handoff', row(run.runner_key, HANDOFF_KINDS['dropped-off'], r?.name ?? null));
+			}
+			return { words: `Saved. ${words}`, change: upd?.change };
+		}
 		// The campaign has them already (red team 4): no second receipt, nothing carried; the run is off.
 		if (await signedAllIn(t, orgId, run.person_key)) {
 			const off = await updateTracked(t, orgId, { by, batch, words: `The pickup from ${name} is off: ${RECEIVED_OFF}` }, 'sheet_run', runId, { flag: 'cancelled' });
@@ -1017,7 +1041,7 @@ export const RECEIVED_OFF = 'the campaign has the sheets.';
 export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
 	if (!(await signedAllIn(t, orgId, personKey))) return;
 	// A taken pickup is called off too (red team 4): the runner's link says the sheets are in.
-	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r));
+	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => isSignedPickup(r) && openRun(r));
 	for (const r of runs) await updateTracked(t, orgId, { ...who, words: `The pickup is off: ${RECEIVED_OFF}` }, 'sheet_run', r.id, { flag: 'cancelled' });
 }
 

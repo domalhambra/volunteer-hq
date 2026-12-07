@@ -10,7 +10,7 @@ import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
 import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { areaWords, partLetters } from '../../schedule/planWords';
-import { isLiveRun } from '../../schedule/custody';
+import { isBlankPickup, isLiveRun } from '../../schedule/custody';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
@@ -131,7 +131,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 			// The part of town of the run's own address, else of the volunteer's home (M3).
 			const where = quadrantOf(street) ?? p?.home_quadrant ?? null;
 			const area = partOfTown(where) ?? '';
-			const what = r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
+			const what = isBlankPickup(r) ? 'Pick up blank sheets' : r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
 			const served = r.kind === 'delivery' ? servedBy(r, daysOf(r.person_key), today, HOLDS_SPOT) : null;
 			return {
 				runId: r.id,
@@ -577,6 +577,8 @@ export type MyRun = {
 	giver: string | null;
 	/** The volunteer's shift the run serves: its day, time and place, or null when none is found. */
 	shift: { date: string; start: string; end: string; place: string | null } | null;
+	/** Blank sheets back from a dropped shift (`isBlankPickup`), not signed sheets. */
+	blank: boolean;
 };
 
 /** Your runs: the live runs still to do whose runner is this person, soonest first. */
@@ -612,7 +614,8 @@ export async function myRuns(db: Db, orgId: string, personKey: string, today?: s
 				phone: p?.phone?.trim() || null,
 				whenWhere: r.when_where,
 				giver: r.assigned_by ? (givers.get(r.assigned_by) ?? null) : null,
-				shift: shifts.get(r.id) ?? null
+				shift: shifts.get(r.id) ?? null,
+				blank: isBlankPickup(r)
 			};
 		});
 }
@@ -655,6 +658,11 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
 		const first = firstName(p?.name);
 		if (r.kind === 'pickup') {
+			// Blank sheets back are never called off by a receipt (callOffPickup leaves them alone).
+			if (r.blank) {
+				out.push({ id: r.id, title: `Pick up blank sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line: 'Your organizer took this pickup off the plan. Nothing to collect.' });
+				continue;
+			}
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
 			const off = await whoCalledOff(db, orgId, r.id);
 			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to ${keeperWho((await petitionKeeper(db, orgId))?.first ?? null)}.`;
