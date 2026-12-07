@@ -141,6 +141,36 @@
 	</section>
 
 	<section class="paper">
+		<div class="plate"><h2>Words in emails</h2></div>
+		<div class="card">
+			<p class="quiet">Dennis supplies these. A line stays out of the email until Dennis approves it, and any edit takes the approval back.</p>
+			{#each [{ block: 'before_shift', title: 'Before your shift list', hint: 'One item per line.', rows: 8 }, { block: 'day_contact', title: 'Campaign contact', hint: 'Name and number, shown as "Questions on the day".', rows: 2 }] as b (b.block)}
+				{@const w = data.emailWords[b.block as 'before_shift' | 'day_contact']}
+				<form method="POST" action="?/words" class="stack">
+					<input type="hidden" name="block" value={b.block} />
+					<label for="words-{b.block}">{b.title}</label>
+					<p class="quiet">{b.hint}</p>
+					<textarea id="words-{b.block}" name="words" rows={b.rows}>{w.words}</textarea>
+					<p><Button variant="action">Save words</Button></p>
+				</form>
+				<form method="POST" action="?/approve" class="inline">
+					<input type="hidden" name="block" value={b.block} />
+					<input type="hidden" name="ready" value={w.ready ? '0' : '1'} />
+					<!-- The words as shown: Mark approved is refused when they changed since. -->
+					<input type="hidden" name="shown" value={w.hash} />
+					{#if w.ready}
+						<span>Approved by Dennis.</span>
+						<Button variant="quiet">Take back approval</Button>
+					{:else}
+						<span>Not yet approved by Dennis.</span>
+						<Button variant="action">Mark approved</Button>
+					{/if}
+				</form>
+			{/each}
+		</div>
+	</section>
+
+	<section class="paper">
 		<div class="plate"><h2>Time zone</h2></div>
 		<div class="card">
 			<form method="POST" action="?/zone" class="inline">

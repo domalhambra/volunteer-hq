@@ -148,7 +148,7 @@ export const actions: Actions = {
 		if (sheets !== null && !isCount(sheets)) return fail(400, { error: 'Type a number of sheets.', ...typed });
 		const today = todayIn(group.time_zone);
 		const { person, isNew } = await inGroup(db, group.id, async (t) => {
-			const { person, isNew } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page');
+			const { person, isNew } = await matchOrAdd(t, group.id, { name, email, phone }, 'Sign-up page', new Date());
 			const answers = [
 				...(areas.length ? [{ question: 'Parts of town', answer: areas.join(', ') }] : []),
 				...(note ? [{ question: 'Anything to know', answer: note }] : [])

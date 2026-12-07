@@ -14,7 +14,7 @@ export const LATE = {
 	noCollectorDays: 1,
 	returnOverdueDays: 1,
 	reportOfferDays: 14,
-	reportAskDays: 3,
+	reportAskDays: 5,
 	arrangeDays: 7,
 	signupWindowDays: 30,
 	/** Stop 3: the handoff day passed a day ago (PF28). */

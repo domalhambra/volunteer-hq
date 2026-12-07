@@ -1,5 +1,5 @@
 import { takeTypedPlans } from '../app/sheetPlan';
-import { and, eq, getTableColumns, getTableName, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -10,6 +10,7 @@ import { writesWorkbook } from '../app/mode';
 import { moveBookingKey } from '../app/bookingKey';
 import { reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
+import { newlyAdded, newlyBooked } from './firstSeen';
 
 /** A read that found every tab and header. */
 export type ReadOk = Extract<ReadResult, { ok: true }>;
@@ -159,7 +160,9 @@ async function store(
 		const scoped = forOrg(t, orgId);
 		for (const { table, rows } of mirrorBatches(result)) {
 			if (table === schema.booking) await carryOverKeys(t, orgId, rows as BookingRow[]);
+			const fresh = await firstSeenKeys(t, orgId, table, rows);
 			await upsert(t, orgId, table, rows);
+			await stampFirstSeen(t, orgId, table, fresh, now);
 			// One statement removes the rows this read no longer has, with no round trip to list them.
 			const keep = rows.map((r) => r.source_key);
 			await scoped.delete(table, keep.length ? notInArray(table.source_key, keep) : undefined);
@@ -248,7 +251,7 @@ function openSheetLogRows(result: ReadOk): { sheet_id: string; row: number }[] {
 		.map((o) => ({ sheet_id: o.sheetId, row: o.row }));
 }
 
-type BookingRow = { source_key: string; source_row: number; person_key: string; shift_key: string };
+type BookingRow = { source_key: string; source_row: number; person_key: string; shift_key: string; state: string };
 
 /**
  * When a Shifts row gains an ID (the app stamped it, or someone typed one), its
@@ -272,6 +275,41 @@ async function carryOverKeys(t: Db, orgId: string, incoming: BookingRow[]) {
 		if (!old) continue;
 		dropped.splice(dropped.indexOf(old), 1);
 		await rekey(t, orgId, old.source_key, b.source_key);
+	}
+}
+
+/**
+ * The keys of the rows this read sees for the first time: bookings now booked
+ * or confirmed that were absent or not booked before, and people that were
+ * absent. Read before the upsert. An empty table (a first read, or a reconnect
+ * after Stop) gives none. For bookings it runs after `carryOverKeys`, so a row
+ * that gained an ID counts as seen under its new key. None for other tables.
+ */
+async function firstSeenKeys(t: Db, orgId: string, table: MirroredTable, rows: { source_key: string }[]) {
+	const scoped = forOrg(t, orgId);
+	if (table === schema.booking) {
+		const had = await scoped.select(schema.booking);
+		const before = had.length ? new Map(had.map((b) => [b.source_key, b.state as string])) : null;
+		return newlyBooked(before, (rows as BookingRow[]).map((b) => ({ key: b.source_key, state: b.state })));
+	}
+	if (table === schema.person) {
+		const had = await scoped.select(schema.person);
+		return newlyAdded(had.length ? new Set(had.map((p) => p.source_key)) : null, rows.map((p) => p.source_key));
+	}
+	return [];
+}
+
+/** Stamps those rows with the read's time, after the upsert. A row stamped already keeps its stamp. */
+async function stampFirstSeen(t: Db, orgId: string, table: MirroredTable, keys: string[], now: Date) {
+	const scoped = forOrg(t, orgId);
+	for (const part of chunks(keys)) {
+		if (table === schema.booking) {
+			const b = schema.booking;
+			await scoped.update(b, { booked_seen_at: now }, and(inArray(b.source_key, part), isNull(b.booked_seen_at)));
+		} else if (table === schema.person) {
+			const p = schema.person;
+			await scoped.update(p, { first_seen_at: now }, and(inArray(p.source_key, part), isNull(p.first_seen_at)));
+		}
 	}
 }
 
