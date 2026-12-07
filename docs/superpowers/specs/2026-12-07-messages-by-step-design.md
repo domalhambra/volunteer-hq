@@ -134,11 +134,11 @@ Sent, next one records the mark and shows the next email in the step. Skip for n
 
 ## 6. Dennis's words
 
-Two blocks of words only Dennis can write. Both are typed in Settings by an organizer, under a new section "Words in emails".
+Two blocks of words only Dennis can write. Both are typed in Settings by an organizer, under a new section "Words in emails" (Dom, 2026-12-07: Settings, not a workbook tab).
 
 - **Before your shift**: one item per line. It starts filled with the self-scheduler's draft (`claude/scheduler-calendar-mockup`, `proposed-scheduler-calendar.html`, the `BEFORE` list): the four known lines, and four lines that hold a [bracketed] note of what Dennis must supply (how to collect signatures, the circulator affidavit, the DC Board of Elections registration link, the campaign contact).
 - **Questions on the day**: one line, the campaign contact name and number. Starts empty.
-- Each block has a tick, **Dennis approved these words**. Until it is ticked, the whole block is left out of every email.
+- Each block has a tick, **Dennis approved these words**. Until it is ticked, the whole block is left out of every email. Saving any change to a block's words clears its tick (Dom, 2026-12-07), so nothing unapproved goes out after an edit.
 - After it is ticked, any line that still holds text in square brackets is left out of the email.
 
 Where they appear:
@@ -179,6 +179,7 @@ No cell value is logged. The new columns hold no volunteer data beyond what the 
 Fixtures use made-up rows only.
 
 - A booking first read as Tentative after ship is offered You're booked; one read before ship (null) is not; an Asked row is not until it reads Tentative.
+- Saving a change to a block clears its tick.
 - You're booked carries Dennis's list and contact only once ticked; a bracketed line is left out of the Gmail link and Copy text, and shown in the preview.
 - The reminder carries the contact line once ticked, per person and per place.
 - A booking whose You're booked waits and whose shift is tomorrow gets no reminder.
@@ -203,6 +204,8 @@ Fixtures use made-up rows only.
 For Dom:
 
 - The names of the first two steps ("Before Booking: Setup Form and Sheets", "Confirmation: After Booking") are proposed, not confirmed.
+
+- Dennis's hand-in checklist (`docs/superpowers/mockups/2026-12-06-dennis-asks/parity.md`, ask 5) was mocked on a workbook Wording tab with a Cleared to send tick. With these words in Settings, it may belong in Words in emails too, so all of Dennis's approved wording sits in one place.
 
 For Dennis (through Dom):
 
