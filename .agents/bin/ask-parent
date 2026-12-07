@@ -1,54 +1,6 @@
 #!/bin/bash
-# ask-parent "<request>"     ask the parent Claude Code session for help and wait
-# ask-parent --wait <id>     keep waiting on a request that timed out
-#
-# The request goes into the mailbox as requests/<id>.md. The parent answers
-# in responses/<id>.md. This prints the answer, files both under done/ and
-# exits 0. After ASK_PARENT_TIMEOUT seconds (default 1800) with no answer it
-# exits 3 and says how to keep waiting.
-set -euo pipefail
-
-: "${AGENT_MAILBOX:?AGENT_MAILBOX is not set. ask-parent only works inside a worker started by spawn-pi-worker.}"
-: "${AGENT_WORKER:?AGENT_WORKER is not set. ask-parent only works inside a worker started by spawn-pi-worker.}"
-
-timeout=${ASK_PARENT_TIMEOUT:-1800}
-mb=$AGENT_MAILBOX
-mkdir -p "$mb/requests" "$mb/responses" "$mb/done"
-
-if [ "${1:-}" = "--wait" ]; then
-  [ $# -eq 2 ] || { echo "Usage: ask-parent --wait <id>" >&2; exit 2; }
-  id=$2
-  if [ ! -f "$mb/requests/$id.md" ] && [ ! -f "$mb/responses/$id.md" ]; then
-    echo "No open request with id $id." >&2; exit 2
-  fi
-else
-  [ $# -ge 1 ] && [ -n "$*" ] || { echo 'Usage: ask-parent "<request>"' >&2; exit 2; }
-  id="$AGENT_WORKER-$(date +%Y%m%d-%H%M%S)-$$"
-  tmp="$mb/requests/.tmp-$id"
-  {
-    echo "Worker: $AGENT_WORKER"
-    echo "Worktree: $(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-    echo "Branch: $(git branch --show-current 2>/dev/null || echo unknown)"
-    echo "Asked: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "Request id: $id"
-    echo
-    printf '%s\n' "$*"
-  } > "$tmp"
-  mv "$tmp" "$mb/requests/$id.md"
-  echo "Asked the parent (request $id). Waiting for an answer." >&2
-fi
-
-deadline=$(( $(date +%s) + timeout ))
-while [ ! -f "$mb/responses/$id.md" ]; do
-  if [ "$(date +%s)" -ge "$deadline" ]; then
-    echo "No answer from the parent after $(( timeout / 60 )) minutes. Request $id is still open."
-    echo "To keep waiting, run: ask-parent --wait $id"
-    echo "Or carry on without it if you can, and say so in your final report."
-    exit 3
-  fi
-  sleep 2
-done
-
-cat "$mb/responses/$id.md"
-[ -f "$mb/requests/$id.md" ] && mv "$mb/requests/$id.md" "$mb/done/$id.request.md"
-mv "$mb/responses/$id.md" "$mb/done/$id.response.md"
+# Moved to the shared worker kit in ~/.agent-workers, which every project on
+# Dom's Mac uses. This wrapper keeps old instructions working.
+kit="${AGENT_WORKERS_HOME:-$HOME/.agent-workers}"
+[ -x "$kit/bin/ask-parent" ] || { echo "The worker kit is not installed at $kit. See docs/runbooks/pi-workers.md." >&2; exit 1; }
+exec "$kit/bin/ask-parent" "$@"
