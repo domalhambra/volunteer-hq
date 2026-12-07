@@ -63,6 +63,27 @@ describe('a message card', () => {
 		expect(b).not.toContain('Open in Gmail');
 	});
 
+	test('held lines show gold in the full message with a tag, and only there', () => {
+		const message: Message = {
+			...msg,
+			body: 'Hi Blake.\n\nThanks,\nMade-up Group',
+			lines: [
+				{ text: 'Hi Blake.', held: false },
+				{ text: '- Held one', held: true },
+				{ text: '- Held two', held: true },
+				{ text: '- Held three', held: true },
+				{ text: 'Thanks,', held: false }
+			]
+		};
+		const b = html({ message });
+		const fold = b.match(/<details[^>]*>([\s\S]*?)<\/details>/)![1];
+		expect(text(fold)).toContain('3 lines wait for Dennis');
+		expect(text(fold)).toContain('Left out of the email until he fills them in.');
+		for (const l of ['- Held one', '- Held two', '- Held three']) expect(fold).toMatch(new RegExp(`<span class="held[^"]*">${l}</span>`));
+		// Copy the message is fed message.body, which leaves held lines out; the held text sits only in the fold.
+		expect(b.replace(/<details[\s\S]*?<\/details>/, '')).not.toContain('Held one');
+	});
+
 	test('dismiss stays when dismissable', () => {
 		expect(html({ dismissable: true })).toContain('Dismiss');
 	});

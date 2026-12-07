@@ -4,7 +4,9 @@
  * message to more than one volunteer puts the addresses in Bcc. In mirror mode
  * no message carries an answer link; `link` is passed only after the move.
  */
-import { dateWords, daysBetween, shortDateWords, timeWords, weekdayWords } from './dates';import type { PlanLike } from './sheets';
+import { dateWords, daysBetween, shortDateWords, timeWords, weekdayWords } from './dates';
+import type { DennisWords, Line } from './dennisWords';
+import type { PlanLike } from './sheets';
 
 export type Message = {
 	/** Identifies the message for "I sent it". */
@@ -17,6 +19,11 @@ export type Message = {
 	personKey?: string;
 	/** The first name of the one person it goes to. */
 	toName?: string;
+	/**
+	 * Every line of the email in order, held ones marked. Set only when one is
+	 * held. `body` leaves the held lines out.
+	 */
+	lines?: Line[];
 };
 
 export type ShiftFacts = {
@@ -34,6 +41,30 @@ const block = (s: ShiftFacts) =>
 const sign = (group: string) => `Thanks,\n${group}`;
 const list = (names: string[]) =>
 	names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+const plain = (text: string): Line => ({ text, held: false });
+
+/**
+ * The body without held lines and without two blank lines in a row (or a blank
+ * at either end), plus the full line list when any line is held.
+ */
+function compose(parts: (string | Line)[]): { body: string; lines?: Line[] } {
+	const all = parts.map((p) => (typeof p === 'string' ? plain(p) : p));
+	const kept: string[] = [];
+	for (const l of all) {
+		if (l.held) continue;
+		if (l.text === '' && (kept.length === 0 || kept.at(-1) === '')) continue;
+		kept.push(l.text);
+	}
+	while (kept.at(-1) === '') kept.pop();
+	const lines: Line[] = [];
+	for (const l of all) {
+		if (l.text === '' && !l.held && (lines.length === 0 || (lines.at(-1)!.text === '' && !lines.at(-1)!.held))) continue;
+		lines.push(l);
+	}
+	while (lines.length && lines.at(-1)!.text === '' && !lines.at(-1)!.held) lines.pop();
+	return { body: kept.join('\n'), ...(all.some((l) => typeof l !== 'string' && l.held) ? { lines } : {}) };
+}
 
 /** What a planned drop-off run says: who, how many, and the day. */
 export type RunLike = { runner: string | null; date: string | null; sheets: number | null };
@@ -78,8 +109,10 @@ export function reminder(o: {
 	link?: string | null;
 	/** The sheets line (`reminderSheetsLine`), when the petition is on. */
 	sheets?: string | null;
+	/** Dennis's contact line; held out until he approves it. */
+	contact?: Line | null;
 }): Message {
-	const lines = o.confirmed
+	const lines: (string | Line)[] = o.confirmed
 		? [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)]
 		: [`Hi ${first(o.name)}. You're signed up for tomorrow.`, '', block(o.shift)];
 	if (o.sheets) lines.push('', o.sheets);
@@ -92,7 +125,9 @@ export function reminder(o: {
 	} else if (o.link) {
 		lines.push('', `Plans changed? Tap here: ${o.link}`);
 	}
+	if (o.contact) lines.push('', o.contact);
 	lines.push('', 'Bringing a friend? Just bring them. No need to sign them up.', '', sign(o.group));
+	const c = compose(lines);
 	return {
 		about: `reminder:${o.bookingKey}`,
 		kind: 'reminder',
@@ -101,31 +136,33 @@ export function reminder(o: {
 		subject: o.confirmed
 			? `See you tomorrow at ${o.shift.where}`
 			: `Tomorrow at ${timeWords(o.shift.start, o.shift.end).split(' to ')[0]}: ${o.shift.where}. Can you still make it?`,
-		body: lines.join('\n'),
+		...c,
 		personKey: o.personKey,
 		toName: first(o.name)
 	};
 }
 
 /** One reminder for everyone on a shift, in Bcc. It carries no personal links. */
-export function placeReminder(o: { shiftKey: string; emails: string[]; shift: ShiftFacts; group: string }): Message {
+export function placeReminder(o: { shiftKey: string; emails: string[]; shift: ShiftFacts; group: string; contact?: Line | null }): Message {
+	const c = compose([
+		"Hi all. You're signed up for tomorrow.",
+		'',
+		block(o.shift),
+		'',
+		'Can you still make it? Reply to this email to say yes or no.',
+		...(o.contact ? ['', o.contact] : []),
+		'',
+		'Bringing a friend? Just bring them.',
+		'',
+		sign(o.group)
+	]);
 	return {
 		about: `reminder-place:${o.shiftKey}`,
 		kind: 'reminder',
 		to: o.emails,
 		bcc: true,
 		subject: `Tomorrow: ${o.shift.where}, ${timeWords(o.shift.start, o.shift.end)}`,
-		body: [
-			"Hi all. You're signed up for tomorrow.",
-			'',
-			block(o.shift),
-			'',
-			'Can you still make it? Reply to this email to say yes or no.',
-			'',
-			'Bringing a friend? Just bring them.',
-			'',
-			sign(o.group)
-		].join('\n')
+		...c
 	};
 }
 
@@ -137,17 +174,31 @@ export function booked(o: {
 	shift: ShiftFacts;
 	group: string;
 	link?: string | null;
+	/** Dennis's Before your shift list and contact line. */
+	words?: DennisWords | null;
 }): Message {
-	const lines = [`Hi ${first(o.name)}. You're booked. Thank you.`, '', block(o.shift), ''];
+	const lines: (string | Line)[] = [`Hi ${first(o.name)}. You're booked. Thank you.`, '', block(o.shift), ''];
+	let shown = true;
+	if (o.words) {
+		const items: Line[] = o.words.before.map((l) => ({ ...l, text: `- ${l.text}` }));
+		if (o.words.contact) items.push({ ...o.words.contact, text: `- ${o.words.contact.text}` });
+		if (items.length) {
+			// The heading shows in the email only when a line under it does.
+			shown = items.some((l) => !l.held);
+			lines.push('Before your shift:', ...items, '');
+		}
+	}
 	if (o.link) lines.push(`Your shifts, any time: ${o.link}`, '');
 	lines.push("You'll get a reminder the day before.", '', sign(o.group));
+	const c = compose(lines);
+	if (!shown) c.body = compose(lines.filter((l) => l !== 'Before your shift:')).body;
 	return {
 		about: `booked:${o.bookingKey}`,
 		kind: 'booked',
 		to: o.email ? [o.email] : [],
 		bcc: false,
 		subject: `You're booked: ${o.shift.where}, ${shortDateWords(o.shift.date)}`,
-		body: lines.join('\n'),
+		...c,
 		personKey: o.personKey,
 		toName: first(o.name)
 	};
