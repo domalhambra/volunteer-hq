@@ -15,6 +15,8 @@ import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan'
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
 import { returnPlanned } from '../../src/lib/schedule/custody';
+import { wayBackPart } from '../../src/lib/schedule/sheets';
+import { updatesFor } from '../../src/lib/server/app/updates';
 import { sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 import type { Cell } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
@@ -1107,5 +1109,141 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(await reportOf(CASEY_THU)).toMatchObject({ signatures: 34, return_how: 'handover', finished_at: FRI });
 		expect((await writesTo('id4')).map((w) => w.cells)).toEqual([{ [CIRC]: '34' }]);
 		expect(cell('id4', CIRC)).toBe(34);
+	});
+});
+
+describe('the follow-up: fix round 1 (D1)', () => {
+	const NEXT = 'app:booking-finley-next';
+	const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 34, back: 'pickup', blank: null, place: 'good', time: null, note: null };
+	const send = async (r: Partial<FollowUp>, now = NOW) => sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, ...r }, now);
+	const collectFor = async (mode: 'moved' | 'synced' = 'moved') => {
+		const out = await stillOut(db, orgId, SAT, 10);
+		return collectList(out, mode, SAT, 'America/New_York').collect.find((e) => e.rows[0].bookingKey === BOOKING)!;
+	};
+	const plannedOf = async () => {
+		const r = await reportOf();
+		return returnPlanned({
+			how: r.return_how,
+			where: r.return_where,
+			when: r.return_when,
+			keptForDay: null,
+			run: null,
+			spotTaker: null,
+			collector: r.return_how === 'handover' ? r.return_where : null,
+			handoverToMember: false,
+			workbookCollector: null
+		});
+	};
+
+	test("I'll bring them to you reads as bringing them to an organizer, waiting to hear when", async () => {
+		await moved();
+		await send({ back: 'bring' });
+		const entry = await collectFor();
+		expect(entry.words).toBe('Finley brings 34 signatures to an organizer.');
+		expect(entry.words).not.toContain('null');
+		expect(entry.keys.map((k) => k.label)).toEqual(['Add the time', 'Got them']);
+		expect(await plannedOf()).toEqual({ planned: false, gap: 'Waiting to hear when' });
+		// Once the organizer adds the time, the way back is planned and the time shows.
+		await scoped().update(schema.shift_report, { return_when: 'Monday after 5' }, eq(schema.shift_report.booking_key, BOOKING));
+		expect((await collectFor()).words).toBe('Finley brings 34 signatures to an organizer, Monday after 5.');
+		expect((await collectFor()).keys.map((k) => k.label)).toEqual(['Got them']);
+		expect(await plannedOf()).toEqual({ planned: true, gap: null });
+		// The person page's way back words.
+		expect(wayBackPart(await reportOf())).toBe('brings them to an organizer');
+	});
+
+	test('the pickup run Send makes is in its batch, so Undo takes it back', async () => {
+		await moved();
+		await send({ back: 'pickup' });
+		const lines = await scoped().select(schema.change);
+		expect(lines.some((l) => l.table_name === 'sheet_run')).toBe(true);
+		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
+		expect((await undo(db, orgId, lines[0].id, DANA)).ok).toBe(true);
+		expect(await scoped().select(schema.sheet_run)).toEqual([]);
+		expect(await reportOf()).toBeUndefined();
+	});
+
+	test("No, or no signatures, calls off a pickup an old part-way report opened; Undo puts it back", async () => {
+		for (const r of [{ went: 'no' as const }, { signatures: 0, back: null }]) {
+			await moved();
+			await step('went', { went: 'yes' });
+			await step('count', { signatures: 12 });
+			await saveWayBack(db, orgId, BY, BOOKING, { how: 'pickup', where: '12 Sample St NE', when: null, whoKey: null, laterBooking: null }, { now: NOW });
+			// The old steps finished it; make it part way again, as a report started before this change.
+			await scoped().update(schema.shift_report, { finished_at: null }, eq(schema.shift_report.booking_key, BOOKING));
+			await scoped().delete(schema.change);
+			expect((await scoped().select(schema.sheet_run))[0]).toMatchObject({ kind: 'pickup', flag: null });
+			await send(r);
+			expect((await scoped().select(schema.sheet_run))[0].flag).toBe('cancelled');
+			const lines = await scoped().select(schema.change);
+			expect((await undo(db, orgId, lines[0].id, DANA)).ok).toBe(true);
+			expect((await scoped().select(schema.sheet_run))[0].flag).toBeNull();
+		}
+	});
+
+	test('synced: No, I need more opens a stack, queues its Sheet log write, all in one batch', async () => {
+		const { g } = await synced();
+		const stacksBefore = (await scoped().select(schema.sheet_stack)).length;
+		const r = await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, back: 'bring', blank: { count: 4, how: 'pickup' } }, FRI, { writer: g.writer });
+		expect(r).toEqual({ ok: true, next: 'thanks' });
+		const [ask] = await scoped().select(schema.sheet_ask);
+		expect(ask).toMatchObject({ person_key: CASEY, count: 4, how: 'pickup' });
+		const stacks = await scoped().select(schema.sheet_stack);
+		expect(stacks.length).toBe(stacksBefore + 1);
+		expect(stacks.find((s) => s.id === ask.stack_id)).toMatchObject({ person_key: CASEY, sheets: 4 });
+		// The report's count went to Shifts; the Sheet log was written through syncStack.
+		expect((await scoped().select(schema.sheet_write)).length).toBeGreaterThan(0);
+		const lines = (await scoped().select(schema.change)).filter((l) => l.by === `volunteer:${CASEY}`);
+		expect(lines.map((l) => l.table_name).sort()).toEqual(['sheet_ask', 'sheet_stack', 'shift_report']);
+		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
+	});
+});
+
+describe('the follow-up on Updates (spec 6, What organizers see)', () => {
+	const NEXT = 'app:booking-finley-next';
+	const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 34, back: 'pickup', blank: null, place: 'good', time: null, note: null };
+	const SINCE = new Date('2025-12-05T00:00:00Z');
+	const linesAt = async (now: Date) => (await updatesFor(db, await group(), SINCE, now)).days.flatMap((d) => d.lines);
+
+	test('one line per Send, in the mockup words, the ask and the pickup folded into it', async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, blank: { count: 3, how: 'dropoff' } }, NOW);
+		const lines = (await linesAt(NOW)).filter((l) => l.kind === 'change');
+		expect(lines.map((l) => l.words)).toEqual([
+			'Finley: Saturday 6 Dec at Sample Farmers Market done. 34 signatures. Signed sheets: pick up from Finley; message to set a time. Place: Busy. Worth going back. Needs 3 blank sheets before Saturday 13 Dec: drop off.'
+		]);
+		expect(lines[0].canUndo).toBe(true);
+	});
+
+	test('bring, a different time, and No read as the mockup has them', async () => {
+		await moved();
+		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, back: 'bring', place: 'time', time: 'Mornings' }, NOW);
+		expect((await linesAt(NOW)).find((l) => l.kind === 'change')?.words).toBe(
+			'Finley: Saturday 6 Dec at Sample Farmers Market done. 34 signatures. Signed sheets: Finley brings them; message to set a time. Place: Worth going back, at a different time (Mornings).'
+		);
+		await moved();
+		await sendReport(db, await group(), FINLEY, BOOKING, { ...ANSWERED, went: 'no' }, NOW);
+		expect((await linesAt(NOW)).find((l) => l.kind === 'change')?.words).toBe('Finley did not go to Saturday 6 Dec at Sample Farmers Market.');
+	});
+
+	test("<name> hasn't said how <day> went: from the next evening, once, and gone when the report is sent", async () => {
+		await moved();
+		const said = async (now: Date) => (await linesAt(now)).filter((l) => l.id === `no-report:${BOOKING}`).map((l) => l.words);
+		// Sunday 5 pm in New York: not yet.
+		expect(await said(new Date('2025-12-07T22:00:00Z'))).toEqual([]);
+		// Sunday 7 pm: the line, once.
+		const evening = new Date('2025-12-08T00:00:00Z');
+		expect(await said(evening)).toEqual(["Finley hasn't said how Saturday 6 Dec went."]);
+		expect(await said(new Date('2025-12-08T15:00:00Z'))).toEqual(["Finley hasn't said how Saturday 6 Dec went."]);
+		// Sent: gone.
+		await sendReport(db, await group(), FINLEY, BOOKING, ANSWERED, evening);
+		expect(await said(new Date('2025-12-08T15:00:00Z'))).toEqual([]);
+		// An organizer's no-show counts as said; mirror says nothing.
+		await moved();
+		await scoped().update(schema.booking, { attendance: 'no-show' }, eq(schema.booking.source_key, BOOKING));
+		expect(await said(evening)).toEqual([]);
+		await moved(true, 'mirror');
+		expect(await said(evening)).toEqual([]);
 	});
 });

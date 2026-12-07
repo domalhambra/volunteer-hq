@@ -1105,6 +1105,25 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(await reportRow(key)).toBeUndefined();
 		});
 
+		test('fix round 1: a count of 0 leaves the count line out of Thanks; each choice group is named by its question', async () => {
+			await setup();
+			const { token, key } = await devon();
+			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+			dayAfter();
+			const went = await go(token, rbase(token, key));
+			expect(went.body).toMatch(/<h1 id="q-went"[^>]*>Did you go to your shift\?<\/h1>/);
+			expect(went.body).toContain('aria-labelledby="q-went"');
+			const sheets = await go(token, `${rbase(token, key)}&went=yes&step=sheets`);
+			expect(sheets.body).toMatch(/<p id="q-blank"[^>]*><strong>Do you have blank sheets left/);
+			expect(sheets.body).toContain('aria-labelledby="q-blank"');
+			expect((await go(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&step=place`)).body).toContain('aria-labelledby="q-place"');
+			await sendAt(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&place=no&step=check`);
+			const t = text((await go(token, rbase(token, key))).body);
+			expect(t).not.toContain('0 signatures');
+			expect(t).not.toContain('We message you to set when and where for the signed sheets.');
+			expect(t).toContain('Your answer about Test Plaza helps us time the next shift there.');
+		});
+
 		test('no screen shows another volunteer', async () => {
 			await setup();
 			const { token, key } = await devon();

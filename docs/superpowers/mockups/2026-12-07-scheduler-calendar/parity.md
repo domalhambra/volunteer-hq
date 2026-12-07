@@ -184,4 +184,4 @@ Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/v
 - **The public frame:** the 36rem column at 1280px, where the mockup's desktop is 720px; the radios for the way back and the fieldset are the public frame's boxed choices, as on Sheets and More sheets; the mockup draws plain radios.
 - **Check and send** keeps a little space under the last row inside the panel before Send.
 - **The band** waits for the day after the shift and skips a report custody made read only (Decisions, D1); the mockup has one past shift.
-- **Not in this task:** what organizers see on Updates (spec 6, the last bullet; the mockup's org-note).
+- **What organizers see (fix round 1):** Updates shows the mockup's org-note line for each Send and "<first> hasn't said how <day> went." from 6 pm the day after (checked by tests in `tests/app/report.test.ts`, not in the browser).

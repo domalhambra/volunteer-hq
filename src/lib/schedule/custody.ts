@@ -96,7 +96,9 @@ export function returnPlanned(i: {
 			return no(filled(i.where) ? `Nobody to take them at ${i.where}` : 'Nobody to take them yet');
 		case 'handover':
 			if (i.handoverToMember || filled(i.workbookCollector)) return yes;
-			return no(filled(i.collector) ? `With ${i.collector}, nobody to collect yet` : 'No way back yet');
+			if (filled(i.collector)) return no(`With ${i.collector}, nobody to collect yet`);
+			// Nobody named: "I'll bring them to you" (spec 6), to an organizer once a time is set (D1 fix round 1).
+			return filled(i.when) ? yes : no('Waiting to hear when');
 		case 'keep':
 			return no(filled(i.keptForDay) ? `Kept for ${i.keptForDay}'s shift` : 'Kept for a later shift');
 		case 'none':

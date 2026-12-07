@@ -482,39 +482,64 @@ async function wayBackRow(t: Db, group: Group, booking: Booking, shift: Shift | 
  * (a drop spot's keeper, a member) goes out with no press (PF6, W3). True
  * when a workbook write was queued.
  */
-async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row: WayBackRow, now: Date): Promise<boolean> {
+async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row: WayBackRow, now: Date, track?: Track): Promise<boolean> {
 	const scoped = forOrg(t, group.id);
 	const sr = schema.shift_report;
 	await scoped.update(sr, { ...row, answered_by: by }, eq(sr.booking_key, booking.source_key));
-	if (appEdits(group.mode)) {
-		const run = schema.sheet_run;
-		// This booking's live open pickup: no runner, not done, not flagged; or an old one with no booking yet. Only a report makes one (C4).
-		const live = and(
-			eq(run.person_key, booking.person_key),
-			eq(run.kind, 'pickup'),
-			isNull(run.runner),
-			isNull(run.done_at),
-			isNull(run.flag),
-			or(eq(run.booking_key, booking.source_key), isNull(run.booking_key))
-		);
-		if (row.return_how === 'pickup') {
-			const words = [row.return_where, row.return_when].filter(Boolean).join(', ') || null;
-			const open = (await scoped.select(run, live))[0];
-			const today = todayIn(group.time_zone, now);
-			// The pickup names this booking and its drop-off (Dom, 2026-12-06).
-			const link = open?.booking_key ? {} : await pickupLink(t, group.id, booking.person_key, booking.source_key, today);
-			if (open) await scoped.update(run, { where_text: words, ...link }, eq(run.id, open.id));
-			else await scoped.insert(run, { kind: 'pickup', person_key: booking.person_key, runner: null, date: today, where_text: words, ...link });
-		} else {
-			// Another way back calls the pickup off, flagged as a cancelled run is, not deleted (S11).
-			await scoped.update(run, { flag: 'cancelled' }, live);
-		}
-	}
+	await putPickupRun(t, group, booking, row.return_how === 'pickup' ? row : null, now, track);
 	if (!writesWorkbook(group.mode)) return false;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
 	if (!plan?.stack_id) return false;
 	const log = await syncStack(t, group.id, plan.stack_id);
 	return !!log && log.queued.length > 0;
+}
+
+/** A tracked save's history: who, the batch, and the person's short name for the lines. */
+type Track = { by: string; batch: string; short: string };
+
+/**
+ * Moved only: a pickup way back adds an open pickup run (runner null, C4) or
+ * updates the booking's live one; any other way back, or none (`pickup`
+ * null), calls the live one off, flagged as a cancelled run is (S11). With
+ * `track` every run write is a history line in that batch, so the follow-up's
+ * Undo takes it back (D1 fix round 1); without it the writes stay untracked
+ * like every report step (PF10).
+ */
+async function putPickupRun(t: Db, group: Group, booking: Booking, pickup: WayBackRow | null, now: Date, track?: Track): Promise<void> {
+	const scoped = forOrg(t, group.id);
+	if (!appEdits(group.mode)) return;
+	const run = schema.sheet_run;
+	// This booking's live open pickup: no runner, not done, not flagged; or an old one with no booking yet. Only a report makes one (C4).
+	const live = and(
+		eq(run.person_key, booking.person_key),
+		eq(run.kind, 'pickup'),
+		isNull(run.runner),
+		isNull(run.done_at),
+		isNull(run.flag),
+		or(eq(run.booking_key, booking.source_key), isNull(run.booking_key))
+	);
+	if (pickup) {
+		const words = [pickup.return_where, pickup.return_when].filter(Boolean).join(', ') || null;
+		const open = (await scoped.select(run, live))[0];
+		const today = todayIn(group.time_zone, now);
+		// The pickup names this booking and its drop-off (Dom, 2026-12-06).
+		const link = open?.booking_key ? {} : await pickupLink(t, group.id, booking.person_key, booking.source_key, today);
+		const set = { where_text: words, ...link };
+		const made = { kind: 'pickup' as const, person_key: booking.person_key, runner: null, date: today, where_text: words, ...link };
+		const line = track ? { by: track.by, batch: track.batch, words: `Pickup from ${track.short}: no runner yet.` } : null;
+		if (open) {
+			if (line) await updateTracked(t, group.id, line, 'sheet_run', open.id, set);
+			else await scoped.update(run, set, eq(run.id, open.id));
+		} else if (line) await insertTracked(t, group.id, line, 'sheet_run', made);
+		else await scoped.insert(run, made);
+	} else if (track) {
+		// Another way back, or none, calls the pickup off, flagged as a cancelled run is, not deleted (S11).
+		for (const r of await scoped.select(run, live)) {
+			await updateTracked(t, group.id, { by: track.by, batch: track.batch, words: `The pickup from ${track.short} is off the plan.` }, 'sheet_run', r.id, { flag: 'cancelled' });
+		}
+	} else {
+		await scoped.update(run, { flag: 'cancelled' }, live);
+	}
 }
 
 /**
@@ -688,16 +713,20 @@ export async function sendReport(
 		}
 
 		if (signatures !== null && (await putCount(t, g, booking, signatures))) sent.queued = true;
+		const batch = newBatch();
+		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, booking.person_key));
+		const track: Track = { by, batch, short: shortName(person?.name) };
 		if (signatures !== null && signatures > 0) {
-			const [person] = await scoped.select(schema.person, eq(schema.person.source_key, booking.person_key));
 			const way: WayBackRow =
 				r.back === 'pickup'
 					? { return_how: 'pickup', return_where: homeOf(person), return_who_key: null, return_when: null }
 					: { return_how: 'handover', return_where: null, return_who_key: null, return_when: null };
-			if (await putWayBack(t, g, by, booking, way, now)) sent.queued = true;
+			if (await putWayBack(t, g, by, booking, way, now, track)) sent.queued = true;
+		} else {
+			// No way back (No, or no signatures): a pickup an old part-way report opened is off the plan (D1 fix round 1).
+			await putPickupRun(t, g, booking, null, now, track);
 		}
 
-		const batch = newBatch();
 		if (sheets && r.blank !== null && typeof r.blank === 'object') {
 			const asked = await askMoreIn(t, g, booking.person_key, r.blank, now, { by, batch });
 			if (asked.queued) sent.queued = true;

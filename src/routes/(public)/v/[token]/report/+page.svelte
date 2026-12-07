@@ -60,8 +60,8 @@
 	<button class="enter" name="go" value="next" tabindex="-1" aria-hidden="true">Next</button>
 {/snippet}
 
-{#snippet choices(key: string, list: readonly (readonly [string, string])[], now: string | null)}
-	<div class="choose" role="group">
+{#snippet choices(key: string, list: readonly (readonly [string, string])[], now: string | null, labelledBy: string)}
+	<div class="choose" role="group" aria-labelledby={labelledBy}>
 		{#each list as [value, words] (value)}
 			<button class="key key-action big" name="set" value={`${key}:${value}`} aria-pressed={now === value}>{words}</button>
 		{/each}
@@ -123,9 +123,9 @@
 				{@render carried()}
 				{@render stepBar()}
 				{#if data.step === 'went'}
-					<h1>Did you go to your shift?</h1>
+					<h1 id="q-went">Did you go to your shift?</h1>
 					<p class="quiet">{data.when}</p>
-					{@render choices('went', WENT, data.draft.went)}
+					{@render choices('went', WENT, data.draft.went, 'q-went')}
 					{#if data.draft.went === 'changed'}
 						<div class="field">
 							<label for="what">What was different? <span class="quiet">(you can skip this)</span></label>
@@ -146,8 +146,8 @@
 					</fieldset>
 					{#if data.nextDay}
 						<div class="field">
-							<p><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
-							{@render choices('blank', BLANK, data.draft.blank)}
+							<p id="q-blank"><strong>Do you have blank sheets left for your next shift, {data.nextDay}?</strong></p>
+							{@render choices('blank', BLANK, data.draft.blank, 'q-blank')}
 						</div>
 						{#if data.draft.blank === 'more'}
 							<div class="asks">
@@ -156,9 +156,9 @@
 						{/if}
 					{/if}
 				{:else}
-					<h1>What was the place like?</h1>
+					<h1 id="q-place">What was the place like?</h1>
 					<p class="quiet">This tells us whether to schedule it again, and when.</p>
-					{@render choices('place', PLACE, data.draft.place)}
+					{@render choices('place', PLACE, data.draft.place, 'q-place')}
 					{#if data.draft.place === 'time'}
 						<div class="field">
 							<label for="time">What time would be better? <span class="quiet">(you can skip this)</span></label>

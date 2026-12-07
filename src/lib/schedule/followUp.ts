@@ -200,3 +200,43 @@ export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
 		note: d.note
 	};
 }
+
+/**
+ * What organizers see on Updates for one Send (spec 6, "What organizers see";
+ * the mockup's orgNoteHTML): one line per answer. `day` and `nextDay` are the
+ * calendar's short day words ("Saturday 12 Dec"); `place` is the report's
+ * place answers read back (`placeOf`).
+ */
+export function organizerLine(i: {
+	first: string;
+	day: string;
+	where: string;
+	went: 'yes' | 'no';
+	signatures: number | null;
+	way: string | null;
+	place: { words: string; time: string | null } | null;
+	ask: { count: number; how: GetHow; nextDay: string | null } | null;
+}): string {
+	if (i.went === 'no') return `${i.first} did not go to ${i.day} at ${i.where}.`;
+	const parts = [`${i.first}: ${i.day} at ${i.where} done.`];
+	if (i.signatures !== null) parts.push(`${i.signatures} ${i.signatures === 1 ? 'signature' : 'signatures'}.`);
+	if (i.signatures !== null && i.signatures > 0 && i.way) parts.push(`Signed sheets: ${i.way}; message to set a time.`);
+	if (i.place) parts.push(`Place: ${i.place.words}${i.place.time ? ` (${i.place.time})` : ''}.`);
+	if (i.ask) {
+		const n = `${i.ask.count} blank ${i.ask.count === 1 ? 'sheet' : 'sheets'}`;
+		parts.push(`Needs ${n}${i.ask.nextDay ? ` before ${i.ask.nextDay}` : ''}: ${i.ask.how === 'pickup' ? 'picks up from someone' : 'drop off'}.`);
+	}
+	return parts.join(' ');
+}
+
+/** The place answer as Send saved it (busy and go back, the better time in the note), in the words of the answer. */
+export function placeOf(r: { busy: string | null; go_back: string | null; note: string | null }): { words: string; time: string | null } | null {
+	if (r.go_back === 'no') return { words: 'Not worth going back', time: null };
+	if (r.go_back !== 'yes') return null;
+	if (r.busy === 'busy') return { words: 'Busy. Worth going back', time: null };
+	const time = /Better time: ([^·]+)/.exec(r.note ?? '')?.[1]?.trim() ?? null;
+	return { words: 'Worth going back, at a different time', time };
+}
+
+/** "<name> hasn't said how <day> went" (spec 6) shows from 6 pm the day after the shift, in the group's time. */
+export const NO_REPORT_AT = '18:00';

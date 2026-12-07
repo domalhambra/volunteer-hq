@@ -123,7 +123,8 @@ export const load: PageServerLoad = async (event) => {
 			report.went === 'no'
 				? ['Thanks for telling us.', group.petition_on ? 'Keep any blank sheets for your next shift.' : null]
 				: [
-						sig !== null ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
+						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
+						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
 						sig !== null && sig > 0 ? 'We message you to set when and where for the signed sheets.' : null,
 						ask
 							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too' : ', and message you to set when and where'}.${ahead.length ? ` ${shows} "sheets on the way" until they reach you.` : ''}`
