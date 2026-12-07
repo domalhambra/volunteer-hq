@@ -116,25 +116,25 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 
 | Thread | Ask | Spec | State |
 |---|---|---|---|
-| 25d4ca11 | Spots more visual | 4.2 | mocked (resolved by Dom before the parity check) |
-| d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | mocked |
+| 25d4ca11 | Spots more visual | 4.2 | built (A4, 2026-12-07) (resolved by Dom before the parity check) |
+| d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | built (A4, 2026-12-07) |
 | 523a96c2 | Sign-up line in Dom's words | 5 | mocked |
-| c3b9e2ea | Calendar line in Dom's words | 4.1 | mocked |
-| f295b57a | Your shifts as a working panel above the calendar | 4.1 | mocked |
-| 83b16c0a | "Never mind, remove this shift" | 4.3 | mocked |
-| 890907eb | "I already have sheets" vs Next | 4.3 | mocked |
+| c3b9e2ea | Calendar line in Dom's words | 4.1 | built (A4, 2026-12-07) |
+| f295b57a | Your shifts as a working panel above the calendar | 4.1 | built (A4) except I need more sheets (4.5, a later task) |
+| 83b16c0a | "Never mind, remove this shift" | 4.3 | built (A4, 2026-12-07) |
+| 890907eb | "I already have sheets" vs Next | 4.3 | built (A4, 2026-12-07) |
 | 3854d24e | Pick up and drop off the same? | 4.3 | answered |
-| c6884358 | Say why sheets are needed | 4.3 | mocked |
-| f2db4367 | "I'll pick them up from someone" | 4.3 | mocked |
-| d9455d43 | "Message", not "text" | 4.3, 11 | mocked |
-| 3b075949 | Make the booking area read as booking more | 4.1 | mocked |
+| c6884358 | Say why sheets are needed | 4.3 | built (A4, 2026-12-07) |
+| f2db4367 | "I'll pick them up from someone" | 4.3 | built (A4, 2026-12-07) |
+| d9455d43 | "Message", not "text" | 4.3, 11 | built (A4, 2026-12-07) |
+| 3b075949 | Make the booking area read as booking more | 4.1 | built (A4, 2026-12-07) |
 | ce9106a7 | Carrying as a question to update now | 7 | mocked |
 | d74f0bfa | Coordination happens by phone | 7 | mocked |
 | 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | mocked |
 | 4d20df48 | Location on board cards | 8.2 | mocked |
 | 19c438bb | "When and where" | 7, 8.2 | mocked |
 | a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | mocked |
-| a0194c68 | Phone day as a pop-over | 4.2 | mocked |
+| a0194c68 | Phone day as a pop-over | 4.2 | built (A4, 2026-12-07) |
 | dc3fdef9 | "When and where regarding what?" | 8.3 | mocked |
 | 0e095b03 | "Can't make what?" | 8.2, 8.3 | mocked |
 | d7e21674 | White on white on the stop key | 8.1 | mocked |
@@ -142,3 +142,17 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | 7d087c10 | Switching views saves the default | 8.1 | mocked |
 - **Rows kept for jobs that are not sheet handoffs (Dom, 2026-12-07, answering the spec's question 13.9: "Keep rows for those stops").** Opening stop 1 shows today's rows in place of the board. Opening stop 3 or 7 shows the stop's cards, then its rows ("Check-ins at this stop"; the people to book again). With every stop showing, a line under the board points to stops 1, 3 and 7.
 - **The Runner mark for a synced group is a Runner column on the People tab (Dom, 2026-12-07, question 13.1),** and the spec's other open questions were ruled as proposed, except the runner pool, which is for Lea, Dennis and Stuart.
+
+## Build check: the own link (Task A4, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, `/v/preview-link-for-a-made-up-volunteer-000000`) against "Own link, first visit" and "Own link, coming back", at 390px and 1280px. The clicks match: a day, Pick this shift, Next, Book (2 steps for a person with sheets on record), and Change to another shift, Pick this one instead, Book. Differences, none fixed yet unless said:
+
+- **Later tasks, not built here:** the status tags (A5) on Your shifts and the Booked screen; I need more sheets (4.5); the Booked screen's sheets summary, Before your shift and Add to my calendar (B2). The Booked screen's key is "Book another shift" (spec 4.3), where the mockup has "Back to my page".
+- **Kept from today, not in the mockup (spec 4.1 Decisions or the brief):** the booking's state word (Booked, Pencilled in) where the tag will go; "You're the first one here." / "N of M spots filled here."; the "Sheets:" line and its Change (or "Do you have sheets for this shift?") key to the old sheets page; I'll be there; Use sheets from my stock; the runner sections and Your sheets for, above Your shifts, unchanged; the report band in today's panel, not the mockup's amber band (section 6 is a later task); the group's name above Hi.
+- **Going with a friend?** opens the field in place as a disclosure (no script needed), drawn as the app's disclosure, not the mockup's plain link.
+- **Month switch:** two month keys (this month and next) beside the month name (spec 4.2 Decision); the mockup shows one month.
+- **Desktop width:** the calendar screen widens to the page width (1200px), as the mockup's desktop; Sheets, Check and book and Booked keep a 48rem reading column, where the mockup's desktop steps use the full width. Type is 20px from 1024px; the page title stays the app's title size (the mockup's is 34px).
+- **Phone:** the day sheet is fixed to the bottom of the screen at up to 80% of its height, over a dimmed page; the mockup's sits inside the phone frame. The picked tray is in the page above the calendar and again in the sheet (one is under the dim).
+- **"Change or cancel"** on a booked shift's row links to Your shifts on the plain page; the mockup scrolls to it in place.
+- **Booked screen notes:** a pick that filled up ("Saturday 12 Dec at Union Market filled up before you booked."), an overlap, "already booked", or a sheets answer that was not saved show as a line above the new shifts; the mockup has no such state.
+- **Not seen in the browser:** the Sheets step and an empty calendar, since the preview's volunteer has sheets on record and the made-up schedule has open shifts. Both are checked by render tests in `tests/routes/ownLink.test.ts`.

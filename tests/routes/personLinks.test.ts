@@ -121,10 +121,13 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const data = await mine.load((await ev(token, `/v/${token}${query}`)) as never);
 		return render(minePage as never, { props: { data, form: null } as never }).body;
 	};
-	const take = async (token: string, form: Record<string, string | string[]>) => outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, form)) as never));
+	/** Book (4.3): the picks posted from Check and book. */
+	const book = async (token: string, form: Record<string, string | string[]>) => outcome(async () => mine.actions.book((await ev(token, `/v/${token}`, form)) as never));
+	const enc = (v: string) => new URLSearchParams({ v }).toString().slice(2);
 	const bookingOf = async (personKey: string, shiftKey: string) =>
 		(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, personKey), eq(schema.booking.shift_key, shiftKey))))[0];
 	const doneOf = (r: { thrown?: unknown }) => decodeURIComponent(new URL((r.thrown as { location: string }).location, 'http://x').searchParams.get('done') ?? '');
+	const where = (r: { thrown?: unknown }) => new URL((r.thrown as { location: string }).location, 'http://x').searchParams;
 
 	test('the shift says how full it is and names nobody else', async () => {
 		const token = await personToken(db, orgId, BLAKE);
@@ -142,12 +145,12 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(await page(token))).toContain("You're the first one here");
 	});
 
-	test('I want another spot instead links to the open spots with swap set', async () => {
+	test('Change to another shift links to the calendar with swap set', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
 		const body = await page(token);
-		expect(body).toContain(`href="/v/${token}?swap=${encodeURIComponent(key)}#open-spots"`);
-		expect(text(body)).toContain('your spot stays yours until you pick a new one');
+		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
+		expect(text(body)).toContain('Change to another shift');
 	});
 
 	test('a swapped spot is left out of the list; a real cancel still shows as Can\'t make it', async () => {
@@ -164,65 +167,65 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(await page(token))).toContain("Can't make it");
 	});
 
-	test('taking three spots at once books all three', async () => {
+	test('Book books three picks at once', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const r = await take(token, { shift: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] });
+		const r = await book(token, { pick: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] });
 		expect(r.thrown).toMatchObject({ status: 303 });
-		expect(doneOf(r)).toBe('You took 3 spots. They are on your list below.');
+		expect(where(r).getAll('done').sort()).toEqual([PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT].sort());
 		for (const k of [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT]) expect((await bookingOf(DEVON, k)).state).toBe('booked');
 	});
 
-	test('a spot taken meanwhile is skipped and said so', async () => {
+	test('a pick that filled up is named; the rest still book', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await take(token, { shift: [MARKET_NEXT, LIBRARY_NEXT] });
-		expect(doneOf(r)).toBe('You took 1 spot. They are on your list below. 1 was taken by someone else first.');
+		const r = await book(token, { pick: [MARKET_NEXT, LIBRARY_NEXT] });
+		expect(where(r).get('note')).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
 		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
 		expect((await bookingOf(DEVON, MARKET_NEXT)).state).toBe('booked');
 	});
 
-	test('only full spots are taken by someone else first; any other failure gets the neutral sentence', async () => {
+	test('only a full pick is named as filled up; any other failure gets the neutral sentence', async () => {
 		await addShift('shift:past', 'place:example market', '2025-12-01', '09:00', '12:00', 2);
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
 		// One full, one already started, one free.
-		const mixed = await take(token, { shift: [MARKET_NEXT, LIBRARY_NEXT, 'shift:past'] });
-		expect(doneOf(mixed)).toBe('You took 1 spot. They are on your list below. 1 was taken by someone else first. 1 of those spots was not open any more.');
-		// Only a started spot and a spot that is not on the schedule: neutral, never "taken".
-		const other = await take(token, { shift: [PLAZA_FRI, 'shift:past', 'shift:nowhere'] });
-		expect(doneOf(other)).toBe('You took 1 spot. They are on your list below. 2 of those spots were not open any more.');
+		const mixed = await book(token, { pick: [MARKET_NEXT, LIBRARY_NEXT, 'shift:past'] });
+		expect(where(mixed).get('note')).toBe('Thursday 11 Dec at Sample Library filled up before you booked. 1 of those spots was not open any more.');
+		// Only a started spot and a spot that is not on the schedule: neutral, never "filled up".
+		const other = await book(token, { pick: [PLAZA_FRI, 'shift:past', 'shift:nowhere'] });
+		expect(where(other).get('note')).toBe('2 of those spots were not open any more.');
 	});
 
-	test('pressing the take key with nothing checked says to check a spot first', async () => {
+	test('Book with nothing picked goes back to the calendar', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const r = await take(token, {});
-		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Check at least one spot first.' } });
+		const r = await book(token, {});
+		expect((r.thrown as { location: string }).location).toBe(`/v/${token}`);
 	});
 
 	test('none open books nothing and says so', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const r = await take(token, { shift: [MARKET_THU] });
-		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Those spots are not open any more.' } });
+		const r = await book(token, { pick: [MARKET_THU] });
+		expect(doneOf(r)).toBe('Thursday 4 Dec at Example Market filled up before you booked.');
+		expect(await bookingOf(DEVON, MARKET_THU)).toBeUndefined();
 	});
 
-	test('a spot overlapping a held shift is disabled and says why', async () => {
+	test('a shift at the same time as a held one says so, with no Pick key', async () => {
 		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
-		const body = await page(token, '?when=2w');
-		expect(body).toMatch(/<input[^>]*type="checkbox"[^>]*disabled/);
-		expect(text(body)).toContain("can't be checked");
-		// The free spots still have a live checkbox.
-		expect(body).toContain(`value="${MARKET_NEXT}"`);
-		expect(body).not.toContain(`value="${MARKET_FRI_PM}"`);
+		const data = (await mine.load((await ev(token, `/v/${token}?day=2025-12-05`)) as never)) as { rows: { key: string; kind: string }[] };
+		expect(data.rows.find((r) => r.key === MARKET_FRI_PM)?.kind).toBe('clash');
+		const body = await page(token, '?day=2025-12-05');
+		expect(text(body)).toContain('You have a shift at this time.');
+		expect(body).not.toContain(`pick=${enc(MARKET_FRI_PM)}`);
 	});
 
-	test('two checked spots at the same time: the second is skipped', async () => {
+	test('two picks at the same time: the second is skipped', async () => {
 		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
 		await addShift(LIBRARY_FRI_PM, 'place:sample library', '2025-12-05', '13:00', '16:00', 2);
 		const token = await personToken(db, orgId, DEVON);
-		const r = await take(token, { shift: [LIBRARY_FRI_PM, MARKET_FRI_PM] });
-		expect(doneOf(r)).toBe('You took 1 spot. They are on your list below. Sample Library, 1 to 4 pm was skipped: it is at the same time as Example Market.');
+		const r = await book(token, { pick: [LIBRARY_FRI_PM, MARKET_FRI_PM] });
+		expect(where(r).get('note')).toBe('Sample Library, 1 to 4 pm was skipped: it is at the same time as Example Market.');
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 		expect(await bookingOf(DEVON, LIBRARY_FRI_PM)).toBeUndefined();
 	});
@@ -232,16 +235,16 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		const old = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
 		// Nothing open in the post: the old booking stays.
-		const none = await take(token, { shift: [MARKET_THU], swap: old });
-		expect(none.returned).toMatchObject({ status: 400 });
+		await book(token, { pick: [MARKET_THU], swap: old });
 		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
 		// Someone else's booking is no swap.
 		const other = (await bookingOf('email:avery@example.org', MARKET_THU)).source_key;
-		await take(token, { shift: [MARKET_NEXT], swap: other });
+		await book(token, { pick: [MARKET_NEXT], swap: other });
 		expect((await bookingOf('email:avery@example.org', MARKET_THU)).state).toBe('confirmed');
-		// A new spot booked: the old one is cancelled for the reason swapped.
-		const r = await take(token, { shift: [LIBRARY_NEXT], swap: old });
+		// A new spot booked: the old one is cancelled for the reason swapped, and the Booked screen says where from.
+		const r = await book(token, { pick: [LIBRARY_NEXT], swap: old });
 		expect(r.thrown).toMatchObject({ status: 303 });
+		expect(where(r).get('moved')).toBe('We moved you from Friday 5 Dec, Test Plaza. That spot is open for someone else now.');
 		const gone = await bookingOf(DEVON, PLAZA_FRI);
 		expect(gone).toMatchObject({ state: 'cancelled', cancel_reason: 'swapped' });
 		expect((await bookingOf(DEVON, LIBRARY_NEXT)).state).toBe('booked');
@@ -252,47 +255,17 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		const token = await personToken(db, orgId, DEVON);
 		await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		const old = (await bookingOf(DEVON, PLAZA_FRI)).source_key;
-		const r = await take(token, { shift: [MARKET_FRI_PM], swap: old });
+		const r = await book(token, { pick: [MARKET_FRI_PM], swap: old });
 		expect(r.thrown).toMatchObject({ status: 303 });
 		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('cancelled');
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test('filters are links and the count reads Showing n of total', async () => {
-		await addShift(MARKET_FRI_PM, 'place:example market', '2025-12-05', '12:00', '15:00', 2);
-		const token = await personToken(db, orgId, DEVON);
-		const all = text(await page(token, '?when=2w'));
-		const total = Number(/Showing (\d+) of (\d+) open spots\./.exec(all)![2]);
-		const body = await page(token, '?when=2w&tod=am');
-		const shown = /Showing (\d+) of (\d+) open spots\./.exec(text(body))!;
-		expect(Number(shown[2])).toBe(total);
-		expect(Number(shown[1])).toBeLessThan(total);
-		expect(text(body)).toContain(`Showing ${shown[1]} of ${total} open spots.`);
-		expect(body).toMatch(/<a href="[^"]*tod=pm[^"]*"/);
-		expect(body).toMatch(/aria-current="page"[^>]*>\s*Mornings/);
-		// The default shows the next three days, and Show more days widens it one step.
-		const base = await page(token);
-		expect(base).toContain('when=week');
-		expect(text(base)).toContain('Show more days');
-		expect(text(await page(token, '?when=2w'))).not.toContain('Show more days');
-	});
-
-	test('the open spots are one plain POST form of checkboxes with one button', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		const body = await page(token, '?when=2w');
-		expect(body.match(/<form method="POST" action="\?\/take"/g)).toHaveLength(1);
-		expect(body).toContain('type="checkbox"');
-		expect(body).toContain('name="shift"');
-		expect(text(body)).toContain('Sign me up for the spots I checked');
-		expect((body.match(/class="key key-primary"/g) ?? []).length).toBeLessThanOrEqual(1);
-	});
-
-	test('the page ends with Tell us when you are free', async () => {
+	test('the page has no filters and no Tell us when you are free (4.1)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const body = await page(token);
-		expect(body).toContain(`href="/free/${slug}?from=${token}"`);
-		expect(text(body)).toContain('None of these work?');
-		expect(body.lastIndexOf('Tell us when you are free')).toBeGreaterThan(body.indexOf('open-spots'));
+		expect(body).not.toContain(`/free/${slug}`);
+		for (const gone of ['None of these work?', 'Mornings', 'Show more days', 'Sign me up for the spots I checked']) expect(text(body)).not.toContain(gone);
 	});
 
 	test("Can't make it offers I want another spot instead", async () => {
@@ -337,16 +310,16 @@ describe('a volunteer own link in a synced group', () => {
 		return () => vi.useRealTimers();
 	});
 
-	test('a synced link shows no I want another spot instead and ignores swap', async () => {
+	test('a synced link shows no Change to another shift and ignores swap', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const ev = (path: string, form?: Record<string, string>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
 		const body = render(minePage as never, { props: { data: await mine.load((await ev(`/v/${token}`)) as never), form: null } as never }).body;
-		expect(text(body)).not.toContain('I want another spot instead');
+		expect(text(body)).not.toContain('Change to another shift');
 		expect(body).not.toContain('swap=');
 		// Can't make it stays, and the cant page offers no swap either.
 		expect(text(body)).toContain("I can't make it");
 		const old = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, BLAKE), eq(schema.booking.shift_key, MARKET_THU))))[0];
-		const r = await outcome(async () => mine.actions.take((await ev(`/v/${token}`, { shift: PLAZA_FRI, swap: old.source_key })) as never));
+		const r = await outcome(async () => mine.actions.book((await ev(`/v/${token}`, { pick: PLAZA_FRI, swap: old.source_key })) as never));
 		expect(r.thrown).toMatchObject({ status: 303 });
 		const now = (await db.select().from(schema.booking).where(eq(schema.booking.source_key, old.source_key)))[0];
 		expect(now.state).toBe(old.state);
@@ -625,24 +598,16 @@ describe('the volunteer sheets screens after sign-up', () => {
 		return { token, key: (await bookingOf(DEVON, PLAZA_FRI)).source_key };
 	};
 
-	test('taking spots with the petition on goes to the sheets question', async () => {
+	test('a shift posted from another page goes in the picked tray, and nothing is booked (4.3)', async () => {
 		await setup();
 		const token = await personToken(db, orgId, DEVON);
-		await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT] })) as never));
+		const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: [PLAZA_FRI, MARKET_NEXT] })) as never));
 		expect(r.thrown).toMatchObject({ status: 303 });
 		const to = locationOf(r);
-		expect(to.pathname).toBe(`/v/${token}/sheets`);
-		const keys = [(await bookingOf(DEVON, PLAZA_FRI)).source_key, (await bookingOf(DEVON, MARKET_NEXT)).source_key];
-		expect(to.searchParams.getAll('booking').sort()).toEqual(keys.sort());
-		expect(to.searchParams.get('took')).toBe('1');
-		// What was not taken rides along to the question.
-		expect(to.searchParams.get('note') ?? '').toContain('taken by someone else');
-		// With the petition off the list is where it goes.
-		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-		const casey = await personToken(db, orgId, 'email:casey@example.org');
-		const off = await outcome(async () => mine.actions.take((await ev(casey, `/v/${casey}`, { shift: [MARKET_NEXT] })) as never));
-		expect(locationOf(off).pathname).toBe(`/v/${casey}`);
+		expect(to.pathname).toBe(`/v/${token}`);
+		expect(to.searchParams.getAll('pick')).toEqual([PLAZA_FRI, MARKET_NEXT]);
+		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
+		expect(await bookingOf(DEVON, MARKET_NEXT)).toBeUndefined();
 	});
 
 	test('the question offers the answers, printing only when allowed', async () => {
@@ -1111,7 +1076,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(ahead).not.toContain('Take this spot');
 		});
 
-		test('a spot taken from Go again goes to the sheets question with Has sheets preselected when sheets were kept', async () => {
+		test('a spot taken from Go again goes in the tray with I already have sheets when sheets were kept', async () => {
 			await setup();
 			const { token, key } = await devon();
 			late();
@@ -1122,16 +1087,12 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(body).toMatch(/name="has"[^>]*value="have"|value="have"[^>]*name="has"/);
 			const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: MARKET_NEXT, has: 'have' })) as never));
 			expect(r.thrown).toMatchObject({ status: 303 });
+			// Go again puts the shift in the tray with "I already have sheets" answered; nothing is booked until Book.
 			const to = locationOf(r);
-			expect(to.pathname).toBe(`/v/${token}/sheets`);
-			expect(to.searchParams.get('has')).toBe('have');
-			expect(to.searchParams.get('step')).toBe('has');
-			const taken = (await bookingOf(DEVON, MARKET_NEXT)).source_key;
-			const page = await view(token, [taken], 'has', '&has=have');
-			expect((page.data as { has: string }).has).toBe('have');
-			expect(text(page.body)).toContain('You told us you still have your sheets.');
-			// Without it nothing is preselected.
-			expect((await view(token, [taken], 'has')).data).toMatchObject({ has: null });
+			expect(to.pathname).toBe(`/v/${token}`);
+			expect(to.searchParams.getAll('pick')).toEqual([MARKET_NEXT]);
+			expect(to.searchParams.get('have')).toBe('1');
+			expect(await bookingOf(DEVON, MARKET_NEXT)).toBeUndefined();
 		});
 
 		test('Skip this on the place screen is not asked again on return', async () => {

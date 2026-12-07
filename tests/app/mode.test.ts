@@ -69,14 +69,14 @@ describe('a synced group', () => {
 		await db.update(schema.person).set({ setup_on_file: true }).where(eq(schema.person.source_key, BLAKE));
 		const load = async (key: string) => {
 			const t = await personToken(db, orgId, key);
-			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; slug: string | null; setupNeeded: boolean; setupUrl: string | null; spots: unknown[] };
+			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; setupNeeded: boolean; setupUrl: string | null; days: { state: string }[]; none: boolean };
 		};
 		const blake = await load(BLAKE);
 		expect(blake.mine.every((m) => !m.canConfirm)).toBe(true);
-		expect(blake.slug).toBeNull();
 		expect(blake.setupNeeded).toBe(false);
 		const devon = await load('email:devon@example.org');
-		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', spots: [] });
+		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', none: true });
+		expect(devon.days.some((d) => d.state === 'open')).toBe(false);
 	});
 
 	test('serves a volunteer their own page, and a booking route is open', async () => {

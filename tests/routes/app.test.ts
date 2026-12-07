@@ -382,11 +382,11 @@ describe('volunteer links (Review Focus 4)', () => {
 		expect(placed.ok).toBe(true);
 		const token = await personToken(db, orgId, DEVON);
 		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}?when=2w` }))) as { spots: { key: string }[] };
-		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?when=2w` }))) as { spots: { key: string }[] };
+		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?day=2025-12-05` }))) as { rows: { key: string; kind: string }[] };
 		// Blake now holds a spot on the plaza shift, which still has one open.
 		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
-		expect(own.spots.map((s) => s.key)).toContain(PLAZA_FRI);
-		for (const spots of [signUp.spots, own.spots]) {
+		expect(own.rows.find((r) => r.key === PLAZA_FRI)?.kind).toBe('open');
+		for (const spots of [signUp.spots, own.rows]) {
 			for (const s of spots) expect(s).not.toHaveProperty('partners');
 			expect(JSON.stringify(spots)).not.toContain('Blake');
 		}
