@@ -1,6 +1,6 @@
 # Messages by step: the right email at the right time
 
-Status: proposed 2026-12-07, for Dom's review. No app code until Dom approves it.
+Status: approved by Dom 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-messages-by-step.md`.
 Mockup: `docs/superpowers/mockups/2026-12-07-messages-queue/s/proposed-messages.html`, published as the private artifact "Proposed: Messages, two layouts" (https://claude.ai/artifact/1UX3RL1mEvPToFQTaePBr9). Its parity notes and comment threads: `docs/superpowers/mockups/2026-12-07-messages-queue/parity.md`.
 Builds on: section 8 of `2026-12-03-volunteer-scheduling-design.md` (Messages), and `2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (the sheets question, the after-event report, the Pipeline). Where this document and section 8 disagree, this one wins.
 Sources: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Granola note "Volunteer HQ review", pipeline steps 4, 6, 8 and 9); Dom's direction and mockup comments of 7 December 2026.
@@ -87,7 +87,7 @@ Each email has a due time. Within a step, emails are in due order, then by shift
 | Reminder | 8 pm the evening before the shift | "Send before 8 pm today", or "Send tomorrow, before 8 pm" |
 | You're booked, Shift changed | When first offered | "Send now" |
 | Setup form | When first offered | "Send now" |
-| Ask about sheets | 3 days before the shift | "Send now" on or after that day; before it, "Send by" and the weekday |
+| Ask about sheets | 3 days before the shift, which is when it is first offered | "Send now" |
 | How did it go | The morning after the shift | "N days left to ask" |
 
 The "Next:" line and the due words are amber (`--limonite-ink`) when the email is due before 8 pm today. Everything else is plain.
