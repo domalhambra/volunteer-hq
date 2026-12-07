@@ -26,4 +26,6 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 
 ## Comment threads
 
-None yet.
+| Thread | Asked | Where | State |
+|---|---|---|---|
+| 0f56a3dd | The count after a group heading reads like a random number. | Grouped view, each step heading | mocked: the count is a pill, "3 to send" |

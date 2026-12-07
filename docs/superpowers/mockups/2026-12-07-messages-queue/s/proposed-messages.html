@@ -36,6 +36,7 @@ border-radius:8px;font:15px 'Atkinson Hyperlegible',system-ui,sans-serif;display
 .mq-bcc>summary{font-size:var(--fs-label)}
 .mq-group{margin-top:var(--space-6)}
 .mq-group>h2{margin:0}
+.mq-count{display:inline-block;vertical-align:middle;margin-left:var(--space-2);padding:0 .55em;border-radius:999px;background:var(--azurite-wash);color:var(--link);font-size:var(--fs-label);font-weight:700;line-height:1.6;white-space:nowrap}
 .mq-group>p{margin:var(--space-1) 0 0}
 .mq-group h3{margin:var(--space-4) 0 0;font-size:var(--fs-body)}
 .mq-sent{margin-top:var(--space-6)}
@@ -168,7 +169,7 @@ function grouped(){
   let inner;
   if(k==='remind'){const days=[...new Set(ms.map(m=>m.date))];inner=days.map(d=>`<h3>${esc(d)}</h3><ul class="mq-list">${ms.filter(m=>m.date===d).map(m=>row(m,false)).join('')}</ul>`).join('');}
   else inner=`<ul class="mq-list">${ms.map(m=>row(m,false)).join('')}</ul>`;
-  return `<section class="mq-group"><h2>${esc(h)} · ${ms.length}</h2><p class="quiet">${esc(sub)}</p>${inner}</section>`;
+  return `<section class="mq-group"><h2>${esc(h)} <span class="mq-count">${ms.length} to send</span></h2><p class="quiet">${esc(sub)}</p>${inner}</section>`;
  }).join('');
 }
 function render(){
