@@ -1,6 +1,6 @@
 # The Email templates tab
 
-Status: draft for Dom, 2026-12-07. Layout and clicks: the mockup `docs/superpowers/mockups/2026-12-07-email-templates-tab/` (parity notes beside it). This spec owns the rules and the words.
+Status: approved by Dom, 2026-12-07. Layout and clicks: the mockup `docs/superpowers/mockups/2026-12-07-email-templates-tab/` (parity notes beside it). This spec owns the rules and the words.
 
 ## Intent
 
@@ -91,7 +91,7 @@ Red means the app uses its own words for that email, everywhere it writes it, un
 
 ## Where the app tells
 
-- **Problems screen:** one line per red email: "Email templates: <name> uses the app's own words. <the check's words>". It goes when a read finds it fixed.
+- **Problems screen:** one line per red email: "Email templates: <name> uses the app's own words." and what kind of mistake, without the text Dennis typed (the tab's own check names the exact fill-in). It goes when a read finds it fixed.
 - **Workbook page:** "Email templates: read, 13 emails, N need a look", or "No Email templates tab: the app uses its own words."
 - Logs carry the group, the key and the check's kind, never a subject or a body.
 
