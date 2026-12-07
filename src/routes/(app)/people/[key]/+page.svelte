@@ -103,7 +103,7 @@
 							Your reminder {data.followUp.due <= data.today ? 'for today' : `for ${data.followUp.due}`}: {data.followUp.text}
 						</p>
 					{/if}
-					{#if data.moved}
+					{#if data.canAnswer}
 						<p><strong>What happened just now?</strong></p>
 						<div class="row">
 							<Button variant="action" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Said yes: place {first}</Button>
@@ -318,7 +318,7 @@
 			<section class="paper">
 				<div class="plate"><h2>Notes</h2></div>
 				<div class="card">
-					{#if data.moved}
+					{#if data.canAnswer}
 						<form method="POST" action="?/note" class="stack">
 							<label class="field" for="note">Add a note<textarea id="note" name="text" rows="3"></textarea></label>
 							<p><Button variant="action">Save note</Button></p>
@@ -389,7 +389,7 @@
 		</div>
 
 		<div class="col">
-			{#if data.moved}
+			{#if data.canAnswer}
 				<section class="paper">
 					<div class="plate"><h2>Good to know when you place {first}</h2></div>
 					<div class="card">
@@ -429,7 +429,8 @@
 								</form>
 							{/each}
 						</div>
-						{#if data.petitionOn}
+						<!-- Moved groups only: a synced group's read writes People over, runner tick included. -->
+						{#if data.petitionOn && data.moved}
 							<form method="POST" action="?/runner" class="row">
 								<input type="hidden" name="on" value={p.can_run_sheets ? '0' : '1'} />
 								<button class="key key-row" aria-pressed={p.can_run_sheets} type="submit">

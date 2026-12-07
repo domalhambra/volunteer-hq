@@ -1,12 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { changer, flash, organizer } from '../../../../lib/server/app/guard';
+import { answerer, flash, organizer } from '../../../../lib/server/app/guard';
 import { callList } from '../../../../lib/server/app/callList';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../../lib/server/app/personEdit';
 import { todayIn } from '../../../../lib/schedule/dates';
 import { TIERS } from '../../../../lib/schedule/fit';
-import { appEdits } from '../../../../lib/server/app/mode';
+import { appEdits, canChange } from '../../../../lib/server/app/mode';
 import { nextStopFor } from '../../../../lib/server/app/pipeline';
 
 export const load: PageServerLoad = async (event) => {
@@ -23,14 +23,16 @@ export const load: PageServerLoad = async (event) => {
 		counts,
 		fitting: rows.filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no').length,
 		missing: rows.filter((r) => r.flags.phoneMissing || r.flags.phoneCheck).length,
-		moved: appEdits(org.mode)
+		moved: appEdits(org.mode),
+		// A call is logged in synced and moved groups: the log is the app's own (`answerer`).
+		canAnswer: canChange(org.mode)
 	};
 };
 
 export const actions: Actions = {
 	/** "Left a message" or "We talked", from the list: the same history line as a person's page. */
 	contact: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const kind = String(form.get('kind') ?? '') as ContactKind;
 		if (!(kind in CONTACT_KINDS)) return fail(400, { error: 'Pick what happened.' });
