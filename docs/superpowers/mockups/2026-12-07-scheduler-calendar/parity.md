@@ -8,7 +8,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Grano
 
 - **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history. Phone: calendar, then the day, then book, then booked. Desktop: calendar left, the picked day right, booking in the right panel.
 - **Own link, coming back** (`#back`): booked days carry a check; "You have 2 shifts coming up. See my shifts". Booking skips the sheets questions because the person has sheets. Your shifts: Change to another shift, I can't make it, I need more sheets, Going with a friend.
-- **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. Found: lands on the own page with "This is your own page. Bookmark it to come back." Not found: "We couldn't find you", Try again, Open the Setup form.
+- **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. The line above it reads "This will take you to a page to see shifts to book and shifts you've already booked." (Dom, 2026-12-07). Found: lands on the own page with "This is your own page. Bookmark it to come back." Not found: "We couldn't find you", Try again, Open the Setup form.
 - **What they raised** (`#raised`): the pain points mapped to the scheduler, what the call settled, the open questions.
 
 ## Pain points, mapped

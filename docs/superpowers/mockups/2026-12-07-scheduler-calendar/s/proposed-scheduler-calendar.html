@@ -259,7 +259,7 @@ function cantHTML(){
 }
 function findHTML(){
  return `<h1>Book a shift</h1>
-  <p>Type the phone number or email you gave us when you joined. We take you to your own page.</p>
+  <p>Type the phone number or email you gave us when you joined. This will take you to a page to see shifts to book and shifts you've already booked.</p>
   ${S.err?`<p class="attention" role="alert">${S.err}</p>`:''}
   <form class="find" data-find><label for="who"><strong>Your phone number or email</strong></label>
   <input id="who" type="text" autocomplete="email" value="${esc(S.typed)}"><p><button class="key key-primary">Continue</button></p></form>`;
