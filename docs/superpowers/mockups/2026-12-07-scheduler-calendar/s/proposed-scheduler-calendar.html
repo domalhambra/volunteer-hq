@@ -64,6 +64,10 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.picked{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
 .shifts li.is-picked{background:var(--azurite-wash)}
 .col{display:flex;flex-direction:column;gap:16px}
+.book-area{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.book-h{background:var(--accent-fill);border-radius:var(--radius);padding:10px 14px}
+.book-h h2{color:var(--on-fill);font-size:24px}
+.desk .book-h h2{font-size:26px}
 .choose{display:flex;flex-wrap:wrap;gap:12px}
 .choose .big{min-height:56px;font-size:20px;padding:0 22px;flex:1 1 14rem}
 .choose .key[aria-pressed=true]{background:var(--azurite-wash);border:2px solid var(--accent-fill);box-shadow:none;color:var(--link-hover)}
@@ -340,10 +344,13 @@ function calScreen(){
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
  if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
  else if(!S.picked.length)lines.push(minePanel());
- const head=`<h1>Hi Rowan</h1><p>Pick a day you're available on the calendar to see shifts.</p>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${stepsHTML('pick')}${lines.join('')}`;
- if(!desk())return head+trayHTML()+calHTML();
+ const top=`<h1>Hi Rowan</h1>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
+ // The booking area opens with its own solid band, so it reads as a separate job from Your shifts.
+ const title=S.swap?'Pick your new shift':S.booked.length?'Book more shifts':'Book a shift';
+ const bookHead=`<header class="book-h"><h2>${title}</h2></header><p>Pick a day you're available on the calendar to see shifts.</p>${stepsHTML('pick')}`;
+ if(!desk())return top+`<section class="book-area" aria-label="${title}">${bookHead}${trayHTML()}${calHTML()}</section>`;
  const d=S.day||firstOpenDay();
- return head+`<div class="two">${calHTML()}<div class="col">${trayHTML()}${dayPanel(d)}</div></div>`;
+ return top+`<section class="book-area" aria-label="${title}">${bookHead}<div class="two">${calHTML()}<div class="col">${trayHTML()}${dayPanel(d)}</div></div></section>`;
 }
 function screenHTML(){
  let sc=S.screen;
