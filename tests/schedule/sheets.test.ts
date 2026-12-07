@@ -162,16 +162,16 @@ describe('sheetTag', () => {
 		expect(sheetTag({ ...base, plan: plan({ has: 'pickup' }), assigned: true })).toEqual({ words: 'Sheets assigned', tone: 'set' });
 	});
 
-	test('Setup form not on file and No address are red', () => {
+	test('Onboarding form not on file and No address are red', () => {
 		expect(sheetTag({ ...base, plan: plan({ has: 'dropoff' }), setupOnFile: false })).toEqual({
-			words: 'Setup form not on file',
+			words: 'Onboarding form not on file',
 			tone: 'act'
 		});
 		expect(sheetTag({ ...base, plan: plan({ has: 'dropoff' }), hasAddress: false })).toEqual({
 			words: 'No address',
 			tone: 'act'
 		});
-		// Moved groups pass null: no Setup form to miss.
+		// Moved groups pass null: no Onboarding form to miss.
 		expect(sheetTag({ ...base, plan: plan({ has: 'pickup' }), setupOnFile: null })).toEqual({
 			words: 'Will pick up',
 			tone: 'set'
@@ -197,7 +197,7 @@ describe('sheetsGaps', () => {
 			'No sheet count.',
 			'No address to deliver to.',
 			'No phone or email.',
-			'Setup form not on file.'
+			'Onboarding form not on file.'
 		]);
 		expect(sheetsGaps({ ...none, setupOnFile: null, synced: false })).toEqual([
 			'No sheet count.',

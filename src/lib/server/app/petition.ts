@@ -127,7 +127,7 @@ function gapWords(gap: string, first: string): string {
 	if (gap === 'No sheet count.') return `${first} has no sheet count`;
 	if (gap === 'No address to deliver to.') return `${first} has no address on file`;
 	if (gap === 'No phone or email.') return `${first} has no phone or email on file`;
-	return `${first}'s Setup form is not on file`;
+	return `${first}'s Onboarding form is not on file`;
 }
 
 /** "Not yet: Rowan has no address on file. Add it, or ask Rowan." */
@@ -617,7 +617,7 @@ export const isRunId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * for a delivery, the plans on the person's open stack name the runner as their giver (G8),
  * all in one batch so one Undo reverses both (PF9). Null when the person or
  * that open run is not there. A delivery is refused while the record lacks a
- * count, an address, a phone or email, or (synced) the Setup form (S2),
+ * count, an address, a phone or email, or (synced) the Onboarding form (S2),
  * naming the first gap; a missing way back never blocks it.
  */
 type PlannedRun = {

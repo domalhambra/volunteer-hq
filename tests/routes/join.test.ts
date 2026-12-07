@@ -83,7 +83,7 @@ describe('the fallback in a synced group (D13)', () => {
 		expect(primaries(body)).toBe(1);
 	});
 
-	test('someone not found by link, phone or email is told to fill in the Setup form, with its link', async () => {
+	test('someone not found by link, phone or email is told to fill in the Onboarding form, with its link', async () => {
 		const people = (await db.select().from(schema.person)).length;
 		const r = await post({ who: 'nobody@example.org', name: 'Fresh Example', email: 'nobody@example.org', shift: PLAZA_FRI });
 		expect(r.returned).toMatchObject({ status: 400, data: { setup: { url: SETUP }, who: 'nobody@example.org' } });
@@ -91,16 +91,16 @@ describe('the fallback in a synced group (D13)', () => {
 		expect((await db.select().from(schema.person)).length).toBe(people);
 		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
 		const body = html({ group: 'Made-up Group', fallback: true, setupUrl: SETUP, spots: [], areas: [], done: null }, returned(r));
-		expect(text(body)).toContain('Fill in the Setup form first');
+		expect(text(body)).toContain('Fill in the Onboarding form first');
 		expect(text(body)).toContain('We can’t book a spot for you yet.');
-		expect(body).toMatch(new RegExp(`<a class="key key-primary" href="${SETUP}"[^>]*>(<!---->)?Open the Setup form`));
+		expect(body).toMatch(new RegExp(`<a class="key key-primary" href="${SETUP}"[^>]*>(<!---->)?Open the Onboarding form`));
 		for (const step of ['Fill it in and send it.', 'Your organizer sends you a link to your own page.', 'Already sent it?']) expect(text(body)).toContain(step);
 		// One primary action, and the find step stays below to try again with what was typed.
 		expect(primaries(body)).toBe(1);
 		expect(body).toContain('value="nobody@example.org"');
 	});
 
-	test('someone found but without the Setup form on file gets the same answer, so the page never says who is on People', async () => {
+	test('someone found but without the Onboarding form on file gets the same answer, so the page never says who is on People', async () => {
 		const missing = await post({ who: 'nobody@example.org', shift: PLAZA_FRI });
 		const found = await post({ who: 'devon@example.org', shift: PLAZA_FRI });
 		expect(found.returned).toMatchObject({ status: 400, data: { setup: { url: SETUP } } });
@@ -109,13 +109,13 @@ describe('the fallback in a synced group (D13)', () => {
 		expect(await db.select().from(schema.booking).where(eq(schema.booking.source, 'fallback'))).toEqual([]);
 	});
 
-	test('with no Setup form address, the steps say to ask the organizer for it', async () => {
+	test('with no Onboarding form address, the steps say to ask the organizer for it', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		const r = await post({ who: 'nobody@example.org' });
 		expect(r.returned).toMatchObject({ status: 400, data: { setup: { url: null } } });
 		const body = html({ group: 'Made-up Group', fallback: true, setupUrl: null, spots: [], areas: [], done: null }, returned(r));
-		expect(text(body)).toContain('Ask your organizer for the Setup form.');
-		expect(body).not.toContain('Open the Setup form');
+		expect(text(body)).toContain('Ask your organizer for the Onboarding form.');
+		expect(body).not.toContain('Open the Onboarding form');
 	});
 
 	test('a fallback booking shows nothing about the person, cannot cancel, and is flagged (D13)', async () => {
@@ -190,16 +190,16 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 	const loadAt = async (query = '') => join.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}${query}`, signedOut: true }));
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 
-	test('before the move over, the sign-up note links the Setup form', async () => {
+	test('before the move over, the sign-up note links the Onboarding form', async () => {
 		const body = html(await loadAt(), null);
 		expect(text(body)).toContain('Before the move over, this page is only for people the group already has');
-		expect(body).toMatch(new RegExp(`<a href="${SETUP}"[^>]*>Setup form</a>`));
+		expect(body).toMatch(new RegExp(`<a href="${SETUP}"[^>]*>Onboarding form</a>`));
 	});
 
-	test('with no Setup form link, the note has no link', async () => {
+	test('with no Onboarding form link, the note has no link', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		const body = html(await loadAt(), null);
-		expect(text(body)).toContain('New people go to the Setup form.');
+		expect(text(body)).toContain('New people go to the Onboarding form.');
 		expect(body).not.toContain(SETUP);
 	});
 

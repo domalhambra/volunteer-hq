@@ -40,7 +40,7 @@ export const load: PageServerLoad = async (event) => {
 	);
 	// The stop marker (Task 15): each person's stop and its tag, no new key.
 	const marks = (await personStops(getDb(), org, now)).of;
-	// Synced: nobody is booked before the Setup form is on file (D12), so the row's job is the form.
+	// Synced: nobody is booked before the Onboarding form is on file (D12), so the row's job is the form.
 	const gated = writesWorkbook(org.mode);
 	const rows = shown.map((p) => ({
 		...p,

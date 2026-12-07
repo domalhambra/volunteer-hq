@@ -124,7 +124,7 @@ export function sheetTag(i: {
 	// B2: someone is named to bring or hand over the sheets; the ask is answered.
 	if (i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	if (plan.has === 'dropoff' && !i.hasAddress) return { words: 'No address', tone: 'act' };
-	if (i.setupOnFile === false) return { words: 'Setup form not on file', tone: 'act' };
+	if (i.setupOnFile === false) return { words: 'Onboarding form not on file', tone: 'act' };
 	// A drop-off with its giver named is no longer a need: the words stop 3 uses for it (10.1).
 	if (plan.has === 'dropoff' && i.assigned) return { words: 'Sheets assigned', tone: 'set' };
 	return plan.has === 'pickup'
@@ -145,7 +145,7 @@ export function sheetsGaps(i: {
 	if (i.sheets === null) gaps.push('No sheet count.');
 	if (!i.deliverTo) gaps.push('No address to deliver to.');
 	if (!i.phone && !i.email) gaps.push('No phone or email.');
-	if (i.synced && i.setupOnFile !== true) gaps.push('Setup form not on file.');
+	if (i.synced && i.setupOnFile !== true) gaps.push('Onboarding form not on file.');
 	return gaps;
 }
 

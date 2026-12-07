@@ -7,7 +7,7 @@ export type Workbook = Record<string, Grid>;
 /** The hidden column that gives a row a stable ID. Optional: a workbook without it reads as it always did. */
 export const ID_HEADER = 'ID';
 
-/** People's column for the Setup form: Yes, Staff or "Staff, not needed" means it is on file (D12). */
+/** People's column for the Onboarding form: Yes, Staff or "Staff, not needed" means it is on file (D12). */
 export const SETUP_HEADER = 'Setup form on file';
 
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */

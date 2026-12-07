@@ -76,7 +76,7 @@ describe('the step home', () => {
 	test('lists the four steps in order, with the count and who is next', async () => {
 		const t = text(await drawHome());
 		const names = [
-			'Before Booking: Setup Form and Sheets',
+			'Before Booking: Send Onboarding Form, Ask About Sheets',
 			'Confirmation: After Booking',
 			'Reminder: The Day Before',
 			'After-Shift: How Did It Go?'

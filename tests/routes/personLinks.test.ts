@@ -325,7 +325,7 @@ describe('a volunteer own link in a synced group', () => {
 		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
 		db = await testDb();
 		held.db = db;
-		// IDs on Shifts, one open row for Friday's Test Plaza, and the Setup form on file.
+		// IDs on Shifts, one open row for Friday's Test Plaza, and the Onboarding form on file.
 		const wb = withExtraColumn(withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']), 'Shifts', 'ID', 16);
 		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
 		const h = wb['Shifts'][0] as string[];

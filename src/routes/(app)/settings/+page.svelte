@@ -81,9 +81,9 @@
 						<form method="POST" action="?/syncoff"><Button variant="action">Stop writing to the workbook</Button></form>
 					{/if}
 					<h3>Volunteers without their link</h3>
-					<p>Anyone can find themself by phone or email and book one shift, which shows up on your list to check. Someone not on People goes to the Setup form.</p>
+					<p>Anyone can find themself by phone or email and book one shift, which shows up on your list to check. Someone not on People goes to the Onboarding form.</p>
 					<form method="POST" action="?/setupform" class="stack">
-						<label for="setup">The Setup form's address</label>
+						<label for="setup">The Onboarding form's address</label>
 						<input id="setup" type="url" name="url" value={data.group.setupFormUrl ?? ''} placeholder="https://" />
 						<p><Button variant="action">Save</Button></p>
 					</form>
@@ -111,7 +111,7 @@
 			<div class="plate"><h2>Links to share</h2></div>
 			<div class="card stack">
 				<div class="stack">
-					<p>{data.group.publicPages ? 'For new volunteers. It signs them up and lets them pick spots.' : 'For volunteers who lost their link. They find themselves by phone or email and book one spot. Someone not on People goes to the Setup form.'}</p>
+					<p>{data.group.publicPages ? 'For new volunteers. It signs them up and lets them pick spots.' : 'For volunteers who lost their link. They find themselves by phone or email and book one spot. Someone not on People goes to the Onboarding form.'}</p>
 					<CopyBlock label="Sign-up page link" text={`${data.origin}/join/${data.group.slug}`} />
 				</div>
 				{#if data.group.publicPages}

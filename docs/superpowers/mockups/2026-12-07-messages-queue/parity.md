@@ -6,7 +6,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 
 ## What the mockup shows
 
-- **By step** (`#grouped`, the start view; Dom picked it, 2026-12-07): four large buttons, one per step, in pipeline order: Before Booking: Setup Form and Sheets; Confirmation: After Booking; Reminder: The Day Before; After-Shift: How Did It Go? Each shows "N to send" and who is next, with when it is due (amber when due tonight). Other emails (the week, who is free) are one quiet line under them.
+- **By step** (`#grouped`, the start view; Dom picked it, 2026-12-07): four large buttons, one per step, in pipeline order: Before Booking: Send Onboarding Form, Ask About Sheets; Confirmation: After Booking; Reminder: The Day Before; After-Shift: How Did It Go? Each shows "N to send" and who is next, with when it is due (amber when due tonight). Other emails (the week, who is free) are one quiet line under them.
 - **One step** (`#step-before`, `#step-confirm`, `#step-remind`, `#step-after`): All steps, the step name, "Email 1 of 3", then one email in large type: To and the first name, the shift, when to send, Open in Gmail (primary) and Sent, next one, then the subject and the whole email. Small links: Skip for now, Don't send this one, and for reminders at one place, one email together in Bcc. Show all lists the step's emails as rows, for Lea. When a step is empty: "All reminders are sent." and a primary key to the next step with emails.
 - **One queue** (`#queue`, not picked, kept to compare): every email in one list, the soonest due first.
 - All views: a person with no email gets Text instead; Sent moves an email to Sent today, with Undo.
@@ -26,17 +26,17 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 
 ## Open
 
-- The names of the first two steps (Before Booking: Setup Form and Sheets; Confirmation: After Booking) are proposed in Dom's pattern; not yet confirmed.
+- None. Settled 2026-12-07 (Dom): the first step is "Before Booking: Send Onboarding Form, Ask About Sheets" (a verb in front of the form), and the Setup form is called the Onboarding form across the app; "Confirmation: After Booking" stands. The workbook's People column keeps "Setup form on file".
 
 ## Comment threads
 
 | Thread | Asked | Where | State |
 |---|---|---|---|
-| 0f56a3dd | The count after a group heading reads like a random number. | By step, each step button | mocked: the count is a pill, "3 to send". Built 2026-12-07 |
-| 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked. Built 2026-12-07 |
-| 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked. Built 2026-12-07 |
-| bcb29808 | How would people sign up without a Setup form, now that the sign-up link has safeguards? | Setup form email, Jordan | mocked: Jordan is a person Lea added to People by hand; due the day they are added. Built 2026-12-07 |
-| 11cdc0c2 | After Don't send this one, how do you go back to it? | Every view, foot of the page | mocked: a Not sending fold (last 7 days) with Bring it back; the note after the press says where it is. Built 2026-12-07 |
+| 0f56a3dd | The count after a group heading reads like a random number. | By step, each step button | mocked: the count is a pill, "3 to send". Built 2026-12-07. Resolved 2026-12-07 after the parity check (Dom) |
+| 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked. Built 2026-12-07. Resolved 2026-12-07 after the parity check (Dom) |
+| 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked. Built 2026-12-07. Resolved 2026-12-07 after the parity check (Dom) |
+| bcb29808 | How would people sign up without a Setup form, now that the sign-up link has safeguards? | Setup form email, Jordan | mocked: Jordan is a person Lea added to People by hand; due the day they are added. Built 2026-12-07. Resolved 2026-12-07 after the parity check (Dom) |
+| 11cdc0c2 | After Don't send this one, how do you go back to it? | Every view, foot of the page | mocked: a Not sending fold (last 7 days) with Bring it back; the note after the press says where it is. Built 2026-12-07. Resolved 2026-12-07 after the parity check (Dom) |
 
 ## Parity checklist: by step
 
@@ -45,7 +45,7 @@ Every element and click of `#grouped` and `#step-<slug>` in the mockup. Task 8 o
 | # | Where | Element or click | State |
 |---|---|---|---|
 | H1 | Home | Heading "Messages to send", then the muted line "Pick a step. You send one email at a time." No other intro paragraph, and no Write the week's email or ask-who-is-free keys at the top | checked 2026-12-07 |
-| H2 | Home | Four whole-width buttons, one column, in order: Before Booking: Setup Form and Sheets; Confirmation: After Booking; Reminder: The Day Before; After-Shift: How Did It Go? Metal key look, 64px or taller | checked 2026-12-07: 64px tall, 40rem column, metal key |
+| H2 | Home | Four whole-width buttons, one column, in order: Before Booking: Send Onboarding Form, Ask About Sheets; Confirmation: After Booking; Reminder: The Day Before; After-Shift: How Did It Go? Metal key look, 64px or taller | checked 2026-12-07: 64px tall, 40rem column, metal key |
 | H3 | Home | On each button: the name in bold at h2 size, a blue pill "N to send" to its right | checked 2026-12-07 |
 | H4 | Home | Under the name: "Next: <first name>. <due words>." muted; amber and bold when due before 8 pm today | checked 2026-12-07: label size, as the mockup |
 | H5 | Home | A step with nothing waiting: greyed, flat, not a link, "All sent" in place of the pill | checked 2026-12-07 |

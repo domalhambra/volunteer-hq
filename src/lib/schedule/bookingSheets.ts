@@ -25,7 +25,7 @@ export function bookingSheets(i: {
 	workbookGiver: string | null;
 	/** The group still reads the workbook (mirror, synced): only then does its giver count. */
 	readsWorkbook: boolean;
-	/** Synced: whether the Setup form is on file; null where it does not apply. */
+	/** Synced: whether the Onboarding form is on file; null where it does not apply. */
 	setupOnFile: boolean | null;
 	/** The person's address on People, with the unit. */
 	home: string | null;

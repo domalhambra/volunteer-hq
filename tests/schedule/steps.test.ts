@@ -6,13 +6,13 @@ describe('steps', () => {
 	it('lists the four steps in order with their names', () => {
 		expect(STEPS.map((s) => s.slug)).toEqual(['before', 'confirm', 'remind', 'after']);
 		expect(STEPS.map((s) => s.name)).toEqual([
-			'Before Booking: Setup Form and Sheets',
+			'Before Booking: Send Onboarding Form, Ask About Sheets',
 			'Confirmation: After Booking',
 			'Reminder: The Day Before',
 			'After-Shift: How Did It Go?'
 		]);
 		expect(STEPS.map((s) => s.emails)).toEqual([
-			'setup forms and sheets questions',
+			'onboarding forms and sheets questions',
 			'confirmations',
 			'reminders',
 			'after-shift emails'

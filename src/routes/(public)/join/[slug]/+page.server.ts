@@ -231,7 +231,7 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
  * on People, by phone or email; then they pick one open spot, booked Tentative
  * and flagged for an organizer. It never adds a person, shows nothing about the
  * person (not even a name), and cannot cancel or change a booking. Someone not
- * found, or without the Setup form on file, is sent to the Setup form. Both look
+ * found, or without the Onboarding form on file, is sent to the Onboarding form. Both look
  * the same from outside, so the page never says who is on People.
  */
 async function fallback(db: Db, group: Group, form: FormData) {
@@ -239,7 +239,7 @@ async function fallback(db: Db, group: Group, form: FormData) {
 	if (!who) return fail(400, { error: 'Write your phone number or email address.', who });
 	const found = await findByPhoneOrEmail(db, group.id, who);
 	if (!found || !(await mayBook(db, group, found.personKey))) {
-		// One answer for both: not on People, or on People without the Setup form. The page says what to do
+		// One answer for both: not on People, or on People without the Onboarding form. The page says what to do
 		// and links the form (the address is checked as https:// when an organizer saves it); it never says which.
 		return fail(400, { setup: { url: group.setup_form_url }, who });
 	}

@@ -82,7 +82,7 @@ a.mq-tile:hover .mq-tile-name{text-decoration:underline;text-decoration-color:va
 <li><strong>One queue</strong> (not picked; kept to compare). Every email in one list, the soonest due first.</li>
 </ol>
 <p>The step names follow Dom's two (Reminder: The Day Before, After-Shift: How Did It Go?); the other two are proposed in the same pattern.</p>
-<p><strong>When each one is due</strong> (proposed): a reminder by 8 pm the evening before, offered from 5 pm two days before, as now. You're booked and Shift changed, now. The Setup form, the day someone is added to People without one (a name and cell from Ankit's list, or someone met at an event). Nobody can book without it: the sign-up link sends them to the form first. Ask about sheets, 3 days before the shift. How did it go, from the morning after for 5 days (Dom, Dec 7: was 3).</p>
+<p><strong>When each one is due</strong> (proposed): a reminder by 8 pm the evening before, offered from 5 pm two days before, as now. You're booked and Shift changed, now. The Onboarding form, the day someone is added to People without one (a name and cell from Ankit's list, or someone met at an event). Nobody can book without it: the sign-up link sends them to the form first. Ask about sheets, 3 days before the shift. How did it go, from the morning after for 5 days (Dom, Dec 7: was 3).</p>
 <p><strong>Gold words</strong> are lines only Dennis can supply: the Before your shift list from the self-scheduler mockup, and the campaign contact. Until Dennis fills them in, the app leaves those lines out of the email.</p>
 <p>Not here on purpose: sheets ready for pickup or overdue. That is an alert for Lea, Dennis or a runner, on Updates and Pipeline (Dom, Dec 7).</p>
 </details>
@@ -138,8 +138,8 @@ const M=[
   subject:"You're booked: Fixture Park, Dec 12",body:bookedB('Bryn','Saturday, December 12','10 am to 12 pm',FX)},
  {id:'b-sky',step:'confirm',ord:5,due:['Now','booked today',0],kind:"You're booked",name:'Sky',what:'Sun Dec 13, Sample Library, 1 pm to 3 pm',note:'Booked on their own link',to:'',phone:'(555) 010-0142',
   subject:"You're booked: Sample Library, Dec 13",body:bookedB('Sky','Sunday, December 13','1 pm to 3 pm',LB)},
- {id:'s-jordan',step:'before',ord:6,due:['Now','added today',0],kind:'Setup form',name:'Jordan',what:'Added to People today by Lea, from Ankit\'s list',note:'No Setup form on file',to:'jordan@example.org',
-  subject:`Please fill in the ${G} Setup form`,body:[`Hi Jordan. Thank you for volunteering with ${G}.`,'','Before you pick a shift, please fill in the Setup form. It takes a few minutes: forms.example.org/setup','','Thanks,',G]},
+ {id:'s-jordan',step:'before',ord:6,due:['Now','added today',0],kind:'Onboarding form',name:'Jordan',what:'Added to People today by Lea, from Ankit\'s list',note:'No Onboarding form on file',to:'jordan@example.org',
+  subject:`Please fill in the ${G} Onboarding form`,body:[`Hi Jordan. Thank you for volunteering with ${G}.`,'','Before you pick a shift, please fill in the Onboarding form. It takes a few minutes: forms.example.org/setup','','Thanks,',G]},
  {id:'r-avery',step:'remind',date:'Wednesday, December 9',ord:7,due:['Tomorrow','by 8 pm',0],kind:'Reminder',name:'Avery',what:'Wed Dec 9, Sample Farmers Market, 4 pm to 6 pm',note:'Not confirmed yet',to:'avery@example.org',
   subject:'Tomorrow at 4 pm: Sample Farmers Market. Can you still make it?',body:remind('Avery',false,'Wednesday, December 9','4 pm to 6 pm',FM,'Casey','Pick up your sheets: Sample Cafe, Tuesday.')},
  {id:'k-casey',step:'before',ord:8,due:['Tomorrow','3 days before the shift',0],kind:'Ask about sheets',name:'Casey',what:'Thu Dec 10, Sample Farmers Market, 4 pm to 6 pm',note:'No sheets plan yet',to:'casey@example.org',
@@ -182,7 +182,7 @@ function queue(){
  if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
  return `<ol class="mq-list">${L.sort((a,b)=>a.ord-b.ord).map((m,i)=>row(m,i===0)).join('')}</ol>`;
 }
-const STEPS=[['before','Before Booking: Setup Form and Sheets','setup forms and sheets questions'],['confirm','Confirmation: After Booking','confirmations'],['remind','Reminder: The Day Before','reminders'],['after','After-Shift: How Did It Go?','after-shift emails']];
+const STEPS=[['before','Before Booking: Send Onboarding Form, Ask About Sheets','onboarding forms and sheets questions'],['confirm','Confirmation: After Booking','confirmations'],['remind','Reminder: The Day Before','reminders'],['after','After-Shift: How Did It Go?','after-shift emails']];
 const ptr={};
 const inStep=k=>live().filter(m=>m.step===k).sort((a,b)=>a.ord-b.ord);
 function home(){

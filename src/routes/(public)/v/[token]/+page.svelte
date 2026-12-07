@@ -243,8 +243,8 @@
 		<section class="paper panel" id="open-spots">
 			<div class="plate"><h2>Open spots</h2></div>
 			<p class="pad">
-				Fill in the Setup form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Setup form</a>{/if}
+				Fill in the Onboarding form first. Then you can pick a shift here.
+				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Onboarding form</a>{/if}
 			</p>
 		</section>
 	{:else}

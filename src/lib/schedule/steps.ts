@@ -4,7 +4,7 @@ export type StepSlug = 'before' | 'confirm' | 'remind' | 'after';
 
 /** The four steps of Messages by step, in the order a volunteer meets them. */
 export const STEPS: readonly { slug: StepSlug; name: string; emails: string }[] = [
-	{ slug: 'before', name: 'Before Booking: Setup Form and Sheets', emails: 'setup forms and sheets questions' },
+	{ slug: 'before', name: 'Before Booking: Send Onboarding Form, Ask About Sheets', emails: 'onboarding forms and sheets questions' },
 	{ slug: 'confirm', name: 'Confirmation: After Booking', emails: 'confirmations' },
 	{ slug: 'remind', name: 'Reminder: The Day Before', emails: 'reminders' },
 	{ slug: 'after', name: 'After-Shift: How Did It Go?', emails: 'after-shift emails' }
@@ -17,7 +17,7 @@ export const KIND_WORDS: Record<string, string> = {
 	changed: 'Shift changed',
 	report: 'How did it go',
 	sheets: 'Ask about sheets',
-	setup: 'Setup form'
+	setup: 'Onboarding form'
 };
 
 /** The step a message belongs to, or null for a kind that is in no step. */

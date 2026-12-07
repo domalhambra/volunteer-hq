@@ -187,7 +187,7 @@ export const actions: Actions = {
 		const url = String((await event.request.formData()).get('url') ?? '').trim();
 		if (url && !/^https:\/\/\S+$/.test(url)) return fail(400, { error: 'Paste the whole address, starting with https://' });
 		await updateGroup(getDb(), org.id, { setup_form_url: url || null });
-		flash(event.cookies, url ? 'Saved. Someone not found goes to the Setup form.' : 'Saved. The Setup form address is removed.');
+		flash(event.cookies, url ? 'Saved. Someone not found goes to the Onboarding form.' : 'Saved. The Onboarding form address is removed.');
 		redirect(303, back);
 	},
 	reach: async (event) => {

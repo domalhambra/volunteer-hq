@@ -42,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 	const open = await openSpots(getDb(), group, now, 14, person.source_key);
 	const query = parseSpotQuery(event.url.searchParams);
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
-	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Setup form (D12).
+	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Onboarding form (D12).
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
 	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));

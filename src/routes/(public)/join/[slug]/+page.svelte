@@ -51,21 +51,21 @@
 				{/if}
 			</form>
 		{:else if form?.setup}
-			<!-- Not on People, or on People without the Setup form: one answer for both, so the page never says which. -->
-			<h1>Fill in the Setup form first</h1>
+			<!-- Not on People, or on People without the Onboarding form: one answer for both, so the page never says which. -->
+			<h1>Fill in the Onboarding form first</h1>
 			<section class="paper panel" role="status">
 				<div class="plate"><h2>Before your first shift</h2></div>
-				<p class="lead">We can’t book a spot for you yet. Every volunteer fills in the Setup form once, so your organizer knows how to reach you and how to get petition sheets to you.</p>
+				<p class="lead">We can’t book a spot for you yet. Every volunteer fills in the Onboarding form once, so your organizer knows how to reach you and how to get petition sheets to you.</p>
 				<ol class="steps">
 					{#if form.setup.url}
-						<li><strong>Open the Setup form</strong> with the button below.</li>
+						<li><strong>Open the Onboarding form</strong> with the button below.</li>
 					{:else}
-						<li>Ask your organizer for the Setup form.</li>
+						<li>Ask your organizer for the Onboarding form.</li>
 					{/if}
 					<li>Fill it in and send it.</li>
 					<li>Your organizer sends you a link to your own page. Use it to pick your spots.</li>
 				</ol>
-				{#if form.setup.url}<p class="lead"><Button variant="primary" href={form.setup.url}>Open the Setup form</Button></p>{/if}
+				{#if form.setup.url}<p class="lead"><Button variant="primary" href={form.setup.url}>Open the Onboarding form</Button></p>{/if}
 			</section>
 			<p>Already sent it? Check that you typed the phone number or email you gave on the form, and try again. A new form can take a little while to reach your organizer.</p>
 			<form method="POST" class="stack">
@@ -77,7 +77,7 @@
 		{:else}
 			<h1>Pick a shift</h1>
 			<p class="note">
-				Before the move over, this page is only for people the group already has: it asks for a phone or email and books a Tentative spot. New people go to the {#if data.setupUrl}<a href={data.setupUrl}>Setup form</a>{:else}Setup form{/if}.
+				Before the move over, this page is only for people the group already has: it asks for a phone or email and books a Tentative spot. New people go to the {#if data.setupUrl}<a href={data.setupUrl}>Onboarding form</a>{:else}Onboarding form{/if}.
 			</p>
 			<p>If you have the link your organizer sent you, use that. Here you can book one shift.</p>
 			{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
