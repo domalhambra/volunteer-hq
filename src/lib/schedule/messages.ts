@@ -189,7 +189,10 @@ export function booked(o: {
 		}
 	}
 	if (o.link) lines.push(`Your shifts, any time: ${o.link}`, '');
-	lines.push("You'll get a reminder the day before.", '', sign(o.group));
+	lines.push("You'll get a reminder the day before.", '');
+	// Mirror mode carries no link: the volunteer answers by reply (spec 7).
+	if (!o.link) lines.push('Questions? Reply to this email.', '');
+	lines.push(sign(o.group));
 	const c = compose(lines);
 	if (!shown) c.body = compose(lines.filter((l) => l !== 'Before your shift:')).body;
 	return {

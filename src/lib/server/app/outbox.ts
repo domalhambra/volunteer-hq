@@ -1,12 +1,15 @@
-import { eq, gte, inArray, lte, and } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, shortDateWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, daysBetween, dayWords, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { askSheets, booked, changed, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, type Message, type ShiftFacts } from '../../schedule/messages';
 import { isLiveRun, LATE } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
+import { dennisWords, type Line } from '../../schedule/dennisWords';
+import { byDue, dueFor, type Due } from '../../schedule/due';
+import { stepOf, type StepSlug } from '../../schedule/steps';
 import { describeShifts, type ShiftView } from './schedule';
 import { inGroup, insertTracked } from './history';
 import { personToken } from './tokens';
@@ -81,7 +84,13 @@ export type ReminderGroup = { shift: ShiftView; each: Message[]; together: Messa
  * Reminders offered now: tomorrow's shifts, and the day after tomorrow's once it
  * is 5 pm today (spec section 8: from 5 pm two days before). Only future shifts.
  */
-export async function reminders(db: Db, group: Group, now: Date, origin: string): Promise<{ date: string; groups: ReminderGroup[] }[]> {
+export async function reminders(
+	db: Db,
+	group: Group,
+	now: Date,
+	origin: string,
+	opts: { contact?: Line | null } = {}
+): Promise<{ date: string; groups: ReminderGroup[] }[]> {
 	const today = todayIn(group.time_zone, now);
 	const dates = [addDays(today, 1)];
 	if (now >= zonedInstant(today, '17:00', group.time_zone)) dates.push(addDays(today, 2));
@@ -131,12 +140,13 @@ export async function reminders(db: Db, group: Group, now: Date, origin: string)
 						confirmed: p.state === 'confirmed',
 						group: group.name,
 						link,
-						sheets: sheetsLine(p.personKey, p.bookingKey, link)
+						sheets: sheetsLine(p.personKey, p.bookingKey, link),
+						contact: opts.contact
 					})
 				);
 			}
 			const emails = v.people.filter((x) => x.state !== 'pencilled').map((x) => emailOf.get(x.personKey)).filter((e): e is string => !!e);
-			const together = emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name }) : null;
+			const together = emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name, contact: opts.contact }) : null;
 			const left = each.filter((m) => !dismissed.has(m.about));
 			const togetherLeft = together && !dismissed.has(together.about) ? together : null;
 			if ((each.length || together) && !left.length && !togetherLeft) continue;
@@ -182,23 +192,27 @@ export async function bookingMessages(db: Db, group: Group, now: Date, origin: s
 }
 
 /**
- * "How did it go?" to ask for (spec 7): one per person per shift that ended in
- * the last `LATE.reportAskDays` days, whose report is not finished and whose
- * message was not dismissed. Never in Bcc. A link only where the volunteer's
- * pages exist (`canChange`); mirror asks for a reply.
+ * "How did it go?" to ask for (spec 7): one per person per shift that ended on
+ * one of the last `LATE.reportAskDays` days (calendar days in the group's zone,
+ * so "Last day to ask" holds all of that day), whose report is not finished and
+ * whose message was not dismissed. Never in Bcc. A link only where the
+ * volunteer's pages exist (`canChange`); mirror asks for a reply.
  */
 export async function reportMessages(db: Db, group: Group, now: Date, origin: string): Promise<Message[]> {
+	return (await reportItems(db, group, now, origin)).map((x) => x.message);
+}
+
+async function reportItems(db: Db, group: Group, now: Date, origin: string): Promise<{ message: Message; shift: ShiftView }[]> {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(
 		schema.shift,
-		and(gte(schema.shift.date, addDays(today, -(LATE.reportAskDays + 1))), lte(schema.shift.date, today))
+		and(gte(schema.shift.date, addDays(today, -LATE.reportAskDays)), lte(schema.shift.date, today))
 	);
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
-	const askMs = LATE.reportAskDays * 86_400_000;
 	const ended = views.filter((v) => {
 		const end = zonedInstant(v.date, shiftEnd(v.start, v.end), group.time_zone);
-		return end <= now && now.getTime() - end.getTime() <= askMs;
+		return end <= now && daysBetween(v.date, today) <= LATE.reportAskDays;
 	});
 	const bookingKeys = ended.flatMap((v) => v.people.map((p) => p.bookingKey));
 	if (!bookingKeys.length) return [];
@@ -211,7 +225,7 @@ export async function reportMessages(db: Db, group: Group, now: Date, origin: st
 	const finished = new Set(reports.filter((r) => r.finished_at).map((r) => r.booking_key));
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
 	const moved = canChange(group.mode);
-	const out: Message[] = [];
+	const out: { message: Message; shift: ShiftView }[] = [];
 	for (const v of ended) {
 		for (const p of v.people.filter((x) => x.state !== 'pencilled' && !finished.has(x.bookingKey))) {
 			const m = howDidItGo({
@@ -224,7 +238,7 @@ export async function reportMessages(db: Db, group: Group, now: Date, origin: st
 				link: moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null,
 				today
 			});
-			if (!dismissed.has(m.about)) out.push(m);
+			if (!dismissed.has(m.about)) out.push({ message: m, shift: v });
 		}
 	}
 	return out;
@@ -263,4 +277,232 @@ export async function oneMessage(db: Db, group: Group, about: string, now: Date,
 		link: moved ? `${origin}/v/${await personToken(db, group.id, p.source_key)}` : null
 	};
 	return kind === 'report' ? howDidItGo({ ...o, today: todayIn(group.time_zone, now) }) : askSheets(o);
+}
+
+/**
+ * One email waiting in a step of Messages by step: the email, when it is due,
+ * what it is about in a line ("Fri Dec 5, Test Plaza, 11 am to 2 pm"), a short
+ * note on why it is offered, and for a reminder the one email to the whole
+ * place in Bcc. `shiftDate` and `shiftStart` order emails due at the same time.
+ */
+export type Offer = {
+	step: StepSlug;
+	message: Message;
+	due: Due;
+	what: string;
+	note: string | null;
+	together: Message | null;
+	shiftDate: string | null;
+	shiftStart: string | null;
+};
+
+/** "Fri Dec 5, Test Plaza, 11 am to 2 pm". */
+const shiftWhat = (s: ShiftView) => `${dayWords(s.date).split(' ')[0]} ${shortDateWords(s.date)}, ${s.where.name}, ${timeWords(s.start, s.end)}`;
+
+const started = (s: ShiftView, zone: string, now: Date) => zonedInstant(s.date, s.start, zone) <= now;
+
+/** Every `about` sent or dismissed: neither is offered again. */
+async function handledAbouts(db: Db, orgId: string): Promise<Set<string>> {
+	return new Set((await forOrg(db, orgId).select(schema.message_sent)).map((r) => r.about));
+}
+
+function offer(group: Group, now: Date, o: { message: Message; offeredAt: Date; shift: ShiftView | null; what: string; note: string | null; together?: Message | null }): Offer {
+	return {
+		step: stepOf(o.message.kind)!,
+		message: o.message,
+		due: dueFor({ kind: o.message.kind, shiftDate: o.shift?.date ?? null, offeredAt: o.offeredAt, now, zone: group.time_zone }),
+		what: o.what,
+		note: o.note,
+		together: o.together ?? null,
+		shiftDate: o.shift?.date ?? null,
+		shiftStart: o.shift?.start ?? null
+	};
+}
+
+const BOOKED_NOTE: Record<string, string> = {
+	workbook: 'Typed on Shifts',
+	volunteer: 'Booked on their own link',
+	signup: 'Booked on their own link',
+	organizer: 'Booked in the app'
+};
+
+/**
+ * You're booked (spec 4): every booking first seen as booked or confirmed
+ * (`booked_seen_at` set), still booked or confirmed, whose shift has not
+ * started, in every mode. Never the moved-to booking of a move: Shift changed
+ * already tells that person. The volunteer's link only where their pages exist.
+ */
+async function bookedOffers(db: Db, group: Group, now: Date, origin: string): Promise<Offer[]> {
+	const scoped = forOrg(db, group.id);
+	const bookings = (await scoped.select(schema.booking, isNotNull(schema.booking.booked_seen_at))).filter(
+		(b) => (b.state === 'booked' || b.state === 'confirmed') && b.source !== 'move'
+	);
+	if (!bookings.length) return [];
+	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(bookings.map((b) => b.shift_key))]));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
+	const viewOf = new Map(views.map((v) => [v.key, v]));
+	const people = await scoped.select(schema.person, inArray(schema.person.source_key, [...new Set(bookings.map((b) => b.person_key))]));
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const words = dennisWords(group);
+	const out: Offer[] = [];
+	for (const b of bookings) {
+		const v = viewOf.get(b.shift_key);
+		const p = personOf.get(b.person_key);
+		if (!v || !p || started(v, group.time_zone, now)) continue;
+		const link = canChange(group.mode) ? `${origin}/v/${await personToken(db, group.id, p.source_key)}` : null;
+		const message = booked({ bookingKey: b.source_key, personKey: p.source_key, name: p.name ?? 'there', email: p.email, group: group.name, link, shift: facts(v), words });
+		out.push(offer(group, now, { message, offeredAt: b.booked_seen_at!, shift: v, what: shiftWhat(v), note: BOOKED_NOTE[b.source] ?? null }));
+	}
+	return out;
+}
+
+/** Shift changed (spec 4): an organizer moved or took off a person in the app, before the old shift starts. */
+async function changedOffers(db: Db, group: Group, now: Date, origin: string): Promise<Offer[]> {
+	if (!canChange(group.mode)) return [];
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const bookings = await scoped.select(schema.booking);
+	const gone = bookings.filter((b) => (b.state === 'moved' || b.state === 'cancelled') && b.changed_by === 'organizer');
+	if (!gone.length) return [];
+	const shifts = await scoped.select(schema.shift, gte(schema.shift.date, today));
+	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
+	const viewOf = new Map(views.map((v) => [v.key, v]));
+	const people = await scoped.select(schema.person, inArray(schema.person.source_key, [...new Set(gone.map((b) => b.person_key))]));
+	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const out: Offer[] = [];
+	for (const b of gone) {
+		const v = viewOf.get(b.shift_key);
+		const p = personOf.get(b.person_key);
+		if (!v || !p || started(v, group.time_zone, now)) continue;
+		const next =
+			b.state === 'moved'
+				? bookings.find((x) => x.person_key === b.person_key && x.source_key !== b.source_key && HOLDS_SPOT.includes(x.state) && x.source === 'move')
+				: undefined;
+		const to = next ? viewOf.get(next.shift_key) : undefined;
+		const link = `${origin}/v/${await personToken(db, group.id, p.source_key)}`;
+		const message = changed({ bookingKey: b.source_key, personKey: p.source_key, name: p.name ?? 'there', email: p.email, group: group.name, link, from: facts(v), to: to ? facts(to) : null });
+		const what = `Was ${shiftWhat(v)}. ${to ? `Now ${shiftWhat(to)}` : 'Off the schedule now'}`;
+		out.push(offer(group, now, { message, offeredAt: now, shift: v, what, note: 'Changed in the app' }));
+	}
+	return out;
+}
+
+/**
+ * Reminders (spec 4), with Dennis's contact line. A person whose booking was
+ * first seen at or after 5 pm two days before the shift gets You're booked
+ * instead, whether it waits, was sent or was dismissed. The place email in Bcc
+ * goes to everyone on the shift whose own reminder is still offered.
+ */
+async function reminderOffers(db: Db, group: Group, now: Date, origin: string, handled: Set<string>): Promise<Offer[]> {
+	const contact = dennisWords(group).contact;
+	const days = await reminders(db, group, now, origin, { contact });
+	const keys = days.flatMap((d) => d.groups.flatMap((g) => g.shift.people.map((p) => p.bookingKey)));
+	if (!keys.length) return [];
+	const seenAt = new Map(
+		(await forOrg(db, group.id).select(schema.booking, inArray(schema.booking.source_key, keys))).map((b) => [b.source_key, b.booked_seen_at])
+	);
+	const out: Offer[] = [];
+	for (const { groups } of days) {
+		for (const g of groups) {
+			const window = zonedInstant(addDays(g.shift.date, -2), '17:00', group.time_zone);
+			const kept = g.shift.people.filter((p) => {
+				const seen = seenAt.get(p.bookingKey);
+				return p.state !== 'pencilled' && !(seen && seen >= window) && !handled.has(`reminder:${p.bookingKey}`);
+			});
+			const each = g.each.filter((m) => kept.some((p) => m.about === `reminder:${p.bookingKey}`));
+			if (!each.length) continue;
+			const emails = each.flatMap((m) => m.to);
+			const together =
+				emails.length > 1 && g.together && !handled.has(g.together.about)
+					? placeReminder({ shiftKey: g.shift.key, emails, shift: facts(g.shift), group: group.name, contact })
+					: null;
+			for (const m of each) {
+				const p = kept.find((x) => m.about === `reminder:${x.bookingKey}`)!;
+				const note = p.state === 'confirmed' ? 'Confirmed' : 'Not confirmed yet';
+				out.push(offer(group, now, { message: m, offeredAt: now, shift: g.shift, what: shiftWhat(g.shift), note, together }));
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * The Setup form (spec 4): a person first seen in the last 7 days, not
+ * archived, with no Setup form on file, when the group has a Setup form link.
+ */
+async function setupOffers(db: Db, group: Group, now: Date): Promise<Offer[]> {
+	if (!group.setup_form_url) return [];
+	const since = new Date(now.getTime() - SETUP_OFFER_DAYS * 86_400_000);
+	const people = await forOrg(db, group.id).select(
+		schema.person,
+		and(eq(schema.person.setup_on_file, false), eq(schema.person.archived, false), gte(schema.person.first_seen_at, since), lte(schema.person.first_seen_at, now))
+	);
+	const today = todayIn(group.time_zone, now);
+	return people.map((p) => {
+		const day = todayIn(group.time_zone, p.first_seen_at!);
+		const message = setupFormAsk({ personKey: p.source_key, name: p.name ?? 'there', email: p.email, link: group.setup_form_url!, group: group.name });
+		const what = day === today ? 'Added to People today' : `Added to People on ${shortDateWords(day)}`;
+		return offer(group, now, { message, offeredAt: p.first_seen_at!, shift: null, what, note: 'No Setup form on file' });
+	});
+}
+
+/** The Setup form email is offered for this many days after a person is first seen (spec 4). */
+const SETUP_OFFER_DAYS = 7;
+
+/**
+ * Ask about sheets (spec 4): with the petition on, a booked or confirmed
+ * booking with no sheets plan whose shift is today or in the next
+ * `LATE.sheetsSoonDays` days and has not started.
+ */
+async function sheetsOffers(db: Db, group: Group, now: Date, origin: string): Promise<Offer[]> {
+	if (!group.petition_on) return [];
+	const today = todayIn(group.time_zone, now);
+	const scoped = forOrg(db, group.id);
+	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, LATE.sheetsSoonDays))));
+	const views = (await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now)).filter((v) => !started(v, group.time_zone, now));
+	const keys = views.flatMap((v) => v.people.map((p) => p.bookingKey));
+	if (!keys.length) return [];
+	const [bookings, plans] = await Promise.all([
+		scoped.select(schema.booking, inArray(schema.booking.source_key, keys)),
+		scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, keys))
+	]);
+	const holding = new Set(bookings.filter((b) => b.state === 'booked' || b.state === 'confirmed').map((b) => b.source_key));
+	const planned = new Set(plans.map((x) => x.booking_key));
+	const personKeys = [...new Set(views.flatMap((v) => v.people.map((p) => p.personKey)))];
+	const emailOf = new Map((await scoped.select(schema.person, inArray(schema.person.source_key, personKeys))).map((p) => [p.source_key, p.email]));
+	const out: Offer[] = [];
+	for (const v of views) {
+		for (const p of v.people.filter((x) => holding.has(x.bookingKey) && !planned.has(x.bookingKey))) {
+			const link = canChange(group.mode) ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null;
+			const message = askSheets({ bookingKey: p.bookingKey, personKey: p.personKey, name: p.name, email: emailOf.get(p.personKey) ?? null, shift: facts(v), group: group.name, link });
+			out.push(offer(group, now, { message, offeredAt: now, shift: v, what: shiftWhat(v), note: 'No sheets plan yet' }));
+		}
+	}
+	return out;
+}
+
+/**
+ * Every email waiting in Messages by step, earliest due first, without anything
+ * sent or dismissed (spec 4).
+ */
+export async function offers(db: Db, group: Group, now: Date, origin: string): Promise<Offer[]> {
+	const handled = await handledAbouts(db, group.id);
+	const [setup, sheets, bookedOnes, changedOnes, reminderOnes, reports] = await Promise.all([
+		setupOffers(db, group, now),
+		sheetsOffers(db, group, now, origin),
+		bookedOffers(db, group, now, origin),
+		changedOffers(db, group, now, origin),
+		reminderOffers(db, group, now, origin, handled),
+		reportItems(db, group, now, origin).then((xs) =>
+			xs.map((x) => offer(group, now, { message: x.message, offeredAt: now, shift: x.shift, what: shiftWhat(x.shift), note: 'No report yet' }))
+		)
+	]);
+	return [...setup, ...sheets, ...bookedOnes, ...changedOnes, ...reminderOnes, ...reports]
+		.filter((o) => !handled.has(o.message.about))
+		.sort(byDue);
+}
+
+/** How many emails are waiting across the four steps. */
+export async function waitingCount(db: Db, group: Group, now: Date, origin: string): Promise<number> {
+	return (await offers(db, group, now, origin)).length;
 }
