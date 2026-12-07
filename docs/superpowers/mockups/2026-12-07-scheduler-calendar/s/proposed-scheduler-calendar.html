@@ -76,6 +76,15 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.drop{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
 .tag.pick{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
 .shifts.runs li{grid-template-columns:6.4em minmax(0,1fr)}
+.before ul{margin:4px 0 0;padding-left:1.2em;list-style:disc;display:flex;flex-direction:column;gap:4px}
+.draft{display:inline-block;margin-left:8px;padding:0 6px;font-size:14px;font-weight:700;color:var(--limonite-ink);background:var(--limonite-wash);border:1px dashed var(--limonite-fill);border-radius:4px}
+.ph{display:inline;padding:0 4px;border:1px dashed var(--limonite-fill);border-radius:4px;color:var(--limonite-ink);background:var(--limonite-wash);font-size:16px}
+.ph::before{content:'['}.ph::after{content:']'}
+.tag.way{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill);align-self:flex-start}
+.what>.tag.ok{align-self:flex-start}
+.tag.asked{align-self:flex-start;color:var(--section-800);background:var(--section-100);border-style:dashed}
+.d.run.asked .n{background:var(--paper);border:2px dashed var(--limonite-fill)}
+.org-note .bank button{font-size:15px}
 .carryrow{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
 .carryrow input{width:7rem;font-size:22px}
 .carryrow p{margin:0}
@@ -220,7 +229,8 @@ const start=go=>{
   booked:back?['12-0','17-0']:[],hasSheets:back,swap:null,notice:null,found:false,typed:'',err:null,need:null,how:null,
   picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
   today:after?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
-  runner,cal:'shifts',runsMine:runner?['r10-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null};
+  runner,cal:'shifts',runsMine:runner?['r8-0','r10-0','r12-1','r14-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null,
+  pool:false,sheetState:back?{'12-0':'hand','17-0':'way'}:{}};
  if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
  try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
  render();
@@ -326,21 +336,39 @@ function checkHTML(){
   ${S.sheetAns?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.sheetAns)}</p><p><button class="linkb" data-gosheets>Change</button></p></div>`:''}
   <div class="foot"><button class="key key-primary" data-confirm>${n===1?'Book this shift':`Book these ${n} shifts`}</button><button class="linkb" data-back>Back</button></div></section>`;
 }
+// "Before your shift": a DRAFT for Dennis to approve (Dom, 2026-12-07), from Dennis's step 4 list.
+// [Brackets] are things only Dennis can supply. One list, so Messages and the calendar file can reuse the same words.
+const BEFORE=[
+ ['Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.'],
+ ['A black pen.'],
+ ['Two clipboards, with the campaign QR code on the back.'],
+ ['Palm cards and stickers to hand out.'],
+ ['How to collect signatures: ','Dennis\'s instructions'],
+ ['The circulator affidavit: ','how to fill it in, from Dennis'],
+ ['Not registered to vote in DC? ','DC Board of Elections online registration link'],
+ ['Questions on the day: ','campaign contact name and number']];
+function beforeHTML(){
+ return `<div class="q before"><p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
+  <ul>${BEFORE.map(([t,ph])=>`<li>${esc(t)}${ph?`<span class="ph">${esc(ph)}</span>`:''}</li>`).join('')}</ul></div>`;
+}
 function doneHTML(){
  const list=S.justBooked.map(of).sort((a,b)=>a.day-b.day), n=list.length;
  return `<h1>You're booked, Rowan</h1>
   ${S.moved?`<p class="notice" role="status">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
   <section class="panel"><header><h2>${n===1?'Your new shift':`Your ${n} new shifts`}</h2></header>
-  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'We message you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div></li>`).join('')}</ul>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what">${stateTag(s)}<strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'We message you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div></li>`).join('')}</ul>
   ${S.justSheets?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.justSheets)}</p></div>`:''}
-  <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':`<p><button class="key key-primary" data-ics>Add ${n===1?'it':'them'} to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before.</p>`}</div>
+  ${beforeHTML()}
+  <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':`<p><button class="key key-primary" data-ics>Add ${n===1?'it':'them'} to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>`}</div>
   <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-home>Back to my page</button></div></section>`;
 }
+// Lea can't confirm a shift until the person has sheets (step 5b): the booking says so until a runner marks them delivered.
+const stateTag=s=>S.sheetState[s.id]==='way'?'<span class="tag way">Booked, sheets on the way</span>':'<span class="tag ok">Booked, sheets in hand</span>';
 function minePanel(){
  const list=S.booked.map(of).filter(s=>s.day>=S.today).sort((a,b)=>a.day-b.day);
  if(!list.length)return '';
  return `<section class="panel mine-panel" id="your-shifts" aria-label="Your shifts"><header><h2>Your shifts</h2><span class="label">${list.length} coming up</span></header>
-  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what">${stateTag(s)}<strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>
   <div class="foot"><button class="key key-row" data-more>I need more sheets</button>${S.bud?'':'<button class="linkb" data-budopen>Going with a friend?</button>'}</div>
   ${S.bud?'<div class="q"><label for="bud">Going with a friend? Type their name <span class="quiet">(you can skip this)</span></label><input id="bud" type="text" style="max-width:20rem"><p><button class="key key-row" data-buddy>Save</button></p></div>':''}</section>`;
 }
@@ -467,24 +495,30 @@ const ofRun=id=>RUNS.find(r=>r.id===id);
 const runsOn=d=>RUNS.filter(r=>r.day===d);
 const runMine=r=>S.runsMine.includes(r.id), runPk=r=>S.runPicked.includes(r.id);
 const runWhat=r=>r.kind==='drop'?`Drop off ${r.sheets} blank ${r.sheets===1?'sheet':'sheets'} for ${r.who}`:`Pick up about ${r.sheets} signed ${r.sheets===1?'sheet':'sheets'} from ${r.who}`;
+// Runs are assigned by Lea or Dennis by default (they arrange each handoff one-on-one).
+// The open pool shows a run only when an organizer chose "Ask the runners" on it, and only when the pool is on.
+const ASKED=['r11-0','r13-0'];
+const runAsked=r=>S.pool&&ASKED.includes(r.id)&&!runMine(r);
+const runSeen=r=>runMine(r)||runAsked(r);
 function calSwitch(){
  if(!S.runner)return '';
+ const mine=RUNS.filter(r=>runMine(r)&&r.day>=S.today).length;
  return `<div class="calswitch" role="group" aria-label="Which calendar">
   <button class="key" data-cal="shifts" aria-pressed="${S.cal==='shifts'}">Volunteer shifts</button>
-  <button class="key" data-cal="runs" aria-pressed="${S.cal==='runs'}">Sheet runs <span class="count">${RUNS.filter(r=>r.day>=S.today&&!runMine(r)).length} waiting</span></button></div>`;
+  <button class="key" data-cal="runs" aria-pressed="${S.cal==='runs'}">Sheet runs <span class="count">${mine} yours${S.pool?`, ${RUNS.filter(r=>runAsked(r)&&r.day>=S.today).length} asked`:''}</span></button></div>`;
 }
+function firstRunDay(){for(let d=S.today;d<=31;d++)if(runsOn(d).some(runSeen))return d;return S.today}
 function runCalHTML(){
  const first=new Date(2026,11,1).getDay();
  let cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd" aria-hidden="true">${w}</div>`).join('');
  for(let i=0;i<first;i++)cells+='<div></div>';
- const firstRunDay=(()=>{for(let d=S.today;d<=31;d++)if(runsOn(d).some(r=>!runMine(r)))return d;return S.today})();
- const sel=desk()?(S.day||firstRunDay):S.day;
+ const sel=desk()?(S.day||firstRunDay()):S.day;
  for(let d=1;d<=31;d++){
-  const list=runsOn(d), open=list.filter(r=>!runMine(r)).length, mine=list.some(runMine), pk=list.some(runPk);
-  const past=d<S.today, can=!past&&(open>0||mine);
-  const cls=['d run',past?'past':'',can?'open':'none',d===S.today?'today':'',pk?'pk':'',sel===d&&can?'sel':''].join(' ');
-  const label=`${dayWords(d)}${can?`, ${open} ${open===1?'run':'runs'} waiting`:', no runs'}${mine?', you have a run':''}`;
-  const mark=mine?'<span class="b">&#10003;<span class="w"> Yours</span></span>':pk?'<span class="b p">&#9679;<span class="w"> Picked</span></span>':'';
+  const list=runsOn(d), mine=list.filter(runMine).length, asked=list.filter(runAsked).length, pk=list.some(runPk);
+  const past=d<S.today, can=!past&&(mine+asked>0);
+  const cls=['d run',past?'past':'',can?'open':'none',d===S.today?'today':'',pk?'pk':'',sel===d&&can?'sel':'',asked&&!mine?'asked':''].join(' ');
+  const label=`${dayWords(d)}${mine?`, ${mine} ${mine===1?'run':'runs'} for you`:''}${asked?`, ${asked} asked of the runners`:''}${can?'':', no runs for you'}`;
+  const mark=asked?'<span class="b p">&#9679;<span class="w"> Asked</span></span>':'';
   cells+=can?`<button class="${cls}" data-rday="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${mark}</button>`
    :`<div class="${cls}" aria-label="${label}"><span class="n">${d}</span></div>`;
  }
@@ -492,16 +526,17 @@ function runCalHTML(){
 }
 function runLI(r){
  const mine=runMine(r), pk=runPk(r);
- const where=mine?`${esc(r.addr)} · <a href="#" data-maps>Open in maps</a>`:`${esc(r.part)} · near ${esc(r.street)}`;
- const acts=mine?`<span class="tag ok">Yours</span>`
-  :pk?`<span class="tag picked">&#10003; Picked</span><button class="linkb" data-runpick-x="${r.id}">Never mind, remove this run</button>`
+ if(mine)return `<li><div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span>
+  <span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a> · ${r.who}: ${r.phone}</span><span class="quiet">Assigned to you by Lea</span>
+  <div class="acts"><button class="key key-row" data-rundo="${r.id}">${r.kind==='drop'?'Done: I dropped them off':'Done: I have them'}</button><button class="key key-row" data-runcant="${r.id}">I can't do it</button></div></div></li>`;
+ const acts=pk?`<span class="tag picked">&#10003; Picked</span><button class="linkb" data-runpick-x="${r.id}">Never mind, remove this run</button>`
   :`<button class="key key-action" data-runpick="${r.id}">Take this run</button>`;
- return `<li class="${pk?'is-picked':''}"><div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${where}</span><div class="acts">${acts}</div></div></li>`;
+ return `<li class="${pk?'is-picked':''}"><div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div><div class="what"><span class="tag asked">Lea asked the runners</span><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts">${acts}</div></div></li>`;
 }
 function runDayPanel(d){
- const list=runsOn(d);
+ const list=runsOn(d).filter(runSeen);
  return `<section class="panel" aria-label="Runs on ${dayWords(d)}"><header><h2>${dayWords(d)}</h2></header>
-  ${list.length?`<ul class="shifts runs">${list.map(runLI).join('')}</ul>`:'<p class="empty">No runs this day.</p>'}</section>`;
+  ${list.length?`<ul class="shifts runs">${list.map(runLI).join('')}</ul>`:'<p class="empty">No runs for you this day.</p>'}</section>`;
 }
 function runSteps(at){
  const steps=['Pick runs','Check and take'], idx=at==='check'?1:0;
@@ -522,21 +557,15 @@ function carryHTML(){
   <p><button class="key key-row" data-carrysave>Update</button></p></div>
   <p class="quiet">These change by themselves when you finish a run. Fix them here any time they're off.</p></div></section>`;
 }
-function myRunsHTML(){
- const list=S.runsMine.map(ofRun).filter(r=>r.day>=S.today).sort((a,b)=>a.day-b.day);
- if(!list.length)return '';
- return `<section class="panel mine-panel" aria-label="Your runs"><header><h2>Your runs</h2><span class="label">${list.length} to do</span></header>
-  <ul class="shifts runs">${list.map(r=>`<li><div class="t">${shortDay(r.day)}</div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a> · ${r.who}: ${r.phone}</span><div class="acts"><button class="key key-row" data-rundo="${r.id}">${r.kind==='drop'?'Done: I dropped them off':'Done: I have them'}</button><button class="key key-row" data-runcant="${r.id}">I can't do it</button></div></div></li>`).join('')}</ul></section>`;
-}
+function myRunsHTML(){return ''}
 function runsScreen(){
  const lines=[];
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
- const top=`<h1>Hi Rowan</h1>${calSwitch()}${lines.join('')}${S.runPicked.length?'':carryHTML()+myRunsHTML()}`;
- const head=`<header class="book-h run-h"><h2>Take sheet runs</h2></header><p>Pick a day to see the sheets waiting to be dropped off or picked up.</p>${runSteps('pick')}`;
- if(!desk())return top+`<section class="book-area" aria-label="Take sheet runs">${head}${runTray()}${runCalHTML()}</section>`;
- const firstRunDay=(()=>{for(let d=S.today;d<=31;d++)if(runsOn(d).some(r=>!runMine(r)))return d;return S.today})();
- const d=S.day||firstRunDay;
- return top+`<section class="book-area" aria-label="Take sheet runs">${head}<div class="two">${runCalHTML()}<div class="col">${runTray()}${runDayPanel(d)}</div></div></section>`;
+ const top=`<h1>Hi Rowan</h1>${calSwitch()}${lines.join('')}${S.runPicked.length?'':carryHTML()}`;
+ const head=`<header class="book-h run-h"><h2>Your sheet runs</h2></header><p>Lea or Dennis gives you each run. Pick a day to see yours.${S.pool?' Days marked Asked have runs any runner can take.':''}</p>${S.pool&&S.runPicked.length?runSteps('pick'):''}`;
+ if(!desk())return top+`<section class="book-area" aria-label="Your sheet runs">${head}${runTray()}${runCalHTML()}</section>`;
+ const d=S.day||firstRunDay();
+ return top+`<section class="book-area" aria-label="Your sheet runs">${head}<div class="two">${runCalHTML()}<div class="col">${runTray()}${runDayPanel(d)}</div></div></section>`;
 }
 function runCheckHTML(){
  const list=S.runPicked.map(ofRun).sort((a,b)=>a.day-b.day), n=list.length;
@@ -560,10 +589,13 @@ function runReportHTML(){
   <div class="foot"><button class="key key-primary" data-runsave>Save</button><button class="linkb" data-back>Back</button></div></section>`;
 }
 function runnerNoteHTML(){
- return `<aside class="org-note" aria-label="How a runner is marked"><p class="l">Not on the volunteer's page. How Dennis turns this on, on the person's page in People:</p>
+ return `<aside class="org-note" aria-label="How runs work for organizers"><p class="l">Not on the volunteer's page. How Dennis turns this on, on the person's page in People:</p>
   <div class="mini-person"><strong>Rowan Example</strong><label class="choice"><input type="checkbox" checked disabled> Runner: can drop off and pick up sheets</label></div>
   <p>One tick. The next time Rowan opens their link, Sheet runs is there. Untick it and it's gone. Plain volunteers never see runs, other people's counts or addresses.</p>
-  <p class="quiet">Open: the live app reads People from the workbook and resets Runner each time, so the tick only sticks after the move over, or with a new Runner column on the People tab.</p></aside>`;
+  <p class="l">Who gets a run</p>
+  <p>Lea or Dennis gives each run to one person, since they settle every handoff by phone or text. A runner sees only their own runs. On a run, an organizer can choose "Ask the runners" instead; only then does it show to every runner to take.</p>
+  <div class="row"><span>Open question for Lea, Dennis and Stuart, the runner pool:</span><span class="bank"><button data-pool="off" aria-pressed="${!S.pool}">Off (proposed)</button><button data-pool="on" aria-pressed="${S.pool}">On</button></span></div>
+  <p class="quiet">Also open: the live app reads People from the workbook and resets Runner each time, so the tick only sticks after the move over, or with a new Runner column on the People tab.</p></aside>`;
 }
 function calScreen(){
  const lines=[];
@@ -693,6 +725,7 @@ document.addEventListener('click',e=>{
  if(ds.w){S.w=ds.w;render();return}
  if('maps' in ds){e.preventDefault();return}
  if('back' in ds){goBack();return}
+ if(ds.pool){S.pool=ds.pool==='on';S.runPicked=[];S.day=null;render();return}
  if(ds.cal){S.cal=ds.cal;S.day=null;S.notice=null;render();return}
  if(ds.rday){S.notice=null;if(desk()){S.day=+ds.rday;render()}else goTo('rday',+ds.rday);return}
  if(ds.runpick){S.runPicked.push(ds.runpick);render();return}
@@ -701,7 +734,7 @@ document.addEventListener('click',e=>{
  if('runtake' in ds){S.justRuns=S.runPicked.slice();S.runsMine.push(...S.runPicked);S.runPicked=[];S.screen='rundone';try{history.replaceState({go:S.go,screen:'rundone',day:S.day},'')}catch(e){}render();return}
  if('runhome' in ds){S.cal='runs';goTo('cal');return}
  if(ds.rundo){S.runFor=ds.rundo;goTo('runreport');return}
- if(ds.runcant){const r=ofRun(ds.runcant);S.runsMine=S.runsMine.filter(x=>x!==r.id);S.notice=`Done. ${shortDay(r.day)}'s run for ${r.who} is back on the calendar for someone else.`;render();return}
+ if(ds.runcant){const r=ofRun(ds.runcant);S.runsMine=S.runsMine.filter(x=>x!==r.id);S.notice=`Done. Lea gets ${shortDay(r.day)}'s run for ${r.who} back to give to someone else.`;render();return}
  if('carrysave' in ds){const b=document.getElementById('cblank').value, g=document.getElementById('csigned').value;
   if(b===''||g===''||+b<0||+g<0){S.notice=null;S.err='Type both numbers.';render();return}
   S.carry={blank:+b,signed:+g};S.notice=`Saved. You have ${b} blank and ${g} signed sheets.`;render();return}
@@ -737,7 +770,7 @@ document.addEventListener('click',e=>{
   // The one moment anything is written: every pick, the sheets answer and a swap, together.
   S.moved=null;
   if(S.swap){const o=of(S.swap);S.moved=`${shortDay(o.day)}, ${o.place.name}`;S.booked=S.booked.filter(x=>x!==S.swap);o.open++;S.swap=null}
-  S.picked.forEach(id=>{of(id).open--;S.booked.push(id)});
+  S.picked.forEach(id=>{of(id).open--;S.booked.push(id);S.sheetState[id]=S.sheetAns&&!S.sheetAns.have?'way':'hand'});
   S.justBooked=S.picked.slice();S.justSheets=S.sheetAns&&!S.sheetAns.have?S.sheetAns:null;
   if(S.sheetAns)S.hasSheets=true;
   S.picked=[];S.sheetAns=null;S.want=null;S.need=null;S.how=null;S.ics=false;
