@@ -210,9 +210,7 @@ function sheetsQs(btn){
   <div class="q" role="radiogroup" aria-labelledby="howl"><p id="howl" class="l">How do you want to get them?</p><div class="opts">
    <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up <small>Pick-ups get their sheets first.</small></label>
    <label class="choice"><input type="radio" name="how" value="drop" ${how&&how!=='pickup'?'checked':''}>Please drop them off</label>
-   ${how&&how!=='pickup'?`<div class="sub"><label class="choice"><input type="radio" name="addr" value="home" ${how!=='other'?'checked':''}>At 1200 Example St NE</label>
-     <label class="choice"><input type="radio" name="addr" value="other" ${how==='other'?'checked':''}>Somewhere else</label>
-     ${how==='other'?'<input type="text" aria-label="The address" placeholder="The address">':''}</div>`:''}
+   <p class="quiet">We text you to set when and where.</p>
   </div></div>`;
 }
 function bookPanel(){
@@ -225,7 +223,7 @@ function bookPanel(){
 }
 function donePanel(){
  const s=of(S.shift);
- const sheets=S.justSheets?`<p>Sheets: ${S.justSheets.n} ${S.justSheets.n==1?'sheet':'sheets'}, ${S.justSheets.how==='pickup'?'you pick them up. We text you where and when.':'we drop them off before your shift.'}</p>`:'';
+ const sheets=S.justSheets?`<p>Sheets: ${S.justSheets.n} ${S.justSheets.n==1?'sheet':'sheets'}, ${S.justSheets.how==='pickup'?'you pick them up':'we drop them off'}. We text you to set when and where.</p>`:'';
  return `<section class="panel" aria-label="Booked"><header><h2>You're booked, Rowan</h2></header>
   <div class="sum"><span class="big">${dayWords(s.day)}</span><span class="big" style="font-size:20px">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div>
   ${S.moved?`<p class="q">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
@@ -260,6 +258,12 @@ function findHTML(){
   <form class="find" data-find><label for="who"><strong>Your phone number or email</strong></label>
   <input id="who" type="text" autocomplete="email" value="${esc(S.typed)}"><p><button class="key key-primary">Continue</button></p></form>`;
 }
+function pendingHTML(){
+ return `<h1>Thanks, we have your details</h1>
+  <p>Lea or Dennis looks at every new sign-up first, and may call you.</p>
+  <p>After that, they send you your own link. You book shifts there, and they get petition sheets to you.</p>
+  <p class="quiet">There is nothing else to do for now.</p>`;
+}
 function notFoundHTML(){
  return `<h1>We couldn't find you</h1>
   <p>${esc(S.typed)} is not on our volunteer list.</p>
@@ -282,6 +286,7 @@ function screenHTML(){
  const sc=S.screen;
  if(sc==='find')return findHTML();
  if(sc==='notfound')return notFoundHTML();
+ if(sc==='pending')return pendingHTML();
  if(sc==='mine')return mineHTML();
  if(sc==='more')return moreHTML();
  if(sc==='cant')return cantHTML();
@@ -293,12 +298,12 @@ function screenHTML(){
 }
 function notesHTML(){
  const P=[
- ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Was this place worth going back to?" The answer lands on the place, so the next shift there is timed better.','After the shift'],
- ['Website sign-ups from strangers each need a call','L','The sign-up link asks for a phone or email and only lets in people already on the volunteer list. Anyone else is sent to the Setup form. No stranger can book.','Sign-up link'],
+ ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Did you go as scheduled?" and "What was the place like? Worth going back?" The answers land on the shift and the place, so the next shift there is timed better. Where they are stored is being settled on the spreadsheet side.','After the shift'],
+ ['Website sign-ups from strangers each need a call','L','The sign-up link asks for a phone or email and only opens the page of someone already on the volunteer list. Someone who signed up but is not yet reviewed sees "Lea or Dennis looks at every new sign-up first" and no calendar. Anyone else is sent to the Setup form. No stranger can book, and nobody gets the link or sheets before review.','Sign-up link'],
  ['A shift can\'t be confirmed until the sheets are in hand','L','The sheets question is asked once, at the first booking, so the handoff starts the day they book. Someone who already has sheets goes straight to "You\'re booked".','Booking'],
  ['Confirmations, reminders and instructions sent by hand','L','Not in this mockup. The app sends no email or text today; building that is its own decision.','Not covered'],
  ['Chasing counts and sheets after shifts','L','Moved out of booking. "How will signed sheets get back" is asked in the after-shift follow-up, with the count.','After the shift'],
- ['Every handoff arranged one-on-one by car or text','L, D','Booking asks pick up or drop off, with the address on file, so organizers see every handoff in one list. Pick-ups are offered first and go first.','Booking'],
+ ['Every handoff arranged one-on-one by car or text','L, D','Booking asks only pick up or drop off, and how many sheets, so organizers see every handoff in one list. Lea settles the time and place by text, so booking asks no address. Pick-ups are offered first and go first.','Booking'],
  ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. That waits for after the shift.','After the shift'],
  ['Volunteers on several shifts run out of sheets','L, D','A standing "I need more sheets" button on their page, any time, instead of a sheets question on every shift.','Own page'],
  ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we text you the place the day before." Real places show the address and Open in maps.','Calendar'],
@@ -325,18 +330,18 @@ function notesHTML(){
  <h2>What the call settled</h2><ul class="l">${SETTLED.map(s=>`<li>${s}</li>`).join('')}</ul>
  <h2>Open, for Dom, with a proposal each</h2>
  <table><thead><tr><th>Question</th><th>Proposal in this mockup</th></tr></thead><tbody>${OPEN.map(r=>`<tr><td data-l="Question"><strong>${r[0]}</strong></td><td data-l="Proposal">${r[1]}</td></tr>`).join('')}</tbody></table>
- <h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
+ <h2>Fix before sending the sign-up link</h2><p>Today\'s live "Find me" makes a new profile instead of opening the person\'s own page. In this design the sign-up link never makes a profile: it opens an existing page, holds an unreviewed sign-up, or turns the person away.</p><h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
 }
 let lastScreen=null;
 function render(){
  document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
  document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
- const hint={first:'Rowan has never booked. Tap a day, then a shift, then Book this shift.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets questions.',join:'Type 202-555-0100 or rowan@example.org to be found; anything else is not on the list.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ const hint={first:'Rowan has never booked. Tap a day, then a shift, then Book this shift.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets questions.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
  document.getElementById('hint').textContent=hint;
  const app=document.getElementById('app');
  if(S.go==='raised'){app.innerHTML=notesHTML();location.hash='raised';return}
  location.hash=S.go;
- const narrow=['find','notfound','mine','more','cant'].includes(S.screen);
+ const narrow=['find','notfound','pending','mine','more','cant'].includes(S.screen);
  app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
   <div class="vbar"><strong>${GROUP}</strong><span>Volunteer shifts</span></div>
   <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>`;
@@ -350,18 +355,18 @@ function fit(){
 }
 const ro=new ResizeObserver(fit);ro.observe(document.body);
 function readSheets(){
- const n=document.getElementById('need'), how=document.querySelector('input[name=how]:checked'), addr=document.querySelector('input[name=addr]:checked');
+ const n=document.getElementById('need'), how=document.querySelector('input[name=how]:checked');
  S.need=n?n.value:S.need;
- if(how)S.how=how.value==='pickup'?'pickup':(addr&&addr.value==='other'?'other':'home');
+ if(how)S.how=how.value;
 }
-document.addEventListener('change',e=>{if(e.target.name==='how'||e.target.name==='addr'){readSheets();render()}});
+document.addEventListener('change',e=>{if(e.target.name==='how'){readSheets()}});
 document.addEventListener('submit',e=>{
  e.preventDefault();
  if(e.target.matches('[data-find]')){
   S.typed=document.getElementById('who').value.trim();
   if(!S.typed){S.err='Type your phone number or email.';render();return}
   S.err=null;
-  if(/555.?0100|rowan@example\.org/i.test(S.typed)){S.found=true;S.welcome=true;S.screen='cal'}else S.screen='notfound';
+  if(/555.?0100|rowan@example\.org/i.test(S.typed)){S.found=true;S.welcome=true;S.screen='cal'}else if(/555.?0199|sam@example\.org/i.test(S.typed))S.screen='pending';else S.screen='notfound';
   render();
  }
 });
@@ -390,7 +395,7 @@ document.addEventListener('click',e=>{
  if(ds.cant){S.shift=ds.cant;S.screen='cant';render();return}
  if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;S.screen='mine';render();return}
  if('more' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
-  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?': we text you where and when to pick them up.':' and drop them off.'}`;S.err=null;S.need=null;S.how=null;S.screen='mine';render();return}
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up':'. We drop them off'}, and we text you to set when and where.`;S.err=null;S.need=null;S.how=null;S.screen='mine';render();return}
  if('buddy' in ds){S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
 const GOS=['first','back','join','raised'];

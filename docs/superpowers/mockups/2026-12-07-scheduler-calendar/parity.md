@@ -8,19 +8,19 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Grano
 
 - **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history. Phone: calendar, then the day, then book, then booked. Desktop: calendar left, the picked day right, booking in the right panel.
 - **Own link, coming back** (`#back`): booked days carry a check; "You have 2 shifts coming up. See my shifts". Booking skips the sheets questions because the person has sheets. Your shifts: Change to another shift, I can't make it, I need more sheets, Going with a friend.
-- **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. The line above it reads "This will take you to a page to see shifts to book and shifts you've already booked." (Dom, 2026-12-07). Found: lands on the own page with "This is your own page. Bookmark it to come back." Not found: "We couldn't find you", Try again, Open the Setup form.
+- **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. The line above it reads "This will take you to a page to see shifts to book and shifts you've already booked." (Dom, 2026-12-07). Found: lands on the own page with "This is your own page. Bookmark it to come back." Signed up but not yet reviewed: "Thanks, we have your details. Lea or Dennis looks at every new sign-up first, and may call you", with no calendar and no sheets. Not found: "We couldn't find you", Try again, Open the Setup form. The sign-up link never makes a profile.
 - **What they raised** (`#raised`): the pain points mapped to the scheduler, what the call settled, the open questions.
 
 ## Pain points, mapped
 
 | Pain point | Who | What the scheduler does | Where |
 |---|---|---|---|
-| Shifts timed after the crowd had left | Lea | The after-shift follow-up asks "Was this place worth going back to?" | After the shift |
-| Website sign-ups from strangers each need a call | Lea | The sign-up link only lets in people on the volunteer list | Sign-up link |
+| Shifts timed after the crowd had left | Lea | The after-shift follow-up asks "Did you go as scheduled?" and "What was the place like? Worth going back?" (where the answers are stored is a spreadsheet decision) | After the shift |
+| Website sign-ups from strangers each need a call | Lea | The sign-up link only opens an existing person's page; an unreviewed sign-up is held until Lea or Dennis reviews it; nobody gets the link or sheets before review | Sign-up link |
 | A shift can't be confirmed until the sheets are in hand | Lea | Sheets asked once, at the first booking, so the handoff starts that day; someone with sheets goes straight to booked | Booking |
 | Confirmations, reminders and instructions sent by hand | Lea | Not covered: the app sends no email or text | Not covered |
 | Chasing counts and sheets after shifts | Lea | "How will signed sheets get back" moves to the after-shift follow-up | After the shift |
-| Every handoff arranged one-on-one | Lea, Dennis | Pick up or drop off asked at booking, address on file; pick-ups first | Booking |
+| Every handoff arranged one-on-one | Lea, Dennis | Booking asks only pick up or drop off and how many sheets; Lea settles time and place by text, so no address question; pick-ups first | Booking |
 | Returns can't be known in advance | Dennis | Booking no longer asks about returns | After the shift |
 | Volunteers on several shifts run out of sheets | Lea, Dennis | A standing "I need more sheets" button | Own page |
 | Placeholder locations, no spot list from the campaign | Dennis, Lea | "Place to be confirmed: we text you the place the day before"; real places show address and Open in maps | Calendar |
@@ -44,6 +44,10 @@ Each has the mockup's proposal.
 3. How does a full shift look? Proposal: greyed with "Full" in the day's list, not counted on the calendar.
 4. Can Maryland and Virginia volunteers book DC shifts? Proposal: yes; home never hides a shift.
 
+## Fix before sending the sign-up link
+
+The live "Find me" on `/join/<slug>` makes a new profile instead of opening the person's own page (Dom, on the call). Don't send the sign-up link until that's fixed. This design never makes a profile from the sign-up link.
+
 ## A risk to know
 
 The sign-up link opens a person's own page from their phone or email alone, so anyone who knows the number can see their first name and shifts and book or cancel for them.
@@ -54,3 +58,4 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
 - **Open spots as the app's marks (Dom asked for it more visual, 2026-12-07).** One dot per spot: filled is taken, an amber ring is open, with "2 of 4 spots open" beside them. No names.
 - **Sign-up line in Dom's words (2026-12-07).** See the sign-up link above.
+- **Proposed, from the second sweep of the call and Lea's to-do doc (2026-12-07), for Dom to confirm:** the delivery step asks no address or time, only pick up or drop off and how many sheets, with "We text you to set when and where" (Lea drives to people and settles it by text); an unreviewed sign-up on the sign-up link is held, not booked.
