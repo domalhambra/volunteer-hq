@@ -7,7 +7,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Grano
 ## What the mockup shows
 
 - **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history. Phone: calendar, then the day, then book, then booked. Desktop: calendar left, the picked day right, booking in the right panel.
-- **Own link, coming back** (`#back`): booked days carry a check; "You have 2 shifts coming up. See my shifts". Booking skips the sheets questions because the person has sheets. Your shifts: Change to another shift, I can't make it, I need more sheets, Going with a friend.
+- **Own link, coming back** (`#back`): a Your shifts panel sits above the calendar, fully working: each shift with Change to another shift and I can't make it, then I need more sheets and Going with a friend. Booked days carry a check. Booking skips the sheets questions because the person has sheets. A first visit has no panel.
 - **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. The line above it reads "This will take you to a page to see shifts to book and shifts you've already booked." (Dom, 2026-12-07). Found: lands on the own page with "This is your own page. Bookmark it to come back." Signed up but not yet reviewed: "Thanks, we have your details. Lea or Dennis looks at every new sign-up first, and may call you", with no calendar and no sheets. Not found: "We couldn't find you", Try again, Open the Setup form. The sign-up link never makes a profile.
 - **What they raised** (`#raised`): the pain points mapped to the scheduler, what the call settled, the open questions.
 
@@ -58,5 +58,6 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
 - **Open spots as the app's marks (Dom asked for it more visual, 2026-12-07).** One dot per spot: filled is taken, an amber ring is open, with "2 of 4 spots open" beside them. No names.
 - **Sign-up line in Dom's words (2026-12-07).** See the sign-up link above.
+- **Your shifts is a working panel above the calendar (Dom, 2026-12-07),** not a line linking to a separate page. It shows only once the person has a booking.
 - **Calendar line in Dom's words (2026-12-07).** Under "Hi Rowan", at both widths: "Pick a day you're available on the calendar to see shifts."
 - **Proposed, from the second sweep of the call and Lea's to-do doc (2026-12-07), for Dom to confirm:** the delivery step asks no address or time, only pick up or drop off and how many sheets, with "We text you to set when and where" (Lea drives to people and settles it by text); an unreviewed sign-up on the sign-up link is held, not booked.

@@ -88,7 +88,9 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .foot{padding:14px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
 .err{color:var(--danger);font-weight:700}
 .linkb{align-self:flex-start;text-align:left;font:inherit;background:none;border:0;padding:0;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px}
-.mine-line{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 14px;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
+.mine-panel>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;background:var(--azurite-wash);background-image:none;border-left:6px solid var(--accent-fill)}
+.mine-panel .foot{border-top:1px solid var(--rule)}
+.desk .mine-panel .shifts li{grid-template-columns:9em minmax(0,1fr)}
 .empty{padding:14px;color:var(--text-muted)}
 .find{display:flex;flex-direction:column;gap:10px}
 .find input{font-size:22px;max-width:22rem;width:100%}
@@ -231,25 +233,24 @@ function donePanel(){
   <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':'<p><button class="key key-primary" data-ics>Add to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before.</p>'}</div>
   <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-nav="cal">Book another shift</button><button class="linkb" data-nav="mine">See my shifts</button></div></section>`;
 }
-function mineHTML(){
+function minePanel(){
  const list=S.booked.map(of).sort((a,b)=>a.day-b.day);
- return `<button class="linkb" data-nav="cal">Back to the calendar</button><h1>Your shifts</h1>
-  ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
-  <section class="panel"><header><h2>Coming up</h2></header>
-  ${list.length?`<ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>`:'<p class="empty">No shifts coming up. <button class="linkb" data-nav="cal">Pick one on the calendar</button></p>'}</section>
-  <section class="panel"><header><h2>Petition sheets</h2></header><div class="q" style="border:0"><p>Running low? Ask for more and we get them to you.</p><p><button class="key key-action" data-nav="more">I need more sheets</button></p></div></section>
-  <section class="panel"><header><h2>Going with a friend?</h2></header><div class="q" style="border:0"><label for="bud">Type their name <span class="quiet">(you can skip this)</span></label><input id="bud" type="text" style="max-width:20rem"><p><button class="key key-row" data-buddy>Save</button></p></div></section>`;
+ if(!list.length)return '';
+ return `<section class="panel mine-panel" id="your-shifts" aria-label="Your shifts"><header><h2>Your shifts</h2><span class="label">${list.length} coming up</span></header>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>
+  <div class="foot"><button class="key key-row" data-nav="more">I need more sheets</button>${S.bud?'':'<button class="linkb" data-budopen>Going with a friend?</button>'}</div>
+  ${S.bud?'<div class="q"><label for="bud">Going with a friend? Type their name <span class="quiet">(you can skip this)</span></label><input id="bud" type="text" style="max-width:20rem"><p><button class="key key-row" data-buddy>Save</button></p></div>':''}</section>`;
 }
 function moreHTML(){
- return `<button class="linkb" data-nav="mine">Back to your shifts</button><h1>More sheets</h1>
+ return `<button class="linkb" data-nav="cal">Back</button><h1>More sheets</h1>
   <section class="panel">${sheetsQs()}${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}<div class="foot"><button class="key key-primary" data-more>Send</button></div></section>`;
 }
 function cantHTML(){
  const s=of(S.shift);
- return `<button class="linkb" data-nav="mine">Back to your shifts</button><h1>Can't make ${shortDay(s.day)}?</h1>
+ return `<button class="linkb" data-nav="cal">Back</button><h1>Can't make ${shortDay(s.day)}?</h1>
   <section class="panel"><div class="sum"><span class="big">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span></div>
   <p class="q">Your spot opens for someone else. You can book another shift after.</p>
-  <div class="foot"><button class="key key-primary" data-cantyes>Yes, I can't make it</button><button class="linkb" data-nav="mine">Keep my spot</button></div></section>`;
+  <div class="foot"><button class="key key-primary" data-cantyes>Yes, I can't make it</button><button class="linkb" data-nav="cal">Keep my spot</button></div></section>`;
 }
 function findHTML(){
  return `<h1>Book a shift</h1>
@@ -275,7 +276,7 @@ function calScreen(){
  const lines=[];
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
  if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
- else if(S.booked.length)lines.push(`<p class="mine-line">You have ${S.booked.length} ${S.booked.length===1?'shift':'shifts'} coming up. <button class="linkb" data-nav="mine">See my shifts</button></p>`);
+ else lines.push(minePanel());
  const head=`<h1>Hi Rowan</h1><p>Pick a day you're available on the calendar to see shifts.</p>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
  if(!desk())return head+calHTML();
  const d=S.day||firstOpenDay();
@@ -287,7 +288,6 @@ function screenHTML(){
  if(sc==='find')return findHTML();
  if(sc==='notfound')return notFoundHTML();
  if(sc==='pending')return pendingHTML();
- if(sc==='mine')return mineHTML();
  if(sc==='more')return moreHTML();
  if(sc==='cant')return cantHTML();
  if(desk())return calScreen();
@@ -346,6 +346,7 @@ function render(){
   <div class="vbar"><strong>${GROUP}</strong><span>Volunteer shifts</span></div>
   <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>`;
   if(lastScreen!==S.screen+S.go){if(lastScreen&&(S.w==='phone'||!['cal','book','done'].includes(S.screen)))scrollTo(0,0);lastScreen=S.screen+S.go}
+ if(S.toMine){S.toMine=false;const m=document.getElementById('your-shifts');if(m)m.scrollIntoView({block:'start'})}
  fit();
 }
 function fit(){
@@ -377,7 +378,8 @@ document.addEventListener('click',e=>{
  if(ds.w){S.w=ds.w;render();return}
  if('maps' in ds){e.preventDefault();return}
  if(ds.day){S.day=+ds.day;S.screen=desk()?'cal':'day';S.notice=null;render();return}
- if(ds.nav){S.screen=ds.nav;S.err=null;if(ds.nav!=='cal')S.notice=ds.nav==='mine'?S.notice:null;if(ds.nav==='cal')S.notice=null;render();return}
+ if(ds.nav){if(ds.nav==='mine'){S.screen='cal';S.notice=null;S.toMine=true;render();return}S.screen=ds.nav;S.err=null;S.notice=null;render();return}
+ if('budopen' in ds){S.bud=true;render();document.getElementById('bud').focus();return}
  if('ics' in ds){S.ics=true;render();return}
  if(ds.book){S.ics=false;S.shift=ds.book;S.screen='book';S.err=null;S.need=null;S.how=null;render();return}
  if('have' in ds){S.hasSheets=true;render();return}
@@ -393,10 +395,10 @@ document.addEventListener('click',e=>{
  if(ds.swap){S.swap=ds.swap;S.screen='cal';S.notice=null;render();return}
  if('unswap' in ds){S.swap=null;render();return}
  if(ds.cant){S.shift=ds.cant;S.screen='cant';render();return}
- if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;S.screen='mine';render();return}
+ if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;S.screen='cal';render();return}
  if('more' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
-  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up':'. We drop them off'}, and we text you to set when and where.`;S.err=null;S.need=null;S.how=null;S.screen='mine';render();return}
- if('buddy' in ds){S.notice='Saved. We try to put you on the same shifts.';render();return}
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up':'. We drop them off'}, and we text you to set when and where.`;S.err=null;S.need=null;S.how=null;S.screen='cal';render();return}
+ if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
 const GOS=['first','back','join','raised'];
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(GOS.includes(h)&&h!==S.go)start(h)});
