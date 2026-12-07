@@ -576,6 +576,20 @@ describe('export', () => {
 		expect(fresh[0]).toMatchObject({ 'Plan to deliver': '2025-12-09', 'Who delivers': 'New Runner', 'Deliver to': '2 Sample Ct NW', 'Who picks up': '', 'Pick up at': '' });
 	});
 
+	test('the export never names a blank pick-up as a stack\'s Who picks up (F1 fix round 2)', async () => {
+		const AVERY = 'email:avery@example.org';
+		await moveOver(db, orgId, new Date());
+		await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: AVERY, sheet_log_id: 'S0002', sheets: 4, opened_at: new Date('2025-11-28T15:00:00Z') });
+		await forOrg(db, orgId).insert(schema.sheet_run, { person_key: AVERY, kind: 'pickup', blank: true, runner: 'Blank Runner', runner_key: null, sheets: 4, date: '2025-12-09', where_text: 'Blank Corner', runner_knows: true });
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		expect(rows.some((r) => r['Who picks up'] === 'Blank Runner' || r['Pick up at'] === 'Blank Corner')).toBe(false);
+	});
+
 	test('a viewer cannot take the export', async () => {
 		expect((await outcome(async () => exportFile(await eventFor(db, orgId, { role: 'viewer', path: '/export/file' })))).thrown?.status).toBe(403);
 	});

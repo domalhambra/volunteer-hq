@@ -383,6 +383,7 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const estimate = reported.length ? reported.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0) : null;
 		const estimateAsOf = reported.map((r) => r.estimate_as_of).filter((d): d is string => !!d).sort().at(-1) ?? null;
 		const nextPickup = mineReq.map((r) => r.next_pickup).filter((d): d is string => !!d).sort()[0] ?? null;
+		// Only a signed pickup is a way back for signed sheets: a blank pick-up never quiets the held-sheets nudge.
 		const run = runs.find((r) => r.person_key === key && isSignedPickup(r) && openRun(r));
 		holders.push({
 			key,

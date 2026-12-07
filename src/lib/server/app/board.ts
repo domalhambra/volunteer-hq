@@ -6,7 +6,8 @@
  * pick-up of blank sheets back (both through tracked writes).
  *
  * Organizer-only data: cards carry names and phone numbers. Only routes under
- * `src/routes/(app)` may import this module, never a public one.
+ * `src/routes/(app)` and modules under `src/lib/server` may import this module
+ * (a test checks it), never a public route.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';

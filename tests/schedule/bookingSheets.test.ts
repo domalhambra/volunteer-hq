@@ -62,3 +62,10 @@ describe('bookingSheets, shared by the tags and Sheets to distribute', () => {
 		expect(words({ runs: [after] })).not.toBe(words({ runs: [] }));
 	});
 });
+
+test('a blank pick-up with a runner plans nothing for later shifts; a signed one does (F1 fix round 2)', () => {
+	const pickup = { kind: 'pickup' as const, runner: 'Rowan Example', done_at: null, flag: null };
+	const other = { ...base, plan: plan({ has: 'unsure' }) };
+	expect(bookingSheets({ ...other, runs: [pickup] }).assigned).toBe(true);
+	expect(bookingSheets({ ...other, runs: [{ ...pickup, blank: true }] }).assigned).toBe(false);
+});
