@@ -92,7 +92,7 @@
 	{/snippet}
 
 	{#if data.screen === 'done'}
-		<!-- Booked (4.3). The status tag (A5), the calendar file and Before your shift (B2) come later. -->
+		<!-- Booked (4.3). The calendar file and Before your shift (B2) come later. -->
 		<h1>You're booked, {data.first}</h1>
 		{#if data.movedFrom}<p class="notice" role="status">{data.movedFrom}</p>{/if}
 		{#if data.note}<p class="attention" role="status">{data.note}</p>{/if}
@@ -102,7 +102,10 @@
 				{#each data.booked as b (b.key)}
 					<li>
 						{@render when(b.day, `${b.from}${b.to ? ` to ${b.to}` : ''}`)}
-						<div class="what">{@render where(b)}</div>
+						<div class="what">
+							<span class="tag sheets" class:hand={b.tag === 'in-hand'} class:way={b.tag === 'on-the-way'}>{b.tagWords}</span>
+							{@render where(b)}
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -324,8 +327,8 @@
 					<li>
 						{@render when(m.day, `${m.from}${m.to ? ` to ${m.to}` : ''}`)}
 						<div class="what">
-							<!-- A5: the sheets status tag goes here. -->
 							<span class="state">{stateWord[m.state]}</span>
+							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
 							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
 							<span class="quiet">{fill(m.shift.filled, m.shift.spots, m.state)}</span>
 							{#if data.petitionOn && m.state !== 'cancelled'}<p>Sheets: {m.sheets}</p>{/if}
@@ -813,6 +816,21 @@
 		border-color: var(--accent-fill);
 	}
 	.tag.tbc {
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border-color: var(--limonite-fill);
+	}
+	/* A5: a label only. Its own text colour on each wash. */
+	.tag.sheets {
+		font-size: var(--fs-body);
+		min-height: 0;
+	}
+	.tag.sheets.hand {
+		color: var(--success);
+		background: var(--success-wash);
+		border-color: var(--success-fill);
+	}
+	.tag.sheets.way {
 		color: var(--limonite-ink);
 		background: var(--limonite-wash);
 		border-color: var(--limonite-fill);

@@ -308,6 +308,40 @@ describe('the own link: Your shifts and what is kept', () => {
 	});
 });
 
+describe('the status tag (A5)', () => {
+	test('one card says sheets in hand, another says on the way, and the Booked screen carries the tag', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
+		const { body } = await page(token);
+		const cards = body.split('<li').filter((c) => c.includes('class="state'));
+		const plaza = cards.find((c) => c.includes('Test Plaza'))!;
+		const market = cards.find((c) => c.includes('Example Market'))!;
+		expect(text(plaza)).toContain('Booked, sheets in hand');
+		expect(text(plaza)).not.toContain('sheets on the way');
+		expect(text(market)).toContain('Booked, sheets on the way');
+		expect(text(market)).not.toContain('sheets in hand');
+		// A label only: no button of its own.
+		expect(body).not.toMatch(/<(a|button)[^>]*>\s*Booked, sheets/);
+		const done = await page(token, `?done=${enc(MARKET_NEXT)}`);
+		expect(text(done.body)).toContain('Booked, sheets on the way');
+	});
+
+	test('a done delivery turns the tag to in hand; the petition off reads Booked', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'dropoff' });
+		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-09', sheets: 3, done_at: new Date() });
+		expect(text((await page(token)).body)).toContain('Booked, sheets in hand');
+		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+		const off = text((await page(token)).body);
+		expect(off).not.toContain('sheets in hand');
+		expect(off).not.toContain('sheets on the way');
+		expect(off).toContain('Booked');
+	});
+});
+
 describe('fix round 1: sheets answers carried back, double press on a swap, a swap asks Sheets', () => {
 	beforeEach(async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));

@@ -15,6 +15,8 @@ import { partOfTown } from '../../../../lib/server/app/volunteer';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
+import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
+import { bookingsWithDays, servedBy } from '../../../../lib/server/app/runFlags';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
@@ -155,6 +157,18 @@ export const load: PageServerLoad = async (event) => {
 		const inHand = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
 		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
 	};
+	// A5: the status tag, worked out from the plan, the done deliveries and the ledger (4.4).
+	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
+	const dayed = doneRuns.length ? await bookingsWithDays(getDb(), group.id, person.source_key) : [];
+	const deliveredTo = new Set(doneRuns.map((r) => servedBy(r, dayed, today, HOLDS_SPOT)?.source_key).filter((k): k is string => !!k));
+	/** Moved groups: the sheets-in-hand words in the plan's own ledger row. */
+	const tagOf = (bookingKey: string) => {
+		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
+		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
+		// Task B1 supplies when the person last asked for more sheets.
+		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered: deliveredTo.has(bookingKey), gotBlank: gotIt, moreAskedAt: null, bookedAt: plan?.answered_at ?? new Date(0) });
+		return { tag, tagWords: tagWords(tag) };
+	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
 	return {
 		buddyAsks: setupNeeded ? [] : buddyAsks,
@@ -181,6 +195,7 @@ export const load: PageServerLoad = async (event) => {
 			to: m.shift.end ? timeWords(m.shift.end, '') : '',
 			place: placeLine(m.shift),
 			sheets: cardLine(m.bookingKey),
+			...tagOf(m.bookingKey),
 			sheetsAnswered: plans.some((p) => p.booking_key === m.bookingKey && p.has && p.has !== 'unsure'),
 			// Change to another shift: moved groups only (13.4).
 			changeHref: moved ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null
@@ -225,7 +240,7 @@ export const load: PageServerLoad = async (event) => {
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, sheets && !sheets.have ? 'want=need' : ''),
 		sheetsWords: sheets ? sheetWords(sheets) : null,
 		// Booked.
-		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date) })),
+		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
 		done: doneKeys.length ? null : q.get('done'),
