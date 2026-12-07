@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { SHEET_LOG_TAB } from '../sync/outbox';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type GiverKind, type ReturnHow, type SheetHas } from '../db/schema';
@@ -93,6 +94,27 @@ async function syncStacks(t: Db, orgId: string, mode: Mode, stackIds: (string | 
 		if (r && r.queued.length > 0) queued = true;
 	}
 	return queued;
+}
+
+/** A give's words when its Sheet log write did not land: the app keeps the giver, and the organizer learns the workbook does not show it yet. */
+export const NOT_IN_WORKBOOK_WORDS = 'It is not in the workbook yet. Rows to fix lists it, and the app tries again.';
+
+/**
+ * After a give's drain: whether each stack's Sheet log write landed. A write
+ * still waiting, held or given up answers false, as does a stack that should
+ * hold a row and has none.
+ */
+async function landedOnSheetLog(db: Db, orgId: string, stackIds: (string | null)[]): Promise<boolean> {
+	const scoped = forOrg(db, orgId);
+	for (const id of new Set(stackIds.filter((s): s is string => !!s))) {
+		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, id));
+		if (!stack || stack.unlinked_at || stack.closed_at) continue;
+		if (!stack.sheet_log_id) return false;
+		const sw = schema.sheet_write;
+		const writes = await scoped.select(sw, and(eq(sw.tab, SHEET_LOG_TAB), eq(sw.record_key, `stack:${id}`), isNull(sw.written_at), isNull(sw.dismissed_at)));
+		if (writes.length > 0) return false;
+	}
+	return true;
 }
 
 /**
@@ -439,6 +461,7 @@ export async function giveAsk(db: Db, orgId: string, by: string, askId: string, 
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
 	const gone = { ok: false as const, why: 'That card has changed. Look again.' };
+	let given: string | null = null;
 	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
 		// `org` has no org_id, so it is read by its id.
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
@@ -460,10 +483,20 @@ export async function giveAsk(db: Db, orgId: string, by: string, askId: string, 
 		});
 		if (!upd) throw new Error('giving an ask wrote no history line');
 		if (await syncStacks(t, orgId, group.mode, [ask.stack_id])) sent.queued = true;
+		given = ask.stack_id;
 		return { ok: true, words: `Saved. ${checked.words}`, change: upd.change };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
-	return result;
+	return honest(db, orgId, result, [given]);
+}
+
+/** A give's result, its words saying so when its Sheet log write did not land (the giver is kept in the app). */
+async function honest(db: Db, orgId: string, result: PlanResult, stackIds: (string | null)[]): Promise<PlanResult> {
+	if (!result.ok || stackIds.every((s) => !s)) return result;
+	const [group] = await db.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return result;
+	if (await landedOnSheetLog(db, orgId, stackIds)) return result;
+	return { ...result, words: `${result.words.replace(/^Saved\. /, 'Saved in the app. ')} ${NOT_IN_WORKBOOK_WORDS}` };
 }
 
 /** The plans on a plan's stack, the plan itself when it has none. */
@@ -485,6 +518,7 @@ async function stackPlans(t: Db, orgId: string, plan: SheetPlanRow): Promise<She
 export async function markAssigned(db: Db, orgId: string, by: string, bookingKey: string, giver: Giver, opts: Options = {}): Promise<PlanResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
+	let given: string | null = null;
 	const result = await inGroup(db, orgId, async (t): Promise<PlanResult> => {
 		const found = await bookingsFor(t, orgId, [bookingKey]);
 		if (!found.ok) return found;
@@ -499,10 +533,12 @@ export async function markAssigned(db: Db, orgId: string, by: string, bookingKey
 		// G14: the delivery that did not come (or was moved) closes as replaced, in the same batch (PF29).
 		if (appEdits(group.mode)) await replaceFlagged(t, orgId, who, person.source_key);
 		if (await syncStacks(t, orgId, group.mode, [plan.stack_id])) sent.queued = true;
+		// A giver `own` writes no row (W9), so there is nothing to land.
+		if (giver.kind !== 'own') given = plan.stack_id;
 		return { ok: true, words: `Saved. ${named.words}`, change: named.change };
 	});
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
-	return result;
+	return honest(db, orgId, result, [given]);
 }
 
 /**

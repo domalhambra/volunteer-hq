@@ -172,7 +172,7 @@ A volunteer opens their own link and sees a calendar, not a list of tabs. This i
 
 ### In a synced group: the Sheet log
 
-- The app writes each stack's planned cells on the Sheet log once a giver is named: Circulator, Sheets, Plan to deliver, Who delivers, Deliver to, Who picks up, Pick up at, Due back, Signatures reported and Reported on. It finds the row by its hidden ID and never adds a row. With no open row left, Problems says so.
+- The app writes each stack's planned cells on the Sheet log once a giver is named: Circulator, Sheets, Plan to deliver, Who delivers, Deliver to, Who picks up, Pick up at, Due back, Signatures reported and Reported on. It finds the row by its hidden ID. With no open row left, it adds a row with an ID of its own and writes to that. If the write does not reach the workbook, Give it to says so, and Rows to fix lists it until it lands.
 - What anyone types on the Sheet log always wins. The app never writes over a cell someone typed, and an Undo that would says so ("The Sheet log kept Dennis's words.").
 - **Name who picks up** (on the collect list) chooses a member, a runner or a typed name and a day, and writes Who picks up, Pick up at and Due back on the stack's row. It needs the person's sheets answer first.
 - The "on" dates are never written by the app: Delivered on, Picked up on, Keeper received on, Signatures counted and a Retriever are typed in the workbook. The screen says which cell to type. A cell the app wrote says "The app wrote this on the Sheet log", with the Circulator and the date, so the row can be found.

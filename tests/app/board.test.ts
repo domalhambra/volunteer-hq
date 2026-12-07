@@ -1,3 +1,4 @@
+import { NOT_IN_WORKBOOK_WORDS } from '../../src/lib/server/app/sheetPlan';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -489,7 +490,11 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect(c!.actions.map((a) => a.label)).toEqual(['Give it to a runner']);
 		expect((await cards()).filter((x) => x.who === 'Avery')).toHaveLength(1);
 		const [planBefore] = await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery'));
-		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({ ok: true, words: 'Saved. Rowan Example hands Avery the sheets.' });
+		// This group has no workbook to send to, so the Sheet log write cannot land, and the words say so.
+		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({
+			ok: true,
+			words: `Saved in the app. Rowan Example hands Avery the sheets. ${NOT_IN_WORKBOOK_WORDS}`
+		});
 		expect(await card((x) => x.id === c!.id)).toBeUndefined();
 		const [a] = await scoped().select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
 		expect(a).toMatchObject({ giver_kind: 'runner', giver: K.rowan, assigned_by: LEA });
