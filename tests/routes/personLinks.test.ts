@@ -837,323 +837,283 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(JSON.stringify(data)).not.toMatch(/Avery|Blake|Casey/);
 		}
 	});
-	describe('the volunteer report screens', () => {
-		const LABEL = 'Your signature collection report';
-		/** The Friday shift has ended: 3 pm in New York. */
-		const late = () => vi.setSystemTime(new Date('2025-12-05T20:00:00Z'));
-		const rurl = (key: string, step?: string) => `/v/x/report?booking=${encodeURIComponent(key)}${step ? `&step=${step}` : ''}`;
-		const rview = async (token: string, key: string, step?: string) => {
-			const data = (await report.load((await ev(token, rurl(key, step).replace('/x/', `/${token}/`))) as never)) as Record<string, unknown> & { step: string };
-			return { data, body: render(reportPage as never, { props: { data, form: null } as never }).body };
+	describe('the after-shift follow-up (spec 6, D1)', () => {
+		/** Saturday 10 am in New York: the day after Friday's Test Plaza shift. */
+		const dayAfter = () => vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		const rbase = (token: string, key: string) => `/v/${token}/report?booking=${encodeURIComponent(key)}`;
+		/** Opens an address: the page, or where it redirected. */
+		const open = async (token: string, path: string) => {
+			const r = await outcome(async () => report.load((await ev(token, path)) as never));
+			if (r.thrown) {
+				expect(r.thrown).toMatchObject({ status: 303 });
+				return { to: (r.thrown as { location: string }).location, data: null as never, body: '' };
+			}
+			const data = r.returned as Record<string, unknown> & { step: string };
+			return { to: null, data, body: render(reportPage as never, { props: { data, form: null } as never }).body };
 		};
-		const rpost = (token: string, key: string, action: string, form: Record<string, string | string[]> = {}) =>
-			outcome(async () => (report.actions as Record<string, (e: never) => unknown>)[action]((await ev(token, rurl(key).replace('/x/', `/${token}/`), form)) as never));
-		const stepOf = (r: { thrown?: unknown; returned?: unknown }) => {
-			expect(r.thrown, JSON.stringify(r.returned)).toMatchObject({ status: 303 });
-			return locationOf(r).searchParams.get('step');
+		/** Follows redirects the way a browser does, and answers the page it lands on. */
+		const go = async (token: string, path: string) => {
+			let at = path;
+			for (let i = 0; i < 5; i++) {
+				const r = await open(token, at);
+				if (!r.to) return { ...r, at };
+				at = r.to;
+			}
+			throw new Error('too many redirects');
 		};
-		const reportRow = async (key: string) => (await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key)))[0];
-		const ownPage = async (token: string, query = '') => {
-			const data = (await mine.load((await ev(token, `/v/${token}${query}`)) as never)) as { report: { bookingKey: string; question: string } | null };
+		const loadAt = (token: string, path: string) => outcome(async () => report.load((await ev(token, path)) as never));
+		const sendAt = (token: string, path: string) => outcome(async () => report.actions.send((await ev(token, path.replace('/report?', '/report?/send&'))) as never));
+		const counts = async () => {
+			return {
+				reports: (await db.select().from(schema.shift_report)).length,
+				changes: (await db.select().from(schema.change)).length,
+				asks: (await db.select().from(schema.sheet_ask)).length,
+				runs: (await db.select().from(schema.sheet_run)).length,
+				bookings: JSON.stringify(await db.select().from(schema.booking).orderBy(schema.booking.source_key))
+			};
+		};
+		const ownPage = async (token: string) => {
+			const data = (await mine.load((await ev(token, `/v/${token}`)) as never)) as { report: { bookingKey: string; question: string; line: string } | null };
 			return { data, body: render(minePage as never, { props: { data, form: null } as never }).body };
 		};
-		const through = async (token: string, key: string) => {
-			expect(stepOf(await rpost(token, key, 'went', { went: 'yes' }))).toBe('count');
-			expect(stepOf(await rpost(token, key, 'count', { signatures: '34', sheets: '6' }))).toBe('place');
-		};
+		const primaries = (body: string) => (body.match(/class="key key-primary"/g) ?? []).length;
+		const reportRow = async (key: string) => (await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key)))[0];
+		const FULL = 'went=yes&sig=34&back=pickup&place=good';
 
-		test('the own link leads with How did it go when a report is due', async () => {
+		test('the own link opens with the band from the day after the shift, until a report is sent', async () => {
 			await setup();
 			const { token, key } = await devon();
+			vi.setSystemTime(new Date('2025-12-05T20:00:00Z'));
+			// The shift is over, but it is still its day.
 			expect((await ownPage(token)).data.report).toBeNull();
-			late();
-			const { data } = await ownPage(token);
-			expect(data.report).toMatchObject({ bookingKey: key, question: 'How did it go at Test Plaza on Friday?' });
-			const { body } = await ownPage(token, '?when=2w');
+			dayAfter();
+			const { data, body } = await ownPage(token);
+			expect(data.report).toMatchObject({ bookingKey: key, question: 'How did Friday 5 Dec go?', line: '11 am to 2 pm at Test Plaza. Three quick questions.' });
 			const t = text(body);
-			expect(t).toContain('How did it go at Test Plaza on Friday?');
+			expect(body).toMatch(/class="fu-band[ "]/);
 			expect(t).toContain('Tell us how it went');
-			expect(body).toContain(`/v/${token}/report?booking=${encodeURIComponent(key)}`);
-			// The open spots key is outlined while a report is due.
-			expect(body).toContain('key-action');
+			expect(body).toContain(`href="/v/${token}/report?booking=${encodeURIComponent(key)}"`);
 			expect(body.indexOf('Tell us how it went')).toBeLessThan(body.indexOf('Your shifts'));
+			expect(await sendAt(token, `${rbase(token, key)}&${FULL}`)).toMatchObject({ thrown: { status: 303 } });
+			expect((await ownPage(token)).data.report).toBeNull();
 		});
 
-		test('each screen carries the label Your signature collection report', async () => {
+		test('three questions, then Check and send, then Thanks, in the mockup words', async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			expect(text((await rview(token, key)).body)).toContain(LABEL);
-			await through(token, key);
-			expect(text((await rview(token, key, 'place')).body)).toContain(LABEL);
-			expect(text((await rview(token, key, 'back')).body)).toContain(LABEL);
-			await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h1', source_row: 2, person_key: DEVON, date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
-			expect(text((await rview(token, key, 'blank')).body)).toContain(LABEL);
-			await db.update(schema.shift_report).set({ finished_at: new Date() }).where(eq(schema.shift_report.booking_key, key));
-			expect(text((await rview(token, key, 'thanks')).body)).toContain(LABEL);
+			dayAfter();
+			let p = await go(token, rbase(token, key));
+			expect(p.data.step).toBe('went');
+			let t = text(p.body);
+			for (const w of ['Did you go', 'Sheets', 'The place', 'Check and send', 'Did you go to your shift?', 'Friday 5 December, 11 am to 2 pm, Test Plaza', 'Yes, as planned', 'Yes, but at a different time or place', "No, I couldn't go", 'Next', 'Back']) expect(t).toContain(w);
+			expect(primaries(p.body)).toBe(1);
+			// A choice comes back to the same step, with "What was different?" under it.
+			p = await go(token, `${rbase(token, key)}&step=went&set=went:changed`);
+			expect(p.at).toBe(`${rbase(token, key)}&went=changed&step=went`);
+			expect(text(p.body)).toContain('What was different? (you can skip this)');
+			expect(p.body).toMatch(/aria-pressed="true"[^>]*>Yes, but at a different time or place|value="went:changed" aria-pressed="true"/);
+			// Next goes to Sheets.
+			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=went&go=next`);
+			expect(p.data.step).toBe('sheets');
+			t = text(p.body);
+			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", 'We message you to set when and where. Only an organizer collects signed sheets.']) expect(t).toContain(w);
+			// No other shift ahead: no blank-sheets question.
+			expect(t).not.toContain('Do you have blank sheets left');
+			// Next with nothing typed says what is missing, on the same step.
+			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=sheets&go=next`);
+			expect(p.data.step).toBe('sheets');
+			expect(text(p.body)).toContain('Type how many signatures you got. A guess is fine.');
+			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&sig=34&back=bring&step=sheets&go=next`);
+			expect(p.data.step).toBe('place');
+			t = text(p.body);
+			for (const w of ['What was the place like?', 'This tells us whether to schedule it again, and when.', 'Busy. Worth going back.', 'Worth going back, at a different time', 'Not worth going back', 'Anything else about the place? (you can skip this)']) expect(t).toContain(w);
+			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&sig=34&back=bring&step=place&set=place:time`);
+			expect(text(p.body)).toContain('What time would be better? (you can skip this)');
+			p = await go(token, `${p.at.replace('&step=place', '')}&time=Evenings&note=Shady&step=place&go=next`);
+			expect(p.data.step).toBe('check');
+			t = text(p.body);
+			for (const w of ['Check and send', 'Nothing is sent until you press the blue button.', 'Yes, but at a different time or place: Came at noon', "34 signatures. I'll bring them to you.", 'Worth going back, at a different time (Evenings). Shady', 'Change', 'Send']) expect(t).toContain(w);
+			expect(primaries(p.body)).toBe(1);
+			// Send, then Thanks.
+			const sent = await sendAt(token, p.at);
+			expect(sent.thrown).toMatchObject({ status: 303, location: rbase(token, key) });
+			p = await go(token, rbase(token, key));
+			expect(p.data.step).toBe('thanks');
+			t = text(p.body);
+			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', 'We message you to set when and where for the signed sheets.', 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
+			expect(primaries(p.body)).toBe(1);
+			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'What was different: Came at noon · Better time: Evenings · Shady' });
 		});
 
-		test('Yes, I went then the counts then the place then the way back', async () => {
+		test('opening any step writes nothing; only Send does', async () => {
 			await setup();
 			const { token, key } = await devon();
-			const none = await devonSecond();
-			late();
-			const first = text((await rview(token, key)).body);
-			expect(first).toContain('How did it go at Test Plaza on Friday?');
-			expect(first).toContain('Did you go?');
-			for (const w of ['Yes, I went', "No, I couldn't go"]) expect(first).toContain(w);
-			expect(stepOf(await rpost(token, key, 'went', { went: 'yes' }))).toBe('count');
-			const count = text((await rview(token, key, 'count')).body);
-			for (const w of ['About how many signatures did you get?', 'About how many sheets have signatures?', 'A guess is fine. We count them again when they come back.', 'Next', 'I got none']) expect(count).toContain(w);
-			const bad = await rpost(token, key, 'count', { signatures: '' });
-			expect(bad.returned).toMatchObject({ status: 400, data: { error: 'Type a number of signatures.' } });
-			expect(stepOf(await rpost(token, key, 'count', { signatures: '34', sheets: '6' }))).toBe('place');
-			const place = text((await rview(token, key, 'place')).body);
-			for (const w of ['Tell us about the place', 'Busy, good for signing', 'Some people', 'Quiet', 'Worth going back if it happens again?', 'Anything we should know about it?', 'Skip this']) expect(place).toContain(w);
-			expect(stepOf(await rpost(token, key, 'place', { busy: 'busy', go_back: 'maybe', note: 'Near the doors' }))).toBe('back');
-			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, sheets: 6, busy: 'busy', go_back: 'maybe', note: 'Near the doors' });
-			const back = text((await rview(token, key, 'back')).body);
-			for (const w of ['How will the signed sheets get back to us?', 'When is a good time? (a guess is fine)', "I'll drop them at the Office front desk", 'I already gave them to someone', 'Not sure yet', 'Save']) expect(back).toContain(w);
-			expect(back).not.toContain('Keep them for my shift');
-			// I got none is a count of 0.
-			expect(stepOf(await rpost(none.token, none.key, 'went', { went: 'yes' }))).toBe('count');
-			await rpost(none.token, none.key, 'none');
-			expect(await reportRow(none.key)).toMatchObject({ signatures: 0 });
-		});
-
-		const devonSecond = async () => {
-			const casey = 'email:casey@example.org';
-			const token = await personToken(db, orgId, casey);
-			await placePerson(db, orgId, 'America/New_York', { personKey: casey, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
-			return { token, key: (await bookingOf(casey, PLAZA_FRI)).source_key };
-		};
-
-		test("No, I couldn't go asks about held sheets and ends with Sorry you couldn't make it", async () => {
-			await setup();
-			const { token, key } = await devon();
-			const other = await devonSecond();
-			late();
-			// With no sheets held it ends at once.
-			expect(stepOf(await rpost(token, key, 'went', { went: 'no' }))).toBe('thanks');
-			const t = text((await rview(token, key, 'thanks')).body);
-			expect(t).toContain("Sorry you couldn't make it. Thanks for telling us.");
-			expect(t).toContain('Go again?');
-			// With sheets on record the question comes first.
-			await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h2', source_row: 3, person_key: 'email:casey@example.org', date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
-			expect(stepOf(await rpost(other.token, other.key, 'went', { went: 'no' }))).toBe('blank');
-			const blank = text((await rview(other.token, other.key, 'blank')).body);
-			for (const w of ['Do you still have the blank sheets?', "Yes, I'll keep them for my next shift", "Yes, and I'll give them back", "No, I don't have any"]) expect(blank).toContain(w);
-		});
-
-		test('back: a pickup with an address and a drop spot are saved and go to thanks', async () => {
-			await setup();
-			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			// A pickup with the address and a time.
-			expect(stepOf(await rpost(token, key, 'place', { skip: '1' }))).toBe('back');
-			expect(stepOf(await rpost(token, key, 'back', { way: 'pickup', pickup_where: '9 Elm St', pickup_when: 'after 5' }))).toBe('thanks');
-			expect(await reportRow(key)).toMatchObject({ return_how: 'pickup', return_where: '9 Elm St', return_when: 'after 5' });
-			// Changing it to a drop spot, with its own time.
-			expect(stepOf(await rpost(token, key, 'back', { way: 'dropoff:Office front desk', dropoff_when_0: 'Monday' }))).toBe('thanks');
-			expect(await reportRow(key)).toMatchObject({ return_how: 'dropoff', return_where: 'Office front desk', return_when: 'Monday' });
-			expect((await rview(token, key, 'thanks')).data.step).toBe('thanks');
-		});
-
-		test('back: a refusal shows its words', async () => {
-			await setup();
-			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			await db.update(schema.person).set({ home_address: null, unit: null }).where(eq(schema.person.source_key, DEVON));
-			const none = await rpost(token, key, 'back', { way: 'pickup' });
-			expect(none.returned).toMatchObject({ status: 400, data: { error: 'We need an address to come to.' } });
-			const missing = await rpost(token, key, 'back', {});
-			expect(missing.returned).toMatchObject({ status: 400, data: { error: 'Choose how the sheets get back.' } });
-			expect((await reportRow(key)).return_how).toBeNull();
-		});
-
-		test('blank: keep with a later booking, and give-back with a way back', async () => {
-			await setup();
-			const keep = await devonSecond();
-			await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h3', source_row: 4, person_key: 'email:casey@example.org', date: '2025-11-20', what_happened: 'Blank sheets delivered', sheets: 10 });
-			await placePerson(db, orgId, 'America/New_York', { personKey: 'email:casey@example.org', shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
-			late();
-			expect(stepOf(await rpost(keep.token, keep.key, 'went', { went: 'no' }))).toBe('blank');
-			expect(stepOf(await rpost(keep.token, keep.key, 'blank', { blank: 'keep' }))).toBe('thanks');
-			// It keeps the sheets for the person's next booking after this shift.
-			const kept = (await reportRow(keep.key)).return_where;
-			expect(kept).not.toBe(keep.key);
-			const [laterBooking] = await db.select().from(schema.booking).where(eq(schema.booking.source_key, kept!));
-			expect(laterBooking.person_key).toBe('email:casey@example.org');
-			expect(await reportRow(keep.key)).toMatchObject({ return_how: 'keep' });
-			// Give back with a way back posted along with it.
-			expect(stepOf(await rpost(keep.token, keep.key, 'blank', { blank: 'give-back', way: 'dropoff:Office front desk' }))).toBe('thanks');
-			expect(await reportRow(keep.key)).toMatchObject({ return_how: 'dropoff', return_where: 'Office front desk' });
-			// A refusal shows its words.
-			const bad = await rpost(keep.token, keep.key, 'blank', { blank: 'give-back', way: 'dropoff:Nowhere' });
-			expect(bad.returned).toMatchObject({ status: 400, data: { error: 'Choose where you will drop them.' } });
-			const nothing = await rpost(keep.token, keep.key, 'blank', {});
-			expect(nothing.returned).toMatchObject({ status: 400, data: { error: 'Choose one.' } });
-		});
-
-		test('the way back is preselected from the sheets plan', async () => {
-			await setup();
-			const { token, key } = await devon();
-			await db.insert(schema.member).values({ org_id: orgId, email: 'dana@example.org', role: 'organizer', name: 'Dana Organizer' });
-			const by = `volunteer:${DEVON}`;
-			const choose = async (answer: Parameters<typeof saveSheetPlan>[4], how?: 'dropoff' | 'handover') => {
-				await saveSheetPlan(db, orgId, by, [key], answer);
-				if (how) await saveReturn(db, orgId, by, [key], { how, where: how === 'dropoff' ? 'Office front desk' : null });
-			};
-			await choose({ has: 'have', sheets: 5, deliverTo: null, wantBy: null, pickupAt: null });
-			late();
-			await through(token, key);
-			// Sheets in hand and an address: pick them up from home.
-			let way = (await rview(token, key, 'back')).data.way as { chosen: string; pickupAddress: string };
-			expect(way).toMatchObject({ chosen: 'pickup', pickupAddress: HOME });
-			await db.update(schema.sheet_plan).set({ return_how: 'dropoff', return_where: 'Office front desk' }).where(eq(schema.sheet_plan.booking_key, key));
-			way = (await rview(token, key, 'back')).data.way as typeof way;
-			expect(way.chosen).toBe('dropoff:Office front desk');
-			// The sign-up "hand to the organizer" lands on a member row.
-			await db.update(schema.sheet_plan).set({ return_how: 'handover', return_where: null }).where(eq(schema.sheet_plan.booking_key, key));
-			const handover = await rview(token, key, 'back');
-			expect((handover.data.way as typeof way).chosen).toMatch(/^member:/);
-			expect(text(handover.body)).toContain("I'll hand them to Dana Organizer at the shift");
-			void choose;
-		});
-
-		test('Keep them for my shift shows only with a later booking', async () => {
-			await setup();
-			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			expect(text((await rview(token, key, 'back')).body)).not.toContain('Keep them for my shift');
 			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
-			expect(text((await rview(token, key, 'back')).body)).toContain('Keep them for my shift on Thursday');
+			dayAfter();
+			const before = await counts();
+			for (const q of ['', '&step=went&set=went:yes', '&went=yes&step=went&go=next', '&went=yes&sig=4&back=pickup&step=sheets&set=blank:more', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&step=sheets&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=place&go=next', '&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=check']) {
+				await go(token, `${rbase(token, key)}${q}`);
+			}
+			expect(await counts()).toEqual(before);
+			await sendAt(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=no&step=check`);
+			expect((await counts()).reports).toBe(before.reports + 1);
 		});
 
-		test('the thank-you page names no other volunteer', async () => {
+		test("No, I couldn't go: two steps, then Thanks with I need more sheets", async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-			expect(stepOf(await rpost(token, key, 'place'))).toBe('thanks');
-			const { body, data } = await rview(token, key, 'thanks');
-			const t = text(body);
-			expect(t).toContain('Thank you, Devon.');
-			expect(t).toContain('34 signatures from Test Plaza.');
-			expect(t).toContain('Your signatures count toward the goal once they are checked.');
-			for (const other of ['Avery', 'Blake', 'Casey']) expect(body).not.toContain(other);
-			expect(JSON.stringify(data)).not.toMatch(/Avery|Blake|Casey/);
+			dayAfter();
+			const p = await go(token, `${rbase(token, key)}&step=went&set=went:no`);
+			expect(p.data.steps).toEqual([{ key: 'went', words: 'Did you go' }, { key: 'check', words: 'Check and send' }]);
+			const check = await go(token, `${rbase(token, key)}&went=no&step=went&go=next`);
+			expect(check.data.step).toBe('check');
+			expect(text(check.body)).toContain("No, I couldn't go");
+			await sendAt(token, check.at);
+			const t = text((await go(token, rbase(token, key))).body);
+			for (const w of ['Thanks, Devon', 'Thanks for telling us.', 'Keep any blank sheets for your next shift.', 'Book another shift', 'I need more sheets']) expect(t).toContain(w);
+			expect(await reportRow(key)).toMatchObject({ went: 'no', signatures: null, go_back: null });
 		});
 
-		test('Go again offers the same place first when worth going back', async () => {
-			await setup();
-			await db.insert(schema.shift).values({ org_id: orgId, source_key: MARKET_FRI_PM, source_row: 0, place_key: 'place:example market', date: '2025-12-05', start_time: '12:00', end_time: '15:00', spots: 2 });
-			const token = await personToken(db, orgId, DEVON);
-			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_FRI_PM, source: 'organizer', by: 'x' });
-			const key = (await bookingOf(DEVON, MARKET_FRI_PM)).source_key;
-			vi.setSystemTime(new Date('2025-12-05T21:00:00Z'));
-			await through(token, key);
-			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-			expect(stepOf(await rpost(token, key, 'place', { go_back: 'yes' }))).toBe('thanks');
-			const { data, body } = await rview(token, key, 'thanks');
-			const again = data.again as { key: string; words: string }[];
-			expect(again.length).toBeGreaterThan(0);
-			expect(again.length).toBeLessThanOrEqual(3);
-			expect(again[0].key).toBe(MARKET_NEXT);
-			const t = text(body);
-			expect(t).toContain('Go again?');
-			expect(t).toContain('Take this spot');
-			expect(t).toContain('Pick your next shift');
-			// With a shift already ahead the panel shows it instead.
-			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-			const ahead = text((await rview(token, key, 'thanks')).body);
-			expect(ahead).toContain('Your next shift');
-			expect(ahead).toContain('See your shifts');
-			expect(ahead).not.toContain('Take this spot');
-		});
-
-		test('a spot taken from Go again goes in the tray with I already have sheets when sheets were kept', async () => {
+		test('the blank-sheets question shows only with another booking ahead; No, I need more asks on Send', async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			await db.update(schema.person).set({ usual_days: 'Thu' }).where(eq(schema.person.source_key, DEVON));
-			await db.update(schema.shift_report).set({ return_how: 'keep', finished_at: new Date() }).where(eq(schema.shift_report.booking_key, key));
-			const { body } = await rview(token, key, 'thanks');
-			expect(body).toMatch(/name="has"[^>]*value="have"|value="have"[^>]*name="has"/);
-			const r = await outcome(async () => mine.actions.take((await ev(token, `/v/${token}`, { shift: MARKET_NEXT, has: 'have' })) as never));
+			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+			dayAfter();
+			let p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets`);
+			let t = text(p.body);
+			for (const w of ['Do you have blank sheets left for your next shift, Thursday 11 December?', 'Yes, I have enough', 'No, I need more']) expect(t).toContain(w);
+			expect(t).not.toContain('Each sheet has 10 signature rows.');
+			p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets&set=blank:more`);
+			t = text(p.body);
+			for (const w of ['Each sheet has 10 signature rows. How many sheets would you like?', "I'll pick them up from someone", "We'll figure out who you can get them from.", 'Please drop them off', 'We message you to set when and where.']) expect(t).toContain(w);
+			p = await go(token, `${p.at.replace('&step=sheets', '')}&step=sheets&go=next`);
+			expect(text(p.body)).toContain('Type how many sheets you would like.');
+			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=good&step=check`;
+			expect(text((await go(token, at)).body)).toContain('3 sheets, we drop them off');
+			await sendAt(token, at);
+			expect(await db.select().from(schema.sheet_ask)).toMatchObject([{ person_key: DEVON, count: 3, how: 'dropoff' }]);
+			const thanks = text((await go(token, rbase(token, key))).body);
+			expect(thanks).toContain('We get 3 blank sheets to you before Thursday 11 December too. Your shift shows "sheets on the way" until they reach you.');
+			// No "I need more sheets" key: they just asked.
+			expect(thanks).not.toContain('I need more sheets');
+			// Their coming booking turns to "sheets on the way" (4.4).
+			expect(text((await ownPage(token)).body)).toContain('Booked, sheets on the way');
+		});
+
+		test('Send pressed twice saves once, and Back after Send shows Thanks again', async () => {
+			await setup();
+			const { token, key } = await devon();
+			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+			dayAfter();
+			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=pickup&place=good&step=check`;
+			expect((await sendAt(token, at)).thrown).toMatchObject({ status: 303 });
+			const after = await counts();
+			expect((await sendAt(token, at)).thrown).toMatchObject({ status: 303, location: rbase(token, key) });
+			expect(await counts()).toEqual(after);
+			// The browser's Back lands on Check and send's address: it shows Thanks, with no Send.
+			const back = await go(token, at);
+			expect(back.data.step).toBe('thanks');
+			expect(back.body).not.toContain('?/send');
+		});
+
+		test('a tampered address: answers out of range read as unanswered, a step past the gap falls back, Send writes nothing', async () => {
+			await setup();
+			const { token, key } = await devon();
+			dayAfter();
+			const before = await counts();
+			// Check and send with a bad count shows the Sheets step instead.
+			let p = await go(token, `${rbase(token, key)}&went=yes&sig=-3&back=pickup&place=good&step=check`);
+			expect(p.data.step).toBe('sheets');
+			p = await go(token, `${rbase(token, key)}&went=perhaps&step=place`);
+			expect(p.data.step).toBe('went');
+			// Send with incomplete answers goes to the first gap, saying what is missing.
+			const r = await sendAt(token, `${rbase(token, key)}&went=yes&sig=99999&back=pickup&place=good&step=check`);
 			expect(r.thrown).toMatchObject({ status: 303 });
-			// Go again puts the shift in the tray with "I already have sheets" answered; nothing is booked until Book.
-			const to = locationOf(r);
-			expect(to.pathname).toBe(`/v/${token}`);
-			expect(to.searchParams.getAll('pick')).toEqual([MARKET_NEXT]);
-			expect(to.searchParams.get('have')).toBe('1');
-			expect(await bookingOf(DEVON, MARKET_NEXT)).toBeUndefined();
+			const to = (r.thrown as { location: string }).location;
+			expect(to).toContain('step=sheets');
+			expect(text((await go(token, to)).body)).toContain('Type how many signatures you got. A guess is fine.');
+			expect(await counts()).toEqual(before);
+			// Another person's booking, or none: not found.
+			const theirs = (await bookingOf(BLAKE, MARKET_THU)).source_key;
+			expect((await loadAt(token, `${rbase(token, theirs)}&${FULL}&step=check`)).thrown?.status).toBe(404);
+			expect((await sendAt(token, `${rbase(token, theirs)}&${FULL}&step=check`)).thrown).toMatchObject({ status: 404 });
+			expect((await loadAt(token, `/v/${token}/report`)).thrown?.status).toBe(404);
+			expect(await counts()).toEqual(before);
 		});
 
-		test('Skip this on the place screen is not asked again on return', async () => {
+		test('Know a good place to petition? saves under Thanks, and only once the report is sent', async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			await through(token, key);
-			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-			expect(stepOf(await rpost(token, key, 'place', { skip: '1' }))).toBe('thanks');
-			expect((await rview(token, key)).data.step).toBe('thanks');
-			expect(await reportRow(key)).toMatchObject({ busy: null, go_back: null, note: null });
+			dayAfter();
+			const placesAt = (path: string, form: Record<string, string>) => outcome(async () => report.actions.places((await ev(token, path.replace('/report?', '/report?/places&'), form)) as never));
+			expect((await placesAt(rbase(token, key), { places: 'Library steps' })).returned).toMatchObject({ status: 400, data: { error: 'Send your answers first.' } });
+			expect(await reportRow(key)).toBeUndefined();
+			await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`);
+			expect((await placesAt(rbase(token, key), { places: 'Library steps' })).thrown).toMatchObject({ status: 303 });
+			expect((await reportRow(key)).places).toBe('Library steps');
+			const t = text((await go(token, `${rbase(token, key)}&saved=1`)).body);
+			expect(t).toContain('Saved. Thank you.');
 		});
 
-		test('synced: the report works and With circulator is queued', async () => {
-			await setup('synced');
-			const { token, key } = await devon();
-			late();
-			expect(stepOf(await rpost(token, key, 'went', { went: 'yes' }))).toBe('count');
-			expect(stepOf(await rpost(token, key, 'count', { signatures: '34' }))).toBe('place');
-			expect(await reportRow(key)).toMatchObject({ signatures: 34 });
-			const writes = await db.select().from(schema.sheet_write);
-			expect(writes.some((w) => w.cells['With circulator'] === '34')).toBe(true);
-			expect(text((await rview(token, key, 'place')).body)).toContain(LABEL);
-		});
-
-		test('mirror: the report page is not found', async () => {
+		test('Send before the shift ends is refused with its words; a locked report is read only', async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
-			expect((await outcome(() => rview(token, key))).thrown?.status).toBe(404);
-			const r = await rpost(token, key, 'went', { went: 'yes' });
-			expect((r.thrown ?? r.returned) as never).toMatchObject({ status: 404 });
+			vi.setSystemTime(new Date('2025-12-05T17:00:00Z'));
+			const early = await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`);
+			expect(early.returned).toMatchObject({ status: 400, data: { error: 'You can tell us how it went once the shift is over.' } });
+			dayAfter();
+			await db.update(schema.booking).set({ retriever: 'Alex Sample' }).where(eq(schema.booking.source_key, key));
+			const p = await go(token, `${rbase(token, key)}&${FULL}&step=check`);
+			expect(p.data.step).toBe('locked');
+			expect(text(p.body)).toContain('Picked up. Thank you.');
+			expect(p.body).not.toContain('<form');
+			expect((await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`)).returned).toMatchObject({ status: 400 });
 			expect(await reportRow(key)).toBeUndefined();
 		});
 
-		test("another person's booking is not found", async () => {
-			await setup();
-			const { token } = await devon();
-			const theirs = (await bookingOf(BLAKE, MARKET_THU)).source_key;
-			late();
-			expect((await outcome(() => rview(token, theirs))).thrown?.status).toBe(404);
-			const r = await rpost(token, theirs, 'went', { went: 'yes' });
-			expect((r.thrown ?? r.returned) as never).toMatchObject({ status: 404 });
-		});
-
-		test('a locked report is read only', async () => {
+		test('the petition off: Did you go and The place only', async () => {
 			await setup();
 			const { token, key } = await devon();
-			late();
-			expect(stepOf(await rpost(token, key, 'went', { went: 'yes' }))).toBe('count');
-			await db.update(schema.booking).set({ retriever: 'Alex Sample' }).where(eq(schema.booking.source_key, key));
-			const { data, body } = await rview(token, key, 'count');
-			expect(data.step).toBe('locked');
-			const t = text(body);
-			expect(t).toContain('Picked up. Thank you.');
-			expect(t).toContain(LABEL);
-			expect(body).not.toContain('<form');
-			const r = await rpost(token, key, 'count', { signatures: '50' });
-			expect(r.returned).toMatchObject({ status: 400 });
-			expect((await reportRow(key)).signatures).toBeNull();
+			await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
+			dayAfter();
+			expect((await ownPage(token)).data.report?.line).toBe('11 am to 2 pm at Test Plaza. Two quick questions.');
+			const p = await go(token, `${rbase(token, key)}&went=yes&step=went&go=next`);
+			expect(p.data.step).toBe('place');
+			await sendAt(token, `${rbase(token, key)}&went=yes&place=no&step=check`);
+			const t = text((await go(token, rbase(token, key))).body);
+			expect(t).not.toContain('I need more sheets');
+			expect(t).not.toContain('signatures');
+		});
+
+		test('synced: Send queues the count for With circulator', async () => {
+			await setup('synced');
+			const { token, key } = await devon();
+			dayAfter();
+			expect((await sendAt(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&place=good&step=check`)).thrown).toMatchObject({ status: 303 });
+			expect(await reportRow(key)).toMatchObject({ signatures: 34, return_how: 'handover' });
+			const writes = await db.select().from(schema.sheet_write);
+			expect(writes.some((w) => w.cells['With circulator'] === '34')).toBe(true);
+		});
+
+		test('mirror: the follow-up is not found', async () => {
+			await setup();
+			const { token, key } = await devon();
+			dayAfter();
+			await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
+			expect((await loadAt(token, rbase(token, key))).thrown?.status).toBe(404);
+			expect((await sendAt(token, `${rbase(token, key)}&${FULL}&step=check`)).thrown).toMatchObject({ status: 404 });
+			expect(await reportRow(key)).toBeUndefined();
+		});
+
+		test('no screen shows another volunteer', async () => {
+			await setup();
+			const { token, key } = await devon();
+			dayAfter();
+			for (const q of ['', `&${FULL}&step=sheets`, `&${FULL}&step=place`, `&${FULL}&step=check`]) {
+				const { body, data } = await go(token, `${rbase(token, key)}${q}`);
+				for (const other of ['Avery', 'Blake', 'Casey']) expect(body).not.toContain(other);
+				expect(JSON.stringify(data)).not.toMatch(/Avery|Blake|Casey/);
+			}
 		});
 	});
 });

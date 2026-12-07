@@ -6,7 +6,9 @@ import { undo } from '../../src/lib/server/app/history';
 import { collectList, homeNumbers, stillOut } from '../../src/lib/server/app/homeNumbers';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { petitionState, planRun } from '../../src/lib/server/app/petition';
-import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, type Collector, type WayBack } from '../../src/lib/server/app/report';
+import { holdsSheets, nameCollector, reportDue, saveBlank, saveReport, saveWayBack, sendReport, type Collector, type WayBack } from '../../src/lib/server/app/report';
+import { newestOpenAsk } from '../../src/lib/server/app/moreSheets';
+import type { FollowUp } from '../../src/lib/schedule/followUp';
 import { enterReport } from '../../src/lib/server/app/reportEntry';
 import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
@@ -328,6 +330,9 @@ describe('saving a report (moved)', () => {
 		// A cancelled booking is not offered.
 		await scoped().update(schema.booking, { state: 'cancelled' }, eq(schema.booking.source_key, 'app:b-13'));
 		expect((await reportDue(db, await group(), FINLEY, NOW)).map((d) => d.bookingKey)).toEqual([BOOKING]);
+		// Custody moved: the report is read only, so it is not offered (D1).
+		await scoped().update(schema.booking, { retriever: 'Alex Sample' }, eq(schema.booking.source_key, BOOKING));
+		expect(await reportDue(db, await group(), FINLEY, NOW)).toEqual([]);
 	});
 });
 
@@ -933,5 +938,174 @@ describe('naming the collector', () => {
 			await back({ how: 'pickup', where: '12 Sample St NE', when: 'after 5 pm' });
 			expect((await runs())[0]).toMatchObject({ booking_key: BOOKING, closes_run: drop.id });
 		});
+	});
+});
+
+describe('the follow-up: Send (D1, spec 6)', () => {
+	const NEXT = 'app:booking-finley-next';
+	const send = async (r: Partial<FollowUp>, key = BOOKING, now = NOW, person = FINLEY) =>
+		sendReport(db, await group(), person, key, { ...ANSWERED, ...r }, now);
+	const ANSWERED: FollowUp = { went: 'yes', what: null, signatures: 34, back: 'pickup', blank: null, place: 'good', time: null, note: null };
+	const counts = async () => ({
+		reports: (await scoped().select(schema.shift_report)).length,
+		changes: (await scoped().select(schema.change)).length,
+		asks: (await scoped().select(schema.sheet_ask)).length,
+		runs: (await scoped().select(schema.sheet_run)).length,
+		writes: (await scoped().select(schema.sheet_write)).length
+	});
+
+	test("No, I couldn't go saves only went, and finishes the report", async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		const r = await send({ went: 'no', what: 'x', signatures: 9, back: 'bring', blank: { count: 3, how: 'dropoff' }, place: 'no', time: 'y', note: 'z' });
+		expect(r).toEqual({ ok: true, next: 'thanks' });
+		const saved = await reportOf();
+		expect(saved).toMatchObject({ went: 'no', signatures: null, sheets: null, busy: null, go_back: null, note: null, return_how: null, places: null, answered_by: BY });
+		expect(saved.finished_at).toEqual(NOW);
+		expect((await bookingOf()).attendance).toBe('no-show');
+		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
+	});
+
+	test('a full answer saves one shift_report, the count on the booking, and the way back', async () => {
+		await moved();
+		expect(await send({ note: 'By the doors' })).toEqual({ ok: true, next: 'thanks' });
+		const rows = await scoped().select(schema.shift_report);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ booking_key: BOOKING, went: 'yes', signatures: 34, busy: 'busy', go_back: 'yes', note: 'By the doors', return_how: 'pickup', return_where: '12 Sample St NE', finished_at: NOW });
+		expect(await bookingOf()).toMatchObject({ attendance: 'showed', signatures: 34, with_circulator: 34, after_done: true });
+		// Moved: the pickup is an open run, as today's report makes one.
+		const runs = await scoped().select(schema.sheet_run);
+		expect(runs).toMatchObject([{ kind: 'pickup', person_key: FINLEY, runner: null, booking_key: BOOKING }]);
+	});
+
+	test('the place answers map to go back: good is yes, a different time is yes with the time in the note, not worth it is no', async () => {
+		await moved();
+		await send({ place: 'good' });
+		expect(await reportOf()).toMatchObject({ busy: 'busy', go_back: 'yes', note: null });
+		await moved();
+		await send({ place: 'time', time: 'Weekday evenings', note: 'Shady' });
+		expect(await reportOf()).toMatchObject({ busy: null, go_back: 'yes', note: 'Better time: Weekday evenings · Shady' });
+		await moved();
+		await send({ place: 'no' });
+		expect(await reportOf()).toMatchObject({ busy: null, go_back: 'no', note: null });
+	});
+
+	test('Yes, but at a different time or place is a Yes with what was different in the note', async () => {
+		await moved();
+		await send({ went: 'changed', what: 'Started an hour late' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', note: 'What was different: Started an hour late' });
+		expect((await bookingOf()).attendance).toBe('showed');
+	});
+
+	test("I'll bring them to you is today's handover way back, with nobody named", async () => {
+		await moved();
+		await send({ back: 'bring' });
+		expect(await reportOf()).toMatchObject({ return_how: 'handover', return_where: null, return_who_key: null });
+		expect(await scoped().select(schema.sheet_run)).toEqual([]);
+	});
+
+	test('pick them up with no address on People still saves: the organizer messages to set where', async () => {
+		await moved();
+		await db.update(schema.person).set({ home_address: null }).where(eq(schema.person.source_key, FINLEY));
+		expect(await send({ back: 'pickup' })).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf()).toMatchObject({ return_how: 'pickup', return_where: null });
+		expect((await scoped().select(schema.sheet_run))[0]).toMatchObject({ kind: 'pickup', where_text: null });
+	});
+
+	test('no signatures: no way back is saved', async () => {
+		await moved();
+		await send({ signatures: 0, back: null });
+		expect(await reportOf()).toMatchObject({ signatures: 0, return_how: null });
+	});
+
+	test('No, I need more asks for more sheets in the same Send: the ask, its run, and every coming booking on the way', async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		await send({ blank: { count: 3, how: 'dropoff' } });
+		const asks = await scoped().select(schema.sheet_ask);
+		expect(asks).toMatchObject([{ person_key: FINLEY, count: 3, how: 'dropoff', booking_key: NEXT, asked_at: NOW, closed_at: null }]);
+		const delivery = (await scoped().select(schema.sheet_run)).find((r) => r.kind === 'delivery');
+		expect(delivery).toMatchObject({ id: asks[0].run_id, sheets: 3, date: '2025-12-13' });
+		expect((await newestOpenAsk(db, orgId, FINLEY))?.id).toBe(asks[0].id);
+	});
+
+	test('Yes, I have enough asks for nothing', async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		await send({ blank: 'enough' });
+		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
+	});
+
+	test('one Send is one batch: one Undo takes back the report and the ask together', async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		await send({ blank: { count: 3, how: 'pickup' } });
+		const lines = await scoped().select(schema.change);
+		expect(lines.length).toBeGreaterThan(1);
+		expect(new Set(lines.map((l) => l.batch)).size).toBe(1);
+		expect(lines[0].batch).not.toBeNull();
+		expect((await undo(db, orgId, lines[0].id, DANA)).ok).toBe(true);
+		expect(await reportOf()).toBeUndefined();
+		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
+	});
+
+	test('Send pressed twice saves once: the second changes nothing and still lands on thanks', async () => {
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		await send({ blank: { count: 3, how: 'dropoff' } });
+		const after = await counts();
+		expect(await send({ signatures: 99, blank: { count: 7, how: 'pickup' } })).toEqual({ ok: true, next: 'thanks' });
+		expect(await counts()).toEqual(after);
+		expect(await reportOf()).toMatchObject({ signatures: 34 });
+		// Two at once: the group lock lets one through, the other sees it finished.
+		await moved();
+		await finleyShift(NEXT, '2025-12-13');
+		const both = await Promise.all([send({ blank: { count: 3, how: 'dropoff' } }), send({ blank: { count: 3, how: 'dropoff' } })]);
+		expect(both).toEqual([{ ok: true, next: 'thanks' }, { ok: true, next: 'thanks' }]);
+		expect(await scoped().select(schema.shift_report)).toHaveLength(1);
+		expect(await scoped().select(schema.sheet_ask)).toHaveLength(1);
+	});
+
+	test('a report saved part way by the old steps is finished by Send', async () => {
+		await moved();
+		await step('went', { went: 'yes' });
+		await send({ signatures: 12, back: 'bring' });
+		expect(await reportOf()).toMatchObject({ went: 'yes', signatures: 12, return_how: 'handover', finished_at: NOW });
+	});
+
+	test('refused: before the shift ends, on another person, a bad count, after custody moved, in mirror; nothing is written', async () => {
+		await moved();
+		const before = await counts();
+		expect(await send({}, BOOKING, new Date('2025-12-06T15:30:00Z'))).toEqual({ ok: false, why: 'You can tell us how it went once the shift is over.' });
+		expect(await send({}, BOOKING, NOW, 'email:someone@example.org')).toEqual({ ok: false, why: 'That shift is not yours.' });
+		for (const signatures of [-1, 2.5, 10_001]) expect(await send({ signatures })).toEqual({ ok: false, why: 'Type how many signatures you got. A guess is fine.' });
+		expect(await send({ back: null })).toEqual({ ok: false, why: 'Pick how the signed sheets get back to us.' });
+		expect(await send({ blank: { count: 0, how: 'pickup' } })).toEqual({ ok: false, why: 'Type how many sheets you would like.' });
+		expect(await send({ blank: { count: 501, how: 'pickup' } })).toEqual({ ok: false, why: 'Type how many sheets you would like.' });
+		expect(await send({ blank: { count: 2, how: 'post' as 'pickup' } })).toEqual({ ok: false, why: 'Pick how you want to get them.' });
+		expect(await send({ place: null })).toEqual({ ok: false, why: 'Pick one answer about the place.' });
+		expect(await send({ went: 'maybe' as 'yes' })).toEqual({ ok: false, why: 'Pick one answer.' });
+		await db.update(schema.booking).set({ retriever: 'Alex Sample' }).where(eq(schema.booking.source_key, BOOKING));
+		expect(await send({})).toEqual({ ok: false, why: 'Picked up. Thank you.' });
+		expect(await counts()).toEqual(before);
+		await moved(true, 'mirror');
+		expect(await send({})).toEqual({ ok: false, why: 'Change it in the workbook.' });
+		expect(await scoped().select(schema.shift_report)).toEqual([]);
+	});
+
+	test('the petition off: the count and the sheets answers are not saved', async () => {
+		await moved(false);
+		await send({ signatures: 34, back: 'pickup', blank: { count: 3, how: 'dropoff' } });
+		expect(await reportOf()).toMatchObject({ went: 'yes', signatures: null, return_how: null, go_back: 'yes' });
+		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
+	});
+
+	test('synced: the count is queued for With circulator, as today', async () => {
+		const { g, cell } = await synced();
+		const r = await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, back: 'bring' }, FRI, { writer: g.writer });
+		expect(r).toEqual({ ok: true, next: 'thanks' });
+		expect(await reportOf(CASEY_THU)).toMatchObject({ signatures: 34, return_how: 'handover', finished_at: FRI });
+		expect((await writesTo('id4')).map((w) => w.cells)).toEqual([{ [CIRC]: '34' }]);
+		expect(cell('id4', CIRC)).toBe(34);
 	});
 });

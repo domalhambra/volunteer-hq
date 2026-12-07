@@ -192,9 +192,10 @@
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	{#if data.report}
-		<section class="paper panel">
-			<div class="plate"><h2>{data.report.question}</h2></div>
-			<div class="pad"><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></div>
+		<section class="fu-band" aria-label="How did your shift go">
+			<h2>{data.report.question}</h2>
+			<p>{data.report.line}</p>
+			<p><Button variant={data.reportPrimary ? 'primary' : 'row'} href={`/v/${data.token}/report?booking=${encodeURIComponent(data.report.bookingKey)}`}>Tell us how it went</Button></p>
 		</section>
 	{/if}
 
@@ -649,6 +650,22 @@
 	}
 	h1 + .quiet {
 		margin-top: calc(-1 * var(--space-2));
+	}
+	/* The after-shift band (spec 6, the mockup's fu-band): limonite wash, a limonite rule on the left. */
+	.fu-band {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		background: var(--limonite-wash);
+		border-left: 6px solid var(--limonite-fill);
+		border-radius: var(--radius);
+		color: var(--text);
+	}
+	.fu-band h2,
+	.fu-band p {
+		margin: 0;
+		color: var(--text-strong);
 	}
 	.steps {
 		list-style: none;

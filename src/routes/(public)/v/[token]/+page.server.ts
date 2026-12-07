@@ -8,7 +8,7 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { addDays, dateWords, dayMonthWords, dayWords, daysBetween, timeWords, todayIn, weekdayWords, zonedInstant } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, dayWords, daysBetween, timeWords, todayIn, zonedInstant } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, keeperWho, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
@@ -124,8 +124,8 @@ export const load: PageServerLoad = async (event) => {
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
 
 	const plans = group.petition_on ? await plansFor(getDb(), group.id, person.source_key) : [];
-	// G21: a report due leads the page; the first one, oldest first.
-	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now))[0] : undefined;
+	// G21: a report due leads the page; the first one, oldest first. The band shows from the day after the shift (spec 6).
+	const due = canChange(group.mode) ? (await reportDue(getDb(), group, person.source_key, now)).find((d) => d.shift.date < today) : undefined;
 	const runner = runsSheets(group, person) ? await runnerView(group, person.source_key, person.home_quadrant, today) : null;
 	// G14: who brings the volunteer's sheets, once a runner is named (moved, petition on).
 	const sheetsComing = moved && group.petition_on ? await yourSheets(getDb(), group.id, person.source_key, today) : [];
@@ -184,7 +184,15 @@ export const load: PageServerLoad = async (event) => {
 		spotsPrimary: key === 'spots',
 		reportPrimary: key === 'report',
 		group: group.name,
-		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
+		// The after-shift band (spec 6): "How did <day> go?", "<time> at <place>. Three quick questions."
+		report: due
+			? {
+					bookingKey: due.bookingKey,
+					started: due.started,
+					question: `How did ${dayMonthWords(due.shift.date)} go?`,
+					line: `${timeWords(due.shift.start, due.shift.end)} at ${due.shift.where}. ${group.petition_on ? 'Three' : 'Two'} quick questions.`
+				}
+			: null,
 		petitionOn: group.petition_on,
 		// 4.5: I need more sheets, under Your shifts, with the petition on and a coming booking.
 		moreHref: group.petition_on && canChange(group.mode) && live.length > 0 ? `/v/${token}/more` : null,

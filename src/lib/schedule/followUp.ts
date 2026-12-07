@@ -1,0 +1,202 @@
+/**
+ * The after-shift follow-up's answers, carried in the address until Send
+ * (spec 6, the 4.3 pattern of `picks.ts`). Pure: the report page reads them
+ * from the query and writes them back with `draftQuery`, so each step is its
+ * own page, Back walks back a step, and it works without JavaScript. Nothing
+ * here writes; `toFollowUp` hands Send its answers.
+ */
+import { MAX_ASK } from './moreWords';
+import { COUNT_MAX } from './counts';
+
+export type Went = 'yes' | 'changed' | 'no';
+export type Back = 'pickup' | 'bring';
+export type PlaceAnswer = 'good' | 'time' | 'no';
+export type GetHow = 'pickup' | 'dropoff';
+
+/** What Send saves (spec 6). Each answer is null when its question was not asked. */
+export type FollowUp = {
+	went: Went;
+	what: string | null;
+	signatures: number | null;
+	back: Back | null;
+	blank: 'enough' | { count: number; how: GetHow } | null;
+	place: PlaceAnswer | null;
+	time: string | null;
+	note: string | null;
+};
+
+/** The answers so far, as the address holds them: anything not answered, or not valid, is null. */
+export type Draft = {
+	went: Went | null;
+	what: string | null;
+	sig: number | null;
+	back: Back | null;
+	blank: 'enough' | 'more' | null;
+	n: number | null;
+	how: GetHow | null;
+	place: PlaceAnswer | null;
+	time: string | null;
+	note: string | null;
+};
+
+/**
+ * Which questions the person gets: `petitionOn` asks the Sheets step;
+ * `nextShift` (another booking ahead) asks the blank-sheets question in it.
+ */
+export type Shape = { petitionOn: boolean; nextShift: boolean };
+
+export type FuStep = 'went' | 'sheets' | 'place' | 'check';
+
+/** What a step says when a question is not answered: the mockup's words, shared with Send's own checks. */
+export const MISSING = {
+	went: 'Pick one answer.',
+	signatures: 'Type how many signatures you got. A guess is fine.',
+	back: 'Pick how the signed sheets get back to us.',
+	blank: 'Say whether you have blank sheets left.',
+	count: 'Type how many sheets you would like.',
+	how: 'Pick how you want to get them.',
+	place: 'Pick one answer about the place.'
+} as const;
+
+/** The longest free text kept from the address. */
+export const MAX_TEXT = 500;
+
+const WENT = ['yes', 'changed', 'no'] as const;
+const BACK = ['pickup', 'bring'] as const;
+const BLANK = ['enough', 'more'] as const;
+const HOW = ['pickup', 'dropoff'] as const;
+const PLACE = ['good', 'time', 'no'] as const;
+const STEPS = ['went', 'sheets', 'place', 'check'] as const;
+
+const one = <T extends string>(list: readonly T[], v: string | null): T | null => list.find((x) => x === v) ?? null;
+const words = (v: string | null) => {
+	const t = (v ?? '').trim();
+	return t === '' ? null : t.slice(0, MAX_TEXT);
+};
+const whole = (v: string | null, min: number, max: number) => {
+	const t = (v ?? '').trim();
+	if (!/^\d+$/.test(t)) return null;
+	const n = Number(t);
+	return n >= min && n <= max ? n : null;
+};
+
+/** Drops every answer that does not fit the answers before it, or the shape. */
+function tidy(d: Draft, shape: Shape): Draft {
+	const out = { ...d };
+	if (out.went !== 'changed') out.what = null;
+	const sheets = out.went !== null && out.went !== 'no' && shape.petitionOn;
+	if (!sheets) Object.assign(out, { sig: null, back: null, blank: null });
+	if (out.sig === null || out.sig === 0) out.back = null;
+	if (!shape.nextShift) out.blank = null;
+	if (out.blank !== 'more') Object.assign(out, { n: null, how: null });
+	if (out.went === 'no') Object.assign(out, { place: null, time: null, note: null });
+	if (out.place !== 'time') out.time = null;
+	return out;
+}
+
+/** The answers from the address. A value that is not one of the answers, or out of range, reads as unanswered. */
+export function readDraft(q: URLSearchParams, shape: Shape): Draft {
+	return tidy(
+		{
+			went: one(WENT, q.get('went')),
+			what: words(q.get('what')),
+			sig: whole(q.get('sig'), 0, COUNT_MAX),
+			back: one(BACK, q.get('back')),
+			blank: one(BLANK, q.get('blank')),
+			n: whole(q.get('n'), 1, MAX_ASK),
+			how: one(HOW, q.get('how')),
+			place: one(PLACE, q.get('place')),
+			time: words(q.get('time')),
+			note: words(q.get('note'))
+		},
+		shape
+	);
+}
+
+/** The address for the answers, without a leading "?". Unanswered ones are left out. */
+export function draftQuery(d: Draft): string {
+	const q = new URLSearchParams();
+	for (const [k, v] of Object.entries(d)) if (v !== null) q.set(k, String(v));
+	return q.toString();
+}
+
+/** The steps this person walks: three and Check and send; Did you go and Check and send after No. */
+export function stepsOf(d: Draft, shape: Shape): FuStep[] {
+	if (d.went === 'no') return ['went', 'check'];
+	return shape.petitionOn ? ['went', 'sheets', 'place', 'check'] : ['went', 'place', 'check'];
+}
+
+/** What is missing on a step, in the mockup's words, or null when it is answered. */
+export function problemAt(step: FuStep, d: Draft, shape: Shape): string | null {
+	if (step === 'went') return d.went ? null : MISSING.went;
+	if (step === 'sheets') {
+		if (d.sig === null) return MISSING.signatures;
+		if (d.sig > 0 && !d.back) return MISSING.back;
+		if (shape.nextShift) {
+			if (!d.blank) return MISSING.blank;
+			if (d.blank === 'more' && d.n === null) return MISSING.count;
+			if (d.blank === 'more' && !d.how) return MISSING.how;
+		}
+		return null;
+	}
+	if (step === 'place') return d.place ? null : MISSING.place;
+	return null;
+}
+
+/** The first step with a question unanswered, or Check and send when every one is. */
+export function gapOf(d: Draft, shape: Shape): FuStep {
+	return stepsOf(d, shape).find((s) => problemAt(s, d, shape) !== null) ?? 'check';
+}
+
+/** The step to show: the one asked for, unless it is not on this path or an earlier one is unanswered. */
+export function stepOf(asked: string | null, d: Draft, shape: Shape): FuStep {
+	const steps = stepsOf(d, shape);
+	const want = one(STEPS, asked) ?? 'went';
+	const gap = gapOf(d, shape);
+	if (!steps.includes(want)) return gap;
+	return steps.indexOf(want) <= steps.indexOf(gap) ? want : gap;
+}
+
+export function nextStep(step: FuStep, d: Draft, shape: Shape): FuStep {
+	const steps = stepsOf(d, shape);
+	return steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? 'check';
+}
+
+/** The step Back goes to, or null on the first (Back then leaves for the own link). */
+export function prevStep(step: FuStep, d: Draft, shape: Shape): FuStep | null {
+	const steps = stepsOf(d, shape);
+	const i = steps.indexOf(step);
+	return i > 0 ? steps[i - 1] : null;
+}
+
+/**
+ * A choice pressed on a step (`went:changed`, `blank:more`, `place:time`),
+ * with what hung off the old choice cleared. Anything else changes nothing.
+ */
+export function applySet(d: Draft, set: string | null): Draft {
+	const [k, v] = (set ?? '').split(':');
+	if (k === 'went' && one(WENT, v)) {
+		const went = v as Went;
+		const out = { ...d, went, what: went === 'changed' ? d.what : null };
+		return went === 'no' ? { ...out, sig: null, back: null, blank: null, n: null, how: null, place: null, time: null, note: null } : out;
+	}
+	if (k === 'blank' && one(BLANK, v)) return v === 'enough' ? { ...d, blank: 'enough', n: null, how: null } : { ...d, blank: 'more' };
+	if (k === 'place' && one(PLACE, v)) return { ...d, place: v as PlaceAnswer, time: v === 'time' ? d.time : null };
+	return d;
+}
+
+/** The answers Send takes, or null while any asked question is unanswered. */
+export function toFollowUp(d: Draft, shape: Shape): FollowUp | null {
+	if (!d.went || gapOf(d, shape) !== 'check') return null;
+	if (d.went === 'no') return { went: 'no', what: null, signatures: null, back: null, blank: null, place: null, time: null, note: null };
+	return {
+		went: d.went,
+		what: d.what,
+		signatures: d.sig,
+		back: d.back,
+		blank: d.blank === 'enough' ? 'enough' : d.blank === 'more' && d.n !== null && d.how ? { count: d.n, how: d.how } : null,
+		place: d.place,
+		time: d.time,
+		note: d.note
+	};
+}

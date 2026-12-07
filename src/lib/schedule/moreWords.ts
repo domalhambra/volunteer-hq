@@ -1,3 +1,6 @@
+/** The most sheets one ask takes, as the count question on booking (A1 carry). */
+export const MAX_ASK = 500;
+
 /**
  * The thanks after "I need more sheets" (spec 4.5), in the mockup's words:
  * the count, how they come, "we message you to set when and where", and, with

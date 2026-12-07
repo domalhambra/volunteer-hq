@@ -10,14 +10,15 @@ import { flush } from './book';
 import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, canChange, writesWorkbook } from './mode';
 import { myShifts } from './volunteer';
+import { MAX_ASK } from '../../schedule/moreWords';
 
 export type SheetAsk = typeof schema.sheet_ask.$inferSelect;
 type Group = typeof schema.org.$inferSelect;
 type Run = typeof schema.sheet_run.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
 
-/** The most sheets one ask takes, as the count question on booking (A1 carry). */
-export const MAX_ASK = 500;
+/** The most sheets one ask takes (moreWords keeps it, so pure modules share it). */
+export { MAX_ASK };
 
 const blank = (v: string | null | undefined) => (v ?? '').trim() === '';
 /** The address on People, with the unit, or null. */
@@ -45,81 +46,102 @@ export async function askMore(
 	a: { count: number; how: 'pickup' | 'dropoff' },
 	now: Date
 ): Promise<{ id: string; comingShifts: number }> {
+	const sent = { queued: false };
+	const result = await inGroup(db, group.id, async (t) => {
+		const done = await askMoreIn(t, group, personKey, a, now, { by: `volunteer:${personKey}`, batch: newBatch() });
+		sent.queued = done.queued;
+		return { id: done.id, comingShifts: done.comingShifts };
+	});
+	if (sent.queued) await flush(db, group.id, now);
+	return result;
+}
+
+/**
+ * `askMore` in the caller's transaction, which already holds the group's lock,
+ * with its history lines in the caller's batch: the follow-up's Send asks in
+ * the same transaction and batch as the report (D1), so one Undo takes back
+ * both and no lock is taken twice. `queued` is true when a workbook write
+ * waits: the caller sends it once its transaction commits. The same checks
+ * and throws as `askMore`.
+ */
+export async function askMoreIn(
+	t: Db,
+	group: Group,
+	personKey: string,
+	a: { count: number; how: 'pickup' | 'dropoff' },
+	now: Date,
+	who: { by: string; batch: string }
+): Promise<{ id: string; comingShifts: number; queued: boolean }> {
 	if (!canChange(group.mode) || !group.petition_on) throw new Error('more sheets is not on for this group');
 	if (!Number.isInteger(a.count) || a.count < 1 || a.count > MAX_ASK) throw new Error('more sheets needs a count from 1 to 500');
 	if (a.how !== 'pickup' && a.how !== 'dropoff') throw new Error('more sheets needs pickup or dropoff');
 	const orgId = group.id;
-	const sent = { queued: false };
-	const result = await inGroup(db, orgId, async (t) => {
-		const scoped = forOrg(t, orgId);
-		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
-		if (!person) throw new Error('more sheets: no such person');
-		const coming = (await myShifts(t, group, personKey, now)).filter((m) => m.state !== 'cancelled');
-		const next = coming[0] ?? null;
-		const today = todayIn(group.time_zone, now);
-		const short = shortName(person.name);
-		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
-		const open = await newestOpenAsk(t, orgId, personKey);
-		// Review Focus 4: a second ask the same day changes the first only while that one is unanswered (fix round 1, I1).
-		const same = open && todayIn(group.time_zone, open.asked_at) === today && (await unanswered(t, group, open, now)) ? open : null;
+	let queued = false;
+	const scoped = forOrg(t, orgId);
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	if (!person) throw new Error('more sheets: no such person');
+	const coming = (await myShifts(t, group, personKey, now)).filter((m) => m.state !== 'cancelled');
+	const next = coming[0] ?? null;
+	const today = todayIn(group.time_zone, now);
+	const short = shortName(person.name);
+	const open = await newestOpenAsk(t, orgId, personKey);
+	// Review Focus 4: a second ask the same day changes the first only while that one is unanswered (fix round 1, I1).
+	const same = open && todayIn(group.time_zone, open.asked_at) === today && (await unanswered(t, group, open, now)) ? open : null;
 
-		// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
-		let runId = same?.run_id ?? null;
-		if (appEdits(group.mode)) {
-			const [run] = runId ? await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId)) : [];
-			const date = next?.shift.date ?? today;
-			const runWords = `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.`;
-			if (a.how === 'dropoff') {
-				if (waiting(run)) {
-					if (run.sheets !== a.count || run.date !== date) await updateTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', run.id, { sheets: a.count, date });
-				} else if (!run) {
-					const made = await insertTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', {
-						kind: 'delivery',
-						person_key: personKey,
-						runner: null,
-						runner_key: null,
-						date,
-						where_text: homeOf(person),
-						sheets: a.count,
-						runner_knows: false
-					});
-					runId = String(made.row.id);
-				}
-			} else if (waiting(run)) {
-				await deleteTracked(t, orgId, { ...who, words: `The drop-off for ${short} is off the plan.` }, 'sheet_run', run.id);
-				runId = null;
+	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
+	let runId = same?.run_id ?? null;
+	if (appEdits(group.mode)) {
+		const [run] = runId ? await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId)) : [];
+		const date = next?.shift.date ?? today;
+		const runWords = `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.`;
+		if (a.how === 'dropoff') {
+			if (waiting(run)) {
+				if (run.sheets !== a.count || run.date !== date) await updateTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', run.id, { sheets: a.count, date });
+			} else if (!run) {
+				const made = await insertTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', {
+					kind: 'delivery',
+					person_key: personKey,
+					runner: null,
+					runner_key: null,
+					date,
+					where_text: homeOf(person),
+					sheets: a.count,
+					runner_knows: false
+				});
+				runId = String(made.row.id);
 			}
+		} else if (waiting(run)) {
+			await deleteTracked(t, orgId, { ...who, words: `The drop-off for ${short} is off the plan.` }, 'sheet_run', run.id);
+			runId = null;
 		}
+	}
 
-		// Synced: a new lot of paper, written the way an answer's stack is (13.5).
-		let stackId = same?.stack_id ?? null;
-		if (writesWorkbook(group.mode)) {
-			const stackWords = `A stack of ${sheetsWord(a.count)} for ${short}.`;
-			if (stackId) {
-				const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId));
-				if (stack && stack.sheets !== a.count) await updateTracked(t, orgId, { ...who, words: stackWords }, 'sheet_stack', stackId, { sheets: a.count });
-			} else {
-				const made = await insertTracked(t, orgId, { ...who, words: stackWords }, 'sheet_stack', { person_key: personKey, sheets: a.count, opened_at: now });
-				stackId = String(made.row.id);
-			}
-			const r = await syncStack(t, orgId, stackId);
-			if (r && r.queued.length > 0) sent.queued = true;
-		}
-
-		const fields = { count: a.count, how: a.how, asked_at: now, booking_key: next?.bookingKey ?? null, run_id: runId, stack_id: stackId };
-		const words = `${short} asks for ${sheetsWord(a.count)} more, ${a.how === 'pickup' ? 'to pick up' : 'to be dropped off'}.`;
-		let id: string;
-		if (same) {
-			await updateTracked(t, orgId, { ...who, words }, 'sheet_ask', same.id, fields);
-			id = same.id;
+	// Synced: a new lot of paper, written the way an answer's stack is (13.5).
+	let stackId = same?.stack_id ?? null;
+	if (writesWorkbook(group.mode)) {
+		const stackWords = `A stack of ${sheetsWord(a.count)} for ${short}.`;
+		if (stackId) {
+			const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, stackId));
+			if (stack && stack.sheets !== a.count) await updateTracked(t, orgId, { ...who, words: stackWords }, 'sheet_stack', stackId, { sheets: a.count });
 		} else {
-			const made = await insertTracked(t, orgId, { ...who, words }, 'sheet_ask', { ...fields, person_key: personKey });
-			id = String(made.row.id);
+			const made = await insertTracked(t, orgId, { ...who, words: stackWords }, 'sheet_stack', { person_key: personKey, sheets: a.count, opened_at: now });
+			stackId = String(made.row.id);
 		}
-		return { id, comingShifts: coming.length };
-	});
-	if (sent.queued) await flush(db, orgId, now);
-	return result;
+		const r = await syncStack(t, orgId, stackId);
+		if (r && r.queued.length > 0) queued = true;
+	}
+
+	const fields = { count: a.count, how: a.how, asked_at: now, booking_key: next?.bookingKey ?? null, run_id: runId, stack_id: stackId };
+	const words = `${short} asks for ${sheetsWord(a.count)} more, ${a.how === 'pickup' ? 'to pick up' : 'to be dropped off'}.`;
+	let id: string;
+	if (same) {
+		await updateTracked(t, orgId, { ...who, words }, 'sheet_ask', same.id, fields);
+		id = same.id;
+	} else {
+		const made = await insertTracked(t, orgId, { ...who, words }, 'sheet_ask', { ...fields, person_key: personKey });
+		id = String(made.row.id);
+	}
+	return { id, comingShifts: coming.length, queued };
 }
 
 /**

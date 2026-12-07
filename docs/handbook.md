@@ -97,7 +97,7 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 
 ### The signature collection report
 
-- After a shift, the volunteer's own link asks for their **signature collection report**, one question to a screen: did they go, about how many signatures and sheets, places worth petitioning, how the sheets come back and when. The thank-you screen offers another shift.
+- From the day after a shift, the volunteer's own link opens with a band, **How did <day> go?**, and **Tell us how it went**. The follow-up is three questions and **Check and send**: did they go; how many signatures, how the signed sheets get back (picked up from them, or they bring them), and, when another shift is booked, whether they have blank sheets left for it; and what the place was like. Nothing is saved until **Send**. "No, I need more" asks for more sheets on Send, like **I need more sheets**. The thank-you screen offers another shift and an optional line for a good place to petition.
 - Messages writes the ask for you to send. Updates lists a missing report 2 days after the shift with **Enter <first>'s report**, which opens the same questions for you.
 - In a moved group the report fills in **After a shift**: attendance and signatures are prefilled from it.
 - The report locks once the campaign has the sheets, so a late change cannot undo a receipt.

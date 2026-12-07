@@ -130,7 +130,7 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | 3b075949 | Make the booking area read as booking more | 4.1 | built (A4, 2026-12-07) |
 | ce9106a7 | Carrying as a question to update now | 7 | mocked |
 | d74f0bfa | Coordination happens by phone | 7 | mocked |
-| 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | mocked |
+| 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag built in A5 and B1 |
 | 4d20df48 | Location on board cards | 8.2 | mocked |
 | 19c438bb | "When and where" | 7, 8.2 | mocked |
 | a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | mocked |
@@ -174,3 +174,14 @@ Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/j
 - **No Setup form saved:** a moved group links its own sign-up form (`/join/<slug>/new`) under the same words; a synced group says "Ask your organizer for the Setup form." The mockup has no such state.
 - **Width and type:** the public frame's 36rem column, where the mockup's desktop is 720px; the field is 20px (the section-heading token), where the mockup's is 22px; the frame's bar says "Volunteer HQ" with the group's name above the title, where the mockup's bar names the group and "Volunteer shifts".
 - **The empty-field message** ("Type your phone number or email.") shows only when the browser lets an empty field through; the field is `required`.
+
+## Build check: Own link, after a shift (Task D1, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, the made-up group moved over with `?dev-move`, `/v/preview-link-for-a-made-up-volunteer-000001`, a made-up volunteer with a past shift and one booked ahead) against the mockup's "Own link, after a shift" view (fuBand, fu1HTML to fuThanksHTML), at 390px and 1280px. Thread 23ab84f5 (the blank-sheets question): `checked`. State: `checked` for the band, the four steps and Thanks. The words and the order match on every screen: the band (How did <day> go?, "<time> at <place>. Three quick questions.", Tell us how it went, primary, above Your shifts, limonite wash with the left rule); Did you go to your shift? with the three answers as large keys and "What was different?" under the second; Sheets with the count, the two ways back and the line under them, and "Do you have blank sheets left for your next shift, <day>?" only with a booking ahead, its "No, I need more" opening the 4.3 count and how questions; What was the place like? with its three answers, "What time would be better?" under the second, and the optional note; Check and send with every answer and its Change, "Nothing is sent until you press the blue button.", Send; Thanks with the count line, the signed-sheets line, the blank-sheets line ("We get 3 blank sheets to you before Thursday 10 December too. Your shift shows "sheets on the way" until they reach you.") and the place line, then Book another shift. The clicks match: a choice, Next, three times, then Send (the mockup's count). Browser Back walks back one step before Send, and after Send it lands on Thanks. Differences:
+
+- **Kept from the spec, not in the mockup:** "Know a good place to petition?" under Thanks, with Send this place (13.3, ruled); "I need more sheets" under Thanks when no blank sheets were asked for (spec 6; the mockup shows it in the same place).
+- **No script:** a choice key reloads the step, so on a phone the page returns to its top; the mockup re-renders in place. Enter in a field is Next.
+- **The public frame:** the 36rem column at 1280px, where the mockup's desktop is 720px; the radios for the way back and the fieldset are the public frame's boxed choices, as on Sheets and More sheets; the mockup draws plain radios.
+- **Check and send** keeps a little space under the last row inside the panel before Send.
+- **The band** waits for the day after the shift and skips a report custody made read only (Decisions, D1); the mockup has one past shift.
+- **Not in this task:** what organizers see on Updates (spec 6, the last bullet; the mockup's org-note).
