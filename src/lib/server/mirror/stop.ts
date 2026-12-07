@@ -35,6 +35,7 @@ export async function stopReading(db: Db, orgId: string): Promise<void> {
 			schema.count_change,
 			schema.count_source,
 			schema.home_setting,
+			schema.email_template,
 			schema.person,
 			schema.place,
 			schema.event,

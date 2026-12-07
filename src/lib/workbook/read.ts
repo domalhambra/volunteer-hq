@@ -11,6 +11,8 @@ import { parsePlaces } from './tabs/places';
 import { parsePriorities, type PriorityRow } from './tabs/priorities';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
+import { EMAIL_TEMPLATES, readEmailTemplates, type EmailTemplateRow } from './tabs/emailTemplates';
+import { EMAILS, checkTemplate, usable, type TemplateKey } from '../schedule/templates';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
 
@@ -158,6 +160,8 @@ export type ReadResult =
 			columns: Record<string, Record<string, number>>;
 			/** The optional Home data tab: typed signature counts, their history, and Home's Settings. Absent when the workbook has none. */
 			homeData?: HomeData;
+			/** The optional Email templates tab, as typed. Absent when the workbook has none. */
+			emailTemplates?: EmailTemplateRow[];
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
@@ -535,7 +539,22 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
-	problems.sort((a, b) => TAB_ORDER.indexOf(a.tab) - TAB_ORDER.indexOf(b.tab) || a.row - b.row);
+	const templates = emailTemplatesOf(wb);
+	if (templates) {
+		// Each email the app cannot use as typed: listed on its subject line, row 1 when it is not there. No text is carried.
+		for (const key of Object.keys(EMAILS) as TemplateKey[]) {
+			const found = templates.find((t) => t.key === key);
+			const check = checkTemplate(key, found ? { subject: found.subject, body: found.body } : null);
+			if (usable(check)) continue;
+			problems.push({ tab: EMAIL_TEMPLATES.name, row: found?.row ?? 1, kind: `template-${check.kind}` as ProblemKind, column: EMAILS[key].name });
+		}
+	}
+
+	const order = (tab: string) => {
+		const at = TAB_ORDER.indexOf(tab);
+		return at < 0 ? TAB_ORDER.length : at;
+	};
+	problems.sort((a, b) => order(a.tab) - order(b.tab) || a.row - b.row);
 
 	// Only the tabs the app writes by its own IDs. The Sheet log keeps its
 	// own S#### IDs and Places has none: never stamp either.
@@ -582,8 +601,15 @@ export function readWorkbook(given: Workbook): ReadResult {
 		columns: Object.fromEntries(
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
 		),
-		...homeDataOf(wb)
+		...homeDataOf(wb),
+		...(templates ? { emailTemplates: templates } : {})
 	};
+}
+
+/** The Email templates tab when the workbook has it (found by title), else null. */
+function emailTemplatesOf(wb: Workbook): EmailTemplateRow[] | null {
+	const title = Object.keys(wb).find((t) => norm(t) === norm(EMAIL_TEMPLATES.name));
+	return title ? readEmailTemplates(wb[title]) : null;
 }
 
 /** The Home data tab when the workbook has it, found by title as the other tabs are. */

@@ -28,7 +28,13 @@ export type ProblemKind =
 	| 'too-many-places'
 	| 'event-other-day'
 	| 'unknown-type'
-	| 'unknown-buddy';
+	| 'unknown-buddy'
+	| 'template-blank'
+	| 'template-unknown'
+	| 'template-unfit'
+	| 'template-subject-lines'
+	| 'template-needs'
+	| 'template-missing';
 
 /** `row` is the 1-based sheet row and `column` the exact header text. A problem never holds a cell value. */
 export type Problem = { tab: string; row: number; kind: ProblemKind; column?: string };
