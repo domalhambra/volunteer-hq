@@ -221,9 +221,9 @@ WHERE "source" IN ('organizer', 'volunteer', 'signup')
 
 - [ ] **Step 1: Write the failing tests** (pattern from `tests/routes/setupFormJob.test.ts`): the home lists the four step names in order with their counts and the next name; an empty step says "All sent" and is not a link; `/messages/remind` shows "Email 1 of N" and "To <first>" for the soonest reminder; `?at=` of the second shows "Email 2 of N"; Skip for now links to the next about and the last one wraps to the first; a stale `?at=` shows the first (Review Focus 2); a person with neither email nor phone shows "No email or phone on file." and Copy the message (Review Focus 1); after `sent`, the redirect lands on `/messages/remind`; an empty step shows the next-step key; the nav pill shows the waiting count; `/messages/link` and `/messages?only=` still render.
 - [ ] **Step 2: Run** `npx vitest run tests/routes/messagesSteps.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** the pages to the mockup, with tokens only.
+- [ ] **Step 3: Implement** the pages to the mockup, with tokens only. Build every row of "Parity checklist: by step" in `docs/superpowers/mockups/2026-12-07-messages-queue/parity.md` (H1 to H9, S1 to S16) and set each to `built`.
 - [ ] **Step 4: Run** `npm test && npm run check && npm run build`. Expected: PASS.
-- [ ] **Step 5: Parity check** (`docs/mockup-parity.md`): run `VHQ_DEV=seeded npm run dev`, take the built `/messages` and `/messages/remind` and the mockup's `#grouped` and `#step-remind` at 390px and 1280px, list every difference in `docs/superpowers/mockups/2026-12-07-messages-queue/parity.md`, fix each or record it for Dom.
+- [ ] **Step 5: Parity check** (`docs/mockup-parity.md`): run `VHQ_DEV=seeded npm run dev`, take the built `/messages` and `/messages/remind` and the mockup's `#grouped` and `#step-remind` at 390px and 1280px, walk the checklist row by row, set each to `checked` with the date or write the difference beside it, fix each difference or record it for Dom.
 - [ ] **Step 6: Commit** `git commit -m "Messages by step: the step home, one email at a time, and the waiting count"`.
 
 ### Task 9: Docs
