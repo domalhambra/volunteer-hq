@@ -74,7 +74,7 @@ describe("You're booked", () => {
 		expect(o!.due.words).toBe('Send now');
 		expect(o!.due.at).toEqual(SECOND_READ);
 		expect(o!.message.body).toContain(`${ORIGIN}/v/`);
-		// Dennis's words are on it, held until he approves them.
+		// Dennis's words are on it, held until Dennis approves them.
 		expect(o!.message.lines?.some((l) => l.held && l.text.startsWith('- '))).toBe(true);
 	});
 

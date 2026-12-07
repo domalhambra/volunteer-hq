@@ -1,7 +1,7 @@
 /**
  * The lines only Dennis can supply: the "Before your shift" list in the You're
  * booked email and the campaign contact line in the reminder. Each is held out
- * of the email until he approves it, or while a [bracketed] placeholder is left.
+ * of the email until Dennis approves it, or while a [bracketed] placeholder is left.
  */
 export type Line = { text: string; held: boolean };
 

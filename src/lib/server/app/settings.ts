@@ -323,7 +323,7 @@ const tidy = (words: string) => words.replace(/\r\n?/g, '\n').replace(/\s+$/, ''
 
 /**
  * Stores Dennis's words for an email block. Any change from what is stored
- * (null counts as the default) takes his approval back (Dom, 2026-12-07).
+ * (null counts as the default) takes Dennis's approval back (Dom, 2026-12-07).
  */
 export async function saveWords(db: Db, orgId: string, by: string, block: WordsBlock, words: string): Promise<{ changed: boolean }> {
 	const b = BLOCKS[block];

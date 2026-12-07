@@ -200,7 +200,7 @@ export const actions: Actions = {
 		flash(event.cookies, 'Saved. Volunteers see this when their link is turned off.');
 		redirect(303, back);
 	},
-	// Dennis's words in the emails: any edit takes his approval back; approval is its own press.
+	// Dennis's words in the emails: any edit takes the approval back; approval is its own press.
 	words: async (event) => {
 		const { org, member } = organizer(event);
 		const form = await event.request.formData();

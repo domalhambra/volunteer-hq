@@ -143,7 +143,7 @@
 	<section class="paper">
 		<div class="plate"><h2>Words in emails</h2></div>
 		<div class="card">
-			<p class="quiet">Dennis supplies these. A line stays out of the email until he approves it, and any edit takes his approval back.</p>
+			<p class="quiet">Dennis supplies these. A line stays out of the email until Dennis approves it, and any edit takes the approval back.</p>
 			{#each [{ block: 'before_shift', title: 'Before your shift list', hint: 'One item per line.', rows: 8 }, { block: 'day_contact', title: 'Campaign contact', hint: 'Name and number, shown as "Questions on the day".', rows: 2 }] as b (b.block)}
 				{@const w = data.emailWords[b.block as 'before_shift' | 'day_contact']}
 				<form method="POST" action="?/words" class="stack">

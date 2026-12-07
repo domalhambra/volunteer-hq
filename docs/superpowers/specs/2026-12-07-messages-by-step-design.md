@@ -1,6 +1,6 @@
 # Messages by step: the right email at the right time
 
-Status: approved by Dom 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-messages-by-step.md`.
+Status: Built 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-messages-by-step.md`.
 Mockup: `docs/superpowers/mockups/2026-12-07-messages-queue/s/proposed-messages.html`, published as the private artifact "Proposed: Messages, two layouts" (https://claude.ai/artifact/1UX3RL1mEvPToFQTaePBr9). Its parity notes and comment threads: `docs/superpowers/mockups/2026-12-07-messages-queue/parity.md`.
 Builds on: section 8 of `2026-12-03-volunteer-scheduling-design.md` (Messages), and `2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (the sheets question, the after-event report, the Pipeline). Where this document and section 8 disagree, this one wins.
 Sources: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Granola note "Volunteer HQ review", pipeline steps 4, 6, 8 and 9); Dom's direction and mockup comments of 7 December 2026.

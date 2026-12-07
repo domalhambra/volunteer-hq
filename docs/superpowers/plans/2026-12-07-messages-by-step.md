@@ -109,7 +109,7 @@ WHERE "source" IN ('organizer', 'volunteer', 'signup')
   - `messages.test.ts`: `booked` with ready words and a ready contact has a body containing `Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.` and `Questions on the day: Sam Example, 555-0100`, and no `lines`; with the default (bracketed) words its body has no `[` and `lines` holds 3 held lines; with nothing ready the body has no `Before your shift:` and no blank-line pair; `reminder` and `placeReminder` put the contact line before `Bringing a friend?`; `gmailLink` of a message with held lines contains none of their text.
   - `messageCard.test.ts`: rendering a message with held lines shows `3 lines wait for Dennis` and each held line inside an element with class `held`; Copy the message copies `body` only.
 - [ ] **Step 2: Run** the three files. Expected: FAIL.
-- [ ] **Step 3: Implement** the module, the template changes, and the preview: when `message.lines` is set, the full-message block renders each line, held ones in `<span class="held">`, followed by the tag "N lines wait for Dennis" and "Left out of the email until he fills them in." (mockup `#step-confirm`).
+- [ ] **Step 3: Implement** the module, the template changes, and the preview: when `message.lines` is set, the full-message block renders each line, held ones in `<span class="held">`, followed by the tag "N lines wait for Dennis" and "Left out of the email until Dennis fills them in." (mockup `#step-confirm`).
 - [ ] **Step 4: Run** `npm test`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Messages by step: Dennis's Before your shift list and contact line, held until approved"`.
 
@@ -206,7 +206,7 @@ WHERE "source" IN ('organizer', 'volunteer', 'signup')
 
 **Files:**
 - Modify: `src/routes/(app)/messages/+page.server.ts`, `src/routes/(app)/messages/+page.svelte` (step home; `?only=` stays as it is)
-- Create: `src/params/step.ts`, `src/routes/(app)/messages/[step=step]/+page.server.ts`, `src/routes/(app)/messages/[step=step]/+page.svelte`
+- Create: `src/params.ts`, `src/routes/(app)/messages/[step=step]/+page.server.ts`, `src/routes/(app)/messages/[step=step]/+page.svelte`
 - Create: `src/routes/(app)/messages/tomorrow/+page.server.ts`, `src/routes/(app)/messages/tomorrow/+page.svelte` (the existing "Tomorrow as a text message" copy block, moved)
 - Modify: `src/routes/(app)/+layout.server.ts`, `src/routes/(app)/+layout.svelte` (the waiting pill)
 - Test: `tests/routes/messagesSteps.test.ts`

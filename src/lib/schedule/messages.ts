@@ -109,7 +109,7 @@ export function reminder(o: {
 	link?: string | null;
 	/** The sheets line (`reminderSheetsLine`), when the petition is on. */
 	sheets?: string | null;
-	/** Dennis's contact line; held out until he approves it. */
+	/** Dennis's contact line; held out until Dennis approves it. */
 	contact?: Line | null;
 }): Message {
 	const lines: (string | Line)[] = o.confirmed

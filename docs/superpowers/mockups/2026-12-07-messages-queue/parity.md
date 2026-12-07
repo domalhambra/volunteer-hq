@@ -32,11 +32,11 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 
 | Thread | Asked | Where | State |
 |---|---|---|---|
-| 0f56a3dd | The count after a group heading reads like a random number. | By step, each step button | mocked: the count is a pill, "3 to send". Built and checked 2026-12-07 (H3) |
-| 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked. Built and checked 2026-12-07 (H2) |
-| 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked. Built and checked 2026-12-07 (H2) |
-| bcb29808 | How would people sign up without a Setup form, now that the sign-up link has safeguards? | Setup form email, Jordan | mocked: Jordan is a person Lea added to People by hand; due the day they are added |
-| 11cdc0c2 | After Don't send this one, how do you go back to it? | Every view, foot of the page | mocked: a Not sending fold (last 7 days) with Bring it back; the note after the press says where it is. Built and checked 2026-12-07 (H8, S14) |
+| 0f56a3dd | The count after a group heading reads like a random number. | By step, each step button | mocked: the count is a pill, "3 to send". Built 2026-12-07 |
+| 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked. Built 2026-12-07 |
+| 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked. Built 2026-12-07 |
+| bcb29808 | How would people sign up without a Setup form, now that the sign-up link has safeguards? | Setup form email, Jordan | mocked: Jordan is a person Lea added to People by hand; due the day they are added. Built 2026-12-07 |
+| 11cdc0c2 | After Don't send this one, how do you go back to it? | Every view, foot of the page | mocked: a Not sending fold (last 7 days) with Bring it back; the note after the press says where it is. Built 2026-12-07 |
 
 ## Parity checklist: by step
 
