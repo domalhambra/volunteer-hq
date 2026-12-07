@@ -37,6 +37,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 
 ## Working here
 
+- Before building, say who does each step: new app code (a screen, a module, a migration with its tests) goes to a pi worker per `docs/runbooks/pi-workers.md`; live workbook, Chrome, secrets and connector work stays in this session.
 - `npm test` runs Vitest once, including the docs check.
 - `npm run check` and `npm run build` must also pass before a commit.
 - The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
