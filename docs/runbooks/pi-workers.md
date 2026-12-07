@@ -6,13 +6,24 @@ Pi does the heavy work on the Claude API allotment. A Claude Code Desktop sessio
 
 | File | What it does |
 |---|---|
-| `../../.agents/bin/spawn-pi-worker` | Makes a worktree and a `claude/pi-<name>` branch from origin/main, runs pi there and waits for it. |
+| `../../.agents/bin/spawn-pi-worker` | Makes a worktree and a `claude/<engine>-<name>` branch from origin/main, runs pi or agy there and waits for it. |
 | `../../.agents/bin/ask-parent` | Pi runs it to ask the parent something. It waits for the answer. |
 | `../../.agents/bin/watch-requests` | The parent runs it under the Monitor tool with its parent name. Each new request from its own workers wakes it. |
 | `../../.agents/bin/answer-request` | The parent's way to answer a request. |
 | `../../.agents/worker-rules.md` | Added to pi's system prompt for every worker. |
 
-Worktrees go in `~/Worktrees/volunteer-hq-pi-<name>`. The mailbox is the `.agents` folder of the main checkout, shared by every worktree; its working folders stay out of git.
+Worktrees go in `~/Worktrees/volunteer-hq-<engine>-<name>`. The mailbox is the `.agents` folder of the main checkout, shared by every worktree; its working folders stay out of git.
+
+## Two engines
+
+Workers run on one of two agents. Both use the same mailbox, rules and review.
+
+| Engine | Billed to | Start with |
+|---|---|---|
+| pi, the default | the Claude API allotment | `.agents/bin/spawn-pi-worker <parent>-<task> <task-file>` |
+| agy, Google's Antigravity CLI | Dom's Gemini subscription | `WORKER_ENGINE=agy .agents/bin/spawn-pi-worker <parent>-<task> <task-file>` |
+
+Pick a model with `PI_ARGS="--model <id>"` or `AGY_ARGS="--model <slug>"`; `agy models` lists agy's. agy runs with its approvals skipped, as pi does: in headless mode it would otherwise skip every command quietly and still report success. agy has no flag for a system prompt, so the worker rules go at the top of its task. The subscription has a usage quota; when agy stops for quota, start the task again on pi.
 
 ## Start a session as the parent
 
@@ -44,7 +55,7 @@ ANSWER
 1. Read its report, `git log` and the diff in its worktree.
 2. Run `npm test`, `npm run check` and `npm run build` there if the worker did not, or if the diff makes you doubt it.
 3. With Dom's yes, push the branch and open the pull request. Merging stays Dom's call.
-4. After the merge: `git worktree remove ~/Worktrees/volunteer-hq-pi-<name>` and `git branch -d claude/pi-<name>`.
+4. After the merge: `git worktree remove ~/Worktrees/volunteer-hq-<engine>-<name>` and `git branch -d claude/<engine>-<name>`.
 
 ## If something goes wrong
 
