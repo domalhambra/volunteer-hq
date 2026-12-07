@@ -159,7 +159,7 @@ function queue(){
  if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';
  return `<ol class="mq-list">${L.sort((a,b)=>a.ord-b.ord).map((m,i)=>row(m,i===0)).join('')}</ol>`;
 }
-const STEPS=[['confirm',"You're booked and shift changes","Step 4. Send these the day it happens."],['remind','Reminders for the day before','Step 6. Offered from 5 pm two days before.'],['after','How did it go','Step 8. Offered for 5 days after the shift.'],['before','Setup form and sheets','Before a booking can go ahead.']];
+const STEPS=[['confirm',"You're booked and shift changes","Step 4. Send these the day it happens."],['remind','Reminder: The Day Before','Step 6. Offered from 5 pm two days before.'],['after','After-Shift: How Did It Go?','Step 8. Offered for 5 days after the shift.'],['before','Setup form and sheets','Before a booking can go ahead.']];
 function grouped(){
  const L=live();
  if(!L.length) return '<p class="mq-empty">Nothing to send. You are done for now.</p>';

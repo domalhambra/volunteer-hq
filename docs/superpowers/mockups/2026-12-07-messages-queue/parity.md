@@ -29,3 +29,5 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 | Thread | Asked | Where | State |
 |---|---|---|---|
 | 0f56a3dd | The count after a group heading reads like a random number. | Grouped view, each step heading | mocked: the count is a pill, "3 to send" |
+| 307161ce | Heading "Reminder: The Day Before". | Grouped view, step 6 heading | mocked |
+| 346165af | Heading "After-Shift: How Did It Go?". | Grouped view, step 8 heading | mocked |
