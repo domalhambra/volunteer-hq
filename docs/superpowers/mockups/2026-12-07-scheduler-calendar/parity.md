@@ -116,25 +116,25 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 
 | Thread | Ask | Spec | State |
 |---|---|---|---|
-| 25d4ca11 | Spots more visual | 4.2 | built (A4, 2026-12-07) (resolved by Dom before the parity check) |
-| d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | built (A4, 2026-12-07) |
-| 523a96c2 | Sign-up line in Dom's words | 5 | mocked |
-| c3b9e2ea | Calendar line in Dom's words | 4.1 | built (A4, 2026-12-07) |
-| f295b57a | Your shifts as a working panel above the calendar | 4.1 | built (A4) except I need more sheets (4.5, a later task) |
-| 83b16c0a | "Never mind, remove this shift" | 4.3 | built (A4, 2026-12-07) |
-| 890907eb | "I already have sheets" vs Next | 4.3 | built (A4, 2026-12-07) |
+| 25d4ca11 | Spots more visual | 4.2 | checked (A4, 2026-12-07) (resolved by Dom before the parity check) |
+| d78c8a74 | A cleaner, Calendly-like calendar | 4.2 | checked (A4, 2026-12-07) |
+| 523a96c2 | Sign-up line in Dom's words | 5 | checked (C2, 2026-12-07) |
+| c3b9e2ea | Calendar line in Dom's words | 4.1 | checked (A4, 2026-12-07) |
+| f295b57a | Your shifts as a working panel above the calendar | 4.1 | checked (A4, B2, D1, 2026-12-07) |
+| 83b16c0a | "Never mind, remove this shift" | 4.3 | checked (A4, 2026-12-07) |
+| 890907eb | "I already have sheets" vs Next | 4.3 | checked (A4, 2026-12-07) |
 | 3854d24e | Pick up and drop off the same? | 4.3 | answered |
-| c6884358 | Say why sheets are needed | 4.3 | built (A4, 2026-12-07) |
-| f2db4367 | "I'll pick them up from someone" | 4.3 | built (A4, 2026-12-07) |
-| d9455d43 | "Message", not "text" | 4.3, 11 | built (A4, 2026-12-07) |
-| 3b075949 | Make the booking area read as booking more | 4.1 | built (A4, 2026-12-07) |
+| c6884358 | Say why sheets are needed | 4.3 | checked (A4, 2026-12-07) |
+| f2db4367 | "I'll pick them up from someone" | 4.3 | checked (A4, 2026-12-07) |
+| d9455d43 | "Message", not "text" | 4.3, 11 | checked (A4, 2026-12-07) |
+| 3b075949 | Make the booking area read as booking more | 4.1 | checked (A4, 2026-12-07) |
 | ce9106a7 | Carrying as a question to update now | 7 | checked (E2, 2026-12-07) |
 | d74f0bfa | Coordination happens by phone | 7 | checked (E2, 2026-12-07) |
 | 23ab84f5 | I need more sheets resets the status; blank-sheets question | 4.4, 4.5, 6 | checked (D1, 2026-12-07): the blank-sheets question and its reset; the status tag built in A5 and B1 |
 | 4d20df48 | Location on board cards | 8.2 | checked (F2, 2026-12-07) |
 | 19c438bb | "When and where" | 7, 8.2 | checked on Sheet runs (E2, 2026-12-07) and on the board (F2, 2026-12-07) |
 | a5363bb5 | Dennis would be overwhelmed; Highlights | 8.3 | checked (F2, 2026-12-07) |
-| a0194c68 | Phone day as a pop-over | 4.2 | built (A4, 2026-12-07) |
+| a0194c68 | Phone day as a pop-over | 4.2 | checked (A4, 2026-12-07) |
 | dc3fdef9 | "When and where regarding what?" | 8.3 | checked (F2, 2026-12-07) |
 | 0e095b03 | "Can't make what?" | 8.2, 8.3 | checked (F2, 2026-12-07) |
 | d7e21674 | White on white on the stop key | 8.1 | checked (F2, 2026-12-07) |

@@ -86,6 +86,26 @@ Turn it on in Settings and set the goal.
 
 With the petition on, the app follows each volunteer's sheets from the booking to the signatures coming back. This works in a synced group and a group that has moved over; a mirror group shows the answers and says "Change it in the workbook."
 
+### The volunteer's own page
+
+A volunteer opens their own link and sees a calendar, not a list of tabs. This is what they see, top to bottom. Where the three kinds of group differ, the last bullet says so.
+
+- **Your shifts** appears once they have a booking. Each coming shift has a tag: **Booked, sheets in hand** (green) when they said they have sheets or blank sheets reached them, and **Booked, sheets on the way** (amber) until then. With the petition off the tag just reads Booked. The tag is a label only. It never confirms or changes the booking; the check-in still confirms. A shift you pencilled in reads "Pencilled in" with **I'll be there**, and a booking that reads "sheets on the way" keeps **I got them** and **They haven't come**.
+- **The calendar** shows this month and the next. A day with an open shift is a tinted circle. A booked day has a check, and a day with a picked shift has a dot. Tap a day to see its shifts, each with its place, part of town, address, **Open in maps** and how many spots are open. A full shift says Full. A shift at the same time as one they hold says "You have a shift at this time." A shift with no place yet says "Place to be confirmed" and stays bookable; the app tells them the place the day before. On a phone a day opens as a sheet over the calendar. The calendar never shows other people's names.
+- **Picked shifts.** **Pick this shift** adds a shift to the picked tray ("Nothing is booked yet"). **Never mind, remove this shift** takes it out. Picking holds no spot. Picks, answers and the step live in the page's address, so the browser's Back button goes back one step and a reload keeps everything.
+- **The Sheets step** is one screen for every picked shift: **I need sheets** (how many, then pick up from someone or have them dropped off) or **I already have sheets**. Someone who already has sheets on record skips it. With the petition off there is no Sheets step.
+- **Check and book** lists the picked shifts and the sheets answer, each with a way to change it. Nothing is booked until the person presses **Book**. If a pick filled up meanwhile, the Booked screen says so and the rest still book.
+- **The Booked screen** shows each booking with its tag, a sheets summary, and **Before your shift**: a short list of what to bring. It is marked "Draft for Dennis to approve" until he approves the words, and only approved lines show. **Add it to my calendar** saves a calendar file (one event per new shift, with the same list in it); the file starts to download by itself, and **Download it again** is under the note. There is no calendar key on the shifts in Your shifts yet. The app sends nothing: the volunteer's own phone or computer reminds them. **Book another shift** goes back to the calendar.
+- **I need more sheets** sits under Your shifts and on the follow-up's thank-you screen. The volunteer says how many and how they want them, and presses Send. Every coming booking then reads "sheets on the way" until blank sheets reach them. A second ask the same day changes the first while it is unanswered. In a moved group a drop-off opens an unassigned delivery run; a pickup opens none and waits for you to name who gives the sheets. In both it shows on the Pipeline board as a card that needs someone.
+- **Which groups.** A moved group does all of this, including **Change to another shift** and the runner calendar. A synced group books into open rows on the Shifts tab and never adds a row; it has the Sheets step, the tags, I need more sheets and the follow-up, with the sheets answer written where the sheets plan goes, but no Change to another shift and no runner calendar yet (the Runner column on the workbook's People tab marks a runner, but runs are for moved groups today). A mirror group shows nothing to book, no tags and no runs: it says "Change it in the workbook."
+
+### The sign-up link is a finder
+
+- The sign-up link (`/join/<your group>`) never books and never adds anyone. A volunteer types the phone number or email they gave, and it takes them to their own page to book, with a line saying to bookmark it.
+- A new person is held until you look at them. Someone who came in through the Setup form or the sign-up form reads "Thanks, we have your details. Lea or Dennis looks at every new sign-up first, and may call you." On their person page, tap **Mark reviewed** and the link takes them to their own page from then on. Everyone already on People before this shipped counts as reviewed, and so does anyone you add yourself, in the app or in the workbook. Sending someone their own link counts as review too: the hold applies only on the sign-up link.
+- Someone it can't find reads "We couldn't find you", with Try again and the Setup form link. Try again keeps what they typed.
+- Which groups: the finder works in moved and synced groups. In a synced group a person without the Setup form on file lands on their own page, which shows the Setup form link instead of the calendar. In a moved group the new-volunteer form (`/join/<your group>/new`) is still how a stranger signs up and is added.
+
 ### Sheets at sign-up
 
 - On their own link, a volunteer picks shifts, then answers one sheets question for all of them (I need sheets, with how many and pick up or drop off, or I already have sheets), then checks and presses Book. Nothing is saved until Book. Someone with sheets on record skips the question. Right after a volunteer books on the sign-up page, the app asks about sheets: they have some, they print their own (only when Settings allows it), they pick them up, they want them dropped off, or they are not sure. Then, optionally, how the signed sheets come back. Each answer has a default, so a volunteer can skip.
@@ -94,6 +114,11 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 - No answer? On the person's page, **Answer for <first>** opens the same questions for you to fill in. Updates also lists "has no sheets assigned" items with **Ask <first> about sheets**.
 - **Name the giver.** The person moves on once someone is named to get them the sheets: a runner (a planned run in a moved group), a drop spot, a member at the shift, or their own sheets. **Choose who hands <first> the sheets** opens that job.
 - The reminder the day before carries one line about sheets, worded from the answer, or the question and its link when there is none.
+
+### After the shift: the follow-up
+
+- The follow-up's questions are described under the signature collection report below. Where the answers go: a pickup waits for a runner or a Petition Keeper; "I'll bring them" shows on the Pipeline as bringing them, with **Got them**; and a "no, I need more" answer turns their coming bookings to "sheets on the way".
+- Which groups: moved and synced. In a synced group the count is queued to the Shifts tab as before. A mirror group has no follow-up.
 
 ### The signature collection report
 
@@ -115,7 +140,7 @@ With the petition on, the app follows each volunteer's sheets from the booking t
 ### Runners and their own link
 
 - A runner is a person marked as someone who can deliver and pick up petition sheets. Runners have one personal link, the same as every volunteer; its sections follow what they do.
-- A runner's link opens on **Volunteer shifts**, their own shifts as every volunteer sees them. A switch at the top changes to **Sheet runs (N yours)**. Nobody who is not a runner ever sees the switch, runs, counts or addresses. Sheet runs is for moved groups only today.
+- A runner's link opens on **Volunteer shifts**, their own shifts as every volunteer sees them. A switch at the top changes to **Sheet runs (N yours)**. Nobody who is not a runner ever sees the switch, runs, counts or addresses. Sheet runs is for moved groups only today; a synced group's runners are marked by the Runner column on the workbook's People tab, but have no runs calendar yet.
 - **Sheet runs** asks **How many sheets do you have with you right now?**: Blank sheets and Signed sheets, filled in from the record, with **Update**. Finishing a run changes them; the runner fixes them here when they are off. Under it, **Use sheets from my stock** takes blank sheets for the runner's own shift.
 - Below that, an amber **Your sheet runs** band and a calendar with amber circles on the days that have a run given to this runner. A day lists each run: Drop off or Pick up, how many sheets, for whom, the volunteer's shift, the full address and **Open in maps**, "Assigned to you by <organizer>", **Call <first name>** and **Text <first name>** with the number, then **When and where** (one free line, for example "Mon 9 am, at Sam's door", with **Save**; once saved it reads "When and where: ..." with **Change**), **Done** and **I can't do it**. On a phone a day opens as a sheet over the calendar. A run from an earlier month, or an asked run past its day, is listed under **Still to do** above the calendar, with the same keys.
 - **Done** asks "How many blank sheets did you drop off?" with the planned number filled in, or "How many signed sheets did you get?". It asks nothing about signatures: those come from the volunteer's report and the Petition Keeper's count.
