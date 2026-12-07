@@ -140,3 +140,5 @@ The spec is `docs/superpowers/specs/2026-12-07-scheduler-calendar-and-sheets-boa
 | d7e21674 | White on white on the stop key | 8.1 | mocked |
 | a91d08af | White on white on Whose runs | 8.1 | mocked |
 | 7d087c10 | Switching views saves the default | 8.1 | mocked |
+- **Rows kept for jobs that are not sheet handoffs (Dom, 2026-12-07, answering the spec's question 13.9: "Keep rows for those stops").** Opening stop 1 shows today's rows in place of the board. Opening stop 3 or 7 shows the stop's cards, then its rows ("Check-ins at this stop"; the people to book again). With every stop showing, a line under the board points to stops 1, 3 and 7.
+- **The Runner mark for a synced group is a Runner column on the People tab (Dom, 2026-12-07, question 13.1),** and the spec's other open questions were ruled as proposed, except the runner pool, which is for Lea, Dennis and Stuart.

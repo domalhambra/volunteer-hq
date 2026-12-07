@@ -1,6 +1,6 @@
 # The scheduler as a calendar, sheet runs, and the Pipeline board: design
 
-Status: proposed 2026-12-07, for Dom's review. No plan yet.
+Status: proposed 2026-12-07; Dom's rulings on the open questions recorded the same day. Awaiting Dom's approval of the whole before the plan.
 Builds on: `2026-12-05-sheets-at-sign-up-and-after-event-report-design.md` (the sheets questions, the after-event report, runs, the Pipeline), `2026-12-04-two-way-sync-and-self-scheduler-design.md` (synced mode, the self-scheduler) and `2026-12-04-screen-review-changes-design.md` (the own link's several-spots form). Where this document and those disagree, this one wins; each change is named in section 12.
 Sources: the Volunteer HQ review call with Dennis and Lea, 6 December 2026; Lea's to-do doc of the same day; Dom's comment threads and rulings of 7 December on the mockup.
 
@@ -158,7 +158,7 @@ Mockup view: "Own link, runner". Ruling (Dom, 2026-12-07): when a person is mark
 - **Phone first** (ruling, Dom, 2026-12-07): coordination happens by phone or text, so Call and Text sit on every run, and the picked tray and check step are gone from runs.
 - **Organizers who run sheets** (Decision): an organizer runs sheets as a person on People with the Runner tick, matched to their sign-in by email, so runs, the ledger and stock stay on `person` as today. An organizer with no such person does not see I'll do it myself or Your runs.
 - **Who gave the run:** a run records the organizer who gave it, for "Assigned to you by <name>" and for I can't do it, which hands it back to them (new on `sheet_run`).
-- **Marking a runner:** one Runner tick on the person page. Today a synced or mirror group's workbook read resets it on every read, so a runner calendar works only in a moved group until that is fixed (question 13.1).
+- **Marking a runner:** one Runner tick on the person page in a moved group. In a synced group the mark is a Runner column on the workbook's People tab, which the reader maps (ruling, Dom, 2026-12-07, question 13.1); today a read resets the tick, so the runner calendar waits for that column.
 
 ## 8. The organizer's Pipeline: the board and Highlights
 
@@ -203,7 +203,7 @@ For Dennis, from the call: the busy page "overwhelms me"; he and Lea asked for a
 
 ### 8.4 What the rows did that the board must not lose
 
-Today's rows carry jobs that are not sheet handoffs: stop 1's "Find <name> a spot" (and the Setup-form step in synced groups), stop 2's check-in when the petition is off, stop 3's check-ins, and stop 7's "Find a spot" to book them again. The board as mocked has no card for these (question 13.9). With the petition off there are no sheet handoffs at all, so the answer to 13.9 decides what the page shows there.
+Today's rows carry jobs that are not sheet handoffs: stop 1's "Find <name> a spot" (and the Setup-form step in synced groups), stop 2's check-in when the petition is off, stop 3's check-ins, and stop 7's "Find a spot" to book them again. Ruling (Dom, 2026-12-07, on 13.9): these keep today's rows. Opening stop 1 shows its rows in place of the board ("its people show"); opening stop 3 or 7 shows the board's cards for that stop, then today's rows for it (stop 3: "Check-ins at this stop"; stop 7: the people to book again). With every stop showing, one line under the board says "People who need a spot or a check-in keep their rows: open stop 1, 3 or 7." With the petition off there are no sheet handoffs, so the page shows today's rows only, as it does now.
 
 ## 9. Modes
 
@@ -213,7 +213,7 @@ Today's rows carry jobs that are not sheet handoffs: stop 1's "Find <name> a spo
 | Change to another shift | yes | not today (13.4) | no |
 | Sheets step, status tags, I need more sheets | yes | yes, written where the sheets plan goes (13.5) | no |
 | Follow-up | yes | yes (count queued to Shifts, as today) | no |
-| Runner calendar | yes | only once Runner survives a read (13.1) | no |
+| Runner calendar | yes | once the People tab has the Runner column (13.1) | no |
 | Pipeline board, Highlights, saved view | yes | yes; run actions follow today's synced rules | read-only |
 
 ## 10. Data
@@ -243,17 +243,17 @@ The mockup has the words; these are the ones a builder is most likely to paraphr
 
 ## 13. Open questions
 
-Each has a proposal. The first two block a part of the build; the rest can be settled while it is built.
+Dom ruled on 13.1, 13.3 to 13.9 on 2026-12-07: 13.9 as written in 8.4 (rows kept, not the proposal), the rest as proposed. Only 13.2 is open, for Lea, Dennis and Stuart; the build ships with the pool off.
 
-1. **Where the Runner mark lives for a synced group.** Today every workbook read resets it. Proposal: a Runner column on the People tab that the reader maps, so the tick is made in the workbook until the move over.
+1. **Where the Runner mark lives for a synced group.** Today every workbook read resets it. **Ruled (Dom): a Runner column on the People tab that the reader maps**, so the tick is made in the workbook until the move over. The workbook needs the column before the runner calendar works for the live group.
 2. **The runner pool:** on or off for this campaign (Lea, Dennis and Stuart). Proposal: off.
-3. **"Know a good place to petition?"** on the follow-up's thanks screen: keep or drop. The mockup drops it. Proposal: keep it as an optional line under Thanks, since places are short.
-4. **Change to another shift in a synced group,** where swap is not built. Proposal: hide it there; I can't make it, then a new booking, covers it.
-5. **Where a synced group's "I need more sheets" is written** in the workbook. Proposal: a new Sheet log row, like a booking's sheets answer.
-6. **The moved group's full sign-up form,** which creates people. Proposal: it stays at its own address for new people; the sign-up link is find-only everywhere.
-7. **The phone-or-email risk on the sign-up link.** Proposal: accept for this campaign; revisit with a one-time code if a page is misused.
-8. **No open shifts, and places to be confirmed:** the words for an empty calendar, and how a shift gets "Place to be confirmed" (a place named "to be confirmed" in the workbook, or a flag). Proposal: "No shifts are open yet. Check back soon, or call Lea." and a flag on the place.
-9. **The Pipeline rows that are not sheet handoffs** (8.4). Proposal: people cards on the same board, in Needs someone, with the row's one key ("Find <name> a spot", the check-in), so nothing leaves the page.
+3. **"Know a good place to petition?"** on the follow-up's thanks screen: keep or drop. The mockup drops it. **Ruled (Dom): as proposed.** keep it as an optional line under Thanks, since places are short.
+4. **Change to another shift in a synced group,** where swap is not built. **Ruled (Dom): as proposed.** hide it there; I can't make it, then a new booking, covers it.
+5. **Where a synced group's "I need more sheets" is written** in the workbook. **Ruled (Dom): as proposed.** a new Sheet log row, like a booking's sheets answer.
+6. **The moved group's full sign-up form,** which creates people. **Ruled (Dom): as proposed.** it stays at its own address for new people; the sign-up link is find-only everywhere.
+7. **The phone-or-email risk on the sign-up link.** **Ruled (Dom): as proposed.** accept for this campaign; revisit with a one-time code if a page is misused.
+8. **No open shifts, and places to be confirmed:** the words for an empty calendar, and how a shift gets "Place to be confirmed" (a place named "to be confirmed" in the workbook, or a flag). **Ruled (Dom): as proposed.** "No shifts are open yet. Check back soon, or call Lea." and a flag on the place.
+9. **The Pipeline rows that are not sheet handoffs** (8.4). **Ruled (Dom): keep today's rows for those stops** (see 8.4). The proposal, people cards on the board, was not taken.
 
 ## 14. Decisions in this document
 

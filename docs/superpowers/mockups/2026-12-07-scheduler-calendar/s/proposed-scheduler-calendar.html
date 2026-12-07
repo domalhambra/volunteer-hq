@@ -233,6 +233,10 @@ a.key{text-decoration:none}
 .phone .stopkey{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px}
 .phone .stopkey li{flex:0 0 150px}
 .stopnow-l{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+
+.prows{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.prows ul{list-style:none;padding:0;display:flex;flex-direction:column}
+.prows li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rule)}
 </style></head>
 <body>
 <div id="app"></div>
@@ -787,6 +791,11 @@ const BOARD=[
 const bOf=id=>S.board.find(x=>x.id===id);
 // Dom, 2026-12-07: the board replaces only Pipeline's rows. The stop key stays on top; opening a stop shows its cards.
 const STOPS=[[1,'Volunteer signed up',4],[2,'Volunteer assigned',3],[3,'Sheets assigned to volunteer',6],[4,'Volunteer committed and with sheets',5],[5,'After action report',2],[6,'Sheet return planned',3],[7,'Signatures collected by campaign',8]];
+// Dom, 2026-12-07: jobs that are not sheet handoffs keep today's rows, shown when their stop is opened.
+const ROWS={1:[{who:'Jordan',line:'Signed up Thursday 10 Dec. No spot yet.',key:'Find Jordan a spot'},{who:'Alex',line:'Signed up Saturday 12 Dec. No spot yet.',key:'Find Alex a spot'}],
+ 3:[{who:'Priya',line:'Monday 14 Dec at Union Market. Last check-in before the shift.',key:'Check in with Priya'}],
+ 7:[{who:'Maya',line:'5 signed sheets in, Saturday 12 Dec. Not booked again.',key:'Find Maya a spot'},{who:'Jules',line:'3 signed sheets in, Saturday 12 Dec. Not booked again.',key:'Find Jules a spot'}]};
+const rowsHTML=n=>(ROWS[n]||[]).length?`<section class="prows" aria-label="People at this stop"><h2>${n===3?'Check-ins at this stop':'People at this stop'}</h2><p class="quiet">Today's rows, as they are now.</p><ul>${ROWS[n].map(r=>`<li><div><strong>${r.who}</strong><p class="quiet">${r.line}</p></div><button class="key key-row" data-prow>${r.key}</button></li>`).join('')}</ul>${STOPS[n-1][2]>ROWS[n].length?`<p class="quiet">and ${STOPS[n-1][2]-ROWS[n].length} more</p>`:''}</section>`:'';
 const stopOf=x=>x.col==='done'?(x.kind==='drop'?4:7):x.kind==='report'?5:x.kind==='shift'?4:x.kind==='drop'?(x.runner?3:2):x.blank?4:x.runner?6:5;
 const stopOk=x=>S.bstop==null||stopOf(x)===S.bstop;
 const bSeen=x=>(S.bwho==='all'||x.runner===S.bwho)&&stopOk(x);
@@ -834,8 +843,8 @@ function boardHTML(){
  return `<button class="linkb" data-hhome>${S.go==='high'||S.screen!=='cal'?'Back to highlights':'See highlights'}</button><h1>Pipeline</h1>${S.screen==='cal'?'<p class="quiet">Opens on the full Pipeline, since that\'s where you left it.</p>':S.pref==='board'&&S.go==='high'?'<p class="quiet">Saved: Pipeline opens on the full board for you from now on.</p>':''}<p class="quiet">Each stop shows how many people are there. The cards below are every sheet handoff; open a stop to see only its cards. Today is Sunday 13 December.</p>
   ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
   <ol class="stopkey" aria-label="Stops">${STOPS.map(([n,name,c])=>{const k=S.board.filter(x=>x.col!=='gone'&&stopOf(x)===n).length;return `<li><button data-bstop="${n}" aria-pressed="${S.bstop===n}"><span class="disc">${n}</span><span class="c">${c} <small>${c===1?'person':'people'}</small></span><span class="nm">${name}</span><span class="k">${k?plural(k,'card'):'no cards'}</span></button></li>`}).join('')}</ol>
-  ${S.bstop!=null?`<p class="stopnow-l"><b>Stop ${S.bstop}, ${STOPS[S.bstop-1][1]}:</b> only its cards show. <button class="linkb" data-bstop="all">Show every stop</button></p>`:''}
-  <div class="bwho" role="group" aria-label="Whose runs"><span>Whose runs:</span><button data-bwho="all" aria-pressed="${S.bwho==='all'}">Everyone</button>${RUNNERS.map(r=>`<button data-bwho="${r}" aria-pressed="${S.bwho===r}">${r}</button>`).join('')}</div>
+  ${S.bstop!=null?`<p class="stopnow-l"><b>Stop ${S.bstop}, ${STOPS[S.bstop-1][1]}:</b> ${S.bstop===1?'its people show.':S.bstop===7?'its cards and its people show.':'only its cards show.'} <button class="linkb" data-bstop="all">Show every stop</button></p>`:''}
+  ${S.bstop===1?rowsHTML(1):`<div class="bwho" role="group" aria-label="Whose runs"><span>Whose runs:</span><button data-bwho="all" aria-pressed="${S.bwho==='all'}">Everyone</button>${RUNNERS.map(r=>`<button data-bwho="${r}" aria-pressed="${S.bwho===r}">${r}</button>`).join('')}</div>
   <div class="board">
    <section class="bcol need" aria-label="Needs someone"><header><h2>Needs someone</h2><span>${need.length}</span></header>
     ${need.length?need.map(bCard).join(''):'<p class="quiet">Nothing waiting on you.</p>'}</section>
@@ -845,7 +854,7 @@ function boardHTML(){
    <section class="bcol done" aria-label="Done this week"><header><h2>Done this week</h2><span>${done.length}</span></header>
     ${signed?`<p><strong>${plural(signed,'signed sheet')}</strong> back with the campaign.</p>`:''}
     <ul class="bdone">${done.map(x=>`<li>${esc(x.text)}</li>`).join('')}</ul></section>
-  </div>`;
+  </div>${S.bstop===3||S.bstop===7?rowsHTML(S.bstop):S.bstop==null?'<p class="quiet">People who need a spot or a check-in keep their rows: open stop 1, 3 or 7.</p>':''}`}`;
 }
 function boardNoteHTML(){
  return `<aside class="org-note" aria-label="Where the cards come from"><p class="l">Replaces the rows under Pipeline's stop key. Where each card comes from:</p>
@@ -853,7 +862,7 @@ function boardNoteHTML(){
   <li><strong>When and where</strong> is the line the runner saves on their Sheet runs (see "Own link, runner"), or the one an organizer types after setting it up by phone.</li>
   <li><strong>Last call</strong> is the latest call logged on the person's page in People.</li>
   <li>Runners are Lea, Dennis, Stuart and anyone with the Runner tick. Whose runs shows one person's load.</li></ul>
-  <p class="quiet">Settled (Dom, Dec 7): the board replaces only Pipeline's rows. The stop key stays on top, each stop showing its people, and opening a stop shows just that stop's cards. Highlights shows no stop key, to stay plain (my call).</p></aside>`;
+  <p class="quiet">Settled (Dom, Dec 7): jobs that are not sheet handoffs (Find a spot, check-ins, book again) keep today's rows, shown when stop 1, 3 or 7 is opened. Settled (Dom, Dec 7): the board replaces only Pipeline's rows. The stop key stays on top, each stop showing its people, and opening a stop shows just that stop's cards. Highlights shows no stop key, to stay plain (my call).</p></aside>`;
 }
 
 // Highlights (Dennis): what he asked for on the Dec 6 call, "home highlights", a view-only page.
@@ -956,6 +965,7 @@ document.addEventListener('click',e=>{
  if('hnext' in ds){S.hIdx++;S.notice=null;S.choose=null;S.bEdit=null;render();return}
  if('hhome' in ds){S.notice=null;S.choose=null;S.bEdit=null;S.pref='hl';goTo(S.go==='high'?'cal':'hl');return}
  if('hboard' in ds){S.notice=null;S.pref='board';goTo('board');return}
+ if('prow' in ds){S.notice='In the app this opens the row\'s job, as it does today.';render();return}
  if(ds.bstop){S.bstop=ds.bstop==='all'||+ds.bstop===S.bstop?null:+ds.bstop;S.choose=null;S.bEdit=null;S.notice=null;render();return}
  if(ds.bwho){S.bwho=ds.bwho;S.choose=null;S.bEdit=null;S.notice=null;render();return}
  if(ds.bgive){S.choose=S.choose===ds.bgive?null:ds.bgive;S.bEdit=null;render();return}
