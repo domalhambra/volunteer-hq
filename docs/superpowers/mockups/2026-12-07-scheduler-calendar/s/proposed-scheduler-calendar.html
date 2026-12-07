@@ -405,7 +405,7 @@ function notesHTML(){
  <h2>What the call settled</h2><ul class="l">${SETTLED.map(s=>`<li>${s}</li>`).join('')}</ul>
  <h2>Open, for Dom, with a proposal each</h2>
  <table><thead><tr><th>Question</th><th>Proposal in this mockup</th></tr></thead><tbody>${OPEN.map(r=>`<tr><td data-l="Question"><strong>${r[0]}</strong></td><td data-l="Proposal">${r[1]}</td></tr>`).join('')}</tbody></table>
- <h2>Fix before sending the sign-up link</h2><p>Today\'s live "Find me" makes a new profile instead of opening the person\'s own page. In this design the sign-up link never makes a profile: it opens an existing page, holds an unreviewed sign-up, or turns the person away.</p><h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
+ <h2>Fix before sending the sign-up link</h2><p>Today\'s live "Find me" makes a new profile instead of opening the person\'s own page. In this design the sign-up link never makes a profile: it opens an existing page, holds an unreviewed sign-up, or turns the person away. A found person lands on their own link, the same page, so the calendar, the steps, Back and Your shifts work exactly the same.</p><h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
 }
 let lastScreen=null;
 function render(){

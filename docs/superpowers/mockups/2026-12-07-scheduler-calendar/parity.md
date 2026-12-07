@@ -44,6 +44,14 @@ Each has the mockup's proposal.
 3. How does a full shift look? Proposal: greyed with "Full" in the day's list, not counted on the calendar.
 4. Can Maryland and Virginia volunteers book DC shifts? Proposal: yes; home never hides a shift.
 
+## Still missing from the call (2026-12-07 review)
+
+- **The after-shift follow-up** (Lea's step 8): did you go as scheduled, how many signatures, what was the place like and is it worth going back, how the signed sheets get back, and a prompt to book another shift. It should also tell Lea or Dennis "sheets ready for pickup" or "no answer". Not mocked yet.
+- **Booking status until sheets are in hand.** Lea can't confirm a shift until the person has sheets. Your shifts shows no status; it could say "Booked, sheets on the way" until a runner marks them delivered.
+- **What to do at a shift.** The booked screen has no instructions or contact ("bring your sheets; questions, call Lea or Dennis"). Lea wanted that in a confirmation email; the app sends none, so it could live on the booked screen and in the calendar file.
+- **No open shifts yet.** Until the campaign sends real places, the calendar may be empty; the page needs a line for that.
+- **Dennis's tracked edits to the to-do doc** were in progress on the call and may change steps.
+
 ## Fix before sending the sign-up link
 
 The live "Find me" on `/join/<slug>` makes a new profile instead of opening the person's own page (Dom, on the call). Don't send the sign-up link until that's fixed. This design never makes a profile from the sign-up link.
@@ -61,6 +69,7 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **Pick-up wording (Dom, 2026-12-07):** "I'll pick them up from someone", with "We'll figure out who you can get them from." under it. This keeps the pick-up or drop-off question; the "Pick-ups get their sheets first" line is gone.
 - **"Message", not "text" (Dom, 2026-12-07):** the volunteer may hear back by text or email, so every line says "we message you".
 - **The booking area has its own heading (Dom, 2026-12-07):** a solid blue band, "Book more shifts" once the person has a booking ("Book a shift" before, "Pick your new shift" while changing one), then the calendar line, the step bar and the calendar. Your shifts sits above it.
+- **The sign-up link schedules exactly like the own link (Dom, 2026-12-07).** It only looks the person up; a match goes to their own `/v/<token>` page, so there is one scheduler, never a second copy. Checked in the mockup at both widths: found, pick, sheets, check, Back, book, Your shifts.
 - **Several shifts in one booking, one sheets question for all (2026-12-07, from the call: signing up for 3 at once).** My call, to meet Dom's ask to return to the picker without anything being chosen.
 - **A day is bookable or not (Dom, 2026-12-07).** Bookable days are a tinted circle with a bold number; the picked day is a filled circle; every other day is plain grey. No per-day counts, no cell borders, no key. A booked day carries a check (and the word Booked on desktop).
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
