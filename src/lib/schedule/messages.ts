@@ -48,7 +48,7 @@ const plain = (text: string): Line => ({ text, held: false });
  * The body without held lines and without two blank lines in a row (or a blank
  * at either end), plus the full line list when any line is held.
  */
-function compose(parts: (string | Line)[]): { body: string; lines?: Line[] } {
+export function compose(parts: (string | Line)[]): { body: string; lines?: Line[] } {
 	const all = parts.map((p) => (typeof p === 'string' ? plain(p) : p));
 	const kept: string[] = [];
 	for (const l of all) {
