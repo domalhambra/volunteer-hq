@@ -67,7 +67,8 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .calswitch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--well);border:1px solid var(--well-edge);border-radius:var(--radius);box-shadow:var(--inset)}
 .calswitch .key{flex:1 1 10rem;min-height:48px;font-size:19px;background-color:var(--metal-lo);background-image:var(--metal);border:1px solid var(--metal-edge);color:var(--text-strong)}
 .calswitch .key[aria-pressed=true]{background:var(--paper);border:2px solid var(--accent-fill);box-shadow:none}
-.calswitch .count{font-size:15px;font-weight:400;color:var(--text-muted)}
+.calswitch .key{flex-direction:column;gap:0;line-height:1.2;padding:6px 10px}
+.calswitch .count{display:block;font-size:15px;font-weight:400;color:var(--text-muted)}
 .d.run.open{color:var(--limonite-ink)}
 .d.run.open .n{background:var(--limonite-wash)}
 .d.run.sel .n{background:var(--limonite-fill);color:var(--on-fill)}
@@ -75,6 +76,9 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.drop{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
 .tag.pick{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
 .shifts.runs li{grid-template-columns:6.4em minmax(0,1fr)}
+.carryrow{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
+.carryrow input{width:7rem;font-size:22px}
+.carryrow p{margin:0}
 .carrybig{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:20px}
 .carrybig b{font-size:28px;color:var(--text-strong)}
 .mini-person{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 12px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius)}
@@ -511,8 +515,12 @@ function runTray(){
   <p><button class="key key-primary" data-runnext>Next</button></p></section>`;
 }
 function carryHTML(){
- return `<section class="panel carry"><header><h2>What you're carrying</h2></header><div class="q" style="border:0">
-  <p class="carrybig"><span><b>${S.carry.blank}</b> blank sheets</span><span><b>${S.carry.signed}</b> signed sheets</span></p></div></section>`;
+ return `<section class="panel carry"><header><h2>What you're carrying</h2></header>
+  <div class="q" style="border:0"><p class="l">How many sheets do you have with you right now?</p>
+  <div class="carryrow"><div class="field"><label for="cblank">Blank sheets</label><input id="cblank" type="number" inputmode="numeric" min="0" value="${S.carry.blank}"></div>
+  <div class="field"><label for="csigned">Signed sheets</label><input id="csigned" type="number" inputmode="numeric" min="0" value="${S.carry.signed}"></div>
+  <p><button class="key key-row" data-carrysave>Update</button></p></div>
+  <p class="quiet">These change by themselves when you finish a run. Fix them here any time they're off.</p></div></section>`;
 }
 function myRunsHTML(){
  const list=S.runsMine.map(ofRun).filter(r=>r.day>=S.today).sort((a,b)=>a.day-b.day);
@@ -694,6 +702,9 @@ document.addEventListener('click',e=>{
  if('runhome' in ds){S.cal='runs';goTo('cal');return}
  if(ds.rundo){S.runFor=ds.rundo;goTo('runreport');return}
  if(ds.runcant){const r=ofRun(ds.runcant);S.runsMine=S.runsMine.filter(x=>x!==r.id);S.notice=`Done. ${shortDay(r.day)}'s run for ${r.who} is back on the calendar for someone else.`;render();return}
+ if('carrysave' in ds){const b=document.getElementById('cblank').value, g=document.getElementById('csigned').value;
+  if(b===''||g===''||+b<0||+g<0){S.notice=null;S.err='Type both numbers.';render();return}
+  S.carry={blank:+b,signed:+g};S.notice=`Saved. You have ${b} blank and ${g} signed sheets.`;render();return}
  if('runsave' in ds){const v=document.getElementById('rcount').value, r=ofRun(S.runFor);
   if(v===''||+v<0){S.err='Type a number. A guess is fine.';render();return}
   if(r.kind==='drop')S.carry.blank=Math.max(0,S.carry.blank-+v);else S.carry.signed+=+v;
