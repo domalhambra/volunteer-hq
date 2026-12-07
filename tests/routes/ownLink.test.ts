@@ -326,7 +326,8 @@ describe('the status tag (A5)', () => {
 		await book(token, { pick: [PLAZA_FRI], have: '1' });
 		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		const { body } = await page(token);
-		const cards = body.split('<li').filter((c) => c.includes('class="state'));
+		// A booked card shows only its sheets tag (no "Booked" state word).
+		const cards = body.split('<li').filter((c) => c.includes('class="tag sheets'));
 		const plaza = cards.find((c) => c.includes('Test Plaza'))!;
 		const market = cards.find((c) => c.includes('Example Market'))!;
 		// Person-level (4.4): the pickup booking reads in hand beside the "have" one.
@@ -465,11 +466,12 @@ describe('Add to my calendar and Before your shift (B2)', () => {
 		return { token, ...(await page(token, `?${done}${query}`)) };
 	};
 
-	test('the Booked screen shows Before your shift as a draft, without the lines waiting for Dennis', async () => {
+	test('the Booked screen shows Before your shift without a draft label or the lines waiting for Dennis', async () => {
 		const { body } = await bookedPage();
 		const t = text(body);
 		expect(t).toContain('Before your shift');
-		expect(t).toContain('Draft for Dennis to approve');
+		// Volunteers never see the organizers' approval label (eight-volunteer run, 2026-12-07).
+		expect(t).not.toContain('Draft for Dennis to approve');
 		expect(t).toContain('A black pen.');
 		expect(t).toContain('Two clipboards, with the campaign QR code on the back.');
 		expect(t).not.toContain('circulator affidavit');

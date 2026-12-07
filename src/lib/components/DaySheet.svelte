@@ -7,21 +7,33 @@
 	// It is not modal: the page under it stays in reach, so no aria-modal. When
 	// script runs, focus goes to Close as the sheet opens; on a wide screen the
 	// sheet is hidden and Close cannot take focus, so nothing moves (final review M7).
-	import { onMount, type Snippet } from 'svelte';
+	// The sheet takes at most half the screen, and on opening the page scrolls so the
+	// calendar sits in the top half, still in view (Dom, 2026-12-07, over the mockup's 80vh).
+	import { type Snippet } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 
 	let { label, closeHref, children }: { label: string; closeHref: string; children: Snippet } = $props();
 	let close: HTMLAnchorElement | undefined = $state();
+	let root: HTMLDivElement | undefined = $state();
 	const onkeydown = (e: KeyboardEvent) => {
 		if (e.key === 'Escape') close?.click();
 	};
-	onMount(() => {
-		if (close && close.offsetParent !== null) close.focus({ preventScroll: true });
+	// After SvelteKit has set the scroll for the navigation that opened the sheet, and once only,
+	// so a pick inside the sheet does not move the page again.
+	let placed = false;
+	afterNavigate(() => {
+		if (placed || !close || close.offsetParent === null) return;
+		placed = true;
+		// The calendar is in the section just before the sheet.
+		const cal = root?.previousElementSibling?.querySelector('.cal-col');
+		if (cal) window.scrollTo({ top: Math.max(0, cal.getBoundingClientRect().top + window.scrollY - 8) });
+		close.focus({ preventScroll: true });
 	});
 </script>
 
 <svelte:window {onkeydown} />
 
-<div class="day-sheet">
+<div class="day-sheet" bind:this={root}>
 	<a class="scrim" href={closeHref} data-sveltekit-noscroll aria-hidden="true" tabindex="-1"></a>
 	<div class="sheet" role="dialog" aria-label={label}>
 		<div class="sheet-top">
@@ -33,6 +45,11 @@
 </div>
 
 <style>
+	/* Room under the page as tall as the sheet, so the calendar can scroll up above it. */
+	.day-sheet {
+		height: 50vh;
+		height: 50dvh;
+	}
 	.scrim {
 		position: fixed;
 		inset: 0;
@@ -45,7 +62,8 @@
 		right: 0;
 		bottom: 0;
 		z-index: 21;
-		max-height: 80vh;
+		max-height: 50vh;
+		max-height: 50dvh;
 		overflow: auto;
 		display: flex;
 		flex-direction: column;

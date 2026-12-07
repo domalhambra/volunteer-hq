@@ -16,7 +16,7 @@ import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, daysBetween, dayMonthWords, mondayOf, shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import { isBlankPickup, isLiveRun, isSignedPickup, LATE, reportIn } from '../../schedule/custody';
-import { sheetsOutFrom } from '../../schedule/handoffs';
+import { isDrop, sheetsOutFrom } from '../../schedule/handoffs';
 import { NO_REPORT_AT } from '../../schedule/followUp';
 import {
 	cardWords,
@@ -158,7 +158,27 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		return p && filled(p.phone) ? [{ kind: 'call', label: `Call ${first(p.source_key)}`, tel: p.phone!.replace(/[^\d+]/g, '') }] : [];
 	};
 	// Each runner's live runs not done: the load in a Give it to list.
-	const load = (key: string) => runs.filter((r) => r.runner_key === key && openRun(r)).length;
+	// A synced group gives on the plan or the ask, not a run: each lot given to the runner and
+	// not delivered yet counts once (eight-volunteer run, 2026-12-07).
+	const deliveredSince = (personKey: string, at: Date) =>
+		handoffs.some((h) => h.person_key === personKey && isDrop(h.what_happened) && h.date >= todayIn(zone, at));
+	const syncedLoad = (key: string) => {
+		if (moved) return 0;
+		const lots = new Set<string>();
+		for (const p of plans) {
+			if (p.giver_kind !== 'runner' || p.giver !== key || !p.assigned_at) continue;
+			const b = bookingOf.get(p.booking_key);
+			const s = b ? shiftOf.get(b.shift_key) : undefined;
+			if (!b || !s || !HOLDS_SPOT.includes(b.state) || s.date < today || deliveredSince(p.person_key, p.assigned_at)) continue;
+			lots.add(p.stack_id ?? `plan:${p.booking_key}`);
+		}
+		for (const a of asks) {
+			if (a.giver_kind !== 'runner' || a.giver !== key || !a.assigned_at || deliveredSince(a.person_key, a.assigned_at)) continue;
+			lots.add(a.stack_id ?? `ask:${a.id}`);
+		}
+		return lots.size;
+	};
+	const load = (key: string) => runs.filter((r) => r.runner_key === key && openRun(r)).length + syncedLoad(key);
 	const runnerChoices = (exclude: (string | null | undefined)[]): GiveChoice[] =>
 		people
 			.filter((p) => p.can_run_sheets && !p.archived && !exclude.includes(p.source_key))

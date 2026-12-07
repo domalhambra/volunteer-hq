@@ -341,6 +341,20 @@ function planCollector(p: StackPlan): SheetLogCells | null {
 	return null;
 }
 
+/**
+ * Where a pickup's volunteer gets the sheets, when no place was typed: a drop
+ * spot by name; "At the shift" for a member (the organizer who chose it hands
+ * them over there, eight-volunteer run 2026-12-07); else the runner's name.
+ */
+function pickupFrom(p: StackPlan): string | null {
+	if (p.giverKind === 'spot') return p.giverName;
+	if (p.giverKind === 'member') return p.giverName ? `${AT_SHIFT}, from ${p.giverName}` : AT_SHIFT;
+	return p.giverName ? `From ${p.giverName}` : null;
+}
+const AT_SHIFT = 'At the shift';
+/** Deliver to for a drop-off with no address on People. */
+export const NO_ADDRESS = 'No address yet. Ask the volunteer.';
+
 const timeOf = (d: Date | null) => d?.getTime() ?? 0;
 /** Newest first by when the collector was set, else when the giver was named (PF30). */
 const newestCollector = (a: StackPlan, b: StackPlan) =>
@@ -380,7 +394,7 @@ export function stackCells(s: StackFacts): SheetLogCells | null {
 		'Plan to deliver': giver.giverDay,
 		'Who delivers': pickup ? VOLUNTEER_PICKS_UP : giver.giverName,
 		// A pickup names where, or whom, the volunteer gets the sheets from: a drop spot, or the runner or member (2026-12-07).
-		'Deliver to': pickup ? (giver.pickupAt ?? (giver.giverKind === 'spot' ? giver.giverName : giver.giverName ? `From ${giver.giverName}` : null)) : giver.deliverTo
+		'Deliver to': pickup ? (giver.pickupAt ?? pickupFrom(giver)) : giver.deliverTo
 	});
 
 	const latest = [...s.reports].sort(
@@ -476,7 +490,8 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	const [who] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
 	const home = who ? [who.home_address, who.unit].filter(filled).map((v) => v!.trim()).join(', ') || null : null;
 	const note = who?.drop_off_instructions?.trim() || null;
-	const homeForDrop = home ? (note ? `${home}. ${note}` : home) : null;
+	// No address on People: say so, so the runner asks first (eight-volunteer run, 2026-12-07).
+	const homeForDrop = home ? (note ? `${home}. ${note}` : home) : note ? `${NO_ADDRESS} ${note}` : NO_ADDRESS;
 	const plans: StackPlan[] = [];
 	for (const p of rows) {
 		plans.push({

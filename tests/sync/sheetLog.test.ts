@@ -590,6 +590,11 @@ describe('a stack\'s cells (W3, W8)', () => {
 		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'From Lea Barcus' });
 	});
 
+	test('"At the shift" (a member on a pickup) says so in Deliver to, with who hands them over (eight-volunteer run)', () => {
+		const cells = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'member', giverName: 'Dana Organizer', deliverTo: null, pickupAt: null })] }));
+		expect(cells).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'At the shift, from Dana Organizer' });
+	});
+
 	test('a drop-off with no address given takes the address and drop-off note on People (2026-12-07)', async () => {
 		const { db, orgId, scoped, stack, keyOf, all } = await logGroup();
 		const rowan = await keyOf('Rowan Example');
@@ -600,6 +605,18 @@ describe('a stack\'s cells (W3, W8)', () => {
 		await syncStack(db, orgId, s);
 		const [w] = (await all()).filter((x) => x.record_key === `stack:${s}`);
 		expect(w.cells['Deliver to']).toBe('202 Sample St NW, Washington, DC, 3. Leave with the front desk.');
+	});
+
+	test('a drop-off with no address on People says to ask for one (eight-volunteer run)', async () => {
+		const { db, orgId, scoped, stack, keyOf, all } = await logGroup();
+		const rowan = await keyOf('Rowan Example');
+		await teamMember(db, orgId, 'alex@example.org', 'Alex Sample');
+		await scoped.update(schema.person, { home_address: null, unit: null, drop_off_instructions: null }, eq(schema.person.source_key, rowan));
+		const s = await stack('Rowan Example');
+		await memberPlan(db, orgId, s, rowan, { deliver_to: null });
+		await syncStack(db, orgId, s);
+		const [w] = (await all()).filter((x) => x.record_key === `stack:${s}`);
+		expect(w.cells['Deliver to']).toBe('No address yet. Ask the volunteer.');
 	});
 
 	test('Due back is written only from a pickup day the organizer chose', () => {

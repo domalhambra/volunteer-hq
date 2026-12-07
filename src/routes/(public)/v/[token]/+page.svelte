@@ -204,7 +204,7 @@
 			</ul>
 			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
 			<div class="q before">
-				<p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
+				<p class="l">Before your shift</p>
 				<ul>
 					{#each data.before as line (line)}<li>{line}</li>{/each}
 				</ul>
@@ -445,7 +445,8 @@
 					<li>
 						{@render when(m.day, `${m.from}${m.to ? ` to ${m.to}` : ''}`)}
 						<div class="what">
-							<span class="state">{stateWord[m.state]}</span>
+							<!-- A booked card shows only its sheets tag, which already says Booked (mockup); other states keep their word. -->
+							{#if m.state !== 'booked'}<span class="state">{stateWord[m.state]}</span>{/if}
 							{#if m.state !== 'cancelled'}<span class="tag sheets" class:hand={m.tag === 'in-hand'} class:way={m.tag === 'on-the-way'}>{m.tagWords}</span>{/if}
 							{@render where({ place: m.place, address: m.shift.toConfirm ? null : m.shift.address })}
 							<span class="quiet">{fill(m.shift.filled, m.shift.spots, m.state)}</span>
@@ -950,18 +951,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-	}
-	.draft {
-		display: inline-block;
-		margin-left: var(--space-2);
-		padding: 0 var(--space-2);
-		/* "Draft for Dennis to approve" is information, so body size (final review M6). */
-		font-size: var(--fs-body);
-		font-weight: 700;
-		color: var(--limonite-ink);
-		background: var(--limonite-wash);
-		border: 1px dashed var(--limonite-fill);
-		border-radius: var(--radius);
 	}
 	.end .textlink,
 	.acts .textlink {

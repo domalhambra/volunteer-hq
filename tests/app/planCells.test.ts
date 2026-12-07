@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { planFor, saveReturn, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { answer } from '../../src/lib/server/app/book';
+import { myShifts } from '../../src/lib/server/app/volunteer';
+import { sendReport } from '../../src/lib/server/app/report';
 import { undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { rowIdOf } from '../../src/lib/server/sync/shiftCells';
@@ -107,6 +110,38 @@ describe('the app writes the plan to Shifts (W14)', () => {
 		// The guess is back, unanswered: the app takes its words off the cell.
 		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
 		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': '' }]);
+	});
+
+	test('put me back writes the plan on the new row, and the page lists the shift once (eight-volunteer run)', async () => {
+		// Casey's booked (not pencilled) shift, as in book-synced.test.ts.
+		const [lib] = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((b) => b.shift_key === 'shift:place:sample library:2025-12-04:19:30-20:30');
+		const c = { key: lib.source_key, id: rowIdOf(lib)! };
+		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
+		const who = { by: 'volunteer:x', as: 'volunteer' as const };
+		expect((await answer(db, orgId, 'America/New_York', c.key, 'cancel', who, NOW, g.writer)).ok).toBe(true);
+		const back = await answer(db, orgId, 'America/New_York', c.key, 'putback', who, NOW, g.writer);
+		expect(back.ok ? 'ok' : back.why).toBe('ok');
+		if (!back.ok) return;
+		const [nb] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, back.bookingKey));
+		const id = rowIdOf(nb)!;
+		expect(id).not.toBe(c.id);
+		expect(cell(g, id, 'Sheets plan')).toBe('Has sheets');
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const mine = (await myShifts(db, org, CASEY, NOW)).filter((m) => m.shift.key === nb.shift_key);
+		expect(mine.map((m) => [m.bookingKey, m.state])).toEqual([[back.bookingKey, 'booked']]);
+	});
+
+	test("the report's \"I'll bring them to you\" is the plan's way back, on Return plan (eight-volunteer run)", async () => {
+		const [lib] = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((b) => b.shift_key === 'shift:place:sample library:2025-12-04:19:30-20:30');
+		const c = { key: lib.source_key, id: rowIdOf(lib)! };
+		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
+		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const after = new Date('2025-12-05T15:00:00Z');
+		const r = await sendReport(db, org, CASEY, c.key, { went: 'yes', what: null, signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null }, after, { writer: g.writer });
+		expect(r).toEqual({ ok: true, next: 'thanks' });
+		expect(await planFor(db, orgId, c.key)).toMatchObject({ return_how: 'handover' });
+		expect((await planFor(db, orgId, c.key))?.return_answered_at).not.toBeNull();
+		expect(cell(g, c.id, 'Return plan')).toBe('Hand to organizer at shift');
 	});
 
 	test('a note typed by hand in the column is never written over', async () => {

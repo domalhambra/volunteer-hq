@@ -385,7 +385,7 @@ type CheckedGiver = { ok: true; stored: string | null; words: string } | { ok: f
  * drop spot one of the group's; a member one of the team. `prints` words a
  * giver `own` as printing their own.
  */
-async function checkGiver(t: Db, orgId: string, group: typeof schema.org.$inferSelect, person: Person, giver: Giver, prints: boolean): Promise<CheckedGiver> {
+async function checkGiver(t: Db, orgId: string, group: typeof schema.org.$inferSelect, person: Person, giver: Giver, prints: boolean, pickup = false): Promise<CheckedGiver> {
 	const first = firstOf(person);
 	const none = { ok: false as const, why: `Choose who gets ${first} the sheets.` };
 	if (!GIVER_KINDS.includes(giver.kind)) return none;
@@ -414,7 +414,9 @@ async function checkGiver(t: Db, orgId: string, group: typeof schema.org.$inferS
 			name = memberName(m);
 		}
 	}
-	const words = giver.kind === 'own' ? (prints ? `${first} prints their own sheets.` : `${first} has their own sheets.`) : `${name} hands ${first} the sheets.`;
+	// A member on a pickup is "At the shift": that organizer hands them over there.
+	const atShift = giver.kind === 'member' && pickup ? ' at the shift' : '';
+	const words = giver.kind === 'own' ? (prints ? `${first} prints their own sheets.` : `${first} has their own sheets.`) : `${name} hands ${first} the sheets${atShift}.`;
 	return { ok: true, stored, words };
 }
 
@@ -433,7 +435,7 @@ async function nameGiver(
 	giver: Giver,
 	now: Date
 ): Promise<{ ok: true; words: string; change: string } | { ok: false; why: string }> {
-	const checked = await checkGiver(t, orgId, group, person, giver, plans.some((p) => p.has === 'print'));
+	const checked = await checkGiver(t, orgId, group, person, giver, plans.some((p) => p.has === 'print'), plans.some((p) => p.has === 'pickup'));
 	if (!checked.ok) return checked;
 	const { words } = checked;
 	let change: string | null = null;
@@ -475,7 +477,7 @@ export async function giveAsk(db: Db, orgId: string, by: string, askId: string, 
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, ask.person_key));
 		if (!person) return { ok: false, why: 'That person is not on your list.' };
 		if (giver.kind === 'own') return { ok: false, why: `Choose who gets ${firstOf(person)} the sheets.` };
-		const checked = await checkGiver(t, orgId, group, person, giver, false);
+		const checked = await checkGiver(t, orgId, group, person, giver, false, ask.how === 'pickup');
 		if (!checked.ok) return checked;
 		const upd = await updateTracked(t, orgId, { by, batch: newBatch(), words: checked.words }, 'sheet_ask', ask.id, {
 			assigned_at: now,
