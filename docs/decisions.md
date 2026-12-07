@@ -644,3 +644,10 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | This week and Everyone keep the open stop and Whose runs. | Review M5. | None known. |
 | A board action refuses when the petition is off ("That card has changed. Look again."), before any save. | Review M4: the server matches spec 8.4. | None known. |
 | Highlights skips the Pipeline's rows and keys: `pipeline()` runs only for the board and the rows. | Review M7. | None known. |
+
+## 2026-12-07, calls, reminders, notes and labels in a synced group
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| In a synced group an organizer logs a call (person page, People's After a call, Who to call), sets a reminder, adds a note and sets Good to know, Parts of town and Groups labels, as in a moved group. These actions use `answerer`, not `changer` (`src/lib/server/app/guard.ts`). Test: `tests/routes/app.test.ts`, `tests/routes/callPage.test.ts`. | Dom, 2026-12-06: the person page looked like a dashboard but nothing could be recorded on it in the live group. These are the app's own records, which a read never touches, so nothing reaches the workbook. The guard's comment already named logging a call. | The workbook's Last contact, Status and Next step are not filled by a logged call; they are still typed on People. |
+| The runner tick (Can deliver and pick up petition sheets) stays moved only. | A synced group's read writes every People column over, `can_run_sheets` included, so a tick in synced would be undone within minutes. | A synced group cannot mark runners in the app; the Sheet log's Who delivers and Who picks up name them. |

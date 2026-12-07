@@ -91,7 +91,7 @@
 							{/if}
 						</div>
 						<Reach phone={r.phone} email={r.email} name={r.name} />
-						{#if data.moved}
+						{#if data.canAnswer}
 							<div class="log">
 								{#each [['talked', 'We talked'], ['left-message', 'Left a message']] as [kind, label] (kind)}
 									<form method="POST" action="?/contact">
@@ -108,7 +108,9 @@
 		</section>
 	{/each}
 
-	{#if !data.moved}
+	{#if data.canAnswer && !data.moved}
+		<p class="quiet">The calls you log stay in the app. Status, Last contact and Next step are still typed on the People tab in the workbook.</p>
+	{:else if !data.moved}
 		<p class="quiet">After a call, type the Status, Last contact and Next step on the People tab in the workbook.</p>
 	{/if}
 	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}

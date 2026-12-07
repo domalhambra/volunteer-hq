@@ -200,6 +200,49 @@ describe('placing someone on /book by mode', () => {
 	});
 });
 
+describe("a synced group logs calls, reminders, notes and labels in the app", () => {
+	const setSynced = () => db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+	// The app's own records, which a read never touches (decisions, 2026-12-03): none of them reaches the workbook.
+	const OWN: [string, () => Promise<unknown>][] = [
+		['people contact', async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } }))],
+		['who to call contact', async () => callPage.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'left-message' } }))],
+		['person contact', async () => person.actions.contact(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'no-answer' } }))],
+		['person followup', async () => person.actions.followup(await eventFor(db, orgId, { params: { key: BLAKE }, form: { when: 'tomorrow', text: 'Ask about Saturday' } }))],
+		['person note', async () => person.actions.note(await eventFor(db, orgId, { params: { key: BLAKE }, form: { text: 'Prefers texts' } }))],
+		['person label', async () => person.actions.label(await eventFor(db, orgId, { params: { key: BLAKE }, form: { kind: 'group', name: 'Ward 2', on: '1' } }))]
+	];
+
+	test.each(OWN)('%s saves, and queues nothing for the workbook', async (_name, run) => {
+		await setSynced();
+		const writes = await db.select().from(schema.sheet_write);
+		const r = await outcome(run);
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect(await db.select().from(schema.sheet_write)).toEqual(writes);
+	});
+
+	test('the person page shows the call log, reminder, notes and labels, and no runner tick', async () => {
+		await setSynced();
+		for (const [, run] of OWN) await outcome(run);
+		const data = await person.load(await eventFor(db, orgId, { path: '/people/x', params: { key: BLAKE } }));
+		const body = render(personPage as never, { props: { data, form: null } as never }).body;
+		expect(body).toContain('What happened just now?');
+		expect(body).toContain('Save the reminder');
+		expect(body).toMatch(/Your reminder for [^:]+: Ask about Saturday/);
+		expect(body).toContain('Prefers texts');
+		expect(body).toContain('Good to know when you place');
+		expect(body).not.toContain('Can deliver and pick up petition sheets');
+		expect((data as { history: { words: string }[] }).history.map((h) => h.words)).toEqual(expect.arrayContaining(['We talked', 'Left a message', 'No answer']));
+	});
+
+	test('the runner tick and the edits that a read writes over stay moved only', async () => {
+		await setSynced();
+		const runner = await outcome(async () => person.actions.runner(await eventFor(db, orgId, { params: { key: BLAKE }, form: { on: '1' } })));
+		expect(runner.thrown?.status).toBe(403);
+		const edit = await outcome(async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } })));
+		expect(edit.thrown?.status).toBe(403);
+	});
+});
+
 describe('a run with no runner (PF20)', () => {
 	test('the plan page sends a run with no runner back to Who has sheets', async () => {
 		await moveOver(db, orgId, new Date());
