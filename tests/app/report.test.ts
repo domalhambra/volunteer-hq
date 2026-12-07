@@ -1028,7 +1028,7 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(asks).toMatchObject([{ person_key: FINLEY, count: 3, how: 'dropoff', booking_key: NEXT, asked_at: NOW, closed_at: null }]);
 		const delivery = (await scoped().select(schema.sheet_run)).find((r) => r.kind === 'delivery');
 		expect(delivery).toMatchObject({ id: asks[0].run_id, sheets: 3, date: '2025-12-13' });
-		expect((await newestOpenAsk(db, orgId, FINLEY))?.id).toBe(asks[0].id);
+		expect((await newestOpenAsk(db, (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0], FINLEY, NOW))?.id).toBe(asks[0].id);
 	});
 
 	test('Yes, I have enough asks for nothing', async () => {

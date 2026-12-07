@@ -474,6 +474,32 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 		});
 	}
 
+	// An "I need more sheets" ask given in a synced group is a plan of its own stack (C1): its count, its giver, the address on People.
+	const sa = schema.sheet_ask;
+	const asks = await scoped.select(sa, and(eq(sa.stack_id, stack.id), isNotNull(sa.assigned_at)));
+	if (asks.length > 0) {
+		const [who] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
+		const home = who ? [who.home_address, who.unit].filter(filled).map((v) => v!.trim()).join(', ') || null : null;
+		for (const a of asks) {
+			plans.push({
+				has: a.how,
+				sheets: a.count,
+				giverKind: a.giver_kind,
+				giverName: !a.giver_kind || a.giver_kind === 'own' ? null : a.giver_kind === 'spot' ? a.giver : await whoIs(a.giver),
+				assignedAt: a.assigned_at,
+				giverDay: a.giver_day,
+				deliverTo: a.how === 'dropoff' ? home : null,
+				pickupAt: null,
+				collectorName: null,
+				collectorSetAt: null,
+				collectOn: null,
+				returnHow: null,
+				returnWhere: null,
+				keeperName: null
+			});
+		}
+	}
+
 	const sr = schema.shift_report;
 	const found = rows.length ? await scoped.select(sr, inArray(sr.booking_key, rows.map((p) => p.booking_key))) : [];
 	const reports: StackReport[] = [];
@@ -808,7 +834,7 @@ async function stacksOf(t: Db, orgId: string, lines: ChangeRow[]): Promise<strin
 	const bookings = new Set<string>();
 	for (const l of lines) {
 		if (l.table_name === 'sheet_stack') add(l.record_key);
-		else if (l.table_name === 'sheet_plan') {
+		else if (l.table_name === 'sheet_plan' || l.table_name === 'sheet_ask') {
 			add(l.before?.stack_id);
 			add(l.after?.stack_id);
 		} else if (l.table_name === 'shift_report') {

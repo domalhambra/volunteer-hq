@@ -135,6 +135,36 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(t).not.toContain('sheets on the way');
 	});
 
+	test('a "Blank sheets delivered" handoff dated the day of the ask answers it, later the same day or earlier (final review I3)', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'pickup' });
+		await send(token, { n: '2', how: 'pickup' });
+		expect(text(await ownBody(token)).match(/Booked, sheets on the way/g)).toHaveLength(2);
+		// The same day (2 Dec), logged after the ask: answered, the tag is in hand.
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-same-day', source_row: 2, person_key: DEVON, date: '2025-12-02', what_happened: 'Blank sheets delivered', sheets: 2 });
+		const t = text(await ownBody(token));
+		expect(t).not.toContain('sheets on the way');
+		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
+		expect((await db.select().from(schema.sheet_ask))[0].closed_at).toBeNull();
+	});
+
+	test('a handoff dated before the ask\'s day does not answer it, and the card never says in hand under on the way (final review I3, M2)', async () => {
+		vi.setSystemTime(new Date('2025-12-01T15:00:00Z'));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-before', source_row: 2, person_key: DEVON, date: '2025-12-01', what_happened: 'Blank sheets delivered', sheets: 3 });
+		expect(text(await ownBody(token))).toContain('3 in hand');
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		await send(token, { n: '2', how: 'pickup' });
+		await db.insert(schema.handoff).values({ org_id: orgId, source_key: 'h-ahead', source_row: 3, person_key: DEVON, date: '2025-12-04', what_happened: 'Blank sheets delivered', sheets: 2 });
+		const t = text(await ownBody(token));
+		expect(t).toContain('Booked, sheets on the way');
+		expect(t).not.toContain('in hand');
+		// The handoff dated ahead counts once its day comes.
+		vi.setSystemTime(new Date('2025-12-04T15:00:00Z'));
+		expect(text(await ownBody(token))).toContain('Booked, sheets in hand');
+	});
+
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });

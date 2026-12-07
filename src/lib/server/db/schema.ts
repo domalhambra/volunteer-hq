@@ -803,6 +803,12 @@ export const sheet_ask = pgTable('sheet_ask', {
 	run_id: uuid('run_id'),
 	// The new lot of paper, so the ask reaches the Sheet log the way an answer does (synced groups, 13.5).
 	stack_id: uuid('stack_id'),
+	// Who gets the person the asked-for sheets, in a synced group, as a plan names a giver (G8): the ask's stack writes it to the Sheet log (C1).
+	giver_kind: text('giver_kind').$type<GiverKind>(),
+	giver: text('giver'),
+	giver_day: date('giver_day', { mode: 'string' }),
+	assigned_at: timestamp('assigned_at', { withTimezone: true }),
+	assigned_by: text('assigned_by'),
 	closed_at: timestamp('closed_at', { withTimezone: true })
 });
 

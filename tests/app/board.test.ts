@@ -480,20 +480,34 @@ describe('fix round 1: more card actions (M5)', () => {
 		expect((await scoped().select(schema.sheet_plan))[0]).toMatchObject({ giver_kind: 'member', giver: LEA, giver_day: '2026-12-17' });
 	});
 
-	test('synced: a drop-off ask with a plan gives it to a runner on the plan; with no booking it is read only', async () => {
+	test('synced: a drop-off ask is given on the ask itself, never on the booking\'s plan (final review C1); with no stack of its own it is read only', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		await avery('dropoff');
-		await scoped().insert(schema.sheet_ask, { person_key: K.avery, count: 3, how: 'dropoff', asked_at: new Date('2026-12-13T15:00:00Z'), booking_key: 'app:b-avery' });
+		const made = await askMore(db, await group(), K.avery, { count: 3, how: 'dropoff' }, new Date('2026-12-13T15:00:00Z'));
 		const c = await card((x) => x.kind === 'drop');
-		expect(c).toMatchObject({ id: expect.stringMatching(/^ask:/), stop: 2 });
+		expect(c).toMatchObject({ id: `ask:${made.id}`, stop: 2 });
 		expect(c!.actions.map((a) => a.label)).toEqual(['Give it to a runner']);
 		expect((await cards()).filter((x) => x.who === 'Avery')).toHaveLength(1);
-		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({ ok: true });
-		expect(await card((x) => x.who === 'Avery')).toBeUndefined();
-		// An ask with no booking: no plan to name anyone on, so no chooser at all.
-		await scoped().insert(schema.sheet_ask, { person_key: K.kai, count: 2, how: 'dropoff', asked_at: new Date('2026-12-13T16:00:00Z') });
+		const [planBefore] = await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery'));
+		expect(await giveTo(db, await group(), LEA, c!.id, { kind: 'runner', who: K.rowan }, NOW)).toMatchObject({ ok: true, words: 'Saved. Rowan Example hands Avery the sheets.' });
+		expect(await card((x) => x.id === c!.id)).toBeUndefined();
+		const [a] = await scoped().select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
+		expect(a).toMatchObject({ giver_kind: 'runner', giver: K.rowan, assigned_by: LEA });
+		expect((await scoped().select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'app:b-avery')))[0]).toEqual(planBefore);
+		// An ask with no booking still has its own stack, so it can be given.
+		await askMore(db, await group(), K.kai, { count: 2, how: 'dropoff' }, new Date('2026-12-13T16:00:00Z'));
+		expect((await card((x) => x.who === 'Kai'))!.actions.map((x) => x.label)).toEqual(['Give it to a runner']);
+		// An ask with no stack (none is made outside askMore) is read only.
 		await scoped().insert(schema.sheet_ask, { person_key: K.theo, count: 2, how: 'pickup', asked_at: new Date('2026-12-13T16:00:00Z') });
-		for (const who of ['Kai', 'Theo']) expect((await card((x) => x.who === who))!.actions).toEqual([]);
+		expect((await card((x) => x.who === 'Theo'))!.actions).toEqual([]);
+	});
+
+	test('an ask answered by a "Blank sheets delivered" handoff dated its own day leaves the board (final review I3)', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const made = await askMore(db, await group(), K.kai, { count: 2, how: 'pickup' }, new Date('2026-12-13T15:00:00Z'));
+		expect(await card((x) => x.id === `ask:${made.id}`)).toBeDefined();
+		await scoped().insert(schema.handoff, { source_key: 'h-kai', source_row: 2, person_key: K.kai, date: '2026-12-13', what_happened: 'Blank sheets delivered', sheets: 2 });
+		expect(await card((x) => x.id === `ask:${made.id}`)).toBeUndefined();
 	});
 
 	test('synced: a drop-off plan from booking is a card a runner can be named on', async () => {

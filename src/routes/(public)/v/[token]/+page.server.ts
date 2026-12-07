@@ -151,24 +151,27 @@ export const load: PageServerLoad = async (event) => {
 			buddyAsks.push({ first, shiftKey: spot.key, words: `${spot.where}, ${dateWords(spot.date)}, ${timeWords(spot.start, spot.end)}`, open: spot.open, href: linkTo(token, { ...addPick(base, spot.key), day: spot.date }) });
 		}
 	}
-	/** B15: the shift card's sheets words, by the B2 rule: a named runner, then in hand. */
-	const cardLine = (bookingKey: string) => {
-		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
-		const coming = sheetsComing.find((x) => x.bookingKey === bookingKey && !x.notCome);
-		const inHand = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
-	};
 	// A5: the status tag, worked out from the plan, the done deliveries, the ledger and the newest open ask (4.4).
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
 	// Blank sheets that reached the person are theirs for every coming booking (4.4).
 	const delivered = doneRuns.length > 0;
-	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group.id, person.source_key) : null;
-	// B1: when blank sheets last reached them. A handoff has only a day, so it counts from that day's start: one logged the day of an ask does not answer it.
+	// The newest ask still unanswered (moreSheets' one rule, final review I3): a handoff dated the ask's day or later answers it.
+	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
+	// B1: when blank sheets last reached them, for an older answer than the ask. A handoff dated the ask's day or later
+	// answers the ask (I3), so `moreAsk` is null then; any handoff left is from an earlier day and counts from that day's start.
 	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened) && h.date <= today).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
 	// "I already have sheets" is the person's answer, not one booking's (4.4): any plan that says have counts for every coming booking.
 	// An ask made at or after that answer, with nothing delivered since, turns them to on the way; an older ask was answered by it.
 	const haveAt = latest(plans.filter((p) => p.has === 'have').map((p) => p.answered_at));
 	const askedAt = moreAsk && (!haveAt || moreAsk.asked_at.getTime() >= haveAt.getTime()) ? moreAsk.asked_at : null;
+	/** B15: the shift card's sheets words, by the B2 rule: a named runner, then in hand. Never "in hand" under an "on the way" tag (final review M2). */
+	const cardLine = (bookingKey: string) => {
+		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
+		const coming = sheetsComing.find((x) => x.bookingKey === bookingKey && !x.notCome);
+		const waitingMore = !!askedAt && !(reachedAt && reachedAt.getTime() > askedAt.getTime());
+		const inHand = !waitingMore && !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
+		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
+	};
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));

@@ -35,7 +35,7 @@ import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { appEdits, canChange } from './mode';
 import { finishRun, firstName, isRunId, openRun, planRunIn, receiveSigned } from './petition';
 import { disputed, personForOrganizer, setWhenWhere, settleNotCome, WHEN_WHERE_MAX, type Saved } from './runner';
-import { markAssigned } from './sheetPlan';
+import { giveAsk, markAssigned } from './sheetPlan';
 import { nameCollector } from './report';
 import { bringsThem, groupSettings, stillOut } from './homeNumbers';
 import { openAsks, unansweredFrom } from './moreSheets';
@@ -304,8 +304,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		if (a.run_id) continue;
 		const booking = a.booking_key ? bookingOf.get(a.booking_key) : undefined;
 		const plan = booking ? plans.find((p) => p.booking_key === booking.source_key) : undefined;
-		// Planned already: a giver named on its shift's plan after the ask, or a runner on the way with blank sheets.
-		if (plan?.assigned_at && plan.assigned_at >= a.asked_at) continue;
+		// Planned already: a giver named on the ask (synced, C1) or on its shift's plan after the ask, or a runner on the way with blank sheets.
+		if (a.assigned_at || (plan?.assigned_at && plan.assigned_at >= a.asked_at)) continue;
 		if (runs.some((r) => r.person_key === a.person_key && r.kind === 'delivery' && openRun(r) && r.runner && r.date >= todayIn(zone, a.asked_at))) continue;
 		const shift = booking ? shiftOf.get(booking.shift_key) : undefined;
 		const pickup = a.how === 'pickup';
@@ -324,10 +324,14 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			reason: { kind: 'asked', on: todayIn(zone, a.asked_at), today, from: askFrom(a), pickup },
 			actions: () => {
 				if (!writes) return [];
-				// A synced drop-off ask: a runner named on its shift's plan (markAssigned); with no plan it is read only.
-				if (!pickup) return plan ? give('Give it to a runner', runnerChoices([a.person_key])) : [];
-				// Outside a moved group a giver is named on the plan, so with no plan nothing can be chosen.
-				const choices = moved ? giverChoices(a.person_key, !!plan) : plan ? giverChoices(a.person_key, true) : [];
+				// A synced ask with no stack of its own has nothing to write the Sheet log from: read only.
+				if (!moved && !a.stack_id) return [];
+				// A synced ask names its giver on the ask itself, so its own stack writes the Sheet log (giveAsk, C1): a drop-off a runner.
+				if (!pickup) return give('Give it to a runner', runnerChoices([a.person_key]));
+				// A synced pick-up: a runner or a drop spot, and "At the shift" when the ask has a shift.
+				const choices = moved
+					? giverChoices(a.person_key, !!plan)
+					: [...giverChoices(a.person_key, true)].filter((c) => c.kind !== 'member' || !!a.booking_key);
 				return [...give('Give it to', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
@@ -614,8 +618,14 @@ export async function giveTo(db: Db, group: Group, by: string, cardId: string, c
 		if (id.kind === 'ask') {
 			const [a] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, id.key));
 			if (!a || a.closed_at) return no(NO_CARD);
-			// A drop-off ask in a moved group is its run's card; in a synced group only a runner on its shift's plan (markAssigned).
+			// A drop-off ask in a moved group is its run's card; in a synced group only a runner.
 			if (a.how === 'dropoff' && (appEdits(group.mode) || choice.kind !== 'runner')) return no(NO_CARD);
+			// Synced: the giver goes on the ask, never on the booking's plan, whose stack is an older lot (C1).
+			if (!appEdits(group.mode)) {
+				if (choice.kind === 'member' && !a.booking_key) return no('Choose one of the runners on the list.');
+				const day = await shiftDay(db, group, a.booking_key, now);
+				return giveAsk(db, group.id, by, a.id, { kind: choice.kind, who: choice.who, day }, { now });
+			}
 			personKey = a.person_key;
 			bookingKey = a.booking_key;
 			sheets = a.count;

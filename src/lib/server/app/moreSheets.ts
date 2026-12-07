@@ -35,7 +35,7 @@ const waiting = (r: Run | undefined): r is Run => !!r && !r.done_at && !r.runner
  * pickup opens none. In a synced group the ask starts a new lot of paper
  * (`sheet_stack`) with the count and writes it through `syncStack`, as a
  * booking's sheets answer does (13.5): nothing reaches the Sheet log until a
- * giver is named (PF5). One batch, under the group lock. Throws for mirror,
+ * giver is named on the ask (`giveAsk`, PF5, final review C1). One batch, under the group lock. Throws for mirror,
  * the petition off, an unknown person or a count outside 1 to 500: the page
  * checks those first.
  */
@@ -84,9 +84,9 @@ export async function askMoreIn(
 	const next = coming[0] ?? null;
 	const today = todayIn(group.time_zone, now);
 	const short = shortName(person.name);
-	const open = await newestOpenAsk(t, orgId, personKey);
-	// Review Focus 4: a second ask the same day changes the first only while that one is unanswered (fix round 1, I1).
-	const same = open && todayIn(group.time_zone, open.asked_at) === today && (await unanswered(t, group, open, now)) ? open : null;
+	const open = await newestOpenAsk(t, group, personKey, now);
+	// Review Focus 4: a second ask the same day changes the first only while that one is unanswered (fix round 1, I1); newestOpenAsk answers only an unanswered one.
+	const same = open && todayIn(group.time_zone, open.asked_at) === today ? open : null;
 
 	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
 	let runId = same?.run_id ?? null;
@@ -147,10 +147,12 @@ export async function askMoreIn(
 /**
  * Whether an open ask is still unanswered: its run still waits for a runner
  * (a moved drop-off), or it has no run and no blank sheets reached the person
- * after it (a done delivery's time, or a "Blank sheets delivered" handoff from
- * the start of its day, as the tag reads them), up to now: a handoff dated
- * ahead has not happened yet. The board (section 8) reads the same rule, so an
- * answered ask left open beside a later one never shows as a card.
+ * after it, up to now: a done delivery's time after the ask, or a "Blank sheets
+ * delivered" handoff dated the ask's day (group time) or later, up to today.
+ * A handoff carries a day and no time, so one logged the day of the ask counts
+ * as after it (final review I3). A handoff dated ahead has not happened yet.
+ * Every reader of an ask uses this one rule: the status tag and a same-day
+ * second ask (through `newestOpenAsk`) and the board (`unansweredFrom`).
  */
 export async function unanswered(t: Db, group: Group, ask: SheetAsk, now: Date): Promise<boolean> {
 	const scoped = forOrg(t, group.id);
@@ -177,18 +179,30 @@ export function unansweredFrom(
 	const mine = runs.filter((r) => r.person_key === ask.person_key);
 	if (mine.some((r) => r.kind === 'delivery' && r.done_at && r.done_at > ask.asked_at && r.done_at <= now)) return false;
 	const theirs = handoffs.filter((h) => h.person_key === ask.person_key);
-	return !ownRows(theirs).some((h) => isDrop(h.what_happened) && zonedInstant(h.date, '00:00', zone) > ask.asked_at && h.date <= todayIn(zone, now));
+	const askDay = todayIn(zone, ask.asked_at);
+	const today = todayIn(zone, now);
+	return !ownRows(theirs).some((h) => isDrop(h.what_happened) && h.date >= askDay && h.date <= today);
 }
 
-/** The group's open asks (no `closed_at`), newest first: the board's "needs a runner" cards (section 8). */
+/**
+ * The group's open asks (no `closed_at`), newest first, answered or not: the
+ * board reads them all, so a run keeps the shift its ask named, and shows an
+ * ask as a card only while `unansweredFrom` says it is unanswered.
+ */
 export async function openAsks(db: Db, orgId: string): Promise<SheetAsk[]> {
 	const rows = await forOrg(db, orgId).select(schema.sheet_ask, isNull(schema.sheet_ask.closed_at));
 	return rows.sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime());
 }
 
-/** A person's newest open ask, or null: what turns their coming bookings back to "on the way" (4.4). */
-export async function newestOpenAsk(db: Db, orgId: string, personKey: string): Promise<SheetAsk | null> {
+/**
+ * A person's newest open ask while it is unanswered (`unanswered`), or null:
+ * what turns their coming bookings back to "on the way" (4.4). Once blank
+ * sheets reach them after it, it no longer counts, so the tag never stays on
+ * the way after the sheets came (final review I3).
+ */
+export async function newestOpenAsk(db: Db, group: Group, personKey: string, now: Date): Promise<SheetAsk | null> {
 	const sa = schema.sheet_ask;
-	const rows = await forOrg(db, orgId).select(sa, and(eq(sa.person_key, personKey), isNull(sa.closed_at)));
-	return rows.sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0] ?? null;
+	const rows = await forOrg(db, group.id).select(sa, and(eq(sa.person_key, personKey), isNull(sa.closed_at)));
+	const newest = rows.sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0] ?? null;
+	return newest && (await unanswered(db, group, newest, now)) ? newest : null;
 }
