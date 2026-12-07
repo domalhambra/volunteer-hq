@@ -32,7 +32,7 @@
 	<section class="fold-foot" aria-label="Not sending">
 		<details>
 			<summary>Not sending · {notSending.length}</summary>
-			<p class="quiet">Emails you chose not to send in the last 7 days. Bring one back and it goes back in its step.</p>
+			<p class="quiet explain">Emails you chose not to send in the last 7 days. Bring one back and it goes back in its step.</p>
 			<ul class="done-list">
 				{#each notSending as s (s.about)}
 					<li>
@@ -55,6 +55,9 @@
 	}
 	.fold-foot details > p {
 		margin-top: var(--space-2);
+	}
+	.explain {
+		font-size: var(--fs-label);
 	}
 	.done-list {
 		margin-top: var(--space-2);

@@ -67,7 +67,7 @@
 		<details class="fold">
 			<summary class="key key-row">Show full message</summary>
 			{#if message.lines && held}
-				<p class="held-note"><span class="held-tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until he fills {held === 1 ? 'it' : 'them'} in.</p>
+				<p class="held-note"><span class="held-tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until Dennis fills {held === 1 ? 'it' : 'them'} in.</p>
 				<pre class="window copy">{#each message.lines as l, i}{#if l.held}<span class="held">{l.text}</span>{:else}{l.text}{/if}{i < message.lines.length - 1 ? '\n' : ''}{/each}</pre>
 			{:else}
 				<pre class="window copy">{message.body}</pre>

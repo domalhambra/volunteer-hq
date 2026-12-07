@@ -113,7 +113,7 @@ The step slugs are `before`, `confirm`, `remind` and `after`.
   - The shift in words, the due words, and a short note in muted text (for example "Not confirmed yet", "Typed on Shifts by Lea", "No Setup form on file").
   - No email on file: an amber line "No email on file. Text <first> at <phone> instead." and the primary key becomes "Text <first>" (`smsLink`).
   - Two keys: **Open in Gmail** (primary, `gmailLink`) and **Sent, next one**.
-  - If Dennis's lines are not ready (section 6): a limonite tag "N lines wait for Dennis" and "Left out of the email until he fills them in."
+  - If Dennis's lines are not ready (section 6): a limonite tag "N lines wait for Dennis" and "Left out of the email until Dennis fills them in."
   - "Subject:" and the subject, then the whole email.
   - Small links: Skip for now (only when the step holds more than one), Don't send this one, and, for a reminder at a place with two or more people who have email, "Or one email to <names> together", which opens the per-place Bcc email.
 - Under the card, a fold "Show all N" lists the step's emails as rows (due, kind, first name, shift; Open in Gmail, Sent, Dismiss; Show the message). It is for Lea.

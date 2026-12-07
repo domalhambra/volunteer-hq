@@ -35,10 +35,16 @@ export const load: PageServerLoad = async (event) => {
 	const people = noEmail.length ? await forOrg(db, org.id).select(schema.person, inArray(schema.person.source_key, noEmail)) : [];
 	const phones: Record<string, string> = Object.fromEntries(people.filter((p) => p.phone?.trim()).map((p) => [p.source_key, p.phone!.trim()]));
 	const phone = current?.message.personKey ? (phones[current.message.personKey] ?? null) : null;
-	// "Or one email to Rowan and Finley together": everyone in this step that the place email goes to.
-	const together = current?.together
-		? togetherNames(items.filter((o) => o.together?.about === current.together!.about).map((o) => o.message.toName ?? 'one person'))
-		: null;
+	// "Or one email to Rowan and Finley together": the people with an email in this step that the place email goes
+	// to, by place email. Offered only when two or more of them have an email (spec 5.2).
+	const togetherNamesOf: Record<string, string> = {};
+	for (const o of items) {
+		const about = o.together?.about;
+		if (!about || about in togetherNamesOf) continue;
+		const names = items.filter((x) => x.together?.about === about && x.message.to.length).map((x) => x.message.toName ?? 'one person');
+		if (names.length >= 2) togetherNamesOf[about] = togetherNames(names);
+	}
+	const together = current?.together ? (togetherNamesOf[current.together.about] ?? null) : null;
 	// Sent, next one and Don't send this one land on the email after this one; from the last, on the one before (mockup).
 	const after = items[i + 1] ?? items[i - 1];
 	const nextStep = STEPS.find((s) => waiting.some((o) => o.step === s.slug)) ?? null;
@@ -51,7 +57,10 @@ export const load: PageServerLoad = async (event) => {
 		phone,
 		phones,
 		together,
-		skip: items.length > 1 ? at(items[(i + 1) % items.length].message.about) : null,
+		togetherNamesOf,
+		// Skip for now is a link: nothing is saved, and the note says the email stays on the list.
+		skip: items.length > 1 ? `${at(items[(i + 1) % items.length].message.about)}&skipped=1` : null,
+		skipped: event.url.searchParams.get('skipped') === '1' && items.length > 1,
 		back: after ? at(after.message.about) : here,
 		nextStep: nextStep ? { slug: nextStep.slug, name: nextStep.name } : null,
 		...folds

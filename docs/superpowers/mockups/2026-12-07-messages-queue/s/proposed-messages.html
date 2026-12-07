@@ -83,7 +83,7 @@ a.mq-tile:hover .mq-tile-name{text-decoration:underline;text-decoration-color:va
 </ol>
 <p>The step names follow Dom's two (Reminder: The Day Before, After-Shift: How Did It Go?); the other two are proposed in the same pattern.</p>
 <p><strong>When each one is due</strong> (proposed): a reminder by 8 pm the evening before, offered from 5 pm two days before, as now. You're booked and Shift changed, now. The Setup form, the day someone is added to People without one (a name and cell from Ankit's list, or someone met at an event). Nobody can book without it: the sign-up link sends them to the form first. Ask about sheets, 3 days before the shift. How did it go, from the morning after for 5 days (Dom, Dec 7: was 3).</p>
-<p><strong>Gold words</strong> are lines only Dennis can supply: the Before your shift list from the self-scheduler mockup, and the campaign contact. Until he fills them in, the app leaves those lines out of the email.</p>
+<p><strong>Gold words</strong> are lines only Dennis can supply: the Before your shift list from the self-scheduler mockup, and the campaign contact. Until Dennis fills them in, the app leaves those lines out of the email.</p>
 <p>Not here on purpose: sheets ready for pickup or overdue. That is an alert for Lea, Dennis or a runner, on Updates and Pipeline (Dom, Dec 7).</p>
 </details>
 
@@ -168,7 +168,7 @@ function row(m,primary){
   ${email?'':`<p class="attention mq-line">No email on file. Text ${esc(m.name)} at ${esc(m.phone)} instead.</p>`}
   <details class="mq-open"><summary class="key key-row">Show the message</summary><div class="mq-msg">
    <p class="mq-line quiet">${email?`To: ${esc(m.to)} · `:''}Subject: ${esc(m.subject)}</p>
-   ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until he fills ${n===1?'it':'them'} in.</p>`:''}
+   ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until Dennis fills ${n===1?'it':'them'} in.</p>`:''}
    <pre>${m.body.map(line).join('\n')}</pre>
    <div class="mq-acts" style="justify-content:flex-start"><button type="button" class="key key-row" data-copy="the message">Copy the message</button><button type="button" class="key key-row" data-copy="the subject">Copy the subject</button>${email?'<button type="button" class="key key-row" data-copy="the address">Copy the address</button>':''}</div>
   </div></details></div>
@@ -208,7 +208,7 @@ function one(k){
   <p><span class="mq-due${m.due[2]?' soon':''}">${esc(WHEN[m.id])}</span>${m.note?` <span class="quiet">· ${esc(m.note)}</span>`:''}</p>
   ${email?'':`<p class="attention">No email on file. Text ${esc(m.name)} at ${esc(m.phone)} instead.</p>`}
   <div class="mq-acts">${email?'<button type="button" class="key key-primary" data-gmail>Open in Gmail</button>':`<button type="button" class="key key-primary" data-text>Text ${esc(m.name)}</button>`}<button type="button" class="key key-row" data-sent>Sent, next one</button></div>
-  ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until he fills ${n===1?'it':'them'} in.</p>`:''}
+  ${n?`<p class="mq-line"><span class="pv-tag">${n} ${n===1?'line waits':'lines wait'} for Dennis</span> Left out of the email until Dennis fills ${n===1?'it':'them'} in.</p>`:''}
   <p class="mq-line quiet">Subject: ${esc(m.subject)}</p>
   <pre>${m.body.map(line).join('\n')}</pre>
   <div class="mq-small">${ms.length>1?'<button type="button" data-skip>Skip for now</button>':''}<button type="button" data-dismiss>Don't send this one</button>${pair?`<button type="button" data-bcc>Or one email to ${esc(m.bcc.names)} together</button>`:''}</div>

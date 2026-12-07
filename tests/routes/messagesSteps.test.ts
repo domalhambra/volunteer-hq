@@ -174,7 +174,7 @@ describe('one step', () => {
 		await db.update(schema.org).set({ day_contact_words: '[campaign contact name and number]', day_contact_ready: false }).where(eq(schema.org.id, orgId));
 		const html = await drawStep('remind');
 		const card = html.slice(0, html.indexOf('Show all'));
-		expect(text(card)).toContain('1 line waits for Dennis Left out of the email until he fills it in.');
+		expect(text(card)).toContain('1 line waits for Dennis Left out of the email until Dennis fills it in.');
 		expect(card).toMatch(/<span class="held[^"]*">Questions on the day: \[campaign contact name and number\]<\/span>/);
 		const t = text(card);
 		expect(t.indexOf('Sent, next one')).toBeLessThan(t.indexOf('1 line waits'));
@@ -189,9 +189,17 @@ describe('one step', () => {
 
 	test('Skip for now links to the next email, and the last wraps to the first', async () => {
 		const first = unescape(await drawStep('remind'));
-		expect(first).toContain(`href="/messages/remind${at(CASEY)}"`);
+		expect(first).toContain(`href="/messages/remind${at(CASEY)}&skipped=1"`);
 		const last = unescape(await drawStep('remind', at(CASEY)));
-		expect(last).toContain(`href="/messages/remind${at(AVERY)}"`);
+		expect(last).toContain(`href="/messages/remind${at(AVERY)}&skipped=1"`);
+	});
+
+	test('after Skip for now the page says it stays on the list, and nothing is saved', async () => {
+		expect(text(await drawStep('remind', at(CASEY)))).not.toContain('Skipped for now');
+		const t = text(await drawStep('remind', `${at(CASEY)}&skipped=1`));
+		expect(t).toContain('Skipped for now. It stays on the list.');
+		expect(t).toContain('Email 2 of 2');
+		expect(await db.select().from(schema.message_sent)).toEqual([]);
 	});
 
 	test('a stale ?at= shows the first email still waiting (Review Focus 2)', async () => {
@@ -273,15 +281,59 @@ describe('one step', () => {
 		expect(t).toMatch(/Sent today Reminder, to Avery/);
 	});
 
-	test('a reminder with a place email shows "Or one email to <names> together", opening it in Gmail', async () => {
-		const data = await stepData('remind');
-		const current = data.current as { together: unknown; message: { to: string[] } };
-		const together = { about: 'reminder-place:s', kind: 'reminder', to: ['avery@example.org', 'casey@example.org'], bcc: true, subject: 'Tomorrow', body: 'Hi all.' };
-		const html = unescape(render(StepPage as never, { props: { data: { frame: {}, ...data, current: { ...current, together }, together: 'Avery and Casey' }, form: null } as never }).body);
-		const a = html.match(/<a[^>]*>Or one email to Avery and Casey together<\/a>/)?.[0] ?? '';
+	// Blake joins Avery at Example Market on Thursday, confirmed, booked well before the reminder window.
+	const MARKET = 'shift:place:example market:2025-12-04:09:00-12:00';
+	const addBlake = () =>
+		db.insert(schema.booking).values({ org_id: orgId, source_key: 'booking:blake-market', source_row: 0, person_key: 'email:blake@example.org', shift_key: MARKET, state: 'confirmed' });
+
+	test('two people with email on one shift: the card offers one email together, and Show all has the Bcc fold', async () => {
+		await addBlake();
+		const html = unescape(await drawStep('remind'));
+		const t = text(html);
+		expect(t).toMatch(/To (Avery|Blake)/);
+		const a = html.match(/<a[^>]*>Or one email to (Avery and Blake|Blake and Avery) together<\/a>/)?.[0] ?? '';
 		expect(a).toContain('href="https://mail.google.com/');
-		expect(a).toContain('bcc=avery%40example.org%2Ccasey%40example.org');
+		expect(a).toMatch(/bcc=(avery%40example.org%2Cblake%40example.org|blake%40example.org%2Cavery%40example.org)/);
 		expect(a).toContain('target="_blank"');
+		const all = html.slice(html.indexOf('Show all'));
+		const fold = all.slice(all.indexOf('Or one email to'), all.indexOf('Sent marks both') + 120);
+		expect(text(fold)).toMatch(/^Or one email to (Avery and Blake|Blake and Avery), in Bcc Bcc: \S+@example.org, \S+@example.org · Subject: .+ Open in Gmail, in Bcc Sent Sent marks both\. It carries no personal links, so nobody gets a yes or no button\./);
+		expect(fold).toContain(`name="about" value="reminder-place:${MARKET}"`);
+		expect(fold).toContain('name="kind" value="reminder-place"');
+		expect(fold).toContain('name="back" value="/messages/remind"');
+		// Casey, alone at the library, gets neither.
+		const casey = unescape(await drawStep('remind', at(CASEY)));
+		expect(casey.slice(0, casey.indexOf('Show all'))).not.toContain('together');
+	});
+
+	test('Sent on the place email marks both reminders for that shift', async () => {
+		await addBlake();
+		const r = await outcome(async () =>
+			home.actions.sent(await eventFor(db, orgId, { form: { about: `reminder-place:${MARKET}`, kind: 'reminder-place', person: '', back: '/messages/remind' } }))
+		);
+		expect(r.thrown).toMatchObject({ status: 303, location: '/messages/remind' });
+		const t = text(await drawStep('remind'));
+		expect(t).toContain('Email 1 of 1');
+		expect(t).toContain('To Casey');
+	});
+
+	test('the together names count only people with an email (spec 5.2)', async () => {
+		await addBlake();
+		await db.insert(schema.booking).values({ org_id: orgId, source_key: 'booking:devon-market', source_row: 0, person_key: 'email:devon@example.org', shift_key: MARKET, state: 'confirmed' });
+		await db.update(schema.person).set({ email: null }).where(eq(schema.person.source_key, 'email:devon@example.org'));
+		const data = await stepData('remind');
+		const names = Object.values(data.togetherNamesOf as Record<string, string>);
+		expect(names).toHaveLength(1);
+		expect(names[0]).toMatch(/^(Avery and Blake|Blake and Avery)$/);
+		expect(text(await drawStep('remind'))).not.toMatch(/Or one email to [^.]*Devon/);
+	});
+
+	test('with only one person with an email on the shift, no together link', async () => {
+		await addBlake();
+		await db.update(schema.person).set({ email: null }).where(eq(schema.person.source_key, 'email:blake@example.org'));
+		const html = await drawStep('remind');
+		expect(html).not.toContain('together');
+		expect(html).not.toContain('in Bcc');
 	});
 
 	test('Or one email together names the people on the shift', () => {

@@ -11,7 +11,26 @@
 	 * what it is and who, the shift, then Open in Gmail (or Text), Sent and
 	 * Dismiss. Show the message opens the whole email. For Lea.
 	 */
-	let { message: m, due, what, note, phone, back }: { message: Message; due: Due; what: string; note: string | null; phone: string | null; back: string } = $props();
+	let {
+		message: m,
+		due,
+		what,
+		note,
+		phone,
+		together = null,
+		togetherNames = null,
+		back
+	}: {
+		message: Message;
+		due: Due;
+		what: string;
+		note: string | null;
+		phone: string | null;
+		/** The one email to everyone on a shared shift, in Bcc, when two or more of them have an email. */
+		together?: Message | null;
+		togetherNames?: string | null;
+		back: string;
+	} = $props();
 	const first = $derived(m.toName ?? 'one person');
 	const held = $derived(heldCount(m.lines));
 	const hasEmail = $derived(m.to.length > 0);
@@ -28,9 +47,9 @@
 		<details class="open-msg">
 			<summary class="key key-row">Show the message</summary>
 			<div class="msg">
-				<p class="quiet">{hasEmail ? `${m.bcc ? 'Bcc' : 'To'}: ${m.to.join(', ')} · ` : ''}Subject: {m.subject}</p>
+				<p class="quiet line">{hasEmail ? `${m.bcc ? 'Bcc' : 'To'}: ${m.to.join(', ')} · ` : ''}Subject: {m.subject}</p>
 				{#if m.lines && held}
-					<p><span class="tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until he fills {held === 1 ? 'it' : 'them'} in.</p>
+					<p class="line"><span class="tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until Dennis fills {held === 1 ? 'it' : 'them'} in.</p>
 					<pre class="email">{#each m.lines as l, i}{#if l.held}<span class="held">{l.text}</span>{:else}{l.text}{/if}{i < m.lines.length - 1 ? '\n' : ''}{/each}</pre>
 				{:else}
 					<pre class="email">{m.body}</pre>
@@ -64,6 +83,26 @@
 			<Button variant="quiet">Dismiss</Button>
 		</form>
 	</div>
+	{#if together && togetherNames}
+		<!-- The mockup's row fold: one email to everyone on the shift, in Bcc. -->
+		<details class="bcc">
+			<summary class="key key-row">Or one email to {togetherNames}, in Bcc</summary>
+			<div class="msg">
+				<p class="quiet line">Bcc: {together.to.join(', ')} · Subject: {together.subject}</p>
+				<div class="acts">
+					<Button variant="row" href={gmailLink(together)} target="_blank">Open in Gmail, in Bcc</Button>
+					<form method="POST" action="/messages?/sent">
+						<input type="hidden" name="about" value={together.about} />
+						<input type="hidden" name="kind" value="reminder-place" />
+						<input type="hidden" name="person" value="" />
+						<input type="hidden" name="back" value={back} />
+						<Button variant="row">Sent</Button>
+					</form>
+				</div>
+				<p class="quiet line">Sent marks both. It carries no personal links, so nobody gets a yes or no button.</p>
+			</div>
+		</details>
+	{/if}
 </li>
 
 <style>
@@ -111,8 +150,19 @@
 	.open-msg {
 		margin-top: var(--space-1);
 	}
-	.open-msg > summary {
+	.open-msg > summary,
+	.bcc > summary {
 		display: inline-flex;
+		font-size: var(--fs-label);
+	}
+	.bcc {
+		grid-column: 2 / -1;
+	}
+	.line {
+		font-size: var(--fs-label);
+	}
+	.msg .email {
+		font-size: var(--fs-label);
 	}
 	.msg {
 		margin-top: var(--space-2);
@@ -140,6 +190,9 @@
 		}
 		.acts {
 			justify-content: flex-start;
+		}
+		.bcc {
+			grid-column: 1;
 		}
 	}
 </style>

@@ -78,7 +78,7 @@ describe('a message card', () => {
 		const b = html({ message });
 		const fold = b.match(/<details[^>]*>([\s\S]*?)<\/details>/)![1];
 		expect(text(fold)).toContain('3 lines wait for Dennis');
-		expect(text(fold)).toContain('Left out of the email until he fills them in.');
+		expect(text(fold)).toContain('Left out of the email until Dennis fills them in.');
 		for (const l of ['- Held one', '- Held two', '- Held three']) expect(fold).toMatch(new RegExp(`<span class="held[^"]*">${l}</span>`));
 		// Copy the message is fed message.body, which leaves held lines out; the held text sits only in the fold.
 		expect(b.replace(/<details[\s\S]*?<\/details>/, '')).not.toContain('Held one');

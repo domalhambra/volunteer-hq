@@ -118,6 +118,10 @@
 	.next {
 		flex: 1 1 100%;
 		color: var(--text-muted);
+		font-size: var(--fs-label);
+	}
+	.others {
+		font-size: var(--fs-label);
 	}
 	.next.soon {
 		color: var(--limonite-ink);

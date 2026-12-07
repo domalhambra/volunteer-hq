@@ -25,6 +25,7 @@
 		<h1>{data.step.name}</h1>
 		{#if o}<p class="quiet">Email {data.i + 1} of {data.items.length}</p>{/if}
 	</div>
+	{#if o && data.skipped}<p class="note" role="status">Skipped for now. It stays on the list.</p>{/if}
 
 	{#if o && m}
 		<!-- One email, on paper, in large type (spec 5.2, mockup #step-<slug>). -->
@@ -54,9 +55,9 @@
 				</form>
 			</div>
 			{#if m.lines && held}
-				<p><span class="tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until he fills {held === 1 ? 'it' : 'them'} in.</p>
+				<p><span class="tag">{held} {held === 1 ? 'line waits' : 'lines wait'} for Dennis</span> Left out of the email until Dennis fills {held === 1 ? 'it' : 'them'} in.</p>
 			{/if}
-			<p class="quiet">Subject: {m.subject}</p>
+			<p class="quiet label-size">Subject: {m.subject}</p>
 			{#if m.lines && held}
 				<pre class="email">{#each m.lines as l, i}{#if l.held}<span class="held">{l.text}</span>{:else}{l.text}{/if}{i < m.lines.length - 1 ? '\n' : ''}{/each}</pre>
 			{:else}
@@ -82,7 +83,16 @@
 				<summary class="key key-row">Show all {data.items.length}</summary>
 				<ul class="rows-all">
 					{#each data.items as x (x.message.about)}
-						<StepRow message={x.message} due={x.due} what={x.what} note={x.note} phone={x.message.personKey ? (data.phones[x.message.personKey] ?? null) : null} back={data.here} />
+						<StepRow
+							message={x.message}
+							due={x.due}
+							what={x.what}
+							note={x.note}
+							phone={x.message.personKey ? (data.phones[x.message.personKey] ?? null) : null}
+							together={x.together && data.togetherNamesOf[x.together.about] ? x.together : null}
+							togetherNames={x.together ? (data.togetherNamesOf[x.together.about] ?? null) : null}
+							back={data.here}
+						/>
 					{/each}
 				</ul>
 			</details>
@@ -144,7 +154,18 @@
 		color: var(--limonite-ink);
 		font-weight: 700;
 	}
+	.label-size {
+		font-size: var(--fs-label);
+	}
+	.note {
+		align-self: flex-start;
+		padding: var(--space-2) var(--space-4);
+		background: var(--section-800);
+		color: var(--surface-raised);
+		border-radius: var(--radius);
+	}
 	.asides {
+		font-size: var(--fs-label);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
