@@ -146,20 +146,22 @@ Each step: backup copy first, build on "Volunteer HQ (model)" where the step can
 | Name | Name |
 | Email | Email (never changed on an existing row, as today) |
 | Phone number | Best phone |
-| Ok to text? | OK to text |
-| Street Address (street number and name only) | Home address, written "<street>, Washington, DC" as today |
-| Quadrant | Home quadrant |
-| Unit Number | Unit |
+| Ok to text to that #? | OK to text |
+| Street Address (street number and name only) | Home address, written "<street>, Washington, DC" as today; the street alone when Quadrant is Not in DC |
+| Quadrant | Home quadrant; left blank for Not in DC |
+| Unit # (was Unit Number) | Unit |
 | Zip Code | ZIP (and DC resident Y for a ZIP starting 200, as today) |
 | Are you Registered to Vote in DC? | Registered to vote in DC |
 | How often would you like to volunteer? | How often |
-| Tentative Availability (grid) | Usual days and Usual times (D5) |
-| Preferred Neighborhoods | Wants to petition near |
+| Tentative Availability (grid; removed from the form on Dec 7, so nothing is written) | Usual days and Usual times (D5) |
+| Prefferred Neighborhoods to Volunteer (her spelling; the old spelling still matches) | Wants to petition near, the region names only, joined by "; " |
 | Place or event 1 to 3 | Places rows, Status Suggested (D7) |
 | Organizations page | Notes line |
 | How would you like to help? | How they'd like to help |
 | Additional Thoughts or Comments | Notes line |
 | (any answer) | Setup form on file Yes; a new person Status Not called (D6) |
+
+Section 7 follows Lea's form as she left it on Dec 7 at 18:21 UTC. Its events and organizations questions are still single long answers, with new titles; the copy does not read them yet, because Dom has sent Lea the page design for D7 and is waiting on her (Dom, Dec 7).
 
 Lea's form no longer asks "Can we deliver?", "When can you collect next?" or "Need delivery by", so the copy no longer writes Drop-off instructions or Collect next from the form.
 
