@@ -141,6 +141,34 @@
 	</section>
 
 	<section class="paper">
+		<div class="plate"><h2>Words in emails</h2></div>
+		<div class="card">
+			<p class="quiet">Dennis supplies these. A line stays out of the email until he approves it, and any edit takes his approval back.</p>
+			{#each [{ block: 'before_shift', title: 'Before your shift list', hint: 'One item per line.', rows: 8 }, { block: 'day_contact', title: 'Campaign contact', hint: 'Name and number, shown as "Questions on the day".', rows: 2 }] as b (b.block)}
+				{@const w = data.emailWords[b.block as 'before_shift' | 'day_contact']}
+				<form method="POST" action="?/words" class="stack">
+					<input type="hidden" name="block" value={b.block} />
+					<label for="words-{b.block}">{b.title}</label>
+					<p class="quiet">{b.hint}</p>
+					<textarea id="words-{b.block}" name="words" rows={b.rows}>{w.words}</textarea>
+					<p><Button variant="action">Save words</Button></p>
+				</form>
+				<form method="POST" action="?/approve" class="stack">
+					<input type="hidden" name="block" value={b.block} />
+					<input type="hidden" name="ready" value={w.ready ? '0' : '1'} />
+					{#if w.ready}
+						<p>Approved.</p>
+						<p><Button variant="quiet">Take back approval</Button></p>
+					{:else}
+						<p>Dennis approved these words</p>
+						<p><Button variant="action">Mark approved</Button></p>
+					{/if}
+				</form>
+			{/each}
+		</div>
+	</section>
+
+	<section class="paper">
 		<div class="plate"><h2>Time zone</h2></div>
 		<div class="card">
 			<form method="POST" action="?/zone" class="inline">
