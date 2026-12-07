@@ -1,0 +1,85 @@
+#!/bin/bash
+# spawn-pi-worker <name> <task-file>
+#
+# Starts a pi worker on its own git worktree and branch, and waits for it.
+# Run it from the parent Claude Code session with Bash run_in_background, so
+# the parent is told when the worker exits.
+#
+#   worktree  $PI_WORKTREE_ROOT/volunteer-hq-pi-<name>  (default ~/Worktrees)
+#   branch    claude/pi-<name>, from origin/main (PI_BASE overrides)
+#   log       .agents/logs/<name>.log in the main checkout
+#   pid       .agents/workers/<name>.pid
+#
+# Extra pi flags go in PI_ARGS, for example PI_ARGS="--model claude-sonnet-5-5".
+set -euo pipefail
+
+. "$(dirname "$0")/_common.sh"
+
+if [ $# -ne 2 ]; then
+  echo "Usage: spawn-pi-worker <name> <task-file>" >&2; exit 2
+fi
+name=$1 task_file=$2
+if ! [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "Worker name must be lowercase letters, digits and hyphens." >&2; exit 2
+fi
+[ -f "$task_file" ] || { echo "No task file at $task_file" >&2; exit 2; }
+task_file=$(cd "$(dirname "$task_file")" && pwd -P)/$(basename "$task_file")
+
+bin=$(kit_bin_dir)
+main=$(kit_main_checkout)
+mb=$(kit_mailbox)
+kit_ensure_mailbox "$mb"
+
+root=${PI_WORKTREE_ROOT:-$HOME/Worktrees}
+wt="$root/volunteer-hq-pi-$name"
+branch="claude/pi-$name"
+base=${PI_BASE:-origin/main}
+
+if [ -e "$wt" ]; then
+  echo "A worktree already exists at $wt. Pick another name or remove it first." >&2; exit 1
+fi
+if git -C "$main" show-ref --verify --quiet "refs/heads/$branch"; then
+  echo "Branch $branch already exists. Pick another name or delete it first." >&2; exit 1
+fi
+
+git -C "$main" fetch --quiet origin
+mkdir -p "$root"
+git -C "$main" worktree add --quiet --no-track -b "$branch" "$wt" "$base"
+
+log="$mb/logs/$name.log"
+pidfile="$mb/workers/$name.pid"
+
+{
+  echo "== worker $name started $(date '+%Y-%m-%d %H:%M:%S')"
+  echo "== worktree $wt"
+  echo "== branch $branch from $base"
+} >> "$log"
+
+# shellcheck disable=SC2086
+(
+  cd "$wt"
+  export AGENT_MAILBOX="$mb" AGENT_WORKER="$name" PATH="$bin:$PATH"
+  exec pi -p --name "pi-$name" \
+    --append-system-prompt "$bin/../worker-rules.md" \
+    ${PI_ARGS:-} \
+    "$(cat "$task_file")"
+) >> "$log" 2>&1 < /dev/null &
+pid=$!
+echo "$pid" > "$pidfile"
+echo "Worker $name started: pid $pid, worktree $wt, branch $branch, log $log"
+
+set +e
+wait "$pid"
+status=$?
+set -e
+rm -f "$pidfile"
+echo "== worker $name exited with status $status at $(date '+%Y-%m-%d %H:%M:%S')" >> "$log"
+
+echo "Worker $name exited with status $status."
+echo "Commits on $branch:"
+git -C "$wt" log --oneline "$base..HEAD" || true
+echo "Uncommitted changes:"
+git -C "$wt" status --short || true
+echo "Last lines of the log:"
+tail -n 20 "$log"
+exit "$status"

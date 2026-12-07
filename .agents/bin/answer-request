@@ -1,0 +1,17 @@
+#!/bin/bash
+# answer-request <id>   (the answer comes on stdin)
+#
+# The parent's way to answer a worker. Writes responses/<id>.md in one step
+# so the waiting ask-parent never reads half an answer.
+set -euo pipefail
+. "$(dirname "$0")/_common.sh"
+
+[ $# -eq 1 ] || { echo "Usage: answer-request <id> < answer.txt" >&2; exit 2; }
+id=$1
+mb=$(kit_mailbox)
+[ -f "$mb/requests/$id.md" ] || { echo "No open request with id $id in $mb/requests." >&2; exit 2; }
+tmp="$mb/responses/.tmp-$id"
+cat > "$tmp"
+[ -s "$tmp" ] || { rm -f "$tmp"; echo "The answer was empty. Nothing written." >&2; exit 2; }
+mv "$tmp" "$mb/responses/$id.md"
+echo "Answered $id."
