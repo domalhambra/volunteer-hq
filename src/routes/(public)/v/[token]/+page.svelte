@@ -66,15 +66,19 @@
 							{#if run.knows}<p class="quiet">You said you will go.</p>{/if}
 							<form method="POST" action="?/rundone" class="done">
 								<input type="hidden" name="run" value={run.id} />
-								<div class="field">
-									<label for={`sheets-${run.id}`}>{run.kind === 'delivery' ? 'How many sheets did you drop off?' : 'How many signed sheets did you get?'}</label>
-									<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.kind === 'delivery' ? (run.sheets ?? '') : (run.reported ?? '')} />
-									<span class="quiet">A guess is fine.</span>
-								</div>
-								{#if run.kind === 'pickup'}
+								{#if run.kind === 'delivery'}
+									<!-- The planned count goes in unless the runner says otherwise; with no plan count, the field shows. -->
+									<details class="other" open={run.sheets === null}>
+										<summary>{run.sheets === null ? 'How many sheets did you drop off?' : 'Dropped a different number?'}</summary>
+										<div class="field">
+											<label for={`sheets-${run.id}`}>How many sheets did you drop off?</label>
+											<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.sheets ?? ''} />
+										</div>
+									</details>
+								{:else}
 									<div class="field">
-										<label for={`signatures-${run.id}`}>About how many signatures are on them?</label>
-										<input id={`signatures-${run.id}`} type="number" inputmode="numeric" min="0" name="signatures" />
+										<label for={`sheets-${run.id}`}>How many signed sheets did you get?</label>
+										<input id={`sheets-${run.id}`} type="number" inputmode="numeric" min="0" name="sheets" value={run.reported ?? ''} />
 										<span class="quiet">A guess is fine.</span>
 									</div>
 								{/if}
@@ -420,6 +424,15 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		padding-top: var(--space-2);
+	}
+	.other summary {
+		cursor: pointer;
+		color: var(--link);
+		text-decoration: underline;
+		width: fit-content;
+	}
+	.other[open] summary {
+		margin-bottom: var(--space-1);
 	}
 	.field {
 		display: flex;

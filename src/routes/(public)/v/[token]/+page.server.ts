@@ -272,11 +272,11 @@ export const actions: Actions = {
 		const { group, person, form, run } = await runnerPost(event);
 		const mine = (await myRuns(getDb(), group.id, person.source_key)).find((r) => r.id === run);
 		if (!mine) return fail(400, { error: RUN_GONE });
+		// The runner gives a sheet count only (Dom, 2026-12-06): signatures come from the volunteer's report and the keeper's count.
 		const sheets = countOf(form.get('sheets'));
-		const signatures = countOf(form.get('signatures'));
-		if (sheets === undefined || signatures === undefined) return fail(400, { error: 'Write each count as a number, or leave it blank.' });
+		if (sheets === undefined) return fail(400, { error: 'Write the count as a number, or leave it blank.' });
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
-		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
+		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
 		// B3: the same keeper the carrying note names.
 		const keeper = mine.kind === 'pickup' ? await petitionKeeper(getDb(), group.id) : null;
