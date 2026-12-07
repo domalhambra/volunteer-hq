@@ -223,7 +223,7 @@ function shiftLI(s){
  const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We text you the place the day before.</span>`
   :`<strong>${esc(s.place.name)}</strong><span class="quiet">${esc(s.place.part)} · ${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a></span>`;
  const acts=mine?`${spotsHTML(s)}<span class="tag ok">You're booked</span><button class="linkb" data-mine>Change or cancel</button>`
-  :pk?`${spotsHTML(s)}<span class="tag picked">&#10003; Picked</span><button class="linkb" data-unpick="${s.id}">Remove</button>`
+  :pk?`${spotsHTML(s)}<span class="tag picked">&#10003; Picked</span><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button>`
   :full?`${spotsHTML(s)}<span class="tag">Full</span>`
   :cl?`${spotsHTML(s)}<span class="quiet">You have a shift at this time.</span>`
   :`<button class="key key-action" data-pick="${s.id}">${S.swap?'Pick this one instead':'Pick this shift'}</button>${spotsHTML(s)}`;
@@ -243,7 +243,7 @@ function trayHTML(){
  if(!S.picked.length)return '';
  const n=S.picked.length, list=S.picked.map(of).sort((a,b)=>a.day-b.day);
  return `<section class="tray" aria-label="Picked shifts"><p><b>${n} ${n===1?'shift':'shifts'} picked.</b> Nothing is booked yet.</p>
-  <ul>${list.map(s=>`<li><span>${shortDay(s.day)}, ${s.from} · ${esc(s.place.name)}</span><button class="linkb" data-unpick="${s.id}">Remove</button></li>`).join('')}</ul>
+  <ul>${list.map(s=>`<li><span>${shortDay(s.day)}, ${s.from} · ${esc(s.place.name)}</span><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button></li>`).join('')}</ul>
   <p><button class="key key-primary" data-next>Next</button></p></section>`;
 }
 function sheetsQs(){
@@ -272,7 +272,7 @@ function checkHTML(){
  return `${stepsHTML('check')}<h1>Check and book</h1>
   <p class="quiet">Nothing is booked until you press the blue button.</p>
   <section class="panel"><header><h2>${n===1?'Your shift':`Your ${n} shifts`}</h2></header>
-  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span>${S.swap?'':`<div class="acts"><button class="linkb" data-unpick="${s.id}">Remove</button></div>`}</div></li>`).join('')}</ul>
+  <ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span>${S.swap?'':`<div class="acts"><button class="linkb" data-unpick="${s.id}">Never mind, remove this shift</button></div>`}</div></li>`).join('')}</ul>
   ${sw?`<p class="q">This replaces your ${shortDay(sw.day)} shift at ${esc(sw.place.name)}. That spot opens for someone else.</p>`:`<p class="q"><button class="linkb" data-addmore>Add another shift</button></p>`}
   ${S.sheetAns?`<div class="q"><p class="l">Petition sheets</p><p>${sheetWords(S.sheetAns)}</p><p><button class="linkb" data-gosheets>Change</button></p></div>`:''}
   <div class="foot"><button class="key key-primary" data-confirm>${n===1?'Book this shift':`Book these ${n} shifts`}</button><button class="linkb" data-back>Back</button></div></section>`;

@@ -55,6 +55,7 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 ## Rulings
 
 - **Nothing is written until Check and book (Dom, 2026-12-07).** Picking a shift, answering sheets and going back change nothing in the workbook. Book writes every pick, the sheets answer and any swap together. The browser Back button and the in-page Back walk back one screen at a time and keep picks and answers. Spots are not held while picking.
+- **"Never mind, remove this shift" (Dom, 2026-12-07)** is the words on every remove link for a picked shift: the Picked tray, the day's list and Check and book.
 - **Several shifts in one booking, one sheets question for all (2026-12-07, from the call: signing up for 3 at once).** My call, to meet Dom's ask to return to the picker without anything being chosen.
 - **A day is bookable or not (Dom, 2026-12-07).** Bookable days are a tinted circle with a bold number; the picked day is a filled circle; every other day is plain grey. No per-day counts, no cell borders, no key. A booked day carries a check (and the word Booked on desktop).
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
