@@ -463,7 +463,7 @@ describe('reads in a synced group', () => {
 
 		// App state tied to the old key, made before the next read.
 		const old = before.source_key;
-		await dismissMessage(db, orgId, 'organizer@example.com', `booked:${old}`, 'booked');
+		await dismissMessage(db, orgId, 'organizer@example.com', `booked:${old}`, 'booked', null);
 		await snoozeItem(db, orgId, `pencil:${old}`, min(600));
 		await answerToken(db, orgId, 'ask', { bookingKey: old });
 		await scoped.update(schema.booking, { after_done: true, answered_at: NOW }, eq(schema.booking.source_key, old));

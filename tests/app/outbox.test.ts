@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import MessageCard from '../../src/lib/components/MessageCard.svelte';
 import { placePerson } from '../../src/lib/server/app/book';
-import { bookingMessages, dismissMessage, reminders, sentMarks } from '../../src/lib/server/app/outbox';
+import { bookingMessages, bringBack, offers, dismissMessage, markSent, notSending, reminders, sentMarks, sentToday, undoSent } from '../../src/lib/server/app/outbox';
 import { undo } from '../../src/lib/server/app/history';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
@@ -40,8 +40,8 @@ describe('dismissMessage', () => {
 		expect(before.length).toBeGreaterThan(0);
 		const target = before[0];
 		const contacts = (await forOrg(db, orgId).select(schema.contact)).length;
-		const r = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder');
-		expect(r.words).toBe("Dismissed. It won't come back.");
+		const r = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', null);
+		expect(r.words).toBe('Not sending this one. Changed your mind? Not sending, at the foot of the page, has Bring it back.');
 		expect(await abouts()).not.toContain(target);
 		expect((await abouts()).length).toBe(before.length - 1);
 		expect((await forOrg(db, orgId).select(schema.contact)).length).toBe(contacts);
@@ -52,11 +52,11 @@ describe('dismissMessage', () => {
 
 	test('Undo brings it back, and dismissing again hides it again', async () => {
 		const target = (await abouts())[0];
-		const first = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder');
+		const first = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', null);
 		const u = await undo(db, orgId, first.change, 'o@example.org');
 		expect(u.ok).toBe(true);
 		expect(await abouts()).toContain(target);
-		const again = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder');
+		const again = await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', null);
 		expect(again.change).not.toBe(first.change);
 		expect(await abouts()).not.toContain(target);
 		expect((await forOrg(db, orgId).select(schema.contact)).length).toBe(0);
@@ -65,7 +65,7 @@ describe('dismissMessage', () => {
 	test('works in mirror mode', async () => {
 		expect((await group()).mode).not.toBe('moved');
 		const target = (await abouts())[0];
-		await dismissMessage(db, orgId, 'o@example.org', target, 'reminder');
+		await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', null);
 		expect(await abouts()).not.toContain(target);
 	});
 });
@@ -111,7 +111,7 @@ describe('bookingMessages', () => {
 		const list = () => group().then((g) => bookingMessages(db, g, WED_EVENING, 'https://app.example.org'));
 		const [m] = await list();
 		expect(m).toBeTruthy();
-		await dismissMessage(db, orgId, 'o', m.about, m.kind);
+		await dismissMessage(db, orgId, 'o', m.about, m.kind, null);
 		expect((await list()).map((x) => x.about)).not.toContain(m.about);
 	});
 });
@@ -123,5 +123,73 @@ describe('MessageCard', () => {
 		expect(render(MessageCard, { props: { message, title: 't', dismissable: true } }).body).toContain('/messages?/dismiss');
 		const page = readFileSync('src/routes/(app)/messages/+page.svelte', 'utf8');
 		expect((page.match(/<MessageCard/g) ?? []).length).toBe((page.match(/dismissable \/>/g) ?? []).length);
+	});
+});
+
+
+describe('Sent today and Not sending', () => {
+	const ZONE = 'America/New_York';
+	const NOW = new Date('2025-12-03T23:00:00Z');
+	const DEVON = 'email:devon@example.org';
+	const waiting = async () => (await offers(db, await group(), WED_EVENING, 'https://app.example.org')).map((o) => o.message.about);
+
+	test('sentToday lists marks since midnight in the zone, newest first, with who sent them', async () => {
+		const scoped = forOrg(db, orgId);
+		await scoped.insert(schema.message_sent, { about: 'reminder:a', kind: 'reminder', person_key: DEVON, at: new Date('2025-12-03T15:20:00Z'), by: 'o@example.org' });
+		await scoped.insert(schema.message_sent, { about: 'reminder-place:s', kind: 'reminder-place', person_key: null, at: new Date('2025-12-03T20:00:00Z'), by: 'x@example.org' });
+		await scoped.insert(schema.message_sent, { about: 'booked:old', kind: 'booked', person_key: DEVON, at: new Date('2025-12-03T04:59:00Z'), by: 'o@example.org' });
+		await scoped.insert(schema.message_sent, { about: 'report:d', kind: 'dismissed', person_key: DEVON, at: new Date('2025-12-03T16:00:00Z'), by: 'o@example.org' });
+		const done = await sentToday(db, orgId, ZONE, NOW, 'o@example.org');
+		expect(done.map((d) => d.about)).toEqual(['reminder-place:s', 'reminder:a']);
+		expect(done[0]).toMatchObject({ label: 'Reminder, to everyone on a shift', at: '3 pm', mine: false });
+		expect(done[1].label).toMatch(/^Reminder, to \w+$/);
+		expect(done[1]).toMatchObject({ at: '10:20 am', mine: true });
+	});
+
+	test('a dismissed reminder is listed in notSending, returns to offers after bringBack, and bringBack is logged', async () => {
+		const target = (await waiting()).find((a) => a.startsWith('reminder:'))!;
+		const key = target.replace('reminder:', '');
+		const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, key));
+		await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', b.person_key);
+		const listed = await notSending(db, orgId, WED_EVENING);
+		expect(listed).toHaveLength(1);
+		expect(listed[0].about).toBe(target);
+		expect(listed[0].label).toMatch(/^Reminder, to \w+$/);
+		expect(await waiting()).not.toContain(target);
+		expect(await bringBack(db, orgId, 'o@example.org', target)).toBe(true);
+		expect(await waiting()).toContain(target);
+		expect(await notSending(db, orgId, WED_EVENING)).toEqual([]);
+		const lines = await forOrg(db, orgId).select(schema.change);
+		expect(lines.some((l) => l.words === `Brought back an email: ${listed[0].label}.`)).toBe(true);
+		expect(await bringBack(db, orgId, 'o@example.org', target)).toBe(false);
+	});
+
+	test('a dismissal 8 days old is not listed', async () => {
+		await forOrg(db, orgId).insert(schema.message_sent, { about: 'reminder:old', kind: 'dismissed', person_key: null, at: new Date(NOW.getTime() - 8 * 86_400_000), by: 'o@example.org' });
+		await forOrg(db, orgId).insert(schema.message_sent, { about: 'reminder:new', kind: 'dismissed', person_key: null, at: new Date(NOW.getTime() - 6 * 86_400_000), by: 'o@example.org' });
+		expect((await notSending(db, orgId, NOW)).map((d) => d.about)).toEqual(['reminder:new']);
+	});
+
+	test('undoSent removes the mark and the contact line, and the email returns', async () => {
+		const target = (await waiting()).find((a) => a.startsWith('reminder:'))!;
+		const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, target.replace('reminder:', '')));
+		await markSent(db, orgId, 'o@example.org', { about: target, kind: 'reminder', personKey: b.person_key });
+		expect(await waiting()).not.toContain(target);
+		const [mark] = await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.about, target));
+		const lines = await forOrg(db, orgId).select(schema.contact, eq(schema.contact.person_key, b.person_key));
+		expect(lines.filter((c) => c.kind === 'emailed' && c.at.getTime() === mark.at.getTime())).toHaveLength(1);
+		expect(await undoSent(db, orgId, 'o@example.org', target)).toBe(true);
+		expect(await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.about, target))).toEqual([]);
+		expect((await forOrg(db, orgId).select(schema.contact, eq(schema.contact.person_key, b.person_key))).filter((c) => c.kind === 'emailed')).toEqual([]);
+		expect(await waiting()).toContain(target);
+	});
+
+	test("another organizer's mark cannot be undone, and neither can a dismissal", async () => {
+		const target = (await abouts())[0];
+		await markSent(db, orgId, 'a@example.org', { about: target, kind: 'reminder', personKey: null });
+		expect(await undoSent(db, orgId, 'b@example.org', target)).toBe(false);
+		expect(await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.about, target))).toHaveLength(1);
+		await forOrg(db, orgId).insert(schema.message_sent, { about: 'reminder:z', kind: 'dismissed', person_key: null, at: new Date(), by: 'b@example.org' });
+		expect(await undoSent(db, orgId, 'b@example.org', 'reminder:z')).toBe(false);
 	});
 });

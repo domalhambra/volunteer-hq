@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT } from '../db/schema';
 import { forOrg } from '../db/scope';
-import { addDays, daysBetween, dayWords, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, clockAt, daysBetween, dayWords, shortDateWords, timeWords, todayIn, zonedInstant } from '../../schedule/dates';
 import { askSheets, booked, changed, howDidItGo, placeReminder, reminder, reminderSheetsLine, setupFormAsk, type Message, type ShiftFacts } from '../../schedule/messages';
 import { isLiveRun, LATE } from '../../schedule/custody';
 import { shiftEnd } from '../../workbook/cells';
@@ -11,7 +11,7 @@ import { dennisWords, type Line } from '../../schedule/dennisWords';
 import { byDue, dueFor, type Due } from '../../schedule/due';
 import { stepOf, type StepSlug } from '../../schedule/steps';
 import { describeShifts, type ShiftView } from './schedule';
-import { inGroup, insertTracked } from './history';
+import { inGroup, insertTracked, logChange } from './history';
 import { personToken, personTokens } from './tokens';
 import { canChange } from './mode';
 
@@ -41,8 +41,9 @@ export async function markSent(
 	const scoped = forOrg(db, orgId);
 	const [already] = await scoped.select(schema.message_sent, eq(schema.message_sent.about, m.about));
 	if (already) return;
-	await scoped.insert(schema.message_sent, { about: m.about, kind: m.kind, person_key: m.personKey, at: new Date(), by });
-	if (m.personKey) await scoped.insert(schema.contact, { person_key: m.personKey, at: new Date(), kind: 'emailed', by });
+	const at = new Date();
+	await scoped.insert(schema.message_sent, { about: m.about, kind: m.kind, person_key: m.personKey, at, by });
+	if (m.personKey) await scoped.insert(schema.contact, { person_key: m.personKey, at, kind: 'emailed', by });
 }
 
 /**
@@ -55,16 +56,17 @@ export async function dismissMessage(
 	orgId: string,
 	by: string,
 	about: string,
-	kind: string
+	kind: string,
+	personKey: string | null
 ): Promise<{ words: string; change: string }> {
 	return inGroup(db, orgId, async (t) => {
 		const [already] = await forOrg(t, orgId).select(schema.message_sent, eq(schema.message_sent.about, about));
 		if (already) return { words: 'Already handled.', change: '' };
-		const words = "Dismissed. It won't come back.";
+		const words = 'Not sending this one. Changed your mind? Not sending, at the foot of the page, has Bring it back.';
 		const { change } = await insertTracked(t, orgId, { by, words }, 'message_sent', {
 			about,
 			kind: 'dismissed',
-			person_key: null,
+			person_key: personKey,
 			at: new Date(),
 			by
 		});
@@ -427,6 +429,8 @@ async function reminderOffers(db: Db, group: Group, now: Date, origin: string, h
 	const out: Offer[] = [];
 	for (const { groups } of days) {
 		for (const g of groups) {
+			// The place email in Bcc went to everyone on the shift, so each own reminder is handled too.
+			if (handled.has(`reminder-place:${g.shift.key}`)) continue;
 			const window = zonedInstant(addDays(g.shift.date, -2), '17:00', group.time_zone);
 			const kept = g.shift.people.filter((p) => {
 				const seen = seenAt.get(p.bookingKey);
@@ -535,4 +539,83 @@ export async function offers(db: Db, group: Group, now: Date, origin: string): P
 /** How many emails are waiting across the four steps. */
 export async function waitingCount(db: Db, group: Group, now: Date, origin: string): Promise<number> {
 	return (await offers(db, group, now, origin)).length;
+}
+
+
+/** One line in Sent today or Not sending: "Reminder, to Devon", when, and whether it is the organizer's own. */
+export type Done = { about: string; label: string; at: string; mine: boolean };
+
+const KIND_WORDS: Record<string, string> = {
+	reminder: 'Reminder',
+	booked: "You're booked",
+	changed: 'Shift changed',
+	report: 'How did it go',
+	sheets: 'Ask about sheets',
+	setup: 'Setup form'
+};
+
+/** "Reminder, to Devon", from the `about` prefix and the first name on file. */
+async function labelsFor(db: Db, orgId: string, rows: (typeof schema.message_sent.$inferSelect)[]): Promise<Map<string, string>> {
+	const keys = [...new Set(rows.map((r) => r.person_key).filter((k): k is string => !!k))];
+	const people = keys.length ? await forOrg(db, orgId).select(schema.person, inArray(schema.person.source_key, keys)) : [];
+	const first = new Map(people.map((p) => [p.source_key, (p.name ?? '').trim().split(/\s+/)[0] || null]));
+	return new Map(
+		rows.map((r) => {
+			const prefix = r.about.split(':')[0];
+			if (prefix === 'reminder-place') return [r.about, 'Reminder, to everyone on a shift'];
+			const words = KIND_WORDS[prefix] ?? 'Message';
+			const who = r.person_key ? first.get(r.person_key) : null;
+			return [r.about, who ? `${words}, to ${who}` : words];
+		})
+	);
+}
+
+/** Emails marked sent since midnight in the group's zone, newest first. `mine` when `by` marked it. */
+export async function sentToday(db: Db, orgId: string, zone: string, now: Date, by: string): Promise<Done[]> {
+	const midnight = zonedInstant(todayIn(zone, now), '00:00', zone);
+	const rows = (await forOrg(db, orgId).select(schema.message_sent))
+		.filter((r) => r.kind !== 'dismissed' && r.at >= midnight && r.at <= now)
+		.sort((a, b) => b.at.getTime() - a.at.getTime());
+	const labels = await labelsFor(db, orgId, rows);
+	return rows.map((r) => ({ about: r.about, label: labels.get(r.about)!, at: clockAt(r.at, zone), mine: r.by === by }));
+}
+
+/** Emails the organizer chose not to send, in the last 7 days, newest first. `at` is a date in `zone`. */
+export async function notSending(db: Db, orgId: string, now: Date, zone = 'UTC'): Promise<Done[]> {
+	const since = new Date(now.getTime() - 7 * 86_400_000);
+	const rows = (await forOrg(db, orgId).select(schema.message_sent, eq(schema.message_sent.kind, 'dismissed')))
+		.filter((r) => r.at >= since)
+		.sort((a, b) => b.at.getTime() - a.at.getTime());
+	const labels = await labelsFor(db, orgId, rows);
+	return rows.map((r) => ({ about: r.about, label: labels.get(r.about)!, at: shortDateWords(todayIn(zone, r.at)), mine: true }));
+}
+
+/** Takes back an I sent it mark, and the contact line it wrote. Only the organizer's own mark. */
+export async function undoSent(db: Db, orgId: string, by: string, about: string): Promise<boolean> {
+	return inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const [row] = await scoped.select(schema.message_sent, eq(schema.message_sent.about, about));
+		if (!row || row.kind === 'dismissed' || row.by !== by) return false;
+		await scoped.delete(schema.message_sent, eq(schema.message_sent.id, row.id));
+		if (row.person_key) {
+			await scoped.delete(
+				schema.contact,
+				and(eq(schema.contact.person_key, row.person_key), eq(schema.contact.kind, 'emailed'), eq(schema.contact.at, row.at))
+			);
+		}
+		return true;
+	});
+}
+
+/** Puts a not-sending email back among the waiting ones, and says so in the history. */
+export async function bringBack(db: Db, orgId: string, by: string, about: string): Promise<boolean> {
+	return inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const [row] = await scoped.select(schema.message_sent, and(eq(schema.message_sent.about, about), eq(schema.message_sent.kind, 'dismissed')));
+		if (!row) return false;
+		const label = (await labelsFor(t, orgId, [row])).get(about)!;
+		await scoped.delete(schema.message_sent, eq(schema.message_sent.id, row.id));
+		await logChange(t, orgId, { by, words: `Brought back an email: ${label}.`, table: 'person', key: 'messages', before: null, after: null });
+		return true;
+	});
 }

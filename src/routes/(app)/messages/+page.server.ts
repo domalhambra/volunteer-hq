@@ -102,7 +102,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const about = String(form.get('about') ?? '');
 		if (about) {
-			const r = await dismissMessage(getDb(), org.id, member.email, about, String(form.get('kind') ?? 'message'));
+			const r = await dismissMessage(getDb(), org.id, member.email, about, String(form.get('kind') ?? 'message'), String(form.get('person') ?? '') || null);
 			flash(event.cookies, r.words, r.change || undefined);
 		}
 		redirect(303, safeBack(form.get('back'), '/messages'));

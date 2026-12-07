@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { offers, waitingCount, type Offer } from '../../src/lib/server/app/outbox';
+import { markSent, offers, undoSent, waitingCount, type Offer } from '../../src/lib/server/app/outbox';
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -216,6 +216,17 @@ describe("You're booked wins over the reminder", () => {
 			expect(o.together?.to.sort()).toEqual(['devon@example.org', 'emery@example.org']);
 			expect(o.together?.body).toContain('Questions on the day: Sam Example, 555-0100');
 		}
+	});
+
+	test('marking the place email sent leaves out each own reminder for that shift; undoing it brings them back', async () => {
+		await readAgain(two(), SECOND_READ);
+		const place = `reminder-place:${PLAZA_FRI}`;
+		const onFri = async () => kinds(await list(THU_NOON), 'reminder').filter((o) => o.shiftDate === '2025-12-05');
+		expect(await onFri()).toHaveLength(2);
+		await markSent(db, orgId, 'o@example.org', { about: place, kind: 'reminder-place', personKey: null });
+		expect(await onFri()).toEqual([]);
+		expect(await undoSent(db, orgId, 'o@example.org', place)).toBe(true);
+		expect(await onFri()).toHaveLength(2);
 	});
 
 	test('the place email leaves out a person who gets You\'re booked instead', async () => {
