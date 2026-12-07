@@ -778,8 +778,8 @@ const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 function bTitle(x){
  if(x.kind==='drop')return `${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`;
  if(x.kind==='pick')return x.blank?`${plural(x.sheets,'blank sheet')} back from ${esc(x.who)}`:`About ${plural(x.sheets,'signed sheet')} from ${esc(x.who)}`;
- if(x.kind==='shift')return `${esc(x.who)} can't make ${shortDay(x.day)}`;
- return `${esc(x.who)} hasn't said how ${shortDay(x.day)} went`;
+ if(x.kind==='shift')return `${esc(x.who)} can't make the ${shortDay(x.day)} shift`;
+ return `${esc(x.who)} hasn't said how the ${shortDay(x.day)} shift went`;
 }
 const bTag={drop:'<span class="tag drop">Drop off</span>',pick:'<span class="tag pick">Pick up</span>',shift:'<span class="tag shift">Shift dropped</span>',report:'<span class="tag report">No report yet</span>'};
 // Where the handoff is: part of town first, so an organizer can tell at a glance whether it's on their way.
@@ -847,8 +847,8 @@ function highHTML(){
  if(noRunner)lines.push(`<b>${plural(noRunner,'sheet run')}</b> ${noRunner===1?'needs':'need'} a runner.`);
  // Say what the run is, so "when and where" has something to be about.
  need.filter(x=>x.runner&&x.since>=2).forEach(x=>lines.push(`<b>${x.runner}</b> is ${x.kind==='drop'?`taking ${plural(x.sheets,'blank sheet')} to ${esc(x.who)}`:`picking up ${x.blank?plural(x.sheets,'blank sheet'):`about ${plural(x.sheets,'signed sheet')}`} from ${esc(x.who)}`}, and they haven't picked when and where yet. It's been ${plural(x.since,'day')}.`));
- need.filter(x=>x.kind==='shift').forEach(x=>lines.push(`<b>${esc(x.who)}</b> can't make ${DAYS[new Date(2026,11,x.day).getDay()]}, and has ${plural(x.sheets,'blank sheet')}.`));
- need.filter(x=>x.kind==='report').forEach(x=>lines.push(`<b>${esc(x.who)}</b> hasn't said how ${DAYS[new Date(2026,11,x.day).getDay()]} went.`));
+ need.filter(x=>x.kind==='shift').forEach(x=>lines.push(`<b>${esc(x.who)}</b> can't make the ${DAYS[new Date(2026,11,x.day).getDay()]} shift at ${esc(x.place)}, and still has ${plural(x.sheets,'blank sheet')}.`));
+ need.filter(x=>x.kind==='report').forEach(x=>lines.push(`<b>${esc(x.who)}</b> hasn't said how the ${DAYS[new Date(2026,11,x.day).getDay()]} shift at ${esc(x.place)} went.`));
  const signed=done.reduce((a,x)=>a+(x.signed||0),0);
  const mine=S.board.filter(x=>x.col==='prog'&&x.runner===me());
  return `<h1>Hi ${me()}</h1>
