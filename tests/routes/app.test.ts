@@ -940,7 +940,7 @@ describe('messages', () => {
 		for (const m of data.reports) expect(m.bcc).toBe(false);
 	});
 
-	test('a finished report or a dismissed message is not offered; after 3 days neither', async () => {
+	test('a finished report or a dismissed message is not offered; after 5 days neither', async () => {
 		await moveOver(db, orgId, new Date());
 		vi.setSystemTime(AFTER_MARKET);
 		const [first, ...rest] = (await loadPage()).reports;
@@ -961,7 +961,7 @@ describe('messages', () => {
 			await outcome(async () => messages.actions.dismiss(await eventFor(db, orgId, { form: { about: rest[0].about, kind: 'report' } })));
 			expect((await loadPage()).reports.map((m) => m.about)).not.toContain(rest[0].about);
 		}
-		vi.setSystemTime(new Date('2025-12-10T20:00:00Z'));
+		vi.setSystemTime(new Date('2025-12-12T20:00:00Z'));
 		expect((await loadPage()).reports).toEqual([]);
 	});
 
