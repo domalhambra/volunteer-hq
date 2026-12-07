@@ -2,7 +2,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
+import { shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { isDrop, ownRows } from '../../schedule/handoffs';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
 import { flush } from './book';
@@ -59,7 +60,8 @@ export async function askMore(
 		const short = shortName(person.name);
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
 		const open = await newestOpenAsk(t, orgId, personKey);
-		const same = open && todayIn(group.time_zone, open.asked_at) === today ? open : null;
+		// Review Focus 4: a second ask the same day changes the first only while that one is unanswered (fix round 1, I1).
+		const same = open && todayIn(group.time_zone, open.asked_at) === today && (await unanswered(t, group, open, now)) ? open : null;
 
 		// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
 		let runId = same?.run_id ?? null;
@@ -69,7 +71,7 @@ export async function askMore(
 			const runWords = `Drop-off for ${short} by ${shortDateWords(date)}: no runner yet.`;
 			if (a.how === 'dropoff') {
 				if (waiting(run)) {
-					if (run.sheets !== a.count) await updateTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', run.id, { sheets: a.count });
+					if (run.sheets !== a.count || run.date !== date) await updateTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', run.id, { sheets: a.count, date });
 				} else if (!run) {
 					const made = await insertTracked(t, orgId, { ...who, words: runWords }, 'sheet_run', {
 						kind: 'delivery',
@@ -118,6 +120,25 @@ export async function askMore(
 	});
 	if (sent.queued) await flush(db, orgId, now);
 	return result;
+}
+
+/**
+ * Whether an open ask is still unanswered: its run still waits for a runner
+ * (a moved drop-off), or it has no run and no blank sheets reached the person
+ * after it (a done delivery's time, or a "Blank sheets delivered" handoff from
+ * the start of its day, as the tag reads them), up to now: a handoff dated
+ * ahead has not happened yet.
+ */
+async function unanswered(t: Db, group: Group, ask: SheetAsk, now: Date): Promise<boolean> {
+	const scoped = forOrg(t, group.id);
+	if (ask.run_id) {
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, ask.run_id));
+		return waiting(run);
+	}
+	const runs = await scoped.select(schema.sheet_run, eq(schema.sheet_run.person_key, ask.person_key));
+	if (runs.some((r) => r.kind === 'delivery' && r.done_at && r.done_at > ask.asked_at && r.done_at <= now)) return false;
+	const handoffs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, ask.person_key));
+	return !ownRows(handoffs).some((h) => isDrop(h.what_happened) && zonedInstant(h.date, '00:00', group.time_zone) > ask.asked_at && h.date <= todayIn(group.time_zone, now));
 }
 
 /** The group's open asks (no `closed_at`), newest first: the board's "needs a runner" cards (section 8). */

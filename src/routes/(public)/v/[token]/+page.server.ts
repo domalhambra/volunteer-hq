@@ -166,7 +166,7 @@ export const load: PageServerLoad = async (event) => {
 	const delivered = doneRuns.length > 0;
 	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group.id, person.source_key) : null;
 	// B1: when blank sheets last reached them. A handoff has only a day, so it counts from that day's start: one logged the day of an ask does not answer it.
-	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened)).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
+	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened) && h.date <= today).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));

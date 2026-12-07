@@ -90,6 +90,70 @@ describe('I need more sheets (4.5), moved', () => {
 		expect(runs[0].sheets).toBe(6);
 	});
 
+	test('a drop-off served the same day is answered: the next ask is a new row with its own run (I1)', async () => {
+		await group('moved');
+		await devonBooked();
+		const first = await ask(DEVON, 3, 'dropoff', new Date('2025-12-02T14:00:00Z'));
+		const [run] = await runsOf(DEVON);
+		await scoped().update(schema.sheet_run, { runner: 'Rowan Sample', runner_key: 'email:rowan@example.org', done_at: new Date('2025-12-02T19:00:00Z') }, eq(schema.sheet_run.id, run.id));
+		const second = await ask(DEVON, 5, 'dropoff', new Date('2025-12-03T00:00:00Z'));
+		expect(second.id).not.toBe(first.id);
+		const rows = await asks();
+		expect(rows.map((r) => r.count).sort()).toEqual([3, 5]);
+		const runs = await runsOf(DEVON);
+		expect(runs).toHaveLength(2);
+		const fresh = runs.find((r) => r.id !== run.id)!;
+		expect(fresh).toMatchObject({ sheets: 5, runner_key: null, done_at: null });
+		expect(rows.find((r) => r.id === second.id)!.run_id).toBe(fresh.id);
+		expect((await runsOf(DEVON)).find((r) => r.id === run.id)!.sheets).toBe(3);
+	});
+
+	test('a drop-off with a runner already named is answered: the next ask gets its own run (I1)', async () => {
+		await group('moved');
+		await devonBooked();
+		const first = await ask(DEVON, 3, 'dropoff');
+		const [run] = await runsOf(DEVON);
+		await scoped().update(schema.sheet_run, { runner: 'Rowan Sample', runner_key: 'email:rowan@example.org' }, eq(schema.sheet_run.id, run.id));
+		const second = await ask(DEVON, 6, 'dropoff', new Date('2025-12-02T20:00:00Z'));
+		expect(second.id).not.toBe(first.id);
+		const runs = await runsOf(DEVON);
+		expect(runs).toHaveLength(2);
+		expect(runs.find((r) => r.id === run.id)!.sheets).toBe(3);
+		expect(runs.find((r) => r.id !== run.id)).toMatchObject({ sheets: 6, runner_key: null });
+	});
+
+	test('a pickup answered by a delivery after it is not merged into (I1)', async () => {
+		await group('moved');
+		await devonBooked();
+		const first = await ask(DEVON, 3, 'pickup', new Date('2025-12-02T14:00:00Z'));
+		await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-02', sheets: 3, done_at: new Date('2025-12-02T18:00:00Z') });
+		const second = await ask(DEVON, 4, 'pickup', new Date('2025-12-02T22:00:00Z'));
+		expect(second.id).not.toBe(first.id);
+		expect(await asks()).toHaveLength(2);
+	});
+
+	test('a pickup with nothing come since is merged into', async () => {
+		await group('moved');
+		await devonBooked();
+		// A delivery done before the first ask does not answer it.
+		await scoped().insert(schema.sheet_run, { kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-01', sheets: 3, done_at: new Date('2025-12-01T18:00:00Z') });
+		const first = await ask(DEVON, 3, 'pickup');
+		const second = await ask(DEVON, 4, 'pickup', new Date('2025-12-02T22:00:00Z'));
+		expect(second.id).toBe(first.id);
+		expect((await asks())[0].count).toBe(4);
+	});
+
+	test('a same-day re-ask into a waiting run moves its date to the next shift (M3)', async () => {
+		await group('moved');
+		await ask(DEVON, 3, 'dropoff');
+		expect((await runsOf(DEVON))[0].date).toBe('2025-12-02');
+		await devonBooked();
+		await ask(DEVON, 4, 'dropoff', new Date('2025-12-02T20:00:00Z'));
+		const runs = await runsOf(DEVON);
+		expect(runs).toHaveLength(1);
+		expect(runs[0]).toMatchObject({ sheets: 4, date: '2025-12-05' });
+	});
+
 	test('a pickup the same day after a drop-off takes the unassigned run off the plan', async () => {
 		await group('moved');
 		await devonBooked();
