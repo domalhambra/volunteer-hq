@@ -125,6 +125,62 @@ describe("You're booked", () => {
 	});
 });
 
+describe('archived people', () => {
+	test("an archived person with a live booking gets no You're booked", async () => {
+		await readAgain(grown(), SECOND_READ);
+		await db.update(schema.person).set({ archived: true }).where(eq(schema.person.source_key, DEVON));
+		expect(kinds(await list(new Date('2025-12-02T15:00:00Z')), 'booked')).toEqual([]);
+	});
+
+	test('an archived person is not asked about sheets', async () => {
+		await setGroup({ petition_on: true });
+		const asked = async () => kinds(await list(new Date('2025-12-03T17:00:00Z')), 'sheets').map((o) => o.message.personKey);
+		expect(await asked()).toContain('email:blake@example.org');
+		await db.update(schema.person).set({ archived: true }).where(eq(schema.person.source_key, 'email:blake@example.org'));
+		expect(await asked()).not.toContain('email:blake@example.org');
+	});
+});
+
+describe('the work grows with what is offered, not with what was handled', () => {
+	/** Made-up people `from` to `to`, each with a booking first seen on Friday's shift and its You're booked already sent. */
+	async function handledBookings(from: number, to: number) {
+		const scoped = forOrg(db, orgId);
+		for (let i = from; i < to; i++) {
+			const key = `email:handled${i}@example.org`;
+			await scoped.insert(schema.person, { source_key: key, source_row: 0, name: `Handled Madeup${i}`, email: `handled${i}@example.org` });
+			await scoped.insert(schema.booking, { source_key: `booking:handled${i}`, source_row: 0, person_key: key, shift_key: PLAZA_FRI, state: 'booked', booked_seen_at: SECOND_READ });
+			await scoped.insert(schema.message_sent, { about: `booked:booking:handled${i}`, kind: 'booked', person_key: key, at: SECOND_READ, by: 'o@example.org' });
+		}
+	}
+
+	/** Counts the statements `offers` starts. */
+	async function statements(now: Date): Promise<number> {
+		let count = 0;
+		const counted = new Proxy(db, {
+			get(target, prop, receiver) {
+				if (prop === 'select' || prop === 'insert' || prop === 'update' || prop === 'delete') count++;
+				return Reflect.get(target, prop, receiver);
+			}
+		});
+		await offers(counted, await group(), now, ORIGIN);
+		return count;
+	}
+
+	test('handled bookings make no token and add no statement', async () => {
+		await readAgain(grown(), SECOND_READ);
+		const now = new Date('2025-12-02T15:00:00Z');
+		await handledBookings(0, 1);
+		// The first call makes Devon's link; count from the second.
+		await statements(now);
+		const one = await statements(now);
+		await handledBookings(1, 6);
+		expect(await statements(now)).toBe(one);
+		const tokens = (await forOrg(db, orgId).select(schema.token)).filter((t) => t.person_key?.startsWith('email:handled'));
+		expect(tokens).toEqual([]);
+		expect(kinds(await list(now), 'booked').map((o) => o.message.personKey)).toEqual([DEVON]);
+	});
+});
+
 describe("You're booked wins over the reminder", () => {
 	test('a booking first seen after 5 pm two days before gets You\'re booked and no reminder', async () => {
 		await readAgain(grown(), WED_6PM);
