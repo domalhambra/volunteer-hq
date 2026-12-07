@@ -3,7 +3,7 @@ import { shownBefore } from './beforeShift';
 export type CalendarEvent = { uid: string; start: Date; end: Date; title: string; where: string; notes: string[] };
 
 /** A text value the way iCalendar writes it: backslash, comma, semicolon and newline escaped. */
-const escape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const escape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
 /** A time as UTC with a Z: 20251205T160000Z. */
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');

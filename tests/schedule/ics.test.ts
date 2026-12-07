@@ -40,9 +40,12 @@ describe('the calendar file', () => {
 
 	test('commas, semicolons, backslashes and newlines are escaped', () => {
 		const out = icsFor([{ ...one, title: 'a, b; c \\ d', where: 'one\ntwo', notes: ['line\nbreak, here; there'] }], NOW).replace(/\r\n /g, '');
-		expect(out).toContain('SUMMARY:a\\, b\; c \\\\ d');
+		expect(out).toContain('SUMMARY:a\\, b\\; c \\\\ d');
+		expect(out).not.toContain('b; c');
+		// A backslash in the input is escaped first, so the escapes added for the semicolon stay single.
+		expect(icsFor([{ ...one, title: 'x\\;y' }], NOW)).toContain('SUMMARY:x\\\\\\;y');
 		expect(out).toContain('LOCATION:one\\ntwo');
-		expect(out).toContain('line\\nbreak\\, here\; there');
+		expect(out).toContain('line\\nbreak\\, here\\; there');
 	});
 
 	test('times are UTC with a Z, and the stamp is now', () => {
@@ -62,7 +65,7 @@ describe('the calendar file', () => {
 		const out = icsFor([{ ...one, notes: ['Place to be confirmed.'] }], NOW).replace(/\r\n /g, '');
 		expect(out).toContain('Place to be confirmed.');
 		expect(out).toContain('Before your shift');
-		for (const l of shownBefore()) expect(out).toContain(l.replace(/,/g, '\\,').replace(/;/g, '\;'));
+		for (const l of shownBefore()) expect(out).toContain(l.replace(/,/g, '\\,').replace(/;/g, '\\;'));
 		for (const l of BEFORE_SHIFT.filter((x) => x.dennis)) expect(out).not.toContain(l.text.replace(/,/g, '\\,'));
 	});
 });

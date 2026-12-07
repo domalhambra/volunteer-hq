@@ -164,5 +164,5 @@ Built page (`VHQ_DEV=seeded`, a made-up volunteer booked on two shifts) against 
 - **Four lines, not eight (spec 4.6 ruling):** Before your shift shows the four lines Dennis does not still have to write. The mockup shows all eight, the other four as bracketed placeholders.
 - **The last key is "Book another shift"** (spec 4.3, A4), where the mockup has "Back to my page". It is the quiet-weight key until the file is taken, then primary, as the mockup's key does.
 - **"Download it again"** link under the saved notice, not in the mockup: the download starts by itself when the page loads, so there must be a way to repeat it.
-- **Not built, kept from A4:** the sheets summary on the Booked screen and the "Open in maps" link (the made-up places have no address, so none shows); per-shift calendar keys in Your shifts (spec 4.7; the mockup has none).
+- **Not built, kept from A4:** the "Open in maps" link (the made-up places have no address, so none shows); per-shift calendar keys in Your shifts (spec 4.7; the mockup has none).
 - **Phone:** the "Draft for Dennis to approve" label wraps under the heading at 390px, as in the mockup.

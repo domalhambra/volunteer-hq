@@ -479,4 +479,19 @@ describe('Add to my calendar and Before your shift (B2)', () => {
 		expect(head).not.toContain('http-equiv="refresh"');
 		expect(text(body)).not.toContain('Saved to your calendar');
 	});
+
+	test('the Booked screen shows the sheets answer just saved (spec 4.3), and nothing for "I already have sheets"', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		const t = text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body);
+		expect(t).toContain('Petition sheets');
+		expect(t).toContain('3 sheets, you pick them up from someone. We message you to set when and where.');
+		// It sits between the shifts and Before your shift, as in the mockup.
+		expect(t.indexOf('Petition sheets')).toBeGreaterThan(t.indexOf('Test Plaza'));
+		expect(t.indexOf('Petition sheets')).toBeLessThan(t.indexOf('Before your shift'));
+		const other = await personToken(db, orgId, BLAKE);
+		await book(other, { pick: [MARKET_NEXT], have: '1' });
+		expect(text((await page(other, `?done=${enc(MARKET_NEXT)}`)).body)).not.toContain('Petition sheets');
+	});
 });

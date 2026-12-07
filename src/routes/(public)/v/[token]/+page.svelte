@@ -110,6 +110,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
 			<div class="q before">
 				<p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
 				<ul>
