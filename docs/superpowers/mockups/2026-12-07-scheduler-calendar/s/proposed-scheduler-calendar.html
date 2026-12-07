@@ -64,6 +64,9 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.picked{color:var(--link-hover);background:var(--azurite-wash);border-color:var(--accent-fill)}
 .shifts li.is-picked{background:var(--azurite-wash)}
 .col{display:flex;flex-direction:column;gap:16px}
+.choose{display:flex;flex-wrap:wrap;gap:12px}
+.choose .big{min-height:56px;font-size:20px;padding:0 22px;flex:1 1 14rem}
+.choose .key[aria-pressed=true]{background:var(--azurite-wash);border:2px solid var(--accent-fill);box-shadow:none;color:var(--link-hover)}
 .panel{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);display:flex;flex-direction:column}
 .panel>header{padding:10px 14px;border-bottom:1px solid var(--metal-edge);background-color:var(--metal-lo);background-image:var(--metal);border-radius:var(--radius) var(--radius) 0 0}
 .panel>header h2{font-size:22px}
@@ -259,12 +262,17 @@ function sheetsQs(){
 const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up':'we drop them off'}. We text you to set when and where.`;
 function sheetsHTML(){
  const n=S.picked.length;
+ const want=S.want??(S.sheetAns?(S.sheetAns.have?'have':'need'):null);
  return `${stepsHTML('sheets')}<h1>Petition sheets</h1>
   <p>For your ${n===1?'shift':`${n} shifts`}. You can ask for more any time from your page.</p>
-  <section class="panel">${sheetsQs()}
-  <p class="q quiet" style="padding-top:0;border:0"><button class="linkb" data-have>I already have sheets</button></p>
+  <div class="choose" role="group" aria-label="Petition sheets">
+   <button class="key key-action big" data-want="need" aria-pressed="${want==='need'}">I need sheets</button>
+   <button class="key key-action big" data-want="have" aria-pressed="${want==='have'}">I already have sheets</button>
+  </div>
+  ${want==='need'?`<section class="panel">${sheetsQs()}
   ${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}
-  <div class="foot"><button class="key key-primary" data-sheetsnext>Next</button><button class="linkb" data-back>Back</button></div></section>`;
+  <div class="foot"><button class="key key-primary" data-sheetsnext>Next</button><button class="linkb" data-back>Back</button></div></section>`
+  :`<p><button class="linkb" data-back>Back</button></p>`}`;
 }
 function checkHTML(){
  const list=S.picked.map(of).sort((a,b)=>a.day-b.day), n=list.length;
@@ -441,7 +449,8 @@ document.addEventListener('click',e=>{
   S.picked.push(ds.pick);render();return}
  if(ds.unpick){S.picked=S.picked.filter(x=>x!==ds.unpick);render();return}
  if('next' in ds){goTo(needSheets()&&!S.sheetAns?'sheets':'check');return}
- if('have' in ds){S.sheetAns={have:true};goTo('check');return}
+ if(ds.want==='have'){S.want='have';S.sheetAns={have:true};goTo('check');return}
+ if(ds.want==='need'){S.want='need';render();const f=document.getElementById('need');if(f)f.focus();return}
  if('sheetsnext' in ds){readSheets();
   if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}
   if(!S.how){S.err='Pick how you want to get them.';render();return}
@@ -455,7 +464,7 @@ document.addEventListener('click',e=>{
   S.picked.forEach(id=>{of(id).open--;S.booked.push(id)});
   S.justBooked=S.picked.slice();S.justSheets=S.sheetAns&&!S.sheetAns.have?S.sheetAns:null;
   if(S.sheetAns)S.hasSheets=true;
-  S.picked=[];S.sheetAns=null;S.need=null;S.how=null;S.ics=false;
+  S.picked=[];S.sheetAns=null;S.want=null;S.need=null;S.how=null;S.ics=false;
   S.screen='done';history.replaceState({go:S.go,screen:'done',day:S.day},'');render();return}
  if('home' in ds){S.justBooked=[];goTo('cal');return}
  if('mine' in ds){S.toMine=true;goTo('cal');return}
