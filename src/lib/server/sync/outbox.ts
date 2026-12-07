@@ -242,7 +242,19 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	const sw = schema.sheet_write;
 	const mine = await forOrg(t, orgId).select(sw, and(eq(sw.tab, w.tab), eq(sw.sheet_id, w.sheetId), pending()));
 	const old = mine.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
-	if (!old || old.kind !== 'update') return false;
+	if (!old) return false;
+	if (old.kind === 'append') {
+		if (old.tab !== SHEET_LOG_TAB) return false;
+		// A Sheet log row still to be added takes the change into its own cells. It keeps its own
+		// condition: a Sheet log append has none, and a Shifts reopen waits on its cancelled row.
+		const done = await forOrg(t, orgId).updateReturning(
+			sw,
+			{ cells: { ...old.cells, ...w.cells }, record: (await recordOf(t, orgId, old.tab, old.record_key)) ?? old.record },
+			and(eq(sw.id, old.id), pending(), isNull(sw.next_try_at), eq(sw.tries, 0))
+		);
+		return done.length > 0;
+	}
+	if (old.kind !== 'update') return false;
 	const touched = new Set([...Object.keys(old.cells), ...Object.keys(old.expect ?? {})]);
 	const added = Object.entries(w.expect).filter(([h]) => !touched.has(h));
 	const expect = { ...(old.expect ?? {}), ...Object.fromEntries(added) };
@@ -655,7 +667,7 @@ export type WriteProblem = {
 	about?: string | null;
 	tab: string;
 	recordKey: string;
-	kind: 'not-written' | 'held' | 'differs' | 'no-row-left' | 'no-count';
+	kind: 'not-written' | 'held' | 'differs' | 'no-count';
 	column?: string;
 	words: string;
 };
@@ -664,7 +676,6 @@ export const WRITE_PROBLEM_WORDS: Record<WriteProblem['kind'], string> = {
 	'not-written': 'Not written to the workbook',
 	held: 'Held: the row changed in the workbook first',
 	differs: 'The workbook shows something else here',
-	'no-row-left': 'Add Sheet log rows with IDs (no open row left)',
 	'no-count': 'Type a sheet count so the stack can take a Sheet log row'
 };
 
@@ -682,7 +693,7 @@ function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: s
 	return WRITE_PROBLEM_WORDS.held;
 }
 
-/** What the Problems screen lists about writes: given up, held, cells the last read shows differently, then stacks waiting for an open Sheet log row (W6). */
+/** What the Problems screen lists about writes: given up, held, cells the last read shows differently, then stacks that cannot take a Sheet log row for want of a sheet count. */
 export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem[]> {
 	const sw = schema.sheet_write;
 	const stuck = await forOrg(db, orgId).select(sw, and(or(isNotNull(sw.given_up_at), isNotNull(sw.held_at)), isNull(sw.dismissed_at)));
@@ -697,23 +708,17 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	const waiting = await stacksWaitingForRow(db, orgId);
 	if (waiting.length === 0) return out;
 	// A stack claims a row only with a sheet count, so one without a count asks
-	// for the count, not for rows. Counted stacks take the free rows oldest first
-	// on the next read, so only those beyond the free rows wait for new rows.
+	// for the count. A counted stack takes an open row, or adds one, on its next
+	// write, so it is never listed (W6, reversed 2026-12-07).
 	const scoped = forOrg(db, orgId);
-	const held = new Set((await scoped.select(schema.sheet_stack, isNotNull(schema.sheet_stack.sheet_log_id))).map((s) => s.sheet_log_id));
-	let free = (await scoped.select(schema.sheet_log_open)).filter((o) => !held.has(o.sheet_id)).length;
 	const sp = schema.sheet_plan;
 	const counted = new Set(
 		(await scoped.select(sp, and(isNotNull(sp.stack_id), isNotNull(sp.sheets)))).map((p) => p.stack_id)
 	);
 	for (const s of waiting) {
-		const kind = s.sheets !== null || counted.has(s.id) ? 'no-row-left' : 'no-count';
-		if (kind === 'no-row-left' && free > 0) {
-			free--;
-			continue;
-		}
+		if (s.sheets !== null || counted.has(s.id)) continue;
 		const [person] = await scoped.select(schema.person, eq(schema.person.source_key, s.person_key));
-		out.push({ tab: SHEET_LOG_TAB, recordKey: `stack:${s.id}`, kind, about: stackAbout(person?.name, s.sheets), words: WRITE_PROBLEM_WORDS[kind] });
+		out.push({ tab: SHEET_LOG_TAB, recordKey: `stack:${s.id}`, kind: 'no-count', about: stackAbout(person?.name, s.sheets), words: WRITE_PROBLEM_WORDS['no-count'] });
 	}
 	return out;
 }

@@ -718,6 +718,8 @@ export const sheet_plan = pgTable(
 		pickup_at: text('pickup_at'),
 		return_how: text('return_how').$type<ReturnHow>(),
 		return_where: text('return_where'),
+		// When someone answered the way back; null while it is the app's guess from how the sheets come (P3).
+		return_answered_at: timestamp('return_answered_at', { withTimezone: true }),
 		answered_at: timestamp('answered_at', { withTimezone: true }).notNull(),
 		// `volunteer:<person key>` or the member's email.
 		answered_by: text('answered_by').notNull(),

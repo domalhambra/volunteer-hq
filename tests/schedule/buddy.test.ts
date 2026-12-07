@@ -44,15 +44,12 @@ describe('The reader and People "Requested buddy"', () => {
 		expect(r.people.every((p) => p.requestedBuddy === null)).toBe(true);
 		expect(r.problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
-	test('a matched name is kept; a name that matches no one is a problem on its People row, with no value', () => {
+	test('a matched name is kept; a name that matches no one is kept too, and is no workbook problem', () => {
 		const r = readWorkbook(withBuddies(makeWorkbook(), { 'Avery Example': 'Blake Sample', 'Casey Placeholder': 'Sammy S.' }));
 		if (!r.ok) throw new Error('read failed');
 		const by = Object.fromEntries(r.people.map((p) => [p.name, p.requestedBuddy]));
 		expect(by['Avery Example']).toBe('Blake Sample');
 		expect(by['Casey Placeholder']).toBe('Sammy S.');
-		const found = r.problems.filter((p) => p.kind === 'unknown-buddy');
-		expect(found).toHaveLength(1);
-		expect(found[0]).toEqual({ tab: 'People', row: expect.any(Number), kind: 'unknown-buddy', column: 'Requested buddy' });
-		expect(JSON.stringify(found)).not.toContain('Sammy');
+		expect(r.problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
 });

@@ -6,7 +6,7 @@ import { writesWorkbook } from '../app/mode';
 import { ID_HEADER } from '../../workbook/shape';
 import { PLAN_HEADERS, RETURN_PLAN, SHEETS_PLAN, parseReturnPlan, parseSheetsPlan, planCells } from '../../schedule/planCells';
 import type { Cells } from './sheets';
-import { columnOf, knownCell, lastAppValues, queueWrite, replaceUntried, same } from './outbox';
+import { columnOf, knownCell, lastAppValue, lastAppValues, queueWrite, replaceUntried, same } from './outbox';
 import { rowIdOf } from './shiftCells';
 
 /** Who a plan taken in from the workbook is answered by, in `sheet_plan.answered_by` and history. */
@@ -34,7 +34,8 @@ async function planColumns(t: Db, orgId: string) {
  * Queues the Sheets plan and Return plan cells of a booking's own Shifts row
  * (W14) from its plan as it is now. Nothing for a group that does not write its
  * workbook, a workbook without both columns, a booking with no row ID or one
- * the app cleared. A cell that already says the same is left alone; so is a
+ * the app cleared. Return plan is written only once the way back was answered
+ * (`return_answered_at`), never from the guess. A cell that already says the same is left alone; so is a
  * cell holding words that are not on the list (a note typed by hand). Each
  * write expects the cell as the app last knew it, so a cell changed in the
  * workbook since the last read is never written over: the next read takes it
@@ -55,6 +56,15 @@ export async function queuePlanCells(t: Db, orgId: string, bookingKey: string): 
 	const expect: Cells = {};
 	for (const header of PLAN_HEADERS) {
 		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
+		if (header === RETURN_PLAN && !plan?.return_answered_at) {
+			// The way back goes to the workbook only once someone answered it, never the
+			// app's guess. Words the app wrote itself are taken back (an answer undone).
+			const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
+			if (known.trim() === '' || last === null || !same(known, last)) continue;
+			send[header] = '';
+			expect[header] = known;
+			continue;
+		}
 		if (same(known, words[header])) continue;
 		if (known.trim() !== '' && PARSE[header](known) === null) continue;
 		send[header] = words[header];

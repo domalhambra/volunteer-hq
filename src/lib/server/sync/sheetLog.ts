@@ -24,7 +24,7 @@ import {
 	stackAbout,
 	stacksWaitingForRow
 } from './outbox';
-import type { Cells } from './sheets';
+import { newSheetId, type Cells } from './sheets';
 
 /** The Sheet log columns the app writes (W3). Never ID, Status, Signatures counted, Signatures verified or Notes. */
 export const SHEET_LOG_WRITES = [
@@ -69,7 +69,7 @@ export const FREEZES: Record<SheetLogHeader, OnHeader | null> = {
 
 export type SheetLogSkip = {
 	header: SheetLogHeader | null;
-	why: 'not-synced' | 'unlinked' | 'no-circulator' | 'no-open-row' | 'typed-by-hand' | 'frozen' | 'on-filled';
+	why: 'not-synced' | 'unlinked' | 'no-circulator' | 'typed-by-hand' | 'frozen' | 'on-filled';
 };
 
 const WRITABLE = new Set<string>(SHEET_LOG_WRITES);
@@ -125,7 +125,8 @@ async function openRow(t: Db, orgId: string, stackId: string): Promise<string | 
  * does not write its workbook, or a stack whose link was dropped (until "Link
  * again"). A stack with no row links the person's open row first, else claims
  * the lowest open row, and only from a call that names Circulator and Sheets
- * together; with no open row left nothing is queued and Problems says so (W6).
+ * together; with no open row left it adds a new row with a new ID, sent as an
+ * append (W6, reversed by Dom 2026-12-07: a handoff must reach the workbook).
  * Linking and claiming set `sheet_log_id` as system state, not tracked (PF10).
  * A claim's Circulator must name the stack's person (under the reader's
  * `norm`). A clear on a stack with no row does nothing, so it never links one.
@@ -167,13 +168,18 @@ export async function queueSheetLog(
 
 	let sheetId = stack.sheet_log_id;
 	let claiming = false;
+	let adding = false;
 	if (!sheetId) {
 		sheetId = await linkable(t, orgId, stackId, stack.person_key);
 		if (!sheetId) {
 			if (!names(cells.Circulator, name) || !filled(cells.Sheets)) return none('no-circulator');
 			sheetId = await openRow(t, orgId, stackId);
-			if (!sheetId) return none('no-open-row');
 			claiming = true;
+			if (!sheetId) {
+				// No open row left: the app adds one, with an ID of its own, as it does on Shifts.
+				sheetId = newSheetId();
+				adding = true;
+			}
 		}
 		await scoped.update(st, { sheet_log_id: sheetId }, eq(st.id, stackId));
 	}
@@ -218,7 +224,17 @@ export async function queueSheetLog(
 		const expect: Cells = { Circulator: claiming ? '' : circulator };
 		for (const h of SHEET_LOG_ON) expect[h] = at(h);
 		for (const h of queued) expect[h] = at(h);
-		if (!(await replaceUntried(t, orgId, { tab: SHEET_LOG_TAB, sheetId, cells: send, expect }))) {
+		if (adding) {
+			// A new row has nothing to expect: `appendRow` finds it by its ID, so a retry never adds it twice.
+			await queueWrite(t, orgId, {
+				tab: SHEET_LOG_TAB,
+				sheetId,
+				kind: 'append',
+				cells: send,
+				recordKey: `stack:${stackId}`,
+				about: stackAbout(name, stack.sheets ?? cells.Sheets)
+			});
+		} else if (!(await replaceUntried(t, orgId, { tab: SHEET_LOG_TAB, sheetId, cells: send, expect }))) {
 			await queueWrite(t, orgId, {
 				tab: SHEET_LOG_TAB,
 				sheetId,
