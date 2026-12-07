@@ -6,7 +6,7 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Grano
 
 ## What the mockup shows
 
-- **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history. Phone: calendar, then the day, then book, then booked. Desktop: calendar left, the picked day right, booking in the right panel.
+- **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history, with a step bar (1 Pick shifts, 2 Sheets, 3 Check and book). Pick one or more shifts; a Picked tray says "Nothing is booked yet" and has Next. Sheets is one screen for all the picked shifts. Check and book lists them with Remove, Add another shift and the sheets answer with Change; nothing is written until its Book button. Phone: calendar, then the day, then the steps. Desktop: calendar left, tray and the picked day right; the steps are their own screens.
 - **Own link, coming back** (`#back`): a Your shifts panel sits above the calendar, fully working: each shift with Change to another shift and I can't make it, then I need more sheets and Going with a friend. Booked days carry a check. Booking skips the sheets questions because the person has sheets. A first visit has no panel.
 - **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. The line above it reads "This will take you to a page to see shifts to book and shifts you've already booked." (Dom, 2026-12-07). Found: lands on the own page with "This is your own page. Bookmark it to come back." Signed up but not yet reviewed: "Thanks, we have your details. Lea or Dennis looks at every new sign-up first, and may call you", with no calendar and no sheets. Not found: "We couldn't find you", Try again, Open the Setup form. The sign-up link never makes a profile.
 - **What they raised** (`#raised`): the pain points mapped to the scheduler, what the call settled, the open questions.
@@ -54,6 +54,8 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 
 ## Rulings
 
+- **Nothing is written until Check and book (Dom, 2026-12-07).** Picking a shift, answering sheets and going back change nothing in the workbook. Book writes every pick, the sheets answer and any swap together. The browser Back button and the in-page Back walk back one screen at a time and keep picks and answers. Spots are not held while picking.
+- **Several shifts in one booking, one sheets question for all (2026-12-07, from the call: signing up for 3 at once).** My call, to meet Dom's ask to return to the picker without anything being chosen.
 - **A day is bookable or not (Dom, 2026-12-07).** Bookable days are a tinted circle with a bold number; the picked day is a filled circle; every other day is plain grey. No per-day counts, no cell borders, no key. A booked day carries a check (and the word Booked on desktop).
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
 - **Open spots as the app's marks (Dom asked for it more visual, 2026-12-07).** One dot per spot: filled is taken, an amber ring is open, with "2 of 4 spots open" beside them. No names.
