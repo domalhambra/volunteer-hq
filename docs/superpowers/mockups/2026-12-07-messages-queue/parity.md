@@ -19,10 +19,11 @@ Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026, pipel
 | Step 8 | The email links to the volunteer's own page, which asks the after-shift questions. |
 | Step 9 | Sheets ready for pickup or overdue is an alert for Lea, Dennis or a runner on Updates and Pipeline, not an email on Messages. |
 | Campaign contact | Waits on Dennis. Shown as a placeholder. |
+| Layout | Grouped by step, for now. Dom likes the one queue but expects it to overwhelm Dennis. |
 
 ## Open
 
-- One queue or grouped by step: Dom to compare.
+- How the grouped page stays calm enough for Dennis (review call, Dec 6: "too busy", "way too much", a simple Home Highlights view, large type).
 
 ## Comment threads
 
