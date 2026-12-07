@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { BUDDY_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS } from '../shape';
+import { BUDDY_HEADER, LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -36,6 +36,8 @@ export type PersonRow = RowBase & {
 	requestedBuddy: string | null;
 	/** People's "Runner" reads Yes (spec 7). A workbook without that column has no runners. */
 	runner: boolean;
+	/** People's "Web app link" as it stands: null without that column, '' when blank. The app writes it; it is never stored. */
+	webAppLink: string | null;
 };
 
 export function parsePeople(grid: Grid, columns: Columns) {
@@ -73,7 +75,8 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			usualTimes: r.text('Usual times'),
 			setupOnFile: setupOnFile(r),
 			requestedBuddy: r.has(BUDDY_HEADER) ? r.text(BUDDY_HEADER) : null,
-			runner: r.has(RUNNER_HEADER) && r.yes(RUNNER_HEADER) === true
+			runner: r.has(RUNNER_HEADER) && r.yes(RUNNER_HEADER) === true,
+			webAppLink: r.has(LINK_HEADER) ? (r.text(LINK_HEADER) ?? '') : null
 		};
 	});
 }
