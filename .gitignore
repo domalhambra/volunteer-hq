@@ -21,3 +21,10 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# pi worker mailbox (the scripts in .agents/bin are tracked)
+/.agents/requests/
+/.agents/responses/
+/.agents/done/
+/.agents/logs/
+/.agents/workers/
