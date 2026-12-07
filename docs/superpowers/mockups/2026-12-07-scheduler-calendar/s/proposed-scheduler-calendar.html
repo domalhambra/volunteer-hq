@@ -71,6 +71,13 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.ok{color:var(--success);background:var(--success-wash);border-color:var(--success-fill)}
 .tag.tbc{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
 .full{opacity:.6}
+.spots{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex-basis:100%;order:-1;color:var(--text-muted)}
+.spots b{color:var(--text-strong)}
+.spots .marks{gap:5px}
+.spots .dot{width:18px;height:18px}
+.spots .dot.ring{border-width:3px}
+.legend-dots{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;color:var(--text-muted);padding:10px 14px 0}
+.legend-dots .dot{width:14px;height:14px;vertical-align:-2px;margin-right:5px}
 .notice{padding:12px 14px;border-radius:var(--radius);background:var(--success-wash);color:var(--success);border-left:6px solid var(--success-fill)}
 .swap{padding:12px 14px;border-radius:var(--radius);background:var(--azurite-wash);border-left:6px solid var(--accent-fill)}
 .sum{padding:14px;display:flex;flex-direction:column;gap:4px}
@@ -183,19 +190,23 @@ function calHTML(){
   <p class="key-legend"><span><i>3</i>shifts open that day</span>${S.booked.length?'<span><b style="color:var(--success)">&#10003; Booked</b> you have a shift that day</span>':''}</p>
   <div class="grid">${cells}</div></section>`;
 }
+function spotsHTML(s){
+ const taken=s.spots-Math.max(0,s.open);
+ return `<span class="spots"><span class="marks" role="img" aria-label="${taken} spots taken, ${s.open} open">${'<span class="dot"></span>'.repeat(taken)}${'<span class="dot ring"></span>'.repeat(Math.max(0,s.open))}</span><span><b>${s.open}</b> of ${s.spots} spots open</span></span>`;
+}
 function shiftLI(s){
  const mine=isMine(s), full=s.open<=0&&!mine;
  const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We text you the place the day before.</span>`
   :`<strong>${esc(s.place.name)}</strong><span class="quiet">${esc(s.place.part)} · ${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a></span>`;
- const acts=mine?`<span class="tag ok">You're booked</span><button class="linkb" data-nav="mine">Change or cancel</button>`
-  :full?`<span class="tag">Full</span>`
-  :`<button class="key key-action" data-book="${s.id}">Book this shift</button><span class="quiet">${s.open} of ${s.spots} spots open</span>`;
+ const acts=mine?`${spotsHTML(s)}<span class="tag ok">You're booked</span><button class="linkb" data-nav="mine">Change or cancel</button>`
+  :full?`${spotsHTML(s)}<span class="tag">Full</span>`
+  :`<button class="key key-action" data-book="${s.id}">Book this shift</button>${spotsHTML(s)}`;
  return `<li class="${full?'full':''}"><div class="t">${s.from}<small>to ${s.to}</small></div><div class="what">${where}<div class="acts">${acts}</div></div></li>`;
 }
 function dayPanel(d){
  const list=onDay(d);
  return `<section class="panel" aria-label="Shifts on ${dayWords(d)}"><header><h2>${dayWords(d)}</h2></header>
-  ${list.length?`<ul class="shifts">${list.map(shiftLI).join('')}</ul>`:'<p class="empty">No shifts this day. Pick another day.</p>'}</section>`;
+  ${list.length?`<p class="legend-dots"><span><span class="dot"></span>taken</span><span><span class="dot ring"></span>open, yours to book</span></p><ul class="shifts">${list.map(shiftLI).join('')}</ul>`:'<p class="empty">No shifts this day. Pick another day.</p>'}</section>`;
 }
 function sheetsQs(btn){
  const n=S.need??'', how=S.how;
@@ -212,7 +223,7 @@ function sheetsQs(btn){
 function bookPanel(){
  const s=of(S.shift);
  return `<section class="panel" aria-label="Book this shift"><header><h2>Book this shift</h2></header>
-  <div class="sum"><span class="big">${shortDay(s.day)}, ${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':esc(s.place.addr)}</span></div>
+  <div class="sum"><span class="big">${shortDay(s.day)}, ${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':esc(s.place.addr)}</span>${spotsHTML(s)}</div>
   ${S.hasSheets?'':`${sheetsQs()}<p class="q quiet" style="padding-top:0;border:0"><button class="linkb" data-have>I already have sheets</button></p>`}
   ${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}
   <div class="foot"><button class="key key-primary" data-confirm>Book this shift</button><button class="linkb" data-nav="${desk()?'cal':'day'}">Back to ${shortDay(s.day)}</button></div></section>`;
