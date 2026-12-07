@@ -6,6 +6,7 @@ import { freeAskList, recordAsked, type FreeWho } from '../../../../lib/server/a
 import { markSent, sentMarks } from '../../../../lib/server/app/outbox';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { whoIsFree } from '../../../../lib/schedule/messages';
+import { groupTemplates } from '../../../../lib/server/app/templates';
 import { addDays, dateWords, mondayOf, todayIn } from '../../../../lib/schedule/dates';
 import { appEdits } from '../../../../lib/server/app/mode';
 import { safeBack } from '../../../../lib/server/safeBack';
@@ -22,13 +23,14 @@ async function build(event: Parameters<PageServerLoad>[0]) {
 	const today = todayIn(group.time_zone);
 	const monday = addDays(mondayOf(today), 7);
 	const who = whoFrom(event.url);
-	const list = await freeAskList(db, org.id, today, monday, who);
+	const [list, { free: template }] = await Promise.all([freeAskList(db, org.id, today, monday, who), groupTemplates(db, org.id)]);
 	const message = whoIsFree({
 		monday,
 		sunday: addDays(monday, 6),
 		emails: list.withEmail.map((p) => p.email),
 		group: group.name,
-		link: appEdits(group.mode) && group.slug ? `${event.url.origin}/free/${group.slug}` : null
+		link: appEdits(group.mode) && group.slug ? `${event.url.origin}/free/${group.slug}` : null,
+		template
 	});
 	return { org: group, today, monday, who, list, message, db };
 }

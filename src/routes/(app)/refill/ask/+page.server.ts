@@ -9,6 +9,7 @@ import { answerToken, askTokenFor } from '../../../../lib/server/app/tokens';
 import { facts, sentMarks } from '../../../../lib/server/app/outbox';
 import { ask } from '../../../../lib/schedule/messages';
 import { smsLink } from '../../../../lib/schedule/messages';
+import { groupTemplates } from '../../../../lib/server/app/templates';
 import { dateWords, phoneWords, timeWords } from '../../../../lib/schedule/dates';
 import { appEdits } from '../../../../lib/server/app/mode';
 
@@ -23,6 +24,7 @@ export const load: PageServerLoad = async (event) => {
 	const held = shift.people.find((p) => p.personKey === personKey && p.state === 'pencilled') ?? null;
 	const token = moved && held ? await askTokenFor(db, org.id, held.bookingKey) : null;
 	const name = found.person.name ?? 'there';
+	const { ask: template } = await groupTemplates(db, org.id);
 	const message = ask({
 		about: `ask:${held?.bookingKey ?? `${personKey}|${shiftKey}`}`,
 		personKey,
@@ -31,7 +33,8 @@ export const load: PageServerLoad = async (event) => {
 		shift: facts(shift),
 		partners: shift.people.filter((p) => p.personKey !== personKey).map((p) => p.short.split(' ')[0]),
 		group: org.name,
-		link: token ? `${event.url.origin}/a/${token}` : null
+		link: token ? `${event.url.origin}/a/${token}` : null,
+		template
 	});
 	const sent = await sentMarks(db, org.id, org.time_zone);
 	return {

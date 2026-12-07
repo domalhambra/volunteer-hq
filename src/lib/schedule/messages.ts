@@ -7,6 +7,7 @@
 import { dateWords, daysBetween, shortDateWords, timeWords, weekdayWords } from './dates';
 import type { DennisWords, Line } from './dennisWords';
 import type { PlanLike } from './sheets';
+import { renderTemplate, type FillIn, type Template } from './templates';
 
 export type Message = {
 	/** Identifies the message for "I sent it". */
@@ -44,12 +45,27 @@ const list = (names: string[]) =>
 
 const plain = (text: string): Line => ({ text, held: false });
 
+const startWords = (s: ShiftFacts) => timeWords(s.start, s.end).split(' to ')[0];
+
+/**
+ * The group's template with this email's fill-ins put in, or null when there is
+ * no template or a link it uses has no value: the builder then writes its own words.
+ * Called at build time only (templates.ts imports `compose` from here).
+ */
+function fromTemplate(t: Template | null | undefined, values: Partial<Record<FillIn, string | null>>) {
+	return t ? renderTemplate(t, values) : null;
+}
+
 /**
  * The body without held lines and without two blank lines in a row (or a blank
- * at either end), plus the full line list when any line is held.
+ * at either end), plus the full line list when any line is held: one entry per
+ * line, so a template's email and the app's own list their lines alike.
  */
 export function compose(parts: (string | Line)[]): { body: string; lines?: Line[] } {
-	const all = parts.map((p) => (typeof p === 'string' ? plain(p) : p));
+	const all = parts.flatMap((p) => {
+		const l = typeof p === 'string' ? plain(p) : p;
+		return l.text.split('\n').map((text) => ({ text, held: l.held }));
+	});
 	const kept: string[] = [];
 	for (const l of all) {
 		if (l.held) continue;
@@ -63,7 +79,7 @@ export function compose(parts: (string | Line)[]): { body: string; lines?: Line[
 		lines.push(l);
 	}
 	while (lines.length && lines.at(-1)!.text === '' && !lines.at(-1)!.held) lines.pop();
-	return { body: kept.join('\n'), ...(all.some((l) => typeof l !== 'string' && l.held) ? { lines } : {}) };
+	return { body: kept.join('\n'), ...(all.some((l) => l.held) ? { lines } : {}) };
 }
 
 /** What a planned drop-off run says: who, how many, and the day. */
@@ -111,7 +127,28 @@ export function reminder(o: {
 	sheets?: string | null;
 	/** Dennis's contact line; held out until Dennis approves it. */
 	contact?: Line | null;
+	/** The group's `reminder` template, or `reminder-confirmed` when confirmed. */
+	template?: Template | null;
 }): Message {
+	const own = {
+		about: `reminder:${o.bookingKey}`,
+		kind: 'reminder' as const,
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		shift: block(o.shift),
+		place: o.shift.where,
+		'start time': startWords(o.shift),
+		time: timeWords(o.shift.start, o.shift.end),
+		'sheets line': o.sheets ?? null,
+		'with line': o.partners.length ? `You'll be with ${list(o.partners)}.` : null,
+		...(o.confirmed ? { 'your link': o.link ?? null } : { 'yes or no link': o.link ?? null })
+	});
+	if (t) return { ...own, ...t };
 	const lines: (string | Line)[] = o.confirmed
 		? [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)]
 		: [`Hi ${first(o.name)}. You're signed up for tomorrow.`, '', block(o.shift)];
@@ -135,7 +172,7 @@ export function reminder(o: {
 		bcc: false,
 		subject: o.confirmed
 			? `See you tomorrow at ${o.shift.where}`
-			: `Tomorrow at ${timeWords(o.shift.start, o.shift.end).split(' to ')[0]}: ${o.shift.where}. Can you still make it?`,
+			: `Tomorrow at ${startWords(o.shift)}: ${o.shift.where}. Can you still make it?`,
 		...c,
 		personKey: o.personKey,
 		toName: first(o.name)
@@ -143,7 +180,17 @@ export function reminder(o: {
 }
 
 /** One reminder for everyone on a shift, in Bcc. It carries no personal links. */
-export function placeReminder(o: { shiftKey: string; emails: string[]; shift: ShiftFacts; group: string; contact?: Line | null }): Message {
+export function placeReminder(o: {
+	shiftKey: string;
+	emails: string[];
+	shift: ShiftFacts;
+	group: string;
+	contact?: Line | null;
+	template?: Template | null;
+}): Message {
+	const own = { about: `reminder-place:${o.shiftKey}`, kind: 'reminder' as const, to: o.emails, bcc: true };
+	const t = fromTemplate(o.template, { shift: block(o.shift), place: o.shift.where, time: timeWords(o.shift.start, o.shift.end) });
+	if (t) return { ...own, ...t };
 	const c = compose([
 		"Hi all. You're signed up for tomorrow.",
 		'',
@@ -174,9 +221,21 @@ export function booked(o: {
 	shift: ShiftFacts;
 	group: string;
 	link?: string | null;
-	/** Dennis's Before your shift list and contact line. */
+	/** Dennis's Before your shift list and contact line, for the app's own words. */
 	words?: DennisWords | null;
+	template?: Template | null;
 }): Message {
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		shift: block(o.shift),
+		place: o.shift.where,
+		date: shortDateWords(o.shift.date),
+		time: timeWords(o.shift.start, o.shift.end),
+		'your link': o.link ?? null
+	});
+	if (t) {
+		return { about: `booked:${o.bookingKey}`, kind: 'booked', to: o.email ? [o.email] : [], bcc: false, ...t, personKey: o.personKey, toName: first(o.name) };
+	}
 	const lines: (string | Line)[] = [`Hi ${first(o.name)}. You're booked. Thank you.`, '', block(o.shift), ''];
 	let shown = true;
 	if (o.words) {
@@ -216,7 +275,25 @@ export function changed(o: {
 	to: ShiftFacts | null;
 	group: string;
 	link?: string | null;
+	template?: Template | null;
 }): Message {
+	const own = {
+		about: `changed:${o.bookingKey}`,
+		kind: 'changed' as const,
+		to: o.email ? [o.email] : [],
+		bcc: false,
+		personKey: o.personKey,
+		toName: first(o.name)
+	};
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		place: o.from.where,
+		date: shortDateWords(o.from.date),
+		'old shift': at(o.from),
+		'new shift': o.to ? `Now you're at:\n\n${block(o.to)}` : 'That shift is off for you now. Thank you for being ready to help.',
+		'your link': o.link ?? null
+	});
+	if (t) return { ...own, ...t };
 	const lines = [`Hi ${first(o.name)}. Your shift changed.`, '', `You were down for ${at(o.from)}.`];
 	lines.push(o.to ? `Now you're at:\n\n${block(o.to)}` : 'That shift is off for you now. Thank you for being ready to help.');
 	if (o.link) lines.push('', `Your shifts, any time: ${o.link}`);
@@ -243,7 +320,17 @@ export function ask(o: {
 	partners: string[];
 	group: string;
 	link?: string | null;
+	/** Its words have no `{with line}`: the one-line email has no line to give it. */
+	template?: Template | null;
 }): Message {
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		place: o.shift.where,
+		date: shortDateWords(o.shift.date),
+		time: timeWords(o.shift.start, o.shift.end),
+		'yes or no link': o.link ?? null
+	});
+	if (t) return { about: o.about, kind: 'ask', to: o.email ? [o.email] : [], bcc: false, ...t, personKey: o.personKey, toName: first(o.name) };
 	const with_ = o.partners.length ? `, with ${list(o.partners)}` : '';
 	const tail = o.link ? `Yes or no, tap here: ${o.link}` : 'Yes or no? Just reply.';
 	return {
@@ -259,8 +346,17 @@ export function ask(o: {
 }
 
 /** "Who is free next week": one message, addresses in Bcc, one shared link after the move. */
-export function whoIsFree(o: { monday: string; sunday: string; emails: string[]; group: string; link?: string | null }): Message {
+export function whoIsFree(o: {
+	monday: string;
+	sunday: string;
+	emails: string[];
+	group: string;
+	link?: string | null;
+	template?: Template | null;
+}): Message {
 	const range = `${shortDateWords(o.monday)} to ${shortDateWords(o.sunday)}`;
+	const t = fromTemplate(o.template, { week: range, 'free link': o.link ?? null });
+	if (t) return { about: `free:${o.monday}`, kind: 'free', to: o.emails, bcc: true, ...t };
 	const how = o.link ? `Tap here and pick your days. It takes a minute: ${o.link}` : 'Reply with the days and times you could do, and the parts of town you would go to.';
 	return {
 		about: `free:${o.monday}`,
@@ -282,30 +378,43 @@ export function theWeek(o: {
 	extra: string;
 	days: { date: string; lines: string[] }[];
 	group: string;
+	/** The organizer's `extra` still goes above the template's words. */
+	template?: Template | null;
 }): Message {
-	const body = [
-		...(o.extra.trim() ? [o.extra.trim(), ''] : []),
-		o.sentence,
-		'',
-		...o.days.flatMap((d) => [`${dateWords(d.date)}`, ...d.lines.map((l) => `  ${l}`), '']),
-		`Sent from Volunteer HQ for ${o.group}.`
-	].join('\n');
+	const top = o.extra.trim() ? [o.extra.trim(), ''] : [];
+	const days = o.days.flatMap((d) => [`${dateWords(d.date)}`, ...d.lines.map((l) => `  ${l}`), '']);
+	const subject = `Volunteer schedule, ${shortDateWords(o.from)} to ${shortDateWords(o.to)}`;
+	const own = { about: `week:${o.from}`, kind: 'week' as const, to: o.emails, bcc: false };
+	const t = fromTemplate(o.template, {
+		week: `${shortDateWords(o.from)} to ${shortDateWords(o.to)}`,
+		schedule: [o.sentence, '', ...days].join('\n').replace(/\n+$/, '')
+	});
+	if (t) {
+		const above = top.length ? [...top[0].split('\n'), ''] : [];
+		return {
+			...own,
+			subject: t.subject,
+			body: [...above, t.body].join('\n'),
+			...(t.lines ? { lines: [...above.map(plain), ...t.lines] } : {})
+		};
+	}
+	const body = [...top, o.sentence, '', ...days, `Sent from Volunteer HQ for ${o.group}.`].join('\n');
 	return {
 		about: `week:${o.from}`,
 		kind: 'week',
 		to: o.emails,
 		bcc: false,
-		subject: `Volunteer schedule, ${shortDateWords(o.from)} to ${shortDateWords(o.to)}`,
+		subject,
 		body
 	};
 }
 
-export function yourLink(o: { personKey: string; name: string; email: string | null; link: string; group: string }): Message {
+export function yourLink(o: { personKey: string; name: string; email: string | null; link: string; group: string; template?: Template | null }): Message {
+	const own = { about: `link:${o.personKey}:${o.link.slice(-8)}`, kind: 'link' as const, to: o.email ? [o.email] : [], bcc: false };
+	const t = fromTemplate(o.template, { 'first name': first(o.name), 'your link': o.link });
+	if (t) return { ...own, ...t, personKey: o.personKey, toName: first(o.name) };
 	return {
-		about: `link:${o.personKey}:${o.link.slice(-8)}`,
-		kind: 'link',
-		to: o.email ? [o.email] : [],
-		bcc: false,
+		...own,
 		subject: 'Your shifts, in one place',
 		body: `Hi ${first(o.name)}. This is your own page for volunteering with ${o.group}. You can see your shifts, say if you can make it, and pick open spots:\n\n${o.link}\n\nKeep this link to yourself. No password needed.\n\n${sign(o.group)}`,
 		personKey: o.personKey,
@@ -336,7 +445,15 @@ export function howDidItGo(o: {
 	link: string | null;
 	/** The group's today; the shift's own day when left out. */
 	today?: string;
+	template?: Template | null;
 }): Message {
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		place: o.shift.where,
+		when: shiftDayWords(o.shift.date, o.today ?? o.shift.date),
+		'report link': o.link ? `${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}` : null
+	});
+	if (t) return { about: `report:${o.bookingKey}`, kind: 'report', to: o.email ? [o.email] : [], bcc: false, ...t, personKey: o.personKey, toName: first(o.name) };
 	const ask = o.link
 		? `How did it go? Your signature collection report takes a minute. Tell us here: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
 		: 'How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.';
@@ -364,7 +481,16 @@ export function askSheets(o: {
 	shift: ShiftFacts;
 	group: string;
 	link: string | null;
+	template?: Template | null;
 }): Message {
+	const t = fromTemplate(o.template, {
+		'first name': first(o.name),
+		day: weekdayWords(o.shift.date),
+		place: o.shift.where,
+		date: shortDateWords(o.shift.date),
+		'sheets link': o.link ? `${o.link}/sheets?booking=${encodeURIComponent(o.bookingKey)}` : null
+	});
+	if (t) return { about: `sheets:${o.bookingKey}`, kind: 'sheets', to: o.email ? [o.email] : [], bcc: false, ...t, personKey: o.personKey, toName: first(o.name) };
 	const how = o.link
 		? `Do you have petition sheets for it? Tell us here, it is three taps: ${o.link}/sheets?booking=${encodeURIComponent(o.bookingKey)}`
 		: 'Do you have petition sheets for it? Reply and tell us.';
@@ -381,7 +507,9 @@ export function askSheets(o: {
 }
 
 /** "Send <first> the Onboarding form": the group's Onboarding form address, for a person who has not filled it in. */
-export function setupFormAsk(o: { personKey: string; name: string; email: string | null; link: string; group: string }): Message {
+export function setupFormAsk(o: { personKey: string; name: string; email: string | null; link: string; group: string; template?: Template | null }): Message {
+	const t = fromTemplate(o.template, { 'first name': first(o.name), 'form link': o.link });
+	if (t) return { about: `setup:${o.personKey}`, kind: 'setup', to: o.email ? [o.email] : [], bcc: false, ...t, personKey: o.personKey, toName: first(o.name) };
 	return {
 		about: `setup:${o.personKey}`,
 		kind: 'setup',
@@ -436,7 +564,20 @@ export function runnerRequest(o: {
 	sheets: number | null;
 	group: string;
 	link?: string | null;
+	/** Used for a drop-off only; a pickup request keeps the app's own words. */
+	template?: Template | null;
 }): Message {
+	const t =
+		o.kind === 'delivery'
+			? fromTemplate(o.template, {
+					runner: first(o.runner),
+					volunteer: first(o.volunteer),
+					date: shortDateWords(o.date),
+					place: placeLines(o.where, o.address) || null,
+					'runs link': o.link ?? null
+				})
+			: null;
+	if (t) return { about: `runner:${o.runId}`, kind: 'runner', to: o.email ? [o.email] : [], bcc: false, ...t, toName: first(o.runner) };
 	const what = o.kind === 'delivery' ? `drop off ${o.sheets ?? 'some'} petition sheets with` : 'pick up petition sheets from';
 	const lines = [
 		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,
