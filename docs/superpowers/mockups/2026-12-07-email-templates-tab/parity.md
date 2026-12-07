@@ -21,6 +21,16 @@ Now in `docs/superpowers/specs/2026-12-07-email-templates-tab-design.md`, which 
 - Settings › Words in emails and Mark approved are retired; the tab is what goes out.
 - No {group} fill-in (Dom, 2026-12-07): the group is Ankit Jain for DC, written into each email.
 
+## Revision, 2026-12-07: in line with the spec
+
+The mockup now matches the spec and the built tab:
+
+- Its check has the many-line subject rule: `{shift}`, `{new shift}` or `{schedule}` in a subject is red.
+- `ask` may not use `{with line}`, and uses `{long date}`. `runner` is drop-off only and uses `{long date}`, `{sheets}` and `{place}`.
+- `{new shift}` carries its own "Now you're at:" lead-in, and `{schedule}` its opening line.
+- Every sample subject and email is the app's own words from `defaultTemplates` (`src/lib/schedule/templates.ts`), and each email's fill-ins match `EMAILS`. A script compared all 13: no differences. So the reminder emails lose the "Questions on the day" line, which the app does not write.
+- Run on its own words, it shows what the tab shows: 12 emails green, You're booked amber with 3 held lines.
+
 ## Comment threads
 
 | Thread | Asked | Where | State |
