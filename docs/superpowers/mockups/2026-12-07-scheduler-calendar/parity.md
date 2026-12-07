@@ -50,4 +50,7 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 
 ## Rulings
 
-None yet.
+- **A day is bookable or not (Dom, 2026-12-07).** Bookable days are a tinted circle with a bold number; the picked day is a filled circle; every other day is plain grey. No per-day counts, no cell borders, no key. A booked day carries a check (and the word Booked on desktop).
+- **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
+- **Open spots as the app's marks (Dom asked for it more visual, 2026-12-07).** One dot per spot: filled is taken, an amber ring is open, with "2 of 4 spots open" beside them. No names.
+- **Sign-up line in Dom's words (2026-12-07).** See the sign-up link above.

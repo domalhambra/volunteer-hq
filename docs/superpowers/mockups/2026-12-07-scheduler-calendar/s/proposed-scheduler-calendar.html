@@ -36,24 +36,20 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .cal h2{font-size:22px}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .grid .wd{text-align:center;font-size:15px;color:var(--text-muted);padding:2px 0}
-.d{min-height:56px;border-radius:6px;border:1px solid transparent;background:none;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:6px 2px;color:var(--text-muted)}
-.desk .d{min-height:86px;align-items:flex-start;padding:8px 10px}
-.d .n{font-size:18px;line-height:1.1}
-.desk .d .n{font-size:20px}
-.d.open{background:var(--paper);border-color:var(--section-300);color:var(--text-strong);cursor:pointer;box-shadow:var(--drop)}
-.d.open .n{font-weight:700}
-.d.open:hover{border-color:var(--accent-fill)}
-.d .c{white-space:nowrap;font-size:15px;font-weight:700;color:var(--on-fill);background:var(--accent-fill);border-radius:10px;padding:0 7px;line-height:1.45}
-.d .c .w{display:none}
-.desk .d .c .w{display:inline}
-.d.none .c{display:none}
+/* A day is bookable or not (Calendly): a tinted circle with a bold number, or plain grey. No counts, boxes or key. */
+.d{min-height:52px;background:none;border:0;font:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0;color:var(--text-muted)}
+.desk .d{min-height:78px}
+.d .n{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;font-size:18px;line-height:1}
+.desk .d .n{width:58px;height:58px;font-size:22px}
+.d.open{cursor:pointer;color:var(--link-hover)}
+.d.open .n{background:var(--azurite-wash);font-weight:700}
+.d.open:hover .n{box-shadow:0 0 0 2px var(--accent-fill)}
+.d.sel .n{background:var(--accent-fill);color:var(--on-fill)}
 .d.past{opacity:.45}
 .d.today .n{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.d .b{font-size:13px;font-weight:700;line-height:1;color:var(--success)}
 .d .b .w{display:none}.desk .d .b .w{display:inline}
-.d.mine .b{font-size:13px;font-weight:700;color:var(--success);background:var(--success-wash);border-radius:4px;padding:0 4px}
-.d.sel{background:var(--azurite-wash);border:2px solid var(--accent-fill)}
-.key-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:var(--text-muted)}
-.key-legend i{display:inline-block;font-style:normal;font-weight:700;color:var(--on-fill);background:var(--accent-fill);border-radius:10px;padding:0 7px;margin-right:4px}
+.ics{display:flex;flex-direction:column;gap:6px}
 .panel{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);display:flex;flex-direction:column}
 .panel>header{padding:10px 14px;border-bottom:1px solid var(--metal-edge);background-color:var(--metal-lo);background-image:var(--metal);border-radius:var(--radius) var(--radius) 0 0}
 .panel>header h2{font-size:22px}
@@ -183,11 +179,10 @@ function calHTML(){
   const past=d<TODAY, can=!past&&(open>0||mine);
   const cls=['d',past?'past':'',can?'open':'none',d===TODAY?'today':'',mine?'mine':'',sel===d&&can?'sel':''].join(' ');
   const label=`${dayWords(d)}${can?`, ${open} ${open===1?'shift':'shifts'} open`:', no open shifts'}${mine?', you are booked':''}`;
-  cells+=can?`<button class="${cls}" data-day="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${open?`<span class="c">${open}<span class="w"> open</span></span>`:''}${mine?'<span class="b">&#10003;<span class="w"> Booked</span></span>':''}</button>`
+  cells+=can?`<button class="${cls}" data-day="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${mine?'<span class="b">&#10003;<span class="w"> Booked</span></span>':''}</button>`
    :`<div class="${cls}" aria-label="${label}"><span class="n">${d}</span></div>`;
  }
  return `<section class="cal" aria-label="December 2026"><h2>December 2026</h2>
-  <p class="key-legend"><span><i>3</i>shifts open that day</span>${S.booked.length?'<span><b style="color:var(--success)">&#10003; Booked</b> you have a shift that day</span>':''}</p>
   <div class="grid">${cells}</div></section>`;
 }
 function spotsHTML(s){
@@ -235,7 +230,8 @@ function donePanel(){
   <div class="sum"><span class="big">${dayWords(s.day)}</span><span class="big" style="font-size:20px">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div>
   ${S.moved?`<p class="q">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
   ${sheets?`<div class="q">${sheets}</div>`:''}
-  <div class="foot"><button class="key key-primary" data-nav="cal">Book another shift</button><button class="linkb" data-nav="mine">See my shifts</button></div></section>`;
+  <div class="q ics">${S.ics?'<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>':'<p><button class="key key-primary" data-ics>Add to my calendar</button></p><p class="quiet">Your phone or computer reminds you the day before.</p>'}</div>
+  <div class="foot"><button class="key ${S.ics?'key-primary':'key-action'}" data-nav="cal">Book another shift</button><button class="linkb" data-nav="mine">See my shifts</button></div></section>`;
 }
 function mineHTML(){
  const list=S.booked.map(of).sort((a,b)=>a.day-b.day);
@@ -377,7 +373,8 @@ document.addEventListener('click',e=>{
  if('maps' in ds){e.preventDefault();return}
  if(ds.day){S.day=+ds.day;S.screen=desk()?'cal':'day';S.notice=null;render();return}
  if(ds.nav){S.screen=ds.nav;S.err=null;if(ds.nav!=='cal')S.notice=ds.nav==='mine'?S.notice:null;if(ds.nav==='cal')S.notice=null;render();return}
- if(ds.book){S.shift=ds.book;S.screen='book';S.err=null;S.need=null;S.how=null;render();return}
+ if('ics' in ds){S.ics=true;render();return}
+ if(ds.book){S.ics=false;S.shift=ds.book;S.screen='book';S.err=null;S.need=null;S.how=null;render();return}
  if('have' in ds){S.hasSheets=true;render();return}
  if('confirm' in ds){
   S.justSheets=null;
