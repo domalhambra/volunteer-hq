@@ -950,6 +950,22 @@ describe('E2: the Sheet runs calendar (spec 7)', () => {
 		expect(await setWhenWhere(db, orgId, `volunteer:${ALEX}`, id, 'Wed')).toBeNull();
 	});
 
+	test('Undo works on a run once When and where is set: a second When and where, and I can\'t do it (final review I1)', async () => {
+		const id = await given();
+		await setWhenWhere(db, orgId, DANA, id, 'Mon 9 am, at the door');
+		const second = await setWhenWhere(db, orgId, DANA, id, 'Tue 6 pm, at the library');
+		if (!second?.ok) throw new Error('not saved');
+		expect(await undo(db, orgId, second.change, DANA)).toMatchObject({ ok: true });
+		const back = await runOf(id);
+		expect(back.when_where).toBe('Mon 9 am, at the door');
+		expect(back.when_where_at).toBeInstanceOf(Date);
+		// Any later change to the run undoes too, with when_where_at put back as a time.
+		const gave = await cantDo(db, orgId, ALEX, id);
+		if (!gave?.ok) throw new Error('not given back');
+		expect(await undo(db, orgId, gave.change, DANA)).toMatchObject({ ok: true });
+		expect(await runOf(id)).toMatchObject({ runner_key: ALEX, when_where: 'Mon 9 am, at the door' });
+	});
+
 	test('setCarrying makes the ledger total equal the typed counts, one handoff each way', async () => {
 		await stock(60);
 		// Alex picked up 10 signed sheets from Finley.

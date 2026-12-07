@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq, gt, sql } from 'drizzle-orm';
+import { eq, getTableColumns, gt, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -39,23 +39,15 @@ export const TRACKED = {
 export type Tracked = keyof typeof TRACKED;
 type Row = Record<string, unknown>;
 
-/** Dates become ISO text in a history line; Undo turns them back. */
-const DATE_COLUMNS = new Set([
-	'asked_at',
-	'answered_at',
-	'at',
-	'done_at',
-	'created_at',
-	'revoked_at',
-	'used_at',
-	'assigned_at',
-	'opened_at',
-	'closed_at',
-	'started_at',
-	'finished_at',
-	'unlinked_at',
-	'reviewed_at'
-]);
+/**
+ * Dates become ISO text in a history line; Undo turns them back. The set is
+ * every timestamp column of the table, read from the schema, so a new
+ * timestamp column cannot be missed (final review I1: `when_where_at` was).
+ */
+function dateColumns(table: Tracked): Set<string> {
+	const columns = getTableColumns(TRACKED[table].table) as Record<string, PgColumn>;
+	return new Set(Object.entries(columns).filter(([, c]) => c.columnType === 'PgTimestamp').map(([k]) => k));
+}
 
 function plain(row: Row | null | undefined): Row | null {
 	if (!row) return null;
@@ -67,10 +59,11 @@ function plain(row: Row | null | undefined): Row | null {
 	return out;
 }
 
-function revive(row: Row): Row {
+function revive(table: Tracked, row: Row): Row {
+	const dates = dateColumns(table);
 	const out: Row = {};
 	for (const [k, v] of Object.entries(row)) {
-		out[k] = DATE_COLUMNS.has(k) && typeof v === 'string' ? new Date(v) : v;
+		out[k] = dates.has(k) && typeof v === 'string' ? new Date(v) : v;
 	}
 	return out;
 }
@@ -200,9 +193,9 @@ export async function undo(
 				if (!before) {
 					await scoped.delete(spec.table, eq(spec.key, l.record_key));
 				} else if (!after) {
-					await scoped.insert(spec.table as never, revive(before) as never);
+					await scoped.insert(spec.table as never, revive(l.table_name as Tracked, before) as never);
 				} else {
-					const { id: _id, ...fields } = revive(before);
+					const { id: _id, ...fields } = revive(l.table_name as Tracked, before);
 					await scoped.update(spec.table as never, fields as never, eq(spec.key, l.record_key));
 				}
 				await scoped.update(schema.change, { undone_at: new Date() }, eq(schema.change.id, l.id));
