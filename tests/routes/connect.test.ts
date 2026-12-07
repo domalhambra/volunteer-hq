@@ -4,6 +4,7 @@ import connectPage from '../../src/routes/home/connect/+page.svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
+import { EMAILS } from '../../src/lib/schedule/templates';
 import { makeWorkbook } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { fakeGoogle, failingGoogle, SHEET_ID, token } from '../mirror/google';
@@ -334,3 +335,52 @@ describe('the connect page keeps one primary action in each state', () => {
 	});
 });
 
+
+describe('the Email templates line', () => {
+	const addRows = async (keys: string[], red: string[]) => {
+		for (const [i, key] of keys.entries()) {
+			await forOrg(db, orgId).insert(schema.email_template, {
+				source_key: key, source_row: i + 2, sheet_id: null,
+				subject: 'A made-up subject', body: 'A made-up body.',
+				tone: red.includes(key) ? 'red' : 'green', check: red.includes(key) ? 'unknown' : 'ok'
+			});
+		}
+	};
+	const keys = Object.keys(EMAILS);
+	const draw = async () =>
+		render(connectPage as never, { props: { data: await connectLoad(event('organizer')), form: null } as never }).body.replace(/<!--[^>]*-->/g, '');
+
+	test('13 rows with one red: the count says one needs a look and links to Problems', async () => {
+		await connected();
+		await db.delete(schema.email_template);
+		await addRows(keys, [keys[0]]);
+		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
+		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
+		const body = await draw();
+		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 need a look.');
+		expect(body).toContain('href="/home/problems"');
+	});
+
+	test('a key with no row counts as needing a look while any row exists', async () => {
+		await connected();
+		await db.delete(schema.email_template);
+		await addRows(keys.slice(0, 12), []);
+		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
+		expect(data.emailTemplates).toEqual({ read: 12, needLook: 1 });
+	});
+
+	test('all ready when nothing needs a look', async () => {
+		await connected();
+		await db.delete(schema.email_template);
+		await addRows(keys, []);
+		expect(await draw()).toContain('Email templates: 13 emails read, all ready.');
+	});
+
+	test('no rows at all: the app uses its own words', async () => {
+		await connected();
+		await db.delete(schema.email_template);
+		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
+		expect(data.emailTemplates).toEqual({ read: 0, needLook: 0 });
+		expect(await draw()).toContain('No Email templates tab. The app uses its own words.');
+	});
+});
