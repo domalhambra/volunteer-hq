@@ -1,12 +1,16 @@
 #!/bin/bash
 # spawn-pi-worker <name> <task-file>
 #
+# <name> starts with the parent's name and a hyphen, for example
+# scheduler-fix-dates for the parent watching with watch-requests scheduler.
+#
 # Starts a pi worker on its own git worktree and branch, and waits for it.
 # Run it from the parent Claude Code session with Bash run_in_background, so
 # the parent is told when the worker exits.
 #
 #   worktree  $PI_WORKTREE_ROOT/volunteer-hq-pi-<name>  (default ~/Worktrees)
-#   branch    claude/pi-<name>, from origin/main (PI_BASE overrides)
+#   branch    claude/pi-<name>, from origin/main. PI_BASE=<branch> starts it
+#             from another branch, such as the parent's own.
 #   log       .agents/logs/<name>.log in the main checkout
 #   pid       .agents/workers/<name>.pid
 #
@@ -19,8 +23,8 @@ if [ $# -ne 2 ]; then
   echo "Usage: spawn-pi-worker <name> <task-file>" >&2; exit 2
 fi
 name=$1 task_file=$2
-if ! [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-  echo "Worker name must be lowercase letters, digits and hyphens." >&2; exit 2
+if ! [[ $name =~ ^[a-z0-9]+(-[a-z0-9]+)+$ ]]; then
+  echo "Worker name must be <parent>-<task>: lowercase letters, digits and hyphens, with at least one hyphen." >&2; exit 2
 fi
 [ -f "$task_file" ] || { echo "No task file at $task_file" >&2; exit 2; }
 task_file=$(cd "$(dirname "$task_file")" && pwd -P)/$(basename "$task_file")
