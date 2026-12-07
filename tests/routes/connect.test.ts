@@ -357,7 +357,7 @@ describe('the Email templates line', () => {
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
 		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
 		const body = await draw();
-		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 need a look.');
+		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 needs a look.');
 		expect(body).toContain('href="/home/problems"');
 	});
 

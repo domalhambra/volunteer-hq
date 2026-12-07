@@ -55,7 +55,7 @@
 					<pre class="email">{m.body}</pre>
 				{/if}
 				<div class="acts">
-					<CopyButton label="Message" text={m.body} />
+					<CopyButton label="Message" text={hasEmail ? m.body : smsText(m)} />
 					<CopyButton label="Subject" text={m.subject} />
 					{#if hasEmail}<CopyButton label="Address" text={m.to.join(', ')} />{/if}
 				</div>

@@ -44,7 +44,7 @@
 				{:else if data.phone}
 					<Button variant="primary" href={smsLink(data.phone, smsText(m))}>Text {first}</Button>
 				{:else}
-					<CopyButton label="Message" text={m.body} variant="primary" />
+					<CopyButton label="Message" text={smsText(m)} variant="primary" />
 				{/if}
 				<form method="POST" action="/messages?/sent">
 					<input type="hidden" name="about" value={m.about} />

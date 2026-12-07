@@ -69,7 +69,7 @@ Which email may use which, and which it needs, is the mockup's table, with three
 
 1. Take the email's subject and body from the tab (as last read), or the app's own words when the check says so (below).
 2. Put each fill-in in. A fill-in with no value for this send (`{with line}` when no one else is on, `{your link}` in a mirror group) takes its whole line out with it.
-3. A line holding [square brackets] stays out of the email. It is kept as a held line, so the message card shows it greyed with "left out until filled in", as held lines show today.
+3. A line holding [square brackets] stays out of the email. It is kept as a held line, so the message card shows it in gold with "left out until filled in", as held lines show today.
 4. No two blank lines in a row, none at either end (`compose`, as today).
 5. Subject: one line; trimmed.
 
@@ -100,7 +100,7 @@ Red means the app uses its own words for that email, everywhere it writes it, un
 ## Reading
 
 - The tab is read with every read of the group's workbook (mirror and synced alike), with the read-only scope. A synced group's change reaches the app at the next minute check that sees the workbook changed, so within 15 minutes, as the tab's first row says.
-- What was read is kept per group in a new table, `email_template` (`org_id`, `key`, `subject`, `body`, `check_tone`, `check_words`, `read_at`), replaced whole on each good read. A read without the tab empties it. A failed read leaves it as it was.
+- What was read is kept per group in a new table, `email_template` (`org_id`, `source_key`, `subject`, `body`, `tone`, `check`), replaced whole on each good read. A read without the tab empties it. A failed read leaves it as it was.
 - `import_run.columns` records that the tab was found (keys only).
 
 ## Settings › Words in emails

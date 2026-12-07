@@ -103,7 +103,7 @@
 				No Email templates tab. The app uses its own words.
 			{:else if data.emailTemplates.needLook}
 				Email templates: {data.emailTemplates.read} emails read,
-				<a href="/home/problems">{data.emailTemplates.needLook} need a look</a>.
+				<a href="/home/problems">{data.emailTemplates.needLook} {data.emailTemplates.needLook === 1 ? 'needs' : 'need'} a look</a>.
 			{:else}
 				Email templates: {data.emailTemplates.read} emails read, all ready.
 			{/if}

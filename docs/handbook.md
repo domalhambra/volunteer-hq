@@ -49,7 +49,7 @@ The Email templates tab: every email the app writes can be kept, word for word, 
 
 Once the tab is there, each email has two yellow cells: its subject and the whole email. Type there as you like. The grey cell beside each one shows how it reads for a made-up volunteer, Jordan. The next email the app writes for that step says what you typed. A change reaches the app within 15 minutes, or at once if you open Settings, then "Workbook settings and counts", and pick "Check the workbook now".
 
-Fill-ins are names in curly braces, such as {first name} or {your link}. The app swaps each one for the real thing when it writes the email. Capital letters and extra spaces do not matter. The right-hand column lists the fill-ins each email can use, and the gold ones are the ones it needs, such as the link the volunteer taps.
+Fill-ins are names in curly braces, such as {first name} or {your link}. The app swaps each one for the real thing when it writes the email. Capital letters do not matter, and neither do spaces around the name. The right-hand column lists the fill-ins each email can use, and the gold ones are the ones it needs, such as the link the volunteer taps.
 
 What the colours say, in the check cell under each email's name:
 
@@ -63,7 +63,7 @@ A few more things to know:
 - Texts keep the app's own words. The tab holds emails only.
 - A mirror group has no links yet, so an email that needs one is written in the app's own words. That is not a mistake and Problems does not list it.
 - You can move, add or colour rows. Leave the hidden first column alone, because the app finds each email by it.
-- Settings no longer has Words in emails. The Before your shift list and the campaign contact now live in the emails on the tab.
+- Settings no longer has Words in emails. The Before your shift list now lives in the emails on the tab, and Dennis adds the campaign contact line to the emails where it belongs.
 
 - **Write the week's email** (from the schedule) writes the week for your field director or candidate. Add them once; the app remembers.
 - **Write an ask-who-is-free email** (from People) gives you the addresses for Bcc and the words, for next week.
