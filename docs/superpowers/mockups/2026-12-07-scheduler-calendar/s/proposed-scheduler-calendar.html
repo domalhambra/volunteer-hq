@@ -254,12 +254,12 @@ function sheetsQs(){
  return `<div class="q"><label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
    <input id="need" type="number" inputmode="numeric" min="1" value="${esc(n)}"></div>
   <div class="q" role="radiogroup" aria-labelledby="howl"><p id="howl" class="l">How do you want to get them?</p><div class="opts">
-   <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up <small>Pick-ups get their sheets first.</small></label>
+   <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up from someone <small>We'll figure out who you can get them from.</small></label>
    <label class="choice"><input type="radio" name="how" value="drop" ${how==='drop'?'checked':''}>Please drop them off</label>
    <p class="quiet">We text you to set when and where.</p>
   </div></div>`;
 }
-const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up':'we drop them off'}. We text you to set when and where.`;
+const sheetWords=a=>a.have?'You already have sheets.':`${a.n} ${a.n==1?'sheet':'sheets'}, ${a.how==='pickup'?'you pick them up from someone':'we drop them off'}. We text you to set when and where.`;
 function sheetsHTML(){
  const n=S.picked.length;
  const want=S.want??(S.sheetAns?(S.sheetAns.have?'have':'need'):null);
@@ -477,7 +477,7 @@ document.addEventListener('click',e=>{
  if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;goTo('cal');return}
  if('more' in ds){S.need=null;S.how=null;goTo('more');return}
  if('moresend' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
-  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up':'. We drop them off'}, and we text you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?'. You pick them up from someone':'. We drop them off'}, and we text you to set when and where.`;S.need=null;S.how=null;goTo('cal');return}
  if('buddy' in ds){S.bud=false;S.notice='Saved. We try to put you on the same shifts.';render();return}
 });
 const GOS=['first','back','join','raised'];
