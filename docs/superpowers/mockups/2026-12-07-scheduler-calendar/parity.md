@@ -1,0 +1,53 @@
+# Parity: the scheduler as a calendar
+
+Mockup: `s/proposed-scheduler-calendar.html`, published as the private artifact "Proposed: the scheduler as a calendar" (https://claude.ai/artifact/5wMkrXvRPZyo2UkxeTRFwn). It is the authority for layout and clicks once Dom approves it; the spec stays the authority for rules and words. Rules: `docs/mockup-parity.md`.
+
+Source: the Volunteer HQ review call with Dennis and Lea, 6 December 2026 (Granola note "Volunteer HQ review"). Every person, shift and address in the mockup is made up.
+
+## What the mockup shows
+
+- **Own link, first visit** (`/v/<token>`, `#first`): the calendar first, no history. Phone: calendar, then the day, then book, then booked. Desktop: calendar left, the picked day right, booking in the right panel.
+- **Own link, coming back** (`#back`): booked days carry a check; "You have 2 shifts coming up. See my shifts". Booking skips the sheets questions because the person has sheets. Your shifts: Change to another shift, I can't make it, I need more sheets, Going with a friend.
+- **Sign-up link** (`/join/<slug>`, `#join`): one field, phone or email, then Continue. Found: lands on the own page with "This is your own page. Bookmark it to come back." Not found: "We couldn't find you", Try again, Open the Setup form.
+- **What they raised** (`#raised`): the pain points mapped to the scheduler, what the call settled, the open questions.
+
+## Pain points, mapped
+
+| Pain point | Who | What the scheduler does | Where |
+|---|---|---|---|
+| Shifts timed after the crowd had left | Lea | The after-shift follow-up asks "Was this place worth going back to?" | After the shift |
+| Website sign-ups from strangers each need a call | Lea | The sign-up link only lets in people on the volunteer list | Sign-up link |
+| A shift can't be confirmed until the sheets are in hand | Lea | Sheets asked once, at the first booking, so the handoff starts that day; someone with sheets goes straight to booked | Booking |
+| Confirmations, reminders and instructions sent by hand | Lea | Not covered: the app sends no email or text | Not covered |
+| Chasing counts and sheets after shifts | Lea | "How will signed sheets get back" moves to the after-shift follow-up | After the shift |
+| Every handoff arranged one-on-one | Lea, Dennis | Pick up or drop off asked at booking, address on file; pick-ups first | Booking |
+| Returns can't be known in advance | Dennis | Booking no longer asks about returns | After the shift |
+| Volunteers on several shifts run out of sheets | Lea, Dennis | A standing "I need more sheets" button | Own page |
+| Placeholder locations, no spot list from the campaign | Dennis, Lea | "Place to be confirmed: we text you the place the day before"; real places show address and Open in maps | Calendar |
+| Intake-form time slots don't match the workbook's | Lea | The calendar shows the workbook's own shifts | Workbook |
+| The process changes day to day | Dennis | Two or three screens, one question each; organizer-editable questions are a separate decision | Booking |
+| The volunteer page was too busy, unreadable on desktop | Dennis, Lea | No tabs, filters or sections; desktop layout with 20px type | Own page |
+
+## Left out on purpose
+
+- The runner sections (What you're carrying, Your runs, Sheets to move near you): runs are Lea, Dennis or Stuart only.
+- Time-of-day, when and part-of-town filters.
+- "Tell us when you are free": its slots don't match the workbook's shifts.
+- "Do you have sheets for this shift?" on each shift, "By when?", "I'll print my own", "How will signed sheets get back".
+
+## Open questions for Dom
+
+Each has the mockup's proposal.
+
+1. One calendar, or one per part of town? Proposal: one, with the part of town on every shift.
+2. Month, week or list? Proposal: month.
+3. How does a full shift look? Proposal: greyed with "Full" in the day's list, not counted on the calendar.
+4. Can Maryland and Virginia volunteers book DC shifts? Proposal: yes; home never hides a shift.
+
+## A risk to know
+
+The sign-up link opens a person's own page from their phone or email alone, so anyone who knows the number can see their first name and shifts and book or cancel for them.
+
+## Rulings
+
+None yet.

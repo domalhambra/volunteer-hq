@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposed: the scheduler as a calendar</title><link rel="stylesheet" href="app.css"><style>
+/*
+VOICE: plain and calm, for a 63-year-old organizer who was overwhelmed; one thing to do per screen.
+IDEA: a wall calendar with the open shifts pencilled in; tap a day, the day's sheet opens.
+PICTURE: the month grid itself, large, with each day's open-shift count; the browser frame says which link it is.
+COLOUR and TYPE: the app's own tokens (app.css), azurite for days you can book, Atkinson Hyperlegible 18px and up.
+LAYOUT: phone is one screen at a time; desktop is calendar left, the picked day right, as Calendly does it.
+*/
+body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
+.rv{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--text-strong);color:var(--on-fill);font-size:15px}
+.rv .in{max-width:1240px;margin:0 auto;padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.rv b{flex:1 1 220px}
+.rv nav{display:flex;flex-wrap:wrap;gap:4px}
+.rv button{font:inherit;font-size:15px;min-height:36px;padding:0 10px;border-radius:4px;border:1px solid var(--section-600);background:var(--section-800);color:var(--on-fill);cursor:pointer}
+.rv button[aria-pressed=true]{background:var(--on-fill);color:var(--text-strong);font-weight:700}
+.rv .hint{flex-basis:100%;opacity:.8}
+@media(max-width:600px){body{padding-bottom:210px}.rv .hint{display:none}}
+.stage{padding:24px 12px 0;display:flex;justify-content:center}
+.fit{width:100%;max-width:1240px;display:flex;justify-content:center}
+.dev{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.18);flex:none}
+.dev.phone{width:390px;min-height:760px}
+.dev.desk{width:1200px;min-height:760px}
+.url{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--section-150);border-bottom:1px solid var(--section-300);font-size:15px;color:var(--text-muted)}
+.url span{flex:1;background:var(--surface-raised);border:1px solid var(--section-300);border-radius:14px;padding:3px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbar{background-color:var(--metal-lo);background-image:var(--metal);border-bottom:1px solid var(--metal-edge);padding:10px 16px}
+.vbar strong{font-size:20px;color:var(--text-strong)}
+.vbar span{display:block;font-size:15px;color:var(--section-800)}
+.pg{padding:16px;display:flex;flex-direction:column;gap:16px}
+.desk .pg{padding:24px 32px;max-width:1200px}
+.desk .pg.narrow{max-width:720px;margin:0 auto}
+.desk h1{font-size:34px}
+.desk .pg{font-size:20px}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+.cal{display:flex;flex-direction:column;gap:8px}
+.cal h2{font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.grid .wd{text-align:center;font-size:15px;color:var(--text-muted);padding:2px 0}
+.d{min-height:56px;border-radius:6px;border:1px solid transparent;background:none;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:6px 2px;color:var(--text-muted)}
+.desk .d{min-height:86px;align-items:flex-start;padding:8px 10px}
+.d .n{font-size:18px;line-height:1.1}
+.desk .d .n{font-size:20px}
+.d.open{background:var(--paper);border-color:var(--section-300);color:var(--text-strong);cursor:pointer;box-shadow:var(--drop)}
+.d.open .n{font-weight:700}
+.d.open:hover{border-color:var(--accent-fill)}
+.d .c{white-space:nowrap;font-size:15px;font-weight:700;color:var(--on-fill);background:var(--accent-fill);border-radius:10px;padding:0 7px;line-height:1.45}
+.d .c .w{display:none}
+.desk .d .c .w{display:inline}
+.d.none .c{display:none}
+.d.past{opacity:.45}
+.d.today .n{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.d .b .w{display:none}.desk .d .b .w{display:inline}
+.d.mine .b{font-size:13px;font-weight:700;color:var(--success);background:var(--success-wash);border-radius:4px;padding:0 4px}
+.d.sel{background:var(--azurite-wash);border:2px solid var(--accent-fill)}
+.key-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:var(--text-muted)}
+.key-legend i{display:inline-block;font-style:normal;font-weight:700;color:var(--on-fill);background:var(--accent-fill);border-radius:10px;padding:0 7px;margin-right:4px}
+.panel{background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius);display:flex;flex-direction:column}
+.panel>header{padding:10px 14px;border-bottom:1px solid var(--metal-edge);background-color:var(--metal-lo);background-image:var(--metal);border-radius:var(--radius) var(--radius) 0 0}
+.panel>header h2{font-size:22px}
+.desk .panel>header h2{font-size:24px}
+.shifts{list-style:none;margin:0;padding:0}
+.shifts li{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:4px 14px;padding:14px;border-top:1px solid var(--rule)}
+.shifts li:first-child{border-top:0}
+.phone .shifts li{grid-template-columns:4.4em minmax(0,1fr);gap:4px 10px}
+.t{font-weight:700;color:var(--text-strong);line-height:1.25}
+.t small{display:block;font-weight:400;color:var(--text-muted);font-size:15px}
+.what{display:flex;flex-direction:column;gap:6px}
+.what strong{color:var(--text-strong)}
+.what .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tag{display:inline-block;font-size:15px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--section-100);border:1px solid var(--section-300)}
+.tag.ok{color:var(--success);background:var(--success-wash);border-color:var(--success-fill)}
+.tag.tbc{color:var(--limonite-ink);background:var(--limonite-wash);border-color:var(--limonite-fill)}
+.full{opacity:.6}
+.notice{padding:12px 14px;border-radius:var(--radius);background:var(--success-wash);color:var(--success);border-left:6px solid var(--success-fill)}
+.swap{padding:12px 14px;border-radius:var(--radius);background:var(--azurite-wash);border-left:6px solid var(--accent-fill)}
+.sum{padding:14px;display:flex;flex-direction:column;gap:4px}
+.sum .big{font-size:24px;font-weight:700;color:var(--text-strong)}
+.q{padding:14px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:8px}
+.q .l{font-weight:700;color:var(--text-strong)}
+.q .linkb,.q .key{align-self:flex-start}
+.q .opts{display:flex;flex-direction:column;gap:4px}
+.q .choice small{color:var(--text-muted);font-size:15px;margin-left:4px}
+.q input[type=number]{width:7rem;font-size:22px}
+.q .sub{padding-left:28px;display:flex;flex-direction:column;gap:4px}
+.foot{padding:14px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.err{color:var(--danger);font-weight:700}
+.linkb{align-self:flex-start;text-align:left;font:inherit;background:none;border:0;padding:0;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px}
+.mine-line{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 14px;background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--radius)}
+.empty{padding:14px;color:var(--text-muted)}
+.find{display:flex;flex-direction:column;gap:10px}
+.find input{font-size:22px;max-width:22rem;width:100%}
+/* The review notes view */
+.notes{max-width:1100px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:20px}
+.notes h1{font-size:32px}
+.notes h2{font-size:24px;margin-top:8px}
+.notes table{border-collapse:collapse;width:100%;background:var(--paper);border:1px solid var(--paper-edge);font-size:17px}
+.notes th,.notes td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid var(--rule)}
+.notes th{background:var(--section-100);font-size:15px;white-space:nowrap}
+.notes .pp td:nth-child(2){white-space:nowrap}
+.notes ul.l{list-style:disc;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.where{font-size:15px;font-weight:700;white-space:nowrap}
+@media(max-width:700px){.notes table,.notes tbody,.notes tr,.notes td{display:block}.notes thead{display:none}.notes tr{border-top:2px solid var(--section-300);padding:6px 0}.notes td{border:0;padding:4px 12px}.notes td::before{content:attr(data-l);display:block;font-size:13px;color:var(--text-muted)}}
+</style></head>
+<body>
+<div id="app"></div>
+<div class="rv"><div class="in">
+ <b>Proposed: the scheduler as a calendar <span style="opacity:.7;font-weight:400">· made-up shifts and people · Dec 7</span></b>
+ <nav aria-label="Which link">
+  <button data-go="first">Own link, first visit</button>
+  <button data-go="back">Own link, coming back</button>
+  <button data-go="join">Sign-up link</button>
+  <button data-go="raised">What they raised</button>
+ </nav>
+ <nav aria-label="Width">
+  <button data-w="phone">Phone</button>
+  <button data-w="desk">Desktop</button>
+ </nav>
+ <span class="hint" id="hint"></span>
+</div></div>
+<script>
+{
+const TOKEN='r7q2m9', SLUG='made-up-group', GROUP='Made-up Group';
+const PLACES=[
+ {name:'Dupont Circle farmers market',part:'Northwest',addr:'20th St and Massachusetts Ave NW'},
+ {name:'Union Market',part:'Northeast',addr:'1309 5th St NE'},
+ {name:'Eastern Market',part:'Southeast',addr:'225 7th St SE'},
+ {name:'The Wharf',part:'Southwest',addr:'Wharf St and Maine Ave SW'},
+ {name:'Columbia Heights Metro',part:'Northwest',addr:'14th St and Irving St NW'},
+ {name:'Brookland Metro',part:'Northeast',addr:'Michigan Ave and 10th St NE'},
+ {name:'Anacostia Library',part:'Southeast',addr:'1800 Good Hope Rd SE'}];
+const TIMES=[['10 am','1 pm'],['1 pm','4 pm'],['4 pm','7 pm'],['10 am','1 pm']];
+const PER_DOW=[3,1,1,1,2,2,4];
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const TODAY=7;
+const SHIFTS=[];
+function makeShifts(){
+SHIFTS.length=0;
+for(let d=TODAY;d<=31;d++){
+ const dow=new Date(2026,11,d).getDay();
+ let n=(d===24||d===25)?0:(d===31?1:PER_DOW[dow]);
+ for(let i=0;i<n;i++){
+  const p=PLACES[(d*3+i*2)%PLACES.length], spots=(d+i)%2?4:6;
+  let open=1+(d*5+i*3)%spots; if((d*3+i)%7===2)open=0;
+  SHIFTS.push({id:`${d}-${i}`,day:d,from:TIMES[i][0],to:TIMES[i][1],place:p,spots,open});
+ }
+}
+SHIFTS.push({id:'19-x',day:19,from:'1 pm',to:'4 pm',place:{name:'Place to be confirmed',part:'Northeast',addr:null},spots:4,open:4,tbc:true});
+}
+const dayWords=d=>`${DAYS[new Date(2026,11,d).getDay()]} ${d} December`;
+const shortDay=d=>`${DAYS[new Date(2026,11,d).getDay()]} ${d} Dec`;
+const of=id=>SHIFTS.find(s=>s.id===id);
+const onDay=d=>SHIFTS.filter(s=>s.day===d).sort((a,b)=>TIMES.findIndex(t=>t[0]===a.from)-TIMES.findIndex(t=>t[0]===b.from));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let S;
+const start=go=>{
+ makeShifts();
+ const back=go==='back';
+ S={go,w:S?S.w:(innerWidth<760?'phone':'desk'),screen:go==='join'?'find':'cal',day:null,shift:null,
+  booked:back?['12-0','17-0']:[],hasSheets:back,swap:null,notice:null,found:false,typed:'',err:null,need:null,how:null};
+ if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
+ render();
+};
+const isMine=s=>S.booked.includes(s.id);
+const firstOpenDay=()=>{for(let d=TODAY;d<=31;d++)if(onDay(d).some(s=>s.open>0&&!isMine(s)))return d;return TODAY};
+const url=()=>S.go==='join'&&!S.found?`volunteer.ankitdc.org/join/${SLUG}`:`volunteer.ankitdc.org/v/${TOKEN}`;
+const desk=()=>S.w==='desk';
+
+function calHTML(){
+ const first=new Date(2026,11,1).getDay();
+ let cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd" aria-hidden="true">${w}</div>`).join('');
+ for(let i=0;i<first;i++)cells+='<div></div>';
+ const sel=desk()?(S.day||firstOpenDay()):S.day;
+ for(let d=1;d<=31;d++){
+  const list=onDay(d), open=list.filter(s=>s.open>0&&!isMine(s)).length, mine=list.some(isMine);
+  const past=d<TODAY, can=!past&&(open>0||mine);
+  const cls=['d',past?'past':'',can?'open':'none',d===TODAY?'today':'',mine?'mine':'',sel===d&&can?'sel':''].join(' ');
+  const label=`${dayWords(d)}${can?`, ${open} ${open===1?'shift':'shifts'} open`:', no open shifts'}${mine?', you are booked':''}`;
+  cells+=can?`<button class="${cls}" data-day="${d}" aria-label="${label}"${sel===d?' aria-current="date"':''}><span class="n">${d}</span>${open?`<span class="c">${open}<span class="w"> open</span></span>`:''}${mine?'<span class="b">&#10003;<span class="w"> Booked</span></span>':''}</button>`
+   :`<div class="${cls}" aria-label="${label}"><span class="n">${d}</span></div>`;
+ }
+ return `<section class="cal" aria-label="December 2026"><h2>December 2026</h2>
+  <p class="key-legend"><span><i>3</i>shifts open that day</span>${S.booked.length?'<span><b style="color:var(--success)">&#10003; Booked</b> you have a shift that day</span>':''}</p>
+  <div class="grid">${cells}</div></section>`;
+}
+function shiftLI(s){
+ const mine=isMine(s), full=s.open<=0&&!mine;
+ const where=s.tbc?`<span class="tag tbc">Place to be confirmed</span><span class="quiet">${s.place.part}. We text you the place the day before.</span>`
+  :`<strong>${esc(s.place.name)}</strong><span class="quiet">${esc(s.place.part)} · ${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a></span>`;
+ const acts=mine?`<span class="tag ok">You're booked</span><button class="linkb" data-nav="mine">Change or cancel</button>`
+  :full?`<span class="tag">Full</span>`
+  :`<button class="key key-action" data-book="${s.id}">Book this shift</button><span class="quiet">${s.open} of ${s.spots} spots open</span>`;
+ return `<li class="${full?'full':''}"><div class="t">${s.from}<small>to ${s.to}</small></div><div class="what">${where}<div class="acts">${acts}</div></div></li>`;
+}
+function dayPanel(d){
+ const list=onDay(d);
+ return `<section class="panel" aria-label="Shifts on ${dayWords(d)}"><header><h2>${dayWords(d)}</h2></header>
+  ${list.length?`<ul class="shifts">${list.map(shiftLI).join('')}</ul>`:'<p class="empty">No shifts this day. Pick another day.</p>'}</section>`;
+}
+function sheetsQs(btn){
+ const n=S.need??'', how=S.how;
+ return `<div class="q"><label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
+   <input id="need" type="number" inputmode="numeric" min="1" value="${esc(n)}"></div>
+  <div class="q" role="radiogroup" aria-labelledby="howl"><p id="howl" class="l">How do you want to get them?</p><div class="opts">
+   <label class="choice"><input type="radio" name="how" value="pickup" ${how==='pickup'?'checked':''}>I'll pick them up <small>Pick-ups get their sheets first.</small></label>
+   <label class="choice"><input type="radio" name="how" value="drop" ${how&&how!=='pickup'?'checked':''}>Please drop them off</label>
+   ${how&&how!=='pickup'?`<div class="sub"><label class="choice"><input type="radio" name="addr" value="home" ${how!=='other'?'checked':''}>At 1200 Example St NE</label>
+     <label class="choice"><input type="radio" name="addr" value="other" ${how==='other'?'checked':''}>Somewhere else</label>
+     ${how==='other'?'<input type="text" aria-label="The address" placeholder="The address">':''}</div>`:''}
+  </div></div>`;
+}
+function bookPanel(){
+ const s=of(S.shift);
+ return `<section class="panel" aria-label="Book this shift"><header><h2>Book this shift</h2></header>
+  <div class="sum"><span class="big">${shortDay(s.day)}, ${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':esc(s.place.addr)}</span></div>
+  ${S.hasSheets?'':`${sheetsQs()}<p class="q quiet" style="padding-top:0;border:0"><button class="linkb" data-have>I already have sheets</button></p>`}
+  ${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}
+  <div class="foot"><button class="key key-primary" data-confirm>Book this shift</button><button class="linkb" data-nav="${desk()?'cal':'day'}">Back to ${shortDay(s.day)}</button></div></section>`;
+}
+function donePanel(){
+ const s=of(S.shift);
+ const sheets=S.justSheets?`<p>Sheets: ${S.justSheets.n} ${S.justSheets.n==1?'sheet':'sheets'}, ${S.justSheets.how==='pickup'?'you pick them up. We text you where and when.':'we drop them off before your shift.'}</p>`:'';
+ return `<section class="panel" aria-label="Booked"><header><h2>You're booked, Rowan</h2></header>
+  <div class="sum"><span class="big">${dayWords(s.day)}</span><span class="big" style="font-size:20px">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span><span class="quiet">${s.tbc?'We text you the place the day before.':`${esc(s.place.addr)} · <a href="#" data-maps>Open in maps</a>`}</span></div>
+  ${S.moved?`<p class="q">We moved you from ${S.moved}. That spot is open for someone else now.</p>`:''}
+  ${sheets?`<div class="q">${sheets}</div>`:''}
+  <div class="foot"><button class="key key-primary" data-nav="cal">Book another shift</button><button class="linkb" data-nav="mine">See my shifts</button></div></section>`;
+}
+function mineHTML(){
+ const list=S.booked.map(of).sort((a,b)=>a.day-b.day);
+ return `<button class="linkb" data-nav="cal">Back to the calendar</button><h1>Your shifts</h1>
+  ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
+  <section class="panel"><header><h2>Coming up</h2></header>
+  ${list.length?`<ul class="shifts">${list.map(s=>`<li><div class="t">${shortDay(s.day)}<small>${s.from} to ${s.to}</small></div><div class="what"><strong>${esc(s.place.name)}</strong><span class="quiet">${s.tbc?'Place to be confirmed':esc(s.place.addr)}</span><div class="acts"><button class="key key-row" data-swap="${s.id}">Change to another shift</button><button class="key key-row" data-cant="${s.id}">I can't make it</button></div></div></li>`).join('')}</ul>`:'<p class="empty">No shifts coming up. <button class="linkb" data-nav="cal">Pick one on the calendar</button></p>'}</section>
+  <section class="panel"><header><h2>Petition sheets</h2></header><div class="q" style="border:0"><p>Running low? Ask for more and we get them to you.</p><p><button class="key key-action" data-nav="more">I need more sheets</button></p></div></section>
+  <section class="panel"><header><h2>Going with a friend?</h2></header><div class="q" style="border:0"><label for="bud">Type their name <span class="quiet">(you can skip this)</span></label><input id="bud" type="text" style="max-width:20rem"><p><button class="key key-row" data-buddy>Save</button></p></div></section>`;
+}
+function moreHTML(){
+ return `<button class="linkb" data-nav="mine">Back to your shifts</button><h1>More sheets</h1>
+  <section class="panel">${sheetsQs()}${S.err?`<p class="q err" role="alert">${S.err}</p>`:''}<div class="foot"><button class="key key-primary" data-more>Send</button></div></section>`;
+}
+function cantHTML(){
+ const s=of(S.shift);
+ return `<button class="linkb" data-nav="mine">Back to your shifts</button><h1>Can't make ${shortDay(s.day)}?</h1>
+  <section class="panel"><div class="sum"><span class="big">${s.from} to ${s.to}</span><span>${esc(s.place.name)}</span></div>
+  <p class="q">Your spot opens for someone else. You can book another shift after.</p>
+  <div class="foot"><button class="key key-primary" data-cantyes>Yes, I can't make it</button><button class="linkb" data-nav="mine">Keep my spot</button></div></section>`;
+}
+function findHTML(){
+ return `<h1>Book a shift</h1>
+  <p>Type the phone number or email you gave us when you joined. We take you to your own page.</p>
+  ${S.err?`<p class="attention" role="alert">${S.err}</p>`:''}
+  <form class="find" data-find><label for="who"><strong>Your phone number or email</strong></label>
+  <input id="who" type="text" autocomplete="email" value="${esc(S.typed)}"><p><button class="key key-primary">Continue</button></p></form>`;
+}
+function notFoundHTML(){
+ return `<h1>We couldn't find you</h1>
+  <p>${esc(S.typed)} is not on our volunteer list.</p>
+  <p>Check it and try again. If you are new, fill in the Setup form first. An organizer then sends you your own link.</p>
+  <p><button class="key key-primary" data-nav="find">Try again</button></p>
+  <p><a href="#" data-maps>Open the Setup form</a></p>`;
+}
+function calScreen(){
+ const lines=[];
+ if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
+ if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
+ else if(S.booked.length)lines.push(`<p class="mine-line">You have ${S.booked.length} ${S.booked.length===1?'shift':'shifts'} coming up. <button class="linkb" data-nav="mine">See my shifts</button></p>`);
+ const head=`<h1>Hi Rowan</h1><p>${desk()?'Pick a day on the calendar. Its shifts show on the right.':'Pick a day to see its shifts.'}</p>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
+ if(!desk())return head+calHTML();
+ const d=S.day||firstOpenDay();
+ const right=S.screen==='book'?bookPanel():S.screen==='done'?donePanel():dayPanel(d);
+ return head+`<div class="two">${calHTML()}${right}</div>`;
+}
+function screenHTML(){
+ const sc=S.screen;
+ if(sc==='find')return findHTML();
+ if(sc==='notfound')return notFoundHTML();
+ if(sc==='mine')return mineHTML();
+ if(sc==='more')return moreHTML();
+ if(sc==='cant')return cantHTML();
+ if(desk())return calScreen();
+ if(sc==='cal')return calScreen();
+ if(sc==='day')return `<button class="linkb" data-nav="cal">Back to the calendar</button>${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}`;
+ if(sc==='book')return bookPanel();
+ if(sc==='done')return donePanel();
+}
+function notesHTML(){
+ const P=[
+ ['Shifts timed after the crowd had left','L','After each shift, the follow-up asks "Was this place worth going back to?" The answer lands on the place, so the next shift there is timed better.','After the shift'],
+ ['Website sign-ups from strangers each need a call','L','The sign-up link asks for a phone or email and only lets in people already on the volunteer list. Anyone else is sent to the Setup form. No stranger can book.','Sign-up link'],
+ ['A shift can\'t be confirmed until the sheets are in hand','L','The sheets question is asked once, at the first booking, so the handoff starts the day they book. Someone who already has sheets goes straight to "You\'re booked".','Booking'],
+ ['Confirmations, reminders and instructions sent by hand','L','Not in this mockup. The app sends no email or text today; building that is its own decision.','Not covered'],
+ ['Chasing counts and sheets after shifts','L','Moved out of booking. "How will signed sheets get back" is asked in the after-shift follow-up, with the count.','After the shift'],
+ ['Every handoff arranged one-on-one by car or text','L, D','Booking asks pick up or drop off, with the address on file, so organizers see every handoff in one list. Pick-ups are offered first and go first.','Booking'],
+ ['Returns can\'t be known in advance','D','Booking no longer asks how sheets come back. That waits for after the shift.','After the shift'],
+ ['Volunteers on several shifts run out of sheets','L, D','A standing "I need more sheets" button on their page, any time, instead of a sheets question on every shift.','Own page'],
+ ['Placeholder locations, and no spot list from the campaign','D, L','A shift with no real place yet stays bookable and says "Place to be confirmed: we text you the place the day before." Real places show the address and Open in maps.','Calendar'],
+ ['Intake-form time slots don\'t match the workbook\'s','L','The calendar shows the workbook\'s own shifts, so a volunteer books a real shift, not a free slot. Fixing the intake form is on the spreadsheet side.','Workbook'],
+ ['The process changes day to day','D','Booking is two or three screens, each with one question, so a change touches one screen. Letting organizers edit the questions themselves is a separate decision.','Booking'],
+ ['The volunteer page was too busy and unreadable on a desktop','D, L','Tabs, filters and sections are gone. Phone: calendar, then the day, then book. Desktop: calendar and the picked day side by side, type at 20px.','Own page']];
+ const SETTLED=['Volunteers never sign in. Only organizers use Google.',
+ 'A calendar of open shifts, every day showing at once. Pick a day, see its shifts, book.',
+ 'No morning, afternoon or evening filters. Home location never hides a shift.',
+ 'The first screen always shows bookable shifts.',
+ 'Sheets: "Each sheet has 10 signature rows. How many sheets would you like?" No "about", no number filled in. Then pick up or drop off. No "by when", no print-your-own.',
+ 'Runner work (sheet pick-ups by Lea, Dennis or Stuart) is never shown to volunteers.',
+ 'The own link opens straight on the calendar. A first visit shows open shifts, not history. Coming back, they can change a shift or say they can\'t make it.',
+ 'The sign-up link asks for a phone or email, then lands the person on their own page. People not on the list are turned away.'];
+ const OPEN=[
+ ['One calendar, or one per part of town (NW, NE, SE, SW)?','One calendar, with the part of town on every shift. Four calendars means a choice before the first click, and a volunteer near a border misses shifts next door.'],
+ ['Month, week or list?','Month, as shown: every day at once fits one screen on a phone and a desktop. A list is the fallback if the campaign runs past one month.'],
+ ['How does a full shift look?','Shown greyed with "Full" so the day still makes sense, and not counted on the calendar. Hiding it is the other way.'],
+ ['Can Maryland and Virginia volunteers book DC shifts?','Yes. Home location never hides a shift, so the calendar is the same for everyone.']];
+ return `<div class="notes"><h1>What Dennis and Lea raised, and what the scheduler does about it</h1>
+ <p>From the Volunteer HQ review call, 6 December. L is Lea, D is Dennis. The last column says where each answer lives.</p>
+ <table class="pp"><thead><tr><th>Pain point</th><th>Who</th><th>What the scheduler does</th><th>Where</th></tr></thead><tbody>
+ ${P.map(r=>`<tr><td data-l="Pain point"><strong>${r[0]}</strong></td><td data-l="Who">${r[1]}</td><td data-l="What the scheduler does">${r[2]}</td><td data-l="Where"><span class="where">${r[3]}</span></td></tr>`).join('')}</tbody></table>
+ <h2>What the call settled</h2><ul class="l">${SETTLED.map(s=>`<li>${s}</li>`).join('')}</ul>
+ <h2>Open, for Dom, with a proposal each</h2>
+ <table><thead><tr><th>Question</th><th>Proposal in this mockup</th></tr></thead><tbody>${OPEN.map(r=>`<tr><td data-l="Question"><strong>${r[0]}</strong></td><td data-l="Proposal">${r[1]}</td></tr>`).join('')}</tbody></table>
+ <h2>A risk to know</h2><p>The sign-up link opens someone's own page from their phone number or email alone. Anyone who knows that number can see their first name and shifts, and book or cancel for them. The page shows nothing else about them.</p></div>`;
+}
+let lastScreen=null;
+function render(){
+ document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
+ document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
+ const hint={first:'Rowan has never booked. Tap a day, then a shift, then Book this shift.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets questions.',join:'Type 202-555-0100 or rowan@example.org to be found; anything else is not on the list.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ document.getElementById('hint').textContent=hint;
+ const app=document.getElementById('app');
+ if(S.go==='raised'){app.innerHTML=notesHTML();location.hash='raised';return}
+ location.hash=S.go;
+ const narrow=['find','notfound','mine','more','cant'].includes(S.screen);
+ app.innerHTML=`<div class="stage"><div class="fit"><div class="dev ${S.w}" id="dev"><div class="url"><span>${url()}</span></div>
+  <div class="vbar"><strong>${GROUP}</strong><span>Volunteer shifts</span></div>
+  <main class="pg${narrow?' narrow':''}">${screenHTML()}</main></div></div></div>`;
+  if(lastScreen!==S.screen+S.go){if(lastScreen&&(S.w==='phone'||!['cal','book','done'].includes(S.screen)))scrollTo(0,0);lastScreen=S.screen+S.go}
+ fit();
+}
+function fit(){
+ const dev=document.getElementById('dev');if(!dev)return;
+ const room=document.querySelector('.fit').clientWidth, w=S.w==='desk'?1200:390;
+ dev.style.zoom=room<w?(room/w).toFixed(3):'';
+}
+const ro=new ResizeObserver(fit);ro.observe(document.body);
+function readSheets(){
+ const n=document.getElementById('need'), how=document.querySelector('input[name=how]:checked'), addr=document.querySelector('input[name=addr]:checked');
+ S.need=n?n.value:S.need;
+ if(how)S.how=how.value==='pickup'?'pickup':(addr&&addr.value==='other'?'other':'home');
+}
+document.addEventListener('change',e=>{if(e.target.name==='how'||e.target.name==='addr'){readSheets();render()}});
+document.addEventListener('submit',e=>{
+ e.preventDefault();
+ if(e.target.matches('[data-find]')){
+  S.typed=document.getElementById('who').value.trim();
+  if(!S.typed){S.err='Type your phone number or email.';render();return}
+  S.err=null;
+  if(/555.?0100|rowan@example\.org/i.test(S.typed)){S.found=true;S.welcome=true;S.screen='cal'}else S.screen='notfound';
+  render();
+ }
+});
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,a');if(!t)return;
+ const ds=t.dataset;
+ if(ds.go){start(ds.go);return}
+ if(ds.w){S.w=ds.w;render();return}
+ if('maps' in ds){e.preventDefault();return}
+ if(ds.day){S.day=+ds.day;S.screen=desk()?'cal':'day';S.notice=null;render();return}
+ if(ds.nav){S.screen=ds.nav;S.err=null;if(ds.nav!=='cal')S.notice=ds.nav==='mine'?S.notice:null;if(ds.nav==='cal')S.notice=null;render();return}
+ if(ds.book){S.shift=ds.book;S.screen='book';S.err=null;S.need=null;S.how=null;render();return}
+ if('have' in ds){S.hasSheets=true;render();return}
+ if('confirm' in ds){
+  S.justSheets=null;
+  if(!S.hasSheets){readSheets();
+   if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}
+   if(!S.how){S.err='Pick how you want to get them.';render();return}
+   S.justSheets={n:+S.need,how:S.how};S.hasSheets=true}
+  S.moved=null;
+  if(S.swap){const o=of(S.swap);S.moved=`${shortDay(o.day)}, ${o.place.name}`;S.booked=S.booked.filter(x=>x!==S.swap);o.open++;S.swap=null}
+  const s=of(S.shift);s.open--;S.booked.push(s.id);S.err=null;S.screen='done';render();return}
+ if(ds.swap){S.swap=ds.swap;S.screen='cal';S.notice=null;render();return}
+ if('unswap' in ds){S.swap=null;render();return}
+ if(ds.cant){S.shift=ds.cant;S.screen='cant';render();return}
+ if('cantyes' in ds){const s=of(S.shift);S.booked=S.booked.filter(x=>x!==s.id);s.open++;S.notice=`Done. Your ${shortDay(s.day)} spot is open for someone else.`;S.screen='mine';render();return}
+ if('more' in ds){readSheets();if(!(+S.need>0)){S.err='Type how many sheets you would like.';render();return}if(!S.how){S.err='Pick how you want to get them.';render();return}
+  S.notice=`Thanks. We get ${S.need} ${+S.need===1?'sheet':'sheets'} to you${S.how==='pickup'?': we text you where and when to pick them up.':' and drop them off.'}`;S.err=null;S.need=null;S.how=null;S.screen='mine';render();return}
+ if('buddy' in ds){S.notice='Saved. We try to put you on the same shifts.';render();return}
+});
+const GOS=['first','back','join','raised'];
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(GOS.includes(h)&&h!==S.go)start(h)});
+const h=location.hash.slice(1);
+start(GOS.includes(h)?h:'first');
+}
+</script>
+</body></html>
