@@ -79,6 +79,6 @@ describe('Requested buddy in a synced group', () => {
 		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
 		expect((await person()).requested_buddy).toBe('Sammy S.');
 		const problems = await forOrg(db, orgId).select(schema.problem);
-		expect(problems.filter((p) => p.kind === 'unknown-buddy')).toHaveLength(1);
+		expect(problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
 });

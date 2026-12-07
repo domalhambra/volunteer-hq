@@ -356,7 +356,7 @@ export async function saveReturnIn(
 	const words = `Way back for ${shortName(person.name)}: ${returnLine(r.how, where)}.`;
 	let first: string | null = null;
 	for (const p of plans) {
-		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', p.id, { return_how: r.how, return_where: where });
+		const upd = await updateTracked(t, orgId, { ...who, words }, 'sheet_plan', p.id, { return_how: r.how, return_where: where, return_answered_at: now });
 		if (upd) first ??= upd.change;
 	}
 	if (await syncStacks(t, orgId, group.mode, plans.map((p) => p.stack_id))) sent.queued = true;

@@ -56,6 +56,8 @@ const q = encodeURIComponent;
 
 /** "At the shift": the giver is the organizer who chose it, a member handing the sheets over there. */
 export const AT_THE_SHIFT = 'At the shift';
+/** A synced drop-off the organizer brings themself: the giver is the organizer who chose it. */
+export const BRING_THEM = "I'll bring them";
 
 /** The words "<first> keeps them" writes as a note on the person; the shift card is gone once the note is there. */
 export const keepNote = (shiftDay: string) => `Keeps the blank sheets after dropping the ${dayMonthWords(shiftDay)} shift.`;
@@ -165,6 +167,12 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 		...runnerChoices([personKey]),
 		...(withPlan ? group.drop_spots.map((s) => ({ kind: 'spot' as const, who: s.name, label: s.name })) : []),
 		...(withPlan && viewer ? [{ kind: 'member' as const, who: viewer.trim().toLowerCase(), label: AT_THE_SHIFT }] : [])
+	];
+
+	/** A synced drop-off: the runners, and the organizer choosing, who brings the sheets themself (no runner needed). */
+	const dropChoices = (personKey: string): GiveChoice[] => [
+		...runnerChoices([personKey]),
+		...(viewer ? [{ kind: 'member' as const, who: viewer.trim().toLowerCase(), label: BRING_THEM }] : [])
 	];
 
 	/** A Give it to action, or none when nobody can be chosen: never an empty chooser. */
@@ -302,7 +310,7 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 	const collectFor = new Set<string>();
 	for (const a of askOf.values()) {
 		if (a.run_id) continue;
-		const booking = a.booking_key ? bookingOf.get(a.booking_key) : undefined;
+		const booking = liveBooking(a.booking_key, a.person_key, bookings, shiftOf, today);
 		const plan = booking ? plans.find((p) => p.booking_key === booking.source_key) : undefined;
 		// Planned already: a giver named on the ask (synced, C1) or on its shift's plan after the ask, or a runner on the way with blank sheets.
 		if (a.assigned_at || (plan?.assigned_at && plan.assigned_at >= a.asked_at)) continue;
@@ -326,12 +334,12 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 				if (!writes) return [];
 				// A synced ask with no stack of its own has nothing to write the Sheet log from: read only.
 				if (!moved && !a.stack_id) return [];
-				// A synced ask names its giver on the ask itself, so its own stack writes the Sheet log (giveAsk, C1): a drop-off a runner.
-				if (!pickup) return give('Give it to a runner', runnerChoices([a.person_key]));
+				// A synced ask names its giver on the ask itself, so its own stack writes the Sheet log (giveAsk, C1): a drop-off a runner or the organizer.
+				if (!pickup) return give('Give it to', dropChoices(a.person_key));
 				// A synced pick-up: a runner or a drop spot, and "At the shift" when the ask has a shift.
 				const choices = moved
 					? giverChoices(a.person_key, !!plan)
-					: [...giverChoices(a.person_key, true)].filter((c) => c.kind !== 'member' || !!a.booking_key);
+					: [...giverChoices(a.person_key, true)].filter((c) => c.kind !== 'member' || !!booking);
 				return [...give('Give it to', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
@@ -361,8 +369,8 @@ export async function cardsFor(db: Db, group: Group, now: Date, viewer: string |
 			reason: { kind: 'asked', on: today, today, from: 'booking', pickup },
 			actions: () => {
 				if (!writes) return [];
-				const choices = pickup ? giverChoices(p.person_key, true) : runnerChoices([p.person_key]);
-				return [...give(pickup ? 'Give it to' : 'Give it to a runner', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
+				const choices = pickup ? giverChoices(p.person_key, true) : dropChoices(p.person_key);
+				return [...give('Give it to', choices), ...(selfRuns ? [{ kind: 'self' as const, label: "I'll do it myself" }] : [])];
 			}
 		});
 	}
@@ -556,6 +564,36 @@ async function waitingPickup(t: Db, orgId: string, personKey: string, bookingKey
 }
 
 /** The day a giver meets the volunteer: their shift's day, else today. */
+/**
+ * The booking an ask is for, as it stands: its own while that still holds a
+ * spot on a shift not yet past, else the person's soonest booking that does
+ * (their shift was cancelled or moved), else none ("No shift booked yet", and
+ * no "At the shift"). Walkthrough 2026-12-07.
+ */
+export function liveBooking<B extends { source_key: string; person_key: string; shift_key: string; state: string }>(
+	bookingKey: string | null,
+	personKey: string,
+	bookings: B[],
+	shiftOf: Map<string, { date: string }>,
+	today: string
+): B | undefined {
+	const live = (b: B | undefined) => !!b && HOLDS_SPOT.includes(b.state as never) && (shiftOf.get(b.shift_key)?.date ?? '') >= today;
+	const own = bookingKey ? bookings.find((b) => b.source_key === bookingKey) : undefined;
+	if (live(own)) return own;
+	return bookings
+		.filter((b) => b.person_key === personKey && live(b))
+		.sort((a, b) => shiftOf.get(a.shift_key)!.date.localeCompare(shiftOf.get(b.shift_key)!.date))[0];
+}
+
+/** The ask's booking key as it stands (`liveBooking`), read from the database. */
+async function liveAskBooking(t: Db, group: Group, a: { booking_key: string | null; person_key: string }, now: Date): Promise<string | null> {
+	const scoped = forOrg(t, group.id);
+	const mine = await scoped.select(schema.booking, eq(schema.booking.person_key, a.person_key));
+	const shifts = mine.length ? await scoped.select(schema.shift, inArray(schema.shift.source_key, mine.map((b) => b.shift_key))) : [];
+	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
+	return liveBooking(a.booking_key, a.person_key, mine, shiftOf, todayIn(group.time_zone, now))?.source_key ?? null;
+}
+
 async function shiftDay(t: Db, group: Group, bookingKey: string | null, now: Date): Promise<string> {
 	if (bookingKey) {
 		const [b] = await forOrg(t, group.id).select(schema.booking, eq(schema.booking.source_key, bookingKey));
@@ -618,12 +656,14 @@ export async function giveTo(db: Db, group: Group, by: string, cardId: string, c
 		if (id.kind === 'ask') {
 			const [a] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, id.key));
 			if (!a || a.closed_at) return no(NO_CARD);
-			// A drop-off ask in a moved group is its run's card; in a synced group only a runner.
-			if (a.how === 'dropoff' && (appEdits(group.mode) || choice.kind !== 'runner')) return no(NO_CARD);
+			// A drop-off ask in a moved group is its run's card; in a synced group a runner or the organizer, never a drop spot.
+			if (a.how === 'dropoff' && (appEdits(group.mode) || choice.kind === 'spot')) return no(NO_CARD);
 			// Synced: the giver goes on the ask, never on the booking's plan, whose stack is an older lot (C1).
 			if (!appEdits(group.mode)) {
-				if (choice.kind === 'member' && !a.booking_key) return no('Choose one of the runners on the list.');
-				const day = await shiftDay(db, group, a.booking_key, now);
+				// "At the shift" needs a shift still booked; an organizer bringing a drop-off does not.
+				const live = await liveAskBooking(db, group, a, now);
+				if (choice.kind === 'member' && a.how !== 'dropoff' && !live) return no('Choose one of the runners on the list.');
+				const day = await shiftDay(db, group, live, now);
 				return giveAsk(db, group.id, by, a.id, { kind: choice.kind, who: choice.who, day }, { now });
 			}
 			personKey = a.person_key;
