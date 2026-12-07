@@ -24,6 +24,7 @@ import { queueSheetLog } from '../../src/lib/server/sync/sheetLog';
 import { lastAppValue, writeProblems, type Writer } from '../../src/lib/server/sync/outbox';
 import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
 import * as people from '../../src/routes/(app)/people/+page.server';
+import * as person from '../../src/routes/(app)/people/[key]/+page.server';
 import * as connect from '../../src/routes/home/connect/+page.server';
 import * as layout from '../../src/routes/(app)/+layout.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
@@ -89,8 +90,11 @@ describe('a synced group', () => {
 	});
 
 	test('refuses an organizer change the next read would erase; /join only finds people on People', async () => {
-		const edit = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
+		const edit = await outcome(async () => person.actions.edit(await eventFor(db, orgId, { params: { key: BLAKE }, form: { name: 'X' } })));
 		expect(edit.thrown).toMatchObject({ status: 403, body: { message: 'Change this in the workbook.' } });
+		// A logged call is the app's own record, which no read erases: it saves (decisions, 2026-12-07).
+		const call = await outcome(async () => people.actions.contact(await eventFor(db, orgId, { form: { person: BLAKE, kind: 'talked' } })));
+		expect(call.thrown).toMatchObject({ status: 303 });
 		const slug = (await modeOf()).slug!;
 		// The fallback lookup (D13): no sign-up form and no spots until someone is found.
 		expect(await join.load(await eventFor(db, orgId, { params: { slug }, path: `/join/${slug}` }))).toMatchObject({ fallback: true, spots: [] });

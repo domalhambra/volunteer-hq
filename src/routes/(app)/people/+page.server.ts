@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
-import { changer, flash, organizer } from '../../../lib/server/app/guard';
+import { answerer, flash, organizer } from '../../../lib/server/app/guard';
 import { contactFirst, groupLabels, peopleList, personLine, tomorrowGroups } from '../../../lib/server/app/people';
 import { CONTACT_KINDS, logContact, type ContactKind } from '../../../lib/server/app/personEdit';
 import { todayIn } from '../../../lib/schedule/dates';
@@ -71,7 +71,7 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
 	contact: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const key = String(form.get('person') ?? '');
 		const kind = String(form.get('kind') ?? '') as ContactKind;

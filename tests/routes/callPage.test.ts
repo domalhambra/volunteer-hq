@@ -4,7 +4,7 @@ import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { eventFor } from '../helpers/event';
+import { eventFor, outcome } from '../helpers/event';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -54,6 +54,16 @@ describe('Who to call', () => {
 		const body = await page();
 		expect(body).toContain('type the Status, Last contact and Next step on the People tab');
 		expect(body).not.toContain('Left a message');
+	});
+
+	test('in a synced group the call log shows and says the workbook keeps Status and Last contact', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		const body = await page();
+		expect(body).toContain('Left a message');
+		expect(body).toContain('The calls you log stay in the app.');
+		const r = await outcome(async () => call.actions.contact(await eventFor(db, orgId, { form: { person: AVERY, kind: 'talked' } })));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect(await db.select().from(schema.contact)).toHaveLength(1);
 	});
 
 	test('a viewer cannot open it', async () => {

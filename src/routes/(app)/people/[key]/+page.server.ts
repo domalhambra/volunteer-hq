@@ -262,13 +262,13 @@ async function done(
 
 export const actions: Actions = {
 	contact: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const kind = String((await event.request.formData()).get('kind') ?? '') as ContactKind;
 		if (!(kind in CONTACT_KINDS)) return fail(400, { error: 'Pick what happened.' });
 		return done(event, await logContact(getDb(), org.id, member.email, event.params.key!, kind));
 	},
 	followup: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const today = todayIn(org.time_zone);
 		const when = String(form.get('when') ?? '');
@@ -288,13 +288,13 @@ export const actions: Actions = {
 		return done(event, await setFollowUp(getDb(), org.id, member.email, event.params.key!, due, text));
 	},
 	note: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const text = String((await event.request.formData()).get('text') ?? '');
 		if (!text.trim()) return fail(400, { error: 'Write the note first.' });
 		return done(event, await addNote(getDb(), org.id, member.email, event.params.key!, text));
 	},
 	label: async (event) => {
-		const { member, org } = changer(event);
+		const { member, org } = answerer(event);
 		const form = await event.request.formData();
 		const kind = String(form.get('kind') ?? '') as 'good-to-know' | 'group' | 'area';
 		if (!['good-to-know', 'group', 'area'].includes(kind)) return fail(400, { error: 'Pick a label.' });

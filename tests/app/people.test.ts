@@ -207,12 +207,13 @@ describe('Coming and Can\'t make it', () => {
 		}
 	});
 
-	test('synced shows Can\'t make it but no Coming', async () => {
+	test('synced shows Can\'t make it and After a call but no Coming', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		const body = await html('/people');
 		expect(body).not.toContain('Coming</');
 		expect(body).toContain("Can't make it");
-		expect(body).not.toContain('After a call');
+		// A logged call is the app's own record, so it works in synced too (decisions, 2026-12-07).
+		expect(body).toContain('After a call');
 	});
 
 	describe('after the move', () => {

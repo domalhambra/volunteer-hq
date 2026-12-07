@@ -120,7 +120,7 @@
 				{:else if data.canAnswer}
 					<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(p.key)}`, '/people')} job>Place {first(p.name)}</Button>
 				{/if}
-				{#if data.moved}
+				{#if data.canAnswer}
 					<Menu label="After a call">
 						{#each [['left-message', 'Left a message'], ['no-answer', 'No answer'], ['cant-help', "Can't help now"]] as [kind, label] (kind)}
 							<form method="POST" action="?/contact">
