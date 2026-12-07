@@ -26,6 +26,7 @@
 <svelte:head>
 	<title>{data.off ? 'This link is turned off' : 'Your shifts'} | {data.group}</title>
 	<meta name="robots" content="noindex" />
+	{#if data.screen === 'done' && data.got}<meta http-equiv="refresh" content="0;url={data.icsHref}" />{/if}
 </svelte:head>
 
 {#snippet stepBar(at: 'pick' | 'sheets' | 'check', steps: ('pick' | 'sheets' | 'check')[])}
@@ -92,7 +93,7 @@
 	{/snippet}
 
 	{#if data.screen === 'done'}
-		<!-- Booked (4.3). The calendar file and Before your shift (B2) come later. -->
+		<!-- Booked (4.3, 4.6, 4.7). -->
 		<h1>You're booked, {data.first}</h1>
 		{#if data.movedFrom}<p class="notice" role="status">{data.movedFrom}</p>{/if}
 		{#if data.note}<p class="attention" role="status">{data.note}</p>{/if}
@@ -109,7 +110,22 @@
 					</li>
 				{/each}
 			</ul>
-			<div class="end"><Button variant="primary" href={own}>Book another shift</Button></div>
+			<div class="q before">
+				<p class="l">Before your shift <span class="draft">Draft for Dennis to approve</span></p>
+				<ul>
+					{#each data.before as line (line)}<li>{line}</li>{/each}
+				</ul>
+			</div>
+			<div class="q ics">
+				{#if data.got}
+					<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>
+					<p><a class="textlink" href={data.icsHref}>Download it again</a></p>
+				{:else}
+					<p><Button variant="primary" href={data.gotHref}>Add {data.booked.length === 1 ? 'it' : 'them'} to my calendar</Button></p>
+					<p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>
+				{/if}
+			</div>
+			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
 		</section>
 	{:else if data.screen === 'sheets'}
 		{@render stepBar('sheets', data.steps)}
@@ -868,6 +884,25 @@
 	.l {
 		font-weight: 700;
 		color: var(--text-strong);
+	}
+	.before ul {
+		margin: 0;
+		padding-left: 1.2em;
+		list-style: disc;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.draft {
+		display: inline-block;
+		margin-left: var(--space-2);
+		padding: 0 var(--space-2);
+		font-size: var(--fs-label);
+		font-weight: 700;
+		color: var(--limonite-ink);
+		background: var(--limonite-wash);
+		border: 1px dashed var(--limonite-fill);
+		border-radius: var(--radius);
 	}
 	.end .textlink,
 	.acts .textlink {

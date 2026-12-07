@@ -156,3 +156,13 @@ Built page (`VHQ_DEV=seeded`, `/v/preview-link-for-a-made-up-volunteer-000000`) 
 - **"Change or cancel"** on a booked shift's row links to Your shifts on the plain page; the mockup scrolls to it in place.
 - **Booked screen notes:** a pick that filled up ("Saturday 12 Dec at Union Market filled up before you booked."), an overlap, "already booked", or a sheets answer that was not saved show as a line above the new shifts; the mockup has no such state.
 - **Not seen in the browser:** the Sheets step and an empty calendar, since the preview's volunteer has sheets on record and the made-up schedule has open shifts. Both are checked by render tests in `tests/routes/ownLink.test.ts`.
+
+## Build check: the Booked screen (Task B2, 2026-12-07)
+
+Built page (`VHQ_DEV=seeded`, a made-up volunteer booked on two shifts) against the mockup's Booked screen (doneHTML), at 390px and 1280px, with the file not yet taken and taken. State: `checked` for the Booked screen's layout order and clicks. The order matches: heading, new shifts with their tags, Before your shift with the Draft for Dennis to approve label, Add them to my calendar (primary) with its quiet line, then the last key. Clicks: one to take the calendar file, as in the mockup; the file then reads "Saved to your calendar, with a reminder the day before." Differences:
+
+- **Four lines, not eight (spec 4.6 ruling):** Before your shift shows the four lines Dennis does not still have to write. The mockup shows all eight, the other four as bracketed placeholders.
+- **The last key is "Book another shift"** (spec 4.3, A4), where the mockup has "Back to my page". It is the quiet-weight key until the file is taken, then primary, as the mockup's key does.
+- **"Download it again"** link under the saved notice, not in the mockup: the download starts by itself when the page loads, so there must be a way to repeat it.
+- **Not built, kept from A4:** the sheets summary on the Booked screen and the "Open in maps" link (the made-up places have no address, so none shows); per-shift calendar keys in Your shifts (spec 4.7; the mockup has none).
+- **Phone:** the "Draft for Dennis to approve" label wraps under the heading at 390px, as in the mockup.

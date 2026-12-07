@@ -60,6 +60,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - The volunteer's pages are `src/routes/(public)/v/[token]/sheets/` and `src/routes/(public)/v/[token]/report/`; the organizer's are `src/routes/(app)/people/[key]/sheets/` and `src/routes/(app)/people/[key]/report/`, with the forms `SheetsForm.svelte` and `ReportForm.svelte` in `src/lib/components/`.
 - I need more sheets: `src/lib/server/app/moreSheets.ts`, its page `src/routes/(public)/v/[token]/more/`, and the tag rule in `src/lib/schedule/sheetsTag.ts`.
+- The calendar file or Before your shift: `src/lib/schedule/ics.ts`, `src/lib/schedule/beforeShift.ts` (the one list; flip a line's `dennis` flag once he approves it), the endpoint `src/routes/(public)/v/[token]/calendar.ics/+server.ts`, and the Booked screen in `src/routes/(public)/v/[token]/+page.svelte`.
 - Saving: `src/lib/server/app/sheetPlan.ts` and `src/lib/server/app/report.ts`. The words and the report's next screen: `src/lib/schedule/sheets.ts`. Who holds what: `src/lib/schedule/custody.ts`.
 - Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
 - The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts` and `tests/schedule/custody.test.ts`.

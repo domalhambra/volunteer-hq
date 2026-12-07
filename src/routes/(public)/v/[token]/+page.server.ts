@@ -28,6 +28,7 @@ import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 import { carriedBadges } from '../../../../lib/schedule/sheetBadge';
 import { nearTag } from '../../../../lib/schedule/nearWords';
+import { shownBefore } from '../../../../lib/schedule/beforeShift';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -247,6 +248,13 @@ export const load: PageServerLoad = async (event) => {
 		sheetsWords: sheets ? sheetWords(sheets) : null,
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
+		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
+		// then starts the download itself (a page refresh to the file), so it works without script and the page knows the file was taken.
+		got: doneKeys.length > 0 && q.get('got') === '1',
+		icsHref: `/v/${token}/calendar.ics?${doneKeys.map((k) => `b=${encodeURIComponent(live.find((m) => m.shift.key === k)!.bookingKey)}`).join('&')}`,
+		gotHref: `/v/${token}?${[...doneKeys.map((k) => `done=${encodeURIComponent(k)}`), ...(['moved', 'note'] as const).filter((n) => q.get(n)).map((n) => `${n}=${encodeURIComponent(q.get(n)!)}`), 'got=1'].join('&')}`,
+		/** Before your shift (4.6): a draft, only the lines Dennis does not still have to write. */
+		before: shownBefore(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
 		done: doneKeys.length ? null : q.get('done'),

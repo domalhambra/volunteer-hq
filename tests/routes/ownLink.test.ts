@@ -55,7 +55,8 @@ type Data = {
 const load = async (token: string, query = '') => (await own.load((await ev(token, `/v/${token}${query}`)) as never)) as unknown as Data;
 const page = async (token: string, query = '') => {
 	const data = await load(token, query);
-	return { data, body: render(ownPage as never, { props: { data, form: null } as never }).body };
+	const out = render(ownPage as never, { props: { data, form: null } as never });
+	return { data, body: out.body, head: out.head };
 };
 const book = async (token: string, form: Record<string, string | string[]>) => outcome(async () => own.actions.book((await ev(token, `/v/${token}`, form)) as never));
 const counts = async () => ({
@@ -408,5 +409,74 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 			expect(data.screen).toBe('done');
 			expect(text(body)).toContain('That shift is already booked.');
 		}
+	});
+});
+
+describe('Add to my calendar and Before your shift (B2)', () => {
+	const bookedPage = async (query = '') => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT] });
+		const done = `done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}`;
+		return { token, ...(await page(token, `?${done}${query}`)) };
+	};
+
+	test('the Booked screen shows Before your shift as a draft, without the lines waiting for Dennis', async () => {
+		const { body } = await bookedPage();
+		const t = text(body);
+		expect(t).toContain('Before your shift');
+		expect(t).toContain('Draft for Dennis to approve');
+		expect(t).toContain('A black pen.');
+		expect(t).toContain('Two clipboards, with the campaign QR code on the back.');
+		expect(t).not.toContain('circulator affidavit');
+		expect(t).not.toContain('DC Board of Elections');
+		expect(t).not.toContain('campaign contact');
+		expect(t).not.toContain('\u2014');
+	});
+
+	test('Add them to my calendar is the one primary key, and Book another shift waits', async () => {
+		const { body, head, data } = await bookedPage();
+		expect(text(body)).toContain('Add them to my calendar');
+		expect(text(body)).toContain('Your phone or computer reminds you the day before.');
+		expect(primaries(body)).toBe(1);
+		expect(body).toMatch(/class="key key-primary" href="[^"]*got=1/);
+		expect(body).toMatch(/class="key key-action" href="\/v\/[^"]*">(<!---->)?Book another shift/);
+		expect((data as unknown as { got: boolean }).got).toBe(false);
+		expect(head).not.toContain('http-equiv="refresh"');
+	});
+
+	test('one booking says "it"', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI] });
+		expect(text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body)).toContain('Add it to my calendar');
+	});
+
+	test('after the file is taken (got=1) the page starts the download, says so, and Book another shift is primary', async () => {
+		const { body, head, token } = await bookedPage('&got=1');
+		const t = text(body);
+		expect(t).toContain('Saved to your calendar, with a reminder the day before.');
+		expect(head).toMatch(new RegExp(`http-equiv="refresh" content="0;url=/v/${token}/calendar\\.ics\\?b=`));
+		expect(primaries(body)).toBe(1);
+		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book another shift/);
+		expect(body).toMatch(/Download it again/);
+		expect(t).not.toContain('Add them to my calendar');
+	});
+
+	test('the calendar link names the bookings just booked, and the got link keeps the screen', async () => {
+		const { data, token } = await bookedPage();
+		const d = data as unknown as { icsHref: string; gotHref: string };
+		const ics = new URL(d.icsHref, 'http://x');
+		expect(ics.pathname).toBe(`/v/${token}/calendar.ics`);
+		expect(ics.searchParams.getAll('b')).toHaveLength(2);
+		const got = new URL(d.gotHref, 'http://x');
+		expect(got.pathname).toBe(`/v/${token}`);
+		expect(got.searchParams.getAll('done').sort()).toEqual([PLAZA_FRI, MARKET_NEXT].sort());
+		expect(got.searchParams.get('got')).toBe('1');
+	});
+
+	test('got=1 with no new booking is the ordinary page, no download', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body, head } = await page(token, '?got=1');
+		expect(head).not.toContain('http-equiv="refresh"');
+		expect(text(body)).not.toContain('Saved to your calendar');
 	});
 });
