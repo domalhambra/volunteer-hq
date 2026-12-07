@@ -264,7 +264,8 @@ function sheetsHTML(){
  const n=S.picked.length;
  const want=S.want??(S.sheetAns?(S.sheetAns.have?'have':'need'):null);
  return `${stepsHTML('sheets')}<h1>Petition sheets</h1>
-  <p>For your ${n===1?'shift':`${n} shifts`}. You can ask for more any time from your page.</p>
+  <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
+  <p class="quiet">This covers your ${n===1?'shift':`${n} shifts`}. You can ask for more any time from your page.</p>
   <div class="choose" role="group" aria-label="Petition sheets">
    <button class="key key-action big" data-want="need" aria-pressed="${want==='need'}">I need sheets</button>
    <button class="key key-action big" data-want="have" aria-pressed="${want==='have'}">I already have sheets</button>
