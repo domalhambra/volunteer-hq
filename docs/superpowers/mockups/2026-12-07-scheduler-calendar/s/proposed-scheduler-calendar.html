@@ -85,6 +85,11 @@ body{padding-bottom:120px;background:var(--bg);overflow-x:clip}
 .tag.asked{align-self:flex-start;color:var(--section-800);background:var(--section-100);border-style:dashed}
 .d.run.asked .n{background:var(--paper);border:2px dashed var(--limonite-fill)}
 .org-note .bank button{font-size:15px}
+.agree{display:flex;flex-direction:column;gap:4px}
+.agree .row{gap:8px}
+.agree input{flex:1 1 14rem;max-width:22rem}
+.agreed{margin:0;padding:6px 10px;background:var(--success-wash);border-radius:var(--radius)}
+a.key{text-decoration:none}
 .carryrow{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
 .carryrow input{width:7rem;font-size:22px}
 .carryrow p{margin:0}
@@ -230,7 +235,7 @@ const start=go=>{
   picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
   today:after?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
   runner,cal:'shifts',runsMine:runner?['r8-0','r10-0','r12-1','r14-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null,
-  pool:false,sheetState:back?{'12-0':'hand','17-0':'way'}:{}};
+  pool:false,agreed:runner?{'r8-0':'Mon 9 am, at Sam\'s door'}:{},agreeEdit:null,sheetState:back?{'12-0':'hand','17-0':'way'}:{}};
  if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
  try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
  render();
@@ -525,13 +530,18 @@ function runCalHTML(){
  return `<section class="cal" aria-label="Sheet runs, December 2026"><h2>December 2026</h2><div class="grid">${cells}</div></section>`;
 }
 function runLI(r){
- const mine=runMine(r), pk=runPk(r);
- if(mine)return `<li><div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div><div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span>
-  <span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a> · ${r.who}: ${r.phone}</span><span class="quiet">Assigned to you by Lea</span>
+ const mine=runMine(r);
+ const kind=`<div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div>`;
+ if(mine){
+  const tel=r.phone.replace(/-/g,''), ag=S.agreed[r.id], editing=S.agreeEdit===r.id||!ag;
+  return `<li>${kind}<div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span>
+  <span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a></span>
+  <div class="acts"><a class="key key-action" href="tel:${tel}" data-phone="call">Call ${r.who}</a><a class="key key-action" href="sms:${tel}" data-phone="text">Text ${r.who}</a><span class="quiet">${r.phone}</span></div>
+  ${editing?`<div class="agree"><label for="ag-${r.id}">What you agreed <span class="quiet">(you can skip this)</span></label><div class="row"><input id="ag-${r.id}" type="text" placeholder="Sat 9 am, Brookland Metro" value="${esc(ag||'')}"><button class="key key-row" data-agree="${r.id}">Save</button></div></div>`
+   :`<p class="agreed"><b>Agreed:</b> ${esc(ag)} <button class="linkb" data-agreeedit="${r.id}">Change</button></p>`}
   <div class="acts"><button class="key key-row" data-rundo="${r.id}">${r.kind==='drop'?'Done: I dropped them off':'Done: I have them'}</button><button class="key key-row" data-runcant="${r.id}">I can't do it</button></div></div></li>`;
- const acts=pk?`<span class="tag picked">&#10003; Picked</span><button class="linkb" data-runpick-x="${r.id}">Never mind, remove this run</button>`
-  :`<button class="key key-action" data-runpick="${r.id}">Take this run</button>`;
- return `<li class="${pk?'is-picked':''}"><div class="t"><span class="tag ${r.kind}">${r.kind==='drop'?'Drop off':'Pick up'}</span></div><div class="what"><span class="tag asked">Lea asked the runners</span><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts">${acts}</div></div></li>`;
+ }
+ return `<li>${kind}<div class="what"><span class="tag asked">Lea asked the runners</span><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts"><button class="key key-action" data-runclaim="${r.id}">I'll call them</button></div></div></li>`;
 }
 function runDayPanel(d){
  const list=runsOn(d).filter(runSeen);
@@ -562,10 +572,10 @@ function runsScreen(){
  const lines=[];
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
  const top=`<h1>Hi Rowan</h1>${calSwitch()}${lines.join('')}${S.runPicked.length?'':carryHTML()}`;
- const head=`<header class="book-h run-h"><h2>Your sheet runs</h2></header><p>Lea or Dennis gives you each run. Pick a day to see yours.${S.pool?' Days marked Asked have runs any runner can take.':''}</p>${S.pool&&S.runPicked.length?runSteps('pick'):''}`;
- if(!desk())return top+`<section class="book-area" aria-label="Your sheet runs">${head}${runTray()}${runCalHTML()}</section>`;
+ const head=`<header class="book-h run-h"><h2>Your sheet runs</h2></header><p>Lea or Dennis gives you each run. Pick a day to see yours.${S.pool?' Days marked Asked have runs any runner can take: one tap, I\'ll call them.':''}</p>`;
+ if(!desk())return top+`<section class="book-area" aria-label="Your sheet runs">${head}${runCalHTML()}</section>`;
  const d=S.day||firstRunDay();
- return top+`<section class="book-area" aria-label="Your sheet runs">${head}<div class="two">${runCalHTML()}<div class="col">${runTray()}${runDayPanel(d)}</div></div></section>`;
+ return top+`<section class="book-area" aria-label="Your sheet runs">${head}<div class="two">${runCalHTML()}<div class="col">${runDayPanel(d)}</div></div></section>`;
 }
 function runCheckHTML(){
  const list=S.runPicked.map(ofRun).sort((a,b)=>a.day-b.day), n=list.length;
@@ -631,7 +641,7 @@ function screenHTML(){
  if(sc==='fu3')return fu3HTML();
  if(sc==='fucheck')return fuCheckHTML();
  if(sc==='futhanks')return fuThanksHTML();
- if(sc==='rday'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${runSteps('pick')}${runDayPanel(S.day)}${runTray()}`;
+ if(sc==='rday'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}${runDayPanel(S.day)}`;
  if(sc==='rday')sc=S.screen='cal';
  if(sc==='day'&&!desk())return `<button class="linkb" data-back>Back to the calendar</button>${stepsHTML('pick')}${S.swap?`<p class="swap">Pick the new shift for your ${shortDay(of(S.swap).day)} spot.</p>`:''}${dayPanel(S.day)}${trayHTML()}`;
  return calScreen();
@@ -725,7 +735,11 @@ document.addEventListener('click',e=>{
  if(ds.w){S.w=ds.w;render();return}
  if('maps' in ds){e.preventDefault();return}
  if('back' in ds){goBack();return}
- if(ds.pool){S.pool=ds.pool==='on';S.runPicked=[];S.day=null;render();return}
+ if(ds.runclaim){const r=ofRun(ds.runclaim);S.runsMine.push(r.id);S.notice=`It's yours. ${r.who}'s number and address are on the run now. Lea and Dennis see that you have it.`;render();return}
+ if(ds.phone){e.preventDefault();S.notice=ds.phone==='call'?'In the app this opens your phone to call.':'In the app this opens your messages app.';render();return}
+ if(ds.agree){const v=document.getElementById('ag-'+ds.agree).value.trim();if(v){S.agreed[ds.agree]=v;S.notice='Saved. Lea and Dennis see what you agreed.'}S.agreeEdit=null;render();return}
+ if(ds.agreeedit){S.agreeEdit=ds.agreeedit;render();return}
+ if(ds.pool){S.pool=ds.pool==='on';S.runPicked=[];S.day=null;if(S.screen==='rday')S.screen='cal';S.cal='runs';render();return}
  if(ds.cal){S.cal=ds.cal;S.day=null;S.notice=null;render();return}
  if(ds.rday){S.notice=null;if(desk()){S.day=+ds.rday;render()}else goTo('rday',+ds.rday);return}
  if(ds.runpick){S.runPicked.push(ds.runpick);render();return}
