@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { answer, placePerson } from '../../src/lib/server/app/book';
-import { undo } from '../../src/lib/server/app/history';
+import { inGroup, undo } from '../../src/lib/server/app/history';
+import { importList } from '../../src/lib/server/app/importList';
+import { matchOrAdd } from '../../src/lib/server/app/volunteer';
 import { addPerson } from '../../src/lib/server/app/personEdit';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -90,5 +92,25 @@ describe('the app stamps first seen', () => {
 		const { key } = await addPerson(db, orgId, WHO.by, { name: 'Emery Madeup', email: 'emery@example.org' });
 		const [p] = await db.select().from(schema.person).where(and(eq(schema.person.org_id, orgId), eq(schema.person.source_key, key)));
 		expect(p.first_seen_at).toBeInstanceOf(Date);
+	});
+
+	test('a person added by their own sign-up is stamped first seen', async () => {
+		const at = new Date('2025-12-02T15:00:00Z');
+		const { person, isNew } = await inGroup(db, orgId, (t) =>
+			matchOrAdd(t, orgId, { name: 'Emery Madeup', email: 'emery@example.org', phone: null }, 'Sign-up page', at)
+		);
+		expect(isNew).toBe(true);
+		expect(person.first_seen_at).toEqual(at);
+	});
+
+	test('a person added by a list import is not stamped', async () => {
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const done = await importList(db, group, WHO.by, ['Name', 'Email'], ['name', 'email'], [['Finley Madeup', 'finley@example.org']]);
+		expect(done.added).toBe(1);
+		const [p] = await db
+			.select()
+			.from(schema.person)
+			.where(and(eq(schema.person.org_id, orgId), eq(schema.person.email, 'finley@example.org')));
+		expect(p.first_seen_at).toBeNull();
 	});
 });

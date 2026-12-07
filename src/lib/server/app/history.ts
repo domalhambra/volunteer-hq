@@ -266,6 +266,7 @@ const booked = (state: unknown) => (BOOKED as readonly unknown[]).includes(state
  */
 function withFirstSeen(table: Tracked, values: Row, before: Row | null): Row {
 	if (table === 'booking' && booked(values.state) && values.booked_seen_at == null) {
+		// `== null` covers a stamp not in the values and one set to null: either way the app stamps it.
 		if (!before || (!booked(before.state) && before.booked_seen_at == null)) return { ...values, booked_seen_at: new Date() };
 	}
 	if (table === 'person' && !before && values.first_seen_at == null) return { ...values, first_seen_at: new Date() };

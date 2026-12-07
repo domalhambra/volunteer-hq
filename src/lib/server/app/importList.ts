@@ -48,7 +48,7 @@ export async function importList(db: Db, group: typeof schema.org.$inferSelect, 
 				skipped++;
 				continue;
 			}
-			const { person, isNew } = await matchOrAdd(t, group.id, { name: name || email || phone || 'No name', email, phone }, 'Imported list');
+			const { person, isNew } = await matchOrAdd(t, group.id, { name: name || email || phone || 'No name', email, phone }, 'Imported list', null);
 			if (isNew) {
 				added++;
 				const set: Record<string, string> = {};
