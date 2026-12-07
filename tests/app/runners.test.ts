@@ -94,6 +94,17 @@ describe('the Runners tab (S20)', () => {
 		expect(r.rank).toBe(0);
 	});
 
+	test("a runner's own correction on Sheet runs shows on the tab (spec 7, signedTotal)", async () => {
+		await signedFrom(SHAY, FINLEY, '2025-12-05', 12);
+		expect((await row(SHAY)).signedCounted).toBeNull();
+		const { setCarrying } = await import('../../src/lib/server/app/runner');
+		expect(await setCarrying(db, orgId, SHAY, 0, 9)).toMatchObject({ ok: true });
+		const r = await row(SHAY);
+		expect(r.signedCounted).toBe(9);
+		// The stacks stay, for the late lines; the count the runner typed is the one shown.
+		expect(r.signed.map((s) => s.sheets)).toEqual([12]);
+	});
+
 	test('a late run is red and names the volunteer; this week counts open and done', async () => {
 		await stock(MORGAN, 30);
 		await run(MORGAN, ROWAN, 'delivery', '2025-12-05');

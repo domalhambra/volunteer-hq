@@ -10,14 +10,14 @@ import { forOrg } from '../db/scope';
 import { HOLDS_SPOT } from '../db/schema';
 import { addDays, dayWords, mondayOf, shortDateWords, shortName, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
 import { areaWords, partLetters } from '../../schedule/planWords';
-import { isLiveRun } from '../../schedule/custody';
+import { isBlankPickup, isLiveRun } from '../../schedule/custody';
 import { handoffEffect, runnerStock } from '../../schedule/handoffs';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits } from './mode';
 import { groupSettings } from './homeNumbers';
 import { spotKeeper } from './settings';
-import { firstName, HANDOFF_KINDS, isRunId, logDelivered, nameRunnerGiver, openRun, planRunIn, RECEIVED_OFF } from './petition';
+import { firstName, HANDOFF_KINDS, isRunId, TURNED_IN, logDelivered, nameRunnerGiver, openRun, planRunIn, RECEIVED_OFF } from './petition';
 import { partOfTown } from './volunteer';
 import { bookingsWithDays, movedTo, notComeDue, servedBy } from './runFlags';
 import type { NeedItem } from '../../schedule/needs';
@@ -36,6 +36,7 @@ export const formatDay = (iso: string) => `${dayWords(iso).split(' ')[0]} ${shor
 export const TAKEN_FIRST = 'Someone took that one first.';
 const NOT_A_RUNNER = 'Only people who deliver and pick up sheets can take a run.';
 const NOT_YOURS = 'That run is not yours.';
+const NOT_ASKED = 'That run is not open to take. Your organizer gives each run.';
 
 /** "NE" as the two letters of a part of town, or null. */
 const letters = (quadrant: string | null | undefined): string | null => {
@@ -89,22 +90,28 @@ export type NearRun = {
 	/** M14: a delivery's shift day (ISO), the shift it serves; null for a pickup or none found. */
 	forShift: string | null;
 	sheets: number | null;
+	/** Spec 7: the first name of the organizer who asked the runners, for "Lea asked the runners"; null when not known. */
+	askedBy: string | null;
 	/** G18: the group's other runners, nearest the run first, for "Recommend someone else", with their part of town against the run and their runs this week. */
 	runners: { key: string; name: string; area: string; runs: number }[];
 };
 
 /**
- * Sheets to move near you (G6, C4): the live runs with no runner, not the
- * person's own, the person's part of town first, then the next part over, then
+ * The runs asked of the runners (spec 7; was Sheets to move near you, G6, C4):
+ * with the group's runner pool on, the live runs an organizer chose "Ask the
+ * runners" on, with no runner, not the person's own, the person's part of town first, then the next part over, then
  * across town; soonest first within each. A delivery is listed while its day
  * is ahead, or past it once it lost its runner (dropped, never came); a pickup
  * until someone has the signatures. Only
  * the street and the part of town show.
  */
 export async function openRunsNear(db: Db, orgId: string, personKey: string, today: string): Promise<NearRun[]> {
+	// Spec 7: runs are given by an organizer. Only with the group's pool on does a run an organizer chose "Ask the runners" on show to every runner.
+	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group?.runner_pool) return [];
 	const scoped = forOrg(db, orgId);
 	const [all, people, bookings, shifts] = await Promise.all([scoped.select(schema.sheet_run), scoped.select(schema.person), scoped.select(schema.booking), scoped.select(schema.shift)]);
-	const runs = all.filter((r) => !r.runner);
+	const runs = all.filter((r) => !r.runner && r.asked);
 	// M14: each person's held bookings with their days, for the shift a delivery serves.
 	const dayOf = new Map(shifts.map((x) => [x.source_key, x.date]));
 	const daysOf = (key: string) => bookings.filter((b) => b.person_key === key && dayOf.has(b.shift_key)).map((b) => ({ b, date: dayOf.get(b.shift_key)! }));
@@ -113,6 +120,8 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 	// Runs this week, Monday to Sunday, for each runner a recommendation could name.
 	const monday = mondayOf(today);
 	const runsThisWeek = (key: string) => all.filter((r) => r.runner_key === key && isLiveRun(r) && r.date >= monday && r.date <= addDays(monday, 6)).length;
+	const askers = new Map<string, string | null>();
+	for (const r of runs) if (r.assigned_by && !askers.has(r.assigned_by)) askers.set(r.assigned_by, await giverFirst(db, orgId, r.assigned_by));
 	return runs
 		// A delivery that lost its runner (dropped, or the volunteer said it never came) stays on offer past its day.
 		.filter((r) => openRun(r) && r.person_key !== personKey && (r.kind === 'pickup' || r.date >= today || r.flag === 'dropped' || r.flag === 'not_come'))
@@ -122,7 +131,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 			// The part of town of the run's own address, else of the volunteer's home (M3).
 			const where = quadrantOf(street) ?? p?.home_quadrant ?? null;
 			const area = partOfTown(where) ?? '';
-			const what = r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
+			const what = isBlankPickup(r) ? 'Pick up blank sheets' : r.kind === 'pickup' ? 'Pick up signed sheets' : 'Drop off blank sheets';
 			const served = r.kind === 'delivery' ? servedBy(r, daysOf(r.person_key), today, HOLDS_SPOT) : null;
 			return {
 				runId: r.id,
@@ -135,6 +144,7 @@ export async function openRunsNear(db: Db, orgId: string, personKey: string, tod
 				part: partLetters(where),
 				forShift: served ? dayOf.get(served.shift_key)! : null,
 				sheets: r.sheets,
+				askedBy: r.assigned_by ? (askers.get(r.assigned_by) ?? null) : null,
 				runners: people
 					.filter((x) => x.can_run_sheets && !x.archived && x.source_key !== personKey && x.source_key !== r.person_key)
 					.sort((a, b) => ORDER[nearness(where, a.home_quadrant)] - ORDER[nearness(where, b.home_quadrant)] || (a.name ?? '').localeCompare(b.name ?? ''))
@@ -161,15 +171,16 @@ async function runnerIn(t: Db, orgId: string, personKey: string) {
 const runWords = (run: Run, p: Person | undefined) =>
 	`the ${run.kind} ${run.kind === 'delivery' ? 'to' : 'from'} ${shortName(p?.name)}, ${shortDateWords(run.date)}`;
 
-type Saved = { ok: true; words: string; change: string } | { ok: false; why: string };
+export type Saved = { ok: true; words: string; change: string } | { ok: false; why: string };
 
 /**
- * "I'll take it" (G6): the person becomes the run's runner, once, in one
+ * "I'll call them" (spec 7; was "I'll take it", G6): the person becomes the run's runner, once, in one
  * transaction under the group's lock, so a second taker is told someone took
  * it first. The plans on the volunteer's open stack name the runner as their
  * giver in the same batch (G8), so one Undo on Updates puts the run back.
- * Refused for anyone not marked Can deliver and pick up. Null for no such run
- * or a group that has not moved over.
+ * Refused for anyone not marked Can deliver and pick up, and for a run not
+ * asked of the runners or a group with the pool off. Null for no such run or a
+ * group that has not moved over.
  */
 export async function takeRun(db: Db, orgId: string, personKey: string, runId: string): Promise<Saved | null> {
 	if (!isRunId(runId)) return null;
@@ -182,6 +193,8 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		if (!run) return null;
 		if (run.runner || !openRun(run) || run.person_key === personKey) return { ok: false as const, why: TAKEN_FIRST };
+		// Spec 7: only a run asked of the runners, with the pool on, is anyone's to take.
+		if (!found.group.runner_pool || !run.asked) return { ok: false as const, why: NOT_ASKED };
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = person.name ?? 'A runner';
 		const words = `${name} took ${runWords(run, p)}.`;
@@ -191,7 +204,8 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 			...(run.flag === 'dropped' || run.flag === 'not_come' ? { flag: null } : {}) });
 		// A pickup collects; only a delivery makes its runner the plan's giver (G8).
 		if (p && run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
-		return { ok: true as const, words: `You took ${runWords(run, p)}.`, change: upd!.change };
+		// The mockup's words: the volunteer's number and address are on the run now.
+		return { ok: true as const, words: `It's yours. ${firstName(p?.name)}'s number and address are on the run now. Your organizers see that you have it.`, change: upd!.change };
 	});
 }
 
@@ -216,9 +230,39 @@ export async function gotItIllGo(db: Db, orgId: string, personKey: string, runId
 }
 
 /**
- * "I can't do it": the run loses its runner and goes back to Sheets to move
- * near you; the plans that named this runner as the giver no longer do. One
- * batch, with Undo. Nothing is deleted (S11).
+ * The person on People an organizer runs sheets as (spec 7, Decision): matched
+ * to their sign-in email, case and spaces ignored, not archived. Null for an
+ * identity that is not an email, or an organizer with no such person.
+ */
+export async function personForOrganizer(t: Db, orgId: string, email: string | null | undefined): Promise<Person | null> {
+	const key = (email ?? '').trim().toLowerCase();
+	if (!key || key.startsWith('volunteer:') || !key.includes('@')) return null;
+	const people = await forOrg(t, orgId).select(schema.person);
+	return people.find((p) => !p.archived && (p.email ?? '').trim().toLowerCase() === key) ?? null;
+}
+
+/**
+ * The first name of the organizer who gave a run (`assigned_by`, the same
+ * identity `who.by` writes): the member's name, else the person on People
+ * matched to their email, else null.
+ */
+export async function giverFirst(t: Db, orgId: string, by: string | null | undefined): Promise<string | null> {
+	const key = (by ?? '').trim().toLowerCase();
+	if (!key || key.startsWith('volunteer:')) return null;
+	const [m] = await forOrg(t, orgId).select(schema.member, eq(schema.member.email, key));
+	if (m?.name) return firstName(m.name);
+	const p = await personForOrganizer(t, orgId, key);
+	return p?.name ? firstName(p.name) : null;
+}
+
+/** "Tue 9 Dec": a run's day in the mockup's short words. */
+export const runDayWords = (iso: string) => `${dayWords(iso)} ${shortDateWords(iso).split(' ')[0]}`;
+
+/**
+ * "I can't do it" (spec 7): the run loses its runner and goes back to the
+ * organizer who gave it (`assigned_by`), named in the words; the plans that
+ * named this runner as the giver no longer do. One batch, with Undo. Nothing is
+ * deleted (S11). A run asked of the runners stays asked.
  */
 export async function cantDo(db: Db, orgId: string, personKey: string, runId: string): Promise<Saved | null> {
 	return inGroup(db, orgId, async (t) => {
@@ -228,10 +272,11 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		if (!run) return { ok: false as const, why: NOT_YOURS };
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		const giver = (await giverFirst(t, orgId, run.assigned_by)) ?? 'Your organizer';
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
 		// `dropped` keeps the red Updates item up until someone takes the run (S11). The old runner's links stop (C1).
 		await revokeRunnerTokens(t, orgId, run.id);
-		const upd = await updateTracked(t, orgId, { ...who, words: `${found.person.name ?? 'The runner'} can't do ${runWords(run, p)}. It needs a runner again.` }, 'sheet_run', run.id, {
+		const upd = await updateTracked(t, orgId, { ...who, words: `${found.person.name ?? 'The runner'} can't do ${runWords(run, p)}. It goes back to ${giver}.` }, 'sheet_run', run.id, {
 			runner: null,
 			runner_key: null,
 			runner_knows: false,
@@ -243,7 +288,8 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		// Only a delivery named its runner the giver; a pickup never touched the plan.
 		for (const plan of plans.filter((x) => run.kind === 'delivery' && x.giver_kind === 'runner' && x.giver === personKey))
 			await updateTracked(t, orgId, { ...who, words: `${shortName(p?.name)} has no giver yet.` }, 'sheet_plan', plan.id, { assigned_at: null, assigned_by: null, giver_kind: null, giver: null, giver_day: null });
-		return { ok: true as const, words: 'Thanks for telling us. The run is open again for someone else.', change: upd!.change };
+		// The mockup's words: "Done. Lea gets Mon 14 Dec's run for Sam back to give to someone else."
+		return { ok: true as const, words: `Done. ${giver} gets ${runDayWords(run.date)}'s run for ${firstName(p?.name)} back to give to someone else.`, change: upd!.change };
 	});
 }
 
@@ -268,7 +314,7 @@ export async function petitionKeeper(db: Db, orgId: string): Promise<{ first: st
 }
 
 /** A blank count is null when the ledger reads below zero: stock never logged is not known, and never shows negative. */
-export type Carried = { blank: number | null; signed: { from: string; sheets: number; since: string; due: string; keeper: string | null }[] };
+export type Carried = { blank: number | null; signed: { from: string; sheets: number; since: string; due: string; keeper: string | null }[]; signedTotal: number };
 
 /**
  * What you're carrying (G11): blank sheets on the runner ledger (C3), and the
@@ -283,7 +329,7 @@ export async function carrying(db: Db, orgId: string, personKey: string): Promis
 	const { overdueDays } = await groupSettings(db, group);
 	const keeper = await keeperOf(db, group);
 	const blank = runnerStock(handoffs, personKey);
-	return { blank: blank < 0 ? null : blank, signed: signedHeld(handoffs, people, personKey, overdueDays, keeper?.first ?? null) };
+	return { blank: blank < 0 ? null : blank, signed: signedHeld(handoffs, people, personKey, overdueDays, keeper?.first ?? null), signedTotal: signedTotal(handoffs, personKey) };
 }
 
 /** The signed sheets a runner picked up that no receipt has taken back yet, oldest first (G11). Pure: `carrying` and the Runners tab read it. */
@@ -295,7 +341,8 @@ export function signedHeld(
 	keeper: string | null
 ): Carried['signed'] {
 	return handoffs
-		.filter((h) => h.runner_key === personKey && h.what_happened === HANDOFF_KINDS['with-runner'])
+		// A row on the runner themselves is a count the runner corrected (`setCarrying`), not a pickup: `signedTotal` reads it.
+		.filter((h) => h.runner_key === personKey && h.person_key !== personKey && h.what_happened === HANDOFF_KINDS['with-runner'])
 		// Any receipt since the pickup (the keeper's, or the organizer's Got them) brings them back.
 		.filter((h) => !handoffs.some((x) => x.person_key === h.person_key && x.date >= h.date && handoffEffect(x.what_happened) === 'back'))
 		.sort((a, b) => a.date.localeCompare(b.date))
@@ -306,6 +353,25 @@ export function signedHeld(
 			due: addDays(h.date, overdueDays),
 			keeper
 		}));
+}
+
+/**
+ * The signed sheets a runner has with them (spec 7): the pickups not taken back
+ * (`signedHeld`), plus the counts the runner corrected (`setCarrying`, rows on
+ * the runner, more or fewer) since the keeper last took sheets from them.
+ * Never below zero.
+ */
+export function signedTotal(handoffs: (typeof schema.handoff.$inferSelect)[], runnerKey: string): number {
+	const held = handoffs
+		.filter((h) => h.runner_key === runnerKey && h.person_key !== runnerKey && h.what_happened === HANDOFF_KINDS['with-runner'])
+		.filter((h) => !handoffs.some((x) => x.person_key === h.person_key && x.date >= h.date && handoffEffect(x.what_happened) === 'back'))
+		.reduce((n, h) => n + (h.sheets ?? 0), 0);
+	// A hand-in to the keeper empties the car: a correction before the last one no longer counts.
+	const lastIn = handoffs.filter((h) => h.runner_key === runnerKey && h.what_happened === TURNED_IN).reduce((d, h) => (h.date > d ? h.date : d), '');
+	const fixed = handoffs
+		.filter((h) => h.runner_key === runnerKey && h.person_key === runnerKey && h.what_happened === HANDOFF_KINDS['with-runner'] && h.date >= lastIn)
+		.reduce((n, h) => n + (h.sheets ?? 0), 0);
+	return Math.max(0, held + fixed);
 }
 
 export type StockLine = { id: string; words: string | null; short: boolean };
@@ -389,6 +455,105 @@ export async function fromStock(db: Db, orgId: string, runnerKey: string, bookin
 	});
 }
 
+/** The longest When and where line kept: one line for people, not a note. */
+export const WHEN_WHERE_MAX = 200;
+
+/**
+ * When and where (spec 7, 10): one free-text line on a live run, saved by its
+ * runner (`by` is `volunteer:<their key>`) or by an organizer of the group
+ * (`by` is the member's email), with who saved it and when. A runner who saves
+ * it knows of the run (`runner_knows`). Tracked, with Undo, under the group's
+ * lock. Moved groups only (runs are moved-only today); null for no such run
+ * or another mode.
+ */
+export async function setWhenWhere(db: Db, orgId: string, by: string, runId: string, text: string): Promise<Saved | null> {
+	if (!isRunId(runId)) return null;
+	const line = text.replace(/\s+/g, ' ').trim();
+	return inGroup(db, orgId, async (t) => {
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group || !appEdits(group.mode)) return null;
+		const scoped = forOrg(t, orgId);
+		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+		if (!run || !openRun(run)) return null;
+		const runner = by.startsWith('volunteer:') ? by.slice('volunteer:'.length) : null;
+		if (runner !== null) {
+			if (run.runner_key !== runner) return { ok: false as const, why: NOT_YOURS };
+		} else {
+			const [m] = await scoped.select(schema.member, eq(schema.member.email, by.trim().toLowerCase()));
+			if (m?.role !== 'organizer') return { ok: false as const, why: 'Only an organizer or the runner can set when and where.' };
+		}
+		if (!line) return { ok: false as const, why: "Type when and where, for example Mon 9 am, at Sam's door." };
+		if (line.length > WHEN_WHERE_MAX) return { ok: false as const, why: `Keep it to one line, ${WHEN_WHERE_MAX} letters or fewer.` };
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		const upd = await updateTracked(t, orgId, { by, words: `When and where for ${runWords(run, p)}: ${line}` }, 'sheet_run', run.id, {
+			when_where: line,
+			when_where_by: by,
+			when_where_at: new Date(),
+			...(runner !== null ? { runner_knows: true } : {})
+		});
+		const giver = runner !== null ? await giverFirst(t, orgId, run.assigned_by) : null;
+		const sees = runner === null ? (run.runner ? `${firstName(run.runner)} sees it on the run too.` : '') : `${giver ?? 'Your organizer'} sees when and where.`;
+		return { ok: true as const, words: `Saved.${sees ? ` ${sees}` : ''}`, change: upd!.change };
+	});
+}
+
+/**
+ * "How many sheets do you have with you right now?" (spec 7): the runner's
+ * typed counts become the ledger's. The difference is written as at most one
+ * handoff each way, in one batch with Undo: blank sheets as a stock row on the
+ * runner (more: "Blank sheets delivered"; fewer: "Sheets passed to someone
+ * else"), signed sheets as one "Signed sheets with runner" row on the runner
+ * holding the difference, which `signedTotal` reads. Nothing written when the
+ * counts already match. A blank ledger never logged counts from zero.
+ */
+export async function setCarrying(db: Db, orgId: string, runnerKey: string, blank: number, signed: number): Promise<Saved | null> {
+	return inGroup(db, orgId, async (t) => {
+		const found = await runnerIn(t, orgId, runnerKey);
+		if (!found) return null;
+		const { group, person } = found;
+		if (!person.can_run_sheets) return { ok: false as const, why: NOT_A_RUNNER };
+		const whole = (n: number) => Number.isInteger(n) && n >= 0 && n <= 10_000;
+		if (!whole(blank) || !whole(signed)) return { ok: false as const, why: 'Type both numbers.' };
+		const scoped = forOrg(t, orgId);
+		const rows = await scoped.select(schema.handoff);
+		const nowSigned = signedTotal(rows, runnerKey);
+		const today = todayIn(group.time_zone);
+		const who = { by: `volunteer:${runnerKey}`, batch: newBatch() };
+		const name = person.name ?? 'The runner';
+		const sheetsN = (n: number, kind: string) => `${n} ${kind} ${n === 1 ? 'sheet' : 'sheets'}`;
+		const row = (what: string, sheets: number) => ({
+			source_key: `app:${randomUUID()}`,
+			source_row: 0,
+			person_key: runnerKey,
+			date: today,
+			what_happened: what,
+			volunteer: person.name,
+			handed_by_or_to: person.name,
+			sheets,
+			signatures: null,
+			where_text: null,
+			runner_key: runnerKey
+		});
+		let change: string | null = null;
+		// The stock row moves the ledger to the typed count, so a stock never logged (below zero) ends at what was typed too.
+		const blankDiff = blank - runnerStock(rows, runnerKey);
+		if (blankDiff !== 0) {
+			const more = blankDiff > 0;
+			const words = `${name} says they have ${sheetsN(blank, 'blank')} (${more ? 'up' : 'down'} ${Math.abs(blankDiff)}).`;
+			const made = await insertTracked(t, orgId, { ...who, words }, 'handoff', row(more ? HANDOFF_KINDS['dropped-off'] : HANDOFF_KINDS['passed-on'], Math.abs(blankDiff)));
+			change ??= made.change;
+		}
+		const signedDiff = signed - nowSigned;
+		if (signedDiff !== 0) {
+			const words = `${name} says they have ${sheetsN(signed, 'signed')} (${signedDiff > 0 ? 'up' : 'down'} ${Math.abs(signedDiff)}).`;
+			const made = await insertTracked(t, orgId, { ...who, words }, 'handoff', row(HANDOFF_KINDS['with-runner'], signedDiff));
+			change ??= made.change;
+		}
+		if (!change) return { ok: false as const, why: `Those are the counts we have: ${blank} blank and ${signed} signed sheets.` };
+		return { ok: true as const, words: `Saved. You have ${blank} blank and ${signed} signed sheets.`, change };
+	});
+}
+
 /** A run of this runner's, with the full name and address now it is theirs (C4). */
 export type MyRun = {
 	id: string;
@@ -404,14 +569,28 @@ export type MyRun = {
 	knows: boolean;
 	/** A line about a flag on the run: "Rowan says the sheets haven't come." (G14) or "Rowan moved to Sat Dec 12." (S11). */
 	line: string | null;
+	/** The volunteer's phone, for Call and Text (spec 7): only on the runner's own runs. */
+	phone: string | null;
+	/** When and where (spec 7), or null before anyone saved it. */
+	whenWhere: string | null;
+	/** The first name of the organizer who gave the run, for "Assigned to you by <name>"; null when none did. */
+	giver: string | null;
+	/** The volunteer's shift the run serves: its day, time and place, or null when none is found. */
+	shift: { date: string; start: string; end: string; place: string | null } | null;
+	/** Blank sheets back from a dropped shift (`isBlankPickup`), not signed sheets. */
+	blank: boolean;
 };
 
 /** Your runs: the live runs still to do whose runner is this person, soonest first. */
-export async function myRuns(db: Db, orgId: string, personKey: string): Promise<MyRun[]> {
+export async function myRuns(db: Db, orgId: string, personKey: string, today?: string): Promise<MyRun[]> {
 	const scoped = forOrg(db, orgId);
 	const [runs, people] = await Promise.all([scoped.select(schema.sheet_run, eq(schema.sheet_run.runner_key, personKey)), scoped.select(schema.person)]);
 	const open = runs.filter(openRun);
 	const reported = new Map(await Promise.all(open.map(async (r) => [r.id, await reportedSheets(db, orgId, r)] as const)));
+	const givers = new Map<string, string | null>();
+	for (const r of open) if (r.assigned_by && !givers.has(r.assigned_by)) givers.set(r.assigned_by, await giverFirst(db, orgId, r.assigned_by));
+	const shifts = new Map<string, MyRun['shift']>();
+	for (const r of open) shifts.set(r.id, await runShift(db, orgId, r, today ?? r.date));
 	return open
 		.sort((a, b) => a.date.localeCompare(b.date))
 		.map((r) => {
@@ -431,9 +610,26 @@ export async function myRuns(db: Db, orgId: string, personKey: string): Promise<
 				sheets: r.sheets,
 				reported: reported.get(r.id) ?? null,
 				knows: r.runner_knows,
-				line: runLine(r, firstName(p?.name))
+				line: runLine(r, firstName(p?.name)),
+				phone: p?.phone?.trim() || null,
+				whenWhere: r.when_where,
+				giver: r.assigned_by ? (givers.get(r.assigned_by) ?? null) : null,
+				shift: shifts.get(r.id) ?? null,
+				blank: isBlankPickup(r)
 			};
 		});
+}
+
+/** The volunteer's shift a run serves (spec 7): a pickup's own booking, else the booking the delivery is for. */
+async function runShift(db: Db, orgId: string, r: Run, from: string): Promise<MyRun['shift']> {
+	const scoped = forOrg(db, orgId);
+	const days = await bookingsWithDays(db, orgId, r.person_key);
+	const b = r.kind === 'pickup' && r.booking_key ? days.find((x) => x.b.source_key === r.booking_key)?.b : servedBy(r, days, from, HOLDS_SPOT);
+	if (!b) return null;
+	const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+	if (!shift) return null;
+	const [place] = shift.place_key ? await scoped.select(schema.place, eq(schema.place.source_key, shift.place_key)) : [];
+	return { date: shift.date, start: shift.start_time, end: shift.end_time, place: place?.name ?? null };
 }
 
 /** The runner's line on a flagged run (G14, S11), or null. */
@@ -462,6 +658,11 @@ export async function calledOff(db: Db, orgId: string, personKey: string, today:
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
 		const first = firstName(p?.name);
 		if (r.kind === 'pickup') {
+			// Blank sheets back are never called off by a receipt (callOffPickup leaves them alone).
+			if (r.blank) {
+				out.push({ id: r.id, title: `Pick up blank sheets from ${p?.name ?? 'Someone'}`, when: formatDay(r.date), line: 'Your organizer took this pickup off the plan. Nothing to collect.' });
+				continue;
+			}
 			// Only a receipt means the campaign has the sheets; otherwise an organizer took the run off the plan.
 			const off = await whoCalledOff(db, orgId, r.id);
 			const line = off.received ? `The campaign has ${first}'s signed sheets. No pickup needed.` : `${off.who} took this pickup off the plan. Nothing to collect. If you already have ${first}'s sheets, bring them to ${keeperWho((await petitionKeeper(db, orgId))?.first ?? null)}.`;

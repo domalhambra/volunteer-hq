@@ -273,7 +273,8 @@ export function wayBackPart(
 		case 'dropoff':
 			return [`drops them at the ${where ?? 'drop spot'}`, when].filter(Boolean).join(', ');
 		case 'handover':
-			return `hands them to ${who ?? where ?? 'someone'}`;
+			// Nobody named: "I'll bring them to you" (spec 6).
+			return who || where ? `hands them to ${who ?? where}` : 'brings them to an organizer';
 		case 'keep':
 			return blank ? 'keeps the blank sheets' : 'keeps them for a later shift';
 		case 'none':

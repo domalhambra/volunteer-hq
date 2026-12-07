@@ -48,6 +48,7 @@ import * as move from '../../src/routes/(app)/settings/move/+page.server';
 import * as changes from '../../src/routes/(app)/changes/+page.server';
 import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
+import * as signupForm from '../../src/routes/(public)/join/[slug]/new/+page.server';
 import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
@@ -55,6 +56,7 @@ import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
 import { placeAnchor } from '../../src/lib/schedule/placeAnchor';
 import { members, moveOver, spotKeeper } from '../../src/lib/server/app/settings';
 import { render } from 'svelte/server';
+import { undo } from '../../src/lib/server/app/history';
 import { readFileSync } from 'node:fs';
 import schedulePage from '../../src/routes/(app)/schedule/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
@@ -80,6 +82,7 @@ import sheetsPage from '../../src/routes/(app)/petition/sheets/+page.svelte';
 import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
 import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
 import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
+import signupFormPage from '../../src/routes/(public)/join/[slug]/new/+page.svelte';
 import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
@@ -125,6 +128,7 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['add place', async () => newPlace.actions.default(await eventFor(db, orgId, { form: { name: 'New Place', often: 'weekly', day: '1', start: '09:00', end: '10:00', spots: '2' } }))],
 	['place spots', async () => place.actions.spots(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { shift: PLAZA_FRI, spots: '5' } }))],
 	['place remove', async () => place.actions.remove(await eventFor(db, orgId, { params: { key: 'place:test plaza' } }))],
+	['place to be confirmed', async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } }))],
 	['priorities', async () => priorities.actions.default(await eventFor(db, orgId, { path: '/week/priorities', form: { p1: 'place:test plaza' } }))],
 	['book', async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
 	['said yes', async () => book.actions.yes(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
@@ -156,6 +160,30 @@ describe('mirror mode (Review Focus 3)', () => {
 		const data = (await schedule.load(await eventFor(db, orgId, { path: '/schedule?day=2025-12-04' }))) as { moved: boolean; needs: { actions: object[] }[] };
 		expect(data.moved).toBe(false);
 		for (const item of data.needs) for (const a of item.actions) expect('post' in a && !(a as { post: string }).post.startsWith('/schedule')).toBe(false);
+	});
+});
+
+describe('Place to be confirmed on the place page (final review M3, question 13.8)', () => {
+	const flat = (body: string) => body.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[^>]*-->/g, '').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+	const pageBody = async () => {
+		const event = await eventFor(db, orgId, { path: '/places/x', params: { key: 'place:test plaza' } });
+		return render(placePage as never, { props: { data: await place.load(event as never), form: null } as never }).body;
+	};
+	test('a synced group turns it on and off with Undo, and a mirror group has no key', async () => {
+		expect(await pageBody()).not.toContain('Place to be confirmed');
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		expect(await pageBody()).toMatch(/aria-pressed="false"[^>]*>Place to be confirmed</);
+		const r = await outcome(async () => place.actions.confirm(await eventFor(db, orgId, { params: { key: 'place:test plaza' }, form: { on: '1' } })));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		const [p] = await db.select().from(schema.place).where(eq(schema.place.source_key, 'place:test plaza'));
+		expect(p.to_confirm).toBe(true);
+		const body = await pageBody();
+		expect(body).toMatch(/aria-pressed="true"[^>]*>Place to be confirmed</);
+		expect(flat(body)).toContain('Volunteers see "Place to be confirmed" and "We message you the place the day before." They can still book.');
+		const [line] = (await db.select().from(schema.change)).filter((c) => c.table_name === 'place');
+		expect(line.words).toBe('Test Plaza: place to be confirmed.');
+		expect(await undo(db, orgId, line.id, 'organizer@example.org')).toMatchObject({ ok: true });
+		expect((await db.select().from(schema.place).where(eq(schema.place.source_key, 'place:test plaza')))[0].to_confirm).toBe(false);
 	});
 });
 
@@ -425,12 +453,12 @@ describe('volunteer links (Review Focus 4)', () => {
 		const placed = await placePerson(db, orgId, 'America/New_York', { personKey: BLAKE, shiftKey: PLAZA_FRI, source: 'organizer', by: 'x' });
 		expect(placed.ok).toBe(true);
 		const token = await personToken(db, orgId, DEVON);
-		const signUp = (await join.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}?when=2w` }))) as { spots: { key: string }[] };
-		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?when=2w` }))) as { spots: { key: string }[] };
+		const signUp = (await signupForm.load(await eventFor(db, orgId, { params: { slug: g.slug! }, path: `/join/${g.slug}/new?when=2w` }))) as { spots: { key: string }[] };
+		const own = (await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?day=2025-12-05` }))) as { rows: { key: string; kind: string }[] };
 		// Blake now holds a spot on the plaza shift, which still has one open.
 		expect(signUp.spots.map((s) => s.key)).toContain(PLAZA_FRI);
-		expect(own.spots.map((s) => s.key)).toContain(PLAZA_FRI);
-		for (const spots of [signUp.spots, own.spots]) {
+		expect(own.rows.find((r) => r.key === PLAZA_FRI)?.kind).toBe('open');
+		for (const spots of [signUp.spots, own.rows]) {
 			for (const s of spots) expect(s).not.toHaveProperty('partners');
 			expect(JSON.stringify(spots)).not.toContain('Blake');
 		}
@@ -455,7 +483,7 @@ describe('volunteer links (Review Focus 4)', () => {
 		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 		const before = (await db.select().from(schema.person)).length;
 		const r = await outcome(async () =>
-			join.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Devon T', email: 'DEVON@example.org', shift: PLAZA_FRI } }))
+			signupForm.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Devon T', email: 'DEVON@example.org', shift: PLAZA_FRI } }))
 		);
 		expect(r.thrown).toMatchObject({ status: 303 });
 		expect((await db.select().from(schema.person)).length).toBe(before);
@@ -466,7 +494,7 @@ describe('volunteer links (Review Focus 4)', () => {
 
 	test('sign-up with a new email makes a new person marked New', async () => {
 		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		await outcome(async () => join.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Fresh Example', email: 'fresh@example.org', area: 'Northwest' } })));
+		await outcome(async () => signupForm.actions.default(await eventFor(db, orgId, { params: { slug: g.slug! }, form: { name: 'Fresh Example', email: 'fresh@example.org', area: 'Northwest' } })));
 		const [p] = await db.select().from(schema.person).where(eq(schema.person.email, 'fresh@example.org'));
 		expect(p).toMatchObject({ name: 'Fresh Example', is_new: true });
 	});
@@ -618,6 +646,20 @@ describe('export', () => {
 		expect(fresh[0]).toMatchObject({ 'Plan to deliver': '2025-12-09', 'Who delivers': 'New Runner', 'Deliver to': '2 Sample Ct NW', 'Who picks up': '', 'Pick up at': '' });
 	});
 
+	test('the export never names a blank pick-up as a stack\'s Who picks up (F1 fix round 2)', async () => {
+		const AVERY = 'email:avery@example.org';
+		await moveOver(db, orgId, new Date());
+		await forOrg(db, orgId).insert(schema.sheet_stack, { person_key: AVERY, sheet_log_id: 'S0002', sheets: 4, opened_at: new Date('2025-11-28T15:00:00Z') });
+		await forOrg(db, orgId).insert(schema.sheet_run, { person_key: AVERY, kind: 'pickup', blank: true, runner: 'Blank Runner', runner_key: null, sheets: 4, date: '2025-12-09', where_text: 'Blank Corner', runner_knows: true });
+		const ExcelJS = (await import('exceljs')).default;
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
+		const log = book.getWorksheet('Sheet log')!;
+		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
+		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
+		expect(rows.some((r) => r['Who picks up'] === 'Blank Runner' || r['Pick up at'] === 'Blank Corner')).toBe(false);
+	});
+
 	test('a viewer cannot take the export', async () => {
 		expect((await outcome(async () => exportFile(await eventFor(db, orgId, { role: 'viewer', path: '/export/file' })))).thrown?.status).toBe(403);
 	});
@@ -744,7 +786,9 @@ describe('settings', () => {
 		expect(body).toContain('Links to share');
 		expect(body).toContain(`http://localhost:3000/join/${g.slug}`.replace('localhost:3000', 'localhost'));
 		expect(body).toContain(`/free/${g.slug}`);
-		expect(body).toContain('Copy the sign-up page link');
+		expect(body).toContain('Copy the sign-up link');
+		expect(body).toContain(`/join/${g.slug}/new`);
+		expect(body).toContain('Copy the sign-up form link');
 		expect(body).toContain('Copy the when are you free link');
 		expect(body).toContain('For new volunteers');
 	});
@@ -1194,6 +1238,7 @@ describe('the remaining pages use the controls too', () => {
 		['sheets', () => html(sheetsPage, async () => sheets.load(await ev('/petition/sheets')))],
 		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],
 		['join', async () => html(joinPage, async () => join.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
+		['sign-up form', async () => html(signupFormPage, async () => signupForm.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
 		['ask link', async () => {
 			const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: (await bookingOf(BLAKE, MARKET_THU)).source_key });
 			return html(askLinkPage, async () => askLink.load(await ev(`/a/${token}`, { token })));

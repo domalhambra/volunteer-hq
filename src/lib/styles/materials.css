@@ -27,6 +27,9 @@
   --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
   --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
   --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+  /* A sheet over the page (the day sheet on a phone): the dim behind it, and its lift. */
+  --scrim: rgba(0, 0, 0, 0.45);
+  --sheet-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
 }
 
 /* 4. Base ------------------------------------------------------------------- */

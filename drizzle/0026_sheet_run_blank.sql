@@ -1,0 +1,1 @@
+ALTER TABLE "sheet_run" ADD COLUMN "blank" boolean DEFAULT false NOT NULL;

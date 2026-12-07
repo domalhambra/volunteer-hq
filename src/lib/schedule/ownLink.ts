@@ -1,0 +1,64 @@
+/**
+ * The own link's booking area as rows to show (spec 4.2, 4.3). Pure: the page
+ * load passes what it read, and gets back the rows of one day and the words of
+ * each picked shift. Links are built by the caller with picksQuery.
+ */
+import type { PublicShift } from '../server/app/volunteer';
+import { placeLine } from './calendarMonth';
+import { dayMonthWords, timeWords } from './dates';
+import { floating, overlapsHeld } from './spotFilter';
+
+/** What a shift row on a day offers: book it, it is yours, picked, full, or at the same time as one held or picked. */
+export type RowKind = 'open' | 'mine' | 'picked' | 'full' | 'clash';
+
+export type ShiftRow = {
+	key: string;
+	date: string;
+	from: string;
+	to: string;
+	place: ReturnType<typeof placeLine>;
+	address: string | null;
+	spots: number;
+	open: number;
+	kind: RowKind;
+};
+
+/** "10 am" and "1 pm": a row's start and end, each on its own. */
+const clock = (t: string) => (t ? timeWords(t, '') : '');
+
+export function shiftRow(s: PublicShift, kind: RowKind): ShiftRow {
+	return { key: s.key, date: s.date, from: clock(s.start), to: clock(s.end), place: placeLine(s), address: s.toConfirm ? null : s.address, spots: s.spots, open: Math.max(0, s.open), kind };
+}
+
+/**
+ * Every shift on `date`, soonest first: open ones, full ones and the ones the
+ * person holds. `held` are the shifts the person holds that count against a new
+ * one (a shift being swapped out does not); `picked` the shifts in the tray.
+ */
+export function dayRows(date: string, open: PublicShift[], full: PublicShift[], mine: PublicShift[], held: PublicShift[], picked: PublicShift[]): ShiftRow[] {
+	const span = (s: PublicShift) => floating(s.date, s.start, s.end);
+	const pickedKeys = new Set(picked.map((s) => s.key));
+	const rows = [
+		...mine.filter((s) => s.date === date).map((s) => shiftRow(s, 'mine')),
+		...full.filter((s) => s.date === date).map((s) => shiftRow(s, 'full')),
+		...open
+			.filter((s) => s.date === date)
+			.map((s) => {
+				if (pickedKeys.has(s.key)) return shiftRow(s, 'picked');
+				const others = [...held, ...picked].filter((o) => o.key !== s.key).map(span);
+				return shiftRow(s, overlapsHeld(s, others) ? 'clash' : 'open');
+			})
+	];
+	const startOf = new Map([...mine, ...full, ...open].map((s) => [s.key, s.start]));
+	return rows.sort((a, b) => (startOf.get(a.key) ?? '').localeCompare(startOf.get(b.key) ?? '') || a.key.localeCompare(b.key));
+}
+
+/** A picked shift in the tray: "Saturday 12 Dec, 10 am · Union Market". */
+export function trayWords(s: PublicShift): string {
+	return `${dayMonthWords(s.date)}, ${clock(s.start)} · ${placeLine(s).title}`;
+}
+
+/** "Saturday 12 Dec at Union Market": a shift named in a sentence (4.3). */
+export function shiftAt(s: Pick<PublicShift, 'date' | 'where' | 'address' | 'part' | 'toConfirm'>): string {
+	return `${dayMonthWords(s.date)} at ${s.toConfirm ? 'a place to be confirmed' : s.where}`;
+}

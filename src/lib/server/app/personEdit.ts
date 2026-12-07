@@ -4,7 +4,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortName } from '../../schedule/dates';
-import { deleteTracked, inGroup, insertTracked, updateTracked } from './history';
+import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from './history';
 
 export const CONTACT_KINDS = {
 	talked: 'We talked',
@@ -200,5 +200,35 @@ export async function addPerson(
 			is_new: true
 		});
 		return { key, words: `Saved. ${words}`, change };
+	});
+}
+
+/**
+ * Where a person came in by a sign-up a stranger can make: the web form tabs the
+ * workbook reader names ("Signups", "Form responses (raw)") and the moved
+ * group's own sign-up page. Anything else (People, App, Imported list, Phone &
+ * text signups) was put there by an organizer.
+ */
+export const HELD_SOURCES: readonly string[] = ['Signups', 'Form responses (raw)', 'Sign-up page'];
+
+/** Held on the sign-up link: not yet reviewed, and they came in through the Setup form or the sign-up page. */
+export function isHeld(p: Pick<typeof schema.person.$inferSelect, 'reviewed_at' | 'source_tab'>): boolean {
+	return !p.reviewed_at && HELD_SOURCES.includes(p.source_tab);
+}
+
+/** An organizer has looked at a new sign-up. One tracked write, so Undo puts the hold back. */
+export async function markReviewed(db: Db, orgId: string, by: string, key: string) {
+	return inGroup(db, orgId, async (t) => {
+		const [p] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, key));
+		if (!p) return null;
+		const name = shortName(p.name ?? p.email);
+		// A second mark changes nothing: the first reviewer and time stay.
+		if (p.reviewed_at) return { words: `${name} is already reviewed.` };
+		const words = `Marked ${name} reviewed.`;
+		const done = await updateTracked(t, orgId, { by, words, batch: newBatch() }, 'person', key, {
+			reviewed_at: new Date(),
+			reviewed_by: by
+		});
+		return done ? { words: `Saved. ${words}`, change: done.change } : null;
 	});
 }

@@ -54,6 +54,8 @@ export const org = pgTable('org', {
 	drop_spots: jsonb('drop_spots').$type<DropSpot[]>().notNull().default([]),
 	// Whether volunteers print their own sheets.
 	print_own: boolean('print_own').notNull().default(false),
+	// Whether any runner can take an unassigned run (spec 13.2). Off by default; no setting yet.
+	runner_pool: boolean('runner_pool').notNull().default(false),
 	// When sync was last turned on.
 	sync_since: timestamp('sync_since', { withTimezone: true }),
 	// A drain of this group's writes runs until then. A drain takes it only when it
@@ -83,6 +85,8 @@ export const member = pgTable(
 		// When this member last opened Updates, and the start of the list they were shown.
 		updates_seen_at: timestamp('updates_seen_at', { withTimezone: true }),
 		updates_since: timestamp('updates_since', { withTimezone: true }),
+		// The Pipeline view this organizer last chose (spec 8.1); null opens Highlights.
+		pipeline_view: text('pipeline_view', { enum: ['highlights', 'board'] }),
 		// Decides which group an address signs into when it belongs to more than one.
 		created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
@@ -179,6 +183,9 @@ export const person = pgTable(
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
 		requested_buddy: text('requested_buddy'),
+		// When an organizer looked at a new sign-up, and who. Null holds a sign-up on the sign-up link. App-only: a read keeps it.
+		reviewed_at: timestamp('reviewed_at', { withTimezone: true }),
+		reviewed_by: text('reviewed_by'),
 		// When the organizer first saw this person on Messages. The app's own: a read never writes it.
 		first_seen_at: timestamp('first_seen_at', { withTimezone: true }),
 		archived: boolean('archived').notNull().default(false)
@@ -197,6 +204,8 @@ export const place = pgTable(
 		days: text('days'),
 		people_wanted: doublePrecision('people_wanted'),
 		address: text('address'),
+		// The place is not set yet; a volunteer sees "Place to be confirmed".
+		to_confirm: boolean('to_confirm').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('place_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -437,9 +446,10 @@ export const signup_answer = pgTable(
  * leaves them as they are: the workbook has no place for them.
  */
 export const KEPT_ON_READ: Record<string, readonly string[]> = {
+	person: ['reviewed_at', 'reviewed_by', 'first_seen_at'],
+	place: ['to_confirm'],
 	shift: ['after_note'],
-	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by', 'booked_seen_at'],
-	person: ['first_seen_at']
+	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by', 'booked_seen_at']
 };
 
 // ---- Reads: each run, its original rows, and the rows that need fixing ----
@@ -679,7 +689,17 @@ export const sheet_run = pgTable('sheet_run', {
 	// set when the pickup is made. Null on rows made before the link; those keep the date rule.
 	booking_key: text('booking_key'),
 	// A pickup's drop-off (Dom, 2026-12-06): the delivery run that brought that booking its sheets; null when none did.
-	closes_run: uuid('closes_run')
+	closes_run: uuid('closes_run'),
+	// "When and where": one free-text line saved by the runner or an organizer, with who and when (spec 7, 10).
+	when_where: text('when_where'),
+	when_where_by: text('when_where_by'),
+	when_where_at: timestamp('when_where_at', { withTimezone: true }),
+	// The organizer who gave the run: their `who.by` identity, the member email, lowercased. "I can't do it" hands the run back to them.
+	assigned_by: text('assigned_by'),
+	// "Ask the runners": set on one run when the runner pool is on.
+	asked: boolean('asked').notNull().default(false),
+	// A pickup of blank sheets back (the board's "Get the blank sheets back", spec 8.2), never signed sheets. Read it through `isBlankPickup`.
+	blank: boolean('blank').notNull().default(false)
 });
 
 /** The plan for the sheets of one booking: what the person has, who gives them, who collects them. */
@@ -775,6 +795,31 @@ export const run_suggestion = pgTable('run_suggestion', {
 	phone: text('phone'),
 	note: text('note'),
 	created_at: timestamp('created_at', { withTimezone: true }).notNull(),
+	closed_at: timestamp('closed_at', { withTimezone: true })
+});
+
+/**
+ * "I need more sheets" (spec 4.5): one row per ask. A second ask the same day
+ * changes the open row (Review Focus 4). Open until `closed_at`.
+ */
+export const sheet_ask = pgTable('sheet_ask', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	count: integer('count').notNull(),
+	how: text('how', { enum: ['pickup', 'dropoff'] }).notNull(),
+	asked_at: timestamp('asked_at', { withTimezone: true }).notNull(),
+	// The person's next booked shift when they asked, if any.
+	booking_key: text('booking_key'),
+	// The unassigned delivery run a drop-off opened (moved groups).
+	run_id: uuid('run_id'),
+	// The new lot of paper, so the ask reaches the Sheet log the way an answer does (synced groups, 13.5).
+	stack_id: uuid('stack_id'),
+	// Who gets the person the asked-for sheets, in a synced group, as a plan names a giver (G8): the ask's stack writes it to the Sheet log (C1).
+	giver_kind: text('giver_kind').$type<GiverKind>(),
+	giver: text('giver'),
+	giver_day: date('giver_day', { mode: 'string' }),
+	assigned_at: timestamp('assigned_at', { withTimezone: true }),
+	assigned_by: text('assigned_by'),
 	closed_at: timestamp('closed_at', { withTimezone: true })
 });
 

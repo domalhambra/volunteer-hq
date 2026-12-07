@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { HOLDS_SPOT, type SheetHas } from '../db/schema';
 import { addDays, dateWords, daysBetween, shortDateWords, shortName, todayIn, weekday, weekdayWords, zonedInstant } from '../../schedule/dates';
 import type { NeedAction, NeedItem } from '../../schedule/needs';
-import { isLiveRun, signaturesOf } from '../../schedule/custody';
+import { isBlankPickup, isLiveRun, isSignedPickup, signaturesOf } from '../../schedule/custody';
 import { shiftsBetween } from './schedule';
 import { droppedSince, isDrop, isPick, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
 import { LATE } from '../../schedule/custody';
@@ -383,7 +383,8 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		const estimate = reported.length ? reported.reduce((n, r) => n + (r.signatures_on_hand ?? 0), 0) : null;
 		const estimateAsOf = reported.map((r) => r.estimate_as_of).filter((d): d is string => !!d).sort().at(-1) ?? null;
 		const nextPickup = mineReq.map((r) => r.next_pickup).filter((d): d is string => !!d).sort()[0] ?? null;
-		const run = runs.find((r) => r.person_key === key && r.kind === 'pickup' && openRun(r));
+		// Only a signed pickup is a way back for signed sheets: a blank pick-up never quiets the held-sheets nudge.
+		const run = runs.find((r) => r.person_key === key && isSignedPickup(r) && openRun(r));
 		holders.push({
 			key,
 			name: p?.name ?? 'Someone',
@@ -636,6 +637,9 @@ export async function planRun(db: Db, orgId: string, by: string, run: PlannedRun
 	return inGroup(db, orgId, (t) => planRunIn(t, orgId, by, run));
 }
 
+/** Spec 7: who gave a run, as `assigned_by` holds it: an organizer's identity (`who.by`, their email); never a volunteer's. */
+const givenBy = (by: string) => (by.startsWith('volunteer:') ? null : by.trim().toLowerCase() || null);
+
 /** `planRun` inside the caller's transaction (under its lock), with the caller's `batch` when given, so one Undo reverses both. */
 export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRun, batch: string = newBatch()) {
 	{
@@ -663,6 +667,8 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 				where_text: run.where,
 				sheets: run.sheets,
 				runner_knows: run.runnerKnows,
+				// Spec 7: the organizer who gave the run, for "Assigned to you by" and I can't do it.
+				assigned_by: givenBy(by),
 				// A new pickup names its shift and drop-off (Dom, 2026-12-06): the person's shift by the pickup's day.
 				...(run.kind === 'pickup' ? await pickupLink(t, orgId, run.personKey, null, run.date) : {})
 			});
@@ -680,6 +686,9 @@ export async function planRunIn(t: Db, orgId: string, by: string, run: PlannedRu
 			where_text: run.where ?? open.where_text,
 			sheets: run.sheets ?? open.sheets,
 			runner_knows: run.runnerKnows,
+			// Spec 7: the organizer who gave it; a run given to one runner is no longer asked of them all.
+			assigned_by: givenBy(by) ?? open.assigned_by,
+			asked: false,
 			// S11: a run a runner gave back has its runner again.
 			// A new runner is a new delivery: `not_come` clears too (G14); `moved:` stays.
 			...(open.flag === 'dropped' || open.flag === 'not_come' ? { flag: null } : {})
@@ -785,6 +794,30 @@ export async function finishRun(
 			}
 			const change = await logDelivered(t, orgId, by, runId, batch);
 			return { words: `Saved. ${who} delivered sheets to ${name}.`, change };
+		}
+		// Blank sheets back (spec 8.2): they leave the volunteer and join the runner's stock (C3), never signed custody.
+		if (isBlankPickup(run)) {
+			const words = `${who} picked up ${name}'s blank sheets.`;
+			const upd = await updateTracked(t, orgId, { by, batch, words }, 'sheet_run', runId, { done_at: new Date(), sheets, taken: done.taken !== undefined ? done.taken : sheets });
+			const row = (person: string, what: string, volunteer: string | null) => ({
+				source_key: `app:${randomUUID()}`,
+				source_row: 0,
+				person_key: person,
+				date: today,
+				what_happened: what,
+				volunteer,
+				handed_by_or_to: run.runner,
+				sheets,
+				signatures: null,
+				where_text: where,
+				runner_key: run.runner_key
+			});
+			await insertTracked(t, orgId, { by, batch, words: `Handoff logged for ${name}: ${HANDOFF_KINDS['passed-on']}.` }, 'handoff', row(run.person_key, HANDOFF_KINDS['passed-on'], p?.name ?? null));
+			if (run.runner_key) {
+				const [r] = await scoped.select(schema.person, eq(schema.person.source_key, run.runner_key));
+				await insertTracked(t, orgId, { by, batch, words: `${who} has ${name}'s blank sheets in stock.` }, 'handoff', row(run.runner_key, HANDOFF_KINDS['dropped-off'], r?.name ?? null));
+			}
+			return { words: `Saved. ${words}`, change: upd?.change };
 		}
 		// The campaign has them already (red team 4): no second receipt, nothing carried; the run is off.
 		if (await signedAllIn(t, orgId, run.person_key)) {
@@ -1009,7 +1042,7 @@ export const RECEIVED_OFF = 'the campaign has the sheets.';
 export async function callOffPickup(t: Db, orgId: string, who: { by: string; batch: string }, personKey: string) {
 	if (!(await signedAllIn(t, orgId, personKey))) return;
 	// A taken pickup is called off too (red team 4): the runner's link says the sheets are in.
-	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => r.kind === 'pickup' && openRun(r));
+	const runs = (await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.person_key, personKey))).filter((r) => isSignedPickup(r) && openRun(r));
 	for (const r of runs) await updateTracked(t, orgId, { ...who, words: `The pickup is off: ${RECEIVED_OFF}` }, 'sheet_run', r.id, { flag: 'cancelled' });
 }
 

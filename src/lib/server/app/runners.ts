@@ -11,7 +11,7 @@ import { addDays, mondayOf, todayIn } from '../../schedule/dates';
 import { isLiveRun } from '../../schedule/custody';
 import { groupSettings } from './homeNumbers';
 import { firstName, HANDOFF_KINDS } from './petition';
-import { formatDay, petitionKeeper, runnerStock, signedHeld } from './runner';
+import { formatDay, petitionKeeper, runnerStock, signedHeld, signedTotal } from './runner';
 import { partOfTown } from './volunteer';
 
 type Group = typeof schema.org.$inferSelect;
@@ -27,6 +27,8 @@ export type RunnerRow = {
 	/** Whether any sheets were ever logged with this runner: 0 then reads "Out of blank sheets", else "No blank sheets on record". */
 	stocked: boolean;
 	signed: { from: string; sheets: number; since: string; due: string; late: boolean }[];
+	/** The signed sheets the runner has, with their own corrections (`signedTotal`, spec 7); null when it equals the stacks' sum. */
+	signedCounted: number | null;
 	open: number;
 	done: number;
 	/** Red lines: a hand-in or a run past its date. */
@@ -71,6 +73,7 @@ export async function runnerRows(db: Db, group: Group, now: Date = new Date()): 
 			const first = firstName(p.name);
 			const stock = runnerStock(handoffs, key);
 			const signed = signedHeld(handoffs, people, key, overdueDays, keeper).map((s) => ({ from: s.from, sheets: s.sheets, since: s.since, due: s.due, late: s.due < today }));
+			const total = signedTotal(handoffs, key);
 			const mine = runs.filter((r) => r.runner_key === key && isLiveRun(r));
 			const openRuns = mine.filter((r) => !r.done_at && r.date <= sunday).sort((a, b) => a.date.localeCompare(b.date));
 			const done = mine.filter((r) => r.done_at && r.date >= monday && r.date <= sunday).length;
@@ -107,6 +110,7 @@ export async function runnerRows(db: Db, group: Group, now: Date = new Date()): 
 				blank: stock < 0 ? null : stock,
 				stocked: handoffs.some((h) => h.runner_key === key && h.what_happened !== HANDOFF_KINDS['with-runner']),
 				signed,
+				signedCounted: total === signed.reduce((n, s) => n + s.sheets, 0) ? null : total,
 				open: openRuns.length,
 				done,
 				late,

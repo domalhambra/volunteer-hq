@@ -10,6 +10,8 @@ import { moveBookingKey } from './bookingKey';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { flagForBooking } from './runFlags';
 import { writesWorkbook } from './mode';
+import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
+import type { SheetsPick } from '../../schedule/picks';
 import { rowKey } from '../../workbook/keys';
 import { ID_HEADER } from '../../workbook/shape';
 import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
@@ -201,6 +203,8 @@ export type Place = {
 	now?: Date;
 	/** The workbook writer, for tests. */
 	writer?: Writer;
+	/** Joins the booking's history line to a batch the caller opened, so one Undo reverses the whole save. */
+	batch?: string;
 };
 
 /**
@@ -240,7 +244,7 @@ async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, 
 	}
 	const at = await shiftWords(t, orgId, s, zone, now);
 	const words = p.pencil ? `${name} is tentative at ${at}.` : `${name} is at ${at}.`;
-	const { change } = await insertTracked(t, orgId, { by: p.by, words }, 'booking', {
+	const { change } = await insertTracked(t, orgId, { by: p.by, words, batch: p.batch }, 'booking', {
 		source_key: key,
 		sheet_id: write?.sheetId ?? null,
 		source_row: 0,
@@ -270,6 +274,10 @@ export type TakeResult = {
 	skipped: { spot: string; with: string }[];
 	/** Whether a swap released the old booking. */
 	swapped: boolean;
+	/** Picks the person already holds, in start order. Not booked again, and not counted in `gone`. */
+	already: string[];
+	/** Why the sheets answer was not saved, or null. The bookings stand either way. */
+	planError: string | null;
 };
 
 /**
@@ -289,6 +297,12 @@ async function placeAndTime(t: Db, orgId: string, s: Shift) {
 	return `${(await locationName(t, orgId, s)) ?? 'That spot'}, ${timeWords(s.start_time, s.end_time)}`;
 }
 
+/** A sheets pick as the answer the sheet-plan save takes. A drop-off saves with no address: the person's own is on People. */
+function answerOf(pick: SheetsPick): SheetAnswer {
+	if (pick.have) return { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null };
+	return { has: pick.how, sheets: pick.count, deliverTo: null, wantBy: null, pickupAt: null, ...(pick.how === 'dropoff' ? { addressLater: true as const } : {}) };
+}
+
 /**
  * A volunteer takes several spots in one post, in one transaction under the
  * group's lock. Each still-open, non-overlapping one is booked in start order;
@@ -297,19 +311,31 @@ async function placeAndTime(t: Db, orgId: string, s: Shift) {
  * released (cancelled, reason `swapped`) in the same transaction, only when at
  * least one new spot was booked, and its own time does not count against the new
  * spots. A synced group's bookings are written to Shifts with no dependent
- * writes, so a swap there is ignored and the old booking stays.
+ * writes, so a swap there is ignored and the old booking stays. A spot the
+ * person already holds is named in `already`, neither booked again nor gone.
+ *
+ * `sheets` is the one answer to the sheets question for every spot booked here:
+ * it is saved on each new booking through `saveSheetPlanIn`, in the same
+ * transaction and batch, so one Undo reverses the bookings and the plans. A
+ * refused plan writes nothing and keeps the bookings: the reason is `planError`. In a synced group a booking fills an
+ * open Shifts row and never adds one; the plan's workbook writes are queued and
+ * flushed with the booking writes. With no new booking, or `sheets` null, no
+ * plan is saved.
  */
 export async function takeSpots(
 	db: Db,
 	orgId: string,
 	zone: string,
-	p: { personKey: string; shiftKeys: string[]; swap?: string | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
+	p: { personKey: string; shiftKeys: string[]; swap?: string | null; sheets?: SheetsPick | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
 ): Promise<TakeResult> {
 	const now = p.now ?? new Date();
 	const sent = { queued: false };
 	const result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
 		const scoped = forOrg(t, orgId);
-		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false };
+		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false, already: [], planError: null };
+		// One batch for the bookings, the plans and the swap: one Undo reverses the whole save.
+		const batch = newBatch();
+		const bookingKeys: string[] = [];
 		// The booking to swap out: this person's own, holding a spot, in a group that does not write its workbook.
 		let old: Booking | null = null;
 		if (p.swap && !(await writes(t, orgId))) {
@@ -330,13 +356,20 @@ export async function takeSpots(
 				out.skipped.push({ spot: await placeAndTime(t, orgId, s), with: (await locationName(t, orgId, clash.with!)) ?? 'another spot' });
 				continue;
 			}
+			if (clash?.kind === 'there') {
+				out.already.push(s.source_key);
+				continue;
+			}
 			if (clash) {
 				out.gone += 1;
 				if (clash.kind === 'full') out.full += 1;
 				continue;
 			}
-			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now }, now, sent, old?.source_key);
-			if (placed.ok) out.booked.push(placed.shiftKey);
+			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch }, now, sent, old?.source_key);
+			if (placed.ok) {
+				out.booked.push(placed.shiftKey);
+				bookingKeys.push(placed.bookingKey);
+			}
 			else {
 				out.gone += 1;
 				if (placed.why === NO_OPEN_ROW) out.full += 1;
@@ -347,7 +380,6 @@ export async function takeSpots(
 			const name = (await personName(t, orgId, p.personKey)) ?? 'Someone';
 			const at = os ? await shiftWords(t, orgId, os, zone, now) : 'a spot';
 			// S11: a swap moves the person; the delivery that served the old spot is flagged with the new spot's day.
-			const batch = newBatch();
 			const first = shifts.find((s) => out.booked.includes(s.source_key));
 			if (first) await flagForBooking(t, orgId, { by: p.by, batch }, old, { kind: 'moved', date: first.date }, todayIn(zone, now), out.booked);
 			await updateTracked(t, orgId, { by: p.by, batch, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
@@ -357,6 +389,11 @@ export async function takeSpots(
 				changed_by: 'volunteer'
 			});
 			out.swapped = true;
+		}
+		if (p.sheets && bookingKeys.length) {
+			const saved = await saveSheetPlanIn(t, orgId, p.by, bookingKeys, answerOf(p.sheets), now, sent, batch);
+			// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
+			if (!saved.ok) out.planError = saved.why;
 		}
 		return out;
 	});

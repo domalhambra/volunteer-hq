@@ -5,7 +5,7 @@ import type { ReportReturn } from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, daysBetween, mondayOf, shortName, todayIn, weekdayWords } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
-import { isLiveRun, LATE } from '../../schedule/custody';
+import { isLiveRun, isSignedPickup, LATE } from '../../schedule/custody';
 import { handoffEffect, isDrop, sheetsOutFrom } from '../../schedule/handoffs';
 import type { NeedAction } from '../../schedule/needs';
 import { appEdits, canChange, writesWorkbook, keepsReading, type Mode } from './mode';
@@ -262,7 +262,8 @@ export async function stillOut(db: Db, orgId: string, today: string, overdueDays
 		const days = daysBetween(s.date, today);
 		const way = r?.return_how ? wayShown(r, spots, members, bookings, shiftOf) : null;
 		const toMember = way?.how === 'handover' && !!r?.return_who_key && members.some((m) => m.id === r.return_who_key);
-		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x));
+		// Signed pickups only: blank sheets back from a dropped shift never hold or collect signed sheets (F1 fix I2).
+		const mine = runs.filter((x) => x.person_key === b.person_key && isLiveRun(x) && isSignedPickup(x));
 		const done = mine.filter((x) => x.done_at && x.date >= s.date && filled(x.runner)).sort((x, y) => y.date.localeCompare(x.date))[0];
 		const open = mine.find((x) => !x.done_at) ?? null;
 		const what = way && (way.how === 'pickup' || way.how === 'dropoff') ? way.where : way?.how === 'handover' ? (r?.return_who_key ?? way.who) : null;
@@ -325,7 +326,8 @@ function wayShown(
 		const taker = spot?.taker ? members.find((m) => m.email === spot.taker!.trim().toLowerCase()) : undefined;
 		return { ...none, where: r.return_where, when: r.return_when, who: taker ? memberName(taker) : null };
 	}
-	if (how === 'handover') return { ...none, who: r.return_where };
+	// The time an organizer adds to "I'll bring them to you" (D1 fix round 1).
+	if (how === 'handover') return { ...none, who: r.return_where, when: r.return_when };
 	if (how === 'keep') {
 		// R4: `return_where` is the later booking; its shift's day names it.
 		const later = bookings.find((b) => b.source_key === r.return_where);
@@ -387,6 +389,12 @@ export function gotFromRunner(o: Pick<StillOut, 'withRunner' | 'runnerKey'>, row
 export const blankBackHref = (b: Pick<BlankRow, 'personKey' | 'sheets' | 'way'>) =>
 	`/petition/handoff?person=${q(b.personKey)}${b.way?.how === 'dropoff' ? '&kind=left-at-drop-spot' : ''}${b.sheets !== null ? `&sheets=${b.sheets}` : ''}`;
 
+/**
+ * "I'll bring them to you" (spec 6): a handover with no member and nobody named,
+ * so the volunteer brings the signed sheets to an organizer (D1 fix round 1).
+ */
+export const bringsThem = (o: Pick<StillOut, 'way' | 'toMember'>) => o.way?.how === 'handover' && !o.toMember && !filled(o.way.who);
+
 /** A pickup has someone to go: a runner on its run (moved) or a collector named for the stack (synced). */
 export const pickupPlanned = (o: StillOut) => !!o.run?.runner || filled(o.collector);
 
@@ -399,6 +407,7 @@ export function collectWords(o: StillOut, keeper: string | null = null): string 
 	const when = (v: string | null) => (filled(v) ? `, ${v!.trim()}` : '');
 	if (w?.how === 'pickup') return `Pick up ${n} from ${first}${filled(w.where) ? ` at ${w.where!.trim()}` : ''}${when(w.when)}.`;
 	if (w?.how === 'dropoff') return `${first} drops ${n} at the ${(w.where ?? 'drop spot').trim()}${when(w.when)}.`;
+	if (w?.how === 'handover' && bringsThem(o)) return `${first} brings ${n} to an organizer${when(w.when)}.`;
 	if (w?.how === 'handover') return o.toMember ? `${first} hands ${n} to ${w.who} at the shift.` : `${first} gave ${n} to ${w.who}.`;
 	if (w?.how === 'keep') return `${first} keeps ${n} for ${w.when ? `${w.when}'s` : 'a later'} shift.`;
 	return `${first} has ${n}. No way back yet.`;
@@ -440,7 +449,7 @@ export function collectList(
 			rows.length === 1
 				? collectWords(o, out.keeper?.name ?? null)
 				: `${o.where}, ${weekdayWords(o.date)}: ${rows.length} people, about ${sigs(total)}, ${
-						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : `all with ${w?.who}`
+						w?.how === 'pickup' ? `all to pick up at ${w.where}` : w?.how === 'dropoff' ? `all dropped at the ${w.where}` : rows.every(bringsThem) ? 'all brought to an organizer' : `all with ${w?.who}`
 					}.`;
 		const unplanned = w?.how === 'pickup' && !o.withRunner && !rows.some(pickupPlanned);
 		// 9.1, S10: a drop-off waits at stop 5 until someone takes sheets there: the spot's keeper or a named collector.
@@ -465,6 +474,9 @@ export function collectList(
 			else if (w?.how === 'dropoff' || (w?.how === 'handover' && o.toMember)) {
 				if (nobodyTakes) keys.push(receive());
 				keys.push(gotThem('Got them', rows));
+			} else if (w?.how === 'handover' && bringsThem(o)) {
+				if (!filled(w.when)) keys.push(job('Add the time', '&job=time'));
+				keys.push(gotThem('Got them', rows));
 			} else if (w?.how === 'handover') keys.push(gotThem(`Got them from ${firstWord(w.who)}`, rows));
 			else if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 		} else if (writesWorkbook(mode)) {
@@ -473,7 +485,10 @@ export function collectList(
 			if (!w || w.how === 'unsure' || w.how === 'none') keys.push(callOrText(first, o.personKey));
 			else if (w.how === 'pickup' && unplanned) keys.push(job('Name who picks up'));
 			else if (w.how === 'dropoff' && nobodyTakes) keys.push(receive());
-			else if (w.how === 'handover' && !o.toMember && !rows.some((x) => filled(x.collector))) keys.push(job('Name who picks up'));
+			else if (w.how === 'handover' && bringsThem(o) && !rows.some((x) => filled(x.collector))) {
+				if (untimed) keys.push(job('Add the time', '&job=time'));
+				type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+			} else if (w.how === 'handover' && !o.toMember && !rows.some((x) => filled(x.collector))) keys.push(job('Name who picks up'));
 			else {
 				if ((w.how === 'pickup' || w.how === 'dropoff') && untimed) keys.push(job('Add the time', '&job=time'));
 				if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;

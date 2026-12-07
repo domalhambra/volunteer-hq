@@ -5,7 +5,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
-import { isLiveRun } from '../../schedule/custody';
+import { isLiveRun, isSignedPickup } from '../../schedule/custody';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
 import { appEdits, writesWorkbook } from './mode';
 
@@ -405,7 +405,8 @@ async function planLines(
 	};
 	const units: Unit[] = ordered.map((s) => ({ personKey: s.person_key, stack: s, line: rowFor(s.person_key, s.sheet_log_id), runs: [] }));
 
-	const live = runs.filter(isLiveRun).sort((a, b) => a.date.localeCompare(b.date));
+	// Blank sheets back from a dropped shift are no stack's Who picks up: only deliveries and signed pickups reach the Sheet log.
+	const live = runs.filter((r) => isLiveRun(r) && (r.kind === 'delivery' || isSignedPickup(r))).sort((a, b) => a.date.localeCompare(b.date));
 	for (const [order, r] of live.entries()) {
 		const home = units
 			.filter((u) => {

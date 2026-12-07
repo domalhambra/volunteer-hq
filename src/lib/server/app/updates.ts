@@ -1,12 +1,15 @@
-import { eq, gte, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
-import { shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { addDays, dayMonthWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
+import { HOLDS_SPOT } from '../db/schema';
+import { reportIn } from '../../schedule/custody';
+import { NO_REPORT_AT, organizerLine, placeOf } from '../../schedule/followUp';
 import { wayBackPart } from '../../schedule/sheets';
 import { recentChanges } from './history';
 import { needsFor } from './needs';
-import { appEdits } from './mode';
+import { appEdits, canChange } from './mode';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -80,14 +83,48 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 	let members: (typeof schema.member.$inferSelect)[] | null = null;
 
 	const lines: UpdateLine[] = [];
-	for (const c of await recentChanges(db, group.id, since, 1000)) {
+	const changes = await recentChanges(db, group.id, since, 1000);
+	// A follow-up Send (spec 6) is one line per answer: its finish line carries the ask and the pickup, so the
+	// other lines of its batch fold into it (D1 fix round 1).
+	const isSend = (c: (typeof changes)[number]) =>
+		c.table_name === 'shift_report' && c.before === null && !c.undoes && !!c.batch && c.by.startsWith('volunteer:') && !!c.after && 'finished_at' in c.after;
+	const sends = new Set(changes.filter(isSend).map((c) => c.batch!));
+	const shifts = new Map((await scoped.select(schema.shift, undefined)).map((x) => [x.source_key, x]));
+	const placeName = async (key: string) => {
+		const sh = shifts.get(key);
+		if (sh?.place_key) return (await scoped.select(schema.place, eq(schema.place.source_key, sh.place_key)))[0]?.name ?? 'the shift';
+		if (sh?.event_key) return (await scoped.select(schema.event, eq(schema.event.source_key, sh.event_key)))[0]?.event ?? 'the shift';
+		return 'the shift';
+	};
+	for (const c of changes) {
+		if (c.batch && sends.has(c.batch) && !isSend(c)) continue;
 		// The line a finished report wrote ("Finley reported 34 signatures from ...")
 		// links to the person and, when they went, gets the way back in the person
 		// page's words, read now (Dom, 2026-12-06).
 		let words = c.words;
 		let href: string | null = null;
 		const r = c.table_name === 'shift_report' && c.before === null && !c.undoes && c.after && 'finished_at' in c.after ? reports.get(c.record_key) : undefined;
-		if (r?.finished_at) {
+		if (r?.finished_at && isSend(c)) {
+			href = `/people/${encodeURIComponent(r.person_key)}`;
+			const first = (people.get(r.person_key)?.name ?? '').trim().split(/\s+/)[0] || 'Someone';
+			const sh = shifts.get(r.shift_key);
+			const sa = schema.sheet_ask;
+			const [ask] = await scoped.select(sa, and(eq(sa.person_key, r.person_key), eq(sa.asked_at, r.finished_at)));
+			const askShift = ask?.booking_key ? (await scoped.select(schema.booking, eq(schema.booking.source_key, ask.booking_key)))[0] : undefined;
+			const nextDate = askShift ? shifts.get(askShift.shift_key)?.date : undefined;
+			const way =
+				r.return_how === 'pickup' ? `pick up from ${first}` : r.return_how === 'handover' && !r.return_who_key && !r.return_where ? `${first} brings them` : wayBackPart(r, null);
+			words = organizerLine({
+				first,
+				day: sh ? dayMonthWords(sh.date) : 'the shift',
+				where: await placeName(r.shift_key),
+				went: r.went,
+				signatures: group.petition_on ? r.signatures : null,
+				way,
+				place: placeOf(r),
+				ask: ask ? { count: ask.count, how: ask.how, nextDay: nextDate ? dayMonthWords(nextDate) : null } : null
+			});
+		} else if (r?.finished_at) {
 			href = `/people/${encodeURIComponent(r.person_key)}`;
 			if (r.went === 'yes') {
 				// The handover's name, looked up as the person page does.
@@ -148,6 +185,34 @@ export async function updatesFor(db: Db, group: Group, since: Date, now: Date, v
 			by: null,
 			canUndo: false
 		});
+	}
+
+	// Spec 6: "<name> hasn't said how <day> went", from the evening after the shift until a report is in.
+	// Worked out each time, so it goes once the report is sent and never repeats.
+	if (canChange(group.mode)) {
+		const allReports = [...reports.values()];
+		for (const b of await scoped.select(schema.booking, undefined)) {
+			if (!HOLDS_SPOT.includes(b.state)) continue;
+			const sh = shifts.get(b.shift_key);
+			if (!sh) continue;
+			const at = zonedInstant(addDays(sh.date, 1), NO_REPORT_AT, zone);
+			if (at > now || at < since) continue;
+			const r = allReports.find((x) => x.booking_key === b.source_key);
+			const isIn = reportIn({ finishedAt: r?.finished_at ?? null, afterDone: b.after_done, attendance: b.attendance, withCirculator: b.with_circulator, receipt: false });
+			if (isIn) continue;
+			const first = (people.get(b.person_key)?.name ?? '').trim().split(/\s+/)[0] || 'Someone';
+			lines.push({
+				id: `no-report:${b.source_key}`,
+				at,
+				words: `${first} hasn't said how ${dayMonthWords(sh.date)} went.`,
+				kind: 'said',
+				changeId: null,
+				undone: false,
+				href: `/people/${encodeURIComponent(b.person_key)}`,
+				by: null,
+				canUndo: false
+			});
+		}
 	}
 
 	const byDay = new Map<string, UpdateLine[]>();

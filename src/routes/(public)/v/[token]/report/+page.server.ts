@@ -1,29 +1,35 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import * as schema from '../../../../../lib/server/db/schema';
 import { HOLDS_SPOT } from '../../../../../lib/server/db/schema';
 import { forOrg } from '../../../../../lib/server/db/scope';
-import { fromPersonLink, linkProblem, myShifts, openSpots } from '../../../../../lib/server/app/volunteer';
+import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
 import { canChange } from '../../../../../lib/server/app/mode';
-import { holdsSheets, lockedWords, readWayBack, saveBlank, saveReport, saveWayBack, type ReportValues } from '../../../../../lib/server/app/report';
-import { planFor } from '../../../../../lib/server/app/sheetPlan';
+import { lockedWords, saveReport, sendReport } from '../../../../../lib/server/app/report';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
-import { spotsFor } from '../../../../../lib/server/app/refill';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
-import { dateWords, timeWords, todayIn, weekdayWords, whenPhrase } from '../../../../../lib/schedule/dates';
-import { reportNext, returnDefault, wayBackWords, type ReportStep } from '../../../../../lib/schedule/sheets';
+import { dayMonthWords, timeWords } from '../../../../../lib/schedule/dates';
+import {
+	applySet,
+	draftQuery,
+	gapOf,
+	nextStep,
+	prevStep,
+	problemAt,
+	readDraft,
+	stepOf,
+	stepsOf,
+	toFollowUp,
+	type Draft,
+	type FuStep,
+	type Shape
+} from '../../../../../lib/schedule/followUp';
 
 const NOT_YOURS = 'That shift is not yours.';
-const STEPS: readonly ReportStep[] = ['went', 'count', 'place', 'back', 'blank', 'thanks'];
-const BUSY = ['busy', 'some', 'quiet'] as const;
-const GO_BACK = ['yes', 'maybe', 'no'] as const;
 const text = (v: FormDataEntryValue | string | null | undefined) => (String(v ?? '').trim() === '' ? null : String(v).trim());
-const number = (v: FormDataEntryValue | null) => {
-	const t = text(v);
-	return t === null ? null : Number(t);
-};
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 type Link = NonNullable<Awaited<ReturnType<typeof fromPersonLink>>>;
 
@@ -36,187 +42,168 @@ async function ownBooking(link: Link, key: string | null) {
 	return shift ? { booking, shift } : null;
 }
 
-const to = (token: string, key: string, step: ReportStep) => `/v/${token}/report?booking=${encodeURIComponent(key)}&step=${step}`;
-const viewOf = (r: typeof schema.shift_report.$inferSelect | undefined) =>
-	r ? { went: r.went, signatures: r.signatures, return_how: r.return_how, finished: r.finished_at !== null } : null;
+/** The link, the booking and the questions this person gets (spec 6): the Sheets step with the petition on, the blank-sheets question with another booking ahead. */
+async function ground(token: string, key: string | null, now: Date) {
+	const link = await fromPersonLink(getDb(), token);
+	if (!link) return null;
+	const own = await ownBooking(link, key);
+	if (!own) error(404, canChange(link.group.mode) ? NOT_YOURS : 'We could not find this page.');
+	const ahead = (await myShifts(getDb(), link.group, link.person.source_key, now)).filter((m) => m.state !== 'cancelled' && m.bookingKey !== own.booking.source_key);
+	const shape: Shape = { petitionOn: link.group.petition_on, nextShift: ahead.length > 0 };
+	return { link, ...own, ahead, shape };
+}
 
+/** A step's address: the booking, every answer so far, and the step. */
+const addressOf = (token: string, key: string, d: Draft, step: FuStep) =>
+	`/v/${token}/report?${[`booking=${encodeURIComponent(key)}`, draftQuery(d), `step=${step}`].filter(Boolean).join('&')}`;
+
+/** The answers each step asks with its own fields; the rest ride along as hidden fields. */
+const OWN: Record<FuStep, (keyof Draft)[]> = { went: ['what'], sheets: ['sig', 'back', 'n', 'how'], place: ['time', 'note'], check: [] };
+
+const WENT_WORDS = { yes: 'Yes, as planned', changed: 'Yes, but at a different time or place', no: "No, I couldn't go" } as const;
+const PLACE_WORDS = { good: 'Busy. Worth going back.', time: 'Worth going back, at a different time', no: 'Not worth going back' } as const;
+const BACK_WORDS = { pickup: 'Please pick them up from me', bring: "I'll bring them to you" } as const;
+const STEP_WORDS = { went: 'Did you go', sheets: 'Sheets', place: 'The place', check: 'Check and send' } as const;
+
+/** The Check and send rows, in the mockup's words, each with its Change address. */
+function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuStep) => string) {
+	const rows: { label: string; words: string; href: string }[] = [];
+	if (!d.went) return rows;
+	rows.push({ label: 'Did you go', words: WENT_WORDS[d.went] + (d.what ? `: ${d.what}` : ''), href: at('went') });
+	if (d.went === 'no') return rows;
+	if (shape.petitionOn && d.sig !== null) {
+		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('sheets') });
+		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('sheets') });
+		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you pick them up from someone' : 'we drop them off'}`, href: at('sheets') });
+	}
+	if (d.place) rows.push({ label: 'The place', words: PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : '') + (d.note ? `. ${d.note}` : ''), href: at('place') });
+	return rows;
+}
+
+/**
+ * The follow-up (spec 6). Opening any step changes nothing: the answers ride
+ * in the address, a choice (`set`) or Next (`go`) comes back as a GET and is
+ * redirected to its own step's address, and only Send writes. A finished
+ * report always shows Thanks, so Back after Send never asks again.
+ */
 export const load: PageServerLoad = async (event) => {
-	const link = await fromPersonLink(getDb(), event.params.token);
-	if (!link) return await linkProblem(getDb(), event.params.token);
-	const { group, person } = link;
-	const own = await ownBooking(link, event.url.searchParams.get('booking'));
-	if (!own) error(404, canChange(group.mode) ? NOT_YOURS : 'We could not find this page.');
-	const { booking, shift } = own;
-	const db = getDb();
 	const now = new Date();
-	const scoped = forOrg(db, group.id);
+	const q = event.url.searchParams;
+	const token = event.params.token;
+	const found = await ground(token, q.get('booking'), now);
+	if (!found) return await linkProblem(getDb(), token);
+	const { link, booking, shift, ahead, shape } = found;
+	const { group, person } = link;
+	const db = getDb();
 	const view = await describeShiftByKey(db, group.id, shift.source_key, group.time_zone);
 	if (!view) error(404, NOT_YOURS);
 	const where = view.where.name;
 	const base = {
-		token: event.params.token,
+		token,
 		group: group.name,
 		bookingKey: booking.source_key,
 		where,
-		when: `${dateWords(shift.date)}, ${timeWords(view.start, view.end)}`,
-		day: weekdayWords(shift.date)
+		when: `${dayMonthWords(shift.date, true)}, ${timeWords(view.start, view.end)}, ${where}`,
+		first: firstOf(person.name) || 'there'
 	};
 
-	const [report] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, booking.source_key));
 	const locked = await lockedWords(db, group, booking, shift);
 	if (locked) return { ...base, step: 'locked' as const, locked };
 
-	const holds = await holdsSheets(db, group.id, person.source_key);
-	const next = reportNext(viewOf(report), holds, group.petition_on);
-	const asked = STEPS.find((s) => s === event.url.searchParams.get('step'));
-	let step: ReportStep = asked ?? next;
-	if (!report) step = 'went';
-	else if (step === 'thanks' && next !== 'thanks') step = next;
-	else if ((step === 'back' || step === 'blank') && !group.petition_on) step = 'thanks';
-	const first = firstOf(person.name) || 'there';
-
-	if (step === 'back' || step === 'blank') {
-		const plan = await planFor(db, group.id, booking.source_key);
-		const home = [person.home_address, person.unit].map(text).filter(Boolean).join(', ') || null;
-		const members = (await scoped.select(schema.member)).sort((a, b) => a.email.localeCompare(b.email)).map((m) => ({ id: m.id, name: (m.name ?? '').trim() || m.email.split('@')[0] }));
-		const spots = group.drop_spots.map((s) => s.name);
-		// P3: the way back from how the sheets reached the volunteer; the sign-up "hand to the organizer" lands on the first member row.
-		const def = plan?.return_how ? { how: plan.return_how, where: plan.return_where } : returnDefault({ has: plan?.has ?? null, deliver_to: plan?.deliver_to ?? null, pickup_at: plan?.pickup_at ?? null }, home);
-		const pickupAddress = (def.how === 'pickup' ? def.where : null) ?? plan?.deliver_to ?? home ?? '';
-		const dropRow = (name: string | null) => spots.find((s) => s.toLowerCase() === (name ?? '').trim().toLowerCase()) ?? spots[0];
-		const chosen =
-			def.how === 'pickup'
-				? 'pickup'
-				: def.how === 'dropoff'
-					? spots.length ? `dropoff:${dropRow(def.where)}` : 'dropoff'
-					: def.how === 'handover' && members.length
-						? `member:${members[0].id}`
-						: 'unsure';
-		const later = (await myShifts(db, group, person.source_key, now)).find((m) => m.state !== 'cancelled' && m.shift.date >= shift.date && m.bookingKey !== booking.source_key);
+	const scoped = forOrg(db, group.id);
+	const [report] = await scoped.select(schema.shift_report, eq(schema.shift_report.booking_key, booking.source_key));
+	if (report?.finished_at) {
+		const sa = schema.sheet_ask;
+		// The blank sheets this Send asked for: the ask stamped with the report's finish.
+		const ask = (await scoped.select(sa, and(eq(sa.person_key, person.source_key), eq(sa.asked_at, report.finished_at))))[0] ?? null;
+		const askedFor = ask?.booking_key ? ahead.find((m) => m.bookingKey === ask.booking_key) : undefined;
+		const sig = report.went === 'yes' && group.petition_on ? report.signatures : null;
+		const shows = ahead.length > 1 ? 'Your shifts show' : 'Your shift shows';
+		const lines =
+			report.went === 'no'
+				? ['Thanks for telling us.', group.petition_on ? 'Keep any blank sheets for your next shift.' : null]
+				: [
+						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
+						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
+						sig !== null && sig > 0 ? 'We message you to set when and where for the signed sheets.' : null,
+						ask
+							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too' : ', and message you to set when and where'}.${ahead.length ? ` ${shows} "sheets on the way" until they reach you.` : ''}`
+							: null,
+						report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
+					];
 		return {
 			...base,
-			step,
-			sheetsHeld: holds,
-			way: {
-				chosen,
-				pickupAddress,
-				spots,
-				members,
-				keep: later ? { key: later.bookingKey, day: weekdayWords(later.shift.date) } : null
-			},
-			signatures: report?.signatures ?? null
+			step: 'thanks' as const,
+			lines: lines.filter((l): l is string => !!l),
+			// "I need more sheets" shows unless this Send just asked for them (spec 6).
+			moreHref: group.petition_on && !ask ? `/v/${token}/more` : null,
+			places: report.places ?? '',
+			saved: q.get('saved') === '1'
 		};
 	}
 
-	if (step === 'thanks') {
-		const went = report?.went === 'yes';
-		const sigs = report?.signatures ?? null;
-		const how = report?.return_how ?? null;
-		const keptShift = how === 'keep' && report?.return_where ? (await scoped.select(schema.booking, eq(schema.booking.source_key, report.return_where)))[0] : undefined;
-		const [keptOn] = keptShift ? await scoped.select(schema.shift, eq(schema.shift.source_key, keptShift.shift_key)) : [];
-		const keptDay = keptOn ? weekdayWords(keptOn.date) : null;
-		const pickupFrom = how === 'pickup' && report?.return_where ? `We pick them up from ${report.return_where}${report.return_when ? `, ${whenPhrase(report.return_when)}` : ''}.` : null;
-		const summary = !went ? null : sigs === null ? null : `${sigs === 0 ? 'No signatures' : `${sigs} ${sigs === 1 ? 'signature' : 'signatures'}`} from ${where}.`;
-		const nextWords = [
-			how ? wayBackWords(how, 'Your organizer plans the pickup and tells you who is coming.', report?.return_where ?? null, keptDay) : null,
-			went && (sigs ?? 0) > 0 ? 'Your signatures count toward the goal once they are checked.' : null
-		].filter((x): x is string => !!x);
-
-		// Go again: what they hold ahead, or up to 3 open spots, the same place first when worth going back, then the fit rule.
-		const ahead = (await myShifts(db, group, person.source_key, now)).find((m) => m.state !== 'cancelled');
-		let again: { key: string; words: string }[] = [];
-		if (!ahead) {
-			const today = todayIn(group.time_zone, now);
-			const open = await openSpots(db, group, now, 14, person.source_key);
-			const fits = await spotsFor(db, group.id, person.source_key, today, group.time_zone, { days: 14, limit: 1000, now });
-			const rank = (key: string) => {
-				const i = fits.findIndex((f) => f.shiftKey === key);
-				return i < 0 ? 1e9 : i;
-			};
-			const same = (s: { where: string }) => (report?.go_back === 'yes' || report?.go_back === 'maybe') && s.where === where;
-			again = open
-				.filter((s) => same(s) || rank(s.key) < 1e9)
-				.sort((a, b) => Number(same(b)) - Number(same(a)) || rank(a.key) - rank(b.key) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
-				.slice(0, 3)
-				.map((s) => ({ key: s.key, words: `${s.where}, ${dateWords(s.date)}, ${timeWords(s.start, s.end)} · ${s.open} ${s.open === 1 ? 'spot' : 'spots'} open` }));
-		}
-		return {
-			...base,
-			step,
-			first,
-			went,
-			summary,
-			pickupFrom,
-			nextWords,
-			kept: how === 'keep',
-			ahead: ahead ? { where: ahead.shift.where, words: `${dateWords(ahead.shift.date)}, ${timeWords(ahead.shift.start, ahead.shift.end)}` } : null,
-			again,
-			places: report?.places ?? ''
-		};
+	let draft = readDraft(q, shape);
+	const set = q.get('set');
+	if (set !== null) {
+		draft = applySet(draft, set);
+		redirect(303, addressOf(token, booking.source_key, draft, stepOf(q.get('step'), draft, shape)));
+	}
+	const step = stepOf(q.get('step'), draft, shape);
+	let problem: string | null = null;
+	if (q.get('go') === 'next') {
+		problem = problemAt(step, draft, shape);
+		if (!problem) redirect(303, addressOf(token, booking.source_key, draft, nextStep(step, draft, shape)));
 	}
 
+	const at = (s: FuStep) => addressOf(token, booking.source_key, draft, s);
+	const back = prevStep(step, draft, shape);
+	const nextDay = ahead[0] ? dayMonthWords(ahead[0].shift.date, true) : null;
+	const hidden = Object.entries(draft)
+		.filter(([k, v]) => v !== null && !OWN[step].includes(k as keyof Draft))
+		.map(([name, value]) => ({ name, value: String(value) }));
 	return {
 		...base,
 		step,
-		went: report?.went ?? null,
-		signatures: report?.signatures ?? null,
-		sheets: report?.sheets ?? null,
-		busy: report?.busy ?? null,
-		goBack: report?.go_back ?? null,
-		note: report?.note ?? ''
+		steps: stepsOf(draft, shape).map((s) => ({ key: s, words: STEP_WORDS[s] })),
+		draft,
+		hidden,
+		problem,
+		backHref: back ? at(back) : `/v/${token}`,
+		nextDay: shape.nextShift ? nextDay : null,
+		rows: step === 'check' ? answerRows(draft, shape, nextDay, at) : [],
+		/** Send posts to this address: the answers ride in it, so a refusal shows Check and send again. */
+		sendAction: `?/send&${at('check').split('?')[1]}`
 	};
 };
 
-/** The booking for an action, or the refusal to return. */
-async function actionGround(event: Parameters<Actions[string]>[0]) {
-	const link = await fromPersonLink(getDb(), event.params.token);
-	if (!link) error(404, 'We could not find this page.');
-	const own = await ownBooking(link, event.url.searchParams.get('booking'));
-	if (!own) return error(404, canChange(link.group.mode) ? NOT_YOURS : 'We could not find this page.');
-	return { link, key: own.booking.source_key };
-}
-
-/** Saves one step, then goes to the step `reportNext` gives. */
-async function save(event: Parameters<Actions[string]>[0], step: 'went' | 'count' | 'none' | 'place' | 'places', read: (f: FormData) => ReportValues) {
-	const { link, key } = await actionGround(event);
-	const form = await event.request.formData();
-	const done = await saveReport(getDb(), link.group.id, `volunteer:${link.person.source_key}`, key, step, read(form));
-	if (!done.ok) return fail(400, { error: done.why });
-	redirect(303, to(event.params.token, key, done.next));
-}
-
-/** Saves the back or blank step, then goes to the step the saver gives. */
-async function saveWay(event: Parameters<Actions[string]>[0], step: 'back' | 'blank') {
-	const { link, key } = await actionGround(event);
-	const form = await event.request.formData();
-	const by = `volunteer:${link.person.source_key}`;
-	const w = readWayBack(form, link.group.drop_spots);
-	const blank = form.get('blank');
-	const done =
-		step === 'back'
-			? w
-				? await saveWayBack(getDb(), link.group.id, by, key, w)
-				: { ok: false as const, why: 'Choose how the sheets get back.' }
-			: await saveBlank(getDb(), link.group.id, by, key, blank === 'keep' || blank === 'give-back' || blank === 'none' ? blank : ('' as 'none'), w ?? undefined);
-	if (!done.ok) return fail(400, { error: done.why });
-	redirect(303, to(event.params.token, key, done.next));
-}
-
 export const actions: Actions = {
-	went: (event) => save(event, 'went', (f) => ({ went: f.get('went') === 'yes' ? 'yes' : f.get('went') === 'no' ? 'no' : null })),
-	count: (event) => save(event, 'count', (f) => ({ signatures: number(f.get('signatures')), sheets: number(f.get('sheets')) })),
-	none: (event) => save(event, 'none', () => ({})),
-	place: (event) =>
-		save(event, 'place', (f) =>
-			f.get('skip') !== null
-				? {}
-				: {
-						busy: BUSY.find((b) => b === f.get('busy')) ?? null,
-						goBack: GO_BACK.find((g) => g === f.get('go_back')) ?? null,
-						note: text(f.get('note'))
-					}
-		),
-	places: (event) => save(event, 'places', (f) => ({ places: text(f.get('places')) })),
-	back: (event) => saveWay(event, 'back'),
-	blank: (event) => saveWay(event, 'blank')
+	/** Send (spec 6): every answer at once. Incomplete answers go back to the first step missing one, with nothing written. */
+	send: async (event) => {
+		const q = event.url.searchParams;
+		const token = event.params.token;
+		const now = new Date();
+		const found = await ground(token, q.get('booking'), now);
+		if (!found) error(404, 'We could not find this page.');
+		const { link, booking, shape } = found;
+		const draft = readDraft(q, shape);
+		const answers = toFollowUp(draft, shape);
+		if (!answers) redirect(303, `${addressOf(token, booking.source_key, draft, gapOf(draft, shape))}&go=next`);
+		const done = await sendReport(getDb(), link.group, link.person.source_key, booking.source_key, answers, now);
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, `/v/${token}/report?booking=${encodeURIComponent(booking.source_key)}`);
+	},
+	/** "Know a good place to petition?" under Thanks (spec 13.3, ruled): only once the report is sent. */
+	places: async (event) => {
+		const q = event.url.searchParams;
+		const token = event.params.token;
+		const found = await ground(token, q.get('booking'), new Date());
+		if (!found) error(404, 'We could not find this page.');
+		const { link, booking } = found;
+		const [report] = await forOrg(getDb(), link.group.id).select(schema.shift_report, eq(schema.shift_report.booking_key, booking.source_key));
+		if (!report?.finished_at) return fail(400, { error: 'Send your answers first.' });
+		const form = await event.request.formData();
+		const done = await saveReport(getDb(), link.group.id, `volunteer:${link.person.source_key}`, booking.source_key, 'places', { places: text(form.get('places')) });
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, `/v/${token}/report?booking=${encodeURIComponent(booking.source_key)}&saved=1`);
+	}
 };

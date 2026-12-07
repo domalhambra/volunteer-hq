@@ -4,14 +4,14 @@
  * clock. Imports only other pure schedule modules, so either side may use it.
  */
 import type { GiverKind } from '../server/db/schema';
-import { isLiveRun, outFor, sheetsAssigned } from './custody';
+import { isLiveRun, isSignedPickup, outFor, sheetsAssigned } from './custody';
 import { sheetTag, type PlanLike, type Tone } from './sheets';
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
 
 export type BookingSheetsPlan = PlanLike & { giver_kind: GiverKind | null; assigned_at: Date | null; answered_at: Date };
 
-export type BookingSheetsRun = { kind: 'delivery' | 'pickup'; runner: string | null; done_at: Date | null; flag: string | null };
+export type BookingSheetsRun = { kind: 'delivery' | 'pickup'; runner: string | null; done_at: Date | null; flag: string | null; blank?: boolean | null };
 
 export function bookingSheets(i: {
 	plan: BookingSheetsPlan | null;
@@ -41,8 +41,8 @@ export function bookingSheets(i: {
 		giverKind: plan?.giver_kind ?? null,
 		assignedAt: plan?.assigned_at ?? null,
 		// Any open run with a runner counts as planned; for a plan that asks for new paper, only a delivery does (B13):
-		// a pickup of an earlier shift's signed sheets brings nothing for this one.
-		runPlanned: runs.some((r) => !r.done_at && filled(r.runner) && (r.kind === 'delivery' || (plan?.has !== 'dropoff' && plan?.has !== 'pickup'))),
+		// a pickup of an earlier shift's signed sheets brings nothing for this one. Blank sheets back (`isBlankPickup`) plan nothing.
+		runPlanned: runs.some((r) => !r.done_at && filled(r.runner) && (r.kind === 'delivery' || (isSignedPickup(r) && plan?.has !== 'dropoff' && plan?.has !== 'pickup'))),
 		workbookGiver: i.readsWorkbook ? i.workbookGiver : null,
 		sheetsOut: out
 	});

@@ -372,6 +372,24 @@ export async function archivePlace(db: Db, orgId: string, by: string, key: strin
 	});
 }
 
+/**
+ * "Place to be confirmed" (spec 4.2, question 13.8 ruled: a flag on the
+ * place): its shifts stay bookable, and a volunteer reads "Place to be
+ * confirmed" and "We message you the place the day before." App-kept, so a
+ * synced read leaves it (`KEPT_ON_READ`). One tracked line, with Undo. Null
+ * for no such place.
+ */
+export async function setPlaceToConfirm(db: Db, orgId: string, by: string, key: string, on: boolean) {
+	return inGroup(db, orgId, async (t) => {
+		const [p] = await forOrg(t, orgId).select(schema.place, eq(schema.place.source_key, key));
+		if (!p) return null;
+		const words = on ? `${p.name}: place to be confirmed.` : `${p.name}: the place is set.`;
+		if (p.to_confirm === on) return { words: `Saved. ${words}`, change: undefined };
+		const done = await updateTracked(t, orgId, { by, words }, 'place', key, { to_confirm: on });
+		return { words: `Saved. ${words}`, change: done?.change };
+	});
+}
+
 /** Sets the spots on one shift. Never below the people who hold a spot. */
 export async function setShiftSpots(db: Db, orgId: string, by: string, key: string, spots: number) {
 	return inGroup(db, orgId, async (t) => {

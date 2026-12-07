@@ -27,7 +27,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - The signed-in pages are under `src/routes/(app)/`, the pages with no sign-in under `src/routes/(public)/`. Each page's load reads through a module in `src/lib/server/app/`; a route never imports a table.
 - A page that changes something guards its action with `changer` from `src/lib/server/app/guard.ts`, so mirror mode answers 403. Add the action to the list in `tests/routes/app.test.ts`, which proves every change is refused before the move and works after it.
-- Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases.
+- Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases. `VHQ_DEV=parity` adds the states a parity check of the calendar mockup needs: sheets in hand and on the way, a stuck run and a dropped shift (`seedParity` in `src/lib/server/dev.ts`).
 - Keep the interface rules in `CLAUDE.md`: information first, one primary action, body text 18px or larger, controls 36px or taller, no em dashes, no gendered pronouns.
 
 ## Change how it looks
@@ -51,7 +51,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Change what the app writes to the workbook
 
-- Shifts rows: `src/lib/server/app/book.ts` and `src/lib/server/sync/shiftCells.ts`. The Sheet log: `src/lib/server/sync/sheetLog.ts` (`stackCells` decides the cells, `syncStack` links, claims and writes). People's Requested buddy: `saveBuddyRequest` in `src/lib/server/app/buddy.ts`; a People write puts back only the cells in `PEOPLE_FIELD` after a read. Every write goes through the outbox, `src/lib/server/sync/outbox.ts`.
+- Shifts rows: `src/lib/server/app/book.ts` and `src/lib/server/sync/shiftCells.ts`. The Sheet log: `src/lib/server/sync/sheetLog.ts` (`stackCells` decides the cells, `syncStack` links, claims and writes). People's Runner column: `RUNNER_HEADER` in `src/lib/workbook/shape.ts`, read by `src/lib/workbook/tabs/people.ts`, stored as `can_run_sheets` by `src/lib/server/mirror/store.ts`; the app never writes it. People's Requested buddy: `saveBuddyRequest` in `src/lib/server/app/buddy.ts`; a People write puts back only the cells in `PEOPLE_FIELD` after a read. Every write goes through the outbox, `src/lib/server/sync/outbox.ts`.
 - Keep the rules: a row is found by its hidden ID; the app never appends a Sheet log row or stamps a Sheet log ID; a write expects the row's identity cells (Circulator on the Sheet log) and is held when they changed; a cell someone typed is never written over; the "on" dates (Delivered on, Picked up on, Keeper received on) and Signatures counted are never written.
 - Imports run one way: `history.ts` imports nothing from `src/lib/server/sync/`, and the outbox imports neither `book.ts` nor the Sheet log writer.
 - The tests are `tests/sync/sheetLog.test.ts`, `tests/sync/outbox.test.ts` and `tests/app/book-synced.test.ts`. The rules are spec section 5.5 (W2 to W13) in `docs/superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-design.md`.
@@ -59,9 +59,20 @@ Each section names the file to edit, the test that judges it, and the check that
 ## Change the sheets question or the report
 
 - The volunteer's pages are `src/routes/(public)/v/[token]/sheets/` and `src/routes/(public)/v/[token]/report/`; the organizer's are `src/routes/(app)/people/[key]/sheets/` and `src/routes/(app)/people/[key]/report/`, with the forms `SheetsForm.svelte` and `ReportForm.svelte` in `src/lib/components/`.
+- I need more sheets: `src/lib/server/app/moreSheets.ts`, its page `src/routes/(public)/v/[token]/more/`, and the tag rule in `src/lib/schedule/sheetsTag.ts`.
+- The calendar file or Before your shift: `src/lib/schedule/ics.ts`, `src/lib/schedule/beforeShift.ts` (the one list; flip a line's `dennis` flag once he approves it), the endpoint `src/routes/(public)/v/[token]/calendar.ics/+server.ts`, and the Booked screen in `src/routes/(public)/v/[token]/+page.svelte`.
 - Saving: `src/lib/server/app/sheetPlan.ts` and `src/lib/server/app/report.ts`. The words and the report's next screen: `src/lib/schedule/sheets.ts`. Who holds what: `src/lib/schedule/custody.ts`.
+- The volunteer's follow-up (spec 6) keeps its answers in the address (`src/lib/schedule/followUp.ts`) and writes once, on Send (`sendReport` in `report.ts`), with any ask for more sheets (`askMoreIn` in `moreSheets.ts`) in the same transaction and batch. The band on the own link comes from `reportDue`.
 - Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
-- The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts` and `tests/schedule/custody.test.ts`.
+- The tests are `tests/app/sheetPlan.test.ts`, `tests/app/report.test.ts`, `tests/schedule/sheets.test.ts`, `tests/schedule/custody.test.ts`, `tests/schedule/followUp.test.ts` and the follow-up screens in `tests/routes/personLinks.test.ts`.
+
+## Change a runner's Sheet runs
+
+- The view is the Sheet runs branch of `src/routes/(public)/v/[token]/+page.svelte` (the switch, What you're carrying, the run calendar, the day's runs, the Done screen); its data is `runnerView` and the runner actions (`takerun`, `cantdo`, `whenwhere`, `carry`, `rundone`, `fromstock`) in `+page.server.ts`.
+- The rules are in `src/lib/server/app/runner.ts`: `setWhenWhere`, `setCarrying` and `signedTotal`, `cantDo` with `giverFirst` and `personForOrganizer`, `openRunsNear` and `takeRun` (the pool). Who gave a run is set by `planRunIn` in `src/lib/server/app/petition.ts`.
+- The calendar is `ShiftCalendar.svelte` with `kind="runs"`, fed by `runDays` in `src/lib/schedule/calendarMonth.ts`; the phone's day is `DaySheet.svelte`.
+- The tests are `tests/app/runner.test.ts`, the Sheet runs block in `tests/routes/personLinks.test.ts`, `tests/schedule/calendarMonth.test.ts` and `tests/components/shiftCalendar.test.ts`.
+- The preview's made-up runner is `/v/preview-link-for-a-made-up-volunteer-000002` (`seedRunner` in `src/lib/server/dev.ts`, after `?dev-move`).
 
 ## Change the pipeline
 
