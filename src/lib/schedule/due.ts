@@ -26,7 +26,7 @@ export function dueFor(o: {
 	if (kind === 'report' && shiftDate) {
 		const at = zonedInstant(addDays(shiftDate, 1), '09:00', zone);
 		const left = LATE.reportAskDays - daysBetween(shiftDate, todayIn(zone, now));
-		return { at, words: left <= 1 ? 'Last day to ask' : `${left} days left to ask`, soon: false };
+		return { at, words: left <= 0 ? 'Last day to ask' : left === 1 ? '1 day left to ask' : `${left} days left to ask`, soon: false };
 	}
 	return { at: offeredAt, words: 'Send now', soon: false };
 }

@@ -42,7 +42,7 @@ describe('dueFor', () => {
 		expect(left('2026-12-05').words).toBe('3 days left to ask');
 		expect(left('2026-12-06').words).toBe('4 days left to ask');
 		expect(left('2026-12-02').words).toBe('Last day to ask');
-		expect(left('2026-12-03').words).toBe('Last day to ask');
+		expect(left('2026-12-03').words).toBe('1 day left to ask');
 		expect(left('2026-12-05').soon).toBe(false);
 		expect(left('2026-12-05').at.toISOString()).toBe('2026-12-06T14:00:00.000Z');
 	});
