@@ -546,3 +546,12 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | The pickup run Send opens, changes or calls off is tracked in Send's batch (review M1); a Send with no way back (No, or no signatures) calls off the booking's live open pickup run (M2). The booking's attendance and count stay untracked (PF10). | Undo of a Send now takes back the run too. | None known. |
 | Thanks leaves out the count line for 0 signatures (review M4). | The mockup has no words for 0, and "your 0 signatures" reads oddly. | None known. |
 | "I already have sheets" is the person's answer, not one booking's: any plan with `has` of have turns every coming booking's tag to in hand (spec 4.4), unless an open ask for more sheets was made after that answer and no sheets have reached them since, then every booking reads on the way. | Spec 4.4 words it as what the person said; a booking with no plan of its own read "on the way" beside one that said have. | An ask made before the have answer no longer turns the tag; the answer is newer. |
+
+## 2026-12-07, the Runner column and run fields (Task E1)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| People's optional "Runner" column sets `person.can_run_sheets` on every read, through the same yes reader as the other Yes columns (Yes, Y, True, a tick or x). Blank, No, anything else, or no Runner column means not a runner. | A read used to reset the tick to false, because the mirror row never named it. Now the column is the source in a read. A workbook without the column still reads with no problem. | None known. |
+| The writer never writes the Runner column, and a People write puts back only `PEOPLE_FIELD` cells, so `can_run_sheets` is taken from the read. | The app marks runners in a moved group, which is never read. In a synced group the workbook is the place to mark one. | None known. |
+| The migration adds `sheet_run` `when_where`, `when_where_by`, `when_where_at`, `assigned_by` (the organizer's email) and `asked` (false), and `org.runner_pool` (false). No screen or setting uses them yet. | Stage E builds on them. The runner pool stays off until Lea, Dennis and Stuart answer 13.2. | None known. |
+| In a synced group, the Runner tick on a person's page is overwritten by the next read from the column. | Same rule as every other mirrored cell. A tick there does not stick; the column is the way. | An organizer may expect the tick to stick; Stage E can say so on the person page. |

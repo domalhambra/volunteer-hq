@@ -397,6 +397,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				usual_times: p.usualTimes,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: p.requestedBuddy,
+				can_run_sheets: p.runner,
 				source_tab: p.sourceTab,
 				is_new: p.isNew
 			}))

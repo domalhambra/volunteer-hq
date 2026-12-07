@@ -54,6 +54,8 @@ export const org = pgTable('org', {
 	drop_spots: jsonb('drop_spots').$type<DropSpot[]>().notNull().default([]),
 	// Whether volunteers print their own sheets.
 	print_own: boolean('print_own').notNull().default(false),
+	// Whether any runner can take an unassigned run (spec 13.2). Off by default; no setting yet.
+	runner_pool: boolean('runner_pool').notNull().default(false),
 	// When sync was last turned on.
 	sync_since: timestamp('sync_since', { withTimezone: true }),
 	// A drain of this group's writes runs until then. A drain takes it only when it
@@ -674,7 +676,15 @@ export const sheet_run = pgTable('sheet_run', {
 	// set when the pickup is made. Null on rows made before the link; those keep the date rule.
 	booking_key: text('booking_key'),
 	// A pickup's drop-off (Dom, 2026-12-06): the delivery run that brought that booking its sheets; null when none did.
-	closes_run: uuid('closes_run')
+	closes_run: uuid('closes_run'),
+	// "When and where": one free-text line saved by the runner or an organizer, with who and when (spec 7, 10).
+	when_where: text('when_where'),
+	when_where_by: text('when_where_by'),
+	when_where_at: timestamp('when_where_at', { withTimezone: true }),
+	// The organizer who gave the run: their email. "I can't do it" hands the run back to them.
+	assigned_by: text('assigned_by'),
+	// "Ask the runners": set on one run when the runner pool is on.
+	asked: boolean('asked').notNull().default(false)
 });
 
 /** The plan for the sheets of one booking: what the person has, who gives them, who collects them. */
