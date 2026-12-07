@@ -45,6 +45,7 @@ describe('every page is on the tokens and the materials', () => {
 	// These pages hold a primary in each of several states that never show together; the
 	// rendered pages are checked state by state in tests/routes/app.test.ts, connect.test.ts, join.test.ts and ownLink.test.ts.
 	const ONE_PER_STATE = [
+		'src/routes/(app)/people/[key]/+page.svelte',
 		'src/routes/(app)/book/+page.svelte',
 		'src/routes/(app)/import/+page.svelte',
 		'src/routes/home/connect/+page.svelte',

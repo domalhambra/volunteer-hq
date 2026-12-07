@@ -266,6 +266,21 @@ describe('applyRead', () => {
 		expect(after.id).toBe(before.id);
 	});
 
+	test('a person\'s reviewed time and reviewer survive the next read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const at = new Date('2025-12-02T12:00:00Z');
+		await forOrg(db, a).update(schema.person, { reviewed_at: at, reviewed_by: 'dana@example.org' }, eq(schema.person.source_key, AVERY));
+
+		await applyRead(db, a, read(withCell('People', 2, 'Notes', 'Changed later')), LATER);
+
+		const after = await one(forOrg(db, a).select(schema.person, eq(schema.person.source_key, AVERY)));
+		expect(after.notes).toBe('Changed later');
+		expect(after.reviewed_at?.getTime()).toBe(at.getTime());
+		expect(after.reviewed_by).toBe('dana@example.org');
+	});
+
 	test('a good read replaces the open Sheet log rows', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');

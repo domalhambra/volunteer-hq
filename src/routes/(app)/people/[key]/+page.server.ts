@@ -8,7 +8,9 @@ import { AREAS, GOOD_TO_KNOW, personDetail } from '../../../../lib/server/app/pe
 import {
 	addNote,
 	CONTACT_KINDS,
+	isHeld,
 	logContact,
+	markReviewed,
 	PERSON_FIELDS,
 	setFollowUp,
 	setLabel,
@@ -227,6 +229,8 @@ export const load: PageServerLoad = async (event) => {
 			: 'No contact written down yet.',
 		moved,
 		canAnswer: canChange(org.mode),
+		// A new sign-up nobody has looked at: held on the sign-up link until an organizer marks it reviewed.
+		held: isHeld(found.person),
 		spots,
 		links,
 		petitionOn: org.petition_on,
@@ -327,6 +331,12 @@ export const actions: Actions = {
 		if (!done.ok) return fail(400, { error: done.why });
 		flash(event.cookies, done.words);
 		redirect(303, back(event.params.key!));
+	},
+	/** "Mark reviewed": an organizer has looked at a new sign-up, so the sign-up link lets them through. */
+	reviewed: async (event) => {
+		// Reviewed lives only in the app, so a synced group's organizers mark it too, not only a moved group's.
+		const { member, org } = answerer(event);
+		return done(event, await markReviewed(getDb(), org.id, member.email, event.params.key!));
 	},
 	/** Requested buddy, moved groups: a name picked from People or typed. */
 	buddy: async (event) => {

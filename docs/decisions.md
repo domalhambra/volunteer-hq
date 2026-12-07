@@ -491,3 +491,12 @@ Spec: `superpowers/specs/2026-12-05-sheets-at-sign-up-and-after-event-report-des
 | The endpoint finds the person by token, serves only their coming, not cancelled bookings, and returns 404 for an unknown token or a `?b=` that is not one of them. | One person never sees another's shifts. | None known. |
 | The calendar file is offered on the Booked screen only. Spec 4.7 also says "from each shift in Your shifts"; the mockup's Your shifts has no such key, so it is not built (the mockup is the authority for layout). | Mockup parity. | A volunteer who skipped the file at booking has no key for it later; ask Dom. |
 | Before your shift is one list in `src/lib/schedule/beforeShift.ts`, with four lines marked `dennis: true` that stay out of the screen and the file until he approves them. The screen labels the list "Draft for Dennis to approve". | Spec 4.6. | None known. |
+
+## 2026-12-07, Reviewed (Task C1)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| `isHeld` holds a person with no `reviewed_at` whose `source_tab` is `Signups`, `Form responses (raw)` or `Sign-up page`. The first two are the web-form tabs the workbook reader files Setup-form answers under; the third is the moved group's own sign-up. `Phone & text signups`, `Imported list`, `People` and `App` are not held: an organizer made those rows. | Spec 5: a person an organizer adds is reviewed; one who came in through the Setup form or the sign-up page is held. The spec does not name `Phone & text signups`; an organizer keys those in from a call or text. | If Lea wants phone and text sign-ups reviewed too, add the tab to `HELD_SOURCES` in `personEdit.ts`. |
+| The migration sets `reviewed_at = now()` and `reviewed_by = 'before review existed'` for every person already there. | Spec 5 and 10: nobody on People at launch is held. A reason in `reviewed_by` tells them apart from a person an organizer marked. | None known. |
+| `markReviewed` runs under `answerer`, not `changer`: a synced group's organizers can mark a person reviewed, though they cannot edit the person in the app. The button shows when `canAnswer`. Reviewed is app-only (kept on read), never written to the workbook. | The live group is synced; `changer` would leave the button dead there. | None known. |
+| While a person is held, Mark reviewed is the one primary key on their page; Put somewhere (moved groups) drops to the action style. The words come from the brief; the spec gives none. | One primary action per screen. | Dom may want other words. |

@@ -173,6 +173,9 @@ export const person = pgTable(
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
 		requested_buddy: text('requested_buddy'),
+		// When an organizer looked at a new sign-up, and who. Null holds a sign-up on the sign-up link. App-only: a read keeps it.
+		reviewed_at: timestamp('reviewed_at', { withTimezone: true }),
+		reviewed_by: text('reviewed_by'),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('person_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -429,6 +432,7 @@ export const signup_answer = pgTable(
  * leaves them as they are: the workbook has no place for them.
  */
 export const KEPT_ON_READ: Record<string, readonly string[]> = {
+	person: ['reviewed_at', 'reviewed_by'],
 	shift: ['after_note'],
 	booking: ['plus_one', 'attendance', 'asked_at', 'answered_at', 'source', 'after_done', 'changed_by']
 };

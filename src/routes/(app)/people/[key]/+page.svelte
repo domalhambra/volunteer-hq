@@ -79,7 +79,16 @@
 				</div>
 			{/if}
 		</div>
-		{#if data.moved}
+		{#if data.held && data.canAnswer}
+			<div class="tools">
+				<form method="POST" action="?/reviewed">
+					<Button variant="primary">Mark reviewed</Button>
+				</form>
+				{#if data.moved}
+					<Button variant="action" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Put {first} somewhere</Button>
+				{/if}
+			</div>
+		{:else if data.moved}
 			<div class="tools">
 				<Button variant="primary" href={withFrom(`/book?person=${encodeURIComponent(data.key)}`, here)} job>Put {first} somewhere</Button>
 			</div>

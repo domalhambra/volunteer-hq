@@ -11,7 +11,7 @@ import * as bookRoute from '../../src/routes/(app)/book/+page.server';
 import * as personRoute from '../../src/routes/(app)/people/[key]/+page.server';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
-import { logContact } from '../../src/lib/server/app/personEdit';
+import { addPerson, isHeld, logContact, markReviewed } from '../../src/lib/server/app/personEdit';
 import { spotsFor } from '../../src/lib/server/app/refill';
 import { memberName, moveOver } from '../../src/lib/server/app/settings';
 import { eventFor, outcome } from '../helpers/event';
@@ -614,5 +614,52 @@ describe('spots that fit', () => {
 		expect(place.shifts.map((s) => s.key)).toEqual(['s:fri', 's:mon', 's:tue']);
 		const all = (await bookRoute.load(await eventFor(db, orgId, { path: '/book' }).then((e: any) => ({ ...e, url: new URL('http://localhost/book?person=' + encodeURIComponent(AVERY)) })))) as unknown as { fits: { shiftKey: string }[] };
 		expect(all.fits.map((f) => f.shiftKey)).toEqual(['s:fri']);
+	});
+});
+
+describe('Reviewed: a new sign-up is held until an organizer looks at it', () => {
+	const personOf = async (key: string) => (await db.select().from(schema.person).where(eq(schema.person.source_key, key)))[0];
+	const signUp = async (key: string, tab: string) => {
+		await db.insert(schema.person).values({ org_id: orgId, source_key: key, source_row: 0, name: 'Taylor Made', email: 'taylor@example.org', source_tab: tab, is_new: true });
+		return personOf(key);
+	};
+
+	test('a person an organizer adds is not held', async () => {
+		const added = await addPerson(db, orgId, 'o@example.org', { name: 'Robin Made', email: 'robin@example.org' });
+		expect(isHeld(await personOf(added.key))).toBe(false);
+	});
+
+	test('someone from the Setup form or the sign-up page is held; one from People is not', async () => {
+		expect(isHeld(await signUp('email:t1@example.org', 'Signups'))).toBe(true);
+		expect(isHeld(await signUp('email:t2@example.org', 'Form responses (raw)'))).toBe(true);
+		expect(isHeld(await signUp('email:t3@example.org', 'Sign-up page'))).toBe(true);
+		expect(isHeld(await signUp('email:t4@example.org', 'Imported list'))).toBe(false);
+		expect(isHeld(await personOf(AVERY))).toBe(false);
+	});
+
+	test('Mark reviewed lets them through, records who, and Undo holds them again', async () => {
+		await signUp('email:t1@example.org', 'Signups');
+		const done = await markReviewed(db, orgId, 'dana@example.org', 'email:t1@example.org');
+		expect(done?.words).toBe('Saved. Marked Taylor M. reviewed.');
+		const after = await personOf('email:t1@example.org');
+		expect(isHeld(after)).toBe(false);
+		expect(after.reviewed_by).toBe('dana@example.org');
+		expect(after.reviewed_at).toBeInstanceOf(Date);
+		expect(await markReviewed(db, orgId, 'dana@example.org', 'email:nobody@example.org')).toBeNull();
+	});
+
+	test('the person page offers Mark reviewed as its one primary action while held, and not after', async () => {
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		await signUp('email:t1@example.org', 'Signups');
+		const html = async () => {
+			const event = await eventFor(db, orgId, { path: '/people/x', params: { key: 'email:t1@example.org' } });
+			return render(personPage as never, { props: { data: await personRoute.load(event as never), form: null } as never }).body;
+		};
+		const held = await html();
+		expect(held).toContain('Mark reviewed');
+		expect(held.match(/key-primary/g)).toHaveLength(1);
+		const event = await eventFor(db, orgId, { path: '/people/x', params: { key: 'email:t1@example.org' }, form: {} });
+		expect((await outcome(() => personRoute.actions.reviewed(event as never))).thrown).toMatchObject({ status: 303 });
+		expect(await html()).not.toContain('Mark reviewed');
 	});
 });
