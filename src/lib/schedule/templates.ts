@@ -9,7 +9,7 @@ export type FillIn =
 	| 'first name' | 'shift' | 'place' | 'date' | 'day' | 'time' | 'start time' | 'when'
 	| 'your link' | 'yes or no link' | 'form link' | 'sheets link' | 'report link'
 	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week' | 'free link'
-	| 'volunteer' | 'runner' | 'runs link' | 'schedule';
+	| 'volunteer' | 'runner' | 'runs link' | 'schedule' | 'long date' | 'sheets';
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'reminder-confirmed' | 'reminder-place' | 'report'
@@ -19,7 +19,7 @@ export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week', 'free link',
-	'volunteer', 'runner', 'runs link', 'schedule'
+	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
 ];
 
 /** Several lines, so not for a subject. */
@@ -49,10 +49,10 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		name: 'Shift changed',
 		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
 	},
-	ask: { name: 'A spot opened up', may: ['first name', 'place', 'date', 'time', 'yes or no link'], must: ['yes or no link'], bcc: false },
+	ask: { name: 'A spot opened up', may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'], must: ['yes or no link'], bcc: false },
 	free: { name: 'Who is free next week', may: ['week', 'free link'], must: ['free link'], bcc: true },
 	link: { name: 'Their own page', may: ['first name', 'your link'], must: ['your link'], bcc: false },
-	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'place', 'runs link'], must: ['runs link'], bcc: false },
+	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'], bcc: false },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false }
 };
 
@@ -175,7 +175,7 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 		},
 		ask: {
 			subject: 'Can you take a spot at {place}?',
-			body: `Hi {first name}. A spot opened up at {place}, {date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n${sign}`
+			body: `Hi {first name}. A spot opened up at {place}, {long date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n${sign}`
 		},
 		free: {
 			subject: 'Can you help the week of {week}?',
@@ -189,7 +189,7 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 		},
 		runner: {
 			subject: 'Petition sheets to {volunteer}, {date}',
-			body: `Hi {runner}. Could you drop off petition sheets with {volunteer} on {date}?\n\n{place}\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n${sign}`
+			body: `Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n${sign}`
 		},
 		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` }
 	};

@@ -327,6 +327,7 @@ export function ask(o: {
 		'first name': first(o.name),
 		place: o.shift.where,
 		date: shortDateWords(o.shift.date),
+		'long date': dateWords(o.shift.date),
 		time: timeWords(o.shift.start, o.shift.end),
 		'yes or no link': o.link ?? null
 	});
@@ -573,7 +574,9 @@ export function runnerRequest(o: {
 					runner: first(o.runner),
 					volunteer: first(o.volunteer),
 					date: shortDateWords(o.date),
-					place: placeLines(o.where, o.address) || null,
+					'long date': dateWords(o.date),
+					sheets: String(o.sheets ?? 'some'),
+					place: placeLines(o.where, o.address) || 'Ask me for the address.',
 					'runs link': o.link ?? null
 				})
 			: null;

@@ -55,6 +55,25 @@ const CASES: [TemplateKey, string, Build][] = [
 	['report', 'weeks later', (link, template) => howDidItGo({ ...base, link, today: '2025-12-29', template })],
 	['changed', 'moved', (link, template) => changed({ ...base, from: SHIFT, to: NO_ADDRESS, link, template })],
 	['changed', 'called off', (link, template) => changed({ ...base, from: SHIFT, to: null, link, template })],
+	[
+		'runner',
+		'a count, a home address',
+		(link, template) =>
+			runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin Sample', email: 'robin@example.org', volunteer: 'Sky Example', address: '1 Sample Ct', where: null, date: SHIFT.date, sheets: 20, group: GROUP, link, template })
+	],
+	[
+		'runner',
+		'no count, no place',
+		(link, template) =>
+			runnerRequest({ runId: 'r2', kind: 'delivery', runner: 'Robin', email: null, volunteer: 'Sky', address: null, where: null, date: NO_ADDRESS.date, sheets: null, group: GROUP, link, template })
+	],
+	[
+		'runner',
+		'a place and an address',
+		(link, template) =>
+			runnerRequest({ runId: 'r3', kind: 'delivery', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: '1 Sample Ct, Unit 2', where: 'Example Market', date: SHIFT.date, sheets: 1, group: GROUP, link, template })
+	],
+	['ask', 'nobody else on', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
 	['link', 'own page', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
 	[
 		'week',
@@ -119,32 +138,18 @@ describe("a default template writes today's words exactly", () => {
 });
 
 /**
- * Three emails whose words today no fill-in can say. Each test pins the one
- * difference, so nothing else changes when the tab is first read.
+ * Two emails whose words today no fill-in can say (accepted). Each test pins
+ * the one difference, so nothing else changes when the tab is first read.
  */
 describe('where the default cannot be today\'s words', () => {
-	test('ask: {date} is the short date; the partners sentence has no fill-in', () => {
-		const build = (template?: Template | null, partners: string[] = []) => ask({ ...base, about: 'ask:b1', partners, link: LINK, template });
+	test('ask with others on the shift: the with-clause has no fill-in', () => {
+		const build = (template?: Template | null, link: string | null = LINK) => ask({ ...base, about: 'ask:b1', partners: ['Blake', 'Casey'], link, template });
 		const today = build();
 		const t = build(D.ask);
 		expect(t.subject).toBe(today.subject);
-		expect(t.body).toBe(today.body.replace(dateWords(SHIFT.date), shortDateWords(SHIFT.date)));
-		expect(build(D.ask, ['Blake']).body).toBe(t.body);
-		expect(build(null, ['Blake']).body).toContain(', with Blake.');
-		// Mirror: today's words.
-		expect(parts(ask({ ...base, about: 'ask:b1', partners: [], link: null, template: D.ask }))).toEqual(
-			parts(ask({ ...base, about: 'ask:b1', partners: [], link: null }))
-		);
-	});
-
-	test('runner: {date} is the short date, and the count has no fill-in', () => {
-		const build = (template?: Template | null, link: string | null = LINK) =>
-			runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin Sample', email: 'robin@example.org', volunteer: 'Sky Example', address: '1 Sample Ct', where: null, date: SHIFT.date, sheets: 20, group: GROUP, link, template });
-		const today = build();
-		const t = build(D.runner);
-		expect(t.subject).toBe(today.subject);
-		expect(t.body).toBe(today.body.replace('drop off 20 petition', 'drop off petition').replace(dateWords(SHIFT.date), shortDateWords(SHIFT.date)));
-		expect(parts(build(D.runner, null))).toEqual(parts(build(null, null)));
+		expect(today.body).toContain(', with Blake and Casey.');
+		expect(t.body).toBe(today.body.replace(', with Blake and Casey.', '.'));
+		expect(parts(build(D.ask, null))).toEqual(parts(build(null, null)));
 	});
 
 	test('free: {week} names Monday to Sunday, where the subject names Monday', () => {
@@ -161,13 +166,7 @@ describe('where the default cannot be today\'s words', () => {
 describe('a changed template changes the email', () => {
 	const ALL: [TemplateKey, Build][] = [
 		...CASES.map(([k, , b]) => [k, b] as [TemplateKey, Build]),
-		['ask', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
 		['free', (link, template) => whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: [], group: GROUP, link, template })],
-		[
-			'runner',
-			(link, template) =>
-				runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: null, where: 'Example Market', date: SHIFT.date, sheets: null, group: GROUP, link, template })
-		]
 	];
 	const seen = new Set<TemplateKey>();
 	for (const [key, build] of ALL) {
@@ -198,6 +197,17 @@ describe('fill-in values', () => {
 	test('{when} uses the builder\'s today', () => {
 		const t = { subject: 's', body: '{when} {report link}' };
 		expect(howDidItGo({ ...base, link: LINK, today: '2025-12-05', template: t }).body).toBe(`on Thursday ${LINK}/report?booking=b1`);
+	});
+
+	test('{long date} is the date as a body writes it; {sheets} the count or "some"', () => {
+		const t = { subject: '{date}', body: '{long date}; {sheets}; {place} {runs link}' };
+		const run = (sheets: number | null, address: string | null) =>
+			runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin', email: null, volunteer: 'Sky', address, where: null, date: SHIFT.date, sheets, group: GROUP, link: LINK, template: t });
+		expect(run(40, '1 Sample Ct')).toMatchObject({ subject: 'Dec 4', body: `Thursday, December 4; 40; 1 Sample Ct ${LINK}` });
+		expect(run(null, null).body).toBe(`Thursday, December 4; some; Ask me for the address. ${LINK}`);
+		expect(ask({ ...base, about: 'ask:b1', partners: [], link: LINK, template: { subject: 's', body: '{long date} {yes or no link}' } }).body).toBe(
+			`Thursday, December 4 ${LINK}`
+		);
 	});
 
 	test('ask gets no {with line}', () => {

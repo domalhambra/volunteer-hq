@@ -39,8 +39,9 @@ A fill-in is a name in curly braces. Matching ignores case and spaces at either 
 |---|---|
 | `{first name}` | the volunteer's first name |
 | `{shift}` | date, time, place and address, on up to four lines |
-| `{place}` | the place |
+| `{place}` | the place. In the runner email: the drop-off place and the volunteer's address, each once, or "Ask me for the address." when there is neither |
 | `{date}` | short date, as the subjects show it today |
+| `{long date}` | the date as a body writes it today ("Thursday, December 4"). `ask` and `runner` only |
 | `{day}` | weekday |
 | `{time}` | start to end |
 | `{start time}` | start only |
@@ -59,9 +60,10 @@ A fill-in is a name in curly braces. Matching ignores case and spaces at either 
 | `{volunteer}` | the volunteer's first name (runner email) |
 | `{runner}` | the runner's first name |
 | `{runs link}` | the runner's own page |
+| `{sheets}` | how many sheets to drop off, as the runner email words it today ("40", or "some" when no count is known). `runner` only |
 | `{schedule}` | the week's opening sentence and every shift that week, by day, as the app writes them today. The organizer's own note, typed on the page, still goes above the email |
 
-Which email may use which, and which it needs, is the mockup's table, with two changes: `ask` may not use `{with line}` (its one-line email has no line to give it), and the runner email covers a drop-off only; a pickup request keeps the app's own words. It (`may` and `must` per email) and moves into code as one list (`src/lib/schedule/templates.ts`). A Bcc email (`reminder-place`, `free`) may use no personal fill-in.
+Which email may use which, and which it needs, is the mockup's table, with three changes: `ask` may not use `{with line}` (its one-line email has no line to give it); the runner email covers a drop-off only, and a pickup request keeps the app's own words; and `ask` and `runner` may use `{long date}`, `runner` also `{sheets}`, so their default words read as today. It (`may` and `must` per email) and moves into code as one list (`src/lib/schedule/templates.ts`). A Bcc email (`reminder-place`, `free`) may use no personal fill-in.
 
 ## Building an email
 

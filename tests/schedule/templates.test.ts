@@ -53,6 +53,12 @@ describe('checkTemplate', () => {
 	it('follows the order of precedence', () => {
 		expect(checkTemplate('free', t('{shift}', '{frist}')).kind).toBe('unknown');
 	});
+	it('lets ask and runner use {long date}, and runner alone {sheets}', () => {
+		expect(checkTemplate('ask', t('s', '{long date} {yes or no link}')).tone).toBe('green');
+		expect(checkTemplate('runner', t('s', '{long date} {sheets} {runs link}')).tone).toBe('green');
+		expect(checkTemplate('ask', t('s', '{sheets} {yes or no link}'))).toMatchObject({ kind: 'unfit', fillIn: 'sheets' });
+		expect(checkTemplate('booked', t('s', '{long date}'))).toMatchObject({ kind: 'unfit', fillIn: 'long date' });
+	});
 	it('ignores case and end spaces', () => {
 		expect(checkTemplate('booked', t('Hi', 'Hi { First Name }')).kind).toBe('ok');
 	});
@@ -86,6 +92,11 @@ describe('renderTemplate', () => {
 		expect(renderTemplate(t('s', 'Go: {your link}'), { 'your link': null })).toBeNull();
 		expect(renderTemplate(t('s', 'Go: {your link}'), {})).toBeNull();
 		expect(renderTemplate(t('s', 'Go: {your link}'), { 'your link': 'x.example/v/1' })?.body).toBe('Go: x.example/v/1');
+	});
+	it('puts in {long date} and {sheets}', () => {
+		expect(renderTemplate(t('s', 'On {Long Date}, {sheets} sheets'), { 'long date': 'Thursday, December 4', sheets: 'some' })?.body).toBe(
+			'On Thursday, December 4, some sheets'
+		);
 	});
 	it('reads only values it was given, never inherited ones', () => {
 		const r = renderTemplate(t('Hi {constructor}', 'A\n{toString}\n{__proto__}\nB'), {});
