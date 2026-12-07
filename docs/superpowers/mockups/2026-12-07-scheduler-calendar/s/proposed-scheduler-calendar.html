@@ -276,7 +276,7 @@ function calScreen(){
  if(S.notice)lines.push(`<p class="notice" role="status">${S.notice}</p>`);
  if(S.swap){const o=of(S.swap);lines.push(`<p class="swap">Pick the new shift. Your ${shortDay(o.day)} spot stays yours until you book the new one. <button class="linkb" data-unswap>Never mind</button></p>`)}
  else if(S.booked.length)lines.push(`<p class="mine-line">You have ${S.booked.length} ${S.booked.length===1?'shift':'shifts'} coming up. <button class="linkb" data-nav="mine">See my shifts</button></p>`);
- const head=`<h1>Hi Rowan</h1><p>${desk()?'Pick a day on the calendar. Its shifts show on the right.':'Pick a day to see its shifts.'}</p>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
+ const head=`<h1>Hi Rowan</h1><p>Pick a day you're available on the calendar to see shifts.</p>${S.welcome?'<p class="quiet">This is your own page. Bookmark it to come back.</p>':''}${lines.join('')}`;
  if(!desk())return head+calHTML();
  const d=S.day||firstOpenDay();
  const right=S.screen==='book'?bookPanel():S.screen==='done'?donePanel():dayPanel(d);

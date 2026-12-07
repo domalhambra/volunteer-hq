@@ -58,4 +58,5 @@ The sign-up link opens a person's own page from their phone or email alone, so a
 - **Add to my calendar on the booked screen (Dom, 2026-12-07).** A calendar file the volunteer saves, so their own phone or computer reminds them the day before; the app still sends nothing. In the mockup it is the screen's primary key; Book another shift becomes primary once it is used.
 - **Open spots as the app's marks (Dom asked for it more visual, 2026-12-07).** One dot per spot: filled is taken, an amber ring is open, with "2 of 4 spots open" beside them. No names.
 - **Sign-up line in Dom's words (2026-12-07).** See the sign-up link above.
+- **Calendar line in Dom's words (2026-12-07).** Under "Hi Rowan", at both widths: "Pick a day you're available on the calendar to see shifts."
 - **Proposed, from the second sweep of the call and Lea's to-do doc (2026-12-07), for Dom to confirm:** the delivery step asks no address or time, only pick up or drop off and how many sheets, with "We text you to set when and where" (Lea drives to people and settles it by text); an unreviewed sign-up on the sign-up link is held, not booked.
