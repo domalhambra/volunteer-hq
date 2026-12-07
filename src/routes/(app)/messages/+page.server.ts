@@ -2,8 +2,9 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../lib/server/db/client';
 import { flash, organizer } from '../../../lib/server/app/guard';
-import { bringBack, dismissMessage, markSent, messageFolds, offers, oneMessage, sentMarks, undoSent, type Done } from '../../../lib/server/app/outbox';
+import { bringBack, dismissMessage, markSent, messageFolds, oneMessage, sentMarks, undoSent, type Done } from '../../../lib/server/app/outbox';
 import { readGroup } from '../../../lib/server/mirror/screens';
+import { offersFor } from '../../../lib/server/app/waiting';
 import { STEPS, stepOfAbout, type StepSlug } from '../../../lib/schedule/steps';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits } from '../../../lib/server/app/mode';
@@ -34,7 +35,7 @@ export const load: PageServerLoad = async (event) => {
 		};
 	}
 	// The step home (spec 5.1): four steps in pipeline order, each with its count and who is next.
-	const [waiting, folds] = await Promise.all([offers(db, group, now, event.url.origin), messageFolds(db, group, now, member.email)]);
+	const [waiting, folds] = await Promise.all([offersFor(event, group, now), messageFolds(db, group, now, member.email)]);
 	const steps: StepTile[] = STEPS.map((s) => {
 		const mine = waiting.filter((o) => o.step === s.slug);
 		const first = mine[0];

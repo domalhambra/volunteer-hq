@@ -8,7 +8,7 @@ const FUTURE = '2999-01-01';
 const PAST = '2000-01-01';
 
 describe('Messages by step backfill', () => {
-	test('the backfill stamps waiting app bookings and leaves the rest null', async () => {
+	test('the backfill stamps waiting app bookings a week back and leaves the rest null', async () => {
 		const db = await testDb();
 		const orgId = await makeOrg(db, 'Made Up Group');
 		await db.insert(shift).values([
@@ -21,6 +21,8 @@ describe('Messages by step backfill', () => {
 		await db.insert(booking).values([
 			row('b:organizer', 'organizer', 'booked', 'shift:future', 0),
 			row('b:signup', 'signup', 'confirmed', 'shift:future', 1),
+			// The old page never offered You're booked for a booking on the volunteer's own link.
+			row('b:volunteer', 'volunteer', 'booked', 'shift:future', 5),
 			row('b:workbook', 'workbook', 'booked', 'shift:future', 2),
 			row('b:sent', 'organizer', 'booked', 'shift:future', 3),
 			row('b:past', 'organizer', 'booked', 'shift:past', 4)
@@ -30,16 +32,25 @@ describe('Messages by step backfill', () => {
 
 		const file = readFileSync('drizzle/0021_messages_by_step.sql', 'utf8');
 		const backfill = file.split('--> statement-breakpoint').pop()!;
+		const before = Date.now();
 		await db.execute(sql.raw(backfill));
+		const after = Date.now();
 
 		const rows = await db.select().from(booking).where(eq(booking.org_id, orgId));
 		const stamped = Object.fromEntries(rows.map((r) => [r.source_key, r.booked_seen_at !== null]));
 		expect(stamped).toEqual({
 			'b:organizer': true,
 			'b:signup': true,
+			'b:volunteer': false,
 			'b:workbook': false,
 			'b:sent': false,
 			'b:past': false
 		});
+		// About 7 days before now, so deploy day is not inside any reminder window (which would hold back the reminder).
+		const week = 7 * 86_400_000;
+		for (const r of rows.filter((x) => x.booked_seen_at)) {
+			expect(r.booked_seen_at!.getTime()).toBeGreaterThanOrEqual(before - week - 1000);
+			expect(r.booked_seen_at!.getTime()).toBeLessThanOrEqual(after - week + 1000);
+		}
 	});
 });

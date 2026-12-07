@@ -104,6 +104,10 @@ export async function reminders(
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
 	const moved = canChange(group.mode);
 	const dismissed = await dismissedAbouts(db, group.id);
+	// Each person's own link, in one read, only where the volunteer's pages exist.
+	const tokens = moved
+		? await personTokens(db, group.id, views.flatMap((v) => v.people.filter((x) => x.state !== 'pencilled').map((x) => x.personKey)))
+		: null;
 	// With the petition on, each reminder to one person carries a line about their sheets (spec 7).
 	const bookingKeys = views.flatMap((v) => v.people.map((p) => p.bookingKey));
 	const [plans, runs] =
@@ -130,7 +134,7 @@ export async function reminders(
 		for (const v of views.filter((x) => x.date === date && x.people.length)) {
 			const each: Message[] = [];
 			for (const p of v.people.filter((x) => x.state !== 'pencilled')) {
-				const link = moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null;
+				const link = tokens ? `${origin}/v/${tokens.get(p.personKey)}` : null;
 				each.push(
 					reminder({
 						bookingKey: p.bookingKey,
@@ -226,24 +230,24 @@ async function reportItems(db: Db, group: Group, now: Date, origin: string): Pro
 	]);
 	const finished = new Set(reports.filter((r) => r.finished_at).map((r) => r.booking_key));
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
-	const moved = canChange(group.mode);
-	const out: { message: Message; shift: ShiftView }[] = [];
-	for (const v of ended) {
-		for (const p of v.people.filter((x) => x.state !== 'pencilled' && !finished.has(x.bookingKey))) {
-			const m = howDidItGo({
-				bookingKey: p.bookingKey,
-				personKey: p.personKey,
-				name: p.name,
-				email: emailOf.get(p.personKey) ?? null,
-				shift: facts(v),
-				group: group.name,
-				link: moved ? `${origin}/v/${await personToken(db, group.id, p.personKey)}` : null,
-				today
-			});
-			if (!dismissed.has(m.about)) out.push({ message: m, shift: v });
-		}
-	}
-	return out;
+	const asked = ended.flatMap((v) =>
+		v.people.filter((x) => x.state !== 'pencilled' && !finished.has(x.bookingKey) && !dismissed.has(`report:${x.bookingKey}`)).map((p) => ({ v, p }))
+	);
+	// Each person's own link, in one read, only where the volunteer's pages exist.
+	const tokens = canChange(group.mode) ? await personTokens(db, group.id, asked.map((a) => a.p.personKey)) : null;
+	return asked.map(({ v, p }) => ({
+		shift: v,
+		message: howDidItGo({
+			bookingKey: p.bookingKey,
+			personKey: p.personKey,
+			name: p.name,
+			email: emailOf.get(p.personKey) ?? null,
+			shift: facts(v),
+			group: group.name,
+			link: tokens ? `${origin}/v/${tokens.get(p.personKey)}` : null,
+			today
+		})
+	}));
 }
 
 /**
@@ -303,9 +307,13 @@ const shiftWhat = (s: ShiftView) => `${dayWords(s.date).split(' ')[0]} ${shortDa
 
 const started = (s: ShiftView, zone: string, now: Date) => zonedInstant(s.date, s.start, zone) <= now;
 
-/** Every `about` sent or dismissed: neither is offered again. */
-async function handledAbouts(db: Db, orgId: string): Promise<Set<string>> {
-	return new Set((await forOrg(db, orgId).select(schema.message_sent)).map((r) => r.about));
+/**
+ * Every `about` sent or dismissed (`handled`: neither is offered again), and
+ * the ones marked sent alone (`sent`): a dismissed place email went to no one.
+ */
+async function handledAbouts(db: Db, orgId: string): Promise<{ handled: Set<string>; sent: Set<string> }> {
+	const rows = await forOrg(db, orgId).select(schema.message_sent);
+	return { handled: new Set(rows.map((r) => r.about)), sent: new Set(rows.filter((r) => r.kind !== 'dismissed').map((r) => r.about)) };
 }
 
 /** An offer for a message, or null for a kind that is in no step. */
@@ -418,7 +426,7 @@ async function changedOffers(db: Db, group: Group, now: Date, origin: string, ha
  * instead, whether it waits, was sent or was dismissed. The place email in Bcc
  * goes to everyone on the shift whose own reminder is still offered.
  */
-async function reminderOffers(db: Db, group: Group, now: Date, origin: string, handled: Set<string>): Promise<Offer[]> {
+async function reminderOffers(db: Db, group: Group, now: Date, origin: string, handled: Set<string>, sent: Set<string>): Promise<Offer[]> {
 	const contact = dennisWords(group).contact;
 	const days = await reminders(db, group, now, origin, { contact });
 	const keys = days.flatMap((d) => d.groups.flatMap((g) => g.shift.people.map((p) => p.bookingKey)));
@@ -429,8 +437,9 @@ async function reminderOffers(db: Db, group: Group, now: Date, origin: string, h
 	const out: Offer[] = [];
 	for (const { groups } of days) {
 		for (const g of groups) {
-			// The place email in Bcc went to everyone on the shift, so each own reminder is handled too.
-			if (handled.has(`reminder-place:${g.shift.key}`)) continue;
+			// The place email in Bcc, once sent, went to everyone on the shift, so each own reminder is handled too.
+			// A dismissed place email went to no one: each own reminder is still offered.
+			if (sent.has(`reminder-place:${g.shift.key}`)) continue;
 			const window = zonedInstant(addDays(g.shift.date, -2), '17:00', group.time_zone);
 			const kept = g.shift.people.filter((p) => {
 				const seen = seenAt.get(p.bookingKey);
@@ -520,13 +529,13 @@ async function sheetsOffers(db: Db, group: Group, now: Date, origin: string, han
  * sent or dismissed (spec 4).
  */
 export async function offers(db: Db, group: Group, now: Date, origin: string): Promise<Offer[]> {
-	const handled = await handledAbouts(db, group.id);
+	const { handled, sent } = await handledAbouts(db, group.id);
 	const [setup, sheets, bookedOnes, changedOnes, reminderOnes, reports] = await Promise.all([
 		setupOffers(db, group, now),
 		sheetsOffers(db, group, now, origin, handled),
 		bookedOffers(db, group, now, origin, handled),
 		changedOffers(db, group, now, origin, handled),
-		reminderOffers(db, group, now, origin, handled),
+		reminderOffers(db, group, now, origin, handled, sent),
 		reportItems(db, group, now, origin).then((xs) =>
 			xs.map((x) => offer(group, now, { message: x.message, offeredAt: now, shift: x.shift, what: shiftWhat(x.shift), note: 'No report yet' })).filter(present)
 		)

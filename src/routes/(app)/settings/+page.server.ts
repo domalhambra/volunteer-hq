@@ -216,8 +216,16 @@ export const actions: Actions = {
 		const block = blockOf(form.get('block'));
 		if (!block) return fail(400, { error: 'Choose which words to approve.' });
 		const ready = form.get('ready') === '1';
-		await approveWords(getDb(), org.id, member.email, block, ready);
-		flash(event.cookies, ready ? 'Saved. Marked approved by Dennis.' : "Saved. Dennis's approval is taken back.");
+		const shown = form.get('shown');
+		const { ok } = await approveWords(getDb(), org.id, member.email, block, ready, typeof shown === 'string' ? shown : null);
+		flash(
+			event.cookies,
+			!ok
+				? 'Not marked approved. The words changed since this page opened. Read them again, then mark them approved.'
+				: ready
+					? 'Saved. Marked approved by Dennis.'
+					: "Saved. Dennis's approval is taken back."
+		);
 		redirect(303, back);
 	},
 	sync: async (event) => {

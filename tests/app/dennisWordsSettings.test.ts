@@ -4,14 +4,16 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
-import { eventFor, outcome } from '../helpers/event';
+import { eventFor, jar, outcome } from '../helpers/event';
+import { render } from 'svelte/server';
 import { DEFAULT_BEFORE_SHIFT, DEFAULT_DAY_CONTACT } from '../../src/lib/schedule/dennisWords';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
 
 import * as settings from '../../src/routes/(app)/settings/+page.server';
-import { approveWords, saveWords } from '../../src/lib/server/app/settings';
+import SettingsPage from '../../src/routes/(app)/settings/+page.svelte';
+import { approveWords, saveWords, wordsHash } from '../../src/lib/server/app/settings';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -31,7 +33,7 @@ const BEFORE = 'Before your shift list';
 
 describe('Words in emails', () => {
 	test('saving unchanged words keeps ready, and writes no line', async () => {
-		await approveWords(db, orgId, 'a@example.org', 'before_shift', true);
+		await approveWords(db, orgId, 'a@example.org', 'before_shift', true, wordsHash(DEFAULT_BEFORE_SHIFT));
 		const done = await saveWords(db, orgId, 'a@example.org', 'before_shift', DEFAULT_BEFORE_SHIFT.replace(/\n/g, '\r\n') + '\r\n  ');
 		expect(done).toEqual({ changed: false });
 		expect((await org()).before_shift_ready).toBe(true);
@@ -39,7 +41,7 @@ describe('Words in emails', () => {
 	});
 
 	test('saving changed words clears ready and writes one line', async () => {
-		await approveWords(db, orgId, 'a@example.org', 'day_contact', true);
+		await approveWords(db, orgId, 'a@example.org', 'day_contact', true, wordsHash(DEFAULT_DAY_CONTACT));
 		const done = await saveWords(db, orgId, 'a@example.org', 'day_contact', 'Sam, 202-555-0100');
 		expect(done).toEqual({ changed: true });
 		const g = await org();
@@ -50,7 +52,7 @@ describe('Words in emails', () => {
 	});
 
 	test('approving sets the flag and logs; taking back logs too', async () => {
-		await approveWords(db, orgId, 'a@example.org', 'before_shift', true);
+		expect(await approveWords(db, orgId, 'a@example.org', 'before_shift', true, wordsHash(DEFAULT_BEFORE_SHIFT))).toEqual({ ok: true });
 		expect((await org()).before_shift_ready).toBe(true);
 		await approveWords(db, orgId, 'a@example.org', 'before_shift', false);
 		expect((await org()).before_shift_ready).toBe(false);
@@ -61,9 +63,50 @@ describe('Words in emails', () => {
 		const w = await outcome(async () => settings.actions.words(await eventFor(db, orgId, { form: { block: 'before_shift', words: 'A pen.' } })));
 		expect(w.thrown).toMatchObject({ status: 303 });
 		expect((await org()).before_shift_words).toBe('A pen.');
-		const a = await outcome(async () => settings.actions.approve(await eventFor(db, orgId, { form: { block: 'before_shift', ready: '1' } })));
+		const a = await outcome(async () => settings.actions.approve(await eventFor(db, orgId, { form: { block: 'before_shift', ready: '1', shown: wordsHash('A pen.') } })));
 		expect(a.thrown).toMatchObject({ status: 303 });
 		expect((await org()).before_shift_ready).toBe(true);
+	});
+
+	test('Mark approved is refused when the words changed since the page showed them', async () => {
+		const shown = wordsHash(DEFAULT_BEFORE_SHIFT);
+		// Another organizer saves new words in another tab.
+		await saveWords(db, orgId, 'b@example.org', 'before_shift', 'A pen.');
+		const before = await lines();
+		expect(await approveWords(db, orgId, 'a@example.org', 'before_shift', true, shown)).toEqual({ ok: false });
+		expect((await org()).before_shift_ready).toBe(false);
+		expect(await lines()).toEqual(before);
+		// No fingerprint at all is refused too.
+		expect(await approveWords(db, orgId, 'a@example.org', 'before_shift', true)).toEqual({ ok: false });
+		expect((await org()).before_shift_ready).toBe(false);
+		// The same words with other line endings and trailing spaces are the same words.
+		expect(await approveWords(db, orgId, 'a@example.org', 'before_shift', true, wordsHash('A pen.\r\n  '))).toEqual({ ok: true });
+	});
+
+	test('the approve action says the words changed and to read them again', async () => {
+		await saveWords(db, orgId, 'b@example.org', 'before_shift', 'A pen.');
+		const event = await eventFor(db, orgId, { form: { block: 'before_shift', ready: '1', shown: wordsHash(DEFAULT_BEFORE_SHIFT) } });
+		const a = await outcome(async () => settings.actions.approve(event));
+		expect(a.thrown).toMatchObject({ status: 303 });
+		expect((await org()).before_shift_ready).toBe(false);
+		const cookies = (event as unknown as { cookies: ReturnType<typeof jar> }).cookies;
+		const flashed = [...cookies.store.values()].join(' ');
+		expect(decodeURIComponent(flashed)).toContain('The words changed since this page opened. Read them again');
+	});
+
+	test('the page says whether Dennis approved, beside the one key, and posts the words it shows', async () => {
+		const draw = async () => {
+			const data = (await settings.load((await eventFor(db, orgId)) as never)) as Record<string, unknown>;
+			return render(SettingsPage as never, { props: { data: { frame: {}, ...data }, form: null } as never }).body;
+		};
+		const fresh = await draw();
+		expect(fresh).toContain('Not yet approved by Dennis.');
+		expect(fresh).not.toContain('Dennis approved these words');
+		expect(fresh).toContain(`name="shown" value="${wordsHash(DEFAULT_BEFORE_SHIFT)}"`);
+		await approveWords(db, orgId, 'a@example.org', 'before_shift', true, wordsHash(DEFAULT_BEFORE_SHIFT));
+		const approved = await draw();
+		expect(approved).toContain('Approved by Dennis.');
+		expect(approved).toContain('Take back approval');
 	});
 
 	test("a viewer's post is refused", async () => {
@@ -77,7 +120,7 @@ describe('Words in emails', () => {
 
 	test('the page shows the default list when the column is null', async () => {
 		const data = (await settings.load((await eventFor(db, orgId)) as never)) as { emailWords: Record<string, { words: string; ready: boolean }> };
-		expect(data.emailWords.before_shift).toEqual({ words: DEFAULT_BEFORE_SHIFT, ready: false });
-		expect(data.emailWords.day_contact).toEqual({ words: DEFAULT_DAY_CONTACT, ready: false });
+		expect(data.emailWords.before_shift).toEqual({ words: DEFAULT_BEFORE_SHIFT, ready: false, hash: wordsHash(DEFAULT_BEFORE_SHIFT) });
+		expect(data.emailWords.day_contact).toEqual({ words: DEFAULT_DAY_CONTACT, ready: false, hash: wordsHash(DEFAULT_DAY_CONTACT) });
 	});
 });

@@ -5,7 +5,8 @@ import { getDb } from '../../../../lib/server/db/client';
 import * as schema from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import { organizer } from '../../../../lib/server/app/guard';
-import { messageFolds, offers } from '../../../../lib/server/app/outbox';
+import { messageFolds } from '../../../../lib/server/app/outbox';
+import { offersFor } from '../../../../lib/server/app/waiting';
 import { readGroup } from '../../../../lib/server/mirror/screens';
 import { isStep, STEPS, togetherNames } from '../../../../lib/schedule/steps';
 
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async (event) => {
 	const db = getDb();
 	const group = (await readGroup(db, org.id)) ?? org;
 	const now = new Date();
-	const [waiting, folds] = await Promise.all([offers(db, group, now, event.url.origin), messageFolds(db, group, now, member.email)]);
+	const [waiting, folds] = await Promise.all([offersFor(event, group, now), messageFolds(db, group, now, member.email)]);
 	const step = STEPS.find((s) => s.slug === slug)!;
 	const items = waiting.filter((o) => o.step === slug);
 	const here = `/messages/${slug}`;

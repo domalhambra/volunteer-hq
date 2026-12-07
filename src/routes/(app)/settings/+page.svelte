@@ -153,15 +153,17 @@
 					<textarea id="words-{b.block}" name="words" rows={b.rows}>{w.words}</textarea>
 					<p><Button variant="action">Save words</Button></p>
 				</form>
-				<form method="POST" action="?/approve" class="stack">
+				<form method="POST" action="?/approve" class="inline">
 					<input type="hidden" name="block" value={b.block} />
 					<input type="hidden" name="ready" value={w.ready ? '0' : '1'} />
+					<!-- The words as shown: Mark approved is refused when they changed since. -->
+					<input type="hidden" name="shown" value={w.hash} />
 					{#if w.ready}
-						<p>Approved.</p>
-						<p><Button variant="quiet">Take back approval</Button></p>
+						<span>Approved by Dennis.</span>
+						<Button variant="quiet">Take back approval</Button>
 					{:else}
-						<p>Dennis approved these words</p>
-						<p><Button variant="action">Mark approved</Button></p>
+						<span>Not yet approved by Dennis.</span>
+						<Button variant="action">Mark approved</Button>
 					{/if}
 				</form>
 			{/each}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { markSent, offers, undoSent, waitingCount, type Offer } from '../../src/lib/server/app/outbox';
+import { dismissMessage, markSent, offers, undoSent, waitingCount, type Offer } from '../../src/lib/server/app/outbox';
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -181,6 +181,52 @@ describe('the work grows with what is offered, not with what was handled', () =>
 	});
 });
 
+describe('own links are read in one statement, however many people', () => {
+	/** Made-up people `from` to `to`, each booked on Friday's shift, first seen at the second read. */
+	async function moreOnFriday(from: number, to: number) {
+		const scoped = forOrg(db, orgId);
+		for (let i = from; i < to; i++) {
+			const key = `email:extra${i}@example.org`;
+			await scoped.insert(schema.person, { source_key: key, source_row: 0, name: `Extra Madeup${i}`, email: `extra${i}@example.org` });
+			await scoped.insert(schema.booking, { source_key: `booking:extra${i}`, source_row: 0, person_key: key, shift_key: PLAZA_FRI, state: 'booked', booked_seen_at: SECOND_READ });
+		}
+	}
+
+	async function statements(now: Date): Promise<number> {
+		let count = 0;
+		const counted = new Proxy(db, {
+			get(target, prop, receiver) {
+				if (prop === 'select' || prop === 'insert' || prop === 'update' || prop === 'delete') count++;
+				return Reflect.get(target, prop, receiver);
+			}
+		});
+		await offers(counted, await group(), now, ORIGIN);
+		return count;
+	}
+
+	/** Dec 6, noon in New York: Friday's shift ended, so each person on it is asked How did it go. */
+	const SAT_NOON = new Date('2025-12-06T17:00:00Z');
+
+	for (const [what, now, kind] of [
+		['reminders', THU_NOON, 'reminder'],
+		['How did it go', SAT_NOON, 'report']
+	] as const) {
+		test(what, async () => {
+			await setGroup({ mode: 'moved' });
+			await moreOnFriday(0, 1);
+			// The first call makes the links; count from the second.
+			await statements(now);
+			const one = await statements(now);
+			await moreOnFriday(1, 6);
+			await statements(now);
+			expect(await statements(now)).toBe(one);
+			const os = kinds(await list(now), kind).filter((o) => o.shiftDate === '2025-12-05');
+			expect(os.filter((o) => o.message.personKey?.startsWith('email:extra'))).toHaveLength(6);
+			for (const o of os) expect(o.message.body).toContain(`${ORIGIN}/v/`);
+		});
+	}
+});
+
 describe("You're booked wins over the reminder", () => {
 	test('a booking first seen after 5 pm two days before gets You\'re booked and no reminder', async () => {
 		await readAgain(grown(), WED_6PM);
@@ -227,6 +273,17 @@ describe("You're booked wins over the reminder", () => {
 		expect(await onFri()).toEqual([]);
 		expect(await undoSent(db, orgId, 'o@example.org', place)).toBe(true);
 		expect(await onFri()).toHaveLength(2);
+	});
+
+	test("dismissing the place email leaves every person's own reminder offered", async () => {
+		await readAgain(two(), SECOND_READ);
+		const place = `reminder-place:${PLAZA_FRI}`;
+		const onFri = async () => kinds(await list(THU_NOON), 'reminder').filter((o) => o.shiftDate === '2025-12-05');
+		await dismissMessage(db, orgId, 'o@example.org', place, 'reminder-place', null);
+		const left = await onFri();
+		expect(left.map((o) => o.message.personKey).sort()).toEqual([DEVON, EMERY]);
+		// The place email itself is not offered again.
+		for (const o of left) expect(o.together).toBeNull();
 	});
 
 	test('the place email leaves out a person who gets You\'re booked instead', async () => {

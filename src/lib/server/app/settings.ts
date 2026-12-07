@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
@@ -338,10 +338,33 @@ export async function saveWords(db: Db, orgId: string, by: string, block: WordsB
 	});
 }
 
-/** Marks a block approved by Dennis, or takes that back. */
-export async function approveWords(db: Db, orgId: string, by: string, block: WordsBlock, ready: boolean): Promise<void> {
+/**
+ * A short fingerprint of a block's words as the page shows them, so Mark
+ * approved approves exactly the words that were read. Line endings and
+ * trailing whitespace do not count, as in `saveWords`.
+ */
+export const wordsHash = (words: string) => createHash('sha256').update(tidy(words)).digest('hex').slice(0, 32);
+
+/**
+ * Marks a block approved by Dennis, or takes that back. Approving needs the
+ * fingerprint (`wordsHash`) of the words the page showed: when the stored words
+ * differ (changed in another tab, or by another organizer), nothing changes and
+ * `{ ok: false }` says to read them again. Taking back needs no fingerprint.
+ */
+export async function approveWords(
+	db: Db,
+	orgId: string,
+	by: string,
+	block: WordsBlock,
+	ready: boolean,
+	shown: string | null = null
+): Promise<{ ok: boolean }> {
 	const b = BLOCKS[block];
-	await inGroup(db, orgId, async (t) => {
+	return inGroup(db, orgId, async (t) => {
+		if (ready) {
+			const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+			if (!group || shown !== wordsHash(group[b.words] ?? b.fallback)) return { ok: false };
+		}
 		await t.update(schema.org).set({ [b.ready]: ready }).where(eq(schema.org.id, orgId));
 		await logChange(t, orgId, {
 			by,
@@ -351,11 +374,15 @@ export async function approveWords(db: Db, orgId: string, by: string, block: Wor
 			before: null,
 			after: null
 		});
+		return { ok: true };
 	});
 }
 
-/** What the Settings page shows for each block: the stored words, or the default. */
-export const wordsForPage = (g: typeof schema.org.$inferSelect) => ({
-	before_shift: { words: g.before_shift_words ?? DEFAULT_BEFORE_SHIFT, ready: g.before_shift_ready },
-	day_contact: { words: g.day_contact_words ?? DEFAULT_DAY_CONTACT, ready: g.day_contact_ready }
-});
+/** What the Settings page shows for each block: the stored words, or the default, and their fingerprint for Mark approved. */
+export const wordsForPage = (g: typeof schema.org.$inferSelect) => {
+	const block = (words: string, ready: boolean) => ({ words, ready, hash: wordsHash(words) });
+	return {
+		before_shift: block(g.before_shift_words ?? DEFAULT_BEFORE_SHIFT, g.before_shift_ready),
+		day_contact: block(g.day_contact_words ?? DEFAULT_DAY_CONTACT, g.day_contact_ready)
+	};
+};

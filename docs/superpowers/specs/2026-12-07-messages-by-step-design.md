@@ -138,7 +138,7 @@ Two blocks of words only Dennis can write. Both are typed in Settings by an orga
 
 - **Before your shift**: one item per line. It starts filled with the self-scheduler's draft (`claude/scheduler-calendar-mockup`, `proposed-scheduler-calendar.html`, the `BEFORE` list): the four known lines, and four lines that hold a [bracketed] note of what Dennis must supply (how to collect signatures, the circulator affidavit, the DC Board of Elections registration link, the campaign contact).
 - **Questions on the day**: one line, the campaign contact name and number. Starts empty.
-- Each block has a tick, **Dennis approved these words**. Until it is ticked, the whole block is left out of every email. Saving any change to a block's words clears its tick (Dom, 2026-12-07), so nothing unapproved goes out after an edit.
+- Each block has an approval: "Not yet approved by Dennis." beside **Mark approved**, or "Approved by Dennis." beside **Take back approval**. Until it is approved, the whole block is left out of every email. Saving any change to a block's words takes the approval back (Dom, 2026-12-07), so nothing unapproved goes out after an edit. **Mark approved** carries a fingerprint of the words the page showed, and changes nothing when the stored words differ (changed in another tab), with a note to read them again.
 - After it is ticked, any line that still holds text in square brackets is left out of the email.
 
 Where they appear:
@@ -165,7 +165,7 @@ A synced read already brings each Shifts row in as a booking. "First seen as boo
 ## 8. Data
 
 - `booking.booked_seen_at` (timestamp, null): the first time the app saw this booking booked or confirmed. Set by the reader and by `src/lib/server/app/book.ts`. A null row is never offered You're booked. This is what stops the flood.
-  - The migration leaves workbook rows null. **Decision:** it stamps, with the migration time, every booking made in the app (source organizer, volunteer or signup) whose shift is in the future and whose You're booked has no `message_sent` row, so what Messages offers today does not vanish on ship day.
+  - The migration leaves workbook rows null. **Decision:** it stamps every booking made by an organizer in the app or at sign-up (source organizer or signup, the bookings the old Messages page offered You're booked for) whose shift is in the future and whose You're booked has no `message_sent` row, so what Messages offers today does not vanish on ship day. A booking on the volunteer's own link (source volunteer) stays null, as the old page never offered it. The stamp is 7 days before the migration time, not the migration time itself: a stamp inside a shift's reminder window (from 5 pm two days before) would make You're booked win and hold back that shift's reminder.
   - **Decision: a first read stamps nothing.** When a read finds the group's booking table empty (a group's first read, or a reconnect after Stop removed the mirrored tables), it leaves every row it inserts null. The same holds for `person.first_seen_at` and an empty person table. Why: otherwise a reconnect offers You're booked for every future booking and the Setup form to everyone without one.
 - `person.first_seen_at` (timestamp, null): set by the reader when it inserts a People row it has not seen, and by the app when it adds a person. Existing rows stay null and are never offered the Setup form email.
 - `org.before_shift_words` (text), `org.before_shift_ready` (boolean), `org.day_contact_words` (text), `org.day_contact_ready` (boolean).

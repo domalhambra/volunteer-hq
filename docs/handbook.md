@@ -30,8 +30,8 @@ The app writes every message. You send it from your own email. The app sends not
 - The menu's **Messages** shows how many emails are waiting.
 - Tap a step. It shows one email at a time, in large type: who it is to, the shift, when to send it, then the whole email. Tap **Open in Gmail** to write it in your own email, then tap **Sent, next one**. The date goes on the person's history and the next email shows.
 - A person with no email gets **Text** in place of Open in Gmail. With no email and no phone, **Copy the message** is the main key.
-- **Skip for now** moves on and leaves the email on the list. **Don't send this one** takes it off the list.
-- For reminders at a shared shift, **Or one email to everyone together** writes one email with everyone in Bcc. **Sent** on it marks the whole shift.
+- **Skip for now** moves on and leaves the email on the list. It shows only when the step holds more than one email. **Don't send this one** takes it off the list.
+- For reminders at a shared shift, the email reads **Or one email to Rowan and Finley together** (with the names of the people on the shift). It writes one email with everyone in Bcc. In **Show all**, the same email is the fold **Or one email to Rowan and Finley, in Bcc**, with **Open in Gmail, in Bcc** and **Sent**. **Sent** there marks the whole shift.
 - Some lines in an email wait for Dennis. They show in gold in the step view and stay out of the email until Dennis fills them in and approves them (see Words in emails, below).
 - **Show all** lists every email in the step as a row, each with **Open in Gmail** (or **Text**), **Sent**, **Dismiss** and **Show the message**. For Lea, who works down a list.
 - When a step is empty it says "All reminders are sent" (or the step's own word). The primary key goes to the next step with emails.
@@ -45,7 +45,7 @@ What each step sends, and when:
 - **Reminder: The Day Before**: one per person, due 8 pm the evening before. Past 8 pm it reads "Send now" in amber. A person who was booked inside that window gets no reminder, because You're booked already says it.
 - **After-Shift: How Did It Go?**: offered for 5 days after the shift. It links to the volunteer's own page, which asks the questions.
 
-Words in emails: in **Settings**, **Words in emails** holds two blocks that only Dennis can supply, **Before your shift list** (one item per line) and **Campaign contact** (name and number). Type them, then tap **Save words**. Tap **Mark approved** once Dennis says they are right. Any edit takes the approval back, and the lines stay out of the emails until you mark them approved again.
+Words in emails: in **Settings**, **Words in emails** holds two blocks that only Dennis can supply, **Before your shift list** (one item per line) and **Campaign contact** (name and number). Type them, then tap **Save words**. Each block says "Not yet approved by Dennis." beside **Mark approved**. Tap **Mark approved** once Dennis says the words on the page are right; the block then says "Approved by Dennis." beside **Take back approval**. Any edit takes the approval back, and the lines stay out of the emails until you mark them approved again. If someone changed the words after your page opened, **Mark approved** changes nothing and asks you to read them again.
 
 - **Write the week's email** (from the schedule) writes the week for your field director or candidate. Add them once; the app remembers.
 - **Write an ask-who-is-free email** (from People) gives you the addresses for Bcc and the words, for next week.
