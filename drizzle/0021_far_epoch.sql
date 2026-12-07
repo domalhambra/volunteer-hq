@@ -1,0 +1,1 @@
+ALTER TABLE "place" ADD COLUMN "to_confirm" boolean DEFAULT false NOT NULL;

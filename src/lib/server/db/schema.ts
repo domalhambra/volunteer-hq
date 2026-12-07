@@ -189,6 +189,8 @@ export const place = pgTable(
 		days: text('days'),
 		people_wanted: doublePrecision('people_wanted'),
 		address: text('address'),
+		// The place is not set yet; a volunteer sees "Place to be confirmed".
+		to_confirm: boolean('to_confirm').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('place_org_source_key_idx').on(t.org_id, t.source_key)]

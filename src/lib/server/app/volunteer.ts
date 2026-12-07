@@ -84,6 +84,8 @@ export type PublicShift = {
 	filled: number;
 	spots: number;
 	open: number;
+	/** The place is not set yet: show "Place to be confirmed", no address. */
+	toConfirm: boolean;
 };
 
 const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
@@ -107,7 +109,8 @@ export function publicShift(s: ShiftView): PublicShift {
 		part: partOfTown(s.where.quadrant),
 		filled: s.people.length,
 		spots: s.spots,
-		open: s.open
+		open: s.open,
+		toConfirm: !!s.where.toConfirm
 	};
 }
 

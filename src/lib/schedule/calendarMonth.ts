@@ -1,0 +1,48 @@
+/**
+ * One month of the volunteer calendar. Pure: the page passes the open spots,
+ * the dates of the shifts the person holds, and the dates of their picks.
+ */
+import { addDays } from './dates';
+import type { OpenSpot } from '../server/app/volunteer';
+
+export type CalDay = {
+	date: string;
+	/** open: a spot to take, or a shift the person holds; past: before today; none: nothing. */
+	state: 'open' | 'none' | 'past';
+	booked: boolean;
+	picked: boolean;
+	today: boolean;
+};
+
+/** Every day of `month` (YYYY-MM), the 1st first. Leading blanks are not returned; the component pads by weekday. */
+export function monthDays(month: string, today: string, open: OpenSpot[], booked: string[], picked: string[]): CalDay[] {
+	const first = `${month}-01`;
+	const days: CalDay[] = [];
+	const hasOpen = new Set(open.map((s) => s.date));
+	const hasBooked = new Set(booked);
+	const hasPicked = new Set(picked);
+	for (let date = first; date.slice(0, 7) === month; date = addDays(date, 1)) {
+		const live = hasOpen.has(date) || hasBooked.has(date);
+		days.push({
+			date,
+			state: date < today ? 'past' : live ? 'open' : 'none',
+			booked: hasBooked.has(date),
+			picked: hasPicked.has(date),
+			today: date === today
+		});
+	}
+	return days;
+}
+
+/** The first day with something to show; null when there is none. */
+export function firstOpenDay(days: CalDay[]): string | null {
+	return days.find((d) => d.state === 'open')?.date ?? null;
+}
+
+/** The place line of a shift: a place not set yet has no address. */
+export function placeLine(s: Pick<OpenSpot, 'where' | 'address' | 'part' | 'toConfirm'>): { title: string; note: string; confirm: boolean } {
+	if (s.toConfirm) {
+		return { title: 'Place to be confirmed', note: `${s.part ? `${s.part}. ` : ''}We message you the place the day before.`, confirm: true };
+	}
+	return { title: s.where, note: [s.part, s.address].filter(Boolean).join(' · '), confirm: false };
+}
