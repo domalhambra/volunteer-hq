@@ -63,6 +63,8 @@ describe("the group's Email templates", () => {
 		expect(m.subject).toBe('Made-up subject for Test Plaza');
 		expect(m.body.split('\n')[0]).toBe('Hi Devon. A made-up first line.');
 		expect(m.body).toContain(`Your page: ${ORIGIN}/v/`);
+		// A text keeps the app's own words.
+		expect(m.text!.startsWith("Hi Devon. You're booked. Thank you.")).toBe(true);
 	});
 
 	test('a red row is never used', async () => {

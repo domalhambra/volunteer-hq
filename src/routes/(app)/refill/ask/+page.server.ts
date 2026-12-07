@@ -8,7 +8,7 @@ import { placePerson } from '../../../../lib/server/app/book';
 import { answerToken, askTokenFor } from '../../../../lib/server/app/tokens';
 import { facts, sentMarks } from '../../../../lib/server/app/outbox';
 import { ask } from '../../../../lib/schedule/messages';
-import { smsLink } from '../../../../lib/schedule/messages';
+import { smsLink, smsText } from '../../../../lib/schedule/messages';
 import { groupTemplates } from '../../../../lib/server/app/templates';
 import { dateWords, phoneWords, timeWords } from '../../../../lib/schedule/dates';
 import { appEdits } from '../../../../lib/server/app/mode';
@@ -43,7 +43,7 @@ export const load: PageServerLoad = async (event) => {
 		name,
 		first: name.split(' ')[0],
 		phone: found.person.phone ? phoneWords(found.person.phone) : null,
-		sms: found.person.phone ? smsLink(found.person.phone, message.body) : null,
+		sms: found.person.phone ? smsLink(found.person.phone, smsText(message)) : null,
 		when: `${shift.where.name}, ${dateWords(shift.date)}, ${timeWords(shift.start, shift.end)}.`,
 		message,
 		held: !!held,

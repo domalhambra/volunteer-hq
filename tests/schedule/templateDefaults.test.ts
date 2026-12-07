@@ -10,6 +10,8 @@ import {
 	runnerRequest,
 	setupFormAsk,
 	theWeek,
+	smsLink,
+	smsText,
 	whoIsFree,
 	yourLink,
 	type Message
@@ -175,12 +177,29 @@ describe('a changed template changes the email', () => {
 		test(key, () => {
 			const t = { subject: `Made-up subject ${key}`, body: `A made-up first line.\n${D[key].body}` };
 			const m = build(LINK, t);
+			const own = build(LINK);
 			expect(m.subject).toBe(`Made-up subject ${key}`);
+			// A text carries the app's own words, never the template's.
+			expect(m.text).toBe(own.body);
+			expect(smsText(m)).toBe(own.body);
+			expect(own.text).toBeUndefined();
+			expect(smsText(own)).toBe(own.body);
+			expect({ ...m, subject: own.subject, body: own.body, lines: own.lines, text: undefined }).toEqual({ ...own, text: undefined });
 			if (key === 'week') expect(m.body.split('\n')[2]).toBe('A made-up first line.');
 			else expect(m.body.split('\n')[0]).toBe('A made-up first line.');
 		});
 	}
 	test('every email has a case', () => expect([...seen].sort()).toEqual(Object.keys(EMAILS).sort()));
+});
+
+describe('texts', () => {
+	test("a templated ask keeps its text in today's words", () => {
+		const build = (template?: Template | null) => ask({ ...base, about: 'ask:b1', partners: ['Blake'], link: LINK, template });
+		const today = build();
+		const m = build({ subject: 'Made-up subject', body: 'Made-up words for Dennis. {yes or no link}' });
+		expect(m.body).toBe(`Made-up words for Dennis. ${LINK}`);
+		expect(smsLink('202-555-0101', smsText(m))).toBe(smsLink('202-555-0101', today.body));
+	});
 });
 
 describe('fill-in values', () => {
