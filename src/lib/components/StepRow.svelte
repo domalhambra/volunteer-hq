@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from './Button.svelte';
 	import CopyButton from './CopyButton.svelte';
-	import { gmailLink, smsLink, type Message } from '../schedule/messages';
+	import { gmailLink, smsLink, smsText, type Message } from '../schedule/messages';
 	import { heldCount } from '../schedule/dennisWords';
 	import { KIND_WORDS } from '../schedule/steps';
 	import { phoneWords } from '../schedule/dates';
@@ -55,7 +55,7 @@
 					<pre class="email">{m.body}</pre>
 				{/if}
 				<div class="acts">
-					<CopyButton label="Message" text={m.body} />
+					<CopyButton label="Message" text={hasEmail ? m.body : smsText(m)} />
 					<CopyButton label="Subject" text={m.subject} />
 					{#if hasEmail}<CopyButton label="Address" text={m.to.join(', ')} />{/if}
 				</div>
@@ -66,7 +66,7 @@
 		{#if hasEmail}
 			<Button variant="row" href={gmailLink(m)} target="_blank">Open in Gmail</Button>
 		{:else if phone}
-			<Button variant="row" href={smsLink(phone, m.body)}>Text {first}</Button>
+			<Button variant="row" href={smsLink(phone, smsText(m))}>Text {first}</Button>
 		{/if}
 		<form method="POST" action="/messages?/sent">
 			<input type="hidden" name="about" value={m.about} />

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Message } from '../schedule/messages';
-	import { gmailLink } from '../schedule/messages';
+	import { gmailLink, smsText } from '../schedule/messages';
 	import { heldCount } from '../schedule/dennisWords';
 	import Button from './Button.svelte';
 	import CopyButton from './CopyButton.svelte';
@@ -60,7 +60,7 @@
 		{/if}
 		<p class="first-line">{firstLine}</p>
 		<div class="row">
-			<CopyButton label="Message" text={message.body} />
+			<CopyButton label="Message" text={message.to.length ? message.body : smsText(message)} />
 			<CopyButton label="Subject" text={message.subject} />
 			{#if message.to.length}<CopyButton label="Address" text={address} />{/if}
 		</div>

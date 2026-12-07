@@ -6,6 +6,7 @@ import { rangeSentence, shiftsBetween } from '../../../../lib/server/app/schedul
 import { addRecipient, removeRecipient, weekRecipients } from '../../../../lib/server/app/recipients';
 import { sentMarks } from '../../../../lib/server/app/outbox';
 import { theWeek } from '../../../../lib/schedule/messages';
+import { groupTemplates } from '../../../../lib/server/app/templates';
 import { addDays, dateWords, mondayOf, timeWords, todayIn } from '../../../../lib/schedule/dates';
 
 export const load: PageServerLoad = async (event) => {
@@ -20,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
 	const all = await shiftsBetween(db, org.id, monday, sunday, { seesPrivate: true }, org.time_zone);
 	const shifts = withPrivate ? all : all.filter((s) => !s.where.private);
 	const privateCount = new Set(all.filter((s) => s.where.private).map((s) => s.where.key)).size;
-	const recipients = await weekRecipients(db, org.id);
+	const [recipients, { week: template }] = await Promise.all([weekRecipients(db, org.id), groupTemplates(db, org.id)]);
 	const days = [...new Set(shifts.map((s) => s.date))].map((date) => ({
 		date,
 		lines: shifts
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async (event) => {
 		sentence: rangeSentence(shifts),
 		extra,
 		days,
-		group: org.name
+		group: org.name,
+		template
 	});
 	const sent = await sentMarks(db, org.id, org.time_zone);
 	return {

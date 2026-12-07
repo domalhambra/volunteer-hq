@@ -1,0 +1,97 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import * as schema from '../../src/lib/server/db/schema';
+import { forOrg } from '../../src/lib/server/db/scope';
+import { runRead } from '../../src/lib/server/mirror/run';
+import { EMAILS } from '../../src/lib/schedule/templates';
+import { makeWorkbook } from '../fixtures/workbook';
+import { makeOrg, testDb } from '../helpers/db';
+import { failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
+import { templatesGrid } from '../fixtures/emailTemplates';
+
+const NOW = new Date('2025-12-07T12:00:00Z');
+const LATER = new Date('2025-12-07T12:05:00Z');
+const options = { token };
+const TAB = 'Email templates';
+
+afterEach(() => vi.restoreAllMocks());
+
+async function linkedOrg() {
+	const db = await testDb();
+	const orgId = await makeOrg(db, 'Group');
+	await db.update(schema.org).set({ workbook_id: SHEET_ID, mode: 'mirror' }).where(eq(schema.org.id, orgId));
+	return { db, orgId };
+}
+const withTemplates = (grid: unknown[][]) => makeWorkbook({ [TAB]: grid as never });
+const templateProblems = async (db: Awaited<ReturnType<typeof testDb>>, orgId: string) =>
+	(await forOrg(db, orgId).select(schema.problem)).filter((p) => p.tab === TAB);
+
+describe('the Email templates tab, mirrored', () => {
+	test('a read with the tab fills the table with 13 rows and lists no problem', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		expect(await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options)).toEqual({ ok: true });
+		const rows = await forOrg(db, orgId).select(schema.email_template);
+		expect(rows).toHaveLength(13);
+		expect(rows.every((r) => r.tone === 'green' && r.check === 'ok' && r.sheet_id === null)).toBe(true);
+		expect(await templateProblems(db, orgId)).toEqual([]);
+	});
+
+	test('one red email lists one problem on its subject row, named by the email', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const grid = templatesGrid();
+		const at = grid.findIndex((r) => r[0] === 'ask email');
+		grid[at] = ['ask email', '', 'No link here at all.'];
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(grid)), options);
+		const problems = await templateProblems(db, orgId);
+		expect(problems).toHaveLength(1);
+		expect(problems[0].kind).toBe('template-needs');
+		expect(problems[0].column_name).toBe(EMAILS.ask.name);
+		expect(problems[0].row_number).toBe(grid.findIndex((r) => r[0] === 'ask subject') + 1);
+		const ask = (await forOrg(db, orgId).select(schema.email_template)).find((r) => r.source_key === 'ask')!;
+		expect([ask.tone, ask.check]).toEqual(['red', 'needs']);
+	});
+
+	test('an email missing from the tab is listed on row 1 and has no row', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['free']))), options);
+		const problems = await templateProblems(db, orgId);
+		expect(problems.map((p) => [p.kind, p.row_number, p.column_name])).toEqual([['template-missing', 1, EMAILS.free.name]]);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+	});
+
+	test('a read without the tab empties the table and lists no template problem', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['free']))), options);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+		await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toEqual([]);
+		expect(await templateProblems(db, orgId)).toEqual([]);
+	});
+
+	test('a failed read leaves the table as it was', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options);
+		const before = await forOrg(db, orgId).select(schema.email_template);
+		const result = await runRead(db, orgId, LATER, failingGoogle(500, 'x'), options);
+		expect(result.ok).toBe(false);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toEqual(before);
+	});
+
+	test('no log line carries a subject or a body', async () => {
+		const { db, orgId } = await linkedOrg();
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['free']))), options);
+		await runRead(db, orgId, LATER, failingGoogle(500, 'x'), options);
+		const all = JSON.stringify([log, error, info, warn].map((s) => s.mock.calls));
+		expect(all).not.toContain('Made-up');
+	});
+});

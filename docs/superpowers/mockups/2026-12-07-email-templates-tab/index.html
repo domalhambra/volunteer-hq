@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed: Email templates tab</title>
+<style>
+/* A mockup of a Google Sheets tab in the Volunteer HQ workbook. Colours are
+   Sheets' own palette and the workbook's tab colours, not the web app's tokens. */
+:root {
+  --sheet-font: Arial, Helvetica, sans-serif;
+  --grid: #e2e3e3;
+  --head: #f8f9fa;
+  --head-ink: #5f6368;
+  --ink: #202124;
+  --muted: #5f6368;
+  --typing: #fff2cc;        /* Sheets light yellow 3: the workbook's "type here" */
+  --typing-edge: #f1c232;
+  --band: #127333;          /* the workbook's green tab colour (typing tabs) */
+  --band-wash: #d9ead3;
+  --preview: #f3f3f3;
+  --ok: #137333; --ok-wash: #e6f4ea;
+  --warn: #8a5a00; --warn-wash: #fef7e0;
+  --bad: #b3261e; --bad-wash: #fce8e6;
+  --sel: #1a73e8;
+  --note-bg: #eef3fb; --note-edge: #c6d4ec;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--sheet-font); color: var(--ink); background: #fff; display: flex; flex-direction: column; }
+
+/* Proposal note for Dom: above the sheet, folded by default. */
+.note { background: var(--note-bg); border-bottom: 1px solid var(--note-edge); font-size: 15px; line-height: 1.45; }
+.note summary { padding: 8px 16px; cursor: pointer; font-weight: bold; }
+.note .in { padding: 0 16px 12px 34px; max-width: 980px; }
+.note ul { margin: 4px 0; padding-left: 18px; }
+.note li { margin: 3px 0; }
+
+/* Sheets chrome */
+.top { display: flex; align-items: center; gap: 12px; padding: 8px 14px 2px; }
+.logo { width: 28px; height: 36px; border-radius: 3px; background: #0f9d58; position: relative; flex: none; }
+.logo::after { content: ""; position: absolute; inset: 12px 6px 7px; background: repeating-linear-gradient(#fff 0 2px, transparent 2px 6px), linear-gradient(90deg, transparent 0 7px, #fff 7px 9px, transparent 9px); opacity: .9; }
+.title { font-size: 18px; }
+.title small { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; }
+.title small span { margin-right: 14px; }
+.share { margin-left: auto; background: #c2e7ff; border-radius: 18px; padding: 9px 18px; font-size: 14px; font-weight: bold; }
+.tools { display: flex; gap: 6px; align-items: center; margin: 6px 12px; padding: 5px 10px; background: #edf2fa; border-radius: 20px; font-size: 13px; color: var(--muted); }
+.tools b { color: var(--ink); font-weight: normal; padding: 2px 8px; }
+.fx { display: flex; border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); font-size: 14px; }
+.fx .ref { width: 90px; padding: 6px 10px; border-right: 1px solid var(--grid); color: var(--muted); }
+.fx .f { padding: 6px 10px; color: var(--muted); font-style: italic; border-right: 1px solid var(--grid); }
+.fx .val { padding: 6px 10px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The grid */
+.wrap { flex: 1; overflow: auto; position: relative; }
+table.g { border-collapse: separate; border-spacing: 0; font-size: 15px; line-height: 1.4; table-layout: fixed; }
+.g th, .g td { border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; }
+.g thead th { position: sticky; top: 0; z-index: 3; background: var(--head); color: var(--head-ink); font-weight: normal; font-size: 12px; text-align: center; padding: 3px; }
+.g thead th.hid { background: var(--head); width: 6px; padding: 0; border-right: 3px double #c0c0c0; }
+.g .rn { position: sticky; left: 0; z-index: 2; background: var(--head); color: var(--head-ink); font-size: 12px; text-align: center; width: 46px; padding: 6px 2px; }
+.g thead th.corner { left: 0; z-index: 4; }
+.g td.hid { width: 6px; padding: 0; background: #fafafa; border-right: 3px double #c0c0c0; }
+col.c-b { width: 150px; } col.c-c { width: 520px; } col.c-d { width: 440px; } col.c-e { width: 300px; }
+
+/* Row kinds */
+tr.banner td.cell { background: var(--band); color: #fff; padding: 14px 16px; }
+tr.banner h1 { margin: 0 0 4px; font-size: 26px; }
+tr.banner p { margin: 0; font-size: 16px; }
+tr.key td.cell { background: #fff; font-size: 14px; color: var(--muted); padding: 8px 16px; }
+.sw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border: 1px solid #bbb; margin: 0 4px 0 14px; }
+.sw:first-child { margin-left: 0; }
+tr.jump td { padding: 10px 8px; vertical-align: middle; }
+tr.jump td.lab { padding-top: 10px !important; }
+.pick { appearance: none; -webkit-appearance: none; font: inherit; font-size: 16px; color: #0d4f22; background: var(--band-wash) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230d4f22' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; border: 1px solid #93c47d; border-radius: 16px; padding: 7px 36px 7px 14px; min-height: 36px; min-width: 320px; cursor: pointer; }
+.pick:focus { outline: 2px solid var(--sel); outline-offset: 1px; }
+.sum { font-size: 16px; }
+.sum.ok { color: var(--ok); } .sum.bad { color: var(--bad); font-weight: bold; }
+.sum .more { color: var(--muted); font-weight: normal; }
+.sum a { color: #0b57d0; cursor: pointer; text-decoration: underline; }
+tr.step td.cell { background: var(--band-wash); font-weight: bold; font-size: 18px; padding: 10px 16px; color: #0d4f22; }
+tr.step td.cell small { font-weight: normal; font-size: 14px; color: #31593d; margin-left: 10px; }
+tr.head td.cell { padding: 12px 8px 6px; border-bottom-color: transparent; }
+tr.head .nm { font-size: 19px; font-weight: bold; }
+tr.head .nm .n { display: inline-block; min-width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 14px; background: var(--band); color: #fff; font-size: 15px; margin-right: 8px; }
+tr.head .when { font-size: 14px; color: var(--muted); margin-top: 3px; }
+td.lab { color: var(--muted); font-size: 14px; text-align: right; padding-top: 9px !important; }
+td.lab b { display: block; color: var(--ink); font-size: 15px; }
+td.type { background: var(--typing); white-space: pre-wrap; outline: none; cursor: text; }
+td.type:focus { box-shadow: inset 0 0 0 2px var(--sel); background: #fff8e1; }
+td.type.body { min-height: 220px; }
+td.prev { background: var(--preview); white-space: pre-wrap; color: #3c4043; }
+td.prev .gone { color: #9aa0a6; text-decoration: line-through; }
+td.prev .filled { background: #e8f0fe; border-radius: 3px; }
+td.fill { font-size: 14px; }
+td.fill .t { color: var(--muted); margin-bottom: 4px; }
+td.fill code { font-family: var(--sheet-font); background: #e8f0fe; color: #174ea6; border-radius: 3px; padding: 0 4px; cursor: copy; white-space: nowrap; }
+td.fill .must code { background: #fde293; color: #5c3c00; }
+td.fill li { list-style: none; margin: 0 0 5px; }
+td.fill ul { margin: 0; padding: 0; }
+td.fill .ex { color: var(--muted); }
+.status { display: block; border-radius: 4px; padding: 7px 9px; font-size: 14px; line-height: 1.35; }
+.status.ok { background: var(--ok-wash); color: var(--ok); }
+.status.warn { background: var(--warn-wash); color: var(--warn); }
+.status.bad { background: var(--bad-wash); color: var(--bad); }
+tr.gap td { height: 18px; padding: 0; border-bottom-color: transparent; }
+tr.gap td.rn { border-bottom-color: var(--grid); }
+tr.fold td.cell { padding: 8px 16px; font-size: 15px; }
+.fold-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid #9aa0a6; border-radius: 3px; font-size: 14px; line-height: 1; margin-right: 10px; background: #fff; cursor: pointer; vertical-align: -3px; }
+tr.other { display: none; }
+body.open-other tr.other { display: table-row; }
+.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0% { box-shadow: inset 0 0 0 3px var(--sel); } 100% { box-shadow: inset 0 0 0 3px transparent; } }
+
+/* Tab strip */
+.tabs { display: flex; align-items: stretch; gap: 0; border-top: 1px solid var(--grid); background: #f8f9fa; font-size: 14px; overflow-x: auto; white-space: nowrap; }
+.tabs .add { padding: 8px 14px; color: var(--muted); }
+.tab { padding: 8px 14px; color: #3c4043; border-bottom: 4px solid transparent; position: relative; }
+.tab.blue { border-bottom-color: #1a56da; } .tab.green { border-bottom-color: #127333; } .tab.red { border-bottom-color: #d92f24; } .tab.dark { border-bottom-color: #202024; } .tab.grey { border-bottom-color: #bdbdbd; }
+.tab.on { background: #fff; color: #0b57d0; font-weight: bold; }
+.tab .new { font-size: 11px; font-weight: bold; color: #fff; background: #0b57d0; border-radius: 8px; padding: 1px 6px; margin-left: 6px; }
+</style>
+</head>
+<body>
+
+<details class="note">
+  <summary>Proposed: the Email templates tab in the Volunteer HQ workbook. Every name, place and link here is made up. Type in the yellow boxes to try it.</summary>
+  <div class="in">
+    <ul>
+      <li><b>What it is.</b> One tab where Dennis keeps the words of every email the web app writes. The app reads it with the rest of the workbook, every 15 minutes, and builds each email from it. Nothing here is sent by the app: an organizer still opens each email and presses send.</li>
+      <li><b>Built like Home.</b> From the Dec 6 call: Dennis found the app "too busy", and asked for pages with nothing to decode. So: one green title band, one line on the colours, one "Jump to" dropdown instead of a row of buttons, with one line beside it that says all is ready or names the email that needs a look, and yellow only where he types. The four steps match the Messages tab's four keys, and the numbers are his pipeline stages.</li>
+      <li><b>Three columns to read.</b> Yellow is the email as Dennis writes it. Grey shows how it reads for a made-up volunteer, Jordan, as he types (a formula in the real tab). The right column lists the fill-ins that email can use, and a check: green the app uses it, amber it uses it with some lines left out, red it uses its own words until fixed.</li>
+      <li><b>Fill-ins</b> are words in curly braces that the app swaps for each person: <code>{first name}</code>, <code>{shift}</code>, <code>{your link}</code>. A gold one is one the email cannot go without, such as the link a volunteer taps. Some fill-ins are a whole line or nothing, like <code>{sheets line}</code> and <code>{with line}</code>, so the if-this-then-that stays in the app.</li>
+      <li><b>[Square brackets]</b> still mean "not ready": a line holding them is left out of the email, as Settings' held lines are today. Settings › Words in emails and its Mark approved go away; what is on this tab is what goes out.</li>
+      <li><b>How the app finds each email:</b> a hidden column A holds a key per row (booked, reminder, report and so on), so Dennis can reword, recolour or move rows; the app reads only the yellow cells. A red check, a blank, or a deleted tab means the app uses its own words for that email and adds one row on Problems saying which and why.</li>
+      <li><b>Jump to</b> is a dropdown cell (Data validation); the workbook's existing onEdit script moves the cursor to the email picked and resets the cell. No new permission. The line beside it is a formula over column E.</li>
+      <li><b>Folded:</b> the six emails outside the four steps sit in a row group under Other emails, closed, so the tab opens on the four that matter most.</li>
+    </ul>
+  </div>
+</details>
+
+<div class="top">
+  <div class="logo" aria-hidden="true"></div>
+  <div class="title">Volunteer HQ <small><span>File</span><span>Edit</span><span>View</span><span>Insert</span><span>Format</span><span>Data</span><span>Tools</span><span>Extensions</span><span>Help</span></small></div>
+  <div class="share">Share</div>
+</div>
+<div class="tools"><b>↶</b><b>↷</b><b>100%</b><b>Arial</b><b>11</b><b>B</b><b>I</b><b>A</b></div>
+<div class="fx"><div class="ref" id="ref">C14</div><div class="f">fx</div><div class="val" id="val">Click a cell to see it here.</div></div>
+
+<div class="wrap" id="wrap">
+<table class="g" id="g">
+  <colgroup><col style="width:46px"><col style="width:6px"><col class="c-b"><col class="c-c"><col class="c-d"><col class="c-e"></colgroup>
+  <thead><tr><th class="rn corner"></th><th class="hid" title="Column A is hidden: it holds each email's key"></th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+</div>
+
+<div class="tabs" aria-label="Workbook tabs">
+  <span class="add">＋ ☰</span>
+  <span class="tab blue">Home</span><span class="tab blue">Calendar</span>
+  <span class="tab green">Shifts</span><span class="tab green">People</span><span class="tab green">Availability</span><span class="tab green">Sheet log</span><span class="tab green">Places</span><span class="tab green">Priorities</span>
+  <span class="tab green on">Email templates<span class="new">NEW</span></span>
+  <span class="tab red">Problems</span><span class="tab dark">Developer Decoded</span>
+  <span class="tab grey">Signups</span><span class="tab grey">Form responses (raw)</span>
+</div>
+
+<script>
+const GROUP = 'Ankit Jain for DC';
+const SIGN = 'Thanks,\n' + GROUP;
+// Made-up example volunteer for the grey column.
+const EX = {
+  'first name': 'Jordan',
+  'shift': 'Saturday, December 12\n1 to 3 pm\nFixture Park\n100 Example St NW',
+  'place': 'Fixture Park',
+  'date': 'Sat Dec 12',
+  'day': 'Saturday',
+  'time': '1 to 3 pm',
+  'start time': '1 pm',
+  'when': 'on Saturday',
+    'your link': 'volunteer.ankitdc.org/v/k7Qm2x',
+  'yes or no link': 'volunteer.ankitdc.org/v/k7Qm2x',
+  'form link': 'forms.gle/ExampleForm',
+  'sheets link': 'volunteer.ankitdc.org/v/k7Qm2x/sheets',
+  'report link': 'volunteer.ankitdc.org/v/k7Qm2x/report',
+  'sheets line': 'Pick up your sheets: Example Library, Friday.',
+  'with line': "You'll be with Sky and Robin.",
+  'old shift': 'Fixture Park, Saturday, December 12, 1 to 3 pm',
+  'new shift': 'Saturday, December 12\n3 to 5 pm\nFixture Park\n100 Example St NW',
+  'week': 'Dec 14 to Dec 20',
+  'free link': 'volunteer.ankitdc.org/free/example',
+  'volunteer': 'Jordan',
+  'runner': 'Sam',
+  'runs link': 'volunteer.ankitdc.org/v/r9Tp4w',
+  'schedule': 'Monday, December 14\n  Fixture Park, 1 to 3 pm: Jordan, Sky\nTuesday, December 15\n  Example Market, 10 am to 12 pm: Robin'
+};
+const SAY = {
+  'first name': 'their first name', 'shift': 'date, time, place and address, on four lines', 'place': 'the place', 'date': 'short date', 'day': 'weekday',
+  'time': 'start to end', 'start time': 'start only', 'when': '"today", "on Saturday" or a date',
+  'your link': 'their own page', 'yes or no link': 'where they say yes or no', 'form link': 'the Onboarding form', 'sheets link': 'the sheets question',
+  'report link': 'their after-shift report', 'sheets line': 'how their sheets reach them; one line', 'with line': 'who else is on the shift; left out when no one',
+  'old shift': 'the shift before the change, on one line', 'new shift': 'the shift now, on four lines; or a line saying it is off', 'week': 'Monday to Sunday', 'free link': 'the Who is free page',
+  'volunteer': 'the volunteer, first name', 'runner': 'the runner, first name', 'runs link': "the runner's own page", 'schedule': 'every shift that week, by day'
+};
+// Each email: key (hidden column A), stage number, name, when it goes, fill-ins it may use, the ones it must have, subject, body.
+const STEPS = [
+  { name: 'Before Booking: Send Onboarding Form, Ask About Sheets', sub: 'On Messages: the first key', emails: [
+    { key: 'setup', n: 1, name: 'Onboarding form', when: 'For 7 days after someone new is added to People with no Onboarding form on file.',
+      may: ['first name', 'form link'], must: ['form link'],
+      subject: 'Please fill in the Ankit Jain for DC Onboarding form',
+      body: 'Hi {first name}. Thank you for volunteering with Ankit Jain for DC.\n\nBefore you pick a shift, please fill in the Onboarding form. It takes a few minutes: {form link}\n\n' + SIGN },
+    { key: 'sheets', n: 3, name: 'Sheets question', when: 'In the last 3 days before a shift, when we do not know how their sheets reach them.',
+      may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'],
+      subject: 'Petition sheets for {day} at {place}',
+      body: 'Hi {first name}. Thanks for taking {day} at {place}.\nDo you have petition sheets for it? Tell us here, it is three taps: {sheets link}\n\n' + SIGN }
+  ]},
+  { name: 'Confirmation: After Booking', sub: 'On Messages: the second key', emails: [
+    { key: 'booked', n: 4, name: "You're booked", when: 'Right after someone books a shift, in the app or on Shifts.',
+      may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [],
+      subject: "You're booked: {place}, {date}",
+      body: "Hi {first name}. You're booked. Thank you.\n\n{shift}\n\nBefore your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.\n- Two clipboards, with the campaign QR code on the back.\n- Palm cards and stickers to hand out.\n- How to collect signatures: [Dennis, add your instructions]\n- The circulator affidavit: [how to fill it in]\n- Not registered to vote in DC? [DC Board of Elections link]\n- Questions on the day: [campaign contact name and number]\n\nYour shifts, any time: {your link}\n\nYou'll get a reminder the day before.\n\n" + SIGN }
+  ]},
+  { name: 'Reminder: The Day Before', sub: 'On Messages: the third key', emails: [
+    { key: 'reminder', n: 6, name: 'Reminder, not confirmed yet', when: 'The evening before, to someone not yet Confirmed. Due by 8 pm.',
+      may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link'], must: ['yes or no link'],
+      subject: 'Tomorrow at {start time}: {place}. Can you still make it?',
+      body: "Hi {first name}. You're signed up for tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nCan you still make it?\nTap here to say yes or no: {yes or no link}\nEither answer helps. If you cannot come, saying so now gives someone else time to take the spot.\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
+    { key: 'reminder-confirmed', n: 6, name: 'Reminder, already confirmed', when: 'The evening before, to someone already Confirmed.',
+      may: ['first name', 'shift', 'place', 'time', 'sheets line', 'with line', 'your link'], must: [],
+      subject: 'See you tomorrow at {place}',
+      body: "Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them. No need to sign them up.\n\n" + SIGN },
+    { key: 'reminder-place', n: 6, name: 'Reminder to everyone at one place', when: 'One email in Bcc to everyone on a shift. It goes to all, so it has no names or personal links.',
+      may: ['shift', 'place', 'time'], must: [], bcc: true,
+      subject: 'Tomorrow: {place}, {time}',
+      body: "Hi all. You're signed up for tomorrow.\n\n{shift}\n\nCan you still make it? Reply to this email to say yes or no.\n\nQuestions on the day: [campaign contact name and number]\n\nBringing a friend? Just bring them.\n\n" + SIGN }
+  ]},
+  { name: 'After-Shift: How Did It Go?', sub: 'On Messages: the fourth key', emails: [
+    { key: 'report', n: 8, name: 'How did it go?', when: 'For 5 days after their shift.',
+      may: ['first name', 'place', 'when', 'report link'], must: ['report link'],
+      subject: 'How did it go at {place}?',
+      body: "Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? Your signature collection report takes a minute. Tell us here: {report link}\n\nWe'll ask about how many signatures you got and how the signed sheets get back to us.\n\n" + SIGN }
+  ]},
+  { name: 'Other emails', sub: 'Not on the four keys. Opened from People, Pipeline and Messages › Other emails', other: true, emails: [
+    { key: 'changed', name: 'Shift changed', when: 'When someone is moved to another shift, or their shift is called off.',
+      may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'],
+      subject: 'Your shift changed: {place}, {date}',
+      body: "Hi {first name}. Your shift changed.\n\nYou were down for {old shift}.\nNow you're at:\n\n{new shift}\n\nYour shifts, any time: {your link}\n\nQuestions? Reply to this email.\n\n" + SIGN },
+    { key: 'ask', name: 'A spot opened up', when: 'From Pipeline, to ask one person to take an open spot.',
+      may: ['first name', 'place', 'date', 'time', 'with line', 'yes or no link'], must: ['yes or no link'],
+      subject: 'Can you take a spot at {place}?',
+      body: 'Hi {first name}. A spot opened up at {place}, {date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n' + SIGN },
+    { key: 'free', name: 'Who is free next week', when: 'One email in Bcc to everyone, once a week.', bcc: true,
+      may: ['week', 'free link'], must: ['free link'],
+      subject: 'Can you help the week of {week}?',
+      body: 'Hi all,\n\nWe are out again next week, {week}. Which days could you help?\n\nTap here and pick your days. It takes a minute: {free link}\n\n' + SIGN },
+    { key: 'link', name: 'Their own page', when: 'From People: sends someone the link to their own page.',
+      may: ['first name', 'your link'], must: ['your link'],
+      subject: 'Your shifts, in one place',
+      body: 'Hi {first name}. This is your own page for volunteering with Ankit Jain for DC. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\nKeep this link to yourself. No password needed.\n\n' + SIGN },
+    { key: 'runner', name: 'Runner: take sheets to someone', when: 'From the Sheet log plan, to the runner who drops off or picks up.',
+      may: ['runner', 'volunteer', 'date', 'place', 'runs link'], must: ['runs link'],
+      subject: 'Petition sheets to {volunteer}, {date}',
+      body: "Hi {runner}. Could you drop off petition sheets to {volunteer} on {date}?\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n" + SIGN },
+    { key: 'week', name: 'The week, for staff', when: 'Messages › Write the week\'s email. Goes to the staff you name.',
+      may: ['week', 'schedule'], must: ['schedule'],
+      subject: 'Volunteer schedule, {week}',
+      body: 'Here is who is out this week.\n\n{schedule}\n\nSent from Volunteer HQ for Ankit Jain for DC.' }
+  ]}
+];
+
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const fills = (s) => [...s.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1].trim().toLowerCase());
+
+// The check: what the app would do with this email (the formula in column E).
+function check(e, subject, body) {
+  if (!body.trim() || !subject.trim()) return { tone: 'bad', words: 'Blank. The app uses its own words for this email until it is filled in.' };
+  const used = [...fills(subject), ...fills(body)];
+  const unknown = used.filter((f) => !(f in EX));
+  if (unknown.length) return { tone: 'bad', words: `The app does not know {${unknown[0]}}. Check the spelling against the list above. Until then it uses its own words.` };
+  const wrong = used.filter((f) => !e.may.includes(f));
+  if (wrong.length) return { tone: 'bad', words: e.bcc ? `This one goes to everyone in Bcc, so it cannot use {${wrong[0]}}. Until it is taken out, the app uses its own words.` : `{${wrong[0]}} does not fit this email. Until it is taken out, the app uses its own words.` };
+  const missing = e.must.filter((f) => !used.includes(f));
+  if (missing.length) return { tone: 'bad', words: `Needs {${missing[0]}}: it is the link the volunteer taps. Until it is back, the app uses its own words.` };
+  const held = body.split('\n').filter((l) => /\[[^\]]*\]/.test(l)).length;
+  if (held) return { tone: 'warn', words: `The app uses this. ${held === 1 ? '1 line' : held + ' lines'} in [square brackets] ${held === 1 ? 'stays' : 'stay'} out of the email until filled in.` };
+  return { tone: 'ok', words: '✓ The app uses this.' };
+}
+
+// The grey column: the email as Jordan would get it.
+function preview(text) {
+  return text.split('\n').map((line) => {
+    if (/\[[^\]]*\]/.test(line)) return `<span class="gone">${esc(line)}</span>`;
+    return esc(line).replace(/\{([^{}]+)\}/g, (all, f) => {
+      const v = EX[f.trim().toLowerCase()];
+      return v === undefined ? all : `<span class="filled">${esc(v)}</span>`;
+    });
+  }).join('\n');
+}
+
+let row = 1;
+const R = () => `<td class="rn">${row++}</td><td class="hid"></td>`;
+const all = [];
+let html = '';
+html += `<tr class="banner">${R()}<td class="cell" colspan="4"><h1>Email templates</h1><p>The web app writes its emails from this tab. Type only in the yellow boxes. Your changes reach the app within 15 minutes.</p></td></tr>`;
+html += `<tr class="key">${R()}<td class="cell" colspan="4"><span class="sw" style="background:var(--typing)"></span>Yellow: type here<span class="sw" style="background:var(--preview)"></span>Grey: how it reads for a made-up volunteer, Jordan<span class="sw" style="background:#e8f0fe"></span>Blue: fill-ins the app swaps for each person<span class="sw" style="background:#fde293"></span>Gold: a fill-in the email cannot go without</td></tr>`;
+html += `<tr class="jump">${R()}<td class="lab"><b>Jump to</b></td><td class="cell"><select class="pick" id="pick" aria-label="Jump to an email"></select></td><td class="cell" colspan="2"><span class="sum" id="sum"></span></td></tr>`;
+html += `<tr class="gap">${R()}<td colspan="4"></td></tr>`;
+for (const s of STEPS) {
+  const cls = s.other ? 'other' : '';
+  if (s.other) html += `<tr class="fold">${R()}<td class="cell" colspan="4"><button class="fold-btn" id="foldBtn" aria-expanded="false" aria-controls="g">+</button><b>Other emails</b> · ${s.emails.length} more, folded. Click + to open.</td></tr>`;
+  else html += `<tr class="step">${R()}<td class="cell" colspan="4">${esc(s.name)}<small>${esc(s.sub)}</small></td></tr>`;
+  for (const e of s.emails) {
+    const id = 'e-' + e.key;
+    all.push({ e, id, other: !!s.other });
+    html += `<tr class="head ${cls}" id="${id}">${R()}<td class="cell" colspan="3"><div class="nm">${e.n ? `<span class="n">${e.n}</span>` : ''}${esc(e.name)}</div><div class="when">${esc(e.when)}</div></td><td class="cell" rowspan="1"><span class="status" data-status="${e.key}"></span></td></tr>`;
+    html += `<tr class="${cls}">${R()}<td class="lab"><b>Subject</b></td><td class="type" contenteditable="true" spellcheck="true" data-k="${e.key}" data-f="subject" aria-label="${esc(e.name)} subject">${esc(e.subject)}</td><td class="prev" data-p="${e.key}-subject"></td><td class="fill" rowspan="2"><div class="t">Fill-ins this email can use. Click one to copy it.</div><ul>${e.may.map((f) => `<li class="${e.must.includes(f) ? 'must' : ''}"><code title="Click to copy">{${f}}</code> <span class="ex">${esc(SAY[f])}</span></li>`).join('')}</ul></td></tr>`;
+    html += `<tr class="${cls}">${R()}<td class="lab"><b>Email</b>${e.bcc ? 'Goes in Bcc' : 'To one person'}</td><td class="type body" contenteditable="true" spellcheck="true" data-k="${e.key}" data-f="body" aria-label="${esc(e.name)} email">${esc(e.body)}</td><td class="prev" data-p="${e.key}-body"></td></tr>`;
+    html += `<tr class="gap ${cls}">${R()}<td colspan="4"></td></tr>`;
+  }
+}
+document.getElementById('rows').innerHTML = html;
+
+const byKey = Object.fromEntries(all.map((a) => [a.e.key, a]));
+const text = (k, f) => document.querySelector(`td.type[data-k="${k}"][data-f="${f}"]`).innerText.replace(/\n$/, '');
+function refresh(k) {
+  const { e } = byKey[k];
+  const subject = text(k, 'subject'), body = text(k, 'body');
+  document.querySelector(`[data-p="${k}-subject"]`).innerHTML = preview(subject);
+  document.querySelector(`[data-p="${k}-body"]`).innerHTML = preview(body);
+  const c = check(e, subject, body);
+  const st = document.querySelector(`[data-status="${k}"]`);
+  st.className = 'status ' + c.tone; st.textContent = c.words;
+  tones[k] = c.tone;
+  summary();
+}
+const tones = {};
+// One line beside the dropdown: all ready, or which email needs a look.
+function summary() {
+  const keys = all.map((a) => a.e.key);
+  if (keys.some((k) => !(k in tones))) return;
+  const bad = keys.filter((k) => tones[k] === 'bad');
+  const held = keys.filter((k) => tones[k] === 'warn').length;
+  const el = document.getElementById('sum');
+  if (!bad.length) {
+    el.className = 'sum ok';
+    el.innerHTML = `✓ All ${keys.length} emails are ready.` + (held ? ` <span class="more">${held} leave out lines still in [square brackets].</span>` : '');
+  } else {
+    el.className = 'sum bad';
+    el.innerHTML = `${bad.length === 1 ? '1 email needs' : bad.length + ' emails need'} a look: ` + bad.map((k) => `<a data-go="${k}">${esc(byKey[k].e.name)}</a>`).join(', ') + (/[?.]$/.test(byKey[bad.at(-1)].e.name) ? '' : '.');
+  }
+}
+
+// The dropdown: every email in order, grouped like the steps. Picking one jumps to it (onEdit, in the real tab).
+const pick = document.getElementById('pick');
+pick.innerHTML = '<option value="">Jump to an email…</option>' + STEPS.map((s) => `<optgroup label="${esc(s.other ? 'Other emails' : s.name.split(':')[0])}">${s.emails.map((e) => `<option value="${e.key}">${e.n ? e.n + '  ' : ''}${esc(e.name)}</option>`).join('')}</optgroup>`).join('');
+const openOther = (on) => { document.body.classList.toggle('open-other', on); const b = document.getElementById('foldBtn'); b.textContent = on ? '−' : '+'; b.setAttribute('aria-expanded', on); };
+function go(k) {
+  const a = byKey[k]; if (!a) return;
+  if (a.other) openOther(true);
+  requestAnimationFrame(() => {
+    const el = document.getElementById(a.id);
+    document.getElementById('wrap').scrollTop = el.offsetTop - 34;
+    const box = document.querySelector(`td.type[data-k="${a.e.key}"][data-f="body"]`);
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    const rn = box.parentElement.querySelector('.rn').textContent;
+    document.getElementById('ref').textContent = 'C' + rn;
+  });
+}
+pick.addEventListener('change', () => { go(pick.value); pick.value = ''; });
+document.getElementById('sum').addEventListener('click', (ev) => { const a = ev.target.closest('[data-go]'); if (a) go(a.dataset.go); });
+document.getElementById('foldBtn').addEventListener('click', () => openOther(!document.body.classList.contains('open-other')));
+
+// Typing updates the grey column and the check; clicking a cell shows it in the formula bar.
+document.getElementById('rows').addEventListener('input', (ev) => { const t = ev.target.closest('td.type'); if (t) refresh(t.dataset.k); });
+document.getElementById('rows').addEventListener('click', (ev) => {
+  const code = ev.target.closest('code');
+  if (code && navigator.clipboard) navigator.clipboard.writeText(code.textContent).catch(() => {});
+  const td = ev.target.closest('td'); if (!td || td.classList.contains('rn')) return;
+  const tr = td.parentElement; const rn = tr.querySelector('.rn').textContent;
+  document.getElementById('ref').textContent = (td.classList.contains('type') ? 'C' : td.classList.contains('prev') ? 'D' : td.classList.contains('fill') ? 'E' : td.classList.contains('lab') ? 'B' : 'B') + rn;
+  document.getElementById('val').textContent = td.classList.contains('prev') ? 'A formula: C' + rn + ' as it reads for Jordan' : td.innerText.replace(/\n/g, ' ⏎ ');
+});
+all.forEach((a) => refresh(a.e.key));
+</script>
+</body>
+</html>

@@ -74,7 +74,7 @@ describe("You're booked", () => {
 		expect(o!.due.words).toBe('Send now');
 		expect(o!.due.at).toEqual(SECOND_READ);
 		expect(o!.message.body).toContain(`${ORIGIN}/v/`);
-		// Dennis's words are on it, held until Dennis approves them.
+		// Dennis's words are on it, the bracketed ones held.
 		expect(o!.message.lines?.some((l) => l.held && l.text.startsWith('- '))).toBe(true);
 	});
 
@@ -236,8 +236,7 @@ describe("You're booked wins over the reminder", () => {
 		expect(os.map((o) => o.message.about)).not.toContain(`reminder:${b.source_key}`);
 	});
 
-	test('a booking seen earlier gets its reminder with the ready contact line', async () => {
-		await setGroup({ day_contact_words: 'Sam Example, 555-0100', day_contact_ready: true });
+	test('a booking seen earlier gets its reminder with no contact line', async () => {
 		await readAgain(grown(), SECOND_READ);
 		const b = await devonBooking();
 		const o = (await list(THU_NOON)).find((x) => x.message.about === `reminder:${b.source_key}`);
@@ -245,22 +244,21 @@ describe("You're booked wins over the reminder", () => {
 		expect(o!.step).toBe('remind');
 		expect(o!.note).toBe('Not confirmed yet');
 		expect(o!.due.words).toBe('Send before 8 pm today');
-		expect(o!.message.body).toContain('Questions on the day: Sam Example, 555-0100');
+		expect(o!.message.body).not.toContain('Questions on the day');
 	});
 
 	/** `grown()` plus Emery, Tentative on the same Friday shift. */
 	const two = () =>
 		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '3 of 3', Volunteer: 'Emery Madeup', Status: 'Tentative', Confirmed: false }, grown());
 
-	test('each reminder carries the place email to everyone on the shift, with the contact line', async () => {
-		await setGroup({ day_contact_words: 'Sam Example, 555-0100', day_contact_ready: true });
+	test('each reminder carries the place email to everyone on the shift', async () => {
 		await readAgain(two(), SECOND_READ);
 		const plaza = kinds(await list(THU_NOON), 'reminder').filter((o) => o.shiftDate === '2025-12-05');
 		expect(plaza.map((o) => o.message.personKey).sort()).toEqual([DEVON, EMERY]);
 		for (const o of plaza) {
 			expect(o.together?.about).toBe(`reminder-place:${PLAZA_FRI}`);
 			expect(o.together?.to.sort()).toEqual(['devon@example.org', 'emery@example.org']);
-			expect(o.together?.body).toContain('Questions on the day: Sam Example, 555-0100');
+			expect(o.together?.body).not.toContain('Questions on the day');
 		}
 	});
 

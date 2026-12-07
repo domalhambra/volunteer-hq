@@ -170,15 +170,11 @@ describe('one step', () => {
 		expect(all).toContain('Show the message');
 	});
 
-	test("Dennis's lines that are not ready: the tag, the words, and the line in gold in the email (checklist S9, S10)", async () => {
-		await db.update(schema.org).set({ day_contact_words: '[campaign contact name and number]', day_contact_ready: false }).where(eq(schema.org.id, orgId));
+	test('the reminder carries no contact line by default, so nothing waits for Dennis on it', async () => {
 		const html = await drawStep('remind');
 		const card = html.slice(0, html.indexOf('Show all'));
-		expect(text(card)).toContain('1 line waits for Dennis Left out of the email until Dennis fills it in.');
-		expect(card).toMatch(/<span class="held[^"]*">Questions on the day: \[campaign contact name and number\]<\/span>/);
-		const t = text(card);
-		expect(t.indexOf('Sent, next one')).toBeLessThan(t.indexOf('1 line waits'));
-		expect(t.indexOf('1 line waits')).toBeLessThan(t.indexOf('Subject:'));
+		expect(text(card)).not.toContain('waits for Dennis');
+		expect(text(card)).not.toContain('Questions on the day');
 	});
 
 	test('?at= of the second shows email 2 of 2', async () => {

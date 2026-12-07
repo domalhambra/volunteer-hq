@@ -414,6 +414,19 @@ export const count_source = pgTable(
 	(t) => [uniqueIndex('count_source_org_source_key_idx').on(t.org_id, t.source_key)]
 );
 
+/** The Email templates tab: one email as typed, with what the check made of it. */
+export const email_template = pgTable(
+	'email_template',
+	{
+		...mirrored(),
+		subject: text('subject').notNull(),
+		body: text('body').notNull(),
+		tone: text('tone').notNull(),
+		check: text('check').notNull()
+	},
+	(t) => [uniqueIndex('email_template_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
 /** Home data, Settings: one row, the workbook's goal, dates, weekly goal and overdue days. */
 export const home_setting = pgTable(
 	'home_setting',
