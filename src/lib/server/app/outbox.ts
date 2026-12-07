@@ -545,10 +545,6 @@ export async function offers(db: Db, group: Group, now: Date, origin: string): P
 		.sort(byDue);
 }
 
-/** How many emails are waiting across the four steps. */
-export async function waitingCount(db: Db, group: Group, now: Date, origin: string): Promise<number> {
-	return (await offers(db, group, now, origin)).length;
-}
 
 
 /** One line in Sent today or Not sending: "Reminder, to Devon", when, and whether it is the organizer's own. */

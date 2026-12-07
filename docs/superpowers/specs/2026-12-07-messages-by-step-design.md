@@ -139,7 +139,7 @@ Two blocks of words only Dennis can write. Both are typed in Settings by an orga
 - **Before your shift**: one item per line. It starts filled with the self-scheduler's draft (`claude/scheduler-calendar-mockup`, `proposed-scheduler-calendar.html`, the `BEFORE` list): the four known lines, and four lines that hold a [bracketed] note of what Dennis must supply (how to collect signatures, the circulator affidavit, the DC Board of Elections registration link, the campaign contact).
 - **Questions on the day**: one line, the campaign contact name and number. Starts empty.
 - Each block has an approval: "Not yet approved by Dennis." beside **Mark approved**, or "Approved by Dennis." beside **Take back approval**. Until it is approved, the whole block is left out of every email. Saving any change to a block's words takes the approval back (Dom, 2026-12-07), so nothing unapproved goes out after an edit. **Mark approved** carries a fingerprint of the words the page showed, and changes nothing when the stored words differ (changed in another tab), with a note to read them again.
-- After it is ticked, any line that still holds text in square brackets is left out of the email.
+- After it is approved, any line that still holds text in square brackets is left out of the email.
 
 Where they appear:
 
@@ -149,7 +149,7 @@ Where they appear:
 
 On the page, a left-out line is shown in the email preview in gold with the tag from section 5.2. Open in Gmail, Copy and Text never carry it.
 
-**Decision: only Dennis's lines are editable, not whole templates.** Why: the rest of each email carries links, dates and names the app fills in; a hand edit can break them, and Dennis asked for fewer words, not more control. Who ticks the box is the organizers' business; the app records who ticked it and when, in History.
+**Decision: only Dennis's lines are editable, not whole templates.** Why: the rest of each email carries links, dates and names the app fills in; a hand edit can break them, and Dennis asked for fewer words, not more control. Who presses Mark approved is the organizers' business; the app records who approved it and when, in History.
 
 ## 7. Synced, moved and mirror groups
 
@@ -179,9 +179,9 @@ No cell value is logged. The new columns hold no volunteer data beyond what the 
 Fixtures use made-up rows only.
 
 - A booking first read as Tentative after ship is offered You're booked; one read before ship (null) is not; an Asked row is not until it reads Tentative.
-- Saving a change to a block clears its tick.
-- You're booked carries Dennis's list and contact only once ticked; a bracketed line is left out of the Gmail link and Copy text, and shown in the preview.
-- The reminder carries the contact line once ticked, per person and per place.
+- Saving a change to a block takes back its approval.
+- You're booked carries Dennis's list and contact only once approved; a bracketed line is left out of the Gmail link and Copy text, and shown in the preview.
+- The reminder carries the contact line once approved, per person and per place.
 - A booking whose You're booked waits and whose shift is tomorrow gets no reminder.
 - How did it go is offered on day 5 after the shift and not on day 6.
 - A first read into an empty group stamps no booking and no person; a later read stamps only the rows it has not seen.

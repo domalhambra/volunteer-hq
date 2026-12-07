@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { dismissMessage, markSent, offers, undoSent, waitingCount, type Offer } from '../../src/lib/server/app/outbox';
+import { dismissMessage, markSent, offers, undoSent, type Offer } from '../../src/lib/server/app/outbox';
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
@@ -385,6 +385,5 @@ describe('the list', () => {
 		expect(r).toBeGreaterThan(-1);
 		expect(rep).toBeGreaterThan(-1);
 		expect(r).toBeLessThan(rep);
-		expect(await waitingCount(db, await group(), THU_NOON, ORIGIN)).toBe(os.length);
 	});
 });
