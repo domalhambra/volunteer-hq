@@ -94,3 +94,4 @@ The sign-up link opens a person's own page from their phone or email alone, so a
   - Whose runs filters to one runner's load.
   - Open for Dom: whether the board replaces the whole Pipeline page or only the rows under its stop key. Proposed: the whole page, with Updates keeping the feed.
 - **Every board card shows where (Dom, 2026-12-07: "We'll likely want to see location for these so a person could determine if they could it themselves.").** Under the title: the part of town in bold, then the shift's place and address, and Open in maps. The exact handoff spot is still what the runner and the volunteer agree.
+- **"When and where", not "agreed" (Dom, 2026-12-07: "Change when and where for the drop off or pick up, maybe?").** On the board: "When and where: Mon 9 am, at Sam's door", "No when and where yet, 3 days", and the buttons "Set when and where" and "Change when and where". The runner's Sheet runs use the same words.

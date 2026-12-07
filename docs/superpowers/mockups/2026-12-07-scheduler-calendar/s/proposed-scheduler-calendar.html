@@ -579,8 +579,8 @@ function runLI(r){
   return `<li>${kind}<div class="what"><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span>
   <span class="quiet">${esc(r.addr)} · <a href="#" data-maps>Open in maps</a></span>
   <div class="acts"><a class="key key-action" href="tel:${tel}" data-phone="call">Call ${r.who}</a><a class="key key-action" href="sms:${tel}" data-phone="text">Text ${r.who}</a><span class="quiet">${r.phone}</span></div>
-  ${editing?`<div class="agree"><label for="ag-${r.id}">What you agreed <span class="quiet">(you can skip this)</span></label><div class="row"><input id="ag-${r.id}" type="text" placeholder="Sat 9 am, Brookland Metro" value="${esc(ag||'')}"><button class="key key-row" data-agree="${r.id}">Save</button></div></div>`
-   :`<p class="agreed"><b>Agreed:</b> ${esc(ag)} <button class="linkb" data-agreeedit="${r.id}">Change</button></p>`}
+  ${editing?`<div class="agree"><label for="ag-${r.id}">When and where <span class="quiet">(you can skip this)</span></label><div class="row"><input id="ag-${r.id}" type="text" placeholder="Sat 9 am, Brookland Metro" value="${esc(ag||'')}"><button class="key key-row" data-agree="${r.id}">Save</button></div></div>`
+   :`<p class="agreed"><b>When and where:</b> ${esc(ag)} <button class="linkb" data-agreeedit="${r.id}">Change</button></p>`}
   <div class="acts"><button class="key key-row" data-rundo="${r.id}">${r.kind==='drop'?'Done: I dropped them off':'Done: I have them'}</button><button class="key key-row" data-runcant="${r.id}">I can't do it</button></div></div></li>`;
  }
  return `<li>${kind}<div class="what"><span class="tag asked">Lea asked the runners</span><strong>${runWhat(r)}</strong><span>${esc(r.when)}</span><span class="quiet">${esc(r.part)} · near ${esc(r.street)}</span><div class="acts"><button class="key key-action" data-runclaim="${r.id}">I'll call them</button></div></div></li>`;
@@ -767,12 +767,12 @@ function bCard(x){
  const meta=[];
  if(x.kind==='drop'||x.kind==='pick'){
   meta.push(x.runner?`<span>Runner: <strong>${x.runner}</strong></span>`:'<span>No runner yet</span>');
-  if(x.runner)meta.push(x.agreed?`<span>Agreed: <strong>${esc(x.agreed)}</strong></span>`:`<span class="${x.since>=2?'late':''}">Not agreed yet, ${plural(x.since||0,'day')}</span>`);
+  if(x.runner)meta.push(x.agreed?`<span>When and where: <strong>${esc(x.agreed)}</strong></span>`:`<span class="${x.since>=2?'late':''}">No when and where yet, ${plural(x.since||0,'day')}</span>`);
  }
  if(x.call)meta.push(`<span class="quiet">Last call, from People: ${esc(x.call)}</span>`);
  let acts='';
  if(S.bEdit===x.id){
-  acts=`<label class="l" for="bag-${x.id}">What was agreed? <span class="quiet">When and where</span></label><input id="bag-${x.id}" type="text" value="${esc(x.agreed||'')}"><div class="acts"><button class="key key-primary" data-bsave="${x.id}">Save</button><button class="linkb" data-bcancel>Never mind</button></div>`;
+  acts=`<label class="l" for="bag-${x.id}">When and where?</label><input id="bag-${x.id}" type="text" placeholder="Mon 9 am, at Sam's door" value="${esc(x.agreed||'')}"><div class="acts"><button class="key key-primary" data-bsave="${x.id}">Save</button><button class="linkb" data-bcancel>Never mind</button></div>`;
  }else if(S.choose===x.id){
   acts=`<div class="pickrun"><p><strong>Give it to</strong></p><div class="row">${RUNNERS.filter(r=>r!==x.runner&&r!==x.was).map(r=>`<button class="key key-row" data-bto="${x.id}:${r}">${r} <span class="quiet">· ${plural(bCount(r),'run')}</span></button>`).join('')}</div><button class="linkb" data-bcancel>Never mind</button></div>`;
  }else if(x.col==='need'){
@@ -781,7 +781,7 @@ function bCard(x){
   else if(x.runner)acts=`<div class="acts">${telA(x.runner,x.rphone)}<button class="key key-action" data-bgive="${x.id}">Give it to someone else</button><button class="linkb" data-bset="${x.id}">I set it up myself</button></div>`;
   else acts=`<div class="acts"><button class="key key-action" data-bgive="${x.id}">Give it to a runner</button><button class="linkb" data-bset="${x.id}">I'll do it myself</button></div>`;
  }else{
-  acts=`<div class="acts"><button class="key key-action" data-bdone="${x.id}">Mark done</button><button class="linkb" data-bset="${x.id}">${x.agreed?'Change what was agreed':'Set what was agreed'}</button><button class="linkb" data-bgive="${x.id}">Change runner</button></div>`;
+  acts=`<div class="acts"><button class="key key-action" data-bdone="${x.id}">Mark done</button><button class="linkb" data-bset="${x.id}">${x.agreed?'Change when and where':'Set when and where'}</button><button class="linkb" data-bgive="${x.id}">Change runner</button></div>`;
  }
  return `<article class="bcard${late?' late':''}"><div class="top">${bTag[x.kind]}<span class="quiet">${esc(bWhen(x))}</span></div>
   <h3>${bTitle(x)}</h3>${bWhere(x)}${x.col==='need'&&x.why?`<p class="why">${esc(x.why)}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}${acts}</article>`;
@@ -797,7 +797,7 @@ function boardHTML(){
    <section class="bcol need" aria-label="Needs someone"><header><h2>Needs someone</h2><span>${need.length}</span></header>
     ${need.length?need.map(bCard).join(''):'<p class="quiet">Nothing waiting on you.</p>'}</section>
    <section class="bcol prog" aria-label="In progress"><header><h2>In progress</h2><span>${prog.length}</span></header>
-    <p class="quiet">Each run shows what the runner and the volunteer agreed. A run stuck for 2 days moves back to Needs someone.</p>
+    <p class="quiet">Each run shows when and where the runner and the volunteer meet. A run with none after 2 days moves back to Needs someone.</p>
     ${prog.length?prog.map(bCard).join(''):'<p class="quiet">None.</p>'}</section>
    <section class="bcol done" aria-label="Done this week"><header><h2>Done this week</h2><span>${done.length}</span></header>
     ${signed?`<p><strong>${plural(signed,'signed sheet')}</strong> back with the campaign.</p>`:''}
@@ -807,7 +807,7 @@ function boardHTML(){
 function boardNoteHTML(){
  return `<aside class="org-note" aria-label="Where the cards come from"><p class="l">Proposed to replace Pipeline's rows. Where each card comes from:</p>
   <ul class="l"><li><strong>Needs someone</strong> holds what Updates already lists under Needs you, for sheets only: a run given back, sheets asked for with no runner, signed sheets with nobody to collect them, a dropped shift, a report not in.</li>
-  <li><strong>Agreed</strong> is the line the runner saves on their Sheet runs (see "Own link, runner"), or the one an organizer types after setting it up by phone.</li>
+  <li><strong>When and where</strong> is the line the runner saves on their Sheet runs (see "Own link, runner"), or the one an organizer types after setting it up by phone.</li>
   <li><strong>Last call</strong> is the latest call logged on the person's page in People.</li>
   <li>Runners are Lea, Dennis, Stuart and anyone with the Runner tick. Whose runs shows one person's load.</li></ul>
   <p class="quiet">Open for Dom: does the board replace the whole Pipeline page, or only its rows under the stop key? Proposed: the whole page. Updates keeps the feed, and its sheet items open the board.</p></aside>`;
@@ -816,7 +816,7 @@ let lastScreen=null;
 function render(){
  document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===S.go));
  document.querySelectorAll('[data-w]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.w===S.w);b.hidden=S.go==='raised'});
- const hint={board:'For Lea, Dennis and Stuart. Give a waiting card to a runner, set what was agreed after a call, or pick a name under Whose runs.',first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',runner:'Rowan is marked Runner on People, so the page has a second calendar, Sheet runs. No other volunteer ever sees it.',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
+ const hint={board:'For Lea, Dennis and Stuart. Give a waiting card to a runner, set when and where after a call, or pick a name under Whose runs.',first:'Rowan has never booked. Pick one or more shifts, then Next. Nothing is booked until the last step, and the browser Back button walks back through it.',back:'Rowan has 2 shifts and has sheets, so booking skips the sheets step.',join:'Type 202-555-0100 (on the list), 202-555-0199 (signed up, not yet reviewed) or anything else (not on the list).',runner:'Rowan is marked Runner on People, so the page has a second calendar, Sheet runs. No other volunteer ever sees it.',after:'It is Sunday 13 Dec. Rowan\'s Saturday shift is over, so the page opens with How did it go. Nothing is sent until the last step.',raised:'The pain points from the call, mapped to the scheduler.'}[S.go];
  document.getElementById('hint').textContent=hint;
  const app=document.getElementById('app');
  if(S.go==='raised'){app.innerHTML=notesHTML();return}
@@ -876,7 +876,7 @@ document.addEventListener('click',e=>{
  if('back' in ds){goBack();return}
  if(ds.runclaim){const r=ofRun(ds.runclaim);S.runsMine.push(r.id);S.notice=`It's yours. ${r.who}'s number and address are on the run now. Lea and Dennis see that you have it.`;render();return}
  if(ds.phone){e.preventDefault();S.notice=ds.phone==='call'?'In the app this opens your phone to call.':'In the app this opens your messages app.';render();return}
- if(ds.agree){const v=document.getElementById('ag-'+ds.agree).value.trim();if(v){S.agreed[ds.agree]=v;S.notice='Saved. Lea and Dennis see what you agreed.'}S.agreeEdit=null;render();return}
+ if(ds.agree){const v=document.getElementById('ag-'+ds.agree).value.trim();if(v){S.agreed[ds.agree]=v;S.notice='Saved. Lea and Dennis see when and where.'}S.agreeEdit=null;render();return}
  if(ds.agreeedit){S.agreeEdit=ds.agreeedit;render();return}
  if(ds.pool){S.pool=ds.pool==='on';S.runPicked=[];S.day=null;if(S.screen==='rday')S.screen='cal';S.cal='runs';render();return}
  if(ds.cal){S.cal=ds.cal;S.day=null;S.notice=null;render();return}
