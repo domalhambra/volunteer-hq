@@ -769,6 +769,25 @@ export const run_suggestion = pgTable('run_suggestion', {
 	closed_at: timestamp('closed_at', { withTimezone: true })
 });
 
+/**
+ * "I need more sheets" (spec 4.5): one row per ask. A second ask the same day
+ * changes the open row (Review Focus 4). Open until `closed_at`.
+ */
+export const sheet_ask = pgTable('sheet_ask', {
+	...own(),
+	person_key: text('person_key').notNull(),
+	count: integer('count').notNull(),
+	how: text('how', { enum: ['pickup', 'dropoff'] }).notNull(),
+	asked_at: timestamp('asked_at', { withTimezone: true }).notNull(),
+	// The person's next booked shift when they asked, if any.
+	booking_key: text('booking_key'),
+	// The unassigned delivery run a drop-off opened (moved groups).
+	run_id: uuid('run_id'),
+	// The new lot of paper, so the ask reaches the Sheet log the way an answer does (synced groups, 13.5).
+	stack_id: uuid('stack_id'),
+	closed_at: timestamp('closed_at', { withTimezone: true })
+});
+
 /** Pre-stamped Sheet log rows with an ID and nothing else typed; replaced on each good synced read. */
 export const sheet_log_open = pgTable(
 	'sheet_log_open',

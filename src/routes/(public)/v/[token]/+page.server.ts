@@ -8,7 +8,7 @@ import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
-import { addDays, dateWords, dayMonthWords, dayWords, daysBetween, timeWords, todayIn, weekdayWords } from '../../../../lib/schedule/dates';
+import { addDays, dateWords, dayMonthWords, dayWords, daysBetween, timeWords, todayIn, weekdayWords, zonedInstant } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, formatDay, fromStock, gotBlank, gotItIllGo, keeperLine, keeperWho, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, recommend, stockAfter, takeRun, yourSheets } from '../../../../lib/server/app/runner';
 import { partOfTown } from '../../../../lib/server/app/volunteer';
@@ -16,7 +16,8 @@ import { plansFor } from '../../../../lib/server/app/sheetPlan';
 import { holdsSheets, reportDue } from '../../../../lib/server/app/report';
 import { cardSheetLine } from '../../../../lib/schedule/sheets';
 import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
-import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
+import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
@@ -29,6 +30,9 @@ import { carriedBadges } from '../../../../lib/schedule/sheetBadge';
 import { nearTag } from '../../../../lib/schedule/nearWords';
 
 const HOURS_48 = 48 * 3_600_000;
+
+/** The latest of some times, or null for none. */
+const latest = (times: Date[]): Date | null => times.reduce<Date | null>((a, b) => (!a || b > a ? b : a), null);
 
 async function who(token: string) {
 	const found = await fromPersonLink(getDb(), token);
@@ -156,15 +160,17 @@ export const load: PageServerLoad = async (event) => {
 		const inHand = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
 		return cardSheetLine(plan, today, { giver: coming?.giver ?? null, on: coming ? coming.what.split(' to ')[0] : null, inHand });
 	};
-	// A5: the status tag, worked out from the plan, the done deliveries and the ledger (4.4).
+	// A5: the status tag, worked out from the plan, the done deliveries, the ledger and the newest open ask (4.4).
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
 	// Blank sheets that reached the person are theirs for every coming booking (4.4).
 	const delivered = doneRuns.length > 0;
+	const moreAsk = group.petition_on ? await newestOpenAsk(getDb(), group.id, person.source_key) : null;
+	// B1: when blank sheets last reached them. A handoff has only a day, so it counts from that day's start: one logged the day of an ask does not answer it.
+	const reachedAt = latest([...doneRuns.map((r) => r.done_at!), ...ownRows(handoffs).filter((h) => isDrop(h.what_happened)).map((h) => zonedInstant(h.date, '00:00', group.time_zone))]);
 	const tagOf = (bookingKey: string) => {
 		const plan = plans.find((p) => p.booking_key === bookingKey) ?? null;
 		const gotIt = !!plan && out > 0 && droppedSince(handoffs.filter((h) => h.date <= today), todayIn(group.time_zone, plan.answered_at));
-		// Task B1 supplies when the person last asked for more sheets.
-		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered, gotBlank: gotIt, moreAskedAt: null, bookedAt: plan?.answered_at ?? new Date(0) });
+		const tag = sheetsTag({ petitionOn: group.petition_on, has: plan?.has ?? null, delivered, gotBlank: gotIt, moreAskedAt: moreAsk?.asked_at ?? null, reachedAt });
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
@@ -179,6 +185,8 @@ export const load: PageServerLoad = async (event) => {
 		group: group.name,
 		report: due ? { bookingKey: due.bookingKey, started: due.started, question: `How did it go at ${due.shift.where} on ${weekdayWords(due.shift.date)}?` } : null,
 		petitionOn: group.petition_on,
+		// 4.5: I need more sheets, under Your shifts, with the petition on and a coming booking.
+		moreHref: group.petition_on && canChange(group.mode) && live.length > 0 ? `/v/${token}/more` : null,
 		moved,
 		setupNeeded,
 		setupUrl: setupNeeded ? group.setup_form_url : null,

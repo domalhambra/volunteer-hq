@@ -3,6 +3,7 @@
 	// choices; "I need sheets" opens the count and the way to get them, in a GET
 	// form, so nothing is saved until Book and Back walks the steps.
 	import Button from './Button.svelte';
+	import SheetsQuestions from './SheetsQuestions.svelte';
 
 	let {
 		action,
@@ -43,16 +44,7 @@
 		{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
 		<input type="hidden" name="step" value="check" />
 		<input type="hidden" name="want" value="need" />
-		<div class="q">
-			<label class="l" for="need">Each sheet has 10 signature rows. How many sheets would you like?</label>
-			<input id="need" name="n" type="number" inputmode="numeric" min="1" max="500" value={typed.n} />
-		</div>
-		<fieldset class="q">
-			<legend class="l">How do you want to get them?</legend>
-			<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I'll pick them up from someone <small>We'll figure out who you can get them from.</small></span></label>
-			<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>Please drop them off</span></label>
-			<p class="quiet">We message you to set when and where.</p>
-		</fieldset>
+		<SheetsQuestions {typed} />
 		{#if error}<p class="q err" role="alert">{error}</p>{/if}
 		<div class="q end">
 			<Button variant="primary">Next</Button>
@@ -97,31 +89,6 @@
 	}
 	.q:first-of-type {
 		border-top: 0;
-	}
-	.l {
-		padding: 0;
-		font-weight: 700;
-		color: var(--text-strong);
-	}
-	legend.l {
-		float: left;
-		width: 100%;
-	}
-	input[type='number'] {
-		width: 7rem;
-		font-size: var(--fs-h2);
-	}
-	.choice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		min-height: var(--control-min);
-		color: var(--text);
-	}
-	.choice small {
-		display: block;
-		font-size: var(--fs-body);
-		color: var(--text-muted);
 	}
 	.err {
 		color: var(--danger);

@@ -155,6 +155,13 @@
       "when": 1796626756177,
       "tag": "0021_far_epoch",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796632849193,
+      "tag": "0022_milky_loki",
+      "breakpoints": true
     }
   ]
 }

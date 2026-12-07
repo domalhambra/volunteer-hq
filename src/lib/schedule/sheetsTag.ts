@@ -7,13 +7,15 @@ export type SheetsTag = 'in-hand' | 'on-the-way';
 /**
  * In hand: the person said "I already have sheets", or blank sheets reached
  * them (a delivery marked done, or their own "I got them"). Otherwise on the
- * way. Asking for more sheets after the booking turns it back to on the way;
- * the caller passes `moreAskedAt` only while no later delivery has landed
- * (Task B1 supplies it). Petition off: no tag, the booking reads "Booked".
+ * way. The person's newest open ask for more sheets (4.5) turns every coming
+ * booking back to on the way until blank sheets reach them after it:
+ * `reachedAt` is the latest time they did (a delivery's done time, or a
+ * handoff's day from its start), null when never. Petition off: no tag, the
+ * booking reads "Booked".
  */
-export function sheetsTag(i: { petitionOn: boolean; has: string | null; delivered: boolean; gotBlank: boolean; moreAskedAt: Date | null; bookedAt: Date }): SheetsTag | null {
+export function sheetsTag(i: { petitionOn: boolean; has: string | null; delivered: boolean; gotBlank: boolean; moreAskedAt: Date | null; reachedAt: Date | null }): SheetsTag | null {
 	if (!i.petitionOn) return null;
-	if (i.moreAskedAt && i.moreAskedAt.getTime() > i.bookedAt.getTime()) return 'on-the-way';
+	if (i.moreAskedAt) return i.reachedAt && i.reachedAt.getTime() > i.moreAskedAt.getTime() ? 'in-hand' : 'on-the-way';
 	return i.has === 'have' || i.delivered || i.gotBlank ? 'in-hand' : 'on-the-way';
 }
 

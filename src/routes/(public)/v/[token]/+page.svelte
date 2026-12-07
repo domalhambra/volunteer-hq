@@ -363,7 +363,7 @@
 				{/each}
 			</ul>
 			{#if live}
-				<!-- 4.5 I need more sheets goes here (a later task). -->
+				{#if data.moreHref}<p class="more"><Button variant="row" href={data.moreHref}>I need more sheets</Button></p>{/if}
 				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
 				<details class="buddy" open={data.hasBuddyRequest || !!form?.error}>
 					<summary>Going with a friend?</summary>
@@ -458,6 +458,11 @@
 	}
 	.shifts li:first-child {
 		border-top: 0;
+	}
+	.more {
+		margin: 0;
+		padding: var(--pad-card);
+		border-top: 1px solid var(--rule);
 	}
 	.buddy {
 		display: flex;
