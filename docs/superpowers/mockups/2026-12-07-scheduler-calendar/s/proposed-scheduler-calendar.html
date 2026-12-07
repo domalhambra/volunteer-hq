@@ -299,7 +299,7 @@ const start=go=>{
   picked:[],sheetAns:null,trail:[],justBooked:[],justSheets:null,ics:false,moved:null,
   today:after||go==='board'||go==='high'?13:TODAY,fuFor:after?'12-0':null,fuDone:false,fu:{},
   runner,cal:'shifts',runsMine:runner?['r8-0','r10-0','r12-1','r14-0']:[],runPicked:[],carry:{blank:20,signed:3},runFor:null,runCount:null,
-  board:go==='board'||go==='high'?BOARD.map(x=>({...x})):[],hIdx:0,bstop:null,bwho:'all',choose:null,bEdit:null,
+  board:go==='board'||go==='high'?BOARD.map(x=>({...x})):[],hIdx:0,bstop:null,pref:null,bwho:'all',choose:null,bEdit:null,
   pool:false,agreed:runner?{'r8-0':'Mon 9 am, at Sam\'s door'}:{},agreeEdit:null,sheetState:after?{'12-0':'hand','17-0':'hand'}:back?{'12-0':'hand','17-0':'way'}:{}};
  if(back){of('12-0').open=Math.max(0,of('12-0').open-1)}
  try{history.replaceState({go:S.go,screen:S.screen,day:S.day},'','#'+go)}catch(e){}
@@ -831,7 +831,7 @@ function boardHTML(){
  const need=S.board.filter(x=>x.col==='need'&&bSeen(x));
  const prog=S.board.filter(x=>x.col==='prog'&&bSeen(x)), done=S.board.filter(x=>x.col==='done'&&bSeen(x));
  const signed=done.reduce((a,x)=>a+(x.signed||0),0);
- return `<button class="linkb" data-hhome>${S.go==='high'||S.screen!=='cal'?'Back to highlights':'See highlights'}</button><h1>Pipeline</h1>${S.screen==='cal'?'<p class="quiet">Opens on the full Pipeline, since that\'s where you left it.</p>':''}<p class="quiet">Each stop shows how many people are there. The cards below are every sheet handoff; open a stop to see only its cards. Today is Sunday 13 December.</p>
+ return `<button class="linkb" data-hhome>${S.go==='high'||S.screen!=='cal'?'Back to highlights':'See highlights'}</button><h1>Pipeline</h1>${S.screen==='cal'?'<p class="quiet">Opens on the full Pipeline, since that\'s where you left it.</p>':S.pref==='board'&&S.go==='high'?'<p class="quiet">Saved: Pipeline opens on the full board for you from now on.</p>':''}<p class="quiet">Each stop shows how many people are there. The cards below are every sheet handoff; open a stop to see only its cards. Today is Sunday 13 December.</p>
   ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
   <ol class="stopkey" aria-label="Stops">${STOPS.map(([n,name,c])=>{const k=S.board.filter(x=>x.col!=='gone'&&stopOf(x)===n).length;return `<li><button data-bstop="${n}" aria-pressed="${S.bstop===n}"><span class="disc">${n}</span><span class="c">${c} <small>${c===1?'person':'people'}</small></span><span class="nm">${name}</span><span class="k">${k?plural(k,'card'):'no cards'}</span></button></li>`}).join('')}</ol>
   ${S.bstop!=null?`<p class="stopnow-l"><b>Stop ${S.bstop}, ${STOPS[S.bstop-1][1]}:</b> only its cards show. <button class="linkb" data-bstop="all">Show every stop</button></p>`:''}
@@ -870,7 +870,8 @@ function highHTML(){
  need.filter(x=>x.kind==='report').forEach(x=>lines.push(`<b>${esc(x.who)}</b> hasn't said how the ${DAYS[new Date(2026,11,x.day).getDay()]} shift at ${esc(x.place)} went.`));
  const signed=done.reduce((a,x)=>a+(x.signed||0),0);
  const mine=S.board.filter(x=>x.col==='prog'&&x.runner===me());
- return `<h1>Hi ${me()}</h1>
+ const switched=S.pref==='hl'&&S.go==='board';
+ return `<h1>Hi ${me()}</h1>${switched?'<p class="quiet">Saved: Pipeline opens on Highlights for you from now on.</p>':''}
   ${S.notice?`<p class="notice" role="status">${S.notice}</p>`:''}
   <section class="hl" aria-label="Sheets today"><h2>Sheets today</h2>
    ${need.length?`<ul>${lines.map(l=>`<li>${l}</li>`).join('')}</ul>`:'<p>Nothing is waiting on you.</p>'}
@@ -953,8 +954,8 @@ document.addEventListener('click',e=>{
  if('maps' in ds){e.preventDefault();return}
  if('hfirst' in ds){S.hIdx=0;S.notice=null;S.choose=null;S.bEdit=null;goTo('hcard');return}
  if('hnext' in ds){S.hIdx++;S.notice=null;S.choose=null;S.bEdit=null;render();return}
- if('hhome' in ds){S.notice=null;S.choose=null;S.bEdit=null;goTo(S.go==='high'?'cal':'hl');return}
- if('hboard' in ds){S.notice=null;goTo('board');return}
+ if('hhome' in ds){S.notice=null;S.choose=null;S.bEdit=null;S.pref='hl';goTo(S.go==='high'?'cal':'hl');return}
+ if('hboard' in ds){S.notice=null;S.pref='board';goTo('board');return}
  if(ds.bstop){S.bstop=ds.bstop==='all'||+ds.bstop===S.bstop?null:+ds.bstop;S.choose=null;S.bEdit=null;S.notice=null;render();return}
  if(ds.bwho){S.bwho=ds.bwho;S.choose=null;S.bEdit=null;S.notice=null;render();return}
  if(ds.bgive){S.choose=S.choose===ds.bgive?null:ds.bgive;S.bEdit=null;render();return}
