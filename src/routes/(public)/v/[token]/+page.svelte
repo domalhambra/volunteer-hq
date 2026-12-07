@@ -109,6 +109,64 @@
 		{/if}
 	{/snippet}
 
+	{#snippet runItem(r: NonNullable<typeof runs>['runs'][number], at: string, due = false)}
+			<li id={`${at}-run-${r.id}`}>
+				<div class="t"><span class="tag" class:drop={r.kind === 'delivery'} class:pick={r.kind === 'pickup'}>{r.tag}</span>{#if due}<small>{r.due}</small>{/if}</div>
+				<div class="what">
+					<strong>{r.what}</strong>
+					{#if r.when}<span>{r.when}</span>{/if}
+					{#if r.address}<span class="quiet">{r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a></span>{/if}
+					{#if r.note}<span class="quiet">{r.note}</span>{/if}
+					{#if r.giver}<span class="quiet">{r.giver}</span>{/if}
+					{#if r.line}<p class="attention">{r.line}</p>{/if}
+					{#if r.stock}<p class="stockline" class:short={r.stock.short}>{r.stock.words}</p>{/if}
+					{#if r.phone}
+						<div class="acts">
+							<a class="key key-action" href={`tel:${r.phone.tel}`}>Call {r.first}</a>
+							<a class="key key-action" href={`sms:${r.phone.tel}`}>Text {r.first}</a>
+							<span class="quiet">{r.phone.words}</span>
+						</div>
+					{/if}
+					{#if r.editing}
+						<form method="POST" action={runAction('whenwhere')} class="agree">
+							<input type="hidden" name="run" value={r.id} />
+							<label for={`${at}-when-${r.id}`}>When and where <span class="quiet">(you can skip this)</span></label>
+							<div class="acts">
+								<input id={`${at}-when-${r.id}`} name="when" type="text" maxlength="200" placeholder="Sat 9 am, Brookland Metro" value={r.whenWhere ?? ''} />
+								<Button variant="row">Save</Button>
+							</div>
+							{#if form?.error && formRun === r.id}<p class="attention" role="alert">{form.error}</p>{/if}
+						</form>
+					{:else}
+						<p class="agreed"><b>When and where:</b> {r.whenWhere} <a class="textlink" href={r.changeHref} data-sveltekit-noscroll>Change</a></p>
+					{/if}
+					<div class="acts">
+						<Button variant="row" href={r.doneHref}>{r.kind === 'delivery' ? 'Done: I dropped them off' : 'Done: I have them'}</Button>
+						<form method="POST" action={runAction('cantdo')}>
+							<input type="hidden" name="run" value={r.id} />
+							<Button variant="row">I can't do it</Button>
+						</form>
+					</div>
+				</div>
+			</li>
+	{/snippet}
+
+	{#snippet askedItem(a: NonNullable<typeof runs>['asked'][number], due = false)}
+			<li>
+				<div class="t"><span class="tag" class:drop={a.tag === 'Drop off'} class:pick={a.tag === 'Pick up'}>{a.tag}</span>{#if due}<small>{a.due}</small>{/if}</div>
+				<div class="what">
+					<span class="tag asked">{a.askedBy}</span>
+					<strong>{a.what}</strong>
+					{#if a.when}<span>{a.when}</span>{/if}
+					{#if a.where}<span class="quiet">{a.where}</span>{/if}
+					<form method="POST" action={runAction('takerun')} class="acts">
+						<input type="hidden" name="run" value={a.id} />
+						<Button variant="action">I'll call them</Button>
+					</form>
+				</div>
+			</li>
+	{/snippet}
+
 	{#snippet runDay(at: 'side' | 'sheet')}
 		<!-- Rendered twice (beside the calendar, and in the phone's sheet), so each copy's ids carry where it is. -->
 		{#if runs}
@@ -116,61 +174,8 @@
 				<div class="plate"><h2>{runs.selectedWords}</h2></div>
 				{#if runs.runs.length || runs.asked.length}
 					<ul class="shift-rows runs">
-						{#each runs.runs as r (r.id)}
-							<li id={`${at}-run-${r.id}`}>
-								<div class="t"><span class="tag" class:drop={r.kind === 'delivery'} class:pick={r.kind === 'pickup'}>{r.tag}</span></div>
-								<div class="what">
-									<strong>{r.what}</strong>
-									{#if r.when}<span>{r.when}</span>{/if}
-									{#if r.address}<span class="quiet">{r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a></span>{/if}
-									{#if r.note}<span class="quiet">{r.note}</span>{/if}
-									{#if r.giver}<span class="quiet">{r.giver}</span>{/if}
-									{#if r.line}<p class="attention">{r.line}</p>{/if}
-									{#if r.stock}<p class="stockline" class:short={r.stock.short}>{r.stock.words}</p>{/if}
-									{#if r.phone}
-										<div class="acts">
-											<a class="key key-action" href={`tel:${r.phone.tel}`}>Call {r.first}</a>
-											<a class="key key-action" href={`sms:${r.phone.tel}`}>Text {r.first}</a>
-											<span class="quiet">{r.phone.words}</span>
-										</div>
-									{/if}
-									{#if r.editing}
-										<form method="POST" action={runAction('whenwhere')} class="agree">
-											<input type="hidden" name="run" value={r.id} />
-											<label for={`${at}-when-${r.id}`}>When and where <span class="quiet">(you can skip this)</span></label>
-											<div class="acts">
-												<input id={`${at}-when-${r.id}`} name="when" type="text" maxlength="200" placeholder="Sat 9 am, Brookland Metro" value={r.whenWhere ?? ''} />
-												<Button variant="row">Save</Button>
-											</div>
-											{#if form?.error && formRun === r.id}<p class="attention" role="alert">{form.error}</p>{/if}
-										</form>
-									{:else}
-										<p class="agreed"><b>When and where:</b> {r.whenWhere} <a class="textlink" href={r.changeHref} data-sveltekit-noscroll>Change</a></p>
-									{/if}
-									<div class="acts">
-										<Button variant={r.primary ? 'primary' : 'row'} href={r.doneHref}>{r.kind === 'delivery' ? 'Done: I dropped them off' : 'Done: I have them'}</Button>
-										<form method="POST" action={runAction('cantdo')}>
-											<input type="hidden" name="run" value={r.id} />
-											<Button variant="row">I can't do it</Button>
-										</form>
-									</div>
-								</div>
-							</li>
-						{/each}
-						{#each runs.asked as a (a.id)}
-							<li>
-								<div class="t"><span class="tag" class:drop={a.tag === 'Drop off'} class:pick={a.tag === 'Pick up'}>{a.tag}</span></div>
-								<div class="what">
-									<span class="tag asked">{a.askedBy}</span>
-									<strong>{a.what}</strong>
-									{#if a.area}<span class="quiet">{a.area}</span>{/if}
-									<form method="POST" action={runAction('takerun')} class="acts">
-										<input type="hidden" name="run" value={a.id} />
-										<Button variant="action">I'll call them</Button>
-									</form>
-								</div>
-							</li>
-						{/each}
+						{#each runs.runs as r (r.id)}{@render runItem(r, at)}{/each}
+						{#each runs.asked as a (a.id)}{@render askedItem(a)}{/each}
 					</ul>
 				{:else}
 					<p class="pad quiet">No runs for you this day.</p>
@@ -342,6 +347,16 @@
 							<p class="attention">{o.line}</p>
 						</li>
 					{/each}
+				</ul>
+			</section>
+		{/if}
+		{#if runs.still.runs.length || runs.still.asked.length}
+			<!-- Review I1, M1: runs with no day on the calendar shown (an earlier month, or asked and past their day). Same rows and keys as a day. -->
+			<section class="paper panel" aria-label="Still to do">
+				<div class="plate"><h2>Still to do</h2></div>
+				<ul class="shift-rows runs">
+					{#each runs.still.runs as r (r.id)}{@render runItem(r, 'still', true)}{/each}
+					{#each runs.still.asked as a (a.id)}{@render askedItem(a, true)}{/each}
 				</ul>
 			</section>
 		{/if}

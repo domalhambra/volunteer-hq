@@ -322,7 +322,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 		calledOff(db, group.id, personKey, today)
 	]);
 	const askedAhead = asked.filter((a) => a.date >= today);
-	const count = { mine: runs.length, asked: group.runner_pool ? askedAhead.length : null };
+	const count = { mine: runs.length, asked: group.runner_pool ? asked.length : null };
 	if (!shown) return { count, shown: false as const };
 	const link = (extra: Record<string, string | null>) => {
 		const p = new URLSearchParams({ cal: 'runs' });
@@ -343,38 +343,41 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 	const lines = stockAfter(runs, carried.blank, keeper?.first ?? null);
 	const edit = q.get('edit');
 	const here = { month, day: selected };
-	const dayRuns = runs
-		.map((r, i) => ({ r, i }))
-		.filter(({ r }) => r.date === selected)
-		.map(({ r, i }) => ({
-			id: r.id,
-			kind: r.kind,
-			tag: r.kind === 'delivery' ? 'Drop off' : 'Pick up',
-			what: runWhat(r.kind, r.first, r.kind === 'delivery' ? r.sheets : (r.reported ?? r.sheets)),
-			when: runWhen(r),
-			address: r.address,
-			note: r.note,
-			giver: r.giver ? `Assigned to you by ${r.giver}` : null,
-			first: r.first,
-			phone: r.phone ? { tel: r.phone.replace(/[^\d+]/g, ''), words: phoneWords(r.phone) } : null,
-			whenWhere: r.whenWhere,
-			editing: !r.whenWhere || edit === r.id,
-			changeHref: link({ ...here, edit: r.id }),
-			stock: lines[i].words ? lines[i] : null,
-			line: r.line,
-			doneHref: link({ ...here, finish: r.id }),
-			// G21, M2: Done on the next run still to do, soonest first, is the one filled key here.
-			primary: i === 0
-		}));
-	const dayAsked = askedAhead
-		.filter((a) => a.date === selected)
-		.map((a) => ({
-			id: a.runId,
-			tag: a.kind === 'delivery' ? 'Drop off' : 'Pick up',
-			askedBy: `${a.askedBy ?? 'Your organizer'} asked the runners`,
-			what: a.words,
-			area: a.area
-		}));
+	const mineItem = (r: MyRun, i: number) => ({
+		id: r.id,
+		kind: r.kind,
+		tag: r.kind === 'delivery' ? 'Drop off' : 'Pick up',
+		due: `Due ${dayMonthWords(r.date)}`,
+		what: runWhat(r.kind, r.first, r.kind === 'delivery' ? r.sheets : (r.reported ?? r.sheets)),
+		when: runWhen(r),
+		address: r.address,
+		note: r.note,
+		giver: r.giver ? `Assigned to you by ${r.giver}` : null,
+		first: r.first,
+		phone: r.phone ? { tel: r.phone.replace(/[^\d+]/g, ''), words: phoneWords(r.phone) } : null,
+		whenWhere: r.whenWhere,
+		editing: !r.whenWhere || edit === r.id,
+		changeHref: link({ ...here, edit: r.id }),
+		stock: lines[i].words ? lines[i] : null,
+		line: r.line,
+		doneHref: link({ ...here, finish: r.id })
+	});
+	const askedItem = (a: (typeof asked)[number]) => ({
+		id: a.runId,
+		tag: a.kind === 'delivery' ? 'Drop off' : 'Pick up',
+		due: `Due ${dayMonthWords(a.date)}`,
+		askedBy: `${a.askedBy ?? 'Your organizer'} asked the runners`,
+		// The mockup's asked run: what, when, then "part · near street"; no name, no house number until it is yours.
+		what: a.kind === 'delivery' ? `Drop off ${a.sheets === null ? 'blank sheets' : sheetsWord(a.sheets, 'blank ')}` : 'Pick up signed sheets',
+		when: a.kind === 'delivery' ? (a.forShift ? `Before a shift on ${dayMonthWords(a.forShift)}` : null) : `After a shift, from ${dayMonthWords(a.date)}`,
+		where: [a.area, a.street ? `near ${a.street}` : null].filter(Boolean).join(' · ') || null
+	});
+	const items = runs.map((r, i) => ({ r, item: mineItem(r, i) }));
+	const dayRuns = items.filter(({ r }) => r.date === selected).map(({ item }) => item);
+	const dayAsked = askedAhead.filter((a) => a.date === selected).map(askedItem);
+	// Review I1, M1: a run of the runner's from before the shown month, and an asked run past its day, have no day on the calendar.
+	const stillMine = items.filter(({ r }) => r.date < `${month}-01`).map(({ item }) => item);
+	const stillAsked = asked.filter((a) => a.date < today).map(askedItem);
 	const finishing = runs.find((r) => r.id === q.get('finish')) ?? null;
 	return {
 		count,
@@ -390,7 +393,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 		days,
 		selected,
 		selectedWords: selected ? dayMonthWords(selected, true) : null,
-		none: runs.length === 0 && askedAhead.length === 0,
+		none: runs.length === 0 && asked.length === 0,
 		monthLinks: Object.fromEntries(months.map((m) => [m, link({ month: m })])),
 		dayLinks: Object.fromEntries(days.filter((d) => d.state === 'open').map((d) => [d.date, link({ month, day: d.date })])),
 		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
@@ -400,6 +403,8 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 		query: new URLSearchParams(Object.entries({ cal: 'runs', month, day: selected ?? '' }).filter(([, v]) => v)).toString(),
 		runs: dayRuns,
 		asked: dayAsked,
+		/** Still to do: runs with no day on the calendar shown (review I1, M1), with the same keys. */
+		still: { runs: stillMine, asked: stillAsked },
 		finish: finishing
 			? {
 					id: finishing.id,
@@ -484,10 +489,13 @@ export const actions: Actions = {
 		const blank = countOf(form.get('blank'));
 		const signed = countOf(form.get('signed'));
 		if (blank === null || blank === undefined || signed === null || signed === undefined) return fail(400, { error: 'Type both numbers.' });
+		const now = await carrying(getDb(), group.id, person.source_key);
+		// The same counts again is no error and writes nothing: say what the runner has.
+		if (now.blank === blank && now.signedTotal === signed) redirect(303, backToRuns(event, `Saved. You have ${blank} blank and ${signed} signed sheets.`));
 		const done = await setCarrying(getDb(), group.id, person.source_key, blank, signed);
 		if (!done) error(404, 'Not found');
-		// The same counts again is no error: say what was kept.
-		redirect(303, backToRuns(event, done.ok ? done.words : `Saved. You have ${blank} blank and ${signed} signed sheets.`));
+		if (!done.ok) return fail(400, { error: done.why });
+		redirect(303, backToRuns(event, done.words));
 	},
 	rundone: async (event) => {
 		const { group, person, form, run } = await runnerPost(event);
@@ -495,12 +503,13 @@ export const actions: Actions = {
 		if (!mine) return fail(400, { error: RUN_GONE });
 		// The runner gives a sheet count only (Dom, 2026-12-06): signatures come from the volunteer's report and the keeper's count.
 		const sheets = countOf(form.get('sheets'));
-		if (sheets === undefined) return fail(400, { error: 'Type a number. A guess is fine.' });
+		// The mockup refuses an empty count too.
+		if (sheets === undefined || sheets === null) return fail(400, { error: 'Type a number. A guess is fine.' });
 		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
 		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
 		if (!done) return fail(400, { error: RUN_GONE });
 		// The mockup's words: what the volunteer has now, or what the runner carries now.
-		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets ?? mine.sheets ?? 0)}.`, true));
+		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets)}.`, true));
 		const now = await carrying(getDb(), group.id, person.source_key);
 		redirect(303, backToRuns(event, `Saved. You're carrying ${sheetsWord(now.signedTotal, 'signed ')}.`, true));
 	},

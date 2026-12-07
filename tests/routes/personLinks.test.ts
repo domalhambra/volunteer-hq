@@ -1235,9 +1235,9 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(body).toContain('href="sms:2025550101"');
 		expect(day).toContain('When and where (you can skip this)');
 		expect(day).toContain("I can't do it");
-		// G21, M2: Done on the next run is the one filled key here.
-		expect(body.match(/key-primary/g)?.length).toBe(1);
-		expect(body).toMatch(/key-primary" href="[^"]*finish=[^"]*"><!---->Done: I dropped them off</);
+		// The mockup's runs screen has no filled key: Done is a row key (review M2).
+		expect(body).not.toContain('key-primary');
+		expect(body).toMatch(/key-row" href="[^"]*finish=[^"]*"><!---->Done: I dropped them off</);
 		// Devon's pickup is nobody's yet and the pool is off: not on Casey's runs.
 		expect(words).not.toContain('Devon');
 		expect(words).not.toContain('Fixture Rd');
@@ -1276,6 +1276,11 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(body).toMatch(/id="carry-blank"[^>]*value="50"/);
 		expect(body).toMatch(/id="carry-signed"[^>]*value="12"/);
 		expect((await post(CASEY, 'carry', { blank: '', signed: '12' })).returned).toMatchObject({ status: 400, data: { error: 'Type both numbers.' } });
+		// The same counts again: said as saved, and nothing written (review M5).
+		const rows = (await db.select().from(schema.handoff)).length;
+		const same = await post(CASEY, 'carry', { blank: '50', signed: '12' }, '?cal=runs');
+		expect(decodeURIComponent((same.thrown as { location: string }).location)).toContain('Saved. You have 50 blank and 12 signed sheets.');
+		expect((await db.select().from(schema.handoff)).length).toBe(rows);
 		expect((await post(BLAKE, 'carry', { blank: '1', signed: '1' })).thrown).toMatchObject({ status: 403 });
 	});
 
@@ -1289,6 +1294,9 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(body).toMatch(/id="run-count" name="sheets" type="number"[^>]*value="40"/);
 		expect(body.match(/key-primary/g)?.length).toBe(1);
 		expect(body).toMatch(/key-primary"><!---->Save</);
+		// An empty count is refused with the mockup's words (review M3).
+		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '' })).returned).toMatchObject({ status: 400, data: { error: 'Type a number. A guess is fine.' } });
+		expect((await runOf(averyRun)).done_at).toBeNull();
 		const done = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
 		expect(decodeURIComponent((done.thrown as { location: string }).location)).toContain('cal=runs&done=Saved. Avery has 40 sheets.');
 		expect((await runOf(averyRun)).done_at).not.toBeNull();
@@ -1313,6 +1321,8 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(body).toMatch(/aria-label="Tue 2 December, 1 asked of the runners"/);
 		let day = text(body.slice(body.indexOf('aria-label="Runs on Tuesday 2 December"')));
 		expect(day).toContain('Dana asked the runners');
+		// The mockup's asked run: what, when, then "part · near street" (review M4).
+		expect(day).toContain('Pick up signed sheets After a shift, from Tuesday 2 Dec Southwest · near Fixture Rd SW');
 		expect(day).toContain("I'll call them");
 		// Only the street until it is Casey's: no name, no house number, no phone.
 		expect(day).not.toContain('Devon');
@@ -1335,6 +1345,37 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		// With no keeper on file, the Petition Keeper.
 		await db.update(schema.org).set({ drop_spots: [] }).where(eq(schema.org.id, orgId));
 		expect(text((await runsPage(CASEY)).body)).toContain('Bring the 15 signed sheets to the Petition Keeper by');
+	});
+
+	test('a run from last month is Still to do above the calendar, and can be finished and given back (review I1, M1)', async () => {
+		await setup();
+		await db.update(schema.sheet_run).set({ date: '2025-11-26' }).where(eq(schema.sheet_run.id, averyRun));
+		const late = (await forOrg(db, orgId).insert(schema.sheet_run, { kind: 'pickup', person_key: BLAKE, runner: 'Casey Placeholder', runner_key: CASEY, date: '2025-11-28', assigned_by: DANA }))[0].id;
+		let { body } = await runsPage(CASEY);
+		let words = text(body);
+		expect(words).toContain('Sheet runs 2 yours');
+		const still = text(body.slice(body.indexOf('aria-label="Still to do"'), body.indexOf('Your sheet runs')));
+		expect(still).toContain('Drop off Due Wednesday 26 Nov Drop off 40 blank sheets for Avery');
+		expect(still).toContain('Pick up Due Friday 28 Nov Pick up signed sheets from Blake');
+		expect(words.indexOf('Still to do')).toBeLessThan(words.indexOf('Your sheet runs'));
+		// Done from there: the count screen, then Save.
+		const href = body.match(new RegExp(`href="([^"]*finish=${averyRun})"`))![1].replace(/&amp;/g, '&');
+		expect(text((await page(CASEY, href.slice(href.indexOf('?')))).body)).toContain('Dropped off for Avery');
+		expect((await post(CASEY, 'rundone', { run: averyRun, sheets: '40' }, '?cal=runs')).thrown).toMatchObject({ status: 303 });
+		expect((await runOf(averyRun)).done_at).not.toBeNull();
+		// I can't do it from there: back to Dana.
+		const back = await post(CASEY, 'cantdo', { run: late }, '?cal=runs');
+		expect(decodeURIComponent((back.thrown as { location: string }).location)).toContain("Done. Dana gets Fri 28 Nov's run for Blake back to give to someone else.");
+		({ body } = await runsPage(CASEY));
+		words = text(body);
+		expect(words).not.toContain('Still to do');
+		// An asked pickup past its day stays takeable there, with the pool on.
+		await askDevon();
+		await db.update(schema.sheet_run).set({ date: '2025-11-30' }).where(eq(schema.sheet_run.id, devonRun));
+		({ body } = await runsPage(CASEY));
+		const asked = text(body.slice(body.indexOf('aria-label="Still to do"'), body.indexOf('Your sheet runs')));
+		expect(asked).toContain("Pick up Due Sunday 30 Nov Dana asked the runners Pick up signed sheets After a shift, from Sunday 30 Nov Southwest · near Fixture Rd SW I'll call them");
+		expect(text(body)).toContain('Sheet runs 0 yours, 1 asked');
 	});
 
 	test('with the pool off an unassigned run shows to no runner and cannot be taken', async () => {
@@ -1361,7 +1402,7 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(words).toContain('No runs for you right now.');
 	});
 
-	test('a report due leads, then I got them, then the open spots; on Sheet runs, Done', async () => {
+	test('a report due leads, then I got them, then the open spots; Sheet runs has no filled key', async () => {
 		expect(primaryKey({ reportDue: true, deliveryDue: true, runDue: true })).toBe('report');
 		expect(primaryKey({ reportDue: false, deliveryDue: true, runDue: true })).toBe('got-them');
 		expect(primaryKey({ reportDue: false, deliveryDue: false, runDue: true })).toBe('done');
@@ -1372,9 +1413,9 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		let body = (await page(CASEY)).body;
 		expect(body.match(/key-primary/g)?.length).toBe(1);
 		expect(body).toMatch(/key-primary"><!---->I got them</);
+		// Sheet runs has none (the mockup, review M2).
 		body = (await runsPage(CASEY)).body;
-		expect(body.match(/key-primary/g)?.length).toBe(1);
-		expect(body).toMatch(/key-primary" href="[^"]*"><!---->Done: I dropped them off</);
+		expect(body).not.toContain('key-primary');
 	});
 
 	test('a short run names the Petition Keeper', async () => {

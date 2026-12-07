@@ -194,7 +194,9 @@ The order and the clicks match: Hi, the switch (Volunteer shifts, or Sheet runs 
 
 - **Kept from the spec, not in the mockup:** "Assigned to you by <organizer>" on each run (spec 7); Use sheets from my stock under What you're carrying (spec 4.1); the keeper line under the counts, "Bring the N signed sheets to ... by ..." (G11, B3); the run's stock line ("Needs 5. You have 30.", G12) and its flag line (G14, S11); Runs called off as its own panel (S11).
 - **Words:** the line under the band says "Your organizer gives you each run." where the mockup names Lea or Dennis (decisions, E2). The When and where notice names the organizer who gave the run ("Saved. Morgan sees when and where."), where the mockup names Lea and Dennis.
-- **One filled key:** Done on the soonest run is the filled key on Sheet runs (G21, M2); the mockup draws Done as a row key.
+- **One filled key:** none on Sheet runs; Done is a row key, as the mockup draws it (fix round 1).
+- **Still to do (fix round 1):** a panel above the band for runs with no day on the calendar shown (an earlier month, or asked and past their day), each with its due day and the same keys. The mockup has no such state.
+- **Asked runs (fix round 1):** the mockup's words, what, when, then "part · near street".
 - **The calendar** keeps the app's two month keys (spec 4.2) and the shift calendar's sizes; the mockup shows December only.
 - **The phone sheet** repeats the notice at its top, since the page's own copy is under the dim.
 - **Asked runs** (pool on) are built and tested, dashed with "<organizer> asked the runners" and I'll call them, but not seen in the browser: nothing turns the pool on (13.2).
