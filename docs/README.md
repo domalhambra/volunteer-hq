@@ -33,6 +33,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-05-sheets-at-sign-up-and-after-event-report.md` | You are building the sheets question, the after-event report, getting signatures back, or the Pipeline page. |
 | `superpowers/plans/2026-12-03-information-first-redesign.md` | You are working on the information-first redesign: tokens, materials, controls, the frame, then each page. |
 | `superpowers/plans/2026-12-04-screen-review-changes.md` | You are building the screen review's 39 changes, task by task. |
+| `superpowers/plans/2026-12-07-scheduler-calendar-and-sheets-board.md` | You are building the scheduler calendar, the sign-up finder, the follow-up, the runner's Sheet runs calendar, or the Pipeline board and Highlights: six stages, A to F. |
 | `superpowers/plans/2026-12-06-requested-buddy.md` | You are changing Requested buddy: the volunteer's typed name, the buddy's link, the organizer's lines. |
 
 ## Outside the docs folder
