@@ -190,7 +190,7 @@ function home(){
  <ul class="mq-tiles">${STEPS.map(([k,h])=>{const ms=inStep(k);
   return ms.length?`<li><a class="mq-tile" href="#step-${k}"><span class="mq-tile-name">${esc(h)}</span><span class="mq-count">${ms.length} to send</span><span class="mq-tile-next${ms[0].due[2]?' soon':''}">Next: ${esc(ms[0].name)}. ${esc(WHEN[ms[0].id])}.</span></a></li>`
   :`<li><div class="mq-tile done"><span class="mq-tile-name">${esc(h)}</span><span>All sent</span></div></li>`}).join('')}</ul>
- <p class="mq-others quiet">Other emails: <a href="#">Write the week's email</a> · <a href="#">Ask who is free next week</a></p>`;
+ <p class="mq-others quiet">Other emails: <a href="#">Write the week's email</a> · <a href="#">Ask who is free next week</a> · <a href="#">Tomorrow as a text</a></p>`;
 }
 function one(k){
  const st=STEPS.find(x=>x[0]===k), ms=inStep(k);
