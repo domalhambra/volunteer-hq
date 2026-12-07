@@ -623,6 +623,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		usualTimes: null,
 		setupOnFile: false,
 		requestedBuddy: null,
-		runner: false
+		runner: false,
+		webAppLink: null
 	};
 }
