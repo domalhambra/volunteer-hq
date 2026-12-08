@@ -158,4 +158,11 @@ describe('workbook shape', () => {
 		expect(result.columns.signups['Full Name']).toBe(2);
 		expect(result.columns.formResponses['Full Name']).toBe(1);
 	});
+
+	test('locate succeeds without a Priorities tab', () => {
+		const result = locate(withoutTab(makeWorkbook(), 'Priorities'));
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.columns.priorities).toBeUndefined();
+	});
 });

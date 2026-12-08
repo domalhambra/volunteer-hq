@@ -25,6 +25,19 @@ export const BUDDY_HEADER = 'Requested buddy';
 /** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
 export const RUNNER_HEADER = 'Runner';
 
+/** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
+export const PRIORITY_HEADER = 'Priority';
+
+/**
+ * The workbook's hidden Priority data tab: one row per starred spot (Place, Date).
+ * Optional: a workbook without the tab or its headers has no starred spots.
+ */
+export const PRIORITY_DATA = {
+	name: 'Priority data',
+	headerRow: 1,
+	headers: ['Place', 'Date']
+} as const;
+
 const PHONE_HEADER = 'Phone Number -- Only digits please';
 
 /**
@@ -114,7 +127,8 @@ export const TABS = {
 			// The workbook's own status: the typed override if any, else worked out.
 			'Status now (automatic)',
 			'Shifts placed'
-		]
+		],
+		optional: [PRIORITY_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -262,14 +276,17 @@ type Switched = 'places' | (typeof OLD_PLACE_TABS)[number];
  * `canonicalTabs` finds them.
  */
 export function tabsToRead(given: Workbook): TabKey[] {
-	const hasPlaces = TABS.places.name in canonicalTabs(given);
-	const skip: readonly TabKey[] = hasPlaces ? OLD_PLACE_TABS : ['places'];
+	const canonical = canonicalTabs(given);
+	const hasPlaces = TABS.places.name in canonical;
+	const hasPriorities = TABS.priorities.name in canonical;
+	const skip: TabKey[] = [...(hasPlaces ? OLD_PLACE_TABS : (['places'] as const))];
+	if (!hasPriorities) skip.push('priorities');
 	return (Object.keys(TABS) as TabKey[]).filter((key) => !skip.includes(key));
 }
 
-/** Header indexes per read tab. Only one of Places, or Locations and Events, is there. */
-export type LocatedColumns = Record<Exclude<TabKey, Switched>, Record<string, number>> &
-	Partial<Record<Switched, Record<string, number>>>;
+/** Header indexes per read tab. Priorities or one of Places vs Locations/Events may be absent. */
+export type LocatedColumns = Record<Exclude<TabKey, Switched | 'priorities'>, Record<string, number>> &
+	Partial<Record<Switched | 'priorities', Record<string, number>>>;
 
 export type Located =
 	| { ok: true; columns: LocatedColumns }
@@ -285,7 +302,7 @@ const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerC
  */
 export function canonicalTabs(workbook: Workbook): Workbook {
 	const out: Workbook = { ...workbook };
-	for (const { name } of Object.values(TABS)) {
+	for (const { name } of [...Object.values(TABS), PRIORITY_DATA]) {
 		if (name in workbook) continue;
 		const loose = Object.keys(workbook).filter((title) => norm(title) === norm(name));
 		if (loose.length !== 1) continue;

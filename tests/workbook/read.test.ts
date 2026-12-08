@@ -143,7 +143,8 @@ describe('readWorkbook', () => {
 			quadrant: 'NW',
 			days: 'Thu, Fri',
 			peopleWanted: 2,
-			address: null
+			address: null,
+			priority: false
 		});
 		expect(result.shifts[0]).toEqual({
 			key: MARKET_THU,

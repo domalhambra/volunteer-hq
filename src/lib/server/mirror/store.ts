@@ -7,6 +7,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
+import { norm } from '../../workbook/keys';
 import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
@@ -177,6 +178,18 @@ async function store(
 
 		await scoped.delete(schema.import_row);
 		await scoped.delete(schema.problem);
+		await scoped.delete(schema.priority_star);
+		for (const part of chunks(result.priorityStars)) {
+			await t.insert(schema.priority_star).values(
+				part.map((s) => ({
+					org_id: orgId,
+					place: s.place,
+					place_key: norm(s.place),
+					date: s.date,
+					row_number: s.row
+				}))
+			);
+		}
 		await scoped.delete(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
@@ -495,7 +508,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				quadrant: p.quadrant,
 				days: p.days,
 				people_wanted: p.peopleWanted,
-				address: p.address
+				address: p.address,
+				priority: p.priority
 			}))
 		),
 		batch(
@@ -517,7 +531,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				shifts_placed: e.shiftsPlaced,
 				confidential: e.confidential,
 				bookable: e.bookable,
-				private: e.private
+				private: e.private,
+				priority: e.priority
 			}))
 		),
 		batch(

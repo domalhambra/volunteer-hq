@@ -592,3 +592,37 @@ describe('the Runner column', () => {
 		expect(await runnerNames(db, a)).toEqual([]);
 	});
 });
+
+describe('priority_star and Places.Priority storage', () => {
+	test('priority_star replaces whole on each good read and clears on stopReading', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const firstWb = makeWorkbook({
+			'Priority data': [
+				['Place', 'Date'],
+				['Example Market', 45995],
+				['Test Plaza', 45996]
+			]
+		});
+		await applyRead(db, a, read(firstWb), NOW);
+		const firstRows = await forOrg(db, a).select(schema.priority_star);
+		expect(firstRows.map((r) => [r.place, r.place_key, r.date]).sort()).toEqual([
+			['Example Market', 'example market', '2025-12-04'],
+			['Test Plaza', 'test plaza', '2025-12-05']
+		]);
+
+		const secondWb = makeWorkbook({
+			'Priority data': [
+				['Place', 'Date'],
+				['Sample Library', 45997]
+			]
+		});
+		await applyRead(db, a, read(secondWb), LATER);
+		const secondRows = await forOrg(db, a).select(schema.priority_star);
+		expect(secondRows.map((r) => [r.place, r.date])).toEqual([['Sample Library', '2025-12-06']]);
+
+		const { stopReading } = await import('../../src/lib/server/mirror/stop');
+		await stopReading(db, a);
+		expect(await forOrg(db, a).select(schema.priority_star)).toEqual([]);
+	});
+});

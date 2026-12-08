@@ -1,5 +1,5 @@
 import { JWT } from 'google-auth-library';
-import { TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
+import { PRIORITY_DATA, TABS, type Cell, type Grid, type Workbook } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 import { HOME_DATA } from '../../workbook/tabs/homeData';
 import { EMAIL_TEMPLATES } from '../../workbook/tabs/emailTemplates';
@@ -162,6 +162,9 @@ export async function fetchWorkbook(
 		// The optional Email templates tab (the words of each email), when the workbook has one.
 		const emails = sheetTitles.find((t) => norm(t) === norm(EMAIL_TEMPLATES.name));
 		if (emails) wanted.push({ name: EMAIL_TEMPLATES.name, title: emails });
+		// The optional Priority data tab (starred Place + Date spots), when the workbook has one.
+		const priorityData = sheetTitles.find((t) => norm(t) === norm(PRIORITY_DATA.name));
+		if (priorityData) wanted.push({ name: PRIORITY_DATA.name, title: priorityData });
 		// With a Places tab, Locations and Events are not read, so they are not fetched.
 		if (wanted.some((w) => w.name === TABS.places.name)) {
 			const old: string[] = [TABS.locations.name, TABS.events.name];

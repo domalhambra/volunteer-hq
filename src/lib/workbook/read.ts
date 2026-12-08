@@ -8,13 +8,15 @@ import { parseEvents, type EventRow } from './tabs/events';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
 import { parsePlaces } from './tabs/places';
-import { parsePriorities, type PriorityRow } from './tabs/priorities';
+import { parsePriorities } from './tabs/priorities';
+import { readPriorityData, type PriorityStarRow } from './tabs/priorityData';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
 import { EMAIL_TEMPLATES, readEmailTemplates, type EmailTemplateRow } from './tabs/emailTemplates';
 import { EMAILS, checkTemplate, usable, type TemplateKey } from '../schedule/templates';
 import { parseShifts } from './tabs/shifts';
 import { parseSignups, type SignupRow } from './tabs/signups';
+import { PRIORITY_DATA } from './shape';
 
 export type { BookingRecord, ShiftRecord } from './match';
 
@@ -43,6 +45,7 @@ export type EventRecord = Keyed &
 		/** The Confidential cell is ticked. */
 		private: boolean;
 	};
+export type PriorityStarRecord = PriorityStarRow;
 export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: string };
 export type PriorityRecord = Keyed & {
 	weekOf: string;
@@ -162,6 +165,8 @@ export type ReadResult =
 			homeData?: HomeData;
 			/** The optional Email templates tab, as typed. Absent when the workbook has none. */
 			emailTemplates?: EmailTemplateRow[];
+			/** Starred priority spots (Place, Date) from the optional Priority data tab. */
+			priorityStars: PriorityStarRecord[];
 	  }
 	| { ok: false; missingTab?: string; missingHeader?: { tab: string; header: string } };
 
@@ -356,7 +361,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const priorities: PriorityRecord[] = [];
 	const priorityKeys = keyring();
 	const prioritiesTab = TABS.priorities.name;
-	const priorityRows = parse('priorities', () => parsePriorities(wb[prioritiesTab], columns.priorities));
+	const priorityRows = columns.priorities ? parse('priorities', () => parsePriorities(wb[prioritiesTab], columns.priorities!)) : [];
 	const byWeek = new Map<string, typeof priorityRows>();
 	for (const r of priorityRows) byWeek.set(r.weekOf, [...(byWeek.get(r.weekOf) ?? []), r]);
 	for (const [weekOf, rows] of byWeek) {
@@ -550,6 +555,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 		}
 	}
 
+	const priorityData = priorityDataOf(wb);
+	problems.push(...priorityData.problems);
+
 	const order = (tab: string) => {
 		const at = TAB_ORDER.indexOf(tab);
 		return at < 0 ? TAB_ORDER.length : at;
@@ -602,8 +610,15 @@ export function readWorkbook(given: Workbook): ReadResult {
 			(Object.keys(TABS) as TabKey[]).map((key) => [TABS[key].name, { ...columns[key] }])
 		),
 		...homeDataOf(wb),
-		...(templates ? { emailTemplates: templates } : {})
+		...(templates ? { emailTemplates: templates } : {}),
+		priorityStars: priorityData.rows
 	};
+}
+
+/** The Priority data tab when present, found by title as the other tabs are. */
+function priorityDataOf(wb: Workbook): { rows: PriorityStarRecord[]; problems: Problem[] } {
+	const title = Object.keys(wb).find((t) => norm(t) === norm(PRIORITY_DATA.name));
+	return title ? readPriorityData(wb[title]) : { rows: [], problems: [] };
 }
 
 /** The Email templates tab when the workbook has it (found by title), else null. */

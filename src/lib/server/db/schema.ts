@@ -213,6 +213,8 @@ export const place = pgTable(
 		address: text('address'),
 		// The place is not set yet; a volunteer sees "Place to be confirmed".
 		to_confirm: boolean('to_confirm').notNull().default(false),
+		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('place_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -239,6 +241,8 @@ export const event = pgTable(
 		bookable: boolean('bookable').notNull(),
 		// Confidential is ticked.
 		private: boolean('private').notNull(),
+		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('event_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -344,6 +348,22 @@ export const priority = pgTable(
 		notes: text('notes')
 	},
 	(t) => [uniqueIndex('priority_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
+/** One starred spot from Priority data: a place on a single date (★). Replaced whole per read. */
+export const priority_star = pgTable(
+	'priority_star',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		org_id: uuid('org_id')
+			.notNull()
+			.references(() => org.id),
+		place: text('place').notNull(),
+		place_key: text('place_key').notNull(),
+		date: date('date', { mode: 'string' }).notNull(),
+		row_number: integer('row_number').notNull()
+	},
+	(t) => [index('priority_star_org_date_idx').on(t.org_id, t.date)]
 );
 
 export const sheet_request = pgTable(

@@ -1,6 +1,6 @@
 import { isErrorValue } from '../cells';
 import { norm } from '../keys';
-import { TABS, type Grid } from '../shape';
+import { PRIORITY_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns } from './common';
 import type { EventRow } from './events';
 import type { LocationRow } from './locations';
@@ -35,7 +35,8 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					quadrant: r.text('Quadrant'),
 					days: r.text('Days (locations)'),
 					peopleWanted: r.number('People wanted per shift'),
-					address: r.text('Address')
+					address: r.text('Address'),
+					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};
 		}
@@ -60,7 +61,8 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					status: isErrorValue(status) ? null : r.text('Status now (automatic)'),
 					notes: r.text('Notes'),
 					shiftsPlaced: r.number('Shifts placed'),
-					confidential: r.yes('Confidential')
+					confidential: r.yes('Confidential'),
+					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};
 		}

@@ -206,6 +206,27 @@ describe('the Places tab', () => {
 		expect(read6.events).toHaveLength(3);
 		expect(read6.problems).toEqual([]);
 	});
+
+	test('Places Priority column sets priority=true for TRUE and false for FALSE, blank or missing column', () => {
+		const withTicks = withPlacesCell(2, 'Priority', true);
+		const withFalse = withPlacesCell(3, 'Priority', false, withTicks);
+		const withEventTick = withPlacesCell(5, 'Priority', true, withFalse);
+		const parsed = read(withEventTick);
+		expect(parsed.places.map((p) => [p.name, p.priority])).toEqual([
+			['Example Market', true],
+			['Sample Library', false],
+			['Test Plaza', false]
+		]);
+		expect(parsed.events.map((e) => [e.event, e.priority])).toEqual([
+			['Example Street Fair', true],
+			['Sample Festival', false],
+			['Test Concert', false]
+		]);
+		const noPriorityCol = withRenamedHeader(withPlaces(), 'Places', 'Priority', 'Ignored');
+		const withoutCol = read(noPriorityCol);
+		expect(withoutCol.places.every((p) => p.priority === false)).toBe(true);
+		expect(withoutCol.events.every((e) => e.priority === false)).toBe(true);
+	});
 });
 
 function locatedPlaces(workbook: Workbook) {

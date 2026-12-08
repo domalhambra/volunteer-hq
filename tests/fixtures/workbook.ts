@@ -329,7 +329,8 @@ export const PLACES_HEADERS = [
 	'Signatures collected',
 	'Last went',
 	'Next 7 days',
-	'Place list for Shifts (automatic)'
+	'Place list for Shifts (automatic)',
+	'Priority'
 ];
 
 /**

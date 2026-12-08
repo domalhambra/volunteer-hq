@@ -16,6 +16,7 @@ export type EventRow = RowBase & {
 	notes: string | null;
 	shiftsPlaced: number | null;
 	confidential: boolean | null;
+	priority: boolean;
 };
 
 /** A text date is a problem and the event is not placed. An unreadable Hours cell is a problem and the event is placed. */
@@ -38,7 +39,8 @@ export function parseEvents(grid: Grid, columns: Columns) {
 			status: r.text('Status'),
 			notes: r.text('Notes'),
 			shiftsPlaced: r.number('Shifts placed'),
-			confidential: r.yes('Confidential')
+			confidential: r.yes('Confidential'),
+			priority: false
 		};
 	});
 }
