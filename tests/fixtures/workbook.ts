@@ -527,3 +527,17 @@ export function withRetiredTabs(workbook: Workbook = makeWorkbook()): Workbook {
 		'Form responses (raw)': [formHeaders, ...formResponses]
 	};
 }
+
+/**
+ * A copy with People's "Welcome email sent" column at the end, the stamp for
+ * each made-up name in `stamps` and blank for the rest.
+ */
+export function withWelcomeStamps(workbook: Workbook, stamps: Record<string, string>): Workbook {
+	const at = workbook['People'][0].length;
+	const people = withExtraColumn(workbook, 'People', 'Welcome email sent', at)['People'];
+	const name = people[0].indexOf('Name');
+	return {
+		...workbook,
+		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: stamps[String(row[name])] ?? null })))
+	};
+}

@@ -16,6 +16,9 @@ export const SETUP_HEADER_OLD = 'Setup form on file';
 /** People's column for each volunteer's own web app link. The app writes it in a synced group; optional. */
 export const LINK_HEADER = 'Web app link';
 
+/** People's column the workbook's Welcome email script stamps ("Sent 2026-12-08", "Drafted ...", "Not sent: no email"). Optional; the app only reads it. */
+export const WELCOME_HEADER = 'Welcome email sent';
+
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
@@ -92,7 +95,7 @@ export const TABS = {
 			'Collect next'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER]
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER, WELCOME_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',

@@ -186,6 +186,8 @@ export const person = pgTable(
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
 		requested_buddy: text('requested_buddy'),
+		// People's "Welcome email sent", as the workbook's script stamped it. Read only: the app never writes it.
+		welcome_sent: text('welcome_sent'),
 		// A buddy request the workbook does not show yet: the value saved (null: a removal) and when. App-only:
 		// a read keeps it and puts it back over the cell until the cell says the same (2026-12-07).
 		buddy_pending: text('buddy_pending'),

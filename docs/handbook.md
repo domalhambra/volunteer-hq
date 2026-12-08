@@ -48,6 +48,8 @@ What each step sends, and when:
 - **Reminder: The Day Before**: one per person, due 8 pm the evening before. Past 8 pm it reads "Send now" in amber. A person who was booked inside that window gets no reminder, because You're booked already says it.
 - **After-Shift: How Did It Go?**: offered for 5 days after the shift. It links to the volunteer's own page, which asks the questions.
 
+The **Welcome email**, which follows the onboarding call, is never in Messages: a script in the workbook drafts or sends it from the campaign's Gmail. It stamps People's **Welcome email sent** column with `Sent` or `Drafted` and the date, or `Not sent: no email`. The app reads that column and never writes it, and the person page shows **Welcome email sent** with what the cell says.
+
 The Email templates tab: every email the app writes can be kept, word for word, on one tab of the workbook called **Email templates**. A session builds the tab after this ships; until then the app writes every email in its own words, and nothing here changes what you see.
 
 Once the tab is there, each email has two yellow cells: its subject and the whole email. Type there as you like. The grey cell beside each one shows how it reads for a made-up volunteer, Jordan. The next email the app writes for that step says what you typed. A change reaches the app within 15 minutes, or at once if you open Settings, then "Workbook settings and counts", and pick "Check the workbook now".
@@ -63,6 +65,7 @@ What the colours say, in the check cell under each email's name:
 A few more things to know:
 
 - Emails to everyone in Bcc cannot use a fill-in that is about one person, such as {first name}.
+- The **Welcome email** has its rows on the tab like every other email, and it must hold {your link}. The app's words for it are a starting draft: [bracketed] lines mark where the self-scheduler instructions, the petition link with a line for social media, the campaign's contacts and a welcome note go.
 - Texts keep the app's own words. The tab holds emails only.
 - A mirror group has no links yet, so an email that needs one is written in the app's own words. That is not a mistake and Problems does not list it.
 - You can move, add or colour rows. Leave the hidden first column alone, because the app finds each email by it.

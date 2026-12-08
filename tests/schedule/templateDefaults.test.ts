@@ -189,7 +189,9 @@ describe('a changed template changes the email', () => {
 			else expect(m.body.split('\n')[0]).toBe('A made-up first line.');
 		});
 	}
-	test('every email has a case', () => expect([...seen].sort()).toEqual(Object.keys(EMAILS).sort()));
+	// The Welcome email has no builder: the workbook's script sends it, and Messages never offers it.
+	test('every email has a case, but the Welcome email', () =>
+		expect([...seen].sort()).toEqual(Object.keys(EMAILS).filter((k) => k !== 'welcome').sort()));
 });
 
 describe('texts', () => {

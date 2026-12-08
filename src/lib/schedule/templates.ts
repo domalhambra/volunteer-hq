@@ -13,7 +13,7 @@ export type FillIn =
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'reminder-confirmed' | 'reminder-place' | 'report'
-	| 'changed' | 'ask' | 'free' | 'link' | 'runner' | 'week';
+	| 'changed' | 'ask' | 'free' | 'link' | 'runner' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
@@ -53,7 +53,9 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	free: { name: 'Who is free next week', may: ['week', 'free link'], must: ['free link'], bcc: true },
 	link: { name: 'Their own page', may: ['first name', 'your link'], must: ['your link'], bcc: false },
 	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'], bcc: false },
-	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false }
+	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false },
+	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
+	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
 };
 
 export type Template = { subject: string; body: string };
@@ -191,6 +193,18 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: 'Petition sheets to {volunteer}, {date}',
 			body: `Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n${sign}`
 		},
-		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` }
+		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` },
+		// A starting draft: the workbook's script sends it, and Lea writes her pieces over the [bracketed] lines.
+		welcome: {
+			subject: `Welcome to ${group}`,
+			body:
+				`Hi {first name}. Welcome to ${group}, and thank you for the call.\n\n` +
+				`This is your own page. You can pick shifts, see them, and say if you can make it:\n\n{your link}\n\n` +
+				`Keep this link to yourself. No password needed.\n\n` +
+				`[How to pick your shifts: add the instructions link here.]\n\n` +
+				`[Sign the petition: add the link here, with a line to share on social media.]\n\n` +
+				`[Who to contact at the campaign: add names, emails and phone numbers here.]\n\n` +
+				`[A welcome note: add it here.]\n\n${sign}`
+		}
 	};
 }
