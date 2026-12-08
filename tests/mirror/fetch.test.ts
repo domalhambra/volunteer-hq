@@ -19,7 +19,7 @@ import {
 	ServiceAccountConfigError,
 	sheetIdFromLink
 } from '../../src/lib/server/mirror/fetch';
-import { TABS, tabsToRead } from '../../src/lib/workbook/shape';
+import { PRIORITY_DATA, TABS, tabsToRead } from '../../src/lib/workbook/shape';
 import { makeWorkbook, withoutTab, withPlaces } from '../fixtures/workbook';
 import { fakeGoogle, failingGoogle, SHEET_ID, token, type Call } from './google';
 
@@ -83,8 +83,8 @@ describe('fetchWorkbook', () => {
 		const calls: Call[] = [];
 		const wb = makeWorkbook();
 		const result = await fetchWorkbook(SHEET_ID, fakeGoogle(wb, calls), { token });
-		// The made-up workbook has Locations and Events, and no Places.
-		const names = tabsToRead(wb).map((key) => TABS[key].name);
+		// The made-up workbook has Locations and Events (no Places) and Priority data.
+		const names = [...tabsToRead(wb).map((key) => TABS[key].name), PRIORITY_DATA.name];
 		const read = Object.fromEntries(names.map((name) => [name, wb[name]]));
 		expect(result).toEqual({ ok: true, workbook: read });
 
