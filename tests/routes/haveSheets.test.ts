@@ -9,7 +9,7 @@ import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
-import { BUDDY_THANKS } from '../../src/lib/server/app/buddy';
+import { BUDDY_PAIR, BUDDY_THANKS } from '../../src/lib/server/app/buddy';
 
 // "I already have sheets" books straight away (Dec 8, S2-9). Made-up rows only.
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -157,15 +157,17 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		expect(form.indexOf('Want a buddy?')).toBeLessThan(form.indexOf('I need sheets'));
 		expect(form.indexOf('I need sheets')).toBeLessThan(form.indexOf('I already have sheets'));
 		expect(form).toMatch(/name="buddy" value="yes"/);
-		expect(form).toMatch(/id="mate" name="mate"/);
+		// The Sheets step is a GET form: a typed name must never ride in the address.
+		expect(form).not.toMatch(/name="mate"/);
 	});
 
-	test('the have path saves the answer and the name', async () => {
+	test('the have path saves Yes with no name, and the organizer pairs them', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const r = await book(token, haveForm(PLAZA_FRI, { buddy: 'yes', mate: 'Sammy S.' }));
-		expect(locationOf(r).searchParams.get('note')).toBe(BUDDY_THANKS);
+		const before = (await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].requested_buddy;
+		const r = await book(token, haveForm(PLAZA_FRI, { buddy: 'yes' }));
+		expect(locationOf(r).searchParams.get('note')).toBe(BUDDY_PAIR);
 		expect((await bookingOf(DEVON, PLAZA_FRI)).wants_buddy).toBe(true);
-		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].requested_buddy).toBe('Sammy S.');
+		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].requested_buddy).toBe(before);
 	});
 
 	test('unanswered on the have path books as before', async () => {
@@ -196,20 +198,26 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		expect(await planOf(b.source_key)).toMatchObject({ has: 'pickup', sheets: 3 });
 	});
 
-	test('Yes with a name: Check and book never shows the name, and Change and Back carry it', async () => {
+	test('Yes on the need path: Check and book asks the name in its POST form, and a name in the address is ignored', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=yes&mate=Sammy+S.&n=3&how=pickup&step=check`);
 		const t = text(check.body);
-		expect(t).toContain('Want a buddy? Yes. You gave us a name.');
+		expect(t).toContain('Want a buddy? Yes.');
 		expect(t).not.toContain('Sammy');
+		expect(check.body).not.toContain('Sammy');
+		const post = check.body.match(/<form method="POST" action="\?\/book"[\s\S]*?<\/form>/)![0];
+		expect(post).toMatch(/id="mate" name="mate"/);
 		const hrefs = [...check.body.matchAll(/href="([^"]*step=sheets[^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 		expect(hrefs.length).toBeGreaterThanOrEqual(2);
 		for (const h of hrefs) {
+			expect(h).not.toContain('mate=');
 			const back = await page(token, h.slice(h.indexOf('?')));
 			expect(back.data.screen).toBe('sheets');
 			expect(back.body).toMatch(/name="buddy" value="yes" checked/);
-			expect(back.body).toContain('value="Sammy S."');
 		}
+		const r = await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup', buddy: 'yes', mate: 'Sammy S.' });
+		expect(locationOf(r).searchParams.get('note')).toBe(BUDDY_THANKS);
+		expect((await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].requested_buddy).toBe('Sammy S.');
 	});
 
 	test('with the petition off, or sheets on record, Check and book still asks it', async () => {

@@ -288,25 +288,27 @@ export const load: PageServerLoad = async (event) => {
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null; mate: string };
 
-/** Want a buddy? from the address: Yes, No or no answer, and a name only with Yes. */
+/**
+ * Want a buddy? from the address: Yes, No or no answer. Never a name: a typed
+ * name is personal and only ever posted (Check and book asks it), so a `mate`
+ * in the address is ignored.
+ */
 function buddyFrom(q: URLSearchParams): BuddyAnswer {
 	const a = q.get('buddy');
 	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : null;
-	return { answer, mate: answer === 'yes' ? (cleanBuddy(q.get('mate')) ?? '') : '' };
+	return { answer, mate: '' };
 }
 
 /** The answer as a query, without a leading "?"; empty with no answer. */
 function buddyQuery(b: BuddyAnswer): string {
 	if (!b.answer) return '';
-	const q = new URLSearchParams({ buddy: b.answer });
-	if (b.mate) q.set('mate', b.mate);
-	return q.toString();
+	return new URLSearchParams({ buddy: b.answer }).toString();
 }
 
 /** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
 	if (b.answer === 'no') return 'No.';
-	if (b.answer === 'yes') return b.mate ? 'Yes. You gave us a name.' : 'Yes.';
+	if (b.answer === 'yes') return 'Yes.';
 	return null;
 }
 

@@ -47,7 +47,7 @@
 	{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
 	{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
 	<input type="hidden" name="want" value="need" />
-	{#if buddy}<div class="paper panel buddy"><BuddyQuestion answer={buddy.answer} mate={buddy.mate} /></div>{/if}
+	{#if buddy}<div class="paper panel buddy"><BuddyQuestion answer={buddy.answer} name={false} /></div>{/if}
 	<div class="choose" role="group" aria-label="Petition sheets">
 		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
 		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>

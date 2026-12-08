@@ -268,12 +268,18 @@
 				{#if data.buddy.askedOnSheets}
 					<!-- Asked on the Sheets step (S2-9): the same answer, not a second question. -->
 					{#if data.buddy.answer}<input type="hidden" name="buddy" value={data.buddy.answer} />{/if}
-					{#if data.buddy.mate}<input type="hidden" name="mate" value={data.buddy.mate} />{/if}
 					{#if data.buddy.words}
 						<div class="q">
 							<p class="l">Want a buddy?</p>
 							<p>{data.buddy.words}</p>
 							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
+						</div>
+					{/if}
+					{#if data.buddy.answer === 'yes'}
+						<!-- The name is asked here, in the POST form, never on the Sheets step's GET form. -->
+						<div class="q">
+							<label class="l" for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
+							<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" />
 						</div>
 					{/if}
 				{:else}

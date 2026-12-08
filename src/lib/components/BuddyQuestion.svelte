@@ -4,7 +4,9 @@
 	// alone opens it: it works without script. Never shows anyone's name.
 	// Asked on the Sheets step (S2-9), or on Check and book when there is no Sheets
 	// step; `answer` and `mate` fill it in again when the volunteer comes back.
-	let { answer = null, mate = '' }: { answer?: 'yes' | 'no' | null; mate?: string } = $props();
+	// `name` false leaves the name box out: the Sheets step's form is a GET, and a
+	// typed name must never ride in a page address (Check and book asks it there).
+	let { answer = null, mate = '', name = true }: { answer?: 'yes' | 'no' | null; mate?: string; name?: boolean } = $props();
 </script>
 
 <fieldset class="q">
@@ -14,10 +16,12 @@
 		<label class="choice" for="buddy-yes">Yes</label>
 		<input type="radio" id="buddy-no" name="buddy" value="no" checked={answer === 'no'} />
 		<label class="choice" for="buddy-no">No</label>
-		<div class="mate">
-			<label for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
-			<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" value={mate} />
-		</div>
+		{#if name}
+			<div class="mate">
+				<label for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
+				<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" value={mate} />
+			</div>
+		{/if}
 	</div>
 </fieldset>
 
