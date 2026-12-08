@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { PAGE_LABELS, STORED_HIDEABLE_PAGES, type HideablePage } from '../../pages';
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
 import { inGroup, lockGroup, logChange } from './history';
@@ -74,6 +75,56 @@ export function isTimeZone(value: string): boolean {
 /** `org` is a system table without org_id; it is changed by its id only. */
 export const updateGroup = (db: Db, orgId: string, set: Partial<typeof schema.org.$inferInsert>) =>
 	db.update(schema.org).set(set).where(eq(schema.org.id, orgId));
+
+/**
+ * Shows or hides a page for the whole team, logged so Undo puts it back.
+ * Petition keeps `petition_on` as its single source of truth; the others live in `hidden_pages`.
+ */
+export async function setPageVisible(
+	db: Db,
+	orgId: string,
+	by: string,
+	page: HideablePage,
+	on: boolean
+): Promise<{ change: string | null; words: string }> {
+	const label = PAGE_LABELS[page];
+	const what = on ? `${label} is shown for the team.` : `${label} is hidden for the team.`;
+	const words = `Saved. ${what}`;
+	return inGroup(db, orgId, async (t) => {
+		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		if (!group) return { change: null, words };
+		if (page === 'petition') {
+			const was = group.petition_on;
+			if (was === on) return { change: null, words };
+			await t.update(schema.org).set({ petition_on: on }).where(eq(schema.org.id, orgId));
+			const change = await logChange(t, orgId, {
+				by,
+				words: what,
+				table: 'org',
+				key: orgId,
+				before: { petition_on: was },
+				after: { petition_on: on }
+			});
+			return { change, words };
+		}
+		const current = group.hidden_pages ?? [];
+		const shouldHide = !on;
+		if (current.includes(page) === shouldHide) return { change: null, words };
+		const next = shouldHide
+			? STORED_HIDEABLE_PAGES.filter((p) => p === page || current.includes(p))
+			: current.filter((p) => p !== page);
+		await t.update(schema.org).set({ hidden_pages: next }).where(eq(schema.org.id, orgId));
+		const change = await logChange(t, orgId, {
+			by,
+			words: what,
+			table: 'org',
+			key: orgId,
+			before: { hidden_pages: current },
+			after: { hidden_pages: next }
+		});
+		return { change, words };
+	});
+}
 
 export async function getGoal(db: Db, orgId: string) {
 	const [g] = await forOrg(db, orgId).select(schema.goal);

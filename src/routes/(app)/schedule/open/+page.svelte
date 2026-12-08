@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	import { dayWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { shown } from '../../../../lib/pages';
 
 	let { data }: PageProps = $props();
 	const link = (key: string) => `/refill?shift=${encodeURIComponent(key)}`;
@@ -23,7 +24,7 @@
 			<h1>Open spots, the next 14 days</h1>
 		</div>
 		<div class="tools">
-			<Button variant="action" href="/people/call">Who to call</Button>
+			{#if shown('people', data.frame?.hidden)}<Button variant="action" href="/people/call">Who to call</Button>{/if}
 			<Button variant="quiet" href="/schedule?zoom=28">The calendar</Button>
 		</div>
 	</div>

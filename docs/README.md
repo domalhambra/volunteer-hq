@@ -53,6 +53,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-04-screen-review-changes.md` | You are building the screen review's 39 changes, task by task. |
 | `superpowers/plans/2026-12-07-scheduler-calendar-and-sheets-board.md` | You are building the scheduler calendar, the sign-up finder, the follow-up, the runner's Sheet runs calendar, or the Pipeline board and Highlights: six stages, A to F. |
 | `superpowers/plans/2026-12-06-requested-buddy.md` | You are changing Requested buddy: the volunteer's typed name, the buddy's link, the organizer's lines. |
+| `superpowers/specs/2026-12-07-settings-questions-redesign-design.md` | You are changing Settings: plain questions with live previews and hideable pages. Approved. |
+| `superpowers/mockups/settings-questions/RATIONALE.md` | You want the rationale and old-to-new map for the Settings questions mockup in `superpowers/mockups/settings-questions/index.html`. |
 
 ## Outside the docs folder
 

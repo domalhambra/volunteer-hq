@@ -7,6 +7,7 @@
 	import { withFrom } from '../../../lib/components/jobLink';
 	import StopDisc from '../../../lib/components/StopDisc.svelte';
 	import SheetTag from '../../../lib/components/SheetTag.svelte';
+	import { hrefShown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 	const tabs = [
 		['contact', 'To contact today'],
@@ -108,7 +109,7 @@
 				</p>
 			</div>
 			<div class="act">
-				{#if data.canAnswer && p.stop?.fix}<Button variant="row" href={withFrom(p.stop.fix.href, '/people')} job>{p.stop.fix.label}</Button>{/if}
+				{#if data.canAnswer && p.stop?.fix && hrefShown(p.stop.fix.href, data.frame?.hidden)}<Button variant="row" href={withFrom(p.stop.fix.href, '/people')} job>{p.stop.fix.label}</Button>{/if}
 				{#if p.phone}
 					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call`, '/people') : `tel:${digits(p.phone)}`} job={p.isNew}>Call</Button>
 					<Button variant="row" href={p.isNew ? withFrom(`/people/${encodeURIComponent(p.key)}/call#text`, '/people') : `sms:${digits(p.phone)}`} job={p.isNew}>Text</Button>
@@ -116,7 +117,7 @@
 					<Button variant="row" href={`mailto:${encodeURIComponent(p.email.trim())}`}>Email</Button>
 				{/if}
 				{#if data.canAnswer && p.setup}
-					<Button variant="row" href={withFrom(p.setup.href, '/people')} job>{p.setup.words}</Button>
+					{#if hrefShown(p.setup.href, data.frame?.hidden)}<Button variant="row" href={withFrom(p.setup.href, '/people')} job>{p.setup.words}</Button>{/if}
 				{:else if data.canAnswer}
 					<Button variant="row" href={withFrom(`/book?person=${encodeURIComponent(p.key)}`, '/people')} job>Place {first(p.name)}</Button>
 				{/if}

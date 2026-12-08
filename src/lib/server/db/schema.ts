@@ -12,6 +12,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { StoredHiddenPage } from '../../pages';
 import type { TabCount } from '../../workbook/read';
 import type { Cell } from '../../workbook/shape';
 import type { ProblemKind } from '../../workbook/tabs/common';
@@ -38,6 +39,8 @@ export const org = pgTable('org', {
 	last_matched_at: timestamp('last_matched_at', { withTimezone: true }),
 	last_read_error: text('last_read_error'),
 	petition_on: boolean('petition_on').notNull().default(false),
+	// Hideable pages other than Petition (`petition_on` is Petition's single source of truth).
+	hidden_pages: jsonb('hidden_pages').$type<StoredHiddenPage[]>().notNull().default([]),
 	// When the group moved over, and when the app first changed a record after it.
 	// The move can be undone while first_change_at is null.
 	moved_at: timestamp('moved_at', { withTimezone: true }),

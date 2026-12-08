@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import { actionFrom } from '../../../lib/components/jobLink';
+	import { shown } from '../../../lib/pages';
 	let { data, form }: PageProps = $props();
 </script>
 
@@ -10,7 +11,7 @@
 </svelte:head>
 
 <main class="wrap narrow">
-	<p><a class="back" href="/people">Back to people</a></p>
+	{#if shown('people', data.frame?.hidden)}<p><a class="back" href="/people">Back to people</a></p>{/if}
 	<h1>Bring in a list</h1>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 	{#if form && 'step' in form && form.step === 'match'}

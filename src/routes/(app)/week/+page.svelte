@@ -3,6 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import Stepper from '../../../lib/components/Stepper.svelte';
+	import { shown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 	const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 	const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -62,7 +63,7 @@
 			{#each data.free as f (f.key)}
 				<li>
 					<div class="grow">
-						<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>
+						{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>{:else}<strong>{f.name}</strong>{/if}
 						<p class="quiet">{[f.areas ? f.areas : null, f.askedOn ? `Asked ${f.askedOn}` : null].filter(Boolean).join(' · ')}</p>
 					</div>
 					<div class="grow">
@@ -89,7 +90,7 @@
 			{#each data.askedNoAnswer as a (a.key)}
 				<li>
 					<div class="grow">
-						<a href={`/people/${encodeURIComponent(a.key)}`}><strong>{a.name}</strong></a>
+						{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(a.key)}`}><strong>{a.name}</strong></a>{:else}<strong>{a.name}</strong>{/if}
 						<p class="quiet">Asked {a.askedOn}</p>
 					</div>
 				</li>

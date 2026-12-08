@@ -10,6 +10,7 @@
 	import { byPlace } from '../../../lib/schedule/byPlace';
 	import { addDays, dayWords, timeWords } from '../../../lib/schedule/dates';
 	import { withFrom } from '../../../lib/components/jobLink';
+	import { shown } from '../../../lib/pages';
 
 	let { data }: PageProps = $props();
 	const onDay = (d: string) => data.shifts.filter((s) => s.date === d);
@@ -55,9 +56,9 @@
 		{/if}
 	</div>
 
-	{#if data.tiles.length}<TodayBoard tiles={data.tiles} late={data.pipelineLate} signatures={data.signatures} />{/if}
+	{#if data.tiles.length}<TodayBoard tiles={data.tiles} late={shown('pipeline', data.frame?.hidden) ? data.pipelineLate : null} signatures={data.signatures} hidden={data.frame?.hidden} />{/if}
 
-	<NeedsCard items={data.needs} from="/schedule" />
+	<NeedsCard items={data.needs} from="/schedule" hidden={data.frame?.hidden} />
 
 	{#if data.zoom === 1}
 		{#if data.shifts.length === 0}
@@ -65,13 +66,13 @@
 		{:else}
 			<div class="places">
 				{#each places as place (place.placeKey)}
-					<DayRow {place} stops={data.stops} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} />
+					<DayRow {place} stops={data.stops} organizer={data.organizer} moved={data.moved} canAnswer={data.canAnswer} today={data.today} zone={data.zone} showPeople={shown('people', data.frame?.hidden)} />
 				{/each}
 			</div>
 		{/if}
-		{#if data.organizer}
+		{#if data.organizer && (shown('messages', data.frame?.hidden) || !data.moved)}
 			<div class="row">
-				<a href={`/messages?day=${data.from}`}>Messages for this day</a>
+				{#if shown('messages', data.frame?.hidden)}<a href={`/messages?day=${data.from}`}>Messages for this day</a>{/if}
 				{#if !data.moved}
 					<p class="quiet">To change who goes where, change the workbook. The app shows it within 15 minutes, or at once from Check the workbook now.</p>
 				{/if}

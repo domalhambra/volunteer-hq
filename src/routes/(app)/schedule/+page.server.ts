@@ -11,6 +11,7 @@ import { notNowUntil } from '../../../lib/schedule/needs';
 import { safeBack } from '../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../lib/server/app/mode';
 import { signatureLine, todayBoard } from '../../../lib/server/app/today';
+import { hiddenPages, shown as pageShown } from '../../../lib/pages';
 import { scheduleMarks } from '../../../lib/server/app/pipeline';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,7 +72,7 @@ export const load: PageServerLoad = async (event) => {
 		needs: needs?.items ?? [],
 		// The Today board leads the page the app opens on (Dom, 2026-12-04).
 		tiles,
-		pipelineLate: marks?.late ?? null,
+		pipelineLate: pageShown('pipeline', hiddenPages(group)) ? (marks?.late ?? null) : null,
 		/** The signature total against the goal, on the Today panel (Dom, 2026-12-06). */
 		signatures,
 		// The stop marker on each row (Task 15), organizers only.

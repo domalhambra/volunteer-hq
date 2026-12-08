@@ -4,6 +4,7 @@
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
 	import { shortDateWords } from '../../../../lib/schedule/dates';
+	import { hrefShown, shown } from '../../../../lib/pages';
 
 	let { data }: PageProps = $props();
 	const tabs = [
@@ -36,7 +37,7 @@
 		<p class="lead">Petition sheets are off for this group. Turn them on in Settings to see runners here.</p>
 	{:else if !data.runners.length}
 		<p class="lead">Nobody is a runner yet. To add one, open their page on People and check Can deliver and pick up petition sheets.</p>
-		<p><Button variant="action" href="/people?show=all">Go to People</Button></p>
+		{#if shown('people', data.frame?.hidden)}<p><Button variant="action" href="/people?show=all">Go to People</Button></p>{/if}
 	{:else}
 		<p class="lead">
 			{data.runners.length}
@@ -48,7 +49,7 @@
 					<div class="who">
 						<span class="disc" aria-hidden="true">{r.initials}</span>
 						<div>
-							<a href={`/people/${q(r.key)}`}><strong>{r.name}</strong></a>
+							{#if shown('people', data.frame?.hidden)}<a href={`/people/${q(r.key)}`}><strong>{r.name}</strong></a>{:else}<strong>{r.name}</strong>{/if}
 							<p class="quiet">Runner{r.part ? `, ${r.part}` : ''}</p>
 						</div>
 					</div>
@@ -67,7 +68,7 @@
 						{#each r.notes as line (line)}<p class="label quiet">{line}</p>{/each}
 					</div>
 					<div class="act">
-						{#if r.action}<Button variant="action" href={r.action.href}>{r.action.label}</Button>{/if}
+						{#if r.action && hrefShown(r.action.href, data.frame?.hidden)}<Button variant="action" href={r.action.href}>{r.action.label}</Button>{/if}
 					</div>
 				</li>
 			{/each}

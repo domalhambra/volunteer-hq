@@ -4,6 +4,7 @@
 	import NeedMenu from '../../../lib/components/NeedMenu.svelte';
 	import StopDisc from '../../../lib/components/StopDisc.svelte';
 	import { jobAction } from '../../../lib/components/jobLink';
+	import { hrefShown, shown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 </script>
 
@@ -29,8 +30,10 @@
 						<div class="row">
 							{#each item.actions as action (action.label)}
 								{#if 'href' in action}
-									{@const j = jobAction(action.href, '/updates')}
-									<Button variant="row" href={j.href} job={j.job}>{action.label}</Button>
+									{#if hrefShown(action.href, data.frame?.hidden)}
+										{@const j = jobAction(action.href, '/updates')}
+										<Button variant="row" href={j.href} job={j.job}>{action.label}</Button>
+									{/if}
 								{:else}
 									<form method="POST" action={action.post}>
 										{#each Object.entries(action.fields) as [name, value] (name)}
@@ -41,7 +44,7 @@
 									</form>
 								{/if}
 							{/each}
-							<NeedMenu {item} back="/updates" />
+							<NeedMenu {item} back="/updates" hidden={data.frame?.hidden} />
 						</div>
 					</li>
 				{/each}
@@ -84,7 +87,7 @@
 				<li>
 					<span class="grow">
 						<span class="quiet">{l.meta}</span><br />
-						{#if l.href}
+						{#if l.href && shown('people', data.frame?.hidden)}
 							<a href={l.href}>{l.words}</a>
 						{:else}
 							<span class:undone={l.undone}>{l.words}</span>{l.undone ? ' (undone)' : ''}

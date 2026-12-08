@@ -10,6 +10,7 @@
 	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import StopDisc from '../../../../lib/components/StopDisc.svelte';
 	import StopStrip from '../../../../lib/components/StopStrip.svelte';
+	import { hrefShown, shown } from '../../../../lib/pages';
 
 	let { data, form }: PageProps = $props();
 	const p = $derived(data.person);
@@ -74,7 +75,7 @@
 						<StopDisc n={data.stop.n} name={data.stop.name} sm />
 						{data.stop.n}
 						{data.stop.name}. Next: {data.stop.next}.
-						<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>
+						{#if shown('pipeline', data.frame?.hidden)}<a href={`/pipeline?stop=${data.stop.n}`}>See the pipeline</a>{/if}
 					</p>
 				</div>
 			{/if}
@@ -232,7 +233,9 @@
 								{#if l.key}
 									<div class="row">
 										{#if 'href' in l.key}
-											<Button variant="row" href={jobAction(l.key.href, here).href} job={jobAction(l.key.href, here).job}>{l.key.label}</Button>
+											{#if hrefShown(l.key.href, data.frame?.hidden)}
+												<Button variant="row" href={jobAction(l.key.href, here).href} job={jobAction(l.key.href, here).job}>{l.key.label}</Button>
+											{/if}
 										{:else}
 											<form method="POST" action={l.key.post}>
 												{#each Object.entries(l.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -570,7 +573,7 @@
 						{#if data.link}
 							<pre class="window copy">{data.link}</pre>
 							<div class="row">
-								<Button variant="action" href={withFrom(`/messages/link?person=${encodeURIComponent(data.key)}`, here)} job>Write the message with the link</Button>
+								{#if shown('messages', data.frame?.hidden)}<Button variant="action" href={withFrom(`/messages/link?person=${encodeURIComponent(data.key)}`, here)} job>Write the message with the link</Button>{/if}
 								<form method="POST" action="?/newlink"><Button variant="row">Turn this link off and make a new one</Button></form>
 							</div>
 						{:else}

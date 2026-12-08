@@ -58,4 +58,14 @@ describe('the frame', () => {
 		expect(body).toContain('Could not read it');
 		expect(body).toContain('2 rows in the workbook to fix');
 	});
+
+	it('hides pages listed in frame.hidden from the menu and removes the Messages waiting pill', () => {
+		const body = draw({ hidden: ['pipeline', 'people', 'places', 'messages', 'petition', 'updates'], waiting: 4 });
+		expect(body).toMatch(/href="\/schedule"[^>]*>Schedule</);
+		expect(body).toMatch(/href="\/settings"[^>]*>Settings</);
+		for (const label of ['Pipeline', 'People', 'Places', 'Messages', 'Petition', 'Updates']) {
+			expect(body).not.toContain(`>${label}<`);
+		}
+		expect(body).not.toContain('waiting');
+	});
 });

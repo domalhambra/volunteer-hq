@@ -37,7 +37,9 @@ export const TRACKED = {
 	sheet_ask: { table: schema.sheet_ask, key: schema.sheet_ask.id }
 } as const satisfies Record<string, { table: PgTable & { org_id: PgColumn }; key: PgColumn }>;
 
-export type Tracked = keyof typeof TRACKED;
+export type OrgTracked = keyof typeof TRACKED;
+export type Tracked = OrgTracked | 'org';
+const isTracked = (table: string): table is Tracked => table === 'org' || table in TRACKED;
 type Row = Record<string, unknown>;
 
 /**
@@ -46,7 +48,7 @@ type Row = Record<string, unknown>;
  * timestamp column cannot be missed (final review I1: `when_where_at` was).
  */
 function dateColumns(table: Tracked): Set<string> {
-	const columns = getTableColumns(TRACKED[table].table) as Record<string, PgColumn>;
+	const columns = getTableColumns(table === 'org' ? schema.org : TRACKED[table].table) as Record<string, PgColumn>;
 	return new Set(Object.entries(columns).filter(([, c]) => c.columnType === 'PgTimestamp').map(([k]) => k));
 }
 
@@ -111,6 +113,11 @@ export async function logChange(
 
 /** One record of a tracked table by its key, or undefined. */
 export async function findRecord(t: Db, orgId: string, table: Tracked, key: string) {
+	if (table === 'org') {
+		if (key !== orgId) return undefined;
+		const [row] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
+		return row as Row | undefined;
+	}
 	const spec = TRACKED[table];
 	const [row] = await forOrg(t, orgId).select(spec.table, eq(spec.key, key));
 	return row as Row | undefined;
@@ -136,7 +143,7 @@ async function whyNot(t: Db, orgId: string, line: Line): Promise<string | null> 
 	if (line.undoes) return 'An Undo cannot itself be undone. Make the change again.';
 	if (!line.before && !line.after) return 'This change was a whole list at once, so it cannot be undone in one step.';
 	const table = line.table_name as Tracked;
-	if (!TRACKED[table]) return 'That change cannot be undone.';
+	if (!isTracked(table)) return 'That change cannot be undone.';
 	const current = plain(await findRecord(t, orgId, table, line.record_key));
 	const after = line.after;
 	if (after && current) {
@@ -189,15 +196,20 @@ export async function undo(
 			for (const l of lines) {
 				const why = await whyNot(t, orgId, l);
 				if (why) throw new Refused(why);
-				const spec = TRACKED[l.table_name as Tracked];
 				const { before, after } = l;
-				if (!before) {
-					await scoped.delete(spec.table, eq(spec.key, l.record_key));
-				} else if (!after) {
-					await scoped.insert(spec.table as never, revive(l.table_name as Tracked, before) as never);
+				if (l.table_name === 'org') {
+					const { id: _id, ...fields } = revive('org', before!);
+					await t.update(schema.org).set(fields as never).where(eq(schema.org.id, orgId));
 				} else {
-					const { id: _id, ...fields } = revive(l.table_name as Tracked, before);
-					await scoped.update(spec.table as never, fields as never, eq(spec.key, l.record_key));
+					const spec = TRACKED[l.table_name as keyof typeof TRACKED];
+					if (!before) {
+						await scoped.delete(spec.table, eq(spec.key, l.record_key));
+					} else if (!after) {
+						await scoped.insert(spec.table as never, revive(l.table_name as Tracked, before) as never);
+					} else {
+						const { id: _id, ...fields } = revive(l.table_name as Tracked, before);
+						await scoped.update(spec.table as never, fields as never, eq(spec.key, l.record_key));
+					}
 				}
 				await scoped.update(schema.change, { undone_at: new Date() }, eq(schema.change.id, l.id));
 				await scoped.insert(schema.change, {
@@ -271,7 +283,7 @@ export async function insertTracked(
 	t: Db,
 	orgId: string,
 	who: Who,
-	table: Tracked,
+	table: OrgTracked,
 	values: Row
 ): Promise<{ row: Row; change: string }> {
 	values = withFirstSeen(table, values, null);
@@ -288,7 +300,7 @@ export async function updateTracked(
 	t: Db,
 	orgId: string,
 	who: Who,
-	table: Tracked,
+	table: OrgTracked,
 	key: string,
 	set: Row
 ): Promise<{ before: Row; after: Row; change: string } | null> {
@@ -307,7 +319,7 @@ export async function deleteTracked(
 	t: Db,
 	orgId: string,
 	who: Who,
-	table: Tracked,
+	table: OrgTracked,
 	key: string
 ): Promise<string | null> {
 	const spec = TRACKED[table];
