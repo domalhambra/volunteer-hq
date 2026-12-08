@@ -142,6 +142,7 @@ describe('readWorkbook', () => {
 			days: 'Thu, Fri',
 			peopleWanted: 2,
 			address: null,
+			sendVolunteers: true,
 			priority: false
 		});
 		expect(result.shifts[0]).toEqual({
