@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept C: Time and place | Volunteer HQ</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2") format("woff2"); unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* Canon design tokens from src/lib/styles/tokens.css */
+:root {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --accent-ring: rgba(73, 115, 179, 0.25);
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+
+  --page-max: 1200px;
+  --gutter: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);
+  --gap-row: var(--space-4);
+  --gap-group: var(--space-6);
+  --pad-card: var(--space-3);
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+  --control-h: 40px;
+  --control-min: 36px;
+  --radius: 6px;
+  --radius-key: 4px;
+
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);
+  --control-edge: var(--border);
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --scrim: rgba(2, 3, 6, 0.45);
+  --shadow-modal: 0 12px 36px rgba(2, 3, 6, 0.35);
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+
+*, ::before, ::after { box-sizing: border-box; }
+html { text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding-bottom: 68px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+h3 { font-size: var(--fs-body); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.label { font-size: var(--fs-label); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+
+/* Top bar */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+}
+.bar .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-6); flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong); min-height: var(--control-h); justify-content: center; }
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-label); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; padding: 2px; }
+.nav a {
+  display: inline-flex; align-items: center; height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-key); color: var(--text-strong); text-decoration: none; white-space: nowrap;
+}
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) { .nav { flex-basis: 100%; } }
+
+.status { border-bottom: 1px solid var(--rule); box-shadow: inset 0 -1px 0 var(--surface-raised); }
+.status .wrap { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+
+/* Legend */
+.pv-legend { background: var(--azurite-wash); border-radius: var(--radius); padding: var(--space-3) var(--space-4); border: 1px solid var(--section-300); }
+.pv-legend summary { cursor: pointer; font-weight: 700; min-height: var(--control-min); display: flex; align-items: center; color: var(--text-strong); }
+.pv-legend ol { margin: var(--space-2) 0 0; padding-left: 1.4em; list-style: decimal; }
+.pv-legend li { margin: var(--space-1) 0; }
+
+/* Controls */
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-4);
+  font: inherit; font-weight: 700; line-height: 1.15; text-decoration: none; text-align: center;
+  border-radius: var(--radius); cursor: pointer;
+}
+.key-primary { background: var(--accent-fill); color: var(--accent-on-fill); border: 1px solid var(--accent-fill); box-shadow: var(--primary-shadow); }
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-action { background-color: var(--metal-lo); background-image: var(--metal); border: 1px solid var(--control-edge); color: var(--text-strong); box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control); }
+.key-action:hover { background-image: var(--metal-hover); }
+.key-row { min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 700; background: var(--paper); color: var(--text-strong); border: 1px solid var(--control-edge); }
+.key-row:hover { background: var(--section-050); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row[aria-pressed="true"], .key-action[aria-pressed="true"] { background: var(--sunk); background-image: none; box-shadow: var(--inset-key); border-color: var(--accent-fill); }
+
+.bank { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius); box-shadow: var(--inset); }
+.bank > button, .bank > a {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); padding: 0 var(--space-3);
+  font: inherit; font-weight: 400; color: var(--text-strong); text-decoration: none; cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal); border: 1px solid var(--metal-edge); border-radius: var(--radius-key); box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > button:hover, .bank > a:hover { background-image: var(--metal-hover); }
+.bank > [aria-pressed="true"], .bank > [aria-current="true"] {
+  background: var(--sunk); background-image: none; border-color: var(--section-400); box-shadow: var(--inset-key); font-weight: 700;
+}
+.bank > [aria-pressed="true"]::before, .bank > [aria-current="true"]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fill); box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* Header */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gap-item) var(--gap-row); }
+.head-title { display: flex; flex-direction: column; gap: 2px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+
+/* Triage bar */
+.triage { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+@media (max-width: 767px) { .triage { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.triage-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px;
+  padding: var(--space-2) var(--space-3); text-align: left; font: inherit; cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); border-left-width: 6px; border-radius: var(--radius);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control); color: var(--text);
+}
+.triage-btn:hover { background-image: var(--metal-hover); }
+.triage-btn[aria-pressed="true"] { background: var(--sunk); background-image: none; box-shadow: var(--inset-key); border-color: var(--accent-fill); }
+.triage-btn.need { border-left-color: var(--danger-fill); }
+.triage-btn.open { border-left-color: var(--limonite-fill); }
+.triage-btn.track { border-left-color: var(--success-fill); }
+.triage-btn.all { border-left-color: var(--accent-fill); }
+.triage-n { font-size: var(--fs-title); font-weight: 700; line-height: 1.05; color: var(--text-strong); }
+.triage-btn.need .triage-n { color: var(--danger); }
+.triage-btn.open .triage-n { color: var(--limonite-ink); }
+.triage-btn.track .triage-n { color: var(--success); }
+.triage-w { font-weight: 700; color: var(--text-strong); }
+.triage-s { font-size: var(--fs-label); color: var(--text-muted); }
+
+/* Time & Place Spine */
+.spine { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--gap-row); align-items: stretch; }
+@media (max-width: 960px) { .spine { grid-template-columns: 1fr; } }
+
+.spine-box { background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius); box-shadow: var(--inset); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.spine-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.spine-head h2 { font-size: var(--fs-h2); }
+
+/* Time ribbon */
+.ribbon { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); position: relative; flex: 1; }
+@media (max-width: 1080px) { .ribbon { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); } }
+.slot-key {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--space-2);
+  text-align: left; font: inherit; cursor: pointer; min-height: 118px;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control); color: var(--text);
+}
+.slot-key:hover { background-image: var(--metal-hover); }
+.slot-key[aria-pressed="true"] { background: var(--sunk); background-image: none; box-shadow: var(--inset-key); border-color: var(--accent-fill); }
+.slot-key.dock { background: var(--paper); border-style: dashed; }
+.slot-key.dock[aria-pressed="true"] { background: var(--azurite-wash); border-style: solid; border-color: var(--accent-fill); }
+.slot-key.today { border-top: 4px solid var(--accent-fill); }
+.slot-kicker { font-size: var(--fs-label); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.slot-title { font-weight: 700; line-height: 1.15; color: var(--text-strong); }
+.slot-n { font-size: 24px; font-weight: 700; line-height: 1; color: var(--text-strong); margin-top: auto; }
+.slot-flag { font-size: var(--fs-label); font-weight: 700; line-height: 1.2; }
+.slot-flag.red { color: var(--danger); }
+.slot-flag.amber { color: var(--limonite-ink); }
+.slot-flag.green { color: var(--success); }
+
+/* Town map (4 quadrants) */
+.map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); flex: 1; }
+.quad {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--space-2) var(--space-3);
+  text-align: left; font: inherit; cursor: pointer; min-height: 108px;
+  background: var(--paper); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: var(--bevel-hi-control), var(--drop-control); color: var(--text);
+}
+.quad:hover { background: var(--section-050); }
+.quad[aria-pressed="true"] { background: var(--azurite-wash); border-color: var(--accent-fill); box-shadow: var(--inset-key); }
+.quad-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: var(--space-2); }
+.quad-code { font-size: var(--fs-h2); font-weight: 700; color: var(--text-strong); }
+.quad-count { font-size: var(--fs-label); font-weight: 700; padding: 1px 8px; border-radius: var(--radius-key); background: var(--section-100); color: var(--text-strong); }
+.quad-places { font-size: var(--fs-label); color: var(--text-muted); line-height: 1.25; }
+.quad-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; font-size: var(--fs-label); font-weight: 700; }
+
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-key); font-size: var(--fs-label); font-weight: 700; white-space: nowrap; }
+.tag.red { background: var(--danger-wash); color: var(--danger); }
+.tag.amber { background: var(--limonite-wash); color: var(--limonite-ink); }
+.tag.green { background: var(--success-wash); color: var(--success); }
+.tag.blue { background: var(--azurite-wash); color: var(--link); }
+.tag.neutral { background: var(--section-100); color: var(--text-strong); }
+
+.map-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Runners & Drop spots strip */
+.runners-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3); background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.runner-chip {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-min); padding: 2px var(--space-3);
+  font: inherit; font-size: var(--fs-label); cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); border-radius: var(--radius); color: var(--text);
+}
+.runner-chip:hover { background-image: var(--metal-hover); }
+.runner-chip[aria-pressed="true"] { background: var(--azurite-wash); background-image: none; border-color: var(--accent-fill); box-shadow: var(--inset-key); font-weight: 700; }
+.face {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--section-800); color: var(--on-fill); font-size: var(--fs-label); font-weight: 700; flex: none;
+}
+.face.org { border-radius: 5px; background: var(--accent-fill); }
+.face.none { background: var(--danger-wash); color: var(--danger); border: 2px dashed var(--danger); }
+
+/* Active filter banner */
+.active-filters {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--azurite-wash); border: 1px solid var(--accent-fill); border-radius: var(--radius);
+}
+.active-filters[hidden] { display: none; }
+
+/* Board sections */
+.board { display: flex; flex-direction: column; gap: var(--gap-row); }
+.group-card { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); overflow: hidden; }
+.group-card[hidden] { display: none; }
+.group-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4); background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge); box-shadow: var(--bevel-hi), var(--bevel-lo);
+}
+.group-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.group-title h2 { font-size: var(--fs-h2); }
+.place-pill {
+  display: inline-block; padding: 1px 8px; border-radius: var(--radius-key); font-size: var(--fs-label); font-weight: 700;
+  background: var(--section-800); color: var(--on-fill);
+}
+
+/* Volunteer rows */
+.rows > li {
+  display: grid; grid-template-columns: minmax(12rem, 1.15fr) minmax(14rem, 1.5fr) auto;
+  gap: var(--space-2) var(--space-4); align-items: center;
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--rule);
+}
+.rows > li:first-child { border-top: 0; }
+.rows > li[hidden] { display: none; }
+.rows > li.urgent { border-left: 5px solid var(--danger-fill); }
+.rows > li.attention-row { border-left: 5px solid var(--limonite-fill); }
+.rows > li.ready-row { border-left: 5px solid var(--success-fill); }
+.rows > li.spot-row { background: var(--section-050); border-left: 5px solid var(--limonite-fill); }
+@media (max-width: 860px) {
+  .rows > li { grid-template-columns: 1fr; }
+}
+
+.col-who { display: flex; flex-direction: column; gap: 4px; }
+.who-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.who-name { font-weight: 700; font-size: var(--fs-body); color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.where-sub { font-size: var(--fs-label); color: var(--text-muted); }
+
+/* 7-bar progress strip + stop disc */
+.journey { display: flex; align-items: center; gap: var(--space-2); }
+.stop-disc {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent-fill); color: var(--accent-on-fill); font-size: var(--fs-label); font-weight: 700; flex: none;
+}
+.bars { display: inline-flex; gap: 3px; align-items: center; }
+.bars span { width: 14px; height: 6px; border-radius: 2px; background: var(--section-200); }
+.bars span.done { background: var(--accent-fill); }
+.bars span.here { background: var(--accent-fill); height: 10px; }
+.stage-word { font-size: var(--fs-label); font-weight: 700; color: var(--text-strong); }
+
+/* Middle column: need & paper custody */
+.col-need { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.need-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sheet-box {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;
+  background: var(--paper); border: 1px solid var(--paper-edge); border-left: 4px solid var(--accent-fill); border-radius: var(--radius-key);
+  font-size: var(--fs-label);
+}
+.sheet-box b { font-size: 18px; color: var(--text-strong); }
+.sheet-box.signed { border-left-color: var(--section-800); }
+.sheet-box.have { border-left-color: var(--success-fill); }
+.paper-steps { display: flex; gap: 6px; font-size: var(--fs-label); color: var(--text-muted); }
+.paper-steps .on { color: var(--text-strong); font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent-fill); text-decoration-thickness: 2px; }
+.wait-note { font-size: var(--fs-label); color: var(--text-muted); }
+.wait-note.red { color: var(--danger); font-weight: 700; }
+
+/* Right column: next action */
+.col-next { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+@media (max-width: 860px) { .col-next { align-items: flex-start; } }
+.next-hint { font-size: var(--fs-label); color: var(--text-muted); }
+
+/* Simple list mode (Lea's view) */
+.simple-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.simple-list[hidden] { display: none; }
+.simple-card {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); background: var(--paper); border: 1px solid var(--paper-edge); border-left: 6px solid var(--accent-fill); border-radius: var(--radius);
+}
+.simple-card.red { border-left-color: var(--danger-fill); }
+.simple-card.amber { border-left-color: var(--limonite-fill); }
+.simple-card.green { border-left-color: var(--success-fill); }
+.simple-card[hidden] { display: none; }
+.simple-copy { flex: 1 1 24rem; }
+.simple-copy p { margin-top: 4px; }
+
+/* Dialog modal */
+dialog.pop {
+  width: min(36rem, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-modal);
+}
+dialog.pop::backdrop { background: var(--scrim); }
+.pop-head {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); background: var(--surface-raised); border-bottom: 1px solid var(--border);
+}
+.pop-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.pop-card { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.pop-choice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--control-h);
+  padding: var(--space-2); border: 1px solid var(--paper-edge); border-radius: var(--radius-key); cursor: pointer;
+}
+.pop-choice input { width: 20px; height: 20px; margin: 0; }
+.pop-msg { background: var(--azurite-wash); padding: var(--space-3); border-radius: var(--radius); border-left: 4px solid var(--accent-fill); }
+.pop-input { font: inherit; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--control-edge); border-radius: var(--radius); background: var(--paper); width: 100%; }
+
+/* Footer & review bar */
+.foot { border-top: 1px solid var(--rule); margin-top: var(--gap-group); padding: var(--space-3) 0; }
+.rv-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  padding: 8px 16px; background: var(--text-strong); color: var(--on-fill); font-size: var(--fs-label);
+}
+.rv-toast {
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 950;
+  display: none; align-items: center; gap: var(--space-3);
+  background: var(--text-strong); color: var(--on-fill); padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius); box-shadow: var(--shadow-modal);
+}
+.rv-toast.show { display: flex; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <span class="brand-org">Made-up Group</span>
+      <span class="brand-app">Volunteer HQ</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#" aria-current="page">This week</a>
+      <a href="#">People</a>
+      <a href="#">Places</a>
+      <a href="#">Messages</a>
+      <a href="#">Petition</a>
+      <a href="#">Updates</a>
+      <a href="#">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="status">
+  <div class="wrap">
+    <p class="quiet">You work in the app now. The workbook is no longer read.</p>
+  </div>
+</div>
+
+<main class="wrap">
+  <details class="pv-legend">
+    <summary>What Concept C proposes: Time and place</summary>
+    <ol>
+      <li><strong>One page replaces Schedule and Pipeline.</strong> The week ribbon and four-part town map sit at the top as the spine.</li>
+      <li><strong>Every person sits on that spine:</strong> signed up, booked, waiting on sheets, committed, after-shift returns, and ready to book again.</li>
+      <li><strong>Three questions in one or two taps:</strong> tap a time slot or quadrant to filter where people are; tap Needs you now to see what they need; tap the row button to move them to the next stop.</li>
+      <li><strong>Without JavaScript:</strong> every filter chip and view switch is a plain link with query parameters (such as <code>?when=weekend&amp;where=NE</code>), and every row button opens its server-rendered job page and brings you back with Undo.</li>
+    </ol>
+  </details>
+
+  <div class="head">
+    <div class="head-title">
+      <p class="quiet">Today is Wed Dec 9, 2026 · 18 volunteers active · 4 open spots</p>
+      <h1>This week: Time and place</h1>
+    </div>
+    <div class="tools">
+      <div class="bank" role="group" aria-label="How to read this board">
+        <button type="button" data-view="board" aria-pressed="true">Board</button>
+        <button type="button" data-view="simple" aria-pressed="false">Simple list</button>
+      </div>
+      <button type="button" class="key key-primary" data-modal="place-someone">Put someone somewhere</button>
+    </div>
+  </div>
+
+  <!-- Triage bar -->
+  <section aria-label="What needs attention">
+    <div class="triage">
+      <button type="button" class="triage-btn all" data-triage="all" aria-pressed="true">
+        <span class="triage-n">18</span>
+        <span class="triage-w">All active</span>
+        <span class="triage-s">Whole journey this week</span>
+      </button>
+      <button type="button" class="triage-btn need" data-triage="need" aria-pressed="false">
+        <span class="triage-n">11</span>
+        <span class="triage-w">Needs you now</span>
+        <span class="triage-s">7 urgent · 4 waiting confirm</span>
+      </button>
+      <button type="button" class="triage-btn open" data-triage="open" aria-pressed="false">
+        <span class="triage-n">4</span>
+        <span class="triage-w">Open spots</span>
+        <span class="triage-s">Shifts ready to fill</span>
+      </button>
+      <button type="button" class="triage-btn track" data-triage="track" aria-pressed="false">
+        <span class="triage-n">7</span>
+        <span class="triage-w">On track</span>
+        <span class="triage-s">Committed or sheets moving</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Time + Place Spine -->
+  <section class="spine" aria-label="Time and place filters">
+    <!-- Left: Time ribbon -->
+    <div class="spine-box">
+      <div class="spine-head">
+        <h2>When: Time ribbon</h2>
+        <span class="label quiet">Tap a window to filter</span>
+      </div>
+      <div class="ribbon">
+        <button type="button" class="slot-key dock" data-when="signup" aria-pressed="false">
+          <span class="slot-kicker">Dock</span>
+          <span class="slot-title">Signed up</span>
+          <span class="slot-n">3</span>
+          <span class="slot-flag red">2 late calls</span>
+        </button>
+        <button type="button" class="slot-key" data-when="past" aria-pressed="false">
+          <span class="slot-kicker">Dec 5 to 8</span>
+          <span class="slot-title">Past returns</span>
+          <span class="slot-n">3</span>
+          <span class="slot-flag red">2 urgent</span>
+        </button>
+        <button type="button" class="slot-key today" data-when="today" aria-pressed="false">
+          <span class="slot-kicker">Wed Dec 9</span>
+          <span class="slot-title">Today</span>
+          <span class="slot-n">1</span>
+          <span class="slot-flag amber">Pickup 5 pm</span>
+        </button>
+        <button type="button" class="slot-key" data-when="thufri" aria-pressed="false">
+          <span class="slot-kicker">Dec 10 to 11</span>
+          <span class="slot-title">Thu to Fri</span>
+          <span class="slot-n">1</span>
+          <span class="slot-flag green">Drop due</span>
+        </button>
+        <button type="button" class="slot-key" data-when="weekend" aria-pressed="false">
+          <span class="slot-kicker">Dec 12 to 13</span>
+          <span class="slot-title">Weekend</span>
+          <span class="slot-n">6</span>
+          <span class="slot-flag red">2 late · 3 open</span>
+        </button>
+        <button type="button" class="slot-key" data-when="montue" aria-pressed="false">
+          <span class="slot-kicker">Dec 14 to 15</span>
+          <span class="slot-title">Mon to Tue</span>
+          <span class="slot-n">2</span>
+          <span class="slot-flag red">1 form · 1 open</span>
+        </button>
+        <button type="button" class="slot-key dock" data-when="rebook" aria-pressed="false">
+          <span class="slot-kicker">Dock</span>
+          <span class="slot-title">Book again</span>
+          <span class="slot-n">2</span>
+          <span class="slot-flag green">Sigs back</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Four-quadrant town map -->
+    <div class="spine-box">
+      <div class="spine-head">
+        <h2>Where: Parts of town</h2>
+        <span class="label quiet">Tap a part of town</span>
+      </div>
+      <div class="map-grid">
+        <button type="button" class="quad" data-where="NW" aria-pressed="false">
+          <div class="quad-top">
+            <span class="quad-code">NW</span>
+            <span class="quad-count">5 people</span>
+          </div>
+          <span class="quad-places">Sample Farmers Market, Mock Community Center, Tenants Union</span>
+          <div class="quad-badges">
+            <span class="tag red">2 urgent</span>
+            <span class="tag amber">1 open Mon</span>
+          </div>
+        </button>
+        <button type="button" class="quad" data-where="NE" aria-pressed="false">
+          <div class="quad-top">
+            <span class="quad-code">NE</span>
+            <span class="quad-count">6 people</span>
+          </div>
+          <span class="quad-places">Fixture Park, Mock Library, Campaign Office</span>
+          <div class="quad-badges">
+            <span class="tag red">2 urgent</span>
+            <span class="tag amber">1 open Sat</span>
+            <span class="tag blue">Alex (60)</span>
+          </div>
+        </button>
+        <button type="button" class="quad" data-where="SW" aria-pressed="false">
+          <div class="quad-top">
+            <span class="quad-code">SW</span>
+            <span class="quad-count">2 people</span>
+          </div>
+          <span class="quad-places">Sample Plaza</span>
+          <div class="quad-badges">
+            <span class="tag red">1 late drop</span>
+            <span class="tag amber">1 open Sat</span>
+          </div>
+        </button>
+        <button type="button" class="quad" data-where="SE" aria-pressed="false">
+          <div class="quad-top">
+            <span class="quad-code">SE</span>
+            <span class="quad-count">4 people</span>
+          </div>
+          <span class="quad-places">Specimen Square, Example Street Fair</span>
+          <div class="quad-badges">
+            <span class="tag red">2 urgent</span>
+            <span class="tag amber">1 open Sun</span>
+            <span class="tag blue">Tyler (30)</span>
+          </div>
+        </button>
+      </div>
+      <div class="map-foot">
+        <button type="button" class="key key-row" data-where="none" aria-pressed="false">No part of town yet: 1 person (Drew)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Runners & Drop Spots custody strip -->
+  <section class="runners-bar" aria-label="Runners and drop spots">
+    <strong class="label">Runners and drop spots:</strong>
+    <button type="button" class="runner-chip" data-runner="alex" aria-pressed="false">
+      <span class="face">AS</span>
+      <span><strong>Alex Sample</strong> (NE) · 60 blank, 10 signed · 1 pickup today</span>
+    </button>
+    <button type="button" class="runner-chip" data-runner="tyler" aria-pressed="false">
+      <span class="face">TT</span>
+      <span><strong>Tyler Test</strong> (SE) · 30 blank · <strong style="color:var(--danger)">1 late drop</strong></span>
+    </button>
+    <button type="button" class="runner-chip" data-runner="corin" aria-pressed="false">
+      <span class="face">CP</span>
+      <span><strong>Corin Placeholder</strong> (NW) · 0 blank · idle</span>
+    </button>
+    <span class="label quiet">Drop spots: Campaign Office (NE, Dana) · Sample Tenants Union (NW)</span>
+  </section>
+
+  <!-- Active filter bar -->
+  <div class="active-filters" id="filter-bar" hidden>
+    <span id="filter-summary">Showing 18 of 18 people</span>
+    <button type="button" class="key key-row" id="clear-filters">Show everyone</button>
+  </div>
+
+  <p class="group-card" id="empty-state" style="padding:var(--space-4)" hidden>Nothing waiting under this filter right now. Tap <strong>Show everyone</strong> above to see the whole board.</p>
+
+  <!-- BOARD VIEW -->
+  <div class="board" id="board-view">
+
+    <!-- 1. Dock: Signed up, waiting for a spot -->
+    <section class="group-card" data-group="signup">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Signed up, waiting for a spot</h2>
+          <span class="tag red">2 not called in 3+ days</span>
+        </div>
+        <span class="label quiet">Stop 1 · No shift booked yet</span>
+      </header>
+      <ul class="rows">
+        <li class="urgent" data-when="signup" data-where="NE" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Casey Sample</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">1</span>
+              <span class="bars" aria-hidden="true"><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Signed up</span>
+            </div>
+            <span class="where-sub">Signed up Fri Dec 4 · Free Sat and Sun mornings</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag red">Not called, 5 days</span>
+              <span class="tag blue">Fits Sat Dec 12 · NE Fixture Park</span>
+            </div>
+            <span class="wait-note">Phone on file: 202 555 0142</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-casey">Call and place Casey</button>
+            <span class="next-hint">Moves to 2, Spot booked</span>
+          </div>
+        </li>
+
+        <li class="urgent" data-when="signup" data-where="NW" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Morgan Fixture</a>
+              <span class="place-pill">NW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">1</span>
+              <span class="bars" aria-hidden="true"><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Signed up</span>
+            </div>
+            <span class="where-sub">Signed up Sat Dec 5 · Free weekdays</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag red">Not called, 4 days</span>
+              <span class="tag amber">No email on file</span>
+            </div>
+            <span class="wait-note">Phone on file: 202 555 0188 · Fits Mon Dec 14 NW</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Call Morgan Fixture">Call Morgan</button>
+            <span class="next-hint">Moves to 2, Spot booked</span>
+          </div>
+        </li>
+
+        <li class="attention-row" data-when="signup" data-where="none" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Drew Placeholder</a>
+              <span class="tag amber">No part of town</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">1</span>
+              <span class="bars" aria-hidden="true"><span class="here"></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Signed up</span>
+            </div>
+            <span class="where-sub">Signed up Mon Dec 7 · Wants Saturday shifts</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag amber">Ask where they live</span>
+            </div>
+            <span class="wait-note">2 days waiting · Needed to match local shifts</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Place Drew Placeholder">Place Drew</button>
+            <span class="next-hint">Moves to 2, Spot booked</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 2. Past shifts: Reports and signature returns -->
+    <section class="group-card" data-group="past">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Past shifts: Reports and signatures coming back</h2>
+          <span class="tag red">2 urgent</span>
+        </div>
+        <span class="label quiet">Dec 5 to Dec 8 · Stops 5 and 6</span>
+      </header>
+      <ul class="rows">
+        <li class="urgent" data-when="past" data-where="NW" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Blake Specimen</a>
+              <span class="place-pill">NW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">5</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span></span>
+              <span class="stage-word">Report due</span>
+            </div>
+            <span class="where-sub">Shift Sat Dec 5, noon · Sample Farmers Market</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag red">No report after 4 days</span>
+              <span class="sheet-box"><b>30</b> blank sheets out</span>
+            </div>
+            <span class="wait-note red">Call to check how the shift went and where sheets are</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Enter Blake's report">Enter report</button>
+            <span class="next-hint">Moves to 6, Return planned</span>
+          </div>
+        </li>
+
+        <li class="urgent" data-when="past" data-where="SE" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Jordan Example</a>
+              <span class="place-pill">SE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">5</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span></span>
+              <span class="stage-word">Pickup needed</span>
+            </div>
+            <span class="where-sub">Shift Sun Dec 6, 1 pm · Specimen Square</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box signed"><b>12</b> signed sheets · 290 sigs</span>
+              <span class="tag red">Nobody to pick up</span>
+            </div>
+            <span class="wait-note red">Asked for pickup Tue Dec 8 (overdue 1 day)</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="pickup-jordan">Choose who picks up</button>
+            <span class="next-hint">Moves to 6, Return planned</span>
+          </div>
+        </li>
+
+        <li class="attention-row" data-when="past" data-where="SW" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Dakota Dummy</a>
+              <span class="place-pill">SW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">5</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span></span>
+              <span class="stage-word">Pickup needed</span>
+            </div>
+            <span class="where-sub">Shift Mon Dec 7, 3 pm · Sample Plaza</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box signed"><b>14</b> signed sheets · 340 sigs</span>
+              <span class="tag amber">No pickup day set</span>
+            </div>
+            <span class="wait-note">Reported yesterday · Wants a pickup in SW</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="pickup-jordan" data-title="Plan pickup from Dakota Dummy">Plan pickup</button>
+            <span class="next-hint">Moves to 6, Return planned</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 3. Today & Thu-Fri handoffs -->
+    <section class="group-card" data-group="midweek">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Today and Thu to Fri: Sheet handoffs due</h2>
+          <span class="tag blue">Wed Dec 9 to Fri Dec 11</span>
+        </div>
+        <span class="label quiet">Stop 6 · Sheets moving to campaign</span>
+      </header>
+      <ul class="rows">
+        <li class="ready-row" data-when="today" data-where="NE" data-triage="track" data-runner="alex">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Shay Fixture</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">6</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span></span>
+              <span class="stage-word">Return planned</span>
+            </div>
+            <span class="where-sub">Shift Sat Dec 5 · Mock Library</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box signed"><b>6</b> signed sheets · 145 sigs</span>
+              <span class="tag blue">Alex Sample picks up today after 5</span>
+            </div>
+            <span class="wait-note">40 Example Rd NE · Runner marks Done on their link</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Confirm pickup from Shay">Mark picked up</button>
+            <span class="next-hint">Moves to 7 when Dana receives</span>
+          </div>
+        </li>
+
+        <li class="ready-row" data-when="thufri" data-where="NW" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Lane Mock</a>
+              <span class="place-pill">NW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">6</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span></span>
+              <span class="stage-word">Return planned</span>
+            </div>
+            <span class="where-sub">Shift Sun Dec 6 · Mock Community Center</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box signed"><b>9</b> signed sheets · 210 sigs</span>
+              <span class="tag blue">Dropping at Campaign Office Thu</span>
+            </div>
+            <span class="wait-note">Recipient: Dana, Petition Keeper (NE)</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Receive Lane's 9 sheets">Got them</button>
+            <span class="next-hint">Moves to 7, Signatures back</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 4. Sat Dec 12 · NE Fixture Park -->
+    <section class="group-card" data-group="sat-ne">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Sat Dec 12, 10 am to 1 pm · Fixture Park</h2>
+          <span class="place-pill">NE</span>
+          <span class="tag amber">1 open spot</span>
+        </div>
+        <span class="label quiet">2 booked · 1 spot open</span>
+      </header>
+      <ul class="rows">
+        <li class="urgent" data-when="weekend" data-where="NE" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Rowan Example</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">2</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Spot booked</span>
+            </div>
+            <span class="where-sub">12 Sample St NE · Ring the side door</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box"><b>40</b> sheets needed</span>
+              <span class="tag red">Shift in 3 days · No runner yet</span>
+            </div>
+            <span class="wait-note">Asked for drop-off by Thu Dec 10 · Alex Sample is in NE</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="drop-rowan">Plan the drop-off</button>
+            <span class="next-hint">Moves to 3, Sheets assigned</span>
+          </div>
+        </li>
+
+        <li class="ready-row" data-when="weekend" data-where="NE" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Finley Fixture</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">4</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Committed</span>
+            </div>
+            <span class="where-sub">Confirmed Thu · With Rowan on this shift</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box have"><b>20</b> sheets in hand</span>
+              <span class="tag green">Ready for Saturday</span>
+            </div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-row" data-modal="generic" data-title="Finley Fixture at Fixture Park">View person</button>
+          </div>
+        </li>
+
+        <li class="spot-row" data-when="weekend" data-where="NE" data-triage="open" data-runner="">
+          <div class="col-who">
+            <strong>1 open spot at Fixture Park (Sat 10 am)</strong>
+            <span class="where-sub">NE · Good Saturday morning foot traffic</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag green">2 local matches</span>
+              <span>Casey Sample (NE, free Sat) · Quinn Sample (NE, book again)</span>
+            </div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-casey">Fill this spot</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 5. Sat Dec 12 · SW Sample Plaza -->
+    <section class="group-card" data-group="sat-sw">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Sat Dec 12, 9 am to noon · Sample Plaza</h2>
+          <span class="place-pill">SW</span>
+          <span class="tag amber">1 open spot</span>
+        </div>
+        <span class="label quiet">1 booked · 1 spot open</span>
+      </header>
+      <ul class="rows">
+        <li class="urgent" data-when="weekend" data-where="SW" data-triage="need" data-runner="tyler">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Parker Dummy</a>
+              <span class="place-pill">SW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">3</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Sheets assigned</span>
+            </div>
+            <span class="where-sub">Drop-off by Tyler Test (SE runner)</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box"><b>30</b> sheets</span>
+              <span class="tag red">Drop overdue (due Tue Dec 8)</span>
+            </div>
+            <div class="paper-steps"><span class="on">Assigned</span> › <span>On the way</span> › <span>In hand</span></div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Ask Tyler Test about Parker's drop">Ask Tyler about it</button>
+            <span class="next-hint">Moves to 4 after delivery + check-in</span>
+          </div>
+        </li>
+
+        <li class="spot-row" data-when="weekend" data-where="SW" data-triage="open" data-runner="">
+          <div class="col-who">
+            <strong>1 open spot at Sample Plaza (Sat 9 am)</strong>
+            <span class="where-sub">SW</span>
+          </div>
+          <div class="col-need">
+            <span class="tag red">Nobody in SW free Sat yet</span>
+            <span class="wait-note">Drew Placeholder wants Sat (part of town unknown)</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-someone">Find someone</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 6. Sat Dec 12 · NW Sample Farmers Market -->
+    <section class="group-card" data-group="sat-nw">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Sat Dec 12, noon to 3 pm · Sample Farmers Market</h2>
+          <span class="place-pill">NW</span>
+          <span class="tag green">Full (1 of 1)</span>
+        </div>
+        <span class="label quiet">1 booked</span>
+      </header>
+      <ul class="rows">
+        <li class="attention-row" data-when="weekend" data-where="NW" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Avery Mockett</a>
+              <span class="place-pill">NW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">2</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Spot booked</span>
+            </div>
+            <span class="where-sub">Signed up Mon Dec 7</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box"><b>20</b> blank sheets</span>
+              <span class="tag amber">Says they have sheets (not on record)</span>
+            </div>
+            <span class="wait-note">Confirm count so check-in goes out Thu Dec 10</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Confirm Avery has 20 sheets">Yes, Avery has 20</button>
+            <span class="next-hint">Moves to 3, Sheets assigned</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 7. Sun Dec 13 · NE Mock Library & SE Specimen Square -->
+    <section class="group-card" data-group="sun">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Sun Dec 13 · Mock Library (NE) and Specimen Square (SE)</h2>
+          <span class="place-pill">NE</span>
+          <span class="place-pill">SE</span>
+          <span class="tag amber">1 open spot</span>
+        </div>
+        <span class="label quiet">2 booked · 1 spot open</span>
+      </header>
+      <ul class="rows">
+        <li class="ready-row" data-when="weekend" data-where="NE" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Emerson Stub</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">3</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Sheets assigned</span>
+            </div>
+            <span class="where-sub">Sun Dec 13, 11 am · Mock Library</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box"><b>25</b> sheets</span>
+              <span class="tag blue">Dana Organizer brings at 11 am</span>
+            </div>
+            <span class="wait-note">Check-in due Fri Dec 11</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Write check-in for Emerson">Write check-in</button>
+            <span class="next-hint">Moves to 4 when they reply yes</span>
+          </div>
+        </li>
+
+        <li class="ready-row" data-when="weekend" data-where="SE" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Jules Specimen</a>
+              <span class="place-pill">SE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">3</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Sheets assigned</span>
+            </div>
+            <span class="where-sub">Sun Dec 13, 2 pm · Specimen Square</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box"><b>30</b> sheets</span>
+              <span class="tag blue">Pickup Fri after 5 at Tenants Union (NW)</span>
+            </div>
+            <div class="paper-steps"><span class="on">Assigned</span> › <span class="on">Set aside</span> › <span>In hand</span></div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Mark Jules picked up sheets">Jules has them</button>
+            <span class="next-hint">Moves to 4 after check-in</span>
+          </div>
+        </li>
+
+        <li class="spot-row" data-when="weekend" data-where="SE" data-triage="open" data-runner="">
+          <div class="col-who">
+            <strong>1 open spot at Specimen Square (Sun 2 pm)</strong>
+            <span class="where-sub">SE · Joins Jules Specimen</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag green">1 local match</span>
+              <span>Ari Specimen (SE, signatures back and ready to book again)</span>
+            </div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Book Ari Specimen for Sun Dec 13">Book Ari here</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 8. Mon Dec 14 - Tue Dec 15 -->
+    <section class="group-card" data-group="montue">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Mon Dec 14 and Tue Dec 15 · Early next week</h2>
+          <span class="place-pill">NW</span>
+          <span class="place-pill">SE</span>
+          <span class="tag amber">1 open spot</span>
+        </div>
+        <span class="label quiet">2 booked · 1 spot open</span>
+      </header>
+      <ul class="rows">
+        <li class="attention-row" data-when="montue" data-where="NW" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Robin Testa</a>
+              <span class="place-pill">NW</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">2</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Spot booked</span>
+            </div>
+            <span class="where-sub">★ Mon Dec 14, 10 am · Mock Community Center (Priority)</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag amber">No sheets answer yet</span>
+            </div>
+            <span class="wait-note">Booked by phone yesterday</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Ask Robin about sheets">Ask Robin about sheets</button>
+            <span class="next-hint">Moves to 3 once assigned</span>
+          </div>
+        </li>
+
+        <li class="urgent" data-when="montue" data-where="SE" data-triage="need" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Sky Placeholder</a>
+              <span class="place-pill">SE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">2</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="here"></span><span></span><span></span><span></span><span></span><span></span></span>
+              <span class="stage-word">Spot booked</span>
+            </div>
+            <span class="where-sub">Tue Dec 15, 4 pm · Example Street Fair</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="tag red">Setup form not on file</span>
+            </div>
+            <span class="wait-note red">No sheets go out until the form is in (2 days waiting)</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="generic" data-title="Send Setup form to Sky">Send Setup form</button>
+            <span class="next-hint">Unlocks sheet handoff</span>
+          </div>
+        </li>
+
+        <li class="spot-row" data-when="montue" data-where="NW" data-triage="open" data-runner="">
+          <div class="col-who">
+            <strong>1 open spot at Mock Community Center (Mon 10 am)</strong>
+            <span class="where-sub">★ NW Priority place · Joins Robin Testa</span>
+          </div>
+          <div class="col-need">
+            <span class="tag blue">Local match: Morgan Fixture (NW, free weekdays)</span>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-someone">Fill this spot</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 9. Dock: Signatures back, ready to book again -->
+    <section class="group-card" data-group="rebook">
+      <header class="group-head">
+        <div class="group-title">
+          <h2>Signatures back, ready to book again</h2>
+          <span class="tag green">820 signatures in hand</span>
+        </div>
+        <span class="label quiet">Stop 7 · Loops back to 2, Spot booked</span>
+      </header>
+      <ul class="rows">
+        <li class="ready-row" data-when="rebook" data-where="NE" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Quinn Sample</a>
+              <span class="place-pill">NE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">7</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span></span>
+              <span class="stage-word">Signatures back</span>
+            </div>
+            <span class="where-sub">Last shift Tue Dec 1 · 8 days ago</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box have"><b>14</b> sheets · 310 sigs verified</span>
+              <span class="tag blue">Fits Sat Dec 12 · NE Fixture Park</span>
+            </div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-someone">Book Quinn again</button>
+            <span class="next-hint">Loops back to 2, Spot booked</span>
+          </div>
+        </li>
+
+        <li class="ready-row" data-when="rebook" data-where="SE" data-triage="track" data-runner="">
+          <div class="col-who">
+            <div class="who-line">
+              <a class="who-name" href="#">Ari Specimen</a>
+              <span class="place-pill">SE</span>
+            </div>
+            <div class="journey">
+              <span class="stop-disc">7</span>
+              <span class="bars" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="here"></span></span>
+              <span class="stage-word">Signatures back</span>
+            </div>
+            <span class="where-sub">Last shift Mon Nov 30 · 9 days ago</span>
+          </div>
+          <div class="col-need">
+            <div class="need-line">
+              <span class="sheet-box have"><b>22</b> sheets · 480 sigs verified</span>
+              <span class="tag blue">Fits Sun Dec 13 · SE Specimen Square</span>
+            </div>
+          </div>
+          <div class="col-next">
+            <button type="button" class="key key-action" data-modal="place-someone">Book Ari again</button>
+            <span class="next-hint">Loops back to 2, Spot booked</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+  </div>
+
+  <!-- SIMPLE LIST VIEW (Lea's plain-sentence list) -->
+  <section class="simple-list" id="simple-view" aria-label="Simple checklist" hidden>
+    <p class="quiet">Most urgent first. One plain sentence per waiting person, with the one button that moves them on.</p>
+
+    <div class="simple-card red" data-when="weekend" data-where="NE" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Urgent · NE</span>
+        <p><strong>Rowan Example</strong> goes to <strong>Fixture Park (NE)</strong> on Sat Dec 12 (in 3 days) and still needs <strong>40 blank sheets</strong> dropped off at 12 Sample St NE.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="drop-rowan">Plan the drop-off</button>
+    </div>
+
+    <div class="simple-card red" data-when="weekend" data-where="SW" data-triage="need" data-runner="tyler">
+      <div class="simple-copy">
+        <span class="tag red">Late drop · SW</span>
+        <p><strong>Parker Dummy</strong> shifts Sat Dec 12 at Sample Plaza (SW), and <strong>Tyler Test's drop of 30 sheets</strong> was due yesterday (Tue Dec 8).</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Ask Tyler Test about Parker's drop">Ask Tyler about it</button>
+    </div>
+
+    <div class="simple-card red" data-when="past" data-where="SE" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Overdue pickup · SE</span>
+        <p><strong>Jordan Example</strong> reported <strong>12 signed sheets (290 signatures)</strong> in SE and asked for a pickup Tuesday, with nobody assigned yet.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="pickup-jordan">Choose who picks up</button>
+    </div>
+
+    <div class="simple-card red" data-when="past" data-where="NW" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Missing report · NW</span>
+        <p><strong>Blake Specimen</strong> shifted at Sample Farmers Market (NW) on Saturday and has not sent a report after 4 days (30 sheets out).</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Enter Blake's report">Enter report</button>
+    </div>
+
+    <div class="simple-card red" data-when="signup" data-where="NE" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Not called, 5 days · NE</span>
+        <p><strong>Casey Sample</strong> signed up in NE 5 days ago and is free Saturday morning, when <strong>Fixture Park (NE)</strong> has 1 open spot.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="place-casey">Call and place Casey</button>
+    </div>
+
+    <div class="simple-card red" data-when="signup" data-where="NW" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Not called, 4 days · NW</span>
+        <p><strong>Morgan Fixture</strong> signed up in NW 4 days ago (free weekdays, missing email) and fits Monday's open spot at Mock Community Center.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Call Morgan Fixture">Call Morgan</button>
+    </div>
+
+    <div class="simple-card red" data-when="montue" data-where="SE" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag red">Setup form missing · SE</span>
+        <p><strong>Sky Placeholder</strong> booked Tue Dec 15 at Example Street Fair (SE) but has no Setup form on file yet.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Send Setup form to Sky">Send Setup form</button>
+    </div>
+
+    <div class="simple-card amber" data-when="past" data-where="SW" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag amber">Pickup needed · SW</span>
+        <p><strong>Dakota Dummy</strong> reported <strong>14 signed sheets (340 signatures)</strong> in SW and needs a pickup day set.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="pickup-jordan" data-title="Plan pickup from Dakota Dummy">Plan pickup</button>
+    </div>
+
+    <div class="simple-card amber" data-when="weekend" data-where="NW" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag amber">Confirm sheets · NW</span>
+        <p><strong>Avery Mockett</strong> shifts Sat Dec 12 at Sample Farmers Market (NW) and guessed they already have 20 blank sheets.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Confirm Avery has 20 sheets">Yes, Avery has 20</button>
+    </div>
+
+    <div class="simple-card amber" data-when="montue" data-where="NW" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag amber">No sheets answer · NW</span>
+        <p><strong>Robin Testa</strong> booked Monday's priority shift at Mock Community Center (NW) by phone and has not answered about sheets.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Ask Robin about sheets">Ask Robin about sheets</button>
+    </div>
+
+    <div class="simple-card amber" data-when="signup" data-where="none" data-triage="need" data-runner="">
+      <div class="simple-copy">
+        <span class="tag amber">Missing part of town</span>
+        <p><strong>Drew Placeholder</strong> wants Saturday shifts, and still needs a part of town on file.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Place Drew Placeholder">Place Drew</button>
+    </div>
+
+    <div class="simple-card green" data-when="today" data-where="NE" data-triage="track" data-runner="alex">
+      <div class="simple-copy">
+        <span class="tag blue">Today 5 pm · NE</span>
+        <p><strong>Alex Sample</strong> picks up <strong>6 signed sheets</strong> from <strong>Shay Fixture</strong> in NE today after 5 pm.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Confirm pickup from Shay">Mark picked up</button>
+    </div>
+
+    <div class="simple-card green" data-when="rebook" data-where="NE" data-triage="track" data-runner="">
+      <div class="simple-copy">
+        <span class="tag green">Book again · NE</span>
+        <p><strong>Quinn Sample</strong> turned in 14 sheets (310 signatures) and matches Saturday's open spot at <strong>Fixture Park (NE)</strong>.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="place-someone">Book Quinn again</button>
+    </div>
+
+    <div class="simple-card green" data-when="rebook" data-where="SE" data-triage="track" data-runner="">
+      <div class="simple-copy">
+        <span class="tag green">Book again · SE</span>
+        <p><strong>Ari Specimen</strong> turned in 22 sheets (480 signatures) and matches Sunday's open spot at <strong>Specimen Square (SE)</strong>.</p>
+      </div>
+      <button type="button" class="key key-action" data-modal="generic" data-title="Book Ari Specimen for Sun Dec 13">Book Ari here</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p class="quiet">Made-up Group · Volunteer HQ (Concept C mockup, made-up names and counts only)</p>
+  </footer>
+</main>
+
+<!-- Modal dialog for in-place jobs -->
+<dialog class="pop" id="job-dialog" aria-labelledby="job-title">
+  <div class="pop-head">
+    <h2 id="job-title">Job</h2>
+    <button type="button" class="key key-row" id="job-close">Close</button>
+  </div>
+  <div class="pop-body" id="job-body"></div>
+</dialog>
+
+<!-- Hidden templates for rich mockup modals -->
+<template id="tpl-drop-rowan">
+  <div class="pop-card">
+    <p><strong>Rowan Example</strong> · Sat Dec 12, 10 am · <strong>NE Fixture Park</strong></p>
+    <p class="quiet">Address: 12 Sample St NE (Ring the side door) · Asked for <strong>40 sheets</strong> by Thu Dec 10.</p>
+  </div>
+  <fieldset class="pop-card">
+    <legend><strong>Who drops them off? (NE runners first)</strong></legend>
+    <label class="pop-choice"><input type="radio" name="runner" checked> <span><strong>Alex Sample</strong> · NE (same part of town) · 60 blank sheets on hand</span></label>
+    <label class="pop-choice"><input type="radio" name="runner"> <span><strong>Tyler Test</strong> · SE (next part over) · 30 blank sheets on hand</span></label>
+    <label class="pop-choice"><input type="radio" name="runner"> <span><strong>I will bring them</strong> (Dana Organizer)</span></label>
+  </fieldset>
+  <div class="pop-msg">
+    <p class="label"><strong>Message to copy and send to Alex:</strong></p>
+    <p>Hi Alex. Could you drop off 40 petition sheets with Rowan on Thursday, Dec 10? 12 Sample St NE (Ring the side door).</p>
+  </div>
+  <button type="button" class="key key-primary" data-save="Saved. Rowan moved to 3, Sheets assigned (Alex drops 40 sheets Thu).">Save and copy message</button>
+</template>
+
+<template id="tpl-place-casey">
+  <div class="pop-card">
+    <p><strong>Casey Sample</strong> · Lives in <strong>NE</strong> · Phone: 202 555 0142</p>
+    <p class="quiet">Free Sat and Sun mornings · Not called yet (5 days)</p>
+  </div>
+  <fieldset class="pop-card">
+    <legend><strong>Best open spots in NE:</strong></legend>
+    <label class="pop-choice"><input type="radio" name="spot" checked> <span><strong>Sat Dec 12, 10 am to 1 pm · Fixture Park (NE)</strong> · 1 spot open · Joins Finley and Rowan</span></label>
+    <label class="pop-choice"><input type="radio" name="spot"> <span><strong>Sun Dec 13, 11 am to 2 pm · Mock Library (NE)</strong> · Backup option</span></label>
+  </fieldset>
+  <button type="button" class="key key-primary" data-save="Saved. Casey booked at Fixture Park (Sat Dec 12) and moved to 2, Spot booked.">Book Casey here</button>
+</template>
+
+<template id="tpl-pickup-jordan">
+  <div class="pop-card">
+    <p><strong>Jordan Example</strong> · <strong>SE Specimen Square</strong> (Sun Dec 6)</p>
+    <p class="quiet">Reported <strong>12 signed sheets (290 signatures)</strong> · Asked for pickup Tue Dec 8.</p>
+  </div>
+  <fieldset class="pop-card">
+    <legend><strong>Who picks up? (SE runners first)</strong></legend>
+    <label class="pop-choice"><input type="radio" name="pick" checked> <span><strong>Tyler Test</strong> · SE (same part of town) · Already has 1 run this week</span></label>
+    <label class="pop-choice"><input type="radio" name="pick"> <span><strong>Alex Sample</strong> · NE (next part over)</span></label>
+    <label class="pop-choice"><input type="radio" name="pick"> <span><strong>I will pick them up</strong></span></label>
+  </fieldset>
+  <button type="button" class="key key-primary" data-save="Saved. Pickup assigned to Tyler Test. Moved to 6, Return planned.">Save pickup plan</button>
+</template>
+
+<template id="tpl-place-someone">
+  <div class="pop-card">
+    <label for="who-in"><strong>Who</strong></label>
+    <input class="pop-input" id="who-in" type="text" value="Quinn Sample (NE, ready to book again)">
+    <label for="where-in"><strong>Place and day</strong></label>
+    <select class="pop-input" id="where-in">
+      <option>Sat Dec 12, 10 am · NE Fixture Park (1 open spot)</option>
+      <option>Sat Dec 12, 9 am · SW Sample Plaza (1 open spot)</option>
+      <option>Sun Dec 13, 2 pm · SE Specimen Square (1 open spot)</option>
+      <option>Mon Dec 14, 10 am · NW Mock Community Center (1 open spot)</option>
+    </select>
+  </div>
+  <button type="button" class="key key-primary" data-save="Saved. Shift booked and moved to 2, Spot booked.">Book shift</button>
+</template>
+
+<div class="rv-bar">
+  <strong>Concept C: Time and place</strong>
+  <span>Static mockup · 18 made-up volunteers · Tap any time slot, town quadrant, triage button, or View switch</span>
+</div>
+
+<div class="rv-toast" id="toast" role="status">
+  <span id="toast-msg">Saved.</span>
+  <button type="button" class="key key-row" id="toast-undo">Undo</button>
+</div>
+
+<script>
+(function () {
+  var state = { triage: 'all', when: null, where: null, runner: null, view: 'board' };
+
+  var boardView = document.getElementById('board-view');
+  var simpleView = document.getElementById('simple-view');
+  var filterBar = document.getElementById('filter-bar');
+  var filterSummary = document.getElementById('filter-summary');
+  var clearBtn = document.getElementById('clear-filters');
+
+  function matches(el) {
+    var w = el.getAttribute('data-when');
+    var p = el.getAttribute('data-where');
+    var t = el.getAttribute('data-triage');
+    var r = el.getAttribute('data-runner');
+    if (state.triage !== 'all' && t !== state.triage) return false;
+    if (state.when && w !== state.when) return false;
+    if (state.where && p !== state.where) return false;
+    if (state.runner && r !== state.runner) return false;
+    return true;
+  }
+
+  function applyFilters() {
+    var shown = 0;
+    var groups = boardView.querySelectorAll('.group-card');
+    groups.forEach(function (g) {
+      var groupShown = 0;
+      g.querySelectorAll('.rows > li').forEach(function (row) {
+        var ok = matches(row);
+        row.hidden = !ok;
+        if (ok) {
+          groupShown++;
+          if (row.getAttribute('data-triage') !== 'open') shown++;
+        }
+      });
+      g.hidden = groupShown === 0;
+    });
+
+    var simpleShown = 0;
+    simpleView.querySelectorAll('.simple-card').forEach(function (card) {
+      var ok = matches(card);
+      card.hidden = !ok;
+      if (ok) simpleShown++;
+    });
+
+    var emptyState = document.getElementById('empty-state');
+    var totalShown = state.view === 'board' ? Array.from(groups).filter(function (g) { return !g.hidden; }).length : simpleShown;
+    emptyState.hidden = totalShown > 0;
+
+    var hasFilter = state.triage !== 'all' || state.when || state.where || state.runner;
+    filterBar.hidden = !hasFilter;
+    if (hasFilter) {
+      var parts = [];
+      if (state.triage !== 'all') parts.push(state.triage === 'need' ? 'Needs you now' : state.triage === 'open' ? 'Open spots' : 'On track');
+      if (state.when) parts.push('When: ' + state.when);
+      if (state.where) parts.push('Place: ' + state.where);
+      if (state.runner) parts.push('Runner: ' + state.runner);
+      filterSummary.textContent = 'Filtered by ' + parts.join(' · ') + ' (' + shown + ' people shown)';
+    }
+
+    document.querySelectorAll('[data-triage]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-triage') === state.triage));
+    });
+    document.querySelectorAll('[data-when]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-when') === state.when));
+    });
+    document.querySelectorAll('[data-where]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-where') === state.where));
+    });
+    document.querySelectorAll('[data-runner]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-runner') === state.runner));
+    });
+  }
+
+  document.querySelectorAll('[data-triage]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.triage = btn.getAttribute('data-triage');
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('[data-when]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var v = btn.getAttribute('data-when');
+      state.when = (state.when === v) ? null : v;
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('[data-where]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var v = btn.getAttribute('data-where');
+      state.where = (state.where === v) ? null : v;
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('[data-runner]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var v = btn.getAttribute('data-runner');
+      state.runner = (state.runner === v) ? null : v;
+      applyFilters();
+    });
+  });
+
+  clearBtn.addEventListener('click', function () {
+    state.triage = 'all';
+    state.when = null;
+    state.where = null;
+    state.runner = null;
+    applyFilters();
+  });
+
+  document.querySelectorAll('[data-view]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.view = btn.getAttribute('data-view');
+      boardView.hidden = state.view !== 'board';
+      simpleView.hidden = state.view !== 'simple';
+      document.querySelectorAll('[data-view]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === state.view));
+      });
+      applyFilters();
+    });
+  });
+
+  /* Modal & Toast */
+  var dialog = document.getElementById('job-dialog');
+  var jobTitle = document.getElementById('job-title');
+  var jobBody = document.getElementById('job-body');
+  var toast = document.getElementById('toast');
+  var toastMsg = document.getElementById('toast-msg');
+  var toastTimer;
+
+  function showToast(msg) {
+    toastMsg.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 4500);
+  }
+
+  document.getElementById('toast-undo').addEventListener('click', function () {
+    showToast('Undone. Back where it was.');
+  });
+
+  document.getElementById('job-close').addEventListener('click', function () { dialog.close(); });
+  dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+
+  document.addEventListener('click', function (e) {
+    var trigger = e.target.closest('[data-modal]');
+    if (!trigger) return;
+    var kind = trigger.getAttribute('data-modal');
+    var customTitle = trigger.getAttribute('data-title') || trigger.textContent.trim();
+    jobTitle.textContent = customTitle;
+    jobBody.innerHTML = '';
+
+    var tpl = document.getElementById('tpl-' + kind);
+    if (tpl) {
+      jobBody.appendChild(tpl.content.cloneNode(true));
+    } else {
+      var p = document.createElement('p');
+      p.textContent = 'In the live app, this form opens in place for "' + customTitle + '", saves your update, and brings you right back to this spot on the board.';
+      var save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'key key-primary';
+      save.textContent = 'Save';
+      save.setAttribute('data-save', 'Saved: ' + customTitle + '.');
+      jobBody.appendChild(p);
+      jobBody.appendChild(save);
+    }
+    dialog.showModal();
+  });
+
+  dialog.addEventListener('click', function (e) {
+    var saveBtn = e.target.closest('[data-save]');
+    if (!saveBtn) return;
+    var msg = saveBtn.getAttribute('data-save');
+    dialog.close();
+    showToast(msg);
+  });
+})();
+</script>
+</body>
+</html>
