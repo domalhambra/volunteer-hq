@@ -311,6 +311,7 @@ export function withExtraColumn(workbook: Workbook, tab: string, header: string,
 export const PLACES_HEADERS = [
 	'Name',
 	'Type',
+	'Status',
 	'Area',
 	'Quadrant',
 	'Address',

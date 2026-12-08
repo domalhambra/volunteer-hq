@@ -31,6 +31,14 @@ export const RUNNER_HEADER = 'Runner';
  */
 export const SEND_HEADER = 'Send volunteers';
 
+/**
+ * Places' Status column (kept 2026-12-08): Suggested marks a place someone
+ * suggested, for example on the Onboarding form, that nobody has checked yet.
+ * A Suggested place or event is not offered, whatever Send volunteers says.
+ * Optional; Going, Done and blank change nothing.
+ */
+export const STATUS_HEADER = 'Status';
+
 /** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
 export const PRIORITY_HEADER = 'Priority';
 
@@ -126,7 +134,7 @@ export const TABS = {
 			'Notes',
 			SEND_HEADER
 		],
-		optional: [PRIORITY_HEADER]
+		optional: [PRIORITY_HEADER, STATUS_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {

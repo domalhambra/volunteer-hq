@@ -213,6 +213,31 @@ describe('the Places tab', () => {
 		expect(result.problems).toEqual([]);
 	});
 
+	test('a Status of Suggested is not offered, even with Send volunteers ticked', () => {
+		const result = read(
+			withPlacesAdded([
+				{ Name: 'Idea Park', Type: 'Location', Status: 'Suggested', 'Send volunteers': true },
+				{ Name: 'Checked Park', Type: 'Location', Status: 'Going', 'Send volunteers': true },
+				{ Name: 'Idea Fair', Type: 'Event', Status: ' suggested ', 'Date (events)': 45997, 'Send volunteers': true }
+			])
+		);
+		const sending = Object.fromEntries(result.places.map((p) => [p.name, p.sendVolunteers]));
+		expect(sending['Idea Park']).toBe(false);
+		expect(sending['Checked Park']).toBe(true);
+		expect(result.events.find((e) => e.event === 'Idea Fair')?.bookable).toBe(false);
+		expect(result.problems).toEqual([]);
+	});
+
+	test('a Places tab without a Status column still reads', () => {
+		const headers = PLACES_HEADERS.filter((h) => h !== 'Status');
+		const result = read(withPlaces(undefined, headers));
+		expect(result.places.map((p) => [p.name, p.sendVolunteers])).toEqual([
+			['Example Market', true],
+			['Sample Library', true],
+			['Test Plaza', false]
+		]);
+	});
+
 	test('an event shift with no Spots on Shifts means 2 spots', () => {
 		let workbook = withPlacesAdded([
 			{ Name: 'Quiet Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true }

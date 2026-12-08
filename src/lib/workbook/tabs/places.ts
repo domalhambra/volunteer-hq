@@ -1,5 +1,5 @@
 import { norm } from '../keys';
-import { PRIORITY_HEADER, SEND_HEADER, TABS, type Grid } from '../shape';
+import { PRIORITY_HEADER, SEND_HEADER, STATUS_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns } from './common';
 import type { EventRow } from './events';
 import type { LocationRow } from './locations';
@@ -16,11 +16,16 @@ export type PlaceRow = { type: 'location'; row: LocationRow } | { type: 'event';
  * for booking. An event from Places is never private, and its Status, crowd,
  * lead and Shifts placed are not read (the columns are leaving the workbook).
  * People wanted per shift is not read either: spots come from Shifts.
+ * A Status of Suggested turns the switch off: the place is not offered yet.
  */
 export function parsePlaces(grid: Grid, columns: Columns) {
 	const tab = TABS.places;
 	return readTab<PlaceRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const type = norm(r.text('Type') ?? '');
+		// Send volunteers ticked, and not still only Suggested.
+		const offered = () =>
+			r.yes(SEND_HEADER) === true &&
+			!(r.has(STATUS_HEADER) && norm(r.text(STATUS_HEADER) ?? '') === 'suggested');
 		if (type === 'location') {
 			const name = r.text('Name');
 			if (!name) {
@@ -37,7 +42,7 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					days: r.text('Days (locations)'),
 					peopleWanted: null,
 					address: r.text('Address'),
-					sendVolunteers: r.yes(SEND_HEADER) === true,
+					sendVolunteers: offered(),
 					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};
@@ -62,7 +67,7 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					notes: r.text('Notes'),
 					shiftsPlaced: null,
 					confidential: null,
-					sendVolunteers: r.yes(SEND_HEADER) === true,
+					sendVolunteers: offered(),
 					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};
