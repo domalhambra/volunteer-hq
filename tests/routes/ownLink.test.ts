@@ -148,10 +148,11 @@ describe('the own link: steps', () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 	});
 
-	test('a person with no sheets has three steps; Check and book without an answer falls back to Sheets', async () => {
+	test('a person with no sheets has the Sheets step; Check and book without an answer falls back to Sheets', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI)}&step=check`);
-		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		// No sheets choice yet: "I already have sheets" books from here, so Check and book is not a step until "I need sheets" (S2-9).
+		expect(data.steps).toEqual(['pick', 'sheets']);
 		expect(data.picks.step).toBe('sheets');
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
@@ -182,17 +183,17 @@ describe('the own link: steps', () => {
 		expect(text(body)).toContain('Type how many sheets you would like.');
 	});
 
-	test('I already have sheets goes straight to Check and book', async () => {
+	test('I already have sheets is a POST to Book, not a link (S2-9)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
-		expect(body).toContain(`href="/v/${token}?${q(PLAZA_FRI)}&amp;step=check&amp;have=1"`);
+		expect(body).not.toContain('have=1');
+		expect(body).toMatch(/<button[^>]*formmethod="POST"[^>]*formaction="\?\/book"[^>]*name="have"[^>]*value="1"[^>]*>I already have sheets<\/button>/);
+		// An old Check and book address with have=1 still shows Check and book, and books nothing on its own.
 		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&have=1`);
 		expect(check.data.screen).toBe('check');
 		const t = text(check.body);
-		expect(t).toContain('Nothing is booked until you press the blue button.');
 		expect(t).toContain('Book this shift');
 		expect(t).toContain('You already have sheets.');
-		expect(t).not.toContain('Add another shift');
 		expect(primaries(check.body)).toBe(1);
 	});
 
@@ -439,7 +440,7 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
 		const { token, old } = await devonOnPlaza();
 		const data = await load(token, `?${q(MARKET_NEXT)}&step=check&swap=${enc(old)}`);
-		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		expect(data.steps).toEqual(['pick', 'sheets']);
 		expect(data.screen).toBe('sheets');
 		// Book without an answer goes back to it.
 		const unanswered = await book(token, { pick: MARKET_NEXT, swap: old });

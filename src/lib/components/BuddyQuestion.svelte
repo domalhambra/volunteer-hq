@@ -2,18 +2,21 @@
 	// Want a buddy? on Check and book (2026-12-07 call, S3-24/25). Yes or No; Yes
 	// opens an optional box for a name. The radios sit before the box so CSS
 	// alone opens it: it works without script. Never shows anyone's name.
+	// Asked on the Sheets step (S2-9), or on Check and book when there is no Sheets
+	// step; `answer` and `mate` fill it in again when the volunteer comes back.
+	let { answer = null, mate = '' }: { answer?: 'yes' | 'no' | null; mate?: string } = $props();
 </script>
 
 <fieldset class="q">
 	<legend class="l">Want a buddy?</legend>
 	<div class="yn">
-		<input type="radio" id="buddy-yes" name="buddy" value="yes" />
+		<input type="radio" id="buddy-yes" name="buddy" value="yes" checked={answer === 'yes'} />
 		<label class="choice" for="buddy-yes">Yes</label>
-		<input type="radio" id="buddy-no" name="buddy" value="no" />
+		<input type="radio" id="buddy-no" name="buddy" value="no" checked={answer === 'no'} />
 		<label class="choice" for="buddy-no">No</label>
 		<div class="mate">
 			<label for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
-			<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" />
+			<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" value={mate} />
 		</div>
 	</div>
 </fieldset>

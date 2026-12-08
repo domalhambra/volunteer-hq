@@ -221,9 +221,9 @@
 			action={own}
 			shifts={data.picks.shifts}
 			swap={data.picks.swap}
+			replaces={data.swapping}
 			want={data.want}
-			needHref={data.needHref}
-			haveHref={data.haveHref}
+			buddy={data.buddy}
 			backHref={data.pickBackHref}
 			typed={data.typed}
 			error={data.sheetsError}
@@ -265,7 +265,20 @@
 					<input type="hidden" name="how" value={data.picks.sheets.how} />
 				{/if}
 				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
-				<BuddyQuestion />
+				{#if data.buddy.askedOnSheets}
+					<!-- Asked on the Sheets step (S2-9): the same answer, not a second question. -->
+					{#if data.buddy.answer}<input type="hidden" name="buddy" value={data.buddy.answer} />{/if}
+					{#if data.buddy.mate}<input type="hidden" name="mate" value={data.buddy.mate} />{/if}
+					{#if data.buddy.words}
+						<div class="q">
+							<p class="l">Want a buddy?</p>
+							<p>{data.buddy.words}</p>
+							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
+						</div>
+					{/if}
+				{:else}
+					<BuddyQuestion />
+				{/if}
 				<div class="end">
 					<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
 					<a class="textlink" href={data.checkBackHref}>Back</a>

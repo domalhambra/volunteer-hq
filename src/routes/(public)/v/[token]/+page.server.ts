@@ -91,13 +91,19 @@ export const load: PageServerLoad = async (event) => {
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
 	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day };
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
-	const steps: ('pick' | 'sheets' | 'check')[] = needsSheets ? ['pick', 'sheets', 'check'] : ['pick', 'check'];
 	// A count or a way sent with no usable answer: say what is missing.
 	// Only an answer that cannot be used (the fallback from Check and book) is an error; a valid one carried back by Back or Change is not.
 	const sent = step === 'sheets' && !counted && (q.has('n') || q.has('how'));
 	const n = Number(q.get('n'));
 	const sheetsError = !sent ? null : !(Number.isInteger(n) && n > 0 && n <= MAX_SHEETS) ? 'Type how many sheets you would like.' : 'Pick how you want to get them.';
 	const want: 'need' | 'have' | null = sheetsError || q.get('want') === 'need' || (sheets && !sheets.have) ? 'need' : sheets?.have ? 'have' : null;
+	// "I already have sheets" books from the Sheets step (S2-9), so that path has no Check and book step.
+	// Check and book shows once "I need sheets" is chosen, or when the address asks for it.
+	const steps: ('pick' | 'sheets' | 'check')[] = !needsSheets ? ['pick', 'check'] : want === 'need' || step === 'check' ? ['pick', 'sheets', 'check'] : ['pick', 'sheets'];
+	// Want a buddy?, asked on the Sheets step when there is one, carried in the address to Check and book (S2-9).
+	const buddy = buddyFrom(q);
+	const buddyExtra = buddyQuery(buddy);
+	const withBuddy = (...parts: string[]) => [...parts, buddyExtra].filter(Boolean).join('&');
 
 	// The Booked screen: `done` names the shifts just booked. Any other `done` is a sentence from another action.
 	const doneKeys = q.getAll('done').filter((k) => live.some((m) => m.shift.key === k));
@@ -253,14 +259,13 @@ export const load: PageServerLoad = async (event) => {
 		})),
 		tray: picked.map((s) => ({ key: s.key, words: trayWords(s), removeHref: linkTo(token, removePick(base, s.key)) })),
 		nextHref: linkTo(token, { ...picks, step: nextStep, day: null }),
-		// Sheets (4.3).
-		needHref: linkTo(token, { ...picks, step: 'sheets', day: null }, 'want=need'),
-		haveHref: linkTo(token, { ...picks, step: 'check', sheets: { have: true }, day: null }),
+		// Sheets (4.3). "I need sheets" and "I already have sheets" are keys of one form: need goes on, have books (S2-9).
+		buddy: { ...buddy, words: buddyWords(buddy), askedOnSheets: needsSheets },
 		pickBackHref: linkTo(token, { ...picks, step: 'pick', day: null }),
 		// Check and book.
 		check: picked.map((s) => ({ ...shiftRow(s, 'picked'), day: dayMonthWords(s.date), removeHref: linkTo(token, removePick({ ...picks, day: null }, s.key)) })),
-		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, sheets && !sheets.have ? 'want=need' : ''),
-		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, sheets && !sheets.have ? 'want=need' : ''),
+		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, withBuddy(sheets && !sheets.have ? 'want=need' : '')),
+		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, needsSheets ? withBuddy(sheets && !sheets.have ? 'want=need' : '') : ''),
 		sheetsWords: sheets ? sheetWords(sheets) : null,
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
@@ -280,6 +285,30 @@ export const load: PageServerLoad = async (event) => {
 		done: doneKeys.length ? null : q.get('done')
 	};
 };
+
+type BuddyAnswer = { answer: 'yes' | 'no' | null; mate: string };
+
+/** Want a buddy? from the address: Yes, No or no answer, and a name only with Yes. */
+function buddyFrom(q: URLSearchParams): BuddyAnswer {
+	const a = q.get('buddy');
+	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : null;
+	return { answer, mate: answer === 'yes' ? (cleanBuddy(q.get('mate')) ?? '') : '' };
+}
+
+/** The answer as a query, without a leading "?"; empty with no answer. */
+function buddyQuery(b: BuddyAnswer): string {
+	if (!b.answer) return '';
+	const q = new URLSearchParams({ buddy: b.answer });
+	if (b.mate) q.set('mate', b.mate);
+	return q.toString();
+}
+
+/** The answer in words, on Check and book. Never the name typed (spec section 9). */
+function buddyWords(b: BuddyAnswer): string | null {
+	if (b.answer === 'no') return 'No.';
+	if (b.answer === 'yes') return b.mate ? 'Yes. You gave us a name.' : 'Yes.';
+	return null;
+}
 
 /** The sheets answer in words, on Check and book (4.3). */
 function sheetWords(a: NonNullable<Picks['sheets']>): string {
