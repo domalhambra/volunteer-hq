@@ -88,7 +88,8 @@ export async function setPageVisible(
 	on: boolean
 ): Promise<{ change: string | null; words: string }> {
 	const label = PAGE_LABELS[page];
-	const words = on ? `Saved. ${label} is shown for the team.` : `Saved. ${label} is hidden for the team.`;
+	const what = on ? `${label} is shown for the team.` : `${label} is hidden for the team.`;
+	const words = `Saved. ${what}`;
 	return inGroup(db, orgId, async (t) => {
 		const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 		if (!group) return { change: null, words };
@@ -98,7 +99,7 @@ export async function setPageVisible(
 			await t.update(schema.org).set({ petition_on: on }).where(eq(schema.org.id, orgId));
 			const change = await logChange(t, orgId, {
 				by,
-				words,
+				words: what,
 				table: 'org',
 				key: orgId,
 				before: { petition_on: was },
@@ -115,7 +116,7 @@ export async function setPageVisible(
 		await t.update(schema.org).set({ hidden_pages: next }).where(eq(schema.org.id, orgId));
 		const change = await logChange(t, orgId, {
 			by,
-			words,
+			words: what,
 			table: 'org',
 			key: orgId,
 			before: { hidden_pages: current },
