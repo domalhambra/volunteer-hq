@@ -86,7 +86,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('Location', (b) => { const s = shiftOf.get(b.shift_key); return placeName.get(s?.place_key ?? s?.event_key ?? ''); }),
 		col<B>('Spots', (b) => shiftOf.get(b.shift_key)?.spots),
 		col<B>('Volunteer', (b) => nameOf.get(b.person_key)),
-		col<B>('Status', (b) => b.state),
+		col<B>('Status', (b) => (b.state === 'moved' ? 'Rescheduled' : b.state)),
 		col<B>('Plus one', (b) => b.plus_one),
 		col<B>('Attendance', (b) => b.attendance),
 		col<B>('Signatures', (b) => b.signatures),

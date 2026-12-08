@@ -409,6 +409,8 @@ describe('readWorkbook', () => {
 		expect(state(4)).toBe('booked');
 		expect(state(5)).toBe('moved');
 		expect(state(6)).toBe('cancelled');
+		const rescheduled = read(withCell('Shifts', 5, 'Status', 'Rescheduled'));
+		expect(rescheduled.bookings.find((b) => b.sourceRow === 5)?.state).toBe('moved');
 	});
 
 	test('an event keeps its Status as typed: Going and Maybe are not lost', () => {

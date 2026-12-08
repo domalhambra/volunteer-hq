@@ -30,7 +30,7 @@
 		confirmed: 'Confirmed',
 		booked: 'Booked',
 		pencilled: 'Tentative',
-		moved: 'Moved',
+		moved: 'Rescheduled',
 		cancelled: 'Cancelled',
 		declined: 'Said no',
 		lapsed: 'Never answered'

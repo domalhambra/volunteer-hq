@@ -178,6 +178,7 @@ const STATUSES: Record<string, Status> = {
 	asked: 'pencilled',
 	tentative: 'booked',
 	confirmed: 'confirmed',
+	rescheduled: 'moved',
 	moved: 'moved',
 	cancelled: 'cancelled',
 	canceled: 'cancelled'
