@@ -547,6 +547,8 @@
 							{/if}
 							{#if p.ankits_category}<div><dt>Category</dt><dd>{p.ankits_category}</dd></div>{/if}
 							{#if p.list_year !== null}<div><dt>List year</dt><dd>{p.list_year}</dd></div>{/if}
+							<!-- People's Welcome email sent, as the workbook's script stamped it. The app never writes it. -->
+							{#if p.welcome_sent}<div><dt>Welcome email sent</dt><dd>{p.welcome_sent}</dd></div>{/if}
 						</dl>
 					{/if}
 				</div>

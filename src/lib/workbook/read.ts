@@ -650,6 +650,7 @@ function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
 		setupOnFile: false,
 		requestedBuddy: null,
 		runner: false,
-		webAppLink: null
+		webAppLink: null,
+		welcomeSent: null
 	};
 }

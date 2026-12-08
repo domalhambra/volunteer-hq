@@ -1,0 +1,1 @@
+ALTER TABLE "person" ADD COLUMN "welcome_sent" text;

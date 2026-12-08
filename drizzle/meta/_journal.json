@@ -239,6 +239,13 @@
       "when": 1796689321561,
       "tag": "0033_org_hidden_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796716711136,
+      "tag": "0034_person_welcome_sent",
+      "breakpoints": true
     }
   ]
 }
