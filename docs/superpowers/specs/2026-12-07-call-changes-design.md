@@ -2,7 +2,7 @@
 
 Status: built on the branch, not merged. Item ids (S1-n, S2-n, S3-n) are the call's, as mapped in the call-items status report (section 2) kept with the review notes. Dom decided each item; where this file and that report differ, this file is right.
 
-The numbering below (1 to 11) follows the order of the task brief. Items 1 to 7 and 9 to 11 were built first; item 8, the buddy question, came last. Words on volunteer pages are plain and short throughout.
+The numbering below (1 to 11) follows the order of the task brief. Items 1 to 7 and 9 to 11 were built first; item 8, the buddy question, came last. Item 12 (S2-9) was decided on Dec 8 and changes where item 8's question is asked. Words on volunteer pages are plain and short throughout.
 
 ## 1. One shift at a time (S1-29)
 
@@ -49,7 +49,7 @@ Why: volunteers know it as the sign-up form; "joined" and "Onboarding" are the o
 ## 8. Want a buddy? (S3-24, S3-25)
 
 What:
-- Check and book asks **Want a buddy?** Yes or No (`src/lib/components/BuddyQuestion.svelte`). Yes opens an optional box, **Anyone in mind? (optional)**. The radios come before the box so CSS opens it: no script needed. Not answering is allowed and books as before.
+- Check and book asks **Want a buddy?** Yes or No (since item 12, the Sheets step asks it when there is one) (`src/lib/components/BuddyQuestion.svelte`). Yes opens an optional box, **Anyone in mind? (optional)**. The radios come before the box so CSS opens it: no script needed. Not answering is allowed and books as before.
 - The answer is saved on the booking, `booking.wants_buddy` (true, false, null; migration `drizzle/0037_booking_wants_buddy.sql`).
 - A name typed with Yes goes to People's Requested buddy through `saveBuddyRequest`, by the existing rules: the volunteer reads the same thanks whether it matches or not ("Thanks. We'll try to put you on the same shift."), never sees anyone's name, a match shows only on the buddy's own link by the asker's first name, and a miss goes to Updates (Buddy requests to sort out) and Problems. Yes with no name keeps any earlier name and reads "Thanks. We'll try to pair you with a buddy." No leaves the name alone.
 - Shifts gets an optional header, **Wants a buddy** (`WANTS_BUDDY_HEADER`). In a synced group the app writes Yes or No to the booking's own row (`queueWantsBuddyCell`, `src/lib/server/sync/buddyCell.ts`), only when the last good read saw the column. It is its own write, queued after the plan cells, so a formula typed in that column holds only that cell, never the booking. Put me back carries the answer to the new row.
@@ -81,6 +81,17 @@ Why: volunteers should know the link opens a quick check-in, not a long report (
 What: People's Onboarding form on file reads **Not needed** as on file, with Yes, Staff and "Staff, not needed" (`SETUP_ON_FILE` in `src/lib/workbook/shape.ts`).
 
 Why: people who have done campaign work for a while do not need the form; the organizers mark them Not needed so they can book.
+
+## 12. "I already have sheets" books straight away (S2-9, Dec 8)
+
+What:
+- On the own link, **I already have sheets** on the Sheets step books the picked shift at once and lands on **You're booked**, with no Check and book. It is a key in a form that POSTs to `?/book`, the same action as Book on Check and book, with `have=1`: the same `takeSpots` and booking-race checks, the same writes, the same sheets answer (Has sheets) and the same words when it fails. A shift that filled up or was just taken books nothing and the calendar shows the same sentence Check and book would, so the volunteer can pick again. A GET never books: a link preview or a reload of the Sheets step changes nothing.
+- **Want a buddy?** moves to the Sheets step, above the two sheet choices, in the same form, so either key sends the answer. Unanswered is still allowed. **I need sheets** carries it in the address (`buddy`, and `mate` with Yes) to Check and book, which shows the answer ("No.", "Yes." or "Yes. You gave us a name.", never the name) with **Change**, not a second question. With no Sheets step (petition off, or sheets on record), Check and book asks it as before.
+- The step bar shows Pick shifts and Sheets until **I need sheets** is chosen; then Check and book joins it. Petition off is unchanged: Pick shifts and Check and book.
+- Changing a shift: the Sheets step says "This replaces your <day> shift at <place>. That spot opens for someone else." before either key, since I already have sheets now swaps at once.
+- With the count open, Enter in a box means Next: an off-screen Next is the form's first key, so Enter never books.
+
+Why: Dom, Dec 8 (S2-9): volunteers with sheets stalled or failed at Check and book. One tap fewer for them; the need path keeps its check because it carries a count and a way to get sheets.
 
 ## Not changed
 

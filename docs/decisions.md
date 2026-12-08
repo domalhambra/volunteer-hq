@@ -807,3 +807,11 @@ Spec: `docs/superpowers/specs/2026-12-07-call-changes-design.md`. The "Not neede
 | The answer is per booking (`booking.wants_buddy`, Shifts' optional "Wants a buddy"), apart from the name in Requested buddy, which stays per person. Yes with no name keeps any earlier name; No leaves the name alone. | Name matching and its privacy rules stay as they are; a Yes for one shift is not a name. | A volunteer who says No keeps an old name until they remove it under Your shifts. |
 | In a synced group Wants a buddy is written only when the last good read saw the column, as its own write after the plan cells. A read without the column keeps the app's answer; with it, Yes or No typed there wins. | A missing column is not an error, and a formula typed in that column must hold only that cell, never the booking or the plan. | One more Sheets write per booking with an answer. A word other than Yes or No in the column reads as no answer. |
 | The box under Your shifts (type a name, Save, Remove my request) stays beside the new question. | It is the only way for a volunteer to change or remove a name. | Two places to type a name. |
+
+## 2026-12-08, "I already have sheets" books straight away
+
+Spec: `docs/superpowers/specs/2026-12-07-call-changes-design.md`, item 12.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| On the own link, I already have sheets books the picked shift at once, through the same `?/book` action as Check and book, and lands on You're booked; I need sheets keeps Check and book (S2-9, Dom). It is a POST key, never a link, so a GET cannot book. Want a buddy? moves to the Sheets step, above both choices, and Check and book shows that answer instead of asking again. Supersedes the Sheets step half of "Want a buddy? is asked on Check and book" (2026-12-07, above). | Volunteers with sheets stalled or failed at Check and book; one shared action keeps the booking-race checks, writes and messages the same. | A volunteer who taps I already have sheets by mistake is booked without a review screen and must cancel or change the shift. On the need path the typed buddy name rides in the address to Check and book. |
