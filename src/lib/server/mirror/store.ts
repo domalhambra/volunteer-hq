@@ -73,7 +73,6 @@ type MirroredTable =
 	| typeof schema.shift
 	| typeof schema.booking
 	| typeof schema.availability
-	| typeof schema.priority
 	| typeof schema.sheet_request
 	| typeof schema.handoff
 	| typeof schema.signup_answer
@@ -591,24 +590,6 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				asked_on: a.askedOn,
 				placed_that_week: a.placedThatWeek,
 				notes: a.notes
-			}))
-		),
-		batch(
-			schema.priority,
-			r.priorities.map((p) => ({
-				source_key: p.key,
-				source_row: p.sourceRow,
-				sheet_id: p.sheetId ?? null,
-				week_of: p.weekOf,
-				place_or_event_1: p.placeOrEvent1,
-				place_or_event_2: p.placeOrEvent2,
-				place_or_event_3: p.placeOrEvent3,
-				place_or_event_4: p.placeOrEvent4,
-				place_or_event_1_key: p.placeOrEvent1Key,
-				place_or_event_2_key: p.placeOrEvent2Key,
-				place_or_event_3_key: p.placeOrEvent3Key,
-				place_or_event_4_key: p.placeOrEvent4Key,
-				notes: p.notes
 			}))
 		),
 		batch(

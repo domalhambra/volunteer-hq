@@ -25,7 +25,6 @@ export type ProblemKind =
 	| 'over-spots'
 	| 'unknown-status'
 	| 'week-not-monday'
-	| 'too-many-places'
 	| 'event-other-day'
 	| 'unknown-type'
 	| 'unknown-buddy'

@@ -74,7 +74,6 @@ describe('the Places tab', () => {
 		expect(placesAndEvents(now)).toEqual(placesAndEvents(old));
 		expect(now.shifts.map((s) => s.key)).toEqual(old.shifts.map((s) => s.key));
 		expect(now.bookings.map((b) => b.key)).toEqual(old.bookings.map((b) => b.key));
-		expect(now.priorities).toEqual(old.priorities);
 	});
 
 	test('keys match even when two places share a name: the second still gets #2', () => {

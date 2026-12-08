@@ -5,7 +5,6 @@ import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
-import { parsePriorities } from '../../src/lib/workbook/tabs/priorities';
 import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
 import { parseSignups } from '../../src/lib/workbook/tabs/signups';
 import { makeWorkbook, withLeftoverRows, withRunners } from '../fixtures/workbook';
@@ -31,7 +30,6 @@ const runs: Record<Exclude<TabKey, 'places'>, [number, Run]> = {
 	locations: [3, (w) => parseLocations(w['Locations'], columnsOf(w).locations)],
 	events: [3, (w) => parseEvents(w['Events'], columnsOf(w).events)],
 	availability: [3, (w) => parseAvailability(w['Availability'], columnsOf(w).availability)],
-	priorities: [6, (w) => parsePriorities(w['Priorities'], columnsOf(w).priorities)],
 	sheetLog: [4, (w) => parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog)],
 	signups: [3, (w) => parseSignups('Signups', w['Signups'], columnsOf(w).signups)],
 	phoneSignups: [
@@ -355,8 +353,6 @@ describe('ruling fixes', () => {
 		cases.push(['Events', 0, 'Date', 2, () => parseEvents(e['Events'], columnsOf(e).events)]);
 		const a = blankFirst('Availability', 1);
 		cases.push(['Availability', 1, 'Week of (Monday)', 2, () => parseAvailability(a['Availability'], columnsOf(a).availability)]);
-		const p = blankFirst('Priorities', 0);
-		cases.push(['Priorities', 0, 'Week of (Monday)', 5, () => parsePriorities(p['Priorities'], columnsOf(p).priorities)]);
 		for (const [tab, , column, row, run] of cases) {
 			const result = run();
 			expect(result.problems, tab).toEqual([{ tab, row, kind: 'no-date', column }]);
@@ -463,7 +459,7 @@ describe('Events', () => {
 	});
 });
 
-describe('Availability, Priorities, Handoffs and Sheets', () => {
+describe('Availability, Handoffs and Sheets', () => {
 	test('a text Week of makes an availability problem and the row is not placed', () => {
 		const w = withRows('Availability', (rows) => {
 			const copy = rows.map((r) => r.slice());
@@ -503,31 +499,6 @@ describe('Availability, Priorities, Handoffs and Sheets', () => {
 		]);
 		expect(result.rows).toHaveLength(3);
 		expect(result.rows[0].askedOn).toBeNull();
-	});
-
-	test('Priorities rows are read below row 4 and numbered by sheet row', () => {
-		const w = makeWorkbook();
-		const result = parsePriorities(w['Priorities'], columnsOf(w).priorities);
-		expect(result.rows[0]).toMatchObject({
-			weekOf: '2025-12-01',
-			place: 'Example Market',
-			why: 'Made up',
-			sourceRow: 5
-		});
-		expect(result.rows[1]).toMatchObject({ place: 'Example Street Fair', why: null, sourceRow: 6 });
-	});
-
-	test('a text Week of in Priorities is a problem and the row is not placed', () => {
-		const w = withRows('Priorities', (rows) => {
-			const copy = rows.map((r) => r.slice());
-			copy[0][0] = 'Dec 1';
-			return copy;
-		});
-		const result = parsePriorities(w['Priorities'], columnsOf(w).priorities);
-		expect(result.problems).toEqual([
-			{ tab: 'Priorities', row: 5, kind: 'date-as-text', column: 'Week of (Monday)' }
-		]);
-		expect(result.rows).toHaveLength(5);
 	});
 
 	test('Sheet log rows are read from row 2, one per stack, with their IDs', () => {

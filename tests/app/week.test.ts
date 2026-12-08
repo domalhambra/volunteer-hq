@@ -126,9 +126,12 @@ describe('Priority data and Places Priority on week plan', () => {
 
 describe('saving priorities with two rows for one week', () => {
 	test('the save changes the row the week page shows', async () => {
-		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week-2', source_row: 1, week_of: MONDAY });
+		await db.insert(schema.priority).values([
+			{ org_id: orgId, source_key: 'fixture:blank-week-2', source_row: 1, week_of: MONDAY },
+			{ org_id: orgId, source_key: 'fixture:filled-week', source_row: 2, week_of: MONDAY, place_or_event_1: 'Example Market', place_or_event_1_key: 'place:example market' }
+		]);
 		const { weekRow } = await import('../../src/lib/server/app/week');
 		const shown = weekRow(await db.select().from(schema.priority).where(eq(schema.priority.week_of, MONDAY)));
-		expect(shown?.source_key).not.toBe('fixture:blank-week-2');
+		expect(shown?.source_key).toBe('fixture:filled-week');
 	});
 });

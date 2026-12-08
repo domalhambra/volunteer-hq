@@ -8,7 +8,6 @@ import { parseEvents, type EventRow } from './tabs/events';
 import { parseLocations, type LocationRow } from './tabs/locations';
 import { parsePeople, type PersonRow } from './tabs/people';
 import { parsePlaces } from './tabs/places';
-import { parsePriorities } from './tabs/priorities';
 import { readPriorityData, type PriorityStarRow } from './tabs/priorityData';
 import { dueBack, parseSheetLog } from './tabs/sheetLog';
 import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
@@ -47,19 +46,6 @@ export type EventRecord = Keyed &
 	};
 export type PriorityStarRecord = PriorityStarRow;
 export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: string };
-export type PriorityRecord = Keyed & {
-	weekOf: string;
-	placeOrEvent1: string | null;
-	placeOrEvent2: string | null;
-	placeOrEvent3: string | null;
-	placeOrEvent4: string | null;
-	notes: string | null;
-	/** The place or event key each slot matched; null when the slot is blank or unknown. */
-	placeOrEvent1Key: string | null;
-	placeOrEvent2Key: string | null;
-	placeOrEvent3Key: string | null;
-	placeOrEvent4Key: string | null;
-};
 /**
  * One Sheet log row, as the sheet request the petition screens read: what the
  * stack is, where it goes, and, while it is still out, when it is due back and
@@ -111,7 +97,6 @@ export type TargetTable =
 	| 'shifts'
 	| 'bookings'
 	| 'availability'
-	| 'priorities'
 	| 'sheetRequests'
 	| 'signupAnswers';
 
@@ -136,7 +121,6 @@ export type ReadResult =
 			shifts: ShiftRecord[];
 			bookings: BookingRecord[];
 			availability: AvailabilityRecord[];
-			priorities: PriorityRecord[];
 			sheetRequests: SheetRequestRecord[];
 			handoffs: HandoffRecord[];
 			signupAnswers: SignupAnswersRecord[];
@@ -177,13 +161,8 @@ const fields = <Row extends RowBase>({
 	...rest
 }: Row): Fields<Row> & { sheetId?: string } => ({ ...rest, ...(sheetId ? { sheetId } : {}) });
 
-const SLOTS = [1, 2, 3, 4] as const;
 const SIGNUP_TABS = ['signups', 'phoneSignups', 'formResponses'] as const;
 const TAB_ORDER: string[] = Object.values(TABS).map((t) => t.name);
-
-/** Adds `days` to an ISO date, in UTC. */
-const plusDays = (iso: string, days: number) =>
-	new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Reads a whole workbook into keyed records ready to store, every source row
@@ -353,59 +332,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		const key = availabilityKeys(`availability:${pk}:${row.weekOf}`);
 		availability.push({ key, sourceRow: row.sourceRow, personKey: pk, ...fields(row) });
 		place(availabilityTab, row.sourceRow, 'availability', key);
-	}
-
-	// Priorities: one row per place per week. A week's rows fold, in sheet order, into one record
-	// whose slots 1-4 are the first four places typed. A place names a place, or an event (the one
-	// in that week when there are several).
-	const priorities: PriorityRecord[] = [];
-	const priorityKeys = keyring();
-	const prioritiesTab = TABS.priorities.name;
-	const priorityRows = columns.priorities ? parse('priorities', () => parsePriorities(wb[prioritiesTab], columns.priorities!)) : [];
-	const byWeek = new Map<string, typeof priorityRows>();
-	for (const r of priorityRows) byWeek.set(r.weekOf, [...(byWeek.get(r.weekOf) ?? []), r]);
-	for (const [weekOf, rows] of byWeek) {
-		const weekEnd = plusDays(weekOf, 6);
-		const matchPlace = (row: (typeof rows)[number], text: string) => {
-			const found = placeByName.get(norm(text));
-			if (found) return found.key;
-			const named = events.filter((e) => norm(e.event ?? '') === norm(text));
-			const event = named.find((e) => e.date >= weekOf && e.date <= weekEnd) ?? named[0];
-			if (event) return event.key;
-			list(prioritiesTab, row.sourceRow, 'unknown-place', 'Place');
-			return null;
-		};
-		const names: (string | null)[] = [null, null, null, null];
-		const slotKeys: (string | null)[] = [null, null, null, null];
-		const notes: string[] = [];
-		let typed = 0;
-		for (const row of rows) {
-			if (!row.place) continue;
-			if (typed < SLOTS.length) {
-				names[typed] = row.place;
-				slotKeys[typed] = matchPlace(row, row.place);
-			} else {
-				list(prioritiesTab, row.sourceRow, 'too-many-places', 'Place');
-			}
-			typed++;
-			if (row.why) notes.push(`${row.place}: ${row.why}`);
-		}
-		const key = priorityKeys(`priority:${weekOf}`);
-		priorities.push({
-			key,
-			sourceRow: rows[0].sourceRow,
-			weekOf,
-			placeOrEvent1: names[0],
-			placeOrEvent2: names[1],
-			placeOrEvent3: names[2],
-			placeOrEvent4: names[3],
-			notes: notes.length ? notes.join('; ') : null,
-			placeOrEvent1Key: slotKeys[0],
-			placeOrEvent2Key: slotKeys[1],
-			placeOrEvent3Key: slotKeys[2],
-			placeOrEvent4Key: slotKeys[3]
-		});
-		for (const row of rows) place(prioritiesTab, row.sourceRow, 'priorities', key);
 	}
 
 	// Sheet log: one row per stack, keyed by its ID. Each row is one sheet request,
@@ -596,7 +522,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		shifts,
 		bookings,
 		availability,
-		priorities,
 		sheetRequests,
 		handoffs,
 		signupAnswers,

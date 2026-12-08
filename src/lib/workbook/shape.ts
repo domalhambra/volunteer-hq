@@ -177,15 +177,6 @@ export const TABS = {
 		],
 		optional: [ID_HEADER]
 	},
-	priorities: {
-		name: 'Priorities',
-		headerRow: 4,
-		headers: [
-			'Week of (Monday)',
-			'Place',
-			'Why (note for Dennis)'
-		]
-	},
 	// One row per stack of petition sheets, filled in across the stack's life.
 	// ID is stamped and Status is a formula: both are computed (see COMPUTED).
 	sheetLog: {
@@ -278,15 +269,13 @@ type Switched = 'places' | (typeof OLD_PLACE_TABS)[number];
 export function tabsToRead(given: Workbook): TabKey[] {
 	const canonical = canonicalTabs(given);
 	const hasPlaces = TABS.places.name in canonical;
-	const hasPriorities = TABS.priorities.name in canonical;
-	const skip: TabKey[] = [...(hasPlaces ? OLD_PLACE_TABS : (['places'] as const))];
-	if (!hasPriorities) skip.push('priorities');
+	const skip: readonly TabKey[] = hasPlaces ? OLD_PLACE_TABS : ['places'];
 	return (Object.keys(TABS) as TabKey[]).filter((key) => !skip.includes(key));
 }
 
-/** Header indexes per read tab. Priorities or one of Places vs Locations/Events may be absent. */
-export type LocatedColumns = Record<Exclude<TabKey, Switched | 'priorities'>, Record<string, number>> &
-	Partial<Record<Switched | 'priorities', Record<string, number>>>;
+/** Header indexes per read tab. Only one of Places vs Locations/Events is present. */
+export type LocatedColumns = Record<Exclude<TabKey, Switched>, Record<string, number>> &
+	Partial<Record<Switched, Record<string, number>>>;
 
 export type Located =
 	| { ok: true; columns: LocatedColumns }

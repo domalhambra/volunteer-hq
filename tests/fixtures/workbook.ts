@@ -127,7 +127,7 @@ const availability = [
 	{ Name: 'Casey Placeholder', 'Week of (Monday)': NEXT_MON, Fri: true, 'Times they can do': 'Evenings', "Areas they'd go to": 'NE' }
 ];
 
-const priorityHeaders = [...TABS.priorities.headers, 'Open spots that week', 'Booked that week'];
+const priorityHeaders = ['Week of (Monday)', 'Place', 'Why (note for Dennis)', 'Open spots that week', 'Booked that week'];
 const priorities = [
 	{ 'Week of (Monday)': MON, Place: 'Example Market', 'Why (note for Dennis)': 'Made up', 'Open spots that week': 1, 'Booked that week': 5 },
 	{ 'Week of (Monday)': MON, Place: 'Example Street Fair' },

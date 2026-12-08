@@ -134,16 +134,12 @@ describe('workbook shape', () => {
 		expect(result.columns.people['Best phone']).toBe(1);
 	});
 
-	test('Priorities headers are read from row 4', () => {
-		const workbook = makeWorkbook();
-		expect(workbook['Priorities'][0][0]).toBe('Weekly priorities');
-		const result = locate(workbook);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.columns.priorities!['Why (note for Dennis)']).toBe(2);
-		expect(
-			locate(withRenamedHeader(workbook, 'Priorities', 'Why (note for Dennis)', 'Remarks'))
-		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Why (note for Dennis)' } });
+	test('the old Priorities tab is ignored whether present or absent', () => {
+		const without = locate(withoutTab(makeWorkbook(), 'Priorities'));
+		expect(without.ok).toBe(true);
+		const withIt = locate(makeWorkbook());
+		expect(withIt.ok).toBe(true);
+		if (withIt.ok) expect('priorities' in withIt.columns).toBe(false);
 	});
 
 	test('the signup tabs need only name, email and phone', () => {
@@ -159,10 +155,8 @@ describe('workbook shape', () => {
 		expect(result.columns.formResponses['Full Name']).toBe(1);
 	});
 
-	test('locate succeeds without a Priorities tab', () => {
-		const result = locate(withoutTab(makeWorkbook(), 'Priorities'));
+	test('locate succeeds even if Priorities has a renamed header', () => {
+		const result = locate(withRenamedHeader(makeWorkbook(), 'Priorities', 'Why (note for Dennis)', 'Remarks'));
 		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.columns.priorities).toBeUndefined();
 	});
 });

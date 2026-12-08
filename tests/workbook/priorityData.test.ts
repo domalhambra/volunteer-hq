@@ -54,6 +54,5 @@ describe('Priority data parser', () => {
 			{ row: 2, place: 'Example Market', date: '2025-12-04' },
 			{ row: 3, place: 'Test Plaza', date: '2025-12-05' }
 		]);
-		expect(result.priorities).toEqual([]);
 	});
 });

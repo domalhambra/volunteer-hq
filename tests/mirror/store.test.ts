@@ -34,7 +34,6 @@ const MIRRORED = {
 	shifts: schema.shift,
 	bookings: schema.booking,
 	availability: schema.availability,
-	priorities: schema.priority,
 	sheetRequests: schema.sheet_request,
 	handoffs: schema.handoff,
 	signupAnswers: schema.signup_answer
@@ -179,16 +178,6 @@ describe('applyRead', () => {
 			thu: true,
 			mon: false,
 			placed_that_week: 2
-		});
-
-		const priority = await one(
-			scoped.select(schema.priority, eq(schema.priority.week_of, '2025-12-01'))
-		);
-		expect(priority).toMatchObject({
-			place_or_event_1: 'Example Market',
-			place_or_event_1_key: MARKET,
-			place_or_event_2_key: FAIR,
-			place_or_event_4: null
 		});
 
 		const request = await one(
@@ -624,5 +613,23 @@ describe('priority_star and Places.Priority storage', () => {
 		const { stopReading } = await import('../../src/lib/server/mirror/stop');
 		await stopReading(db, a);
 		expect(await forOrg(db, a).select(schema.priority_star)).toEqual([]);
+	});
+
+	test('applyRead leaves existing schema.priority rows intact when Priorities tab is not read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await forOrg(db, a).insert(schema.priority, {
+			source_key: 'app:priority:2025-12-01',
+			source_row: 0,
+			week_of: '2025-12-01',
+			place_or_event_1: 'Example Market',
+			place_or_event_1_key: MARKET,
+			notes: 'App-set priority'
+		});
+		await applyRead(db, a, read(), NOW);
+		const rows = await forOrg(db, a).select(schema.priority);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].source_key).toBe('app:priority:2025-12-01');
+		expect(rows[0].notes).toBe('App-set priority');
 	});
 });
