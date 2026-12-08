@@ -8,16 +8,17 @@ import { renderTemplate } from '../../src/lib/schedule/templates';
 const CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
 const MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
 
-type Columns = { name: number; email: number; onboarded: number; link: number; stamp: number; missing: string[] };
+type Columns = { name: number; email: number; status: number; link: number; stamp: number; missing: string[] };
 type Core = {
 	welcomeMode(text: unknown): 'off' | 'draft' | 'send';
-	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string; from: unknown };
+	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string };
 	checkTemplate(subject: string, body: string): { kind: string; fillIn?: string; words: string }[];
 	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown }): { subject: string; body: string };
 	findColumns(header: unknown[]): Columns;
-	dueRows(rows: unknown[][], columns: Columns, from: unknown, formulas?: string[]): string[];
+	dueRows(rows: unknown[][], columns: Columns, formulas?: string[]): string[];
+	baselineRows(rows: unknown[][], columns: Columns, formulas?: string[]): boolean[];
 	stampFor(result: string, isoDate: string): string;
-	welcomeDay(value: unknown): string | null;
+	WELCOME_BASELINE_STAMP: string;
 };
 
 function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.Context {
@@ -29,7 +30,8 @@ function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.
 
 const core = load();
 
-const HEADER = ['Name', 'Phone', 'Email', 'Onboarded', 'Web app link', 'Welcome email sent'];
+const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
+const DONE = 'Onboarding call done';
 const LINK = 'https://example.com/v/made-up-token';
 
 describe('welcomeMode', () => {
@@ -57,7 +59,7 @@ describe('readTemplateRows', () => {
 			['welcome email', '', 'Hi {first name}.\r\nYour page: {your link}   \n'],
 			['welcome mode', '', 'Draft'],
 			['send as', '', ' organizer@example.com '],
-			['welcome from', '', '2026-12-07'],
+			['welcome note', '', 'An unknown key is ignored'],
 			['welcome subject', '', 'A second row is ignored']
 		];
 		const t = core.readTemplateRows(grid);
@@ -65,17 +67,12 @@ describe('readTemplateRows', () => {
 		expect(t.body).toBe('Hi {first name}.\nYour page: {your link}\n');
 		expect(t.mode).toBe('draft');
 		expect(t.sendAs).toBe('organizer@example.com');
-		expect(t.from).toBe('2026-12-07');
+		expect('from' in t).toBe(false);
 	});
 
-	test('missing rows read as blank, off and no date', () => {
+	test('missing rows read as blank and off', () => {
 		const t = core.readTemplateRows([['setup subject', '', 'x']]);
-		expect(t).toEqual({ subject: '', body: '', mode: 'off', sendAs: '', from: null });
-	});
-
-	test('a Date in welcome from is kept as given', () => {
-		const d = new Date(2026, 11, 7);
-		expect(core.readTemplateRows([['welcome from', '', d]]).from).toBe(d);
+		expect({ ...t }).toEqual({ subject: '', body: '', mode: 'off', sendAs: '' });
 	});
 });
 
@@ -150,38 +147,21 @@ describe('fillWelcome', () => {
 
 describe('findColumns', () => {
 	test('finds columns by header text, trimmed and case ignored', () => {
-		const c = core.findColumns([' name', 'Phone', 'EMAIL', 'Onboarded ', 'Web app link', 'Welcome email sent']);
-		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 2, onboarded: 3, link: 4, stamp: 5, missing: [] });
+		const c = core.findColumns([' name', 'Phone', 'EMAIL', 'Status ', 'Web app link', 'Welcome email sent']);
+		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 2, status: 3, link: 4, stamp: 5, missing: [] });
 	});
 
 	test('reports what is missing', () => {
-		const c = core.findColumns(['Name', 'Email', 'Onboarded']);
+		const c = core.findColumns(['Name', 'Email', 'Status']);
 		expect(c.link).toBe(-1);
 		expect(c.stamp).toBe(-1);
 		expect([...c.missing]).toEqual(['Web app link', 'Welcome email sent']);
 	});
-});
 
-describe('welcomeDay', () => {
-	test.each([
-		['2026-12-07', '2026-12-07'],
-		['12/7/2026', '2026-12-07'],
-		['12/07/26', '2026-12-07'],
-		['Dec 7, 2026', '2026-12-07'],
-		['Monday, December 7, 2026', '2026-12-07'],
-		['2026-02-30', null],
-		['yesterday', null],
-		['', null],
-		[46000, null],
-		[null, null]
-	])('%s reads as %s', (given, day) => {
-		expect(core.welcomeDay(given)).toBe(day);
-	});
-
-	test('a Date from this realm or the script\'s realm', () => {
-		expect(core.welcomeDay(new Date(2026, 11, 7))).toBe('2026-12-07');
-		expect(core.welcomeDay(vm.runInContext('new Date(2026, 11, 7, 15, 30)', core))).toBe('2026-12-07');
-		expect(core.welcomeDay(new Date('nope'))).toBe(null);
+	test('reports Status missing when it is absent', () => {
+		const c = core.findColumns(['Name', 'Email', 'Onboarded', 'Web app link', 'Welcome email sent']);
+		expect(c.status).toBe(-1);
+		expect([...c.missing]).toEqual(['Status']);
 	});
 });
 
@@ -189,45 +169,69 @@ describe('dueRows', () => {
 	const columns = core.findColumns(HEADER);
 	const row = (over: Partial<Record<string, unknown>>) => {
 		const r: Record<string, unknown> = {
-			Name: 'Sam Rivera', Phone: '555-0100', Email: 'sam@example.com',
-			Onboarded: '2026-12-08', 'Web app link': LINK, 'Welcome email sent': '', ...over
+			Name: 'Test Volunteer', Phone: '555-0100', Email: 'test@example.com',
+			Status: DONE, 'Web app link': LINK, 'Welcome email sent': '', ...over
 		};
 		return HEADER.map((h) => r[h]);
 	};
 
-	test('each rule', () => {
-		const rows = [
-			row({}), // due
-			row({ Onboarded: '2026-12-06' }), // before from
-			row({ Onboarded: '2026-12-07' }), // on from
-			row({ 'Web app link': ' ' }), // link blank: skip, unstamped
-			row({ Email: '' }), // no email
-			row({ 'Welcome email sent': 'Sent 2026-12-07' }), // stamped
-			row({ 'Welcome email sent': 'leave it' }), // typed to stop it
-			row({ Onboarded: '' }), // not onboarded
-			row({ Onboarded: 'yes' }), // not a date
-			row({ Onboarded: new Date(2026, 11, 9) }), // Date object
-			row({ Onboarded: new Date(2026, 11, 1) }), // Date object before from
-			row({ Onboarded: '12/9/2026' }), // text date
-			row({ Email: '', 'Web app link': '' }) // link blank wins: picked up later
-		];
-		expect(core.dueRows(rows, columns, '2026-12-07')).toEqual([
-			'send', 'skip', 'send', 'skip', 'no-email', 'skip', 'skip', 'skip', 'skip', 'send', 'skip', 'send', 'skip'
-		]);
-	});
-
-	test('welcome from as a Date works', () => {
-		expect(core.dueRows([row({})], columns, new Date(2026, 11, 8))).toEqual(['send']);
-		expect(core.dueRows([row({})], columns, new Date(2026, 11, 9))).toEqual(['skip']);
-	});
-
-	test('no readable welcome from skips every row', () => {
-		expect(core.dueRows([row({}), row({ Email: '' })], columns, null)).toEqual(['skip', 'skip']);
-		expect(core.dueRows([row({})], columns, 'soon')).toEqual(['skip']);
+	test.each([
+		['Onboarding call done with link and email', {}, 'send'],
+		['Status with odd spaces and case', { Status: '  onboarding  call done ' }, 'send'],
+		['Status Not called', { Status: 'Not called' }, 'skip'],
+		['Status Maybe', { Status: 'Maybe' }, 'skip'],
+		['Status blank', { Status: '' }, 'skip'],
+		['Status missing', { Status: undefined }, 'skip'],
+		['stamp Already onboarded', { 'Welcome email sent': 'Already onboarded' }, 'skip'],
+		['stamp Sent', { 'Welcome email sent': 'Sent 2026-12-07' }, 'skip'],
+		['stamp typed to stop it', { 'Welcome email sent': 'leave it' }, 'skip'],
+		['link blank', { 'Web app link': ' ' }, 'skip'],
+		['email blank', { Email: '' }, 'no-email'],
+		['link and email blank: link wins, picked up later', { Email: '', 'Web app link': '' }, 'skip']
+	])('%s', (_name, over, want) => {
+		expect(core.dueRows([row(over)], columns)).toEqual([want]);
 	});
 
 	test('a formula in Welcome email sent is skipped', () => {
-		expect(core.dueRows([row({}), row({})], columns, '2026-12-07', ['=IF(A2,"","")', ''])).toEqual(['skip', 'send']);
+		expect(core.dueRows([row({}), row({})], columns, ['=IF(A2,"","")', ''])).toEqual(['skip', 'send']);
+	});
+});
+
+describe('baselineRows', () => {
+	const columns = core.findColumns(HEADER);
+	const row = (over: Partial<Record<string, unknown>>) => {
+		const r: Record<string, unknown> = {
+			Name: 'Test Volunteer', Phone: '', Email: 'test@example.com',
+			Status: DONE, 'Web app link': LINK, 'Welcome email sent': '', ...over
+		};
+		return HEADER.map((h) => r[h]);
+	};
+
+	test('marks Onboarding call done rows with a blank stamp, link and email or not', () => {
+		const rows = [
+			row({}),
+			row({ 'Web app link': '' }),
+			row({ Email: '' }),
+			row({ Status: ' ONBOARDING call  done' })
+		];
+		expect([...core.baselineRows(rows, columns)]).toEqual([true, true, true, true]);
+	});
+
+	test('does not mark a stamp, a formula or another Status', () => {
+		const rows = [
+			row({ 'Welcome email sent': 'Sent 2026-12-07' }),
+			row({ 'Welcome email sent': 'Already onboarded' }),
+			row({}),
+			row({ Status: 'Not called' }),
+			row({ Status: 'Maybe' }),
+			row({ Status: '' })
+		];
+		const formulas = ['', '', '=A4', '', '', ''];
+		expect([...core.baselineRows(rows, columns, formulas)]).toEqual([false, false, false, false, false, false]);
+	});
+
+	test('the baseline stamp', () => {
+		expect(core.WELCOME_BASELINE_STAMP).toBe('Already onboarded');
 	});
 });
 
@@ -316,17 +320,17 @@ describe('Main.js', () => {
 			'welcome email': 'Hi {first name}.\n[Lea: instructions here]\nYour page: {your link}',
 			'welcome mode': mode,
 			'send as': 'organizer@example.com',
-			'welcome from': '2026-12-07',
 			...over
 		}).map(([k, v]) => [k, '', v]);
 
 	const people = () => [
 		HEADER,
-		['Sam Rivera', '', 'sam@example.com', '2026-12-08', LINK, ''],
-		['Alex Kim', '', '', '2026-12-08', `${LINK}-2`, ''],
-		['Jo Park', '', 'jo@example.com', '2026-12-01', `${LINK}-3`, ''],
-		['Lee Chen', '', 'lee@example.com', '2026-12-08', '', ''],
-		['Max Ortiz', '', 'max@example.com', '2026-12-08', `${LINK}-5`, 'Sent 2026-12-07']
+		['Sam Rivera', '', 'sam@example.com', DONE, LINK, ''],
+		['Alex Kim', '', '', DONE, `${LINK}-2`, ''],
+		['Jo Park', '', 'jo@example.com', 'Left message', `${LINK}-3`, ''],
+		['Lee Chen', '', 'lee@example.com', DONE, '', ''],
+		['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'Sent 2026-12-07'],
+		['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, 'Already onboarded']
 	];
 
 	test('draft mode drafts, stamps only Welcome email sent, and logs no cell value', () => {
@@ -405,11 +409,11 @@ describe('Main.js', () => {
 
 	test('a refused address leaves that row unstamped, goes on, and logs no address', () => {
 		const p = people();
-		p.push(['Ana Diaz', '', 'ana@example.com', '2026-12-09', `${LINK}-7`, '']);
+		p.push(['Ana Diaz', '', 'ana@example.com', DONE, `${LINK}-8`, '']);
 		const f = fakes({ templates: templates('Send'), people: p, failOn: 'sam@example.com' });
 		f.ctx.runWelcome();
 		expect(f.gmail.map((g) => g.to)).toEqual(['ana@example.com']);
-		expect(f.writes.map((w) => w.row)).toEqual([3, 7]);
+		expect(f.writes.map((w) => w.row)).toEqual([3, 8]);
 		expect(f.logs.join('\n')).not.toContain('example.com');
 		expect(f.mailed[0].body).toContain('rows 2');
 	});
@@ -424,28 +428,102 @@ describe('Main.js', () => {
 });
 
 describe('installTriggers', () => {
-	test('removes only its own triggers, then adds the edit and five-minute triggers', () => {
-		const deleted: string[] = [];
-		const made: string[] = [];
+	function install(opts: { people?: unknown[][]; formulas?: string[]; props?: Record<string, string> } = {}) {
+		const events: string[] = [];
+		const writes: { row: number; col: number; values: unknown[][] }[] = [];
+		const logs: string[] = [];
+		const gmail: string[] = [];
+		const props: Record<string, string> = { ...(opts.props ?? {}) };
+		const values = opts.people ?? [HEADER];
 		const trigger = (fn: string) => ({ getHandlerFunction: () => fn });
 		const builder = (fn: string) => ({
-			forSpreadsheet: () => ({ onEdit: () => ({ create: () => made.push(`${fn} on edit`) }) }),
-			timeBased: () => ({ everyMinutes: (n: number) => ({ create: () => made.push(`${fn} every ${n}`) }) })
+			forSpreadsheet: () => ({ onEdit: () => ({ create: () => events.push(`${fn} on edit`) }) }),
+			timeBased: () => ({ everyMinutes: (n: number) => ({ create: () => events.push(`${fn} every ${n}`) }) })
 		});
+		const people = {
+			getName: () => 'People',
+			getDataRange: () => ({ getValues: () => values.map((r) => [...r]) }),
+			getRange: (row: number, col: number, rows = 1) => ({
+				getFormulas: () => Array.from({ length: rows }, (_, i) => [opts.formulas?.[row - 2 + i] ?? '']),
+				setValues: (v: unknown[][]) => {
+					events.push('baseline write');
+					writes.push({ row, col, values: v });
+				},
+				setValue: () => {
+					throw new Error('setValue is not used by the baseline');
+				}
+			})
+		};
 		const ctx = load(
 			{
+				console: { log: (t: string) => logs.push(t) },
 				ScriptApp: {
 					getProjectTriggers: () => [trigger('runWelcome'), trigger('onFormSubmit'), trigger('onEditWelcome')],
-					deleteTrigger: (t: { getHandlerFunction(): string }) => deleted.push(t.getHandlerFunction()),
+					deleteTrigger: (t: { getHandlerFunction(): string }) => events.push(`delete ${t.getHandlerFunction()}`),
 					newTrigger: builder
 				},
-				SpreadsheetApp: { getActiveSpreadsheet: () => ({}) }
+				SpreadsheetApp: {
+					getActiveSpreadsheet: () => ({ getSheetByName: (n: string) => (n === 'People' ? people : null) }),
+					flush: () => {}
+				},
+				Session: { getScriptTimeZone: () => 'America/New_York' },
+				Utilities: { formatDate: () => '2026-12-08' },
+				PropertiesService: {
+					getScriptProperties: () => ({
+						getProperty: (k: string) => props[k] ?? null,
+						setProperty: (k: string, v: string) => (props[k] = v)
+					})
+				},
+				GmailApp: { sendEmail: () => gmail.push('sent'), createDraft: () => gmail.push('draft') },
+				MailApp: { sendEmail: () => gmail.push('mail') }
 			},
 			true
 		) as unknown as { installTriggers(): void };
 		ctx.installTriggers();
-		expect(deleted).toEqual(['runWelcome', 'onEditWelcome']);
-		expect(made).toEqual(['onEditWelcome on edit', 'runWelcome every 5']);
+		return { events, writes, logs, gmail, props };
+	}
+
+	test('removes only its own triggers, then adds the edit and five-minute triggers', () => {
+		const r = install();
+		expect(r.events).toEqual([
+			'delete runWelcome',
+			'delete onEditWelcome',
+			'onEditWelcome on edit',
+			'runWelcome every 5'
+		]);
+	});
+
+	test('first marks rows already at Onboarding call done, before any trigger, and emails nobody', () => {
+		const rows = [
+			HEADER,
+			['Test Volunteer', '', 'test@example.com', DONE, LINK, ''],
+			['Test Two', '', '', DONE, '', ''],
+			['Test Three', '', 'three@example.com', 'Not called', LINK, ''],
+			['Test Four', '', 'four@example.com', DONE, LINK, 'Sent 2026-12-01'],
+			['Test Five', '', 'five@example.com', DONE, LINK, ''],
+			['Test Six', '', 'six@example.com', DONE, LINK, '']
+		];
+		const formulas = ['', '', '', '', '', '=A7'];
+		const r = install({ people: rows, formulas });
+		expect(r.writes).toEqual([
+			{ row: 2, col: 6, values: [['Already onboarded'], ['Already onboarded']] },
+			{ row: 6, col: 6, values: [['Already onboarded']] }
+		]);
+		expect(r.events.indexOf('baseline write')).toBeLessThan(r.events.indexOf('runWelcome every 5'));
+		expect(r.events.lastIndexOf('baseline write')).toBeLessThan(r.events.indexOf('onEditWelcome on edit'));
+		expect(r.gmail).toEqual([]);
+		expect(r.props.welcomeBaselineDone).toBe('2026-12-08');
+		const log = r.logs.join('\n');
+		expect(log).toContain('3');
+		for (const secret of ['Test', 'example.com', LINK]) expect(log).not.toContain(secret);
+	});
+
+	test('skips the baseline once welcomeBaselineDone is set', () => {
+		const rows = [HEADER, ['Test Volunteer', '', 'test@example.com', DONE, LINK, '']];
+		const r = install({ people: rows, props: { welcomeBaselineDone: '2026-12-01' } });
+		expect(r.writes).toEqual([]);
+		expect(r.props.welcomeBaselineDone).toBe('2026-12-01');
+		expect(r.events).toContain('runWelcome every 5');
 	});
 });
 

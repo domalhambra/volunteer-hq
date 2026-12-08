@@ -16,10 +16,14 @@ var WELCOME_MUST = 'your link';
 var WELCOME_HEADERS = {
 	name: 'Name',
 	email: 'Email',
-	onboarded: 'Onboarded',
+	status: 'Status',
 	link: 'Web app link',
 	stamp: 'Welcome email sent'
 };
+
+/** The Status that makes a row due, and the stamp the one-time baseline writes. */
+var WELCOME_STATUS = 'onboarding call done';
+var WELCOME_BASELINE_STAMP = 'Already onboarded';
 
 var WELCOME_FILL = /\{([^{}]*)\}/g;
 var WELCOME_BRACKETED = /\[[^\]]*\]/;
@@ -65,13 +69,11 @@ function readTemplateRows(grid) {
 		}
 		return undefined;
 	}
-	var from = value('welcome from');
 	return {
 		subject: welcomeText_(value('welcome subject')),
 		body: welcomeText_(value('welcome email')),
 		mode: welcomeMode(value('welcome mode')),
-		sendAs: String(value('send as') == null ? '' : value('send as')).trim(),
-		from: from === undefined || from === '' ? null : from
+		sendAs: String(value('send as') == null ? '' : value('send as')).trim()
 	};
 }
 
@@ -150,7 +152,7 @@ function fillWelcome(subject, body, person) {
 
 /**
  * Where each column People needs is, by header text (trimmed, case ignored).
- * Returns { name, email, onboarded, link, stamp } as 0-based indexes, or -1,
+ * Returns { name, email, status, link, stamp } as 0-based indexes, or -1,
  * and `missing`: the headers not found.
  */
 function findColumns(headerRow) {
@@ -164,66 +166,44 @@ function findColumns(headerRow) {
 	return out;
 }
 
-var WELCOME_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-function welcomePad_(n) {
-	return (n < 10 ? '0' : '') + n;
-}
-
-function welcomeYmd_(y, m, d) {
-	if (y < 100) y += 2000;
-	var t = new Date(Date.UTC(y, m - 1, d));
-	if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
-	return y + '-' + welcomePad_(m) + '-' + welcomePad_(d);
-}
-
-/**
- * A cell's calendar day as 'YYYY-MM-DD', or null when it is not a date.
- * A Date (what Apps Script's getValues gives for a date cell) is read in the
- * script's time zone; text may be 2026-12-07, 12/7/2026, 12/7/26 or Dec 7, 2026.
- */
-function welcomeDay(value) {
-	if (value instanceof Date || Object.prototype.toString.call(value) === '[object Date]') {
-		if (isNaN(value.getTime())) return null;
-		return welcomeYmd_(value.getFullYear(), value.getMonth() + 1, value.getDate());
-	}
-	if (typeof value !== 'string') return null;
-	var t = value.trim();
-	var m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
-	if (m) return welcomeYmd_(+m[1], +m[2], +m[3]);
-	m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s.*)?$/);
-	if (m) return welcomeYmd_(+m[3], +m[1], +m[2]);
-	m = t.match(/^(?:[A-Za-z]+,?\s+)?([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/);
-	if (m) {
-		var month = WELCOME_MONTHS.indexOf(m[1].slice(0, 3).toLowerCase());
-		if (month >= 0) return welcomeYmd_(+m[3], month + 1, +m[2]);
-	}
-	return null;
-}
-
 function welcomeBlank_(c) {
 	return String(c == null ? '' : c).trim() === '';
+}
+
+/** Whether a row's Status is Onboarding call done: trimmed, case and inner spaces ignored. */
+function welcomeCallDone_(c) {
+	return welcomeNorm_(c).replace(/\s+/g, ' ') === WELCOME_STATUS;
 }
 
 /**
  * What to do with each People row (data rows, no header): 'send' (draft or send
  * the email), 'no-email' (stamp Not sent: no email) or 'skip' (leave it alone).
- * `fromDate` is the welcome from cell (a Date or text). With no readable
- * `fromDate`, every row is skipped. `stampFormulas`, when given, holds each
+ * A row is due when its Status is Onboarding call done, Welcome email sent is
+ * blank and Web app link is filled. `stampFormulas`, when given, holds each
  * row's formula in Welcome email sent: a row with a formula there is skipped.
  */
-function dueRows(rows, columns, fromDate, stampFormulas) {
-	var from = welcomeDay(fromDate);
+function dueRows(rows, columns, stampFormulas) {
 	return (rows || []).map(function (cells, i) {
 		cells = cells || [];
-		if (!from) return 'skip';
 		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return 'skip';
-		var day = welcomeDay(cells[columns.onboarded]);
-		if (!day || day < from) return 'skip';
+		if (!welcomeCallDone_(cells[columns.status])) return 'skip';
 		if (!welcomeBlank_(cells[columns.stamp])) return 'skip';
 		if (welcomeBlank_(cells[columns.link])) return 'skip';
 		if (welcomeBlank_(cells[columns.email])) return 'no-email';
 		return 'send';
+	});
+}
+
+/**
+ * The one-time baseline: true for each row (data rows, no header) whose Status is
+ * Onboarding call done and whose Welcome email sent is blank with no formula.
+ * Those rows get WELCOME_BASELINE_STAMP and no email. Link and email do not matter.
+ */
+function baselineRows(rows, columns, stampFormulas) {
+	return (rows || []).map(function (cells, i) {
+		cells = cells || [];
+		if (stampFormulas && !welcomeBlank_(stampFormulas[i])) return false;
+		return welcomeCallDone_(cells[columns.status]) && welcomeBlank_(cells[columns.stamp]);
 	});
 }
 

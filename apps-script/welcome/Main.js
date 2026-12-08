@@ -10,6 +10,7 @@
 var WELCOME_PEOPLE = 'People';
 var WELCOME_TEMPLATES = 'Email templates';
 var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
+var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
 
 /** Run by both triggers. One run at a time. */
 function runWelcome() {
@@ -35,11 +36,14 @@ function onEditWelcome(e) {
 }
 
 /**
- * Run once by the installer: removes this script's old triggers, then adds the two
- * it needs. Only triggers that call runWelcome or onEditWelcome are removed, so the
- * workbook's own script, in the same project, keeps its triggers.
+ * Run once by the installer. First, once only, the baseline: every People row
+ * already at Onboarding call done gets Already onboarded and no email, so the
+ * first timed run cannot email them. Then it removes this script's old triggers
+ * and adds the two it needs. Only triggers that call runWelcome or onEditWelcome
+ * are removed, so the workbook's own script, in the same project, keeps its triggers.
  */
 function installTriggers() {
+	welcomeBaseline_();
 	ScriptApp.getProjectTriggers().forEach(function (t) {
 		var fn = t.getHandlerFunction();
 		if (fn === 'runWelcome' || fn === 'onEditWelcome') ScriptApp.deleteTrigger(t);
@@ -48,6 +52,50 @@ function installTriggers() {
 	ScriptApp.newTrigger('onEditWelcome').forSpreadsheet(ss).onEdit().create();
 	ScriptApp.newTrigger('runWelcome').timeBased().everyMinutes(5).create();
 	console.log('Welcome email: 2 triggers installed.');
+}
+
+/**
+ * The one-time baseline. Skipped when the welcomeBaselineDone property is set.
+ * Writes only Welcome email sent, leaves formulas and filled cells as they are,
+ * and sends and drafts nothing. Throws when People cannot be read, so the
+ * triggers are not installed before the baseline is done.
+ */
+function welcomeBaseline_() {
+	var props = PropertiesService.getScriptProperties();
+	if (props.getProperty(WELCOME_BASELINE_KEY)) {
+		console.log('Welcome email: the baseline was already done; skipped.');
+		return;
+	}
+	var people = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WELCOME_PEOPLE);
+	if (!people) throw new Error('The People tab is missing.');
+	var values = people.getDataRange().getValues();
+	var marked = 0;
+	if (values.length >= 2) {
+		var columns = findColumns(values[0]);
+		if (columns.missing.length) {
+			throw new Error('People is missing these columns: ' + columns.missing.join(', ') + '.');
+		}
+		var rows = values.slice(1);
+		var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
+		var mark = baselineRows(rows, columns, formulas);
+		// Write each run of marked rows with one setValues; other cells are not touched.
+		for (var i = 0; i < rows.length; i++) {
+			if (!mark[i]) continue;
+			var end = i;
+			while (end + 1 < rows.length && mark[end + 1]) end++;
+			var run = [];
+			for (var j = i; j <= end; j++) run.push([WELCOME_BASELINE_STAMP]);
+			people.getRange(i + 2, columns.stamp + 1, run.length, 1).setValues(run);
+			marked += run.length;
+			i = end;
+		}
+		if (marked) SpreadsheetApp.flush();
+	}
+	console.log('Welcome email: baseline marked ' + marked + ' rows Already onboarded.');
+	props.setProperty(
+		WELCOME_BASELINE_KEY,
+		Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')
+	);
 }
 
 function welcomeRun_() {
@@ -71,10 +119,6 @@ function welcomeRun_() {
 		welcomeFail_(problems.map(function (p) { return p.words; }).join('\n'));
 		return;
 	}
-	if (!welcomeDay(t.from)) {
-		welcomeFail_('The welcome from row on Email templates is missing or is not a date.');
-		return;
-	}
 	if (ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone()) {
 		welcomeFail_('The workbook and the script are set to different time zones. Set both to Eastern time.');
 		return;
@@ -94,7 +138,7 @@ function welcomeRun_() {
 	}
 	var rows = values.slice(1);
 	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
-	var due = dueRows(rows, columns, t.from, formulas);
+	var due = dueRows(rows, columns, formulas);
 
 	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 	var counts = { sent: 0, drafted: 0, noEmail: 0, failed: 0 };
