@@ -255,6 +255,20 @@ describe('the own link: Book', () => {
 		expect(await bookingOf(DEVON, PLAZA_FRI)).toBeUndefined();
 	});
 
+	test('someone who already holds sheets is not asked again, and the new booking says Has sheets', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		// The second booking posts with no sheets answer: the question is skipped, not unanswered (second fifteen-volunteer run, 2026-12-08).
+		const r = await book(token, { pick: [MARKET_NEXT] });
+		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
+		const b = await bookingOf(DEVON, MARKET_NEXT);
+		const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plan).toMatchObject({ has: 'have' });
+		const first = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, (await bookingOf(DEVON, PLAZA_FRI)).source_key));
+		expect(plan.stack_id).toBe(first[0].stack_id);
+	});
+
 	test('a double press says the shifts are already booked, never not open', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });

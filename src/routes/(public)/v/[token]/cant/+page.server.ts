@@ -6,6 +6,7 @@ import { answer } from '../../../../../lib/server/app/book';
 import { addNote } from '../../../../../lib/server/app/personEdit';
 import { appEdits } from '../../../../../lib/server/app/mode';
 import { dateWords, timeWords } from '../../../../../lib/schedule/dates';
+import { followBookingKey } from '../../../../../lib/workbook/keys';
 
 async function who(token: string) {
 	const found = await fromPersonLink(getDb(), token);
@@ -21,8 +22,8 @@ export const load: PageServerLoad = async (event) => {
 	const link = await fromPersonLink(getDb(), event.params.token);
 	if (!link) return await linkProblem(getDb(), event.params.token);
 	const { group, person } = link;
-	const key = event.url.searchParams.get('booking') ?? '';
 	const mine = await myShifts(getDb(), group, person.source_key, new Date());
+	const key = followBookingKey(event.url.searchParams.get('booking') ?? '', person.source_key, known(mine));
 	const m = mine.find((x) => x.bookingKey === key);
 	if (!m) error(404, 'That shift is not on your list.');
 	return {
@@ -41,32 +42,37 @@ export const load: PageServerLoad = async (event) => {
 const self = (token: string, booking: string, done = false) =>
 	`/v/${token}/cant?booking=${encodeURIComponent(booking)}${done ? '&done=1' : ''}`;
 
-async function mineOrFail(token: string, key: string) {
+/** A page opened before the app stamped the Shifts row's ID still works (followBookingKey). A cancelled booking counts: Put me back needs it. */
+const known = (mine: Awaited<ReturnType<typeof myShifts>>) =>
+	mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: true }));
+
+/** The person and the booking's current key, or null when it is not on their list. */
+async function mineOrFail(token: string, asked: string) {
 	const found = await who(token);
 	const mine = await myShifts(getDb(), found.group, found.person.source_key, new Date());
-	return mine.some((x) => x.bookingKey === key) ? found : null;
+	const key = followBookingKey(asked, found.person.source_key, known(mine));
+	return mine.some((x) => x.bookingKey === key) ? { ...found, key } : null;
 }
 
 export const actions: Actions = {
 	cancel: async (event) => {
-		const key = event.url.searchParams.get('booking') ?? '';
-		const found = await mineOrFail(event.params.token, key);
+		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
+		const { key } = found;
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'cancel', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, self(event.params.token, key, true));
 	},
 	putback: async (event) => {
-		const key = event.url.searchParams.get('booking') ?? '';
-		const found = await mineOrFail(event.params.token, key);
+		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
+		const { key } = found;
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'putback', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: `${done.why} Pick another spot below.` });
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 	},
 	why: async (event) => {
-		const key = event.url.searchParams.get('booking') ?? '';
-		const found = await mineOrFail(event.params.token, key);
+		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
 		const text = String((await event.request.formData()).get('why') ?? '').trim().slice(0, 500);
 		if (text) await addNote(getDb(), found.group.id, `volunteer:${found.person.source_key}`, found.person.source_key, `Could not make a shift: ${text}`);

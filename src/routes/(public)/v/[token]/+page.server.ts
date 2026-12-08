@@ -10,6 +10,7 @@ import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/
 import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
 import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
+import { followBookingKey } from '../../../../lib/workbook/keys';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
 import { plansFor } from '../../../../lib/server/app/sheetPlan';
@@ -584,8 +585,10 @@ export const actions: Actions = {
 	},
 	confirm: async (event) => {
 		const { group, person } = await who(event.params.token);
-		const key = String((await event.request.formData()).get('booking') ?? '');
 		const mine = await myShifts(getDb(), group, person.source_key, new Date());
+		// A page opened before the app stamped the Shifts row's ID still works (followBookingKey).
+		const known = mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: m.state !== 'cancelled' }));
+		const key = followBookingKey(String((await event.request.formData()).get('booking') ?? ''), person.source_key, known);
 		if (!mine.some((m) => m.bookingKey === key)) return fail(404, { error: 'That shift is not yours.' });
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
@@ -659,7 +662,8 @@ export const actions: Actions = {
 			personKey: person.source_key,
 			shiftKeys: asked,
 			swap,
-			sheets: needsSheets ? counted : null,
+			// Someone who holds sheets is not asked: the new booking says Has sheets, so Shifts and their card agree (second fifteen-volunteer run, 2026-12-08).
+			sheets: needsSheets ? counted : group.petition_on ? { have: true } : null,
 			wantsBuddy,
 			by: `volunteer:${person.source_key}`
 		});

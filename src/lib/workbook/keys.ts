@@ -45,3 +45,19 @@ export function keyring() {
 
 /** A booking's key when its Shifts row has an ID: the row, not what it says, so editing the row keeps the booking. */
 export const rowKey = (id: string) => `row:${id}`;
+
+/**
+ * The key a volunteer's page should use now. A page opened before the app stamped
+ * the Shifts row's ID carries the old `booking:<person>|<shift>` key; the read
+ * since moved the booking to `row:<ID>` (second fifteen-volunteer run,
+ * 2026-12-08). An unknown `booking:` key of this person's follows to their one
+ * live booking on the same shift. Anything else comes back as it was, so a
+ * caller's own check still refuses it.
+ */
+export function followBookingKey(key: string, personKey: string, mine: { key: string; shiftKey: string; live: boolean }[]): string {
+	if (mine.some((m) => m.key === key)) return key;
+	const before = bookingKey(personKey, '');
+	if (!key.startsWith(before)) return key;
+	const same = mine.filter((m) => m.live && m.shiftKey === key.slice(before.length));
+	return same.length === 1 ? same[0].key : key;
+}
