@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, getTableName, gte, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -7,8 +7,8 @@ import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
 import { ID_HEADER } from '../../workbook/shape';
-import { dateWords, timeWords } from '../../schedule/dates';
-import { appendRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
+import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
+import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
 import { PLAN_HEADERS } from '../../schedule/planCells';
 import { firstOf } from '../app/signupNote';
@@ -22,12 +22,13 @@ const LEASE_MS = 2 * 60_000;
 /** Minutes before the next try after `tries` failures: 1, 2, 4, 8. */
 const backoffMs = (tries: number) => 2 ** (tries - 1) * 60_000;
 
-export type Writer = { writeRow: typeof writeRow; appendRow: typeof appendRow };
+export type Writer = { writeRow: typeof writeRow; appendRow: typeof appendRow; checkRow?: typeof checkRow };
 
 /** The writer a scheduled run uses, with its Google options (token, fetch). */
 export const writerFor = (opts: SheetOptions = {}): Writer => ({
 	writeRow: (w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...opts, ...o }),
-	appendRow: (w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...opts, ...o })
+	appendRow: (w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...opts, ...o }),
+	checkRow: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...opts, ...o })
 });
 
 /** The mirrored table each writable tab's rows live in. */
@@ -700,12 +701,166 @@ const MOVED_WORDS: Record<string, string> = {
 };
 
 /** The words of a held or given-up write: a copied ID, moved row and a gone Sheet log row have their own. */
-function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: string }): string {
-	if (!w.held_at) return WRITE_PROBLEM_WORDS['not-written'];
-	if (w.last_error === 'duplicate') return HELD_DUPLICATE_WORDS;
+function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: string; dropped_at?: Date | null }): string {
+	const dropped = w.dropped_at ? ' The booking was dropped when the workbook was read.' : '';
+	if (!w.held_at) return `${WRITE_PROBLEM_WORDS['not-written']}${dropped}`;
+	if (w.last_error === 'duplicate') return `${HELD_DUPLICATE_WORDS}${dropped}`;
 	if (w.last_error === 'no-row' && w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
-	if (w.last_error === 'changed') return MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row';
-	return WRITE_PROBLEM_WORDS.held;
+	if (w.last_error === 'changed') return `${MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row'}${dropped}`;
+	return `${WRITE_PROBLEM_WORDS.held}${dropped}`;
+}
+
+export type StuckBooking = { id: string; personKey: string; shiftKey: string; notice: string | null };
+
+/**
+ * Before a read replaces the mirror: finds held or given-up Shifts booking
+ * fills that have not been dropped yet and still hold a spot in the app, and
+ * builds each volunteer's plain notice from the app's own shift and place data
+ * (never from sheet cell text).
+ */
+export async function captureStuckBookings(t: Db, orgId: string): Promise<StuckBooking[]> {
+	const group = await groupOf(t, orgId);
+	if (!group || !writesWorkbook(group.mode)) return [];
+	const sw = schema.sheet_write;
+	const scoped = forOrg(t, orgId);
+	const stuck = await scoped.select(
+		sw,
+		and(eq(sw.tab, 'Shifts'), or(isNotNull(sw.held_at), isNotNull(sw.given_up_at)), isNull(sw.dropped_at), isNotNull(sw.record))
+	);
+	const fills = stuck.filter((w) => {
+		const rec = w.record;
+		const cells = w.cells as Cells;
+		return (
+			typeof rec?.person_key === 'string' &&
+			typeof rec?.shift_key === 'string' &&
+			typeof rec?.state === 'string' &&
+			schema.HOLDS_SPOT.includes(rec.state as schema.BookingState) &&
+			typeof cells.Volunteer === 'string' &&
+			cells.Volunteer.trim() !== ''
+		);
+	});
+	if (fills.length === 0) return [];
+
+	const personKeys = [...new Set(fills.map((w) => String(w.record!.person_key)))];
+	const shiftKeys = [...new Set(fills.map((w) => String(w.record!.shift_key)))];
+	const [bookings, shifts] = await Promise.all([
+		scoped.select(schema.booking, inArray(schema.booking.person_key, personKeys)),
+		scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys))
+	]);
+	const held = new Set(bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => `${b.person_key}\n${b.shift_key}`));
+	const live = fills.filter((w) => held.has(`${w.record!.person_key}\n${w.record!.shift_key}`));
+	if (live.length === 0) return [];
+
+	const placeKeys = [...new Set(shifts.map((s) => s.place_key).filter((k): k is string => !!k))];
+	const eventKeys = [...new Set(shifts.map((s) => s.event_key).filter((k): k is string => !!k))];
+	const [places, events] = await Promise.all([
+		placeKeys.length ? scoped.select(schema.place, inArray(schema.place.source_key, placeKeys)) : [],
+		eventKeys.length ? scoped.select(schema.event, inArray(schema.event.source_key, eventKeys)) : []
+	]);
+	const shiftBy = new Map(shifts.map((s) => [s.source_key, s]));
+	const placeBy = new Map(places.map((p) => [p.source_key, p]));
+	const eventBy = new Map(events.map((e) => [e.source_key, e]));
+
+	return live.map((w) => {
+		const personKey = String(w.record!.person_key);
+		const shiftKey = String(w.record!.shift_key);
+		const sh = shiftBy.get(shiftKey);
+		const date = sh?.date ?? /\b(\d{4}-\d{2}-\d{2})\b/.exec(shiftKey)?.[1] ?? '';
+		const day = date ? dayMonthWords(date) : 'that day';
+		const place = sh?.place_key ? placeBy.get(sh.place_key) : null;
+		const event = sh?.event_key ? eventBy.get(sh.event_key) : null;
+		const where = place ? (place.to_confirm ? 'Place to be confirmed' : place.name) : (event?.event ?? 'that place');
+		const notice =
+			w.record!.state === 'booked'
+				? w.held_at
+					? `Your spot on ${day} at ${where} was taken in the sheet before it saved. Pick another.`
+					: `Your spot on ${day} at ${where} did not save to the sheet before it updated. Pick another.`
+				: null;
+		return { id: w.id, personKey, shiftKey, notice };
+	});
+}
+
+/**
+ * After a read and `reapplyPending`: marks any captured stuck booking whose
+ * volunteer no longer holds a spot on that shift as dropped, saving the
+ * volunteer's notice for their next visit.
+ */
+export async function markDroppedBookings(t: Db, orgId: string, captured: StuckBooking[], at: Date): Promise<number> {
+	if (captured.length === 0) return 0;
+	const scoped = forOrg(t, orgId);
+	const personKeys = [...new Set(captured.map((c) => c.personKey))];
+	const bookings = await scoped.select(schema.booking, inArray(schema.booking.person_key, personKeys));
+	const stillHeld = new Set(bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state)).map((b) => `${b.person_key}\n${b.shift_key}`));
+	let dropped = 0;
+	for (const c of captured) {
+		if (stillHeld.has(`${c.personKey}\n${c.shiftKey}`)) continue;
+		await scoped.update(
+			schema.sheet_write,
+			{ dropped_at: at, ...(c.notice ? { volunteer_notice: c.notice } : {}) },
+			and(eq(schema.sheet_write.id, c.id), isNull(schema.sheet_write.dropped_at))
+		);
+		dropped++;
+	}
+	return dropped;
+}
+
+/** Unseen notices for one volunteer whose un-saved booking was dropped by a workbook read. */
+export async function volunteerNotices(db: Db, orgId: string, personKey: string): Promise<{ id: string; words: string }[]> {
+	const sw = schema.sheet_write;
+	const rows = await forOrg(db, orgId).select(
+		sw,
+		and(eq(sw.tab, 'Shifts'), isNotNull(sw.dropped_at), isNotNull(sw.volunteer_notice), isNull(sw.notice_seen_at))
+	);
+	return rows
+		.filter((w) => w.record?.person_key === personKey && w.volunteer_notice)
+		.sort((a, b) => a.dropped_at!.getTime() - b.dropped_at!.getTime())
+		.map((w) => ({ id: w.id, words: w.volunteer_notice! }));
+}
+
+/** Marks one (or all, when `writeId` is omitted) dropped-booking notices seen by the volunteer. */
+export async function dismissVolunteerNotice(db: Db, orgId: string, personKey: string, writeId?: string, at: Date = new Date()): Promise<boolean> {
+	if (writeId !== undefined && !/^[0-9a-f-]{36}$/i.test(writeId)) return false;
+	const sw = schema.sheet_write;
+	const scoped = forOrg(db, orgId);
+	const rows = await scoped.select(
+		sw,
+		and(
+			eq(sw.tab, 'Shifts'),
+			isNotNull(sw.dropped_at),
+			isNotNull(sw.volunteer_notice),
+			isNull(sw.notice_seen_at),
+			writeId ? eq(sw.id, writeId) : undefined
+		)
+	);
+	const ids = rows.filter((w) => w.record?.person_key === personKey).map((w) => w.id);
+	if (ids.length === 0) return false;
+	await scoped.update(sw, { notice_seen_at: at }, inArray(sw.id, ids));
+	return true;
+}
+
+/** Held or given-up Shifts writes dropped on a read that an organizer has not dismissed yet, for Updates. */
+export async function droppedBookingWrites(db: Db, orgId: string) {
+	const sw = schema.sheet_write;
+	const rows = await forOrg(db, orgId).select(
+		sw,
+		and(
+			eq(sw.tab, 'Shifts'),
+			or(isNotNull(sw.held_at), isNotNull(sw.given_up_at)),
+			isNotNull(sw.dropped_at),
+			isNull(sw.dismissed_at)
+		)
+	);
+	return rows
+		.sort((a, b) => a.dropped_at!.getTime() - b.dropped_at!.getTime())
+		.map((w) => ({
+			id: w.id,
+			tab: w.tab,
+			row: w.row_number,
+			kind: (w.held_at ? (w.last_error ?? 'held') : 'not-written') as string,
+			about: w.about,
+			personKey: typeof w.record?.person_key === 'string' ? w.record.person_key : null,
+			at: w.dropped_at!
+		}));
 }
 
 /** What the Problems screen lists about writes: given up, held, cells the last read shows differently, then stacks that cannot take a Sheet log row for want of a sheet count. */

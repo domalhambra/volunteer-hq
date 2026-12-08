@@ -915,7 +915,13 @@ export const sheet_write = pgTable(
 		// Who and which shift, in words, made when the write was queued: "Casey Placeholder
 		// at Test Plaza, Friday, December 5, 4 to 6 pm". Shown on Problems if the write is held
 		// or given up, after a read has dropped the booking. Never logged.
-		about: text('about')
+		about: text('about'),
+		// Set when a read dropped a held or given-up Shifts booking write (the volunteer no longer holds that shift).
+		dropped_at: timestamp('dropped_at', { withTimezone: true }),
+		// Plain notice for the volunteer's own link ("Your spot on <day> at <place> ..."), built from app booking data only.
+		volunteer_notice: text('volunteer_notice'),
+		// Set when the volunteer dismisses the notice or books another shift.
+		notice_seen_at: timestamp('notice_seen_at', { withTimezone: true })
 	},
 	(t) => [index('sheet_write_org_idx').on(t.org_id, t.written_at)]
 );

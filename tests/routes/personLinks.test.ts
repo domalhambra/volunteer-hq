@@ -11,10 +11,31 @@ import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken, replacePersonToken, runnerTokenFor } from '../../src/lib/server/app/tokens';
 import * as oldRunner from '../../src/routes/(public)/r/[token]/+page.server';
 import { primaryKey } from '../../src/lib/server/app/runner';
-import { placePerson } from '../../src/lib/server/app/book';
+import { load as problemsLoad } from '../../src/routes/home/problems/+page.server';
+import { sheetsHolding } from '../helpers/fakeSheets';
+import { syncedCompute as compute, syncedWorkbook as synced } from '../helpers/syncedWorkbook';
+import { runRead } from '../../src/lib/server/mirror/run';
+import { token as googleToken } from '../mirror/google';
+import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
+import { JUST_TAKEN, placePerson } from '../../src/lib/server/app/book';
 
-const held = vi.hoisted(() => ({ db: null as unknown }));
+const held = vi.hoisted(() => ({
+	db: null as unknown,
+	writer: null as null | { checkRow?: unknown; writeRow?: unknown; appendRow?: unknown }
+}));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
+vi.mock('../../src/lib/server/sync/sheets', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../../src/lib/server/sync/sheets')>();
+	return {
+		...actual,
+		checkRow: (...args: Parameters<typeof actual.checkRow>) =>
+			held.writer?.checkRow ? (held.writer.checkRow as typeof actual.checkRow)(...args) : actual.checkRow(...args),
+		writeRow: (...args: Parameters<typeof actual.writeRow>) =>
+			held.writer?.writeRow ? (held.writer.writeRow as typeof actual.writer.writeRow)(...args) : actual.writeRow(...args),
+		appendRow: (...args: Parameters<typeof actual.appendRow>) =>
+			held.writer?.appendRow ? (held.writer.appendRow as typeof actual.appendRow)(...args) : actual.appendRow(...args)
+	};
+});
 import { actions as personActions, load as personLoad } from '../../src/routes/(app)/people/[key]/+page.server';
 import { load as linkMessageLoad } from '../../src/routes/(app)/messages/link/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
@@ -59,7 +80,10 @@ beforeEach(async () => {
 	held.db = db;
 	orgId = await seededGroup(db, makeWorkbook());
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	held.writer = null;
+	vi.restoreAllMocks();
+});
 
 describe("a person's own link in a synced group", () => {
 	test('an organizer makes the link, sees it on the person page, and writes the message with it', async () => {
@@ -1658,5 +1682,154 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect((await outcome(() => page(CASEY))).thrown).toMatchObject({ status: 404 });
 		expect((await post(CASEY, 'takerun', { run: devonRun })).thrown).toMatchObject({ status: 404 });
 		expect((await runOf(devonRun)).runner).toBeNull();
+	});
+});
+
+describe('synced volunteer booking race and immediate new-row availability on /v/[token]', () => {
+	const CASEY = 'email:casey@example.org';
+	const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
+	const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
+
+	async function setupSynced() {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2025-12-02T15:00:00Z'));
+		const wb = synced();
+		db = await testDb();
+		held.db = db;
+		const g = sheetsHolding(wb, compute);
+		orgId = await seededGroup(db, g.wb);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		// Mark Test Plaza so Priorities don't interfere with finding shifts, and keep Onboarding on file.
+		await db.insert(schema.member).values({ org_id: orgId, email: 'org@example.org', role: 'organizer', sees_private: true });
+		return { g, cleanup: () => vi.useRealTimers() };
+	}
+
+	async function orgMemberId() {
+		return (await forOrg(db, orgId).select(schema.member))[0].id;
+	}
+
+	test('Bug 1: a new open Shifts row with no hidden ID appears on /v/[token] right after a single runRead', async () => {
+		const { g, cleanup } = await setupSynced();
+		try {
+			const grid = g.wb['Shifts'];
+			const h = grid[0] as string[];
+			const col = (name: string) => h.indexOf(name);
+			const fresh = grid[1].slice();
+			fresh[col('Date')] = dateCell('2025-12-06');
+			fresh[col('Day')] = 'Sat';
+			fresh[col('Location')] = 'Mock Park';
+			fresh[col('Start time')] = clockCell('10:00');
+			fresh[col('End time')] = clockCell('12:00');
+			fresh[col('Time block')] = '10 am to 12 pm';
+			fresh[col('Volunteer')] = '';
+			fresh[col('Status')] = '';
+			fresh[col('Notes')] = '';
+			fresh[col('ID')] = '';
+			grid.push(fresh);
+
+			expect((await runRead(db, orgId, new Date('2025-12-02T15:01:00Z'), g.fetch, { token: googleToken })).ok).toBe(true);
+			const token = await personToken(db, orgId, CASEY);
+			const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true });
+			const body = render(minePage as never, { props: { data: await mine.load(ev as never), form: null } as never }).body;
+			expect(text(body)).toContain('Mock Park');
+		} finally {
+			cleanup();
+		}
+	});
+
+	test('Bug 2 part 1: pre-check declines a filled single row with JUST_TAKEN, picks another open row when present, and falls back when sheet is unreachable', async () => {
+		const { g, cleanup } = await setupSynced();
+		try {
+			const grid = g.wb['Shifts'];
+			const h = grid[0] as string[];
+			const token = await personToken(db, orgId, CASEY);
+			const postBook = async (shiftKey: string) => {
+				const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, form: { pick: shiftKey }, signedOut: true });
+				return outcome(() => mine.actions.book(ev as never));
+			};
+
+			// 1. Only open row on PLAZA_EARLY was filled in the sheet -> "Just taken. Pick another." and never booked.
+			grid.find((r) => r[h.indexOf('ID')] === 'open2')![h.indexOf('Volunteer')] = 'Avery Example';
+			held.writer = g.writer;
+			const refused = await postBook(PLAZA_EARLY);
+			expect(refused.thrown).toMatchObject({ status: 303 });
+			const refusedLoc = String((refused.thrown as { location: string }).location);
+			expect(decodeURIComponent(refusedLoc)).toContain(JUST_TAKEN);
+			expect(refusedLoc).not.toContain('done=');
+			const heldEarly = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, PLAZA_EARLY))));
+			expect(heldEarly).toHaveLength(0);
+
+			// 2. First open row on PLAZA_LATE (open1) was filled in the sheet, but open3 is still open -> books open3.
+			grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Blake Sample';
+			const pickedSecond = await postBook(PLAZA_LATE);
+			expect(pickedSecond.thrown).toMatchObject({ status: 303 });
+			expect(String((pickedSecond.thrown as { location: string }).location)).toContain('done=');
+			const [bookedLate] = await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, PLAZA_LATE)));
+			expect(bookedLate).toMatchObject({ state: 'booked', sheet_id: 'open3' });
+
+			// 3. Sheet unreachable (unset service account / held.writer = null) -> still books and queues cleanly.
+			held.writer = null;
+			const blakeToken = await personToken(db, orgId, BLAKE);
+			grid.find((r) => r[h.indexOf('ID')] === 'open2')![h.indexOf('Volunteer')] = '';
+			const evUnreachable = await eventFor(db, orgId, { params: { token: blakeToken }, path: `/v/${blakeToken}`, form: { pick: PLAZA_EARLY }, signedOut: true });
+			const queued = await outcome(() => mine.actions.book(evUnreachable as never));
+			expect(String((queued.thrown as { location: string }).location)).toContain('done=');
+			const [blakeEarly] = await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, BLAKE), eq(schema.booking.shift_key, PLAZA_EARLY)));
+			expect(blakeEarly).toMatchObject({ state: 'booked' });
+		} finally {
+			cleanup();
+		}
+	});
+
+	test('Bug 2 part 2: when a held write is dropped by a read, Updates, Problems, and /v/[token] surface it and dismiss works without writing on GET', async () => {
+		const { g, cleanup } = await setupSynced();
+		try {
+			const grid = g.wb['Shifts'];
+			const h = grid[0] as string[];
+			const token = await personToken(db, orgId, CASEY);
+			// Fill open2 in the sheet while pre-check is unreachable so Casey gets booked -> queued write is held by writeRow.
+			grid.find((r) => r[h.indexOf('ID')] === 'open2')![h.indexOf('Volunteer')] = 'Avery Example';
+			held.writer = {
+				checkRow: async () => ({ ok: false as const, why: 'google-error' as const }),
+				writeRow: g.writer.writeRow,
+				appendRow: g.writer.appendRow
+			};
+			const evBook = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, form: { pick: PLAZA_EARLY }, signedOut: true });
+			const booked = await outcome(() => mine.actions.book(evBook as never));
+			expect(String((booked.thrown as { location: string }).location)).toContain('done=');
+
+			// Next read drops Casey's held booking.
+			expect((await runRead(db, orgId, new Date('2025-12-02T15:05:00Z'), g.fetch, { token: googleToken })).ok).toBe(true);
+
+			// Organizers see it on Updates and Problems (no sheet cell values like Avery Example).
+			const mId = await orgMemberId();
+			const upData = (await updates.load((await eventFor(db, orgId, { memberId: mId, path: '/updates' })) as never)) as unknown as {
+				groups: { heading: string; rows: { id: string; words: string }[] }[];
+			};
+			const wbGroup = upData.groups.find((gr) => gr.heading === 'Changes not saved to the workbook');
+			expect(wbGroup?.rows.some((r) => r.id.startsWith('write-dropped:') && r.words.includes('Shifts row') && !r.words.includes('Avery'))).toBe(true);
+
+			const probData = (await problemsLoad((await eventFor(db, orgId, { memberId: mId, path: '/home/problems' })) as never)) as unknown as {
+				rows: { kind: string; tab: string; row: number | null; words: string }[];
+			};
+			expect(probData.rows.some((r) => r.tab === 'Shifts' && r.words.includes('The booking was dropped when the workbook was read.'))).toBe(true);
+
+			// Volunteer page renders the dropped notice using the volunteer's own shift day/place, and GET never clears it.
+			const getBody = () =>
+				mine.load(eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true }) as never).then(
+					(d) => render(minePage as never, { props: { data: d, form: null } as never }).body
+				);
+			const expected = 'Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.';
+			expect(text(await getBody())).toContain(expected);
+			expect(text(await getBody())).toContain(expected);
+
+			// Dismiss POST clears it.
+			const evDismiss = await eventFor(db, orgId, { params: { token }, path: `/v/${token}?/dismissnotice`, form: {}, signedOut: true });
+			const dismissed = await outcome(() => mine.actions.dismissnotice(evDismiss as never));
+			expect(dismissed.thrown).toMatchObject({ status: 303, location: `/v/${token}` });
+			expect(text(await getBody())).not.toContain(expected);
+		} finally {
+			cleanup();
+		}
 	});
 });

@@ -1,8 +1,10 @@
-import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
+import { isBlank } from '../../workbook/cells';
 import { readWorkbook } from '../../workbook/read';
+import { ID_HEADER, TABS } from '../../workbook/shape';
 import { fetchWorkbook, ServiceAccountConfigError, type FetchOptions } from './fetch';
 import {
 	applyRead,
@@ -13,6 +15,7 @@ import {
 	WorkbookChangedError,
 	type ReadOk
 } from './store';
+import { inGroup } from '../app/history';
 import { keepsReading, writesWorkbook } from '../app/mode';
 import { drainWrites, parityProblems, writerFor } from '../sync/outbox';
 import { newSheetId, stampIds } from '../sync/sheets';
@@ -124,8 +127,9 @@ export async function runRead(
 		return fail('read-failed');
 	}
 
+	let stored: { runId: string };
 	try {
-		await applyRead(db, orgId, result, now, fetchedId);
+		stored = await applyRead(db, orgId, result, now, fetchedId);
 	} catch (error) {
 		if (error instanceof GroupMovedError) return { ok: false, kind: 'moved' };
 		if (error instanceof WorkbookChangedError || error instanceof NewerReadError) {
@@ -136,21 +140,123 @@ export async function runRead(
 	}
 	const rows = Object.values(result.counts).reduce((sum, c) => sum + c.rowsIn, 0);
 	console.log(`read ok: group ${orgId}, ${Object.keys(result.counts).length} tabs, ${rows} rows`);
-	if (writesWorkbook(group.mode)) await afterSyncedRead(db, orgId, fetchedId, result, { ...options, fetch: fetchFn });
+	if (writesWorkbook(group.mode)) await afterSyncedRead(db, orgId, fetchedId, stored.runId, result, { ...options, fetch: fetchFn });
 	return { ok: true };
 }
 
 /**
+ * Carries IDs stamped on the workbook into the stored `import_row` cells,
+ * `person.sheet_id`, and `shift.open_sheet_ids` so newly added open Shifts
+ * rows are offered and bookable after this single read. Runs under the group
+ * lock and stops if a newer good read already landed.
+ */
+async function carryStampedIds(
+	db: Db,
+	orgId: string,
+	runId: string,
+	tab: string,
+	stamped: { row: number; id: string }[],
+	result: ReadOk
+) {
+	if (stamped.length === 0) return;
+	const idCol = result.columns[tab]?.[ID_HEADER];
+	if (idCol === undefined) return;
+	const byRow = new Map(stamped.map((s) => [s.row, s.id]));
+
+	await inGroup(db, orgId, async (t) => {
+		const scoped = forOrg(t, orgId);
+		const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+			(a, b) => b.started_at.getTime() - a.started_at.getTime()
+		);
+		if (runs[0]?.id !== runId) return;
+
+		const storedRows = await scoped.select(
+			schema.import_row,
+			and(eq(schema.import_row.run_id, runId), eq(schema.import_row.tab, tab), inArray(schema.import_row.row_number, [...byRow.keys()]))
+		);
+		for (const r of storedRows) {
+			const id = byRow.get(r.row_number);
+			if (!id) continue;
+			const cells = r.cells.slice();
+			cells[idCol] = id;
+			await scoped.update(schema.import_row, { cells }, eq(schema.import_row.id, r.id));
+		}
+
+		if (tab === TABS.people.name) {
+			for (const s of stamped) {
+				const orig = result.originals.find((o) => o.tab === tab && o.row === s.row);
+				if (orig?.targetTable !== 'people' || !orig.targetKey) continue;
+				await scoped.update(schema.person, { sheet_id: s.id }, eq(schema.person.source_key, orig.targetKey));
+				const person = result.people.find((p) => p.key === orig.targetKey);
+				if (person) person.sheetId = s.id;
+			}
+			return;
+		}
+
+		if (tab !== TABS.shifts.name) return;
+		const cols = result.columns[tab] ?? {};
+		const [volCol, stCol] = [cols['Volunteer'], cols['Status']];
+		if (volCol === undefined || stCol === undefined) return;
+
+		const shiftOriginals = result.originals.filter((o) => o.tab === tab);
+		const effectiveId = (o: (typeof shiftOriginals)[number]) =>
+			byRow.get(o.row) ?? String(o.cells[idCol] ?? '').trim();
+		const idCount = new Map<string, number>();
+		const originalIds = new Set<string>();
+		for (const o of shiftOriginals) {
+			const raw = String(o.cells[idCol] ?? '').trim();
+			if (raw) originalIds.add(raw);
+			const id = effectiveId(o);
+			if (id) idCount.set(id, (idCount.get(id) ?? 0) + 1);
+		}
+
+		const affectedShifts = new Set<string>();
+		for (const s of stamped) {
+			const orig = shiftOriginals.find((o) => o.row === s.row);
+			if (orig?.targetTable === 'shifts' && orig.targetKey) affectedShifts.add(orig.targetKey);
+		}
+		if (affectedShifts.size === 0) return;
+
+		const currentShifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...affectedShifts]));
+		const shiftByKey = new Map(currentShifts.map((s) => [s.source_key, s]));
+		for (const shiftKey of affectedShifts) {
+			const sh = shiftByKey.get(shiftKey);
+			if (!sh) continue;
+			const rowsOfShift = shiftOriginals
+				.filter((o) => o.targetTable === 'shifts' && o.targetKey === shiftKey)
+				.sort((a, b) => a.row - b.row);
+			const openFromOriginals = rowsOfShift
+				.filter((o) => isBlank(o.cells[volCol]) && isBlank(o.cells[stCol]))
+				.map(effectiveId)
+				.filter((id) => !!id && idCount.get(id) === 1);
+			// Keep any ID added after applyRead (such as a concurrent cancel's reopenRow).
+			const stampedSet = new Set(byRow.values());
+			const extra = (sh.open_sheet_ids ?? []).filter((id) => !originalIds.has(id) && !stampedSet.has(id));
+			const nextOpenIds = [...new Set([...openFromOriginals, ...extra])];
+			const firstId = sh.sheet_id ?? rowsOfShift.map(effectiveId).find(Boolean) ?? null;
+			await scoped.update(
+				schema.shift,
+				{ open_sheet_ids: nextOpenIds, ...(firstId ? { sheet_id: firstId } : {}) },
+				eq(schema.shift.source_key, shiftKey)
+			);
+		}
+	});
+}
+
+/**
  * After a synced group's read: gives each row read without an ID a new one,
- * gives each open copy of a row its own, writes each stack that waited for an
- * open Sheet log row, and counts the cells the read shows differently from what the app wrote. Pending
- * writes were already put back inside the read's transaction. A failure here
- * never fails the read; the next read tries again. Logs counts only.
+ * gives each open copy of a row its own, carries the stamped IDs into the
+ * stored rows so new open Shifts rows count immediately, writes each stack that
+ * waited for an open Sheet log row, and counts the cells the read shows
+ * differently from what the app wrote. Pending writes were already put back
+ * inside the read's transaction. A failure here never fails the read; the next
+ * read tries again. Logs counts only.
  */
 async function afterSyncedRead(
 	db: Db,
 	orgId: string,
 	workbookId: string,
+	runId: string,
 	result: ReadOk,
 	options: FetchOptions & { fetch: typeof fetch }
 ) {
@@ -171,8 +277,9 @@ async function afterSyncedRead(
 	for (const [tab, stamps] of byTab) {
 		try {
 			const results = await stampIds(workbookId, tab, stamps, options);
-			const stamped = results.filter((r) => r.ok).length;
-			console.log(`ids stamped: group ${orgId}, ${tab}, ${stamped} of ${stamps.length}`);
+			const stamped = stamps.filter((_, i) => results[i]?.ok);
+			console.log(`ids stamped: group ${orgId}, ${tab}, ${stamped.length} of ${stamps.length}`);
+			if (stamped.length > 0) await carryStampedIds(db, orgId, runId, tab, stamped, result);
 		} catch (error) {
 			// Never fails the read: the rows are listed again next time.
 			console.error(`ids not stamped: group ${orgId}, ${error instanceof ServiceAccountConfigError ? 'not-configured' : 'failed'}`);

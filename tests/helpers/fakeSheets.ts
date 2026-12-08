@@ -1,4 +1,4 @@
-import { appendRow, writeRow } from '../../src/lib/server/sync/sheets';
+import { appendRow, checkRow, writeRow } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
 import { token } from '../mirror/google';
 
@@ -74,7 +74,8 @@ export function sheetsHolding(wb: Workbook, compute: Compute = () => '') {
 	}) as typeof fetch;
 	const writer = {
 		writeRow: ((w, t, i, c, o = {}) => writeRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof writeRow,
-		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof appendRow
+		appendRow: ((w, t, i, c, o = {}) => appendRow(w, t, i, c, { ...o, token, fetch: fetchFn })) as typeof appendRow,
+		checkRow: ((w, t, i, e, o = {}) => checkRow(w, t, i, e, { ...o, token, fetch: fetchFn })) as typeof checkRow
 	};
 	return { fetch: fetchFn, writer, wb, overwritten };
 }

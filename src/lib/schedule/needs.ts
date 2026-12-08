@@ -9,7 +9,7 @@ export type NeedAction =
 	| { label: string; post: string; fields: Record<string, string> };
 
 /** What an item is about, from its id: the Updates page lists one group per kind. */
-export type NeedKind = 'answers' | 'sheets' | 'reports' | 'collect' | 'coming' | 'opened' | 'petition' | 'after' | 'fallback' | 'sheetlog' | 'buddy';
+export type NeedKind = 'answers' | 'sheets' | 'reports' | 'collect' | 'coming' | 'opened' | 'petition' | 'after' | 'fallback' | 'sheetlog' | 'buddy' | 'workbook';
 
 /** The window for sheets to distribute, named alike on Updates and Who has sheets (8.3, 8.4). */
 export const ARRANGE_HEADING = 'Sheets to distribute (next 7 days)';
@@ -17,6 +17,7 @@ export const ARRANGE_HEADING = 'Sheets to distribute (next 7 days)';
 export function needKind(id: string): NeedKind {
 	if (id.startsWith('pencil:') || id.startsWith('unanswered:')) return 'answers';
 	if (id.startsWith('stack-') || id.startsWith('sheetlog-')) return 'sheetlog';
+	if (id.startsWith('write-dropped:')) return 'workbook';
 	if (id.startsWith('sheets-')) return 'sheets';
 	if (id.startsWith('run-')) return 'sheets';
 	if (id.startsWith('report-missing:')) return 'reports';

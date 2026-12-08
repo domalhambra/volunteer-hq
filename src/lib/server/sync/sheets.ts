@@ -214,6 +214,66 @@ async function put(
 /** A cell read with valueRenderOption=FORMULA that holds a formula. */
 const isFormula = (v: unknown) => typeof v === 'string' && v.trim().startsWith('=');
 
+/** Reads headers, locates one row by hidden ID, and batch-reads the named cells as formulas. */
+async function readRowCells(
+	g: ReturnType<typeof session>,
+	sheet: string,
+	tab: string,
+	id: string,
+	names: string[]
+): Promise<
+	| { ok: true; rowNumber: number; cols: number[]; values: unknown[] }
+	| { ok: false; why: 'no-row' | 'no-column' | 'duplicate' }
+> {
+	const headers = await readHeaders(g, sheet, tab);
+	const idCol = columnOf(headers, ID_HEADER);
+	const cols = names.map((name) => columnOf(headers, name));
+	if (idCol < 0 || cols.some((c) => c < 0)) return { ok: false, why: 'no-column' };
+
+	const letter = columnLetter(idCol);
+	const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
+	const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
+	const rows = (ids.values ?? []) as unknown[][];
+	const matches = rows.flatMap((r, i) => (i >= headerRowOf(tab) && text(r?.[0]) === id ? [i] : []));
+	if (matches.length === 0) return { ok: false, why: 'no-row' };
+	// A copied row carries the hidden ID too: which row is meant is not known, so nothing is written.
+	if (matches.length > 1) return { ok: false, why: 'duplicate' };
+	const rowNumber = matches[0] + 1;
+	if (cols.length === 0) return { ok: true, rowNumber, cols: [], values: [] };
+
+	// One read of the requested cells, as formulas: a cell the sheet computes is never written over.
+	const query = cols
+		.map((col) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
+		.join('&');
+	const current = await g.get(`${API}/${sheet}/values:batchGet?valueRenderOption=FORMULA&${query}`);
+	const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
+	if (ranges.length !== cols.length) throw new Failure('google-error');
+	return { ok: true, rowNumber, cols, values: ranges.map((r) => r.values?.[0]?.[0]) };
+}
+
+/**
+ * Re-reads one row by hidden ID and checks whether every expected cell still
+ * holds (`holdsIdentity`, blank when empty). Used at booking time to catch a
+ * spot taken or changed in the sheet before confirming.
+ */
+export async function checkRow(
+	workbookId: string,
+	tab: string,
+	id: string,
+	expect: Cells,
+	opts: SheetOptions = {}
+): Promise<WriteResult> {
+	const g = session(opts);
+	const sheet = encodeURIComponent(workbookId);
+	return finish(async () => {
+		const entries = Object.entries(expect);
+		const found = await readRowCells(g, sheet, tab, id, entries.map(([name]) => name));
+		if (!found.ok) return found;
+		const mismatch = entries.some(([, value], i) => !holdsIdentity(found.values[i], value));
+		return mismatch ? { ok: false, why: 'changed', row: found.rowNumber } : { ok: true };
+	});
+}
+
 export async function writeRow(
 	workbookId: string,
 	tab: string,
@@ -224,37 +284,16 @@ export async function writeRow(
 	const g = session(opts);
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
-		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER);
-		const want = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
-		const expected = Object.entries(opts.expect ?? {}).map(([name, value]) => ({
-			col: columnOf(headers, name),
-			value
-		}));
-		if (idCol < 0 || [...want, ...expected].some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
+		const wantEntries = Object.entries(cells);
+		const expectEntries = Object.entries(opts.expect ?? {});
+		const found = await readRowCells(g, sheet, tab, id, [...wantEntries, ...expectEntries].map(([name]) => name));
+		if (!found.ok) return found;
+		const { rowNumber, cols, values } = found;
+		if (cols.length === 0) return { ok: true };
 
-		const letter = columnLetter(idCol);
-		const idRange = `${quoteTab(tab)}!${letter}:${letter}`;
-		const ids = await g.get(`${API}/${sheet}/values/${encodeURIComponent(idRange)}`);
-		const rows = (ids.values ?? []) as unknown[][];
-		const matches = rows.flatMap((r, i) => (i >= headerRowOf(tab) && text(r?.[0]) === id ? [i] : []));
-		if (matches.length === 0) return { ok: false, why: 'no-row' };
-		// A copied row carries the hidden ID too: which row is meant is not known, so nothing is written.
-		if (matches.length > 1) return { ok: false, why: 'duplicate' };
-		const [index] = matches;
-		const rowNumber = index + 1;
-
-		if (want.length === 0 && expected.length === 0) return { ok: true };
-		// One read of the cells to write and the cells to check, as formulas: a
-		// cell the sheet computes is never written over.
-		const look = [...want, ...expected];
-		const query = look
-			.map(({ col }) => `ranges=${encodeURIComponent(`${quoteTab(tab)}!${columnLetter(col)}${rowNumber}`)}`)
-			.join('&');
-		const current = await g.get(`${API}/${sheet}/values:batchGet?valueRenderOption=FORMULA&${query}`);
-		const ranges = (current.valueRanges ?? []) as { values?: unknown[][] }[];
-		if (ranges.length !== look.length) throw new Failure('google-error');
-		const cellAt = (i: number) => ranges[i].values?.[0]?.[0];
+		const want = wantEntries.map(([, value], i) => ({ col: cols[i], value }));
+		const expected = expectEntries.map(([, value], i) => ({ col: cols[wantEntries.length + i], value }));
+		const cellAt = (i: number) => values[i];
 		// On a retry, every cell already holds what this write says: an earlier try
 		// landed, and its run stopped before it was recorded. Nothing to write, and
 		// not held. Only on a retry, and only when the expected cells this write

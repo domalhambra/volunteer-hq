@@ -483,7 +483,7 @@ describe('reads in a synced group', () => {
 		expect(g.wb['Shifts'][2][16]).toBe(stamped);
 	});
 
-	test('a copied open row gets its own ID on a synced read, and the next read offers both rows', async () => {
+	test('a copied open row gets its own ID on a synced read, and both rows are offered in the same run', async () => {
 		const { db, orgId } = await group();
 		quiet();
 		const wb = withShiftIds();
@@ -497,9 +497,9 @@ describe('reads in a synced group', () => {
 		const [first, copy] = [g.wb['Shifts'][8][16], g.wb['Shifts'][9][16]];
 		expect(first).toBe('o9');
 		expect(String(copy)).toMatch(/^[A-Za-z0-9_-]{12}$/);
-		// Until the next read, neither is offered: the ID was on two rows.
+		// Both rows count as open in this same run, and remain so on the next read.
 		const plaza = async () => (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.sheet_id, 'id5')))[0];
-		expect((await plaza()).open_sheet_ids).toEqual([]);
+		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
 		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
 		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
 	});

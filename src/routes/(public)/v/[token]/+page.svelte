@@ -387,6 +387,15 @@
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
 	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
+	{#each data.droppedNotices ?? [] as n (n.id)}
+		<div class="attention dropped" role="status">
+			<p>{n.words}</p>
+			<form method="POST" action="?/dismissnotice">
+				<input type="hidden" name="write" value={n.id} />
+				<Button variant="quiet">Got it</Button>
+			</form>
+		</div>
+	{/each}
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
@@ -1062,5 +1071,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.dropped {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--gap-item);
 	}
 </style>

@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
 	appendRow,
+	checkRow,
 	newSheetId,
 	same,
 	stampIds,
@@ -186,6 +187,59 @@ describe('writeRow', () => {
 		const g = fake({ Shifts: [wide, idRow] });
 		await writeRow(SHEET_ID, 'Shifts', 'q', { Far: 'v' }, { token, fetch: g.fetch });
 		expect(g.writes()[0].body.data[0].range).toBe("'Shifts'!AB2");
+	});
+});
+
+describe('checkRow', () => {
+	const cols = ['Date', 'Location', 'Start', 'ID', 'Volunteer', 'Status'];
+	const openRow = (id = 'o1', over: Partial<Record<string, string>> = {}) => [
+		over.Date ?? '45996',
+		over.Location ?? 'Test Plaza',
+		over.Start ?? '4pm',
+		id,
+		over.Volunteer ?? '',
+		over.Status ?? ''
+	];
+
+	test('returns ok when Volunteer and Status are blank and Date, Location, Start hold', async () => {
+		const g = fake({ Shifts: [cols, openRow('o1')] });
+		const r = await checkRow(
+			SHEET_ID,
+			'Shifts',
+			'o1',
+			{ Volunteer: '', Status: '', Date: '2025-12-05', Location: 'Test Plaza', Start: '4pm' },
+			{ token, fetch: g.fetch }
+		);
+		expect(r).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('returns changed with row number when Volunteer, Status, Date, Location, or Start changed', async () => {
+		for (const over of [
+			{ Volunteer: 'Avery Example' },
+			{ Status: 'Cancelled' },
+			{ Date: '45997' },
+			{ Location: 'Other Place' },
+			{ Start: '5pm' }
+		]) {
+			const g = fake({ Shifts: [cols, openRow('a'), openRow('o1', over)] });
+			const r = await checkRow(
+				SHEET_ID,
+				'Shifts',
+				'o1',
+				{ Volunteer: '', Status: '', Date: '45996', Location: 'Test Plaza', Start: '4pm' },
+				{ token, fetch: g.fetch }
+			);
+			expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
+		}
+	});
+
+	test('returns no-row, duplicate, google-error, and timeout as expected', async () => {
+		expect(await checkRow(SHEET_ID, 'Shifts', 'missing', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols] }).fetch })).toEqual({ ok: false, why: 'no-row' });
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols, openRow('o1'), openRow('o1')] }).fetch })).toEqual({ ok: false, why: 'duplicate' });
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols] }, 500).fetch })).toEqual({ ok: false, why: 'google-error' });
+		const hang = (() => new Promise(() => {})) as typeof fetch;
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
 	});
 });
 

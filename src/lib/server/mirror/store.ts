@@ -12,7 +12,7 @@ import { ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
-import { reapplyPending } from '../sync/outbox';
+import { captureStuckBookings, markDroppedBookings, reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
 
@@ -161,6 +161,7 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		const stuck = writesWorkbook(group.mode) ? await captureStuckBookings(t, orgId) : [];
 		for (const { table, rows } of mirrorBatches(result)) {
 			if (table === schema.booking) {
 				await carryOverKeys(t, orgId, rows as BookingRow[]);
@@ -244,6 +245,7 @@ async function store(
 		// each stack's Sheet log row is checked against its person (W5).
 		if (writesWorkbook(group.mode)) {
 			await reapplyPending(t, orgId);
+			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId);
 			await checkStackLinks(t, orgId, now);
 			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).

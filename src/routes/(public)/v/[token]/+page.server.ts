@@ -7,7 +7,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
 import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
-import { answer, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
+import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
 import { addDays, dateWords, dayMonthWords, daysBetween, phoneWords, timeWords, todayIn } from '../../../../lib/schedule/dates';
 import { finishRun } from '../../../../lib/server/app/petition';
 import { calledOff, cameAfterAll, cantDo, carrying, fromStock, gotBlank, keeperLine, myRuns, notCome, petitionKeeper, openRunsNear, primaryKey, setCarrying, setWhenWhere, stockAfter, takeRun, yourSheets, type MyRun } from '../../../../lib/server/app/runner';
@@ -179,7 +180,9 @@ export const load: PageServerLoad = async (event) => {
 		return { tag, tagWords: tagWords(tag) };
 	};
 	const nextStep = needsSheets && !sheets ? 'sheets' : 'check';
+	const droppedNotices = synced ? await volunteerNotices(getDb(), group.id, person.source_key) : [];
 	return {
+		droppedNotices,
 		buddyAsks: setupNeeded ? [] : buddyAsks,
 		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
 		runner,
@@ -576,6 +579,16 @@ export const actions: Actions = {
 		redirect(303, back(event.params.token, done.words));
 	},
 	/**
+	 * Marks a dropped-booking notice as seen by the volunteer.
+	 */
+	dismissnotice: async (event) => {
+		const { group, person } = await who(event.params.token);
+		const form = await event.request.formData();
+		const writeId = String(form.get('write') ?? '') || undefined;
+		await dismissVolunteerNotice(getDb(), group.id, person.source_key, writeId);
+		redirect(303, `/v/${event.params.token}`);
+	},
+	/**
 	 * A shift posted from elsewhere (the free page's Take this spot, the report's Go again):
 	 * it goes in the picked tray. Nothing is booked until Book (4.3).
 	 */
@@ -622,12 +635,20 @@ export const actions: Actions = {
 			by: `volunteer:${person.source_key}`
 		});
 		const already = [...new Set([...heldBefore, ...done.already])];
+		if (done.booked.length > 0 && writesWorkbook(group.mode)) {
+			await dismissVolunteerNotice(getDb(), group.id, person.source_key, undefined, now);
+		}
 		// What did not book: by name when it filled up (4.3), else in the shared sentences.
 		const left = posted.filter((k) => !done.booked.includes(k) && !already.includes(k));
 		const fullNow = new Map((await fullSpots(getDb(), group, now, span, person.source_key)).map((s) => [s.key, s]));
 		const named: string[] = [];
 		let other = 0;
 		for (const k of left) {
+			if (done.justTaken.includes(k)) {
+				const s = openByKey.get(k);
+				named.push(left.length === 1 && !already.length ? JUST_TAKEN : s ? `${shiftAt(s)}: ${JUST_TAKEN}` : JUST_TAKEN);
+				continue;
+			}
 			const s = fullNow.get(k);
 			if (s) named.push(`${shiftAt(s)} filled up before you booked.`);
 			else other += 1;
