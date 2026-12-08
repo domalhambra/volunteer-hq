@@ -140,7 +140,7 @@ describe('workbook shape', () => {
 		const result = locate(workbook);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.columns.priorities['Why (note for Dennis)']).toBe(2);
+		expect(result.columns.priorities!['Why (note for Dennis)']).toBe(2);
 		expect(
 			locate(withRenamedHeader(workbook, 'Priorities', 'Why (note for Dennis)', 'Remarks'))
 		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Why (note for Dennis)' } });

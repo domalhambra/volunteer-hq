@@ -178,7 +178,7 @@ const holds = (cell: unknown, value: string): boolean => same(cell, value);
 
 /** An expected identity cell matches (`sameIdentity`, expecting blank when empty). */
 const holdsIdentity = (cell: unknown, expected: string): boolean =>
-	expected.trim() === '' ? isBlank(cell) : sameIdentity(cell, expected);
+	expected.trim() === '' ? isBlank(cell as Cell | undefined) : sameIdentity(cell, expected);
 
 /**
  * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
