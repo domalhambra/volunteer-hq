@@ -635,7 +635,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		await move();
 		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '30', address: '12 Sample St NE' });
 		expect(await plans()).toMatchObject([{ has: 'dropoff', sheets: 30, deliver_to: '12 Sample St NE' }]);
-		expect(text(html(s.data, null))).toContain("We'll contact you to set when and where to get sheets.");
+		expect(text(html(s.data, null))).toContain("You'll hear from us to schedule drop-off.");
 		expect(text(html(await loadAt('?when=2w'), null))).toContain('I will need them dropped off');
 	});
 

@@ -733,7 +733,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(text(d.body)).toContain(HOME);
 		expect(d.body).toMatch(/value="home"[^>]*checked|checked[^>]*value="home"/);
 		expect(text(d.body)).toContain('Somewhere else');
-		expect(text(d.body)).toContain("We'll contact you to set when and where.");
+		expect(text(d.body)).toContain("You'll hear from us to schedule pickup or drop-off.");
 		expect(text(d.body)).not.toContain('We drop them off');
 		const skipped = await post(token, [key], 'details', 'details', { has: 'dropoff', skip: '1' }, '&has=dropoff');
 		expect(locationOf(skipped).searchParams.get('step')).toBe('back');
@@ -962,7 +962,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			p = await go(token, `${rbase(token, key)}&went=changed&what=Came+at+noon&step=went&go=next`);
 			expect(p.data.step).toBe('sheets');
 			t = text(p.body);
-			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", "We'll contact you to set when and where. Only an organizer collects signed sheets."]) expect(t).toContain(w);
+			for (const w of ['How many signatures did you get?', 'A guess is fine.', 'Signed sheets are precious. How should they get back to us?', 'Please pick them up from me', "I'll bring them to you", "You'll hear from us to schedule pickup or drop-off. Only an organizer collects signed sheets."]) expect(t).toContain(w);
 			// No other shift ahead: no blank-sheets question.
 			expect(t).not.toContain('Do you have blank sheets left');
 			// Next with nothing typed says what is missing, on the same step.
@@ -986,7 +986,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			p = await go(token, rbase(token, key));
 			expect(p.data.step).toBe('thanks');
 			t = text(p.body);
-			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', "We'll contact you to set when and where for the signed sheets.", 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
+			for (const w of ['Thanks, Devon', 'We have your 34 signatures from Test Plaza.', "You'll hear from us to schedule getting the signed sheets back.", 'Your answer about Test Plaza helps us time the next shift there.', 'Book another shift', 'I need more sheets', 'Know a good place to petition? (you can skip this)']) expect(t).toContain(w);
 			expect(primaries(p.body)).toBe(1);
 			expect(await reportRow(key)).toMatchObject({ went: 'yes', signatures: 34, return_how: 'handover', go_back: 'yes', note: 'What was different: Came at noon · Better time: Evenings · Shady' });
 		});
@@ -1031,7 +1031,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(t).not.toContain('Each sheet has 10 signature rows.');
 			p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets&set=blank:more`);
 			t = text(p.body);
-			for (const w of ['Each sheet has 10 signature rows. How many sheets would you like?', 'I can pick them up', "We'll figure out who you can get them from.", 'I will need them dropped off', "We'll contact you to set when and where."]) expect(t).toContain(w);
+			for (const w of ['Each sheet has 10 signature rows. How many sheets would you like?', 'I can pick them up', "We'll figure out who you can get them from.", 'I will need them dropped off', "You'll hear from us to schedule pickup or drop-off."]) expect(t).toContain(w);
 			p = await go(token, `${p.at.replace('&step=sheets', '')}&step=sheets&go=next`);
 			expect(text(p.body)).toContain('Type how many sheets you would like.');
 			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=good&step=check`;
@@ -1170,7 +1170,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			await sendAt(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&place=no&step=check`);
 			const t = text((await go(token, rbase(token, key))).body);
 			expect(t).not.toContain('0 signatures');
-			expect(t).not.toContain("We'll contact you to set when and where for the signed sheets.");
+			expect(t).not.toContain("You'll hear from us to schedule getting the signed sheets back.");
 			expect(t).toContain('Your answer about Test Plaza helps us time the next shift there.');
 		});
 

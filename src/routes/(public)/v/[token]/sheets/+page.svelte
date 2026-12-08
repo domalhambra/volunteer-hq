@@ -71,7 +71,7 @@
 					<label for="want_by">By when?</label>
 					<input id="want_by" type="date" name="want_by" value={data.wantBy} />
 				</div>
-				<p>We'll contact you to set when and where.</p>
+				<p>You'll hear from us to schedule pickup or drop-off.</p>
 			{:else}
 				<div class="field">
 					<label for="sheets">{asks[data.has]}</label>

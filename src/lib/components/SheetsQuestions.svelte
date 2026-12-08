@@ -14,7 +14,7 @@
 	<legend class="l">How do you want to get them?</legend>
 	<label class="choice"><input type="radio" name="how" value="pickup" checked={typed.how === 'pickup'} /><span>I can pick them up <small>We'll figure out who you can get them from.</small></span></label>
 	<label class="choice"><input type="radio" name="how" value="dropoff" checked={typed.how === 'dropoff'} /><span>I will need them dropped off</span></label>
-	<p class="quiet">We'll contact you to set when and where.</p>
+	<p class="quiet">You'll hear from us to schedule pickup or drop-off.</p>
 </fieldset>
 
 <style>

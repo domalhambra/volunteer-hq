@@ -313,7 +313,7 @@ function buddyWords(b: BuddyAnswer): string | null {
 /** The sheets answer in words, on Check and book (4.3). */
 function sheetWords(a: NonNullable<Picks['sheets']>): string {
 	if (a.have) return 'You already have sheets.';
-	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. We'll contact you to set when and where.`;
+	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? "you can pick them up. You'll hear from us to schedule pickup" : "you will need them dropped off. You'll hear from us to schedule drop-off"}.`;
 }
 
 type Group = Awaited<ReturnType<typeof who>>['group'];
