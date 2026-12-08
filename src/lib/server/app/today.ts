@@ -1,10 +1,9 @@
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { hiddenPages, hrefShown } from '../../pages';
-import { addDays, todayIn } from '../../schedule/dates';
+import { todayIn } from '../../schedule/dates';
 import { rowsToFix } from '../mirror/screens';
 import { callRows, fitContext, openBoard } from './callList';
-import { shiftsBetween } from './schedule';
 import { runsAhead, stackCards } from './stages';
 import { fromHome, groupSettings, headlineOf, homeNumbers, stillOut, type Headline } from './homeNumbers';
 import { petitionState } from './petition';
@@ -25,8 +24,6 @@ export async function todayBoard(db: Db, group: Group, now: Date = new Date()): 
 	const ctx = await fitContext(db, group.id, today, group.time_zone, now);
 	const calls = callRows(ctx);
 	const board = openBoard(ctx);
-	const soon = await shiftsBetween(db, group.id, today, addDays(today, 2), { seesPrivate: true }, group.time_zone, now);
-	const checkIn = soon.flatMap((s) => s.people.filter((p) => p.state === 'booked'));
 	const fitting = calls.filter((r) => r.best && r.tier !== 'booked' && r.tier !== 'said-no');
 	const fresh = calls.filter((r) => r.isNew && !r.lastContact);
 	const noPhone = calls.filter((r) => r.tier !== 'said-no' && (r.flags.phoneMissing || r.flags.phoneCheck));
@@ -34,16 +31,23 @@ export async function todayBoard(db: Db, group: Group, now: Date = new Date()): 
 
 	const tiles: Tile[] = [
 		{ key: 'call', n: fitting.length, words: 'to call for open spots', sub: `${calls.filter((r) => r.tier === 'ticked').length} said they are free`, href: '/people/call', state: quiet(fitting.length, 'ready') },
-		{ key: 'new', n: fresh.length, words: 'new, never contacted', sub: null, href: '/people?show=new', state: quiet(fresh.length, 'ask') },
+		{ key: 'new', n: fresh.length, words: 'New volunteers we need to call', sub: null, href: '/people?show=new', state: quiet(fresh.length, 'ask') },
 		{
 			key: 'open',
 			n: board.openSpots,
-			words: 'open spots, 14 days',
+			words: 'Unassigned shifts',
 			sub: board.nobodyFree ? `${board.nobodyFree} with nobody free` : 'someone could go to each',
 			href: '/schedule/open',
 			state: board.nobodyFree ? 'act' : quiet(board.openSpots, 'ready')
 		},
-		{ key: 'checkin', n: checkIn.length, words: 'to check in, next 2 days', sub: 'booked, not confirmed', href: '/schedule?zoom=7', state: quiet(checkIn.length, 'act') }
+		{
+			key: 'priority',
+			n: board.prioritySpots,
+			words: 'unfilled priority spots',
+			sub: '★ and ◆, next 14 days',
+			href: '/schedule/open',
+			state: quiet(board.prioritySpots, 'act')
+		}
 	];
 
 	if (group.petition_on) {

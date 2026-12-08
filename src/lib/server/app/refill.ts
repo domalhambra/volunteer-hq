@@ -242,6 +242,13 @@ export async function spotsFor(
 		if (!reasons.length) continue;
 		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score, priority: priorityOfSpot(prioritySource, s.where.name, s.date) });
 	}
-	out.sort((a, b) => b.score - a.score || priorityRank(a.priority) - priorityRank(b.priority) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
-	return out.slice(0, opts.limit ?? 5);
+	out.sort(
+		(a, b) =>
+			priorityRank(a.priority) - priorityRank(b.priority) ||
+			b.score - a.score ||
+			a.date.localeCompare(b.date) ||
+			a.start.localeCompare(b.start)
+	);
+	const priorityCount = out.filter((s) => s.priority !== null).length;
+	return out.slice(0, Math.max(opts.limit ?? 5, priorityCount));
 }

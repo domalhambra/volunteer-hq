@@ -61,14 +61,16 @@ export const load: PageServerLoad = async (event) => {
 	if (known) {
 		const held = (await myShifts(db, group, known.person.source_key, now)).filter((m) => m.state !== 'cancelled').map((m) => floating(m.shift.date, m.shift.start, m.shift.end));
 		const times = said.times.join(', ');
-		fits = (await openSpots(db, group, now, 14, known.person.source_key))
+		const matching = (await openSpots(db, group, now, 14, known.person.source_key))
 			.filter((s) => s.date >= monday && s.date <= addDays(monday, 6))
 			.filter((s) => said.days.includes(weekday(s.date)))
 			.filter((s) => timesFit(times, s.start))
 			.filter((s) => !said.areas.length || (s.part !== null && said.areas.includes(s.part)))
 			.filter((s) => !overlapsHeld(s, held))
-			.sort(comparePrioritySpots)
-			.slice(0, FITTING)
+			.sort(comparePrioritySpots);
+		const fitLimit = Math.max(FITTING, matching.filter((s) => s.priority != null).length);
+		fits = matching
+			.slice(0, fitLimit)
 			.map((s) => ({ key: s.key, where: s.where, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open, part: s.part, priority: s.priority ?? null }));
 	}
 	return {

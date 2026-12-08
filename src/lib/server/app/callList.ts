@@ -218,6 +218,7 @@ export function openBoard(ctx: Awaited<ReturnType<typeof fitContext>>) {
 		days,
 		rows,
 		openSpots: cells.reduce((n, c) => n + c.open, 0),
+		prioritySpots: cells.filter((c) => c.priority !== null).reduce((n, c) => n + c.open, 0),
 		nobodyFree: cells.filter((c) => c.ticked + c.usual === 0).reduce((n, c) => n + c.open, 0)
 	};
 }

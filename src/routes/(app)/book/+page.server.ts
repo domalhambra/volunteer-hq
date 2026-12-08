@@ -68,6 +68,7 @@ export const load: PageServerLoad = async (event) => {
 		);
 	}
 	const labels = person ? person.labels.filter((l) => l.on && l.kind === 'good-to-know').map((l) => l.name) : [];
+	const fitLimit = Math.max(20, fits.filter((f) => f.priority !== null).length);
 	return {
 		/** A job opened from another page returns there (G23). */
 		from: safeBack(q.get('from'), ''),
@@ -79,7 +80,7 @@ export const load: PageServerLoad = async (event) => {
 		placeKey,
 		placeName: shifts[0]?.where.name ?? (placeKey ? (await placesList(db, org.id, today, org.time_zone)).find((p) => p.key === placeKey)?.name ?? '' : ''),
 		shifts: shifts.map((s) => ({ ...s, reasons: fitOf.get(s.key)?.reasons ?? [] })),
-		fits: person && !placeKey ? fits.slice(0, 12) : [],
+		fits: person && !placeKey ? fits.slice(0, fitLimit) : [],
 		fixedShift,
 		moving,
 		moved: appEdits(org.mode),

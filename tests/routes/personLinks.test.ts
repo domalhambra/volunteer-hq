@@ -569,6 +569,26 @@ describe('links that are turned off, and When are you free', () => {
 		expect((own.data as { done: { fits: { key: string }[] } }).done.fits.map((f) => f.key)).not.toContain('shift:clash-next');
 	});
 
+	test('after sending free times, all 16+ priority spots show first before anything is cut', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		for (let i = 1; i <= 10; i++) {
+			const pk = `place:priority free ${i}`;
+			await db.insert(schema.place).values({ org_id: orgId, source_key: pk, source_row: 0, name: `Priority Free ${i}`, priority: true });
+			await db.insert(schema.shift).values({ org_id: orgId, source_key: `shift:pf${i}`, source_row: 0, place_key: pk, date: '2025-12-11', start_time: '09:00', end_time: '12:00', spots: 1 });
+		}
+		for (let i = 1; i <= 8; i++) {
+			const pk = `place:star free ${i}`;
+			await db.insert(schema.place).values({ org_id: orgId, source_key: pk, source_row: 0, name: `Star Free ${i}` });
+			await db.insert(schema.priority_star).values({ org_id: orgId, place: `Star Free ${i}`, place_key: pk, date: '2025-12-11', row_number: i });
+			await db.insert(schema.shift).values({ org_id: orgId, source_key: `shift:sf${i}`, source_row: 0, place_key: pk, date: '2025-12-11', start_time: '09:00', end_time: '12:00', spots: 1 });
+		}
+		const own = await freePageAt(await send({ from: token, day: '4' }));
+		const fits = (own.data as { done: { fits: { priority: string | null }[] } }).done.fits;
+		expect(fits.filter((f) => f.priority !== null)).toHaveLength(18);
+		expect(fits.slice(0, 8).every((f) => f.priority === 'star')).toBe(true);
+		expect(fits.slice(8, 18).every((f) => f.priority === 'place')).toBe(true);
+	});
+
 	test('the own link page and the free page show no Coming and no swap, and a synced group has no free page', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await freePageAt(await send({ from: token, day: '4' }));
