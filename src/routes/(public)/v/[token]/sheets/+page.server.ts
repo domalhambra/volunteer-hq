@@ -20,9 +20,6 @@ const text = (v: FormDataEntryValue | string | null | undefined) => (String(v ??
 
 type Link = NonNullable<Awaited<ReturnType<typeof fromPersonLink>>>;
 
-/** The address on People, with the unit, or null. */
-const homeOf = (p: Link['person']) => [p.home_address, p.unit].map(text).filter(Boolean).join(', ') || null;
-
 /** The bookings named in the address, each this person's and holding a spot, with how each reads. Null when any is not. */
 async function ownBookings(link: Link, url: URL) {
 	const asked = url.searchParams.getAll('booking').filter(Boolean);
@@ -71,15 +68,13 @@ export const load: PageServerLoad = async (event) => {
 	const out = sheetsOutFrom(await scoped.select(schema.handoff, eq(schema.handoff.person_key, person.source_key)));
 	const plans = (await plansFor(getDb(), group.id, person.source_key)).filter((p) => own.keys.includes(p.booking_key));
 	const plan = plans.find((p) => p.booking_key === own.keys[0]) ?? null;
-	const home = homeOf(person);
 	const spots = group.drop_spots.map((s) => s.name);
 	const first = own.shifts[0];
 	const justTook = event.url.searchParams.get('took') === '1';
 	const days = own.shifts.map((m) => m.shift.date).sort();
 
-	// S3: the way back preselected from the answer (P3); the address a pickup would come to.
+	// S3: the way back preselected from the answer (P3). No address is filled in (Dec 7): the organizer calls.
 	const how: ReturnHow = plan?.return_how ?? 'later';
-	const pickupAddress = (how === 'pickup' ? plan?.return_where : null) ?? plan?.deliver_to ?? home ?? '';
 	const dropRow = !spots.length
 		? 'dropoff'
 		: `dropoff:${spots.find((s) => s.toLowerCase() === (plan?.return_where ?? '').trim().toLowerCase()) ?? spots[0]}`;
@@ -98,11 +93,10 @@ export const load: PageServerLoad = async (event) => {
 		printOwn: group.print_own,
 		spots,
 		sheetsOnRecord: out > 0 ? out : null,
-		home,
 		count: plan?.sheets ?? (out > 0 && has === 'have' ? out : null),
 		wantBy: plan?.want_by ?? days[0] ?? '',
 		pickupAt: plan?.pickup_at ?? '',
-		way: { chosen, pickupAddress, spots }
+		way: { chosen, spots }
 	};
 };
 
@@ -136,7 +130,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const has = HAS.find((h) => h === String(form.get('has') ?? '') && h !== 'unsure');
 		if (!has) return fail(400, { error: 'Choose one of the answers.' });
-		// Skip this keeps the answer and leaves the details out, a drop-off with no address yet; only Next needs one.
+		// Skip this keeps the answer and leaves the details out. No address is asked (Dec 7): a drop-off saves with none, and the organizer calls.
 		const skip = form.get('skip') !== null;
 		const typed = text(form.get('sheets'));
 		// The shared count rule; a bad count reaches saveSheetPlan as NaN, which refuses it.
@@ -145,14 +139,13 @@ export const actions: Actions = {
 		const spots = link.group.drop_spots.map((s) => s.name);
 		const spot = text(form.get('pickup_at'));
 		const wantBy = text(form.get('want_by'));
-		const deliverTo = has === 'dropoff' && !skip ? (form.get('where') === 'home' ? homeOf(link.person) : text(form.get('other'))) : null;
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, {
 			has,
 			sheets: sheets as number | null,
-			deliverTo,
+			deliverTo: null,
 			wantBy: wantBy && ISO_DAY.test(wantBy) ? wantBy : null,
 			pickupAt: !skip && has === 'pickup' && spot && spots.includes(spot) ? spot : null,
-			...(skip && has === 'dropoff' ? { addressLater: true as const } : {})
+			...(has === 'dropoff' ? { addressLater: true as const } : {})
 		});
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, own.keys, 'back'));
@@ -168,7 +161,8 @@ export const actions: Actions = {
 			const how = (['pickup', 'dropoff', 'handover', 'later'] as const).find((h) => h === kind);
 			if (!how) return fail(400, { error: 'Choose how the signed sheets get back to us.' });
 			const where = how === 'pickup' ? text(form.get('pickup_where')) : how === 'dropoff' ? text(name) : null;
-			const done = await saveReturn(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, { how, where });
+			// A pickup keeps only an address typed here, never the one on People (Dec 7).
+			const done = await saveReturn(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, { how, where, addressLater: true });
 			if (!done.ok) return fail(400, { error: done.why });
 		}
 		const words = await thanks(link.group, link.person.source_key, own.keys, new Date());

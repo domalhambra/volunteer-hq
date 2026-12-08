@@ -233,7 +233,7 @@ export function whatHappensNext(has: SheetHas | null): string {
 		case 'print':
 			return 'You print your own: bring them all back after, used or not.';
 		case 'pickup':
-			return 'Your organizer texts you where and when to pick up sheets.';
+			return 'Your organizer calls you about where and when to pick up sheets.';
 		case 'dropoff':
 			return "You'll hear from us to schedule drop-off.";
 		default:

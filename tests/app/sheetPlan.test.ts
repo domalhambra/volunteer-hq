@@ -324,6 +324,15 @@ describe('the way back', () => {
 		expect(await saveReturn(db, orgId, BY, [a.key], { how: 'pickup', where: ' ' })).toEqual({ ok: false, why: 'We need an address to come to.' });
 	});
 
+	test('addressLater keeps a pickup with no address, never the one on People', async () => {
+		const [a] = await bookingsOf(CASEY);
+		await save([a.key], { has: 'have', sheets: 20, deliverTo: null, wantBy: null, pickupAt: null });
+		expect(await saveReturn(db, orgId, BY, [a.key], { how: 'pickup', where: ' ', addressLater: true })).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ return_how: 'pickup', return_where: null });
+		expect(await saveReturn(db, orgId, BY, [a.key], { how: 'pickup', where: '9 Made Up Rd', addressLater: true })).toMatchObject({ ok: true });
+		expect(await planFor(db, orgId, a.key)).toMatchObject({ return_where: '9 Made Up Rd' });
+	});
+
 	test('one Undo reverses the way back on every booking', async () => {
 		const [a, b] = await bookingsOf(CASEY);
 		await save([a.key, b.key]);

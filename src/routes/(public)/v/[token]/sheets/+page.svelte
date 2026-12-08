@@ -50,18 +50,6 @@
 		<form method="POST" action={`?/details&${data.bookingQs}`} class="column">
 			<input type="hidden" name="has" value={data.has} />
 			{#if data.has === 'dropoff'}
-				<fieldset class="field">
-					<legend>Your address</legend>
-					{#if data.home}
-						<!-- B17: each radio is named by its own words, not its value. -->
-						<label class="choice" for="where-home"><input id="where-home" type="radio" name="where" value="home" checked aria-label={`At ${data.home}`} />At {data.home}</label>
-						<label class="choice" for="where-other"><input id="where-other" type="radio" name="where" value="other" aria-label="Somewhere else" />Somewhere else</label>
-					{:else}
-						<input type="hidden" name="where" value="other" />
-					{/if}
-					<label for="other" class="quiet">{data.home ? 'The other address' : 'The address'}</label>
-					<input id="other" type="text" name="other" autocomplete="street-address" required={!data.home} />
-				</fieldset>
 				<div class="field">
 					<label for="sheets">About how many sheets do you need?</label>
 					<input id="sheets" type="number" inputmode="numeric" min="0" name="sheets" value={data.count ?? ''} />
@@ -71,7 +59,8 @@
 					<label for="want_by">By when?</label>
 					<input id="want_by" type="date" name="want_by" value={data.wantBy} />
 				</div>
-				<p>You'll hear from us to schedule pickup or drop-off.</p>
+				<!-- No address is asked (Dec 7): the organizer calls to set up where and when. -->
+				<p>We'll call you to set up when and where to bring them.</p>
 			{:else}
 				<div class="field">
 					<label for="sheets">{asks[data.has]}</label>
@@ -79,7 +68,7 @@
 					<span class="quiet">{data.has === 'print' ? 'A guess is fine. Bring them all back after the shift, used or not.' : 'A guess is fine.'}</span>
 				</div>
 				{#if data.has === 'pickup'}
-					<p>Your organizer will text you where and when to pick them up.</p>
+					<p>Your organizer will call you about where and when to pick them up.</p>
 					{#if data.spots.length}
 						<fieldset class="field">
 							<legend>Where is easiest?</legend>
@@ -101,13 +90,10 @@
 		<form method="POST" action={`?/back&${data.bookingQs}`} class="column">
 			<fieldset class="field">
 				<legend class="quiet">Choose one</legend>
-				<label class="choice"><input type="radio" name="way" value="pickup" checked={data.way.chosen === 'pickup'} />{data.way.pickupAddress ? `Pick them up from me at ${data.way.pickupAddress}` : 'Pick them up from me'}</label>
-				{#if data.way.pickupAddress}
-					<input type="hidden" name="pickup_where" value={data.way.pickupAddress} />
-				{:else}
-					<label for="pickup_where" class="quiet">The address to come to</label>
-					<input id="pickup_where" type="text" name="pickup_where" autocomplete="street-address" />
-				{/if}
+				<label class="choice"><input type="radio" name="way" value="pickup" checked={data.way.chosen === 'pickup'} />Pick them up from me</label>
+				<!-- Never filled in from People (Dec 7): an address is optional; without one the organizer calls. -->
+				<label for="pickup_where" class="quiet">The address to come to, if you want to give one</label>
+				<input id="pickup_where" type="text" name="pickup_where" autocomplete="street-address" />
 				{#if data.way.spots.length}
 					{#each data.way.spots as s (s)}
 						<label class="choice"><input type="radio" name="way" value={`dropoff:${s}`} checked={data.way.chosen === `dropoff:${s}`} />I'll drop them at the {s}</label>
