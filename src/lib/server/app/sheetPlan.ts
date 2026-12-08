@@ -199,7 +199,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		await releaseBookingKey(t, orgId, b.source_key, person.source_key);
 		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
 		// The way back already chosen stays; otherwise it follows how the sheets come (P3).
-		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt }, homeOf(person));
+		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt });
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
 		const line = sheetLine({ ...fields, giver_day: had?.giver_day ?? null, return_how: null, return_where: null }, today);
 		words = `Sheets for ${short}: ${line}.`;
@@ -317,12 +317,16 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	return { ok: true, words: `Saved. ${words}`, change: first };
 }
 
+/** A way back to save. `addressLater` keeps a pickup with no address given, unfilled. */
+export type ReturnAnswer = { how: ReturnHow; where: string | null; addressLater?: true };
+
 /**
  * Saves the way back on each booking's plan (S3). A pickup with no address
- * given takes the one on People, and refuses when there is none. One batch per
+ * given takes the one on People, and refuses when there is none, unless
+ * `addressLater`: the volunteer's own page, where the organizer calls to set it up (Dec 7). One batch per
  * save (PF9); in a synced group each plan's stack is written (PF5).
  */
-export async function saveReturn(db: Db, orgId: string, by: string, bookingKeys: string[], r: { how: ReturnHow; where: string | null }, opts: Options = {}): Promise<PlanResult> {
+export async function saveReturn(db: Db, orgId: string, by: string, bookingKeys: string[], r: ReturnAnswer, opts: Options = {}): Promise<PlanResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
 	const result = await inGroup(db, orgId, (t) => saveReturnIn(t, orgId, by, bookingKeys, r, now, sent, false));
@@ -340,7 +344,7 @@ export async function saveReturnIn(
 	orgId: string,
 	by: string,
 	bookingKeys: string[],
-	r: { how: ReturnHow; where: string | null },
+	r: ReturnAnswer,
 	now: Date,
 	sent: { queued: boolean },
 	fromWorkbook: boolean
@@ -352,8 +356,8 @@ export async function saveReturnIn(
 	const plans = await scoped.select(schema.sheet_plan, inArray(schema.sheet_plan.booking_key, bookings.map((b) => b.source_key)));
 	if (plans.length !== bookings.length) return { ok: false, why: 'Answer the sheets question first.' };
 	let where = r.how === 'pickup' || r.how === 'dropoff' ? text(r.where) : null;
-	if (r.how === 'pickup' && !where) where = homeOf(person);
-	if (r.how === 'pickup' && !where && !fromWorkbook) return { ok: false, why: 'We need an address to come to.' };
+	if (r.how === 'pickup' && !where && !r.addressLater) where = homeOf(person);
+	if (r.how === 'pickup' && !where && !fromWorkbook && !r.addressLater) return { ok: false, why: 'We need an address to come to.' };
 
 	const who = { by, batch: newBatch() };
 	const words = `Way back for ${shortName(person.name)}: ${returnLine(r.how, where)}.`;

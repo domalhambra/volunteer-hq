@@ -30,7 +30,7 @@ Why: the organizers may call, text or email; "message" promised one way. Dom, 20
 
 ## 5. No drop-off address on Check and book (S2-7)
 
-What: Check and book no longer says "We drop them at <address>" or asks for an address. The old sheets page's drop-off legend reads "Your address", and what happens next says "You'll hear from us to schedule drop-off." The Sheet log's Deliver to is still filled from People.
+What: Check and book no longer says "We drop them at <address>" or asks for an address. The old sheets page asks no drop-off address either (Dec 7): it says "We'll call you to set up when and where to bring them." The Sheet log's Deliver to is still filled from People.
 
 Why: the page promised a drop-off at an address before the organizers had set one (S2-7).
 

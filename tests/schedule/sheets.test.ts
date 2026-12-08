@@ -79,36 +79,31 @@ describe('returnLine', () => {
 
 describe('returnDefault', () => {
 	test('the return default follows how the sheets came', () => {
-		const home = '40 Example Rd NE';
-		expect(returnDefault({ has: 'dropoff', deliver_to: '12 Sample St NE', pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'dropoff', deliver_to: '12 Sample St NE', pickup_at: null })).toEqual({
 			how: 'pickup',
 			where: '12 Sample St NE'
 		});
-		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: 'Office front desk' }, home)).toEqual({
+		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: 'Office front desk' })).toEqual({
 			how: 'dropoff',
 			where: 'Office front desk'
 		});
-		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'dropoff',
 			where: null
 		});
-		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null }, home)).toEqual({
-			how: 'pickup',
-			where: home
-		});
-		expect(returnDefault({ has: 'print', deliver_to: null, pickup_at: null }, home)).toEqual({
-			how: 'pickup',
-			where: home
-		});
-		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null }, null)).toEqual({
+		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});
-		expect(returnDefault({ has: 'unsure', deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'print', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});
-		expect(returnDefault({ has: null, deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'unsure', deliver_to: null, pickup_at: null })).toEqual({
+			how: 'later',
+			where: null
+		});
+		expect(returnDefault({ has: null, deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});
@@ -279,7 +274,7 @@ describe('words', () => {
 	test('what happens next is worded from the sign-up answer', () => {
 		expect(whatHappensNext('have')).toBe('You have sheets: bring them, and a pen.');
 		expect(whatHappensNext('print')).toBe('You print your own: bring them all back after, used or not.');
-		expect(whatHappensNext('pickup')).toBe('Your organizer texts you where and when to pick up sheets.');
+		expect(whatHappensNext('pickup')).toBe('Your organizer calls you about where and when to pick up sheets.');
 		expect(whatHappensNext('dropoff')).toBe("You'll hear from us to schedule drop-off.");
 		const none =
 			'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';

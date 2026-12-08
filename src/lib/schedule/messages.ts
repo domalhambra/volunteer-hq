@@ -114,7 +114,7 @@ export function reminderSheetsLine(plan: PlanLike | null, run: RunLike | null, l
 			return 'Bring the sheets you printed.';
 		case 'pickup': {
 			const spot = [plan.pickup_at?.trim(), plan.giver_day ? weekdayWords(plan.giver_day) : null].filter(Boolean).join(', ');
-			return `Pick up your sheets: ${spot || 'your organizer will text you where'}.`;
+			return `Pick up your sheets: ${spot || 'your organizer will call you about where'}.`;
 		}
 		case 'dropoff': {
 			const at = plan.deliver_to?.trim() ? ` at ${plan.deliver_to.trim()}` : '';

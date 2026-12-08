@@ -107,15 +107,15 @@ For several bookings the first line reads "You took 3 spots. They are on your li
 
 - Yes, I have sheets: "**About how many blank sheets do you have?**" A number field, prefilled with the record's count when there is one. Hint: "A guess is fine."
 - I'll print my own: "**About how many will you print?**" A number field. Hint: "A guess is fine. Bring them all back after the shift, used or not."
-- I'll pick some up: "**About how many sheets do you need?**" A number field. Then: "Your organizer will text you where and when to pick them up." When the group has drop spots (11.1), the volunteer may choose one as the place: "Where is easiest?" with one row key per spot and "Wherever the organizer says" selected.
-- Please drop some off: "**Where should we drop them off?**" Radio rows: the address on People (address and unit) when there is one, selected; "Somewhere else" with a text field under it. This field is required: "We need an address to bring them to." Then "**About how many sheets do you need?**" A number field, "A guess is fine." Then "**By when?**", a date field with the shift day filled in (`sheet_plan.want_by`), so the tag can say "by Thursday". Then the line: "We drop them off before your shift."
+- I'll pick some up: "**About how many sheets do you need?**" A number field. Then: "Your organizer will call you about where and when to pick them up." (Dec 7: arranged by phone.) When the group has drop spots (11.1), the volunteer may choose one as the place: "Where is easiest?" with one row key per spot and "Wherever the organizer says" selected.
+- Please drop some off: no address is asked or shown (Dec 7); the plan is saved with none (`addressLater`). "**About how many sheets do you need?**" A number field, "A guess is fine." Then "**By when?**", a date field with the shift day filled in (`sheet_plan.want_by`), so the tag can say "by Thursday". Then the line: "We'll call you to set up when and where to bring them."
 - Not sure yet: no S2. The volunteer goes to S3 with nothing chosen, and the organizer is asked to follow up (8.4).
 
 **Screen S3, the way back** (optional).
 
 > **After your shift, how will the signed sheets get back to us?**
 >
-> ( ) Pick them up from me at 12 Sample St NE *(the address given, else the one on People; "Pick them up from me" when there is none, with an address field under it)*
+> ( ) Pick them up from me *(with an optional address field under it that starts empty; nothing is filled in from the plan or People, Dec 7, and a pickup saves with no address when it is left empty)*
 > ( ) I'll drop them at the office front desk *(one row per drop spot; "I'll drop them off" when the group has none)*
 > ( ) I'll hand them to the organizer at the shift
 > ( ) I'll decide after the shift
@@ -124,7 +124,7 @@ For several bookings the first line reads "You took 3 spots. They are on your li
 >
 > [Save] *(primary)*   Skip this *(link)*
 
-The default selected row follows P3: drop-off → pick up from the same address; pick up → drop at the place they picked up from (the chosen drop spot, else "I'll drop them off"); have or print → pick up from the address on People, else "I'll decide after the shift".
+The default selected row follows P3: drop-off → pick up from the same address; pick up → drop at the place they picked up from (the chosen drop spot, else "I'll drop them off"); have or print → "I'll decide after the shift" (since Dec 7, never a pickup at the address on People).
 
 **After Save**, back to `/v/<token>` with the note: "Thank you. Sheets: we drop about 10 at 12 Sample St NE before Saturday. After the shift: we pick them up from the same address." The words come from the plan (`sheetLine` and `returnLine`, 5.6).
 
@@ -234,7 +234,7 @@ W2 stays: the reported count also goes to With circulator on the booking's own S
 
 `sheetLine(plan, today)` and `returnLine(plan)` give the phrases used on the volunteer's note, the reminder and the tag. Examples: "Has sheets, about 20"; "Prints their own, about 15"; "Will pick up 30 sheets, office front desk, Friday after 5"; "Needs a drop-off, 40 sheets, 12 Sample St NE, by Thursday"; "No answer yet". Return: "After: pick up from 12 Sample St NE"; "After: drops them at the office front desk"; "After: hands them to the organizer at the shift"; "After: decides after the shift".
 
-Task 12's sign-up "What happens next" step about sheets reads, by answer: "You have sheets: bring them, and a pen." / "You print your own: bring them all back after, used or not." / "Your organizer texts you where and when to pick up sheets." / "Your organizer drops sheets at the address you gave before your first spot." / no answer: "Before your first spot: your organizer gets petition sheets to you and tells you where to meet." (Task 12's own words.)
+Task 12's sign-up "What happens next" step about sheets reads, by answer: "You have sheets: bring them, and a pen." / "You print your own: bring them all back after, used or not." / "Your organizer calls you about where and when to pick up sheets." / "Your organizer drops sheets at the address you gave before your first spot." / no answer: "Before your first spot: your organizer gets petition sheets to you and tells you where to meet." (Task 12's own words.)
 
 ### 5.7 Mode changes
 
@@ -384,7 +384,7 @@ One `shift_report` row per booking (section 11), saved step by step.
 
 - has sheets: "Bring your petition sheets and a pen."
 - prints own: "Bring the sheets you printed."
-- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will text you where'>."
+- picks up: "Pick up your sheets: <spot and time when given, else 'your organizer will call you about where'>."
 - drop-off, run planned: "Avery drops off 40 sheets at 12 Sample St NE on Thursday."
 - drop-off, not planned yet: "We drop off sheets at 12 Sample St NE before your shift."
 - no answer, with a link: "Do you have petition sheets? Tell us here: <link>/sheets?booking=<key>"

@@ -79,7 +79,7 @@ describe('messages', () => {
 			expect(reminderSheetsLine(plan({ has: 'print' }), null, null)).toBe('Bring the sheets you printed.');
 			// PF18: the day is the plan's giver_day; no record holds a time of day.
 			expect(reminderSheetsLine(plan({ has: 'pickup', pickup_at: 'Office front desk', giver_day: '2025-12-05' }), null, null)).toBe('Pick up your sheets: Office front desk, Friday.');
-			expect(reminderSheetsLine(plan({ has: 'pickup' }), null, null)).toBe('Pick up your sheets: your organizer will text you where.');
+			expect(reminderSheetsLine(plan({ has: 'pickup' }), null, null)).toBe('Pick up your sheets: your organizer will call you about where.');
 			expect(reminderSheetsLine(plan({ has: 'dropoff', sheets: 40, deliver_to: '12 Sample St NE' }), { runner: 'Avery Sample', date: '2025-12-04', sheets: 40 }, null)).toBe('Avery drops off 40 sheets at 12 Sample St NE on Thursday.');
 			expect(reminderSheetsLine(plan({ has: 'dropoff', deliver_to: '12 Sample St NE' }), null, null)).toBe('We drop off sheets at 12 Sample St NE before your shift.');
 			expect(reminderSheetsLine(plan({ has: 'dropoff', deliver_to: '12 Sample St NE' }), { runner: null, date: '2025-12-04', sheets: null }, null)).toBe('We drop off sheets at 12 Sample St NE before your shift.');

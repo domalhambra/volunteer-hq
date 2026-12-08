@@ -85,8 +85,8 @@ describe('the app writes the plan to Shifts (W14)', () => {
 		const c = await caseysBooking();
 		expect((await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer })).ok).toBe(true);
 		expect(cell(g, c.id, 'Sheets plan')).toBe('Has sheets');
-		// Casey has an address on People, so the app guesses a pickup from it (P3), and keeps the guess to itself.
-		expect((await planFor(db, orgId, c.key))?.return_how).toBe('pickup');
+		// Casey has an address on People, but the app guesses no pickup from it (Dec 7): the way back waits, and stays in the app.
+		expect((await planFor(db, orgId, c.key))?.return_how).toBe('later');
 		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes.every((w) => w.written_at)).toBe(true);
@@ -106,7 +106,7 @@ describe('the app writes the plan to Shifts (W14)', () => {
 		expect((await planFor(db, orgId, c.key))?.return_answered_at).not.toBeNull();
 		if (!r.ok) return;
 		await undoWithSheetLog(db, orgId, r.change, BY);
-		expect((await planFor(db, orgId, c.key))?.return_how).toBe('pickup');
+		expect((await planFor(db, orgId, c.key))?.return_how).toBe('later');
 		// The guess is back, unanswered: the app takes its words off the cell.
 		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
 		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': '' }]);
@@ -166,7 +166,7 @@ describe('the app takes in a plan typed on Shifts (W14)', () => {
 		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
 		expect((await read(g)).ok).toBe(true);
 		const plan = await planFor(db, orgId, c.key);
-		expect(plan).toMatchObject({ has: 'print', answered_by: 'workbook', return_how: 'pickup', return_answered_at: null });
+		expect(plan).toMatchObject({ has: 'print', answered_by: 'workbook', return_how: 'later', return_answered_at: null });
 		// The guessed way back stays in the app: nothing goes to the Return plan cell.
 		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
 		expect(pending).toEqual([]);
