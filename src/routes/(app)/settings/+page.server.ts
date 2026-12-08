@@ -194,6 +194,8 @@ export const actions: Actions = {
 		const { org } = organizer(event);
 		const url = String((await event.request.formData()).get('url') ?? '').trim();
 		if (url && !/^https:\/\/\S+$/.test(url)) return fail(400, { error: 'Paste the whole address, starting with https://' });
+		// The answers sheet asks volunteers to sign in and request access. Only the form itself is open to them.
+		if (/^https:\/\/docs\.google\.com\/spreadsheets\//.test(url)) return fail(400, { error: "That is the form's answers sheet, which volunteers cannot open. In Google Forms, press Send and copy the form's link." });
 		await updateGroup(getDb(), org.id, { setup_form_url: url || null });
 		flash(event.cookies, url ? 'Saved. Someone not found goes to the Onboarding form.' : 'Saved. The Onboarding form address is removed.');
 		redirect(303, back);

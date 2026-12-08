@@ -52,7 +52,16 @@ const phoneDigits = (text: string) => text.replace(/\D/g, '').replace(/^1(\d{10}
  * person must match; two people with that phone or email find no one. Answers
  * the key only: the page shows nothing about the person, not even a name.
  */
-export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): Promise<{ personKey: string } | null> {
+/** A name's first word, for telling apart people who share a phone: case-blind, accents dropped. */
+const firstWord = (name: string | null | undefined) =>
+	(name ?? '').trim().split(/\s+/)[0].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * The person a typed phone number or email names. Several people on one phone (a household):
+ * `shared`, and the finder asks for a first name, which picks the one whose People name starts
+ * with it. The answer never says who else uses the number.
+ */
+export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string, first?: string): Promise<{ personKey: string } | { shared: true } | null> {
 	const text = typed.trim();
 	if (!text) return null;
 	const people = (await forOrg(db, orgId).select(schema.person)).filter((p) => !p.archived);
@@ -60,6 +69,11 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string): 
 	const byPhone = digits.length >= 10 ? people.filter((p) => p.phone && phoneDigits(p.phone) === digits) : [];
 	const email = text.includes('@') ? text.toLowerCase() : null;
 	const byEmail = email ? people.filter((p) => p.email?.trim().toLowerCase() === email) : [];
+	if (byPhone.length > 1) {
+		const want = firstWord(first);
+		const named = want ? byPhone.filter((p) => firstWord(p.name) === want) : [];
+		return named.length === 1 ? { personKey: named[0].source_key } : { shared: true };
+	}
 	const found = byPhone.length ? byPhone : byEmail;
 	if (found.length !== 1) return null;
 	return { personKey: found[0].source_key };

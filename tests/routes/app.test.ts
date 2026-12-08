@@ -814,6 +814,13 @@ describe('settings', () => {
 		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0].setup_form_url).toBe('https://forms.example.org/setup');
 	});
 
+	test("Settings refuses a form's answers sheet as the Onboarding form link: volunteers cannot open it", async () => {
+		const sheet = 'https://docs.google.com/spreadsheets/d/made-up-sheet/edit?usp=sharing';
+		const r = await outcome(async () => settings.actions.setupform(await eventFor(db, orgId, { form: { url: sheet } })));
+		expect(r.returned).toMatchObject({ status: 400, data: { error: expect.stringContaining('answers sheet') } });
+		expect((await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0].setup_form_url).not.toBe(sheet);
+	});
+
 	test('Settings saves How volunteers reach you and refuses an email with no @', async () => {
 		expect(await page()).toContain('How volunteers reach you');
 		const bad = await outcome(async () => settings.actions.reach(await eventFor(db, orgId, { form: { name: 'Jordan Example', phone: '(202) 555-0100', email: 'organizer.example.org' } })));
