@@ -2,7 +2,7 @@
 
 Status: current
 
-This guide is for Dennis. It puts a small script into the Volunteer HQ workbook that drafts or sends the Welcome email from Gmail after a volunteer's onboarding call. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-07-welcome-email-script-design.md`.
+This guide is for Dom and Dennis. It puts a small script into the Volunteer HQ workbook that drafts or sends the Welcome email from Gmail after a volunteer's onboarding call. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-07-welcome-email-script-design.md`.
 
 ## What it does
 
@@ -16,19 +16,25 @@ It also checks every five minutes, so it picks up rows the app fills in. A row w
 
 To send the email again to someone, clear their Welcome email sent cell. To make sure someone never gets it, type anything in that cell, such as `skip`.
 
+## Who does what
+
+- **Dom does steps 1 to 3**, as an editor of the workbook, from Dom's own account: the People column, the Email templates rows, and pasting the script in.
+- **Dennis does step 4**, signed in as **dennis@jainfordc.com**: running the install once and selecting Allow. The script runs and sends as whoever does step 4, so it must be Dennis's campaign account. If anyone else does it, the send as check stops every run and nothing is drafted or sent.
+- **Step 5**, the test, can start with either of them, but the draft lands in the campaign Gmail, so Dennis checks it.
+
 ## What you need
 
-- To be signed in to Google as **dennis@jainfordc.com**. The script sends from whichever account installs it, so this matters.
-- Edit access to the workbook.
+- For steps 1 to 3: edit access to the workbook.
+- For step 4: dennis@jainfordc.com signed in to Google, with edit access to the workbook.
 - The three files from the app's code: `apps-script/welcome/Core.js`, `apps-script/welcome/Main.js` and `apps-script/welcome/appsscript.json`. Dom can send them to you.
 
-## Step 1. Add the column on People
+## Step 1. Add the column on People (Dom)
 
 1. Open the People tab.
 2. In the first empty column on the right, type this header exactly: `Welcome email sent`
 3. Leave the cells under it blank.
 
-## Step 2. Add five rows to Email templates
+## Step 2. Add five rows to Email templates (Dom)
 
 On the Email templates tab, add these five rows below the others. The name goes in column A and the value in column C. Leave column B as you like.
 
@@ -38,7 +44,7 @@ On the Email templates tab, add these five rows below the others. The name goes 
 | `welcome email` | The words of the email. It must have `{your link}` in it somewhere. |
 | `welcome mode` | `Draft` |
 | `send as` | `dennis@jainfordc.com` |
-| `welcome from` | Today's date. Pick it from the calendar in the cell. |
+| `welcome from` | The date Dennis does step 4. Pick it from the calendar in the cell. |
 
 About the words:
 
@@ -47,11 +53,11 @@ About the words:
 - No other fill-ins work in this email. If the script finds one, it sends nothing and emails you about it.
 - A whole line in [square brackets] is left out of the email. Use it for notes to yourself or to Lea, like `[Lea: add the instructions link here]`.
 
-About welcome from: anyone onboarded before this date never gets the email. That stops the script from emailing everyone you have already onboarded.
+About welcome from: anyone onboarded before this date never gets the email. That stops the script from emailing everyone you have already onboarded. Send those volunteers their link from Messages instead.
 
-## Step 3. Put the script in the workbook
+## Step 3. Put the script in the workbook (Dom)
 
-1. In the workbook, open **Extensions**, then **Apps Script**. Check the account shown at the top right is dennis@jainfordc.com.
+1. In the workbook, open **Extensions**, then **Apps Script**. Any editor's account can do this step.
 2. The workbook already has its own script in there. Leave every file that is already there alone.
 3. Next to **Files**, select the plus sign, then **Script**. Name it `WelcomeCore`. Delete what is in the new file, and paste in all of `Core.js`.
 4. Do the same again for a file named `WelcomeMain`, and paste in all of `Main.js`.
@@ -63,12 +69,13 @@ About welcome from: anyone onboarded before this date never gets the email. That
    - Save.
 8. In the workbook, open **File**, then **Settings**, and check that its time zone is also Eastern Time. If the two time zones differ, the script stops and emails you.
 
-## Step 4. Turn it on
+## Step 4. Turn it on (Dennis)
 
-1. In the Apps Script editor, open `WelcomeMain`.
-2. In the list of functions at the top, pick `installTriggers`, then select **Run**.
-3. Google shows a permission screen. Pick dennis@jainfordc.com, check what it asks for (your spreadsheet, making and sending Gmail, running on a schedule, and your email address), and select **Allow**. If Google says the app is not verified, select **Advanced**, then go to the project. This is your own script.
-4. When it finishes, open **Triggers** (the clock on the left). You should see two: `onEditWelcome` on edit, and `runWelcome` every five minutes.
+1. Sign in to Google as dennis@jainfordc.com, open the workbook, then **Extensions**, then **Apps Script**. Check the account shown at the top right is dennis@jainfordc.com.
+2. In the Apps Script editor, open `WelcomeMain`.
+3. In the list of functions at the top, pick `installTriggers`, then select **Run**.
+4. Google shows a permission screen. Pick dennis@jainfordc.com, check what it asks for (your spreadsheet, making and sending Gmail, running on a schedule, and your email address), and select **Allow**. If Google says the app is not verified, select **Advanced**, then go to the project. This is your own script.
+5. When it finishes, open **Triggers** (the clock on the left). You should see two: `onEditWelcome` on edit, and `runWelcome` every five minutes.
 
 Run `installTriggers` only once. Running it again is safe: it removes its own two triggers first, and it never touches the workbook's other triggers.
 
