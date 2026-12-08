@@ -213,7 +213,7 @@ export async function spotsFor(
 	const cantHelp = contacts.filter((c) => c.kind === 'cant-help').sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.at ?? null;
 	const out: Spot[] = [];
 	for (const s of shifts) {
-		if (s.open <= 0 || heldKeys.has(s.key)) continue;
+		if (s.open <= 0 || !s.where.offered || heldKeys.has(s.key)) continue;
 		// A shift that has already started, in the group's zone, is no spot to offer.
 		if (zonedInstant(s.date, s.start, zone) <= now) continue;
 		const end = shiftEnd(s.start, s.end);

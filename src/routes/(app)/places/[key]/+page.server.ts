@@ -38,7 +38,8 @@ export const load: PageServerLoad = async (event) => {
 					area: found.place.quadrant,
 					days: [...new Set(found.rules.map((r) => r.weekday))],
 					times,
-					spots: found.rules[0]?.spots ?? found.place.people_wanted ?? 2
+					// The repeating shifts' spots, else the next Shifts row's, else 2.
+					spots: found.rules[0]?.spots ?? found.shifts[0]?.spots ?? 2
 				}
 			: null,
 		editing: event.url.searchParams.get('edit') === '1' && appEdits(org.mode),

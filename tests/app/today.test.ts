@@ -33,6 +33,8 @@ describe('the Today board', () => {
 	});
 
 	test('unfilled priority spots (★ and ◆) are counted, without a to-check-in tile', async () => {
+		// The made-up events are offered (Send volunteers ticked); an event that is not is counted nowhere.
+		await db.update(schema.event).set({ bookable: true }).where(eq(schema.event.org_id, orgId));
 		const tiles = await todayBoard(db, await group(), NOW);
 		expect(tiles.find((t) => t.key === 'checkin')).toBeUndefined();
 		const priority = tiles.find((t) => t.key === 'priority')!;

@@ -123,8 +123,8 @@ export function publicShift(s: ShiftView, priority: PriorityKind = null): Public
 export type OpenSpot = PublicShift;
 
 /**
- * Open spots a volunteer can take: not private, not started, in the next `days`
- * days. In a synced group, none for a person without the Onboarding form on file.
+ * Open spots a volunteer can take: offered (Send volunteers ticked), not
+ * private, not started, in the next `days` days. In a synced group, none for a person without the Onboarding form on file.
  */
 export async function openSpots(db: Db, group: Group, now: Date, days = 14, self?: string): Promise<OpenSpot[]> {
 	return (await bookable(db, group, now, days, self)).filter((s) => s.open > 0);
@@ -148,8 +148,6 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 		describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now),
 		loadPrioritySource(db, group.id, today)
 	]);
-	const events = await scoped.select(schema.event, gte(schema.event.date, today));
-	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
 	// fill (one row per spot), and never more spots than free rows.
 	const rowsFree = new Map<string, number>();
@@ -160,7 +158,8 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 	return views
 		.map((s) => (rowsFree.has(s.key) ? { ...s, open: Math.min(s.open, rowsFree.get(s.key)!) } : s))
 		.filter((s) => zonedInstant(s.date, s.start, group.time_zone) > now)
-		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
+		// Send volunteers unticked (a place) or not bookable (an event): offered nowhere.
+		.filter((s) => s.where.offered)
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
 		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.date)));
 }
