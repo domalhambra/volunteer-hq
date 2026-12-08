@@ -20,7 +20,7 @@ import {
 	sheetIdFromLink
 } from '../../src/lib/server/mirror/fetch';
 import { PRIORITY_DATA, TABS, tabsToRead } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withoutTab, withPlaces } from '../fixtures/workbook';
+import { makeWorkbook, withoutTab, withPlaces, withRetiredTabs } from '../fixtures/workbook';
 import { fakeGoogle, failingGoogle, SHEET_ID, token, type Call } from './google';
 
 const KEY = JSON.stringify({ client_email: 'reader@made-up.iam.example.com', private_key: 'not-a-key' });
@@ -114,6 +114,20 @@ describe('fetchWorkbook', () => {
 		const ranges = new URL(calls[1].url).searchParams.getAll('ranges');
 		expect(ranges).toContain("'Places'");
 		expect(ranges).not.toContain("'Locations'");
+	});
+
+	test('retired Priorities and signup tabs are neither required nor fetched', async () => {
+		const plainCalls: Call[] = [];
+		const plain = await fetchWorkbook(SHEET_ID, fakeGoogle(makeWorkbook(), plainCalls), { token });
+		expect(plain.ok).toBe(true);
+
+		const oldCalls: Call[] = [];
+		const withOld = await fetchWorkbook(SHEET_ID, fakeGoogle(withRetiredTabs(makeWorkbook()), oldCalls), { token });
+		expect(withOld).toEqual(plain);
+		const ranges = new URL(oldCalls[1].url).searchParams.getAll('ranges');
+		for (const tab of ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)']) {
+			expect(ranges).not.toContain(`'${tab}'`);
+		}
 	});
 
 	test('an absent tab is left out, and is the only tab left out', async () => {

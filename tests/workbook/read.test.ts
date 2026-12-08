@@ -14,6 +14,7 @@ import {
 	withExtraColumn,
 	withLeftoverRows,
 	withRenamedHeader,
+	withRetiredTabs,
 	withoutTab
 } from '../fixtures/workbook';
 
@@ -750,5 +751,30 @@ describe('the Sheet log', () => {
 	test('a pickup with no count turns in the reported signatures', () => {
 		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Signatures reported': 17 }]));
 		expect(result.handoffs.find((h) => h.key === 'sheetlog:S0020:back')).toMatchObject({ whatHappened: 'Filled sheets picked up', signatures: 17 });
+	});
+});
+
+describe('retired Priorities and signup tabs', () => {
+	const RETIRED = ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)'] as const;
+
+	test('a workbook with none of the four retired tabs reads with no missing-tab error or problems', () => {
+		const wb = makeWorkbook();
+		for (const tab of RETIRED) expect(wb[tab]).toBeUndefined();
+		const result = readWorkbook(wb);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.problems).toEqual([]);
+		for (const tab of RETIRED) expect(result.counts[tab]).toBeUndefined();
+		expectBalanced(result);
+	});
+
+	test('a workbook that still has the four retired tabs reads identically and ignores them', () => {
+		const plain = read(makeWorkbook());
+		const withOld = read(withRetiredTabs(makeWorkbook()));
+		expect(withOld.problems).toEqual([]);
+		expect(withOld.counts).toEqual(plain.counts);
+		expect(withOld.people).toEqual(plain.people);
+		expect(withOld.originals).toEqual(plain.originals);
+		expect(withOld.originals.some((o) => (RETIRED as readonly string[]).includes(o.tab))).toBe(false);
 	});
 });

@@ -5,7 +5,8 @@ import {
 	withColumnsSwapped,
 	withExtraColumn,
 	withoutTab,
-	withRenamedHeader
+	withRenamedHeader,
+	withRetiredTabs
 } from '../fixtures/workbook';
 
 describe('workbook shape', () => {
@@ -135,12 +136,12 @@ describe('workbook shape', () => {
 	});
 
 	test('the old Priorities and signup tabs are ignored whether present or absent', () => {
-		let without = makeWorkbook();
+		const without = makeWorkbook();
 		for (const tab of ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)']) {
-			without = withoutTab(without, tab);
+			expect(without[tab]).toBeUndefined();
 		}
 		expect(locate(without).ok).toBe(true);
-		const withIt = locate(makeWorkbook());
+		const withIt = locate(withRetiredTabs(without));
 		expect(withIt.ok).toBe(true);
 		if (withIt.ok) {
 			expect('priorities' in withIt.columns).toBe(false);
@@ -151,7 +152,9 @@ describe('workbook shape', () => {
 	});
 
 	test('locate succeeds even if Priorities has a renamed header', () => {
-		const result = locate(withRenamedHeader(makeWorkbook(), 'Priorities', 'Why (note for Dennis)', 'Remarks'));
-		expect(result.ok).toBe(true);
+		const wb = withRetiredTabs(makeWorkbook());
+		const grid = wb['Priorities'].map((r) => r.slice());
+		grid[3] = grid[3].map((c) => (c === 'Why (note for Dennis)' ? 'Remarks' : c));
+		expect(locate({ ...wb, Priorities: grid }).ok).toBe(true);
 	});
 });

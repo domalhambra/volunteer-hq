@@ -242,13 +242,6 @@ export function baseWorkbook(): Workbook {
 		'Petition sheets': [['Made-up old tab, hidden in the workbook, ignored by the reader']],
 		Locations: [locationHeaders, ...rows(locationHeaders, locations)],
 		Events: [eventHeaders, ...rows(eventHeaders, events)],
-		Priorities: [
-			['Weekly priorities'],
-			['Made-up sentence that explains this tab.'],
-			[],
-			priorityHeaders,
-			...rows(priorityHeaders, priorities)
-		],
 		'Priority data': [
 			['Place', 'Date'],
 			['Example Market', THU],
@@ -261,9 +254,6 @@ export function baseWorkbook(): Workbook {
 		Home: [['Made-up home page, ignored by the reader']],
 		'Developer Decoded': [['Made-up notes for developers, ignored by the reader']],
 		Problems: [['Made-up problems list, ignored by the reader']],
-		Signups: [signupHeaders('Timestamp'), ...signupRows('Timestamp')],
-		'Phone & text signups': [signupHeaders('Date added'), ...signupRows('Date added')],
-		'Form responses (raw)': [formHeaders, ...formResponses],
 		'Calendar data': [['Made-up calendar data, ignored by the reader']]
 	};
 }
@@ -417,14 +407,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
-	Priorities: [{ 'Open spots that week': 3, 'Booked that week': 0 }],
 	// Rows stamped with an ID ahead of use, and a Status formula with nothing to show.
-	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }],
-	Signups: [
-		{ 'Is this a cell number?': false },
-		{ 'Full Name': '#N/A' }, // an ARRAYFORMULA with nothing to show gives an error value
-		{ 'Full Name': '#N/A No matches are found in FILTER evaluation.' } // as the Sheets API returns it
-	]
+	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }]
 };
 
 /** A copy with `LEFTOVER_ROWS` added below each tab's rows. Reads exactly as the workbook does without them. */
@@ -479,5 +463,25 @@ export function withRunners(workbook: Workbook, runners: string[]): Workbook {
 	return {
 		...workbook,
 		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: runners.includes(String(row[name])) ? 'Yes' : null })))
+	};
+}
+
+/**
+ * A copy that still has the four retired workbook tabs (Priorities, Signups,
+ * Phone & text signups, Form responses (raw)) with made-up rows.
+ */
+export function withRetiredTabs(workbook: Workbook = makeWorkbook()): Workbook {
+	return {
+		...workbook,
+		Priorities: [
+			['Weekly priorities'],
+			['Made-up sentence that explains this tab.'],
+			[],
+			priorityHeaders,
+			...rows(priorityHeaders, priorities)
+		],
+		Signups: [signupHeaders('Timestamp'), ...signupRows('Timestamp')],
+		'Phone & text signups': [signupHeaders('Date added'), ...signupRows('Date added')],
+		'Form responses (raw)': [formHeaders, ...formResponses]
 	};
 }
