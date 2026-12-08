@@ -8,8 +8,8 @@
 	const sheetAnswers = $derived([
 		['have', 'Yes, I have sheets'],
 		...(data.printOwn ? [['print', "I'll print my own"]] : []),
-		['pickup', "I'll pick some up"],
-		['dropoff', 'Please drop some off']
+		['pickup', 'I can pick them up'],
+		['dropoff', 'I will need them dropped off']
 	]);
 	const dropWords = 'Your organizer will confirm where to bring them.';
 	// A matched person is not offered the address; the next page says the organizer will confirm it (S18).
@@ -98,7 +98,7 @@
 						<span class="quiet">A guess is fine.</span>
 					</div>
 					<div class="field">
-						<label for="address">If you chose "Please drop some off", where should we bring them?</label>
+						<label for="address">If you chose "I will need them dropped off", what is your address? (you can skip this)</label>
 						<input id="address" type="text" name="address" form="join-form" autocomplete="street-address" value={typed?.address ?? ''} />
 						<span class="quiet">If you have signed up before, your organizer will confirm where to bring them.</span>
 					</div>

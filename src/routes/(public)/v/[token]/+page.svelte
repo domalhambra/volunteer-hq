@@ -203,19 +203,13 @@
 				{/each}
 			</ul>
 			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
-			<div class="q before">
-				<p class="l">Before your shift</p>
-				<ul>
-					{#each data.before as line (line)}<li>{line}</li>{/each}
-				</ul>
-			</div>
 			<div class="q ics">
 				{#if data.got}
 					<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>
 					<p><a class="textlink" href={data.icsHref}>Download it again</a></p>
 				{:else}
 					<p><Button variant="primary" href={data.gotHref}>Add {data.booked.length === 1 ? 'it' : 'them'} to my calendar</Button></p>
-					<p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>
+					<p class="quiet">Your phone or computer reminds you the day before.</p>
 				{/if}
 			</div>
 			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
@@ -254,17 +248,11 @@
 			</ul>
 			{#if data.swapping}
 				<p class="q">This replaces your {data.swapping.day} shift at {data.swapping.where}. That spot opens for someone else.</p>
-			{:else}
-				<p class="q"><a class="textlink" href={data.addHref}>Add another shift</a></p>
 			{/if}
 			{#if data.sheetsWords}
 				<div class="q">
 					<p class="l">Petition sheets</p>
 					<p>{data.sheetsWords}</p>
-					{#if data.dropAsk}
-						{#if data.dropTo}<p>We drop them at {data.dropTo}.</p>
-						{:else}<p class="quiet">We don't have your address yet. We message you to ask for it.</p>{/if}
-					{/if}
 					<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 				</div>
 			{/if}
@@ -504,8 +492,8 @@
 		<section class="paper panel" id="open-spots">
 			<div class="plate"><h2>{data.title}</h2></div>
 			<p class="pad">
-				Fill in the Onboarding form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Onboarding form</a>{/if}
+				Fill in the volunteer sign-up form first. Then you can pick a shift here.
+				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the volunteer sign-up form</a>{/if}
 			</p>
 		</section>
 	{:else}
@@ -952,14 +940,6 @@
 	.l {
 		font-weight: 700;
 		color: var(--text-strong);
-	}
-	.before ul {
-		margin: 0;
-		padding-left: 1.2em;
-		list-style: disc;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
 	}
 	.end .textlink,
 	.acts .textlink {

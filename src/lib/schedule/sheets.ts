@@ -235,7 +235,7 @@ export function whatHappensNext(has: SheetHas | null): string {
 		case 'pickup':
 			return 'Your organizer texts you where and when to pick up sheets.';
 		case 'dropoff':
-			return 'Your organizer drops sheets at the address you gave before your first spot.';
+			return "We'll contact you to set when and where to get sheets.";
 		default:
 			return 'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
 	}

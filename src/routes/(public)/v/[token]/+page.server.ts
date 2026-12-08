@@ -26,7 +26,6 @@ import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/
 import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
-import { shownBefore } from '../../../../lib/schedule/beforeShift';
 
 const HOURS_48 = 48 * 3_600_000;
 
@@ -260,13 +259,9 @@ export const load: PageServerLoad = async (event) => {
 		pickBackHref: linkTo(token, { ...picks, step: 'pick', day: null }),
 		// Check and book.
 		check: picked.map((s) => ({ ...shiftRow(s, 'picked'), day: dayMonthWords(s.date), removeHref: linkTo(token, removePick({ ...picks, day: null }, s.key)) })),
-		addHref: linkTo(token, { ...picks, step: 'pick', day: null }),
 		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, sheets && !sheets.have ? 'want=need' : ''),
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, sheets && !sheets.have ? 'want=need' : ''),
 		sheetsWords: sheets ? sheetWords(sheets) : null,
-		/** A drop-off goes to the address on file; the volunteer sees it before booking (six-volunteer run, 2026-12-07). */
-		dropTo: sheets && !sheets.have && sheets.how === 'dropoff' ? dropAddress(person) : null,
-		dropAsk: sheets && !sheets.have && sheets.how === 'dropoff',
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
 		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
@@ -274,8 +269,6 @@ export const load: PageServerLoad = async (event) => {
 		got: doneKeys.length > 0 && q.get('got') === '1',
 		icsHref: `/v/${token}/calendar.ics?${doneKeys.map((k) => `b=${encodeURIComponent(live.find((m) => m.shift.key === k)!.bookingKey)}`).join('&')}`,
 		gotHref: `/v/${token}?${[...doneKeys.map((k) => `done=${encodeURIComponent(k)}`), ...(['moved', 'note'] as const).filter((n) => q.get(n)).map((n) => `${n}=${encodeURIComponent(q.get(n)!)}`), 'got=1'].join('&')}`,
-		/** Before your shift (4.6): a draft, only the lines Dennis does not still have to write. */
-		before: shownBefore(),
 		// 4.3 Booked: the sheets answer just saved, from the plan of a booking just made (a "have" answer shows nothing, as in the mockup).
 		savedSheets: (() => {
 			const keys = new Set(doneKeys.map((k) => live.find((m) => m.shift.key === k)!.bookingKey));
@@ -291,7 +284,7 @@ export const load: PageServerLoad = async (event) => {
 /** The sheets answer in words, on Check and book (4.3). */
 function sheetWords(a: NonNullable<Picks['sheets']>): string {
 	if (a.have) return 'You already have sheets.';
-	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you pick them up from someone' : 'we drop them off'}. We message you to set when and where.`;
+	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. We'll contact you to set when and where.`;
 }
 
 type Group = Awaited<ReturnType<typeof who>>['group'];
@@ -610,7 +603,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const q = new URLSearchParams();
 		for (const [k, v] of form) q.append(k, String(v));
-		const posted = [...new Set(q.getAll('pick').filter(Boolean))];
+		const posted = [...new Set(q.getAll('pick').filter(Boolean))].slice(0, 1);
 		const now = new Date();
 		const today = todayIn(group.time_zone, now);
 		const span = calendarSpan(today);
@@ -674,11 +667,3 @@ export const actions: Actions = {
 		redirect(303, `/v/${token}?${out}`);
 	}
 };
-
-/** The home address, unit and drop-off note on the person's row, as one line; null when there is no address. */
-function dropAddress(p: { home_address?: string | null; unit?: string | null; drop_off_instructions?: string | null }): string | null {
-	const home = [p.home_address, p.unit].map((v) => v?.trim()).filter(Boolean).join(', ');
-	if (!home) return null;
-	const note = p.drop_off_instructions?.trim();
-	return note ? `${home}. ${note}` : home;
-}

@@ -142,7 +142,7 @@
 						<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
 						<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
 						<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
-						<p class="quiet">We message you to set when and where. Only an organizer collects signed sheets.</p>
+						<p class="quiet">We'll contact you to set when and where. Only an organizer collects signed sheets.</p>
 					</fieldset>
 					{#if data.nextDay}
 						<div class="field">

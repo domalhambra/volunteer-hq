@@ -61,11 +61,12 @@ describe('the calendar file', () => {
 		expect(out).not.toContain('DTEND');
 	});
 
-	test('the description holds the shown Before your shift lines, and not the ones waiting for Dennis', () => {
+	test('the description points to the confirmation email for what to bring, instead of the Before your shift list', () => {
 		const out = icsFor([{ ...one, notes: ['Place to be confirmed.'] }], NOW).replace(/\r\n /g, '');
 		expect(out).toContain('Place to be confirmed.');
-		expect(out).toContain('Before your shift');
-		for (const l of shownBefore()) expect(out).toContain(l.replace(/,/g, '\\,').replace(/;/g, '\\;'));
+		expect(out).toContain('See your confirmation email for what to bring.');
+		expect(out).not.toContain('Before your shift');
+		for (const l of shownBefore()) expect(out).not.toContain(l.replace(/,/g, '\\,').replace(/;/g, '\\;'));
 		for (const l of BEFORE_SHIFT.filter((x) => x.dennis)) expect(out).not.toContain(l.text.replace(/,/g, '\\,'));
 	});
 });

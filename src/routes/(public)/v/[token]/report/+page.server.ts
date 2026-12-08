@@ -78,7 +78,7 @@ function answerRows(d: Draft, shape: Shape, nextDay: string | null, at: (s: FuSt
 	if (shape.petitionOn && d.sig !== null) {
 		rows.push({ label: 'Signatures', words: plural(d.sig, 'signature', 'signatures') + (d.sig > 0 && d.back ? `. ${BACK_WORDS[d.back]}.` : ''), href: at('sheets') });
 		if (d.blank === 'enough' && nextDay) rows.push({ label: 'Blank sheets', words: `Enough for ${nextDay}`, href: at('sheets') });
-		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you pick them up from someone' : 'we drop them off'}`, href: at('sheets') });
+		if (d.blank === 'more' && d.n !== null) rows.push({ label: 'Blank sheets', words: `${plural(d.n, 'sheet', 'sheets')}, ${d.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}`, href: at('sheets') });
 	}
 	if (d.place) rows.push({ label: 'The place', words: withNote(PLACE_WORDS[d.place] + (d.time ? ` (${d.time})` : ''), d.note), href: at('place') });
 	return rows;
@@ -129,9 +129,9 @@ export const load: PageServerLoad = async (event) => {
 				: [
 						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
 						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
-						sig !== null && sig > 0 ? 'We message you to set when and where for the signed sheets.' : null,
+						sig !== null && sig > 0 ? "We'll contact you to set when and where for the signed sheets." : null,
 						ask
-							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too' : ', and message you to set when and where'}.${ahead.length ? ` ${shows} "sheets on the way" until they reach you.` : ''}`
+							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : ". We'll contact you to set when and where."}${ahead.length ? ` ${shows} "sheets on the way" until they reach you.` : ''}`
 							: null,
 						report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];

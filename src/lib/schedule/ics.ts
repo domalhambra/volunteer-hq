@@ -1,5 +1,3 @@
-import { shownBefore } from './beforeShift';
-
 export type CalendarEvent = { uid: string; start: Date; end: Date; title: string; where: string; notes: string[] };
 
 /** A text value the way iCalendar writes it: backslash, comma, semicolon and newline escaped. */
@@ -30,11 +28,11 @@ function fold(line: string): string {
 	return out.map((l, i) => (i ? ` ${l}` : l)).join('\r\n');
 }
 
-/** One calendar file: an event per booking. The description carries the event's notes and the Before your shift lines. */
+/** One calendar file: an event per booking. The description carries the event's notes and a pointer to the confirmation email. */
 export function icsFor(events: CalendarEvent[], now: Date): string {
 	const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Volunteer HQ//Shifts//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
 	for (const e of events) {
-		const description = [...e.notes, 'Before your shift:', ...shownBefore().map((l) => `- ${l}`)].join('\n');
+		const description = [...e.notes, 'See your confirmation email for what to bring.'].join('\n');
 		lines.push(
 			'BEGIN:VEVENT',
 			`UID:${e.uid}`,

@@ -75,7 +75,7 @@ const noKeys = (body: string) => expect(text(body)).not.toMatch(/Coming|another 
 
 const WORDS = {
 	title: 'Book a shift',
-	intro: "Type the phone number or email you gave us when you joined. This will take you to a page to see shifts to book and shifts you've already booked.",
+	intro: "Type the phone number or email you gave us when you signed up. This will take you to a page to see shifts to book and shifts you've already booked.",
 	pending: 'Thanks, we have your details',
 	pendingWhy: 'Lea or Dennis looks at every new sign-up first, and may call you.',
 	notFound: "We couldn't find you"
@@ -183,9 +183,9 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			const t = text(body);
 			expect(t, mode).toContain(WORDS.notFound);
 			expect(t, mode).toContain('nobody@example.org is not on our volunteer list.');
-			expect(t, mode).toContain('Check it and try again. If you are new, fill in the Onboarding form first. An organizer then sends you your own link.');
+			expect(t, mode).toContain('Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your own link.');
 			expect(body, mode).toMatch(/<form method="POST">\s*<input type="hidden" name="who" value="nobody@example.org"\/?>\s*<input type="hidden" name="retry" value="1"\/?>[\s\S]*?<button type="submit" class="key key-primary"[^>]*>(<!---->)?Try again/);
-			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the Onboarding form</a>`));
+			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the volunteer sign-up form</a>`));
 			expect(primaries(body), mode).toBe(1);
 		}
 	});
@@ -202,15 +202,15 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(Object.keys(join.actions)).toEqual(['default']);
 	});
 
-	test('a moved group with no Onboarding form address points new people to its own sign-up form; a synced one says to ask', async () => {
+	test('a moved group with no volunteer sign-up form address points new people to its own sign-up form; a synced one says to ask', async () => {
 		await db.update(schema.org).set({ setup_form_url: null }).where(eq(schema.org.id, orgId));
 		await setMode('moved');
 		const moved = finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' })));
-		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the Onboarding form</a>`));
+		expect(moved).toMatch(new RegExp(`<a [^>]*href="/join/${SLUG}/new"[^>]*>Open the volunteer sign-up form</a>`));
 		await setMode('synced');
 		const synced = text(finderHtml(await loadFinder(), returned(await find({ who: 'nobody@example.org' }))));
-		expect(synced).toContain('Ask your organizer for the Onboarding form.');
-		expect(synced).not.toContain('Open the Onboarding form');
+		expect(synced).toContain('Ask your organizer for the volunteer sign-up form.');
+		expect(synced).not.toContain('Open the volunteer sign-up form');
 	});
 
 	test('an empty find asks again; an archived person, or two with one phone, are not found', async () => {
@@ -635,8 +635,8 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		await move();
 		const s = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, has: 'dropoff', sheets: '30', address: '12 Sample St NE' });
 		expect(await plans()).toMatchObject([{ has: 'dropoff', sheets: 30, deliver_to: '12 Sample St NE' }]);
-		expect(text(html(s.data, null))).toContain('Your organizer drops sheets at the address you gave before your first spot.');
-		expect(text(html(await loadAt('?when=2w'), null))).toContain('Please drop some off');
+		expect(text(html(s.data, null))).toContain("We'll contact you to set when and where to get sheets.");
+		expect(text(html(await loadAt('?when=2w'), null))).toContain('I will need them dropped off');
 	});
 
 	test('a person matched by email gives no address, and a posted one is dropped', async () => {

@@ -36,11 +36,11 @@
 		<p>Your organizer can see that the spot is open.</p>
 		<div class="row">
 			<form method="POST" action={`?/putback&${q}`}>
-				<Button variant="row">Put me back</Button>
+				<Button variant="row">I changed my mind, don't cancel</Button>
 			</form>
 			<Button variant="row" href={`/v/${data.token}#open-spots`}>See open spots</Button>
 		</div>
-		<p class="quiet">Put me back gives you the spot again. See open spots shows other times you could take.</p>
+		<p class="quiet">I changed my mind, don't cancel gives you the spot again. See open spots shows other times you could take.</p>
 		<form method="POST" action={`?/why&${q}`} class="stack">
 			<label for="why">Want to say why? (you can skip this)</label>
 			<textarea id="why" name="why" rows="2"></textarea>
