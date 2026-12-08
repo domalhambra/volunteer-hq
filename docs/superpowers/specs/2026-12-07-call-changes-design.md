@@ -2,7 +2,7 @@
 
 Status: built on the branch, not merged. Item ids (S1-n, S2-n, S3-n) are the call's, as mapped in the call-items status report (section 2) kept with the review notes. Dom decided each item; where this file and that report differ, this file is right.
 
-The numbering below (1 to 11) follows the order of the task brief. Items 1 to 7 and 9 to 11 were built first; item 8, the buddy question, came last. Item 12 (S2-9) was decided on Dec 8 and changes where item 8's question is asked. Words on volunteer pages are plain and short throughout.
+The numbering below (1 to 11) follows the order of the task brief. Items 1 to 7 and 9 to 11 were built first; item 8, the buddy question, came last. Item 12 (S2-9) was decided on Dec 8 and changes where item 8's question is asked; item 13, also Dec 8, adds it to the new-volunteer sign-up form. Words on volunteer pages are plain and short throughout.
 
 ## 1. One shift at a time (S1-29)
 
@@ -93,8 +93,16 @@ What:
 
 Why: Dom, Dec 8 (S2-9): volunteers with sheets stalled or failed at Check and book. One tap fewer for them; the need path keeps its check because it carries a count and a way to get sheets.
 
+## 13. The new-volunteer sign-up form: Want a buddy?, and no address box (Dec 8)
+
+What:
+- The moved group's sign-up form (`/join/<slug>/new`) asks **Want a buddy?** with the same `BuddyQuestion.svelte`, in its own panel after the spots ("A buddy (if you picked a spot)", "You can skip this"). Its fields join the page's one form by `form="join-form"`.
+- The answer is saved as on the own link: `takeSpots` takes `wantsBuddy` for each spot booked (`booking.wants_buddy`, and Shifts' Wants a buddy in a synced group), and a name typed with Yes goes to Requested buddy through `saveBuddyRequest`, only when a spot booked. All the buddy rules of item 8 hold: the page reads "Thanks. We'll try to put you on the same shift." matched or not (or "Thanks. We'll try to pair you with a buddy." with no name), never a name; a match shows only on the buddy's own link; a miss goes to Updates. Unanswered signs up as before. An error or a filter key brings the page back with the answer and the name kept.
+- The box "If you chose 'I will need them dropped off', what is your address?" is gone, and a posted `address` is never read. A drop-off is saved with no address, as when the box was left empty (`addressLater`, red "No address" until an organizer adds one); nothing from this form writes an address anywhere. Places' addresses shown on the page are unchanged.
+
+Why: Dom, Dec 8. A new volunteer gets the same buddy question as anyone booking; the address auto-fill left with the Dec 7 call, and drop-offs are arranged by phone.
+
 ## Not changed
 
 - The box under Your shifts ("Going with a friend? Type their name") stays: it is still how a volunteer changes or removes a name.
-- The moved group's sign-up form (`/join/<slug>/new`) does not ask Want a buddy?.
 - The header note on Shifts' Requested buddy (S3-24's workbook half) is a workbook change for the session that owns the sheet.

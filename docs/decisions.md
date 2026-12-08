@@ -815,3 +815,12 @@ Spec: `docs/superpowers/specs/2026-12-07-call-changes-design.md`, item 12.
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | On the own link, I already have sheets books the picked shift at once, through the same `?/book` action as Check and book, and lands on You're booked; I need sheets keeps Check and book (S2-9, Dom). It is a POST key, never a link, so a GET cannot book. Want a buddy? moves to the Sheets step, above both choices, and Check and book shows that answer instead of asking again. Supersedes the Sheets step half of "Want a buddy? is asked on Check and book" (2026-12-07, above). | Volunteers with sheets stalled or failed at Check and book; one shared action keeps the booking-race checks, writes and messages the same. | A volunteer who taps I already have sheets by mistake is booked without a review screen and must cancel or change the shift. On the need path the typed buddy name rides in the address to Check and book. |
+
+## 2026-12-08, Want a buddy? on the new-volunteer sign-up form, and no address box
+
+Spec: `docs/superpowers/specs/2026-12-07-call-changes-design.md`, item 13.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The moved group's sign-up form (`/join/<slug>/new`) asks Want a buddy? with `BuddyQuestion.svelte`, saved as the own link saves it: `takeSpots` takes `wantsBuddy` (the booking and, in a synced group, Shifts' Wants a buddy), and a name typed with Yes goes through `saveBuddyRequest`, only when a spot booked. The page reads the same thanks matched or not, never a name. Unanswered signs up as before. Supersedes "The moved group's sign-up form does not ask Want a buddy?" (spec item 12's Not changed). Test: `tests/routes/join.test.ts`. | Dom, Dec 8: a new volunteer should be asked the same question as anyone booking on their own link. One component and one save path keep the buddy privacy rules in one place. | Someone who types another person's email there also sets that person's Requested buddy, as they could already book for them (13.7). |
+| The sign-up form has no drop-off address box, and a posted `address` is never read. A drop-off is saved with no address (`addressLater`), as when the box was left empty: a new person reads "We'll contact you to set when and where to get sheets.", a matched one "Your organizer will confirm where to bring them." Supersedes the new-person half of S18 and PF14 for this form. | The Dec 7 call took the address out of booking; drop-offs are arranged by phone. | A new drop-off shows "No address" until an organizer adds one, as a skipped box did. |
