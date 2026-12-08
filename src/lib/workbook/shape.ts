@@ -42,10 +42,12 @@ export const RUNNER_HEADER = 'Runner';
 export const SEND_HEADER = 'Send volunteers';
 
 /**
- * Places' Status column (kept 2026-12-08): Suggested marks a place someone
- * suggested, for example on the Onboarding form, that nobody has checked yet.
- * A Suggested place or event is not offered, whatever Send volunteers says.
- * Optional; Going, Done and blank change nothing.
+ * Places' Status column (kept 2026-12-08): Suggested, Active or Done.
+ * Suggested marks a place someone suggested, for example on the Onboarding
+ * form, that nobody has checked yet; Done marks a place the campaign is
+ * finished with. A Suggested or Done place or event is not offered, whatever
+ * Send volunteers says. Existing shifts there are kept, and setting the place
+ * back to Active offers it again. Optional; Active and blank change nothing.
  */
 export const STATUS_HEADER = 'Status';
 

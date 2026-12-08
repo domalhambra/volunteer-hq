@@ -228,6 +228,23 @@ describe('the Places tab', () => {
 		expect(result.problems).toEqual([]);
 	});
 
+	test('a Status of Done is not offered either; Active and blank are', () => {
+		const result = read(
+			withPlacesAdded([
+				{ Name: 'Closed Park', Type: 'Location', Status: 'Done', 'Send volunteers': true },
+				{ Name: 'Open Park', Type: 'Location', Status: 'Active', 'Send volunteers': true },
+				{ Name: 'Plain Park', Type: 'Location', 'Send volunteers': true },
+				{ Name: 'Closed Fair', Type: 'Event', Status: ' done ', 'Date (events)': 45997, 'Send volunteers': true }
+			])
+		);
+		const sending = Object.fromEntries(result.places.map((p) => [p.name, p.sendVolunteers]));
+		expect(sending['Closed Park']).toBe(false);
+		expect(sending['Open Park']).toBe(true);
+		expect(sending['Plain Park']).toBe(true);
+		expect(result.events.find((e) => e.event === 'Closed Fair')?.bookable).toBe(false);
+		expect(result.problems).toEqual([]);
+	});
+
 	test('a Places tab without a Status column still reads', () => {
 		const headers = PLACES_HEADERS.filter((h) => h !== 'Status');
 		const result = read(withPlaces(undefined, headers));

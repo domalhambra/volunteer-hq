@@ -16,16 +16,18 @@ export type PlaceRow = { type: 'location'; row: LocationRow } | { type: 'event';
  * for booking. An event from Places is never private, and its Status, crowd,
  * lead and Shifts placed are not read (the columns are leaving the workbook).
  * People wanted per shift is not read either: spots come from Shifts.
- * A Status of Suggested turns the switch off: the place is not offered yet.
+ * A Status of Suggested or Done turns the switch off: the place is not offered.
  */
+/** Statuses that take a place off booking. Active and blank leave it on. */
+const STATUS_OFF = ['suggested', 'done'];
+
 export function parsePlaces(grid: Grid, columns: Columns) {
 	const tab = TABS.places;
 	return readTab<PlaceRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const type = norm(r.text('Type') ?? '');
-		// Send volunteers ticked, and not still only Suggested.
-		const offered = () =>
-			r.yes(SEND_HEADER) === true &&
-			!(r.has(STATUS_HEADER) && norm(r.text(STATUS_HEADER) ?? '') === 'suggested');
+		// Send volunteers ticked, and not Suggested or Done.
+		const status = () => (r.has(STATUS_HEADER) ? norm(r.text(STATUS_HEADER) ?? '') : '');
+		const offered = () => r.yes(SEND_HEADER) === true && !STATUS_OFF.includes(status());
 		if (type === 'location') {
 			const name = r.text('Name');
 			if (!name) {
