@@ -754,3 +754,13 @@ Spec: `docs/superpowers/specs/2026-12-07-email-templates-tab-design.md`. Plan: `
 | Settings, Words in emails, and Mark approved are retired. `dennisWords()` takes no argument. The `org` columns `before_shift_words`, `before_shift_ready`, `day_contact_words` and `day_contact_ready` stay one release, unused, then go in a migration. | Dennis never opened Settings. Two places for the same words would disagree. | A group with words saved in Settings would lose them; none were saved as of 2026-12-07. |
 | Two fill-ins were added in the build: `{long date}` (`ask`, `runner`) and `{sheets}` (`runner`). | The app's own words for those two emails need them to read as they do today. | None known. |
 | The tab is read by keys in column A, the app never writes it, and what was read is kept per group in `email_template`, replaced whole on each good read. | Dennis may move, add or colour rows. A failed read leaves the table as it was. | A key deleted from column A counts as red for that email. |
+
+## 2026-12-07, the Welcome email script
+
+Spec: `docs/superpowers/specs/2026-12-07-welcome-email-script-design.md`.
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Dennis and Lea use the app's and workbook's words from now on (Dom, 2026-12-07). Their "Volunteer Intake Form" is the Onboarding form; their "Volunteer Onboarding Email" is the Welcome email. | One set of words for the three of them; "onboarding" meant the form in the app and the email in their outline. | Their outline and the app read differently until they adopt the words. |
+| The email after the onboarding call is sent by an Apps Script in the workbook, installed by Dennis as dennis@jainfordc.com, not by the app (Dom, 2026-12-07). The app still sends no email. | Lea asked for no cost and for sending from the sheet or Gmail; a script costs nothing and keeps volunteer data inside Google. | A wrong template or a mistaken Onboarded date reaches a volunteer; Draft mode and the send-as check are the guard. |
+| The trigger is a date in People's Onboarded, from the welcome from date on. The script stamps People's Welcome email sent, and Messages reads that stamp. | Onboarded already means the day a circulator was set up; a date is harder to mistype than a status word. The stamp stops a second send by hand. | A team that marks readiness some other way sends no Welcome email. |
