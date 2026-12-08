@@ -4,19 +4,20 @@
 	// alone opens it: it works without script. Never shows anyone's name.
 	// Asked on the Sheets step (S2-9), or on Check and book when there is no Sheets
 	// step; `answer` and `mate` fill it in again when the volunteer comes back.
-	let { answer = null, mate = '' }: { answer?: 'yes' | 'no' | null; mate?: string } = $props();
+	// Also on the moved group's sign-up form (Dec 8), whose fields join the form by `form`.
+	let { answer = null, mate = '', form }: { answer?: 'yes' | 'no' | null; mate?: string; form?: string } = $props();
 </script>
 
 <fieldset class="q">
 	<legend class="l">Want a buddy?</legend>
 	<div class="yn">
-		<input type="radio" id="buddy-yes" name="buddy" value="yes" checked={answer === 'yes'} />
+		<input type="radio" id="buddy-yes" name="buddy" value="yes" {form} checked={answer === 'yes'} />
 		<label class="choice" for="buddy-yes">Yes</label>
-		<input type="radio" id="buddy-no" name="buddy" value="no" checked={answer === 'no'} />
+		<input type="radio" id="buddy-no" name="buddy" value="no" {form} checked={answer === 'no'} />
 		<label class="choice" for="buddy-no">No</label>
 		<div class="mate">
 			<label for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
-			<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" value={mate} />
+			<input id="mate" name="mate" {form} type="text" maxlength="80" autocomplete="off" value={mate} />
 		</div>
 	</div>
 </fieldset>

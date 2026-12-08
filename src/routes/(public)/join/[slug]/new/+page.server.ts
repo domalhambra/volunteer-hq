@@ -18,6 +18,8 @@ import { and, eq, inArray } from 'drizzle-orm';
 import * as tables from '../../../../../lib/server/db/schema';
 import { parseCount } from '../../../../../lib/schedule/counts';
 import { isCount } from '../../../../../lib/schedule/counts';
+import { cleanBuddy } from '../../../../../lib/schedule/buddy';
+import { BUDDY_PAIR, BUDDY_THANKS, saveBuddyRequest } from '../../../../../lib/server/app/buddy';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -78,7 +80,7 @@ export const load: PageServerLoad = async (event) => {
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
 	const done = event.url.searchParams.get('done');
 	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
-	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false };
+	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false, buddy: null };
 	return {
 		group: group.name,
 		areas: AREAS,
@@ -92,6 +94,8 @@ export const load: PageServerLoad = async (event) => {
 		printOwn: group.print_own,
 		has: said.has,
 		confirmAddress: said.confirmAddress,
+		// The thanks after Want a buddy? Yes: the same words matched or not, never a name.
+		buddy: said.buddy === 'thanks' ? BUDDY_THANKS : said.buddy === 'pair' ? BUDDY_PAIR : null,
 		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
@@ -117,11 +121,17 @@ export const actions: Actions = {
 		const countText = String(form.get('sheets') ?? '').trim();
 		const parsed = has ? parseCount(countText) : null;
 		const sheets = parsed === undefined ? NaN : parsed;
-		const address = String(form.get('address') ?? '').trim().slice(0, 300) || null;
-		const typedSheets = { has, sheetsText: countText, address: address ?? '' };
+		// No address is asked here (Dec 8): drop-offs are set by phone, so a posted `address` is never read.
+		// Want a buddy? Yes, No, or not answered, as on the own link (Dec 8). A name only with Yes.
+		const buddyAsked = String(form.get('buddy') ?? '');
+		const buddy: 'yes' | 'no' | null = buddyAsked === 'yes' ? 'yes' : buddyAsked === 'no' ? 'no' : null;
+		const mateText = buddy === 'yes' ? String(form.get('mate') ?? '').slice(0, 80) : '';
+		const typedSheets = { has, sheetsText: countText, buddy, mate: mateText };
 		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note, ...typedSheets });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
 		const typed = { name, email, phone, areas, note, picked, ...typedSheets };
+		const wantsBuddy = buddy === 'yes' ? true : buddy === 'no' ? false : null;
+		const mate = wantsBuddy ? cleanBuddy(mateText) : null;
 		if (!name) return fail(400, { error: 'Write your name.', ...typed });
 		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', ...typed });
 		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', ...typed });
@@ -140,15 +150,19 @@ export const actions: Actions = {
 		const wanted = [...new Set(picked)];
 		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
 		const offered = wanted.filter((k) => open.has(k));
-		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, by: `volunteer:${person.source_key}`, source: 'signup' });
+		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, wantsBuddy, by: `volunteer:${person.source_key}`, source: 'signup' });
+		// A name typed goes to Requested buddy by the own link's rules: only with a booking, the same thanks matched or
+		// not, and never anyone's name on this page. A match shows only on the buddy's own link; a miss goes to Updates.
+		if (done.booked.length > 0 && mate) await saveBuddyRequest(db, group, person.source_key, mate, `volunteer:${person.source_key}`);
+		const buddySaid = done.booked.length > 0 && wantsBuddy ? (mate ? ('thanks' as const) : ('pair' as const)) : null;
 		const full = (await countFull(db, group, wanted.filter((k) => !open.has(k)), person.source_key)) + done.full;
 		const other = wanted.length - offered.length + done.gone - full;
 		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
 		const back = new URLSearchParams({ done: String(done.booked.length) });
 		for (const key of done.booked) back.append('s', key);
 		const notes = takeNotes(done.skipped, full, other);
-		// One answer for every spot just taken. An address is taken only from a new person (S18): anyone matched
-		// by email or phone could otherwise have paper sent to a stranger's address, so theirs is dropped and an organizer confirms.
+		// One answer for every spot just taken. A drop-off is saved with no address (Dec 8): the organizer sets it by phone.
+		// A matched person reads that the organizer will confirm where (S18); a new one reads the drop-off words.
 		let saved: SheetHas | null = null;
 		let confirmAddress = false;
 		if (has && done.booked.length) {
@@ -159,21 +173,20 @@ export const actions: Actions = {
 					and(eq(tables.booking.person_key, person.source_key), eq(tables.booking.source, 'signup'), inArray(tables.booking.shift_key, done.booked))
 				)
 			).filter((b) => tables.HOLDS_SPOT.includes(b.state));
-			const given = has === 'dropoff' && isNew ? address : null;
 			const plan = await saveSheetPlan(db, group.id, `volunteer:${person.source_key}`, mine.map((b) => b.source_key), {
 				has,
 				sheets,
-				deliverTo: given,
+				deliverTo: null,
 				wantBy: null,
 				pickupAt: null,
-				...(has === 'dropoff' && !given ? { addressLater: true as const } : {})
+				...(has === 'dropoff' ? { addressLater: true as const } : {})
 			});
 			if (plan.ok) {
 				saved = has;
-				confirmAddress = has === 'dropoff' && !given && !isNew;
+				confirmAddress = has === 'dropoff' && !isNew;
 			} else notes.push('Your sheets answer was not saved. Your organizer will ask you about sheets.');
 		}
-		rememberSignup(event.cookies, { first: firstOf(name), notes, has: saved, confirmAddress });
+		rememberSignup(event.cookies, { first: firstOf(name), notes, has: saved, confirmAddress, buddy: buddySaid });
 		redirect(303, `/join/${event.params.slug}/new?${back}`);
 	}
 };
@@ -182,7 +195,7 @@ export const actions: Actions = {
  * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
  * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
  */
-async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; address: string }) {
+async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; buddy: 'yes' | 'no' | null; mate: string }) {
 	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
 	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
 	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
@@ -198,7 +211,8 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 		note: typed.note,
 		has: typed.has,
 		sheetsText: typed.sheetsText,
-		address: typed.address,
+		buddy: typed.buddy,
+		mate: typed.mate,
 		query,
 		spots: shown,
 		total,
