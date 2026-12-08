@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { OpenSpot } from '../server/app/volunteer';
 	import { overlapsHeld, widerWhen, type SpotQuery } from '../schedule/spotFilter';
+	import { priorityRank } from '../schedule/priorities';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
 	import SwitchBank from './SwitchBank.svelte';
@@ -67,7 +68,7 @@
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
-			list: spots.filter((s) => s.date === date).sort((a, b) => a.start.localeCompare(b.start) || a.where.localeCompare(b.where))
+			list: spots.filter((s) => s.date === date).sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.start.localeCompare(b.start) || a.where.localeCompare(b.where))
 		}))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));

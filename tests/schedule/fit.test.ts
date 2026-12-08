@@ -32,12 +32,14 @@ describe('contact flags', () => {
 const spot = (o: Partial<SpotChoice>): SpotChoice => ({ shiftKey: 'k', date: '2025-12-06', start: '09:00', ticked: false, usual: true, star: false, ...o });
 
 describe('best spot', () => {
-	test('a ticked day beats a priority, a priority beats an earlier date, an earlier start breaks a tie', () => {
+	test('a ticked day beats ★, ★ beats ◆, ◆ beats an earlier date, an earlier start breaks a tie', () => {
 		const a = spot({ shiftKey: 'usual-soon', date: '2025-12-05' });
-		const b = spot({ shiftKey: 'star', date: '2025-12-07', star: true });
-		const c = spot({ shiftKey: 'ticked', date: '2025-12-09', ticked: true });
-		expect(bestSpot([a, b, c])?.shiftKey).toBe('ticked');
-		expect(bestSpot([a, b])?.shiftKey).toBe('star');
+		const d = spot({ shiftKey: 'diamond', date: '2025-12-08', star: true, priority: 'place' });
+		const b = spot({ shiftKey: 'star', date: '2025-12-09', star: true, priority: 'star' });
+		const c = spot({ shiftKey: 'ticked', date: '2025-12-10', ticked: true });
+		expect(bestSpot([a, d, b, c])?.shiftKey).toBe('ticked');
+		expect(bestSpot([a, d, b])?.shiftKey).toBe('star');
+		expect(bestSpot([a, d])?.shiftKey).toBe('diamond');
 		expect(bestSpot([spot({ shiftKey: 'late', start: '13:00' }), spot({ shiftKey: 'early', start: '09:00' })])?.shiftKey).toBe('early');
 		expect(bestSpot([])).toBeNull();
 	});

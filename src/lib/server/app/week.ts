@@ -3,7 +3,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 
 import { forOrg } from '../db/scope';
-import { addDays, shortName, timeWords, weekday } from '../../schedule/dates';
+import { addDays, shortName, timeWords, todayIn, weekday } from '../../schedule/dates';
+import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
+import { loadPrioritySource } from './priorities';
 import { shiftsBetween, type ShiftView } from './schedule';
 import { inGroup, insertTracked, updateTracked } from './history';
 
@@ -12,6 +14,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export type PriorityView = {
 	rank: number;
+	priority: PriorityKind;
 	typed: string;
 	key: string | null;
 	name: string;
@@ -69,38 +72,63 @@ export function weekRow(rows: PriorityRecord[]): PriorityRecord | null {
 
 export async function weekPlan(db: Db, orgId: string, monday: string, zone: string, seesPrivate = true) {
 	const sunday = addDays(monday, 6);
+	const today = todayIn(zone);
 	const scoped = forOrg(db, orgId);
-	const [priorities, shifts, availability, people] = await Promise.all([
+	const [priorities, prioritySource, shifts, availability, people, priorityPlaces, priorityEvents] = await Promise.all([
 		scoped.select(schema.priority, eq(schema.priority.week_of, monday)),
+		loadPrioritySource(db, orgId, today),
 		shiftsBetween(db, orgId, monday, sunday, { seesPrivate }, zone),
 		scoped.select(schema.availability, eq(schema.availability.week_of, monday)),
-		scoped.select(schema.person)
+		scoped.select(schema.person),
+		scoped.select(schema.place, eq(schema.place.priority, true)),
+		scoped.select(schema.event, eq(schema.event.priority, true))
 	]);
 	const row = weekRow(priorities);
-	const slots: PriorityView[] = [];
-	if (row) {
-		for (const rank of [1, 2, 3, 4] as const) {
-			const typed = row[`place_or_event_${rank}`];
-			if (!typed) continue;
-			const key = row[`place_or_event_${rank}_key`];
-			const mine = shifts.filter((s) => s.where.key === key);
-			const booked = mine.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
-			const pencilled = mine.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0);
-			const open = mine.reduce((n, s) => n + s.open, 0);
-			slots.push({
-				rank,
-				typed,
-				key,
-				name: mine[0]?.where.name ?? typed,
-				shifts: mine,
-				booked,
-				pencilled,
-				open,
-				days: daysWords(mine),
-				counts: `${booked} booked, ${pencilled} tentative, ${open} open`
-			});
+	const byPlace = new Map<string, { key: string; name: string; priority: PriorityKind; shifts: ShiftView[] }>();
+	for (const s of shifts) {
+		const p = priorityOfSpot(prioritySource, s.where.name, s.date);
+		if (!p) continue;
+		const existing = byPlace.get(s.where.key) ?? { key: s.where.key, name: s.where.name, priority: p, shifts: [] };
+		if (priorityRank(p) < priorityRank(existing.priority)) existing.priority = p;
+		existing.shifts.push(s);
+		byPlace.set(s.where.key, existing);
+	}
+	for (const p of priorityPlaces) {
+		if (!p.archived && !byPlace.has(p.source_key)) {
+			byPlace.set(p.source_key, { key: p.source_key, name: p.name, priority: 'place', shifts: shifts.filter((s) => s.where.key === p.source_key) });
 		}
 	}
+	for (const e of priorityEvents) {
+		if (!e.archived && e.date >= monday && e.date <= sunday && (seesPrivate || !e.private) && !byPlace.has(e.source_key)) {
+			byPlace.set(e.source_key, { key: e.source_key, name: e.event ?? 'Event', priority: 'place', shifts: shifts.filter((s) => s.where.key === e.source_key) });
+		}
+	}
+	const earliestDate = (x: { shifts: ShiftView[] }) => x.shifts[0]?.date ?? '9999-12-31';
+	const ranked = [...byPlace.values()].sort(
+		(a, b) =>
+			priorityRank(a.priority) - priorityRank(b.priority) ||
+			earliestDate(a).localeCompare(earliestDate(b)) ||
+			a.name.localeCompare(b.name)
+	);
+	const slots: PriorityView[] = ranked.map((entry, i) => {
+		const mine = entry.shifts;
+		const booked = mine.reduce((n, s) => n + s.people.filter((p) => p.state !== 'pencilled').length, 0);
+		const pencilled = mine.reduce((n, s) => n + s.people.filter((p) => p.state === 'pencilled').length, 0);
+		const open = mine.reduce((n, s) => n + s.open, 0);
+		return {
+			rank: i + 1,
+			priority: entry.priority,
+			typed: entry.name,
+			key: entry.key,
+			name: entry.name,
+			shifts: mine,
+			booked,
+			pencilled,
+			open,
+			days: daysWords(mine),
+			counts: `${booked} booked, ${pencilled} tentative, ${open} open`
+		};
+	});
 	const placed = new Set(shifts.flatMap((s) => s.people.map((p) => p.personKey)));
 	const personBy = new Map(people.map((p) => [p.source_key, p]));
 	const free: FreePerson[] = availability
@@ -110,7 +138,14 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 			const days = DAYS.map((d) => a[d] === true);
 			const fit = slots
 				.flatMap((s) => s.shifts)
-				.find((s) => s.open > 0 && days[weekday(s.date) - 1]);
+				.filter((s) => s.open > 0 && days[weekday(s.date) - 1])
+				.sort(
+					(a, b) =>
+						priorityRank(priorityOfSpot(prioritySource, a.where.name, a.date)) -
+							priorityRank(priorityOfSpot(prioritySource, b.where.name, b.date)) ||
+						a.date.localeCompare(b.date) ||
+						a.start.localeCompare(b.start)
+				)[0];
 			return {
 				key: a.person_key,
 				name: p?.name ?? a.name ?? 'Someone',

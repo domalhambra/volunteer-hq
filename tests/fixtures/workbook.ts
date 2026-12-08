@@ -249,6 +249,13 @@ export function baseWorkbook(): Workbook {
 			priorityHeaders,
 			...rows(priorityHeaders, priorities)
 		],
+		'Priority data': [
+			['Place', 'Date'],
+			['Example Market', THU],
+			['Example Street Fair', SAT],
+			['Test Plaza', FRI],
+			['Sample Library', NEXT_MON + 4]
+		],
 		'Form slots': [['Made-up slot list, ignored by the reader']],
 		Calendar: [['Made-up calendar view, ignored by the reader']],
 		Home: [['Made-up home page, ignored by the reader']],

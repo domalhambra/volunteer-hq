@@ -5,6 +5,7 @@
 	import Reach from '../../../../lib/components/Reach.svelte';
 	import { shortDateWords } from '../../../../lib/schedule/dates';
 	import { TIERS, type Tier } from '../../../../lib/schedule/fit';
+	import { priorityPrefix, type PriorityKind } from '../../../../lib/schedule/priorities';
 	import { spotWords, TIER_WORDS } from '../../../../lib/schedule/callWords';
 	import NextStop from '../../../../lib/components/NextStop.svelte';
 	import { shown } from '../../../../lib/pages';
@@ -20,7 +21,8 @@
 	const groups = $derived(TIERS.map((t) => ({ tier: t, rows: data.rows.filter((r) => r.tier === t) })).filter((g) => g.rows.length));
 	const total = $derived(data.rows.length || 1);
 	const spotLink = (key: string) => `/refill?shift=${encodeURIComponent(key)}`;
-	const mark = (s: { ticked: boolean; star: boolean }) => `${s.ticked ? '✓ ' : ''}${s.star ? '★ ' : ''}`;
+	const mark = (s: { ticked: boolean; star: boolean; priority?: PriorityKind }) =>
+		`${s.ticked ? '✓ ' : ''}${priorityPrefix(s.priority !== undefined ? s.priority : s.star ? 'star' : null)}`;
 	const stateOf = (t: Tier) => `state-${TIER_WORDS[t].state}`;
 </script>
 
@@ -49,7 +51,7 @@
 		{/each}
 	</nav>
 	<p class="quiet label">
-		✓ ticked free that day on Availability. ★ a priority place that week. Matched by day, not time of day; anyone already booked at that time is left out.
+		✓ ticked free that day on Availability. ★ priority on that day · ◆ priority place. Matched by day, not time of day; anyone already booked at that time is left out.
 	</p>
 
 	{#each groups as g (g.tier)}

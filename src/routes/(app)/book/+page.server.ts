@@ -10,6 +10,8 @@ import { spotsFor } from '../../../lib/server/app/refill';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
 import { appEdits } from '../../../lib/server/app/mode';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
+import { priorityOfSpot, priorityRank } from '../../../lib/schedule/priorities';
+import { loadPrioritySource } from '../../../lib/server/app/priorities';
 import { safeBack } from '../../../lib/server/safeBack';
 import { stopMove, stopNow } from '../../../lib/server/app/pipeline';
 
@@ -49,16 +51,20 @@ export const load: PageServerLoad = async (event) => {
 	// Open spots in the next 4 weeks that suit the person, best fit first.
 	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, org.time_zone, { days: 28, limit: 1000 }) : [];
 	const fitOf = new Map(fits.map((f) => [f.shiftKey, f]));
-	let shifts: Awaited<ReturnType<typeof shiftsBetween>> = [];
+	const prioritySource = person && placeKey && !fixedShift ? await loadPrioritySource(db, org.id, today) : null;
+	let shifts: (Awaited<ReturnType<typeof shiftsBetween>>[number] & { priority?: 'star' | 'place' | null })[] = [];
 	if (person && placeKey && !fixedShift) {
 		const now = new Date();
-		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true }, org.time_zone, now)).filter(
-			(s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now
-		);
-		// By fit: a spot that suits the person first, then the soonest.
+		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true }, org.time_zone, now))
+			.filter((s) => s.where.key === placeKey && zonedInstant(s.date, s.start, org.time_zone) > now)
+			.map((s) => ({ ...s, priority: prioritySource ? priorityOfSpot(prioritySource, s.where.name, s.date) : null }));
+		// By fit: a spot that suits the person first, then ★ before ◆, then the soonest.
 		shifts.sort(
 			(a, b) =>
-				(fitOf.get(b.key)?.score ?? 0) - (fitOf.get(a.key)?.score ?? 0) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start)
+				(fitOf.get(b.key)?.score ?? 0) - (fitOf.get(a.key)?.score ?? 0) ||
+				priorityRank(a.priority) - priorityRank(b.priority) ||
+				a.date.localeCompare(b.date) ||
+				a.start.localeCompare(b.start)
 		);
 	}
 	const labels = person ? person.labels.filter((l) => l.on && l.kind === 'good-to-know').map((l) => l.name) : [];

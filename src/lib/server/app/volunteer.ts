@@ -5,6 +5,8 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
+import { priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
+import { loadPrioritySource } from './priorities';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken, turnedOff } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
@@ -86,6 +88,8 @@ export type PublicShift = {
 	open: number;
 	/** The place is not set yet: show "Place to be confirmed", no address. */
 	toConfirm: boolean;
+	/** Priority kind (`'star'` for Priority data ★, `'place'` for Places.Priority ◆, or null). */
+	priority?: PriorityKind;
 };
 
 const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
@@ -98,7 +102,7 @@ export function partOfTown(quadrant: string | null | undefined): string | null {
 	return PARTS[short] ?? null;
 }
 
-export function publicShift(s: ShiftView): PublicShift {
+export function publicShift(s: ShiftView, priority: PriorityKind = null): PublicShift {
 	return {
 		key: s.key,
 		date: s.date,
@@ -110,7 +114,8 @@ export function publicShift(s: ShiftView): PublicShift {
 		filled: s.people.length,
 		spots: s.spots,
 		open: s.open,
-		toConfirm: !!s.where.toConfirm
+		toConfirm: !!s.where.toConfirm,
+		priority
 	};
 }
 
@@ -139,7 +144,10 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
 	const shifts = await scoped.select(schema.shift, and(gte(schema.shift.date, today), lte(schema.shift.date, addDays(today, days))));
-	const views = await describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now);
+	const [views, prioritySource] = await Promise.all([
+		describeShifts(db, group.id, shifts, { seesPrivate: false }, group.time_zone, now),
+		loadPrioritySource(db, group.id, today)
+	]);
 	const events = await scoped.select(schema.event, gte(schema.event.date, today));
 	const notBookable = new Set(events.filter((e) => !e.bookable).map((e) => e.source_key));
 	// Synced: a spot is offered only while its shift has a free row on Shifts to
@@ -154,7 +162,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 		.filter((s) => zonedInstant(s.date, s.start, group.time_zone) > now)
 		.filter((s) => !(s.where.kind === 'event' && notBookable.has(s.where.key)))
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => publicShift(s));
+		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.date)));
 }
 
 /** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */

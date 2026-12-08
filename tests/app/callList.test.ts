@@ -112,4 +112,20 @@ describe('the open spots board', () => {
 		const none = board.rows.flatMap((r) => r.cells).filter((c) => c.ticked + c.usual === 0);
 		expect(board.nobodyFree).toBe(none.reduce((n, c) => n + c.open, 0));
 	});
+
+	test('ranks ★ spots before ◆ Places before unstarred dates, and ignores passed ★ dates', async () => {
+		await freePerson(AVERY);
+		await db.delete(schema.priority_star);
+		await db.insert(schema.priority_star).values([
+			{ org_id: orgId, place: 'Example Market', place_key: 'example market', date: '2025-12-03', row_number: 2 }, // passed
+			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 3 } // star
+		]);
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
+		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(board.rows.map((r) => [r.name, r.priority])).toEqual([
+			['Test Plaza', 'star'],
+			['Example Market', 'place'],
+			['Example Street Fair', null]
+		]);
+	});
 });

@@ -46,6 +46,8 @@ export function contactFlags(phone: string | null | undefined, email: string | n
 }
 
 /** One open spot a person fits: ticked that day on Availability, or on their usual days. */
+import { priorityRank, type PriorityKind } from './priorities';
+
 export type SpotChoice = {
 	shiftKey: string;
 	date: string;
@@ -53,17 +55,22 @@ export type SpotChoice = {
 	/** Ticked that day on Availability for that week: the surest. */
 	ticked: boolean;
 	usual: boolean;
-	/** A priority place or event that week. */
+	/** True when the spot is any priority (★ or ◆). */
 	star: boolean;
+	/** Priority kind (`'star'` for Priority data ★, `'place'` for Places.Priority ◆, or null). */
+	priority?: PriorityKind;
 };
 
-/** Ticked first, then a priority, then the soonest, then the earliest start. */
+export const choicePriority = (s: Pick<SpotChoice, 'star' | 'priority'>): PriorityKind =>
+	s.priority !== undefined ? s.priority : s.star ? 'star' : null;
+
+/** Ticked first, then ★, then ◆, then the soonest, then the earliest start. */
 export function bestSpot<T extends SpotChoice>(spots: T[]): T | null {
 	if (!spots.length) return null;
 	return [...spots].sort(
 		(a, b) =>
 			Number(b.ticked) - Number(a.ticked) ||
-			Number(b.star) - Number(a.star) ||
+			priorityRank(choicePriority(a)) - priorityRank(choicePriority(b)) ||
 			a.date.localeCompare(b.date) ||
 			a.start.localeCompare(b.start)
 	)[0];
@@ -89,7 +96,7 @@ export function callTier(p: {
 	if (!p.best) return p.knowsDays ? 'other-days' : 'ask';
 	if (!p.reachable && p.usualDays === false) return 'unreachable';
 	if (p.best.ticked) return 'ticked';
-	if (p.best.star) return 'priority';
+	if (choicePriority(p.best) !== null) return 'priority';
 	return 'usual';
 }
 

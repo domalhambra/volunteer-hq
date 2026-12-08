@@ -7,6 +7,7 @@
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { priorityPrefix } from '../../../../lib/schedule/priorities';
 	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import StopDisc from '../../../../lib/components/StopDisc.svelte';
 	import StopStrip from '../../../../lib/components/StopStrip.svelte';
@@ -367,7 +368,7 @@
 					{#each data.spots as sp (sp.shiftKey)}
 						<div class="shiftrow">
 							<span>
-								<strong>{sp.where}</strong>, {dateWords(sp.date)}, {timeWords(sp.start, sp.end)} · {sp.open} open
+								<strong>{priorityPrefix(sp.priority)}{sp.where}</strong>, {dateWords(sp.date)}, {timeWords(sp.start, sp.end)} · {sp.open} open
 								<br /><span class="quiet">{sp.reasons.join(' · ')}</span>
 							</span>
 							{#if data.canAnswer}

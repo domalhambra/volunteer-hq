@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
 	import { dayWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { priorityPrefix } from '../../../../lib/schedule/priorities';
 	import { shown } from '../../../../lib/pages';
 
 	let { data }: PageProps = $props();
@@ -38,7 +39,7 @@
 		<span class="key-chip state-sure">2 ✓</span> ticked free that day on Availability
 		<span class="key-chip state-ready">3 usual</span> it is one of their usual days
 		<span class="key-chip state-act">nobody free</span> nobody marked free
-		★ a priority place that week. Tap a spot to see who fits.
+		★ priority on that day · ◆ priority place. Tap a spot to see who fits.
 	</p>
 
 	{#if data.rows.length === 0}
@@ -58,7 +59,7 @@
 				<tbody>
 					{#each data.rows as r (r.key)}
 						<tr>
-							<th scope="row" class="place">{r.star ? '★ ' : ''}{r.name}{#if r.quadrant}<span class="quiet label"> {r.quadrant}</span>{/if}</th>
+							<th scope="row" class="place">{priorityPrefix(r.priority ?? (r.star ? 'star' : null))}{r.name}{#if r.quadrant}<span class="quiet label"> {r.quadrant}</span>{/if}</th>
 							{#each data.days as d (d)}
 								<td class:wkend={weekend(d)}>
 									{#each r.cells.filter((c) => c.date === d) as c (c.shiftKey)}
@@ -67,7 +68,7 @@
 											href={link(c.shiftKey)}
 											title={c.names.length ? `Could go: ${c.names.join(', ')}` : 'Nobody marked free'}
 										>
-											<span class="open">{c.star ? '★ ' : ''}{c.open} open</span>
+											<span class="open">{priorityPrefix(c.priority ?? (c.star ? 'star' : null))}{c.open} open</span>
 											<span class="label">{timeWords(c.start, c.end)}</span>
 											<span class="label">{free(c)}</span>
 										</a>

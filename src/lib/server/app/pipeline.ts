@@ -20,7 +20,8 @@ import { groupSettings } from './homeNumbers';
 import { canChange, appEdits, keepsReading, writesWorkbook, type Mode } from './mode';
 import { arrangeKey, firstName, TURNED_IN, type ArrangeRow } from './petition';
 import { memberName } from './settings';
-import { weekRow } from './week';
+import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
+import { prioritySourceFrom } from './priorities';
 import { recommendedFor } from './runner';
 import type { NeedItem } from '../../schedule/needs';
 
@@ -63,6 +64,7 @@ export type PipelineRow = {
 	/** The full place name, for the title of a shift line cut short. */
 	place: string | null;
 	star: boolean;
+	priority: PriorityKind;
 	at: Date | null;
 	tag: { words: string; tone: Tone };
 	/** Where and when they told us (stop 2): "Rowan chose "Please drop some off" when signing up, Mon Dec 7". */
@@ -240,10 +242,11 @@ const LINE_TABLES = ['booking', 'sheet_run', 'sheet_plan', 'shift_report'];
 
 async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const scoped = forOrg(db, group.id);
+	const today = todayIn(group.time_zone, now);
 	const reads = keepsReading(group.mode);
 	// One person's rows only (the stop before a save), else everyone's.
 	const theirs = (col: Parameters<typeof eq>[0]): SQL | undefined => (only ? eq(col, only) : undefined);
-	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, allLines, weeks, asks, settings] =
+	const [people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorityStars, suggestions, team, allLines, weeks, asks, settings] =
 		await Promise.all([
 			scoped.select(schema.person, theirs(schema.person.source_key)),
 			scoped.select(schema.booking, theirs(schema.booking.person_key)),
@@ -258,7 +261,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 			scoped.select(schema.sheet_stack, theirs(schema.sheet_stack.person_key)),
 			scoped.select(schema.contact, theirs(schema.contact.person_key)),
 			scoped.select(schema.signup_answer, theirs(schema.signup_answer.person_key)),
-			scoped.select(schema.priority),
+			scoped.select(schema.priority_star),
 			only ? Promise.resolve([] as (typeof schema.run_suggestion.$inferSelect)[]) : scoped.select(schema.run_suggestion),
 			scoped.select(schema.member),
 			only ? Promise.resolve([] as (typeof schema.change.$inferSelect)[]) : scoped.select(schema.change, inArray(schema.change.table_name, LINE_TABLES)),
@@ -279,7 +282,7 @@ async function readAll(db: Db, group: Group, now: Date, only?: string) {
 	const [givers, collectors] = reads
 		? await Promise.all([workbookGivers(db, group.id, pre), workbookCollectors(db, group.id, pre)])
 		: [new Map<string, string>(), new Map<string, string>()];
-	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorities, suggestions, team, lines, weeks, asks, givers, collectors, settings };
+	return { people, bookings, shifts, places, events, plans, reports, runs, handoffs, requests, stacks, contacts, signups, priorityStars, today, suggestions, team, lines, weeks, asks, givers, collectors, settings };
 }
 
 type All = Awaited<ReturnType<typeof readAll>>;
@@ -324,13 +327,7 @@ function indexes(a: All, group: Group) {
 	const stackById = new Map(a.stacks.map((s) => [s.id, s]));
 	const step = new Map(a.handoffs.map((h) => [h.source_key, h]));
 	const spots: DropSpot[] = group.drop_spots ?? [];
-	// G3: the week's priority places, by Monday (the row the Week page and Call list use).
-	const starred = new Map<string, Set<string>>();
-	for (const monday of new Set(a.priorities.map((p) => p.week_of))) {
-		const row = weekRow(a.priorities.filter((p) => p.week_of === monday));
-		const keys = row ? [1, 2, 3, 4].map((n) => row[`place_or_event_${n as 1 | 2 | 3 | 4}_key`]).filter((k): k is string => !!k) : [];
-		starred.set(monday, new Set(keys));
-	}
+	const prioritySource = prioritySourceFrom(a.today, a.priorityStars, a.places, a.events);
 	const runById = new Map(a.runs.map((r) => [r.id, r]));
 	const askedAt = new Map<string, Date>();
 	for (const m of a.asks) {
@@ -338,7 +335,7 @@ function indexes(a: All, group: Group) {
 		const cur = askedAt.get(key);
 		if (!cur || m.at > cur) askedAt.set(key, m.at);
 	}
-	return { shiftOf, placeName, planOf, reportOf, askedAt, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, starred };
+	return { shiftOf, placeName, planOf, reportOf, askedAt, firstLine, wayBackLine, bookingsOf, handoffsOf, runsOf, signupsOf, weeksOf, contacted, runById, memberById, memberByEmail, personOf, stackById, step, spots, prioritySource };
 }
 
 type Ix = ReturnType<typeof indexes>;
@@ -796,9 +793,9 @@ function sheetsWords(
 	}
 }
 
-/** G3: a shift at the week's priority place first, then the soonest shift; with no shift, the longest wait first. */
+/** Shifts at a priority place (★ then ◆) first, then the soonest shift; with no shift, the longest wait first. */
 const byPriority = (x: PipelineRow, y: PipelineRow) =>
-	Number(y.star) - Number(x.star) ||
+	priorityRank(x.priority) - priorityRank(y.priority) ||
 	(x.at && y.at ? x.at.getTime() - y.at.getTime() : x.at ? -1 : y.at ? 1 : 0) ||
 	(x.since?.getTime() ?? 0) - (y.since?.getTime() ?? 0) ||
 	x.name.localeCompare(y.name);
@@ -817,7 +814,7 @@ const SORT: Partial<Record<StopId, { by: (x: PipelineRow, y: PipelineRow) => num
 };
 const sortFor = (id: StopId | null) => (id && SORT[id]?.by) || byPriority;
 /** The sentence above a stop's list that says how it is sorted. */
-export const sortNote = (id: StopId | null) => (id && SORT[id]?.note) || 'Shifts at a priority place (★) first, then the soonest shift.';
+export const sortNote = (id: StopId | null) => (id && SORT[id]?.note) || 'Shifts at a priority place (★, then ◆) first, then the soonest shift.';
 
 /**
  * A stop 3 row's badge, late line and check-in (M7, M8): the count with the
@@ -896,7 +893,8 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 		const plan = bookingKey ? ix.planOf.get(bookingKey) : undefined;
 		const s = raw ? ix.shiftOf.get(raw.shift_key) : undefined;
 		const place = s ? (ix.placeName.get(s.place_key ?? s.event_key ?? '') ?? null) : null;
-		const star = s ? (ix.starred.get(mondayOf(s.date))?.has(s.place_key ?? s.event_key ?? '') ?? false) : false;
+		const priority = s ? priorityOfSpot(ix.prioritySource, place, s.date) : null;
+		const star = priority !== null;
 		const id = stopId(n, group.petition_on);
 		const k = id ? keyFor(id, from, group.mode, line, b, plan, ix, res, group, today) : { key: null, peek: false, note: null };
 		// G9: own sheets have no giver chip and no steps; the green tag and badge say it.
@@ -919,6 +917,7 @@ function build(a: All, group: Group, now: Date, scope: Scope): Pipeline {
 			shiftAt: s ? `${dayShort(s.date)}, ${timeWords(s.start_time, '')} · ${place ?? 'Somewhere'}` : null,
 			place,
 			star,
+			priority,
 			at: b?.start ?? null,
 			tag: own ? { words: 'Has their own sheets', tone: 'ready' } : res.tag,
 			told: id === 'assigned' && group.petition_on ? toldWords(ix, line.name, line.key, plan, group.time_zone) : null,

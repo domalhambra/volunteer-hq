@@ -3,6 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import Stepper from '../../../lib/components/Stepper.svelte';
+	import { priorityPrefix } from '../../../lib/schedule/priorities';
 	import { shown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 	const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -28,7 +29,7 @@
 		{#if data.moved}
 			<Button variant="action" href={`/week/priorities?week=${data.monday}`}>Change the priorities</Button>
 		{:else}
-			<p class="quiet">Priorities come from the Priorities tab in the workbook. Up to 4 places or events a week.</p>
+			<p class="quiet">Priorities come from Priority data (★) and the Places Priority column (◆) in the workbook.</p>
 		{/if}
 	</div>
 	{#if data.note}<p class="paper card"><strong>Note:</strong> {data.note}</p>{/if}
@@ -37,7 +38,7 @@
 		{#each data.slots as s (s.rank)}
 			<article class="paper card">
 				<p class="quiet">Priority {s.rank}</p>
-				<h2>{s.name}</h2>
+				<h2>{priorityPrefix(s.priority)}{s.name}</h2>
 				{#if s.shifts.length === 0}
 					<p class="attention">No shifts at {s.typed} this week.</p>
 				{:else}
