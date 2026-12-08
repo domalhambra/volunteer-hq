@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept B: What People Need From You | Volunteer HQ</title>
+<style>
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Canon design tokens from src/lib/styles/tokens.css */
+:root {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --accent-ring: rgba(73, 115, 179, 0.25);
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+
+  --page-max: 1200px;
+  --gutter: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);
+  --gap-row: var(--space-4);
+  --gap-group: var(--space-6);
+  --pad-card: var(--space-3);
+
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+
+  --control-h: 40px;
+  --control-min: 36px;
+  --radius: 6px;
+  --radius-key: 4px;
+  --dot: 14px;
+  --dot-sm: 10px;
+
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);
+  --control-edge: var(--border);
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --dialog-shadow: 0 12px 40px rgba(2, 3, 6, 0.35);
+  --dialog-backdrop: rgba(2, 3, 6, 0.45);
+  --status-hi: 0 1px 0 rgba(255, 255, 255, 0.8);
+  --field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+
+*, ::before, ::after { box-sizing: border-box; }
+html { text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding-bottom: 72px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.label { font-size: var(--fs-label); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+/* Header and navigation */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+}
+.bar .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-6); flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong); min-height: var(--control-h); justify-content: center; }
+.brand:hover { color: var(--text-strong); }
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-label); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; scrollbar-width: thin; padding: 2px; }
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-key);
+  color: var(--text-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) {
+  .bar .wrap { gap: var(--space-1); }
+  .nav { flex-basis: 100%; margin: 0 calc(-1 * var(--space-2)); }
+}
+
+.status { border-bottom: 1px solid var(--rule); box-shadow: var(--status-hi); }
+.status .wrap { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.status p { color: var(--text-muted); }
+
+.foot { border-top: 1px solid var(--rule); margin-top: var(--gap-group); }
+.foot .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item); padding-top: var(--space-3); padding-bottom: var(--space-4); }
+
+/* Review legend */
+.pv-legend { background: var(--azurite-wash); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.pv-legend summary { cursor: pointer; font-weight: 700; min-height: var(--control-min); display: flex; align-items: center; color: var(--text-strong); }
+.pv-legend ol { margin: var(--space-2) 0 0; padding-left: 1.4em; list-style: decimal; }
+.pv-legend li { margin: var(--space-1) 0; }
+
+/* Page head & buttons */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gap-item) var(--gap-row); }
+.head-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: none;
+  text-align: center;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.key-primary {
+  background: var(--accent-fill);
+  color: var(--accent-on-fill);
+  border: 1px solid var(--accent-fill);
+  box-shadow: var(--primary-shadow);
+}
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-primary:active { box-shadow: var(--inset-key); }
+.key-action {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border: 1px solid var(--control-edge);
+  color: var(--text-strong);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-action:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.key-action:active { background: var(--sunk); box-shadow: var(--inset-key); }
+.key-row {
+  min-height: var(--control-min);
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  background: var(--paper);
+  color: var(--text-strong);
+  border: 1px solid var(--control-edge);
+  box-shadow: none;
+}
+.key-row:hover { background: var(--section-050); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+/* Switch bank */
+.bank {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: var(--well);
+  border: 1px solid var(--well-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--inset);
+  max-width: 100%;
+}
+.bank > a, .bank > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-weight: 400;
+  color: var(--text-strong);
+  text-decoration: none;
+  cursor: pointer;
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border: 1px solid var(--metal-edge);
+  border-radius: var(--radius-key);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > a:hover, .bank > button:hover { background-image: var(--metal-hover); }
+.bank > [aria-current="true"], .bank > [aria-pressed="true"] {
+  background-image: none;
+  background-color: var(--sunk);
+  border-color: var(--section-400);
+  box-shadow: var(--inset-key);
+  font-weight: 700;
+}
+.bank > [aria-current="true"]::before, .bank > [aria-pressed="true"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.bank .count { font-size: var(--fs-label); color: var(--text-muted); font-weight: 400; }
+.bank > [aria-current="true"] .count, .bank > [aria-pressed="true"] .count { color: var(--text); }
+
+/* Top readiness & primary action bar */
+.top-deck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+}
+.top-deck .deck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 1 1 auto; }
+.top-deck .deck-meter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-label); color: var(--text-muted); }
+.meter-bar { width: 7rem; height: 12px; background: var(--well); border: 1px solid var(--well-edge); border-radius: 999px; overflow: hidden; box-shadow: var(--inset); }
+.meter-bar span { display: block; height: 100%; background: var(--accent-fill); }
+
+/* Need buckets */
+.bucket {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 6px solid var(--bucket-tone, var(--accent-fill));
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.bucket.tone-danger { --bucket-tone: var(--danger-fill); --bucket-ink: var(--danger); }
+.bucket.tone-ask { --bucket-tone: var(--limonite-fill); --bucket-ink: var(--limonite-ink); }
+.bucket.tone-accent { --bucket-tone: var(--accent-fill); --bucket-ink: var(--link); }
+.bucket.tone-ready { --bucket-tone: var(--success-fill); --bucket-ink: var(--success); }
+
+.bucket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--rule);
+}
+.bucket-head h2 { color: var(--bucket-ink, var(--text-strong)); }
+.bucket-n {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-key);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+/* Volunteer rows inside each bucket */
+.move-list > li {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1.05fr) minmax(18rem, 1.55fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--rule);
+}
+.move-list > li:first-child { border-top: 0; }
+@media (max-width: 860px) {
+  .move-list > li { grid-template-columns: 1fr; }
+}
+
+.who-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.who-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.who-name { font-weight: 700; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.area-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-key);
+  background: var(--section-100);
+  border: 1px solid var(--section-300);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--section-800);
+}
+
+/* Six-step parcel-style journey strip */
+.track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--fs-label);
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-key);
+  border: 1px solid var(--section-300);
+  background: var(--section-050);
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.step.done {
+  background: var(--azurite-wash);
+  border-color: var(--accent-fill);
+  color: var(--link-hover);
+  font-weight: 700;
+}
+.step.now {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-on-fill);
+  font-weight: 700;
+}
+.step.now.urgent {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-fill);
+}
+.step.now.warn {
+  background: var(--limonite-fill);
+  border-color: var(--limonite-fill);
+  color: var(--on-fill);
+}
+.step.now.good {
+  background: var(--success-fill);
+  border-color: var(--success-fill);
+  color: var(--on-fill);
+}
+
+/* Middle column: Need & Next */
+.need-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.need-main { color: var(--text-strong); }
+.need-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-label); color: var(--text-muted); }
+.next-line { font-size: var(--fs-label); color: var(--text-muted); }
+.next-line strong { color: var(--text); }
+
+/* Badges */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-key);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pill-danger { background: var(--danger-wash); color: var(--danger); }
+.pill-danger::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--danger-fill); }
+.pill-ask { background: var(--limonite-wash); color: var(--limonite-ink); }
+.pill-info { background: var(--azurite-wash); color: var(--link); }
+.pill-ready { background: var(--success-wash); color: var(--success); }
+
+.act-col { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+@media (max-width: 860px) { .act-col { justify-content: flex-start; } }
+
+/* Waiting-on-them fold */
+.wait-fold {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+}
+.wait-fold > summary {
+  cursor: pointer;
+  min-height: var(--control-h);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-weight: 700;
+  color: var(--text-strong);
+  list-style: none;
+}
+.wait-fold > summary::-webkit-details-marker { display: none; }
+.wait-fold > summary::before { content: "+"; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-key); background: var(--section-150); font-weight: 700; }
+.wait-fold[open] > summary::before { content: "-"; }
+.wait-fold[open] > summary { border-bottom: 1px solid var(--rule); }
+
+/* Shifts & open spots view */
+.view-panel[hidden] { display: none; }
+.stack { display: flex; flex-direction: column; gap: var(--gap-row); }
+
+.place-card {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.place-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--rule);
+}
+.slot-body { padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.slot-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.slot-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--space-2); }
+.slot-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.slot-person.open-spot { border-style: dashed; border-color: var(--limonite-fill); background: var(--limonite-wash); }
+
+/* Open spots 14-day table */
+.grid-scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+.spots-table { width: 100%; border-collapse: collapse; min-width: 44rem; }
+.spots-table th, .spots-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule); text-align: left; vertical-align: middle; }
+.spots-table th { background: var(--section-100); font-size: var(--fs-label); color: var(--text-strong); }
+.fit-dot { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: var(--fs-label); }
+.fit-dot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.fit-free::before { background: var(--success); }
+.fit-free { color: var(--success); }
+.fit-usual::before { background: var(--success-wash); border: 2px solid var(--success-fill); }
+.fit-usual { color: var(--success); }
+.fit-none::before { background: var(--danger-fill); }
+.fit-none { color: var(--danger); }
+
+/* Runners & 4-part map */
+.runners-layout { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); gap: var(--gap-row); align-items: start; }
+@media (max-width: 820px) { .runners-layout { grid-template-columns: 1fr; } }
+.quad-card { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.quad-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--paper-edge); border-radius: var(--radius); }
+.quad-cell { background: var(--surface); padding: var(--space-2); min-height: 5.2rem; display: flex; flex-direction: column; gap: 4px; }
+.quad-cell.hot { background: var(--limonite-wash); }
+.quad-name { font-size: var(--fs-label); font-weight: 700; color: var(--text-muted); }
+
+/* Modal dialog */
+dialog.job-pop {
+  width: min(38rem, 100vw - 2 * var(--space-3));
+  max-height: calc(100vh - 2 * var(--space-4));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--dialog-shadow);
+}
+dialog.job-pop::backdrop { background: var(--dialog-backdrop); }
+.pop-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+.pop-head h2 { flex: 1; }
+.pop-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.pop-msg {
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--text);
+  width: 100%;
+  resize: vertical;
+}
+.pop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pop-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.pop-field input, .pop-field select {
+  font: inherit;
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--field-shadow);
+  color: var(--text);
+}
+
+/* Mockup review bar & toast */
+.rv-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--text-strong);
+  color: var(--on-fill);
+  font: 15px/1.3 var(--font);
+}
+.rv-name { flex: 1 1 240px; font-weight: 700; }
+.rv-tag { opacity: 0.8; font-weight: 400; }
+.rv-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 9999;
+  background: var(--text-strong);
+  color: var(--on-fill);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: var(--fs-label);
+  display: none;
+  max-width: min(92vw, 38rem);
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top-anchor">
+      <span class="brand-org">Made-up Group</span>
+      <span class="brand-app">Volunteer HQ</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#view-needs" aria-current="page">Next moves</a>
+      <a href="#nav-people">People</a>
+      <a href="#nav-places">Places</a>
+      <a href="#nav-messages">Messages</a>
+      <a href="#nav-petition">Petition</a>
+      <a href="#nav-updates">Updates</a>
+      <a href="#nav-settings">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="status">
+  <div class="wrap">
+    <p>You work in the app now. The workbook is no longer read.</p>
+  </div>
+</div>
+
+<main class="wrap" id="top-anchor">
+  <details class="pv-legend">
+    <summary>About Concept B: What each person needs from me</summary>
+    <ol>
+      <li><strong>One tab replaces Schedule and Pipeline.</strong> The list is ordered by what each volunteer needs from Lea or Dennis right now.</li>
+      <li><strong>Three answers on every row.</strong> The six-step strip shows where they are, the bold line shows what they need, and the Next line shows where they go when you act.</li>
+      <li><strong>Only active moves stay in your way.</strong> People waiting on themselves or a runner sit in the collapsed fold at the foot.</li>
+      <li><strong>Shifts and runners stay one tap away.</strong> Use the switch bank below to check tomorrow's places, open spots, or runner loads.</li>
+    </ol>
+  </details>
+
+  <div class="head">
+    <div class="head-title">
+      <p class="quiet">Mon Dec 7, 2026</p>
+      <h1>What people need from you</h1>
+      <p>15 people need a move from you today. 2 are urgent for tomorrow, Tue Dec 8. 18 others are on track.</p>
+    </div>
+    <div class="bank" role="group" aria-label="Choose a view">
+      <button type="button" data-view-btn="needs" aria-pressed="true">Needs me now <span class="count">15</span></button>
+      <button type="button" data-view-btn="shifts" aria-pressed="false">Shifts &amp; open spots <span class="count">Tue + 14d</span></button>
+      <button type="button" data-view-btn="runners" aria-pressed="false">Runners &amp; sheets <span class="count">4</span></button>
+    </div>
+  </div>
+
+  <div class="top-deck">
+    <div class="deck-actions">
+      <button type="button" class="key key-primary" data-open-top>Do top move: Call Parker D.</button>
+      <button type="button" class="key key-action" data-job="put-someone" data-person="New placement">Put someone somewhere</button>
+      <button type="button" class="key key-action" data-jump-view="shifts">Tomorrow: 3 shifts, 2 spots open</button>
+    </div>
+    <div class="deck-meter">
+      <div class="meter-bar" aria-hidden="true"><span style="width: 47%"></span></div>
+      <span><strong>1,420</strong> of 3,000 signatures in</span>
+    </div>
+  </div>
+
+  <!-- VIEW 1: NEEDS ME NOW -->
+  <section id="view-needs" class="view-panel stack" aria-label="People who need a move from you">
+
+    <!-- Bucket 1 -->
+    <section class="bucket tone-danger" aria-labelledby="b1-h">
+      <header class="bucket-head">
+        <div>
+          <h2 id="b1-h">1. Confirm or rescue tomorrow (Tue Dec 8)</h2>
+          <p class="quiet label">Shifts happening tomorrow that are unconfirmed or just lost someone.</p>
+        </div>
+        <span class="bucket-n">2 people</span>
+      </header>
+      <ul class="move-list">
+        <li data-queue-item data-person="Parker D." data-title="Call Parker D. and check Morgan's drop" data-step="At: Confirm · Tue Dec 8, 10 am · Sample Library (NE)" data-phone="202-555-0142" data-msg="Hi Parker, checking in for tomorrow Tue Dec 8 at 10 am at Sample Library. Do you have your 30 sheets yet? Please reply so we know you are set." data-next="Confirmed with sheets for tomorrow">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-parker">Parker D.</a>
+              <span class="area-tag">NE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Confirm">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step now urgent">At: Confirm</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>No reply for tomorrow's shift</strong>, and 30 sheets with Morgan F. are overdue.</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Shift tomorrow 10 am</span>
+              <span>Sample Library · Morgan's drop due Sat Dec 5</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Confirmed and ready for Tue Dec 8</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Call Parker D.</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Toby R." data-title="Fill Toby's open spot for tomorrow" data-step="At: Spot · Tue Dec 8, noon · Example Square (Central)" data-phone="202-555-0188" data-msg="Hi Casey, a spot just opened tomorrow Tue Dec 8 from noon to 3 pm at Example Square (Central). Could you take it? Reply yes or tap your link." data-next="Spot filled, Toby asked about next week">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-toby">Toby R.</a>
+              <span class="area-tag">Central</span>
+            </div>
+            <div class="track" aria-label="Journey: at Spot">
+              <span class="step done">Sign-up</span>
+              <span class="step now urgent">At: Spot</span>
+              <span class="step">Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Cancelled 1 hour ago</strong>, leaving 1 open spot tomorrow at Example Square.</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">1 open spot tomorrow</span>
+              <span>Strong fit: Casey P. (free Tue), Logan S.</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Fill spot, rebook Toby for next week</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Fill Toby's spot</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Bucket 2 -->
+    <section class="bucket tone-ask" aria-labelledby="b2-h">
+      <header class="bucket-head">
+        <div>
+          <h2 id="b2-h">2. Get sheets to booked shifts</h2>
+          <p class="quiet label">Soonest shifts first. Once a giver is named or stock is confirmed, they drop out of your queue.</p>
+        </div>
+        <span class="bucket-n">5 people</span>
+      </header>
+      <ul class="move-list">
+        <li data-queue-item data-person="Rowan E." data-title="Pick a runner to deliver 40 sheets to Rowan E." data-step="At: Sheets · Sat Dec 12, 10 am · Fixture Park (NE)" data-phone="202-555-0119" data-msg="Hi Alex, could you drop 40 blank sheets at Rowan E.'s door (12 Sample St NE, ring side door) by Thu Dec 10? Rowan shifts Sat Dec 12." data-next="Sheets on the way with Alex S. (NE)">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-rowan">Rowan E.</a>
+              <span class="area-tag">NE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now warn">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Needs 40 blank sheets dropped off</strong> at 12 Sample St NE by Thu Dec 10.</p>
+            <p class="need-meta">
+              <span class="pill pill-ask">Drop-off · 3 days to deadline</span>
+              <span>Sat Dec 12 · Fixture Park · Nearest runner: Alex S. (NE, 60 blank)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Alex delivers Thu Dec 10 (moves to Waiting on them)</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Pick a runner</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Avery M." data-title="Confirm Avery M. has 20 blank sheets" data-step="At: Sheets · Sat Dec 12, noon · Mock Farmers Market (NW)" data-phone="202-555-0164" data-msg="Hi Avery, thanks for signing up for Sat Dec 12 at Mock Farmers Market. We marked that you already have 20 blank sheets ready to bring." data-next="Sheets in hand, check-in Thu Dec 10">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-avery">Avery M.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now warn">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Says they have 20 blank sheets</strong> on hand, not yet confirmed on the record.</p>
+            <p class="need-meta">
+              <span class="pill pill-info">Own sheets check</span>
+              <span>Sat Dec 12, noon · Mock Farmers Market (NW)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Marked sheets in hand, ready for check-in</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Confirm 20 sheets</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Jules S." data-title="Confirm desk handoff for Jules S." data-step="At: Sheets · Sun Dec 13, 2 pm · Mock Farmers Market (NW)" data-phone="202-555-0177" data-msg="Hi Jules, 30 blank sheets will be waiting for you at Sample Tenants Union front desk on Fri Dec 11 after 5 pm." data-next="Ready at desk for Friday pickup">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-jules">Jules S.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now warn">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Picking up 30 sheets Friday after 5</strong> at Sample Tenants Union front desk.</p>
+            <p class="need-meta">
+              <span class="pill pill-info">Partner desk pickup</span>
+              <span>Sun Dec 13, 2 pm · Mock Farmers Market (NW)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Front desk confirmed, waits for Jules Friday</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Confirm desk handoff</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Robin T." data-title="Ask Robin T. about sheets" data-step="At: Sheets · Mon Dec 14, 10 am · Specimen Center (SE)" data-phone="202-555-0131" data-msg="Hi Robin, looking forward to Mon Dec 14 at Specimen Center. Do you already have petition sheets, or should we drop some off?" data-next="Drop-off planned or marked own sheets">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-robin">Robin T.</a>
+              <span class="area-tag">SE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now warn">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>No sheets answer yet</strong> after booking by phone on Sun Dec 6.</p>
+            <p class="need-meta">
+              <span class="pill pill-ask">Priority place</span>
+              <span>Mon Dec 14, 10 am · Specimen Center (SE)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Save answer and assign a runner if needed</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Ask about sheets</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Sky P." data-title="Send Setup form to Sky P." data-step="At: Sheets · Tue Dec 15, 4 pm · Testbed Fair (NE)" data-phone="202-555-0155" data-msg="Hi Sky, before we send petition sheets for Tue Dec 15 at Testbed Fair, please fill in our quick Setup form here: volunteer.example.org/setup" data-next="Form on file, ready to send sheets">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-sky">Sky P.</a>
+              <span class="area-tag">NE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now warn">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Setup form not on file</strong> (held 2 days; no sheets go out until filed).</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Blocked · 2 days</span>
+              <span>Tue Dec 15, 4 pm · Testbed Fair (NE)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Form filed, then assign sheets</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Send Setup form</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Bucket 3 -->
+    <section class="bucket tone-accent" aria-labelledby="b3-h">
+      <header class="bucket-head">
+        <div>
+          <h2 id="b3-h">3. Place new sign-ups &amp; callers</h2>
+          <p class="quiet label">Longest wait first, paired with their best open spot.</p>
+        </div>
+        <span class="bucket-n">3 people</span>
+      </header>
+      <ul class="move-list">
+        <li data-queue-item data-person="Casey P." data-title="Call and place Casey P." data-step="At: Sign-up · Signed up Mon Nov 30 (7 days)" data-phone="202-555-0108" data-msg="Hi Casey, thanks for signing up to collect signatures! We have an open spot at Specimen Center (SE) this Sat Dec 12 at 10 am. Would that work?" data-next="Booked on shift, then ask about sheets">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-casey">Casey P.</a>
+              <span class="area-tag">SE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sign-up">
+              <span class="step now urgent">At: Sign-up</span>
+              <span class="step">Spot</span>
+              <span class="step">Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Not called in 7 days.</strong> Free Thu and Sat mornings.</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Late · 7 days</span>
+              <span>Best fit: Specimen Center (SE), Sat Dec 12, 10 am</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Place on shift, moves to Get sheets</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Call &amp; place Casey</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Drew H." data-title="Fix missing phone for Drew H." data-step="At: Sign-up · Signed up Wed Dec 2 (5 days)" data-phone="Email only: drew.stub@example.org" data-msg="Hi Drew, thanks for signing up with Made-up Group! Could you reply with a phone number we can reach you at for shifts?" data-next="Phone on file, ready to call and place">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-drew">Drew H.</a>
+              <span class="area-tag">SW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sign-up">
+              <span class="step now urgent">At: Sign-up</span>
+              <span class="step">Spot</span>
+              <span class="step">Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Phone missing</strong> (signed up Wed Dec 2; email had no reply).</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Missing phone · 5 days</span>
+              <span>Email: drew.stub@example.org</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Add number and call, or mark inactive</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Fix contact</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Noor K." data-title="Review Noor K. and send booking link" data-step="At: Sign-up · Signed up Sun Dec 6 (1 day)" data-phone="202-555-0191" data-msg="Hi Noor, welcome to the campaign! Here is your own link to pick shifts and let us know if you need sheets: volunteer.example.org/v/noor-demo" data-next="Self-book link active, waits for booking">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-noor">Noor K.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sign-up">
+              <span class="step now">At: Sign-up</span>
+              <span class="step">Spot</span>
+              <span class="step">Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Waiting for sign-up review</strong> so their booking link unlocks. Wants NW or Central.</p>
+            <p class="need-meta">
+              <span class="pill pill-info">New · 1 day</span>
+              <span>2 open spots fit in NW this week</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Mark reviewed and send link</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Review &amp; send link</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Bucket 4 -->
+    <section class="bucket tone-ask" aria-labelledby="b4-h">
+      <header class="bucket-head">
+        <div>
+          <h2 id="b4-h">4. Close the loop &amp; get signed sheets back</h2>
+          <p class="quiet label">Missing after-shift reports, pickups with no runner, and sheet counts that disagree.</p>
+        </div>
+        <span class="bucket-n">3 people</span>
+      </header>
+      <ul class="move-list">
+        <li data-queue-item data-person="Blake S." data-title="Enter Blake S.'s after-shift report" data-step="At: Report · Worked Sat Dec 5 · Mock Farmers Market (NW)" data-phone="202-555-0124" data-msg="Hi Blake, thanks for going out Sat Dec 5! How did the shift go, how many signatures did you get, and how should we pick up your sheets?" data-next="Report saved, plan return if sheets have signatures">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-blake">Blake S.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Report">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step now urgent">At: Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>No after-shift report after 2 days</strong> (took 30 sheets to Mock Farmers Market).</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Overdue report · 2 days</span>
+              <span>Shift Sat Dec 5, noon</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Enter report and schedule return</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Enter report</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Jordan E." data-title="Pick a runner to collect Jordan E.'s sheets" data-step="At: Return · Worked Sun Dec 6 · Example Square (Central)" data-phone="202-555-0173" data-msg="Hi Morgan, Jordan E. has 12 signed sheets (62 signatures) ready for pickup tonight after 5 at 40 Example St Central. Can you grab them?" data-next="Morgan F. picks up tonight, brings to Dana">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-jordan">Jordan E.</a>
+              <span class="area-tag">Central</span>
+            </div>
+            <div class="track" aria-label="Journey: at Return">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step done">Report</span>
+              <span class="step now warn">At: Return</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Reported 62 signatures on 12 sheets;</strong> asked for pickup tonight (Mon Dec 7 after 5), nobody assigned.</p>
+            <p class="need-meta">
+              <span class="pill pill-danger">Pickup tonight · no runner</span>
+              <span>40 Example St Central · Nearest: Morgan F. (SE) or Alex S. (NE)</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Runner picks up, waits for Dana's receipt</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Pick pickup runner</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Shay F." data-title="Settle two sheet counts for Shay F." data-step="At: Return · Worked Fri Dec 4 · Dummy Waterfront (SW)" data-phone="202-555-0158" data-msg="Hi Alex, please hand in Shay's signed sheets from Friday to Dana at the office by tomorrow so we can count the 140 signatures." data-next="Count settled, Alex hands sheets to Dana">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-shay">Shay F.</a>
+              <span class="area-tag">SW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Return">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step done">Report</span>
+              <span class="step now warn">At: Return</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Two sheet counts differ:</strong> Shay reported 6 sheets (140 signatures), runner Alex S. picked up 5.</p>
+            <p class="need-meta">
+              <span class="pill pill-ask">Settle 5 vs 6 · held 3 days</span>
+              <span>Totals use 5 until you pick</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Choose count, ask Alex to turn in to Dana</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Settle count (5 or 6)</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Bucket 5 -->
+    <section class="bucket tone-ready" aria-labelledby="b5-h">
+      <header class="bucket-head">
+        <div>
+          <h2 id="b5-h">5. Ready to book again</h2>
+          <p class="quiet label">Signatures are back with the campaign. Booking a shift starts their next loop at Sheets.</p>
+        </div>
+        <span class="bucket-n">2 people</span>
+      </header>
+      <ul class="move-list">
+        <li data-queue-item data-person="Quinn S." data-title="Offer Quinn S. another shift" data-step="At: Book again · 14 sheets back (310 signatures)" data-phone="202-555-0181" data-msg="Hi Quinn, thank you! Your 14 sheets brought in 310 signatures. Want to take Sat Dec 19 at 10 am at Mock Farmers Market (NW)?" data-next="Booked again, moves back to Get sheets">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-quinn">Quinn S.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: ready to book again">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step done">Report</span>
+              <span class="step now good">At: Book again</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>14 sheets back (310 signatures)</strong> on Dec 4. Usually free Sat mornings in NW.</p>
+            <p class="need-meta">
+              <span class="pill pill-ready">Ready for next shift</span>
+              <span>Best fit: Mock Farmers Market (NW), Sat Dec 19</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Book next shift (loops back to Sheets)</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Book Quinn again</button>
+          </div>
+        </li>
+
+        <li data-queue-item data-person="Ari V." data-title="Offer Ari V. next week's priority shift" data-step="At: Book again · 22 sheets back (480 signatures)" data-phone="202-555-0196" data-msg="Hi Ari, huge thanks for the 480 signatures on 22 sheets! Could you take Thu Dec 17 afternoon at Specimen Center (SE)?" data-next="Booked again, moves back to Get sheets">
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-ari">Ari V.</a>
+              <span class="area-tag">SE</span>
+            </div>
+            <div class="track" aria-label="Journey: ready to book again">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step done">Report</span>
+              <span class="step now good">At: Book again</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>22 sheets back (480 signatures)</strong> on Dec 5. Free Thu and Fri afternoons in SE.</p>
+            <p class="need-meta">
+              <span class="pill pill-ready">2 shifts done</span>
+              <span>Best fit: Specimen Center (SE), Thu Dec 17</span>
+            </p>
+            <p class="next-line"><strong>Next:</strong> Book next shift (loops back to Sheets)</p>
+          </div>
+          <div class="act-col">
+            <button type="button" class="key key-row" data-open-move>Offer spots to Ari</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Quiet folder: Waiting on them -->
+    <details class="wait-fold" id="wait-list">
+      <summary>
+        <span>Waiting on them, not you (3 shown of 18 on track)</span>
+        <span class="quiet label">Open to see people whose sheets, shifts, or drop-offs are moving on time.</span>
+      </summary>
+      <ul class="move-list">
+        <li>
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-logan">Logan S.</a>
+              <span class="area-tag">NW</span>
+            </div>
+            <div class="track" aria-label="Journey: at Shift">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step now good">At: Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Committed with 30 blank sheets in hand</strong> for Sat Dec 12 · Mock Farmers Market (NW).</p>
+            <p class="next-line"><strong>Next:</strong> Works shift Sat, then sends report Sun</p>
+          </div>
+          <div class="act-col"><a class="key key-row" href="#person-logan">Open page</a></div>
+        </li>
+
+        <li>
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-finley">Finley F.</a>
+              <span class="area-tag">NE</span>
+            </div>
+            <div class="track" aria-label="Journey: at Sheets">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step now">At: Sheets</span>
+              <span class="step">Shift</span>
+              <span class="step">Report</span>
+              <span class="step">Back</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Sheets on the way:</strong> Alex S. dropping 25 blank sheets Thu Dec 10 (confirmed).</p>
+            <p class="next-line"><strong>Next:</strong> Gets sheets Thu, works Sat Dec 12 at Fixture Park</p>
+          </div>
+          <div class="act-col"><a class="key key-row" href="#person-finley">Open page</a></div>
+        </li>
+
+        <li>
+          <div class="who-col">
+            <div class="who-top">
+              <a class="who-name" href="#person-lane">Lane M.</a>
+              <span class="area-tag">Central</span>
+            </div>
+            <div class="track" aria-label="Journey: at Return">
+              <span class="step done">Sign-up</span>
+              <span class="step done">Spot</span>
+              <span class="step done">Sheets</span>
+              <span class="step done">Shift</span>
+              <span class="step done">Report</span>
+              <span class="step now">At: Return</span>
+            </div>
+          </div>
+          <div class="need-col">
+            <p class="need-main"><strong>Dropping 9 signed sheets</strong> at Campaign Office by Wed Dec 9 (Dana receiving).</p>
+            <p class="next-line"><strong>Next:</strong> Dana marks Got them, then ready to book again</p>
+          </div>
+          <div class="act-col"><a class="key key-row" href="#person-lane">Open page</a></div>
+        </li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- VIEW 2: SHIFTS & OPEN SPOTS (replaces Schedule's day, 7-day, and Open spots) -->
+  <section id="view-shifts" class="view-panel stack" hidden aria-label="Shifts and open spots">
+    <div class="row">
+      <div class="bank" role="group" aria-label="Shift lookahead">
+        <button type="button" aria-pressed="true">Tomorrow (Tue Dec 8)</button>
+        <button type="button" aria-pressed="false" data-toast-msg="In the app, 7 days opens the seven-day strip.">7 days</button>
+      </div>
+      <span class="grow"></span>
+      <button type="button" class="key key-action" data-toast-msg="Writes this week's summary email for your field director.">Write the week's email</button>
+    </div>
+
+    <article class="place-card">
+      <header>
+        <h2>Sample Library (NE)</h2>
+        <span class="quiet">1 of 2 filled</span>
+      </header>
+      <div class="slot-body">
+        <div class="slot-head">
+          <strong>10 am to 1 pm</strong>
+          <span class="pill pill-ask">1 spot open</span>
+          <span class="grow"></span>
+          <button type="button" class="key key-row" data-job="put-someone" data-person="Sample Library, Tue Dec 8">Put someone here</button>
+        </div>
+        <div class="slot-people">
+          <div class="slot-person">
+            <div>
+              <strong>Parker D.</strong>
+              <p class="label quiet">Sheets: 30 overdue with Morgan F.</p>
+            </div>
+            <span class="pill pill-danger">No reply · Call</span>
+          </div>
+          <div class="slot-person open-spot">
+            <div>
+              <strong>1 open spot</strong>
+              <p class="label">Best fit free Tue: Casey P. (SE)</p>
+            </div>
+            <button type="button" class="key key-row" data-job="put-someone" data-person="Casey P. -> Sample Library">Ask Casey</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="place-card">
+      <header>
+        <h2>Example Square (Central)</h2>
+        <span class="quiet">1 of 2 filled</span>
+      </header>
+      <div class="slot-body">
+        <div class="slot-head">
+          <strong>Noon to 3 pm</strong>
+          <span class="pill pill-danger">1 spot just opened (Toby R. cancelled)</span>
+          <span class="grow"></span>
+          <button type="button" class="key key-row" data-job="put-someone" data-person="Example Square, Tue Dec 8">Fill this spot</button>
+        </div>
+        <div class="slot-people">
+          <div class="slot-person">
+            <div>
+              <strong>Logan S.</strong>
+              <p class="label quiet">Sheets: 30 in hand</p>
+            </div>
+            <span class="pill pill-ready">Confirmed</span>
+          </div>
+          <div class="slot-person open-spot">
+            <div>
+              <strong>1 open spot</strong>
+              <p class="label">Strong fit: Finley F., Noor K.</p>
+            </div>
+            <button type="button" class="key key-row" data-job="put-someone" data-person="Finley F. -> Example Square">Fill spot</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="place-card">
+      <header>
+        <h2>Mock Farmers Market (NW)</h2>
+        <span class="quiet">2 of 2 filled</span>
+      </header>
+      <div class="slot-body">
+        <div class="slot-head">
+          <strong>2 pm to 5 pm</strong>
+          <span class="pill pill-ready">Full</span>
+        </div>
+        <div class="slot-people">
+          <div class="slot-person">
+            <div>
+              <strong>Avery M.</strong>
+              <p class="label quiet">Sheets: 20 own (confirm)</p>
+            </div>
+            <span class="pill pill-ready">Confirmed</span>
+          </div>
+          <div class="slot-person">
+            <div>
+              <strong>Jules S.</strong>
+              <p class="label quiet">Sheets: pickup at partner desk</p>
+            </div>
+            <span class="pill pill-info">Booked</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <section class="stack" aria-labelledby="open-14-h">
+      <div>
+        <h2 id="open-14-h">Open spots, next 14 days</h2>
+        <p class="quiet label">Dark green: someone ticked that day free. Light green: usual day. Red: nobody free yet.</p>
+      </div>
+      <div class="grid-scroll">
+        <table class="spots-table">
+          <thead>
+            <tr>
+              <th>Place</th>
+              <th>Tue Dec 8</th>
+              <th>Wed Dec 9</th>
+              <th>Thu Dec 10</th>
+              <th>Fri Dec 11</th>
+              <th>Sat Dec 12</th>
+              <th>Sun Dec 13</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Specimen Center (SE)</strong> <span class="pill pill-ask">Priority</span></td>
+              <td>Full</td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-none">2 open, nobody</span></td>
+              <td><span class="fit-dot fit-free">1 open (Ari)</span></td>
+              <td><span class="fit-dot fit-free">1 open (Casey)</span></td>
+              <td>Full</td>
+            </tr>
+            <tr>
+              <td><strong>Sample Library (NE)</strong></td>
+              <td><span class="fit-dot fit-free">1 open (Casey)</span></td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-usual">1 open</span></td>
+              <td>Full</td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-none">2 open, nobody</span></td>
+            </tr>
+            <tr>
+              <td><strong>Example Square (Central)</strong></td>
+              <td><span class="fit-dot fit-free">1 open (Finley)</span></td>
+              <td><span class="fit-dot fit-usual">1 open</span></td>
+              <td>Full</td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-free">1 open</span></td>
+              <td>Full</td>
+            </tr>
+            <tr>
+              <td><strong>Mock Farmers Market (NW)</strong></td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-free">1 open (Noor)</span></td>
+              <td>Full</td>
+              <td><span class="fit-dot fit-usual">1 open</span></td>
+              <td>Full</td>
+              <td>Full</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <!-- VIEW 3: RUNNERS & SHEETS -->
+  <section id="view-runners" class="view-panel stack" hidden aria-label="Runners and sheets">
+    <div class="runners-layout">
+      <div class="quad-card">
+        <h2>Four parts of town</h2>
+        <p class="quiet label">Runners and waiting sheet runs by area.</p>
+        <div class="quad-grid" role="img" aria-label="NW has 1 waiting pickup. NE has Alex S. and Rowan E.'s drop. SW has Shay M. SE has Morgan F.">
+          <div class="quad-cell">
+            <span class="quad-name">NW</span>
+            <span class="label">Tenants Union desk</span>
+            <span class="label"><strong>No runner</strong> · Blake report due</span>
+          </div>
+          <div class="quad-cell hot">
+            <span class="quad-name">NE</span>
+            <span class="label"><strong>Alex S.</strong> (60 blank)</span>
+            <span class="label">Drop: Rowan E. (40)</span>
+          </div>
+          <div class="quad-cell">
+            <span class="quad-name">SW</span>
+            <span class="label"><strong>Shay M.</strong> (15 blank, 12 signed)</span>
+          </div>
+          <div class="quad-cell">
+            <span class="quad-name">SE · Central</span>
+            <span class="label"><strong>Morgan F.</strong> (30 blank)</span>
+            <span class="label">Pickup: Jordan E. (12)</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="bucket tone-accent" aria-labelledby="run-list-h">
+        <header class="bucket-head">
+          <div>
+            <h2 id="run-list-h">Runners moving sheets this week</h2>
+            <p class="quiet label">Late hand-ins and overdue drops sort first.</p>
+          </div>
+          <span class="bucket-n">4 runners</span>
+        </header>
+        <ul class="move-list">
+          <li>
+            <div class="who-col">
+              <div class="who-top">
+                <strong>Shay M.</strong>
+                <span class="area-tag">SW</span>
+              </div>
+              <p class="label quiet">15 blank · 12 signed from Avery (since Fri Dec 4)</p>
+            </div>
+            <div class="need-col">
+              <p class="need-main"><strong>Late hand-in:</strong> Dana wanted the 12 signed sheets by Sat Dec 5.</p>
+              <p class="need-meta"><span class="pill pill-danger">Overdue hand-in</span> <span>1 open, 2 done this week</span></p>
+            </div>
+            <div class="act-col">
+              <button type="button" class="key key-row" data-toast-msg="Opened message to Shay M. asking to hand in 12 signed sheets to Dana.">Ask Shay to hand in</button>
+            </div>
+          </li>
+
+          <li>
+            <div class="who-col">
+              <div class="who-top">
+                <strong>Morgan F.</strong>
+                <span class="area-tag">SE</span>
+              </div>
+              <p class="label quiet">30 blank on hand · 0 signed</p>
+            </div>
+            <div class="need-col">
+              <p class="need-main"><strong>Late drop:</strong> 30 sheets to Parker D. were due Sat Dec 5.</p>
+              <p class="need-meta"><span class="pill pill-danger">Drop overdue</span> <span>Parker shifts tomorrow</span></p>
+            </div>
+            <div class="act-col">
+              <button type="button" class="key key-row" data-toast-msg="Opened message to Morgan F. about Parker D.'s sheets.">Ask Morgan about drop</button>
+            </div>
+          </li>
+
+          <li>
+            <div class="who-col">
+              <div class="who-top">
+                <strong>Alex S.</strong>
+                <span class="area-tag">NE</span>
+              </div>
+              <p class="label quiet">60 blank · 5 signed from Shay F. (since Fri Dec 4)</p>
+            </div>
+            <div class="need-col">
+              <p class="need-main"><strong>Ready in NE:</strong> Dropping 25 to Finley Thu Dec 10. Best runner for Rowan's 40.</p>
+              <p class="need-meta"><span class="pill pill-ask">Count mismatch on Shay F.</span> <span>Signed due to Dana Tue Dec 8</span></p>
+            </div>
+            <div class="act-col">
+              <button type="button" class="key key-row" data-toast-msg="Assigned Alex S. to deliver 40 sheets to Rowan E. on Thu Dec 10.">Assign Rowan's drop</button>
+            </div>
+          </li>
+
+          <li>
+            <div class="who-col">
+              <div class="who-top">
+                <strong>Corin P.</strong>
+                <span class="area-tag">NW</span>
+              </div>
+              <p class="label quiet">0 blank on hand · 0 signed</p>
+            </div>
+            <div class="need-col">
+              <p class="need-main"><strong>Out of blank sheets.</strong> No runs planned this week.</p>
+              <p class="need-meta"><span class="pill pill-info">Restock at office</span></p>
+            </div>
+            <div class="act-col">
+              <button type="button" class="key key-row" data-toast-msg="Opened plan run form for Corin P.">Plan a run</button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p class="quiet">Made-up Group, Volunteer HQ</p>
+    <p class="quiet label">Concept B mockup · Dates in Dec 2026 · Made-up volunteers only</p>
+  </div>
+</footer>
+
+<dialog class="job-pop" id="job-pop" aria-labelledby="pop-title">
+  <div class="pop-head">
+    <h2 id="pop-title">Move</h2>
+    <button type="button" class="key key-row" data-pop-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p class="quiet label" id="pop-step"></p>
+    <p><strong>Phone / Contact:</strong> <span id="pop-phone"></span></p>
+    <div class="pop-field">
+      <label for="pop-msg">Message to send (you send from your own email or phone)</label>
+      <textarea class="pop-msg" id="pop-msg" rows="4" readonly></textarea>
+    </div>
+    <p class="next-line" id="pop-next"></p>
+    <div class="pop-actions">
+      <button type="button" class="key key-primary" id="pop-save">Save &amp; show next move</button>
+      <button type="button" class="key key-action" id="pop-copy">Copy message</button>
+      <button type="button" class="key key-row" id="pop-aside">Set aside for today</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="rv-bar">
+  <span class="rv-name">Concept B: What each person needs from me <span class="rv-tag">One page replacing Schedule and Pipeline</span></span>
+</div>
+<div class="rv-toast" role="status" id="rv-toast"></div>
+
+<script>
+(function () {
+  var toast = document.getElementById('rv-toast');
+  var timer = null;
+  function say(msg) {
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(timer);
+    timer = setTimeout(function () { toast.style.display = 'none'; }, 3200);
+  }
+
+  /* View switcher: mimics server links (?view=needs | shifts | runners) */
+  var viewBtns = document.querySelectorAll('[data-view-btn]');
+  var panels = {
+    needs: document.getElementById('view-needs'),
+    shifts: document.getElementById('view-shifts'),
+    runners: document.getElementById('view-runners')
+  };
+  function showView(name) {
+    Object.keys(panels).forEach(function (k) {
+      panels[k].hidden = k !== name;
+    });
+    viewBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-view-btn') === name ? 'true' : 'false');
+    });
+  }
+  viewBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      showView(btn.getAttribute('data-view-btn'));
+    });
+  });
+  document.querySelectorAll('[data-jump-view]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      showView(btn.getAttribute('data-jump-view'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  /* Queue pop-up for focused step-through or single row moves */
+  var dialog = document.getElementById('job-pop');
+  var popTitle = document.getElementById('pop-title');
+  var popStep = document.getElementById('pop-step');
+  var popPhone = document.getElementById('pop-phone');
+  var popMsg = document.getElementById('pop-msg');
+  var popNext = document.getElementById('pop-next');
+  var queueItems = Array.prototype.slice.call(document.querySelectorAll('[data-queue-item]'));
+  var activeIndex = 0;
+
+  function openQueueItem(idx) {
+    activeIndex = idx;
+    var item = queueItems[idx];
+    if (!item) {
+      dialog.close();
+      say('All moves reviewed in this demo.');
+      return;
+    }
+    popTitle.textContent = item.getAttribute('data-title');
+    popStep.textContent = (idx + 1) + ' of ' + queueItems.length + ' · ' + item.getAttribute('data-step');
+    popPhone.textContent = item.getAttribute('data-phone');
+    popMsg.value = item.getAttribute('data-msg');
+    popNext.innerHTML = '<strong>After saving:</strong> ' + item.getAttribute('data-next');
+    dialog.showModal();
+  }
+
+  document.querySelector('[data-open-top]').addEventListener('click', function () {
+    showView('needs');
+    openQueueItem(0);
+  });
+
+  document.querySelectorAll('[data-open-move]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var li = btn.closest('[data-queue-item]');
+      var idx = queueItems.indexOf(li);
+      openQueueItem(idx >= 0 ? idx : 0);
+    });
+  });
+
+  document.querySelectorAll('[data-job="put-someone"]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var who = btn.getAttribute('data-person') || 'Open shift';
+      popTitle.textContent = 'Put someone somewhere: ' + who;
+      popStep.textContent = 'Opens the placement form over the page so you keep your spot.';
+      popPhone.textContent = 'Pick a person free that day or on their usual day.';
+      popMsg.value = 'Hi! Could you take a 3-hour shift? Reply yes and we will get sheets to you.';
+      popNext.innerHTML = '<strong>After saving:</strong> Volunteer moves to Get sheets to booked shifts.';
+      dialog.showModal();
+    });
+  });
+
+  document.getElementById('pop-save').addEventListener('click', function () {
+    var item = queueItems[activeIndex];
+    var name = item ? item.getAttribute('data-person') : 'Change';
+    var next = item ? item.getAttribute('data-next') : 'Saved.';
+    say('Saved ' + name + ': ' + next + ' (Undo)');
+    if (activeIndex + 1 < queueItems.length) {
+      openQueueItem(activeIndex + 1);
+    } else {
+      dialog.close();
+    }
+  });
+
+  document.getElementById('pop-copy').addEventListener('click', function () {
+    say('Message copied. Paste into your own email or text app to send.');
+  });
+
+  document.getElementById('pop-aside').addEventListener('click', function () {
+    dialog.close();
+    say('Set aside until tomorrow.');
+  });
+
+  document.querySelector('[data-pop-close]').addEventListener('click', function () {
+    dialog.close();
+  });
+  dialog.addEventListener('click', function (e) {
+    if (e.target === dialog) dialog.close();
+  });
+
+  document.querySelectorAll('[data-toast-msg]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      say(btn.getAttribute('data-toast-msg'));
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (a && a.getAttribute('href').indexOf('#nav-') === 0) {
+      e.preventDefault();
+      say('Navigation tab preview: ' + a.textContent.trim());
+    } else if (a && a.getAttribute('href').indexOf('#person-') === 0) {
+      e.preventDefault();
+      say('Opens ' + a.textContent.trim() + "'s person page.");
+    }
+  });
+})();
+</script>
+</body>
+</html>
