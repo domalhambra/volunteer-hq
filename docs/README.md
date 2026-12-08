@@ -11,6 +11,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `runbooks/first-deploy.md` | You are putting the app on the internet for the first time: Neon, Google Cloud, Netlify, the address. |
 | `runbooks/pi-workers.md` | You are a Claude Code session starting workers (Gemini through the shared kit in `~/.agent-workers`), answering their requests, or reviewing what they made. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
+| `runbooks/welcome-email-script.md` | You are installing, testing or stopping the workbook script that drafts or sends the Welcome email after the onboarding call. Written for Dennis, with a section for testing on a copy. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
 | `mockup-parity.md` | You are changing a mockup, writing a spec or plan from one, briefing a screen task, or reviewing a built screen. |
