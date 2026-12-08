@@ -16,6 +16,8 @@ export type EventRow = RowBase & {
 	notes: string | null;
 	shiftsPlaced: number | null;
 	confidential: boolean | null;
+	/** Places' Send volunteers, ticked or not. Null on the old Events tab, which has none: its Status decides. */
+	sendVolunteers: boolean | null;
 	priority: boolean;
 };
 
@@ -40,6 +42,7 @@ export function parseEvents(grid: Grid, columns: Columns) {
 			notes: r.text('Notes'),
 			shiftsPlaced: r.number('Shifts placed'),
 			confidential: r.yes('Confidential'),
+			sendVolunteers: null,
 			priority: false
 		};
 	});

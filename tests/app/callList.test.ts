@@ -121,6 +121,8 @@ describe('the open spots board', () => {
 			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 3 } // star
 		]);
 		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
+		// The fair is offered (Send volunteers ticked); an event that is not is on no board.
+		await db.update(schema.event).set({ bookable: true }).where(eq(schema.event.org_id, orgId));
 		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
 		expect(board.rows.map((r) => [r.name, r.priority])).toEqual([
 			['Test Plaza', 'star'],

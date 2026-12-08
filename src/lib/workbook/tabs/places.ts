@@ -1,6 +1,5 @@
-import { isErrorValue } from '../cells';
 import { norm } from '../keys';
-import { PRIORITY_HEADER, TABS, type Grid } from '../shape';
+import { PRIORITY_HEADER, SEND_HEADER, STATUS_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns } from './common';
 import type { EventRow } from './events';
 import type { LocationRow } from './locations';
@@ -13,13 +12,20 @@ export type PlaceRow = { type: 'location'; row: LocationRow } | { type: 'event';
  * Locations and Events tabs give, so keys and records match either way.
  * A Type other than Location or Event is `unknown-type` and the row is not placed.
  * A Location with no name is `no-name`; an Event needs a date, as on Events.
- * An event's status is "Status now (automatic)", which already applies a
- * typed override; the typed "Status (type to override)" column is never read.
+ * Send volunteers is the on/off switch: ticked, the place or event is offered
+ * for booking. An event from Places is never private, and its Status, crowd,
+ * lead and Shifts placed are not read (the columns are leaving the workbook).
+ * People wanted per shift is not read either: spots come from Shifts.
+ * A Status of Suggested turns the switch off: the place is not offered yet.
  */
 export function parsePlaces(grid: Grid, columns: Columns) {
 	const tab = TABS.places;
 	return readTab<PlaceRow>(tab.name, grid, tab.headerRow, columns, (r) => {
 		const type = norm(r.text('Type') ?? '');
+		// Send volunteers ticked, and not still only Suggested.
+		const offered = () =>
+			r.yes(SEND_HEADER) === true &&
+			!(r.has(STATUS_HEADER) && norm(r.text(STATUS_HEADER) ?? '') === 'suggested');
 		if (type === 'location') {
 			const name = r.text('Name');
 			if (!name) {
@@ -34,8 +40,9 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					area: r.text('Area'),
 					quadrant: r.text('Quadrant'),
 					days: r.text('Days (locations)'),
-					peopleWanted: r.number('People wanted per shift'),
+					peopleWanted: null,
 					address: r.text('Address'),
+					sendVolunteers: offered(),
 					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};
@@ -44,7 +51,6 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 			const date = r.requiredDate('Date (events)');
 			const hours = r.time('Hours');
 			if (!date) return null;
-			const status = r.cell('Status now (automatic)');
 			return {
 				type: 'event',
 				row: {
@@ -54,14 +60,14 @@ export function parsePlaces(grid: Grid, columns: Columns) {
 					address: r.text('Address'),
 					start: hours?.start ?? null,
 					end: hours?.end ?? null,
-					estCrowd: r.number('Est. crowd'),
-					estDcResidents: r.number('Est. DC residents'),
-					whosGoing: r.text("Who's going (lead)"),
-					// A formula's error value is no status.
-					status: isErrorValue(status) ? null : r.text('Status now (automatic)'),
+					estCrowd: null,
+					estDcResidents: null,
+					whosGoing: null,
+					status: null,
 					notes: r.text('Notes'),
-					shiftsPlaced: r.number('Shifts placed'),
-					confidential: r.yes('Confidential'),
+					shiftsPlaced: null,
+					confidential: null,
+					sendVolunteers: offered(),
 					priority: r.has(PRIORITY_HEADER) && r.yes(PRIORITY_HEADER) === true
 				}
 			};

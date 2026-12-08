@@ -38,9 +38,9 @@ export type PersonRecord = Keyed &
 export type PlaceRecord = Keyed & Fields<LocationRow>;
 export type EventRecord = Keyed &
 	Fields<EventRow> & {
-		/** The Status cell reads Going. */
+		/** Places' Send volunteers is ticked; on the old Events tab, its Status reads Going. */
 		bookable: boolean;
-		/** The Confidential cell is ticked. */
+		/** The old Events tab's Confidential is ticked. An event from Places is never private. */
 		private: boolean;
 	};
 export type PriorityStarRecord = PriorityStarRow;
@@ -286,7 +286,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 			key: eventKeys(eventKey(row.date, row.event ?? '')),
 			sourceRow: row.sourceRow,
 			...fields(row),
-			bookable: norm(row.status ?? '') === 'going',
+			bookable: row.sendVolunteers ?? norm(row.status ?? '') === 'going',
 			private: row.confidential === true
 		};
 		events.push(record);

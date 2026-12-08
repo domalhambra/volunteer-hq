@@ -38,7 +38,8 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 	const to = addDays(today, AHEAD_DAYS - 1);
 	const scoped = forOrg(db, orgId);
 	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true }, zone);
-	const open = shifts.filter((s) => s.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+	// Only spots offered for booking: a place with Send volunteers unticked offers none.
+	const open = shifts.filter((s) => s.open > 0 && s.where.offered).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
 	const [rows, people, availability, priorities] = await Promise.all([
 		peopleList(db, orgId, zone, today, now),

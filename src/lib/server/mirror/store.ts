@@ -510,6 +510,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				quadrant: p.quadrant,
 				days: p.days,
 				people_wanted: p.peopleWanted,
+				send_volunteers: p.sendVolunteers,
 				address: p.address,
 				priority: p.priority
 			}))

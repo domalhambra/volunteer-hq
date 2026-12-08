@@ -209,8 +209,11 @@ export const place = pgTable(
 		area: text('area'),
 		quadrant: text('quadrant'),
 		days: text('days'),
+		// No longer read from the workbook (Places lost the column, 2026-12-07); the app's own places still set it.
 		people_wanted: doublePrecision('people_wanted'),
 		address: text('address'),
+		// The workbook's Places Send volunteers tick box: unticked, the place's open spots are offered nowhere.
+		send_volunteers: boolean('send_volunteers').notNull().default(true),
 		// The place is not set yet; a volunteer sees "Place to be confirmed".
 		to_confirm: boolean('to_confirm').notNull().default(false),
 		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
@@ -237,9 +240,9 @@ export const event = pgTable(
 		notes: text('notes'),
 		shifts_placed: doublePrecision('shifts_placed'),
 		confidential: boolean('confidential'),
-		// The Status cell reads Going.
+		// Places' Send volunteers is ticked (the old Events tab: its Status reads Going).
 		bookable: boolean('bookable').notNull(),
-		// Confidential is ticked.
+		// The old Events tab's Confidential is ticked. An event from Places is never private.
 		private: boolean('private').notNull(),
 		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
 		priority: boolean('priority').notNull().default(false),

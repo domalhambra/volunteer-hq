@@ -32,6 +32,20 @@ export const WANTS_BUDDY_HEADER = 'Wants a buddy';
 /** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
 export const RUNNER_HEADER = 'Runner';
 
+/**
+ * Places' on/off switch (decided 2026-12-07): ticked, the place or event is
+ * offered for booking; unticked, it is offered nowhere. Required.
+ */
+export const SEND_HEADER = 'Send volunteers';
+
+/**
+ * Places' Status column (kept 2026-12-08): Suggested marks a place someone
+ * suggested, for example on the Onboarding form, that nobody has checked yet.
+ * A Suggested place or event is not offered, whatever Send volunteers says.
+ * Optional; Going, Done and blank change nothing.
+ */
+export const STATUS_HEADER = 'Status';
+
 /** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
 export const PRIORITY_HEADER = 'Priority';
 
@@ -113,26 +127,22 @@ export const TABS = {
 	places: {
 		name: 'Places',
 		headerRow: 1,
+		// The trimmed tab (2026-12-07). Today's layout still has the columns that
+		// are coming out (Status, Est. crowd, People wanted per shift, Confidential
+		// and the rest); they are not read, so either layout reads.
 		headers: [
 			'Name',
 			'Type',
 			'Area',
 			'Quadrant',
-			'People wanted per shift',
-			'Notes',
+			'Address',
 			'Days (locations)',
 			'Date (events)',
-			'Address',
 			'Hours',
-			'Est. crowd',
-			'Est. DC residents',
-			"Who's going (lead)",
-			'Confidential',
-			// The workbook's own status: the typed override if any, else worked out.
-			'Status now (automatic)',
-			'Shifts placed'
+			'Notes',
+			SEND_HEADER
 		],
-		optional: [PRIORITY_HEADER]
+		optional: [PRIORITY_HEADER, STATUS_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -220,7 +230,6 @@ export type TabKey = keyof typeof TABS;
  */
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
-	places: ['Status now (automatic)', 'Shifts placed'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
 	// A row stamped with an ID and nothing typed is blank.

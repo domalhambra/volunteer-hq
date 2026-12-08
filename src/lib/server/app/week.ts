@@ -138,7 +138,7 @@ export async function weekPlan(db: Db, orgId: string, monday: string, zone: stri
 			const days = DAYS.map((d) => a[d] === true);
 			const fit = slots
 				.flatMap((s) => s.shifts)
-				.filter((s) => s.open > 0 && days[weekday(s.date) - 1])
+				.filter((s) => s.open > 0 && s.where.offered && days[weekday(s.date) - 1])
 				.sort(
 					(a, b) =>
 						priorityRank(priorityOfSpot(prioritySource, a.where.name, a.date)) -
