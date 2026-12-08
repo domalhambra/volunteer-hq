@@ -4,17 +4,17 @@ import { readEmailTemplates } from '../../src/lib/workbook/tabs/emailTemplates';
 import { KEYS, bodyOf, subjectOf, templatesGrid } from '../fixtures/emailTemplates';
 
 describe('the Email templates tab', () => {
-	test('a full grid reads all 13 emails', () => {
+	test('a full grid reads all 14 emails', () => {
 		const read = readEmailTemplates(templatesGrid());
 		expect(read.map((r) => r.key)).toEqual(KEYS);
 		expect(read[0]).toEqual({ key: 'setup', row: 2, subject: subjectOf('setup'), body: bodyOf('setup') });
 	});
 
-	test('moved rows and a note row between two emails still read all 13', () => {
+	test('moved rows and a note row between two emails still read all 14', () => {
 		const grid = templatesGrid();
 		const reversed = [grid[0], ...grid.slice(1).reverse()];
 		reversed.splice(5, 0, ['Remember', 'This is a note for staff', null as unknown as string]);
-		expect(readEmailTemplates(reversed)).toHaveLength(13);
+		expect(readEmailTemplates(reversed)).toHaveLength(14);
 	});
 
 	test('column A is matched with trim and capitals ignored', () => {
@@ -33,10 +33,10 @@ describe('the Email templates tab', () => {
 		expect(readEmailTemplates(grid)[0]).toMatchObject({ subject: 'Hi', body: 'One\nTwo\n{form link}' });
 	});
 
-	test('a grid missing ask email reads 12', () => {
+	test('a grid missing ask email reads 13', () => {
 		const grid = templatesGrid().filter((r) => r[0] !== 'ask email');
 		const read = readEmailTemplates(grid);
-		expect(read).toHaveLength(12);
+		expect(read).toHaveLength(13);
 		expect(read.some((r) => r.key === 'ask')).toBe(false);
 	});
 

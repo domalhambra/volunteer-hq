@@ -27,12 +27,12 @@ const templateProblems = async (db: Awaited<ReturnType<typeof testDb>>, orgId: s
 	(await forOrg(db, orgId).select(schema.problem)).filter((p) => p.tab === TAB);
 
 describe('the Email templates tab, mirrored', () => {
-	test('a read with the tab fills the table with 13 rows and lists no problem', async () => {
+	test('a read with the tab fills the table with 14 rows and lists no problem', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		expect(await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options)).toEqual({ ok: true });
 		const rows = await forOrg(db, orgId).select(schema.email_template);
-		expect(rows).toHaveLength(13);
+		expect(rows).toHaveLength(14);
 		expect(rows.every((r) => r.tone === 'green' && r.check === 'ok' && r.sheet_id === null)).toBe(true);
 		expect(await templateProblems(db, orgId)).toEqual([]);
 	});
@@ -59,14 +59,14 @@ describe('the Email templates tab, mirrored', () => {
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['free']))), options);
 		const problems = await templateProblems(db, orgId);
 		expect(problems.map((p) => [p.kind, p.row_number, p.column_name])).toEqual([['template-missing', 1, EMAILS.free.name]]);
-		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(13);
 	});
 
 	test('a read without the tab empties the table and lists no template problem', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['free']))), options);
-		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(13);
 		await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
 		expect(await forOrg(db, orgId).select(schema.email_template)).toEqual([]);
 		expect(await templateProblems(db, orgId)).toEqual([]);
