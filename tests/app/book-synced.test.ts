@@ -114,6 +114,14 @@ describe('booking in a synced group', () => {
 		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
 	});
 
+	test('"Not needed" (long-time campaign volunteers) counts as on file', () => {
+		const people = makeWorkbook()['People'];
+		const answers = ['Not needed', ' NOT NEEDED ', 'Not yet needed', ''];
+		const grid = people.map((r, i) => [...r, i === 0 ? 'Onboarding form on file' : answers[i - 1]]);
+		const columns = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
+		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
+	});
+
 	test('booking an open row fills it: Volunteer and Status Tentative, same ID', async () => {
 		const w = scripted();
 		const done = await book(CASEY, PLAZA_LATE, w);

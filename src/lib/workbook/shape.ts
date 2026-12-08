@@ -17,7 +17,7 @@ export const SETUP_HEADER_OLD = 'Setup form on file';
 export const LINK_HEADER = 'Web app link';
 
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */
-export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed'];
+export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
 /** People's column for a buddy request: the name as typed. Shifts' column of the same name is a lookup of it. */
 export const BUDDY_HEADER = 'Requested buddy';
