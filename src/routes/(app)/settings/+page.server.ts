@@ -15,6 +15,7 @@ import {
 	saveSheetSettings,
 	setGoal,
 	setMemberName,
+	setPageVisible,
 	setSeesPrivate,
 	spotKeeper,
 	turnOffSync,
@@ -22,6 +23,7 @@ import {
 	updateGroup
 } from '../../../lib/server/app/settings';
 import { appEdits } from '../../../lib/server/app/mode';
+import { hiddenPages, isHideablePage } from '../../../lib/pages';
 import { lastMatchedWords } from '../../../lib/words';
 import { forOrg } from '../../../lib/server/db/scope';
 import * as schema from '../../../lib/server/db/schema';
@@ -66,6 +68,7 @@ export const load: PageServerLoad = async (event) => {
 			zone: group.time_zone,
 			mode: group.mode,
 			petitionOn: group.petition_on,
+			hidden: hiddenPages(group),
 			printOwn: group.print_own,
 			// Five rows: the saved spots, then blanks. A keeper who left the team shows as orphaned.
 			spotRows: Array.from({ length: 5 }, (_, i) => {
@@ -145,9 +148,20 @@ export const actions: Actions = {
 		redirect(303, back);
 	},
 	petition: async (event) => {
-		const { org } = organizer(event);
+		const { member, org } = organizer(event);
 		const form = await event.request.formData();
-		await updateGroup(getDb(), org.id, { petition_on: form.get('on') === '1' });
+		const done = await setPageVisible(getDb(), org.id, member.email, 'petition', form.get('on') === '1');
+		flash(event.cookies, done.words, done.change ?? undefined);
+		redirect(303, back);
+	},
+	pages: async (event) => {
+		const { member, org } = organizer(event);
+		const form = await event.request.formData();
+		const page = String(form.get('page') ?? '').trim().toLowerCase();
+		if (page === 'schedule' || page === 'settings') return fail(400, { error: 'Schedule and Settings cannot be hidden.' });
+		if (!isHideablePage(page)) return fail(400, { error: 'Pick a page to show or hide.' });
+		const done = await setPageVisible(getDb(), org.id, member.email, page, form.get('on') === '1');
+		flash(event.cookies, done.words, done.change ?? undefined);
 		redirect(303, back);
 	},
 	// Where signed sheets can be dropped, and printing your own: the app's own, in every mode.
