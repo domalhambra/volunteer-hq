@@ -867,10 +867,16 @@ describe('settings', () => {
 			expect((await savedSpots()).drop_spots).toEqual([]);
 		});
 
-		test('the Petition sheets section shows only with the petition on', async () => {
-			expect(await page()).not.toContain('Petition sheets');
+		test('with the petition off, questions 7 and 8 stay, dimmed, with a way to turn it back on (settings redesign)', async () => {
+			const off = await page();
+			expect(off).toContain('8. How do petition sheets move and come back?');
+			expect(off).toContain('The saved goal is kept');
+			expect(off).toContain('The saved drop spots and runners are kept');
+			expect(off.match(/action="\?\/petition"/g)).toHaveLength(2);
+			expect(off).toContain('Turn Petition back on');
 			await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 			const body = await page();
+			expect(body).not.toContain('Turn Petition back on');
 			for (const w of ['Petition sheets', 'Where volunteers can drop signed sheets', 'Who takes sheets here', 'For example: Office front desk, weekdays 9 to 5', 'Volunteers may print their own sheets', 'Nobody set'])
 				expect(body).toContain(w);
 		});

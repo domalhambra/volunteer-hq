@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { SESSION_COOKIE } from '../../../lib/server/auth/session';
 import { getDb } from '../../../lib/server/db/client';
 import { groupSettings } from '../../../lib/server/app/homeNumbers';
+import { previewOf } from '../../../lib/server/app/settingsPreview';
 import { flash, organizer } from '../../../lib/server/app/guard';
 import { readGroup } from '../../../lib/server/mirror/screens';
 import {
@@ -48,14 +49,14 @@ export const load: PageServerLoad = async (event) => {
 	const team = await members(db, org.id);
 	// Settings shows both roles that move sheets (Dom, 2026-12-06): Petition Keepers are members,
 	// runners are people on People marked "Can deliver and pick up petition sheets" (no login).
-	const runners = group.petition_on
-		? (await forOrg(db, org.id).select(schema.person))
-				.filter((p) => p.can_run_sheets && !p.archived)
-				.map((p) => ({ key: p.source_key, name: p.name?.trim() || 'Someone', initials: initialsOf(p.name), part: partOfTown(p.home_quadrant) }))
-				.sort((a, b) => a.name.localeCompare(b.name))
-		: [];
+	// Loaded with the petition off too: questions 7 and 8 stay on the page, dimmed, so nothing looks lost.
+	const runners = (await forOrg(db, org.id).select(schema.person))
+		.filter((p) => p.can_run_sheets && !p.archived)
+		.map((p) => ({ key: p.source_key, name: p.name?.trim() || 'Someone', initials: initialsOf(p.name), part: partOfTown(p.home_quadrant) }))
+		.sort((a, b) => a.name.localeCompare(b.name));
 	return {
 		runners,
+		preview: await previewOf(db, group, new Date()),
 		me: member.id,
 		members: team.map((m, _i, all) => ({
 			...m,
