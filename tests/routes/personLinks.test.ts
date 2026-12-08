@@ -12,7 +12,7 @@ import { personToken, replacePersonToken, runnerTokenFor } from '../../src/lib/s
 import * as oldRunner from '../../src/routes/(public)/r/[token]/+page.server';
 import { primaryKey } from '../../src/lib/server/app/runner';
 import { load as problemsLoad } from '../../src/routes/home/problems/+page.server';
-import { sheetsHolding } from '../helpers/fakeSheets';
+import { asTyped, sheetsHolding, shown } from '../helpers/fakeSheets';
 import { syncedCompute as compute, syncedWorkbook as synced } from '../helpers/syncedWorkbook';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { token as googleToken } from '../mirror/google';
@@ -29,11 +29,11 @@ vi.mock('../../src/lib/server/sync/sheets', async (importOriginal) => {
 	return {
 		...actual,
 		checkRow: (...args: Parameters<typeof actual.checkRow>) =>
-			held.writer?.checkRow ? (held.writer.checkRow as typeof actual.checkRow)(...args) : actual.checkRow(...args),
+			args[4]?.fetch ? actual.checkRow(...args) : held.writer?.checkRow ? (held.writer.checkRow as typeof actual.checkRow)(...args) : actual.checkRow(...args),
 		writeRow: (...args: Parameters<typeof actual.writeRow>) =>
-			held.writer?.writeRow ? (held.writer.writeRow as typeof actual.writer.writeRow)(...args) : actual.writeRow(...args),
+			args[4]?.fetch ? actual.writeRow(...args) : held.writer?.writeRow ? (held.writer.writeRow as typeof actual.writeRow)(...args) : actual.writeRow(...args),
 		appendRow: (...args: Parameters<typeof actual.appendRow>) =>
-			held.writer?.appendRow ? (held.writer.appendRow as typeof actual.appendRow)(...args) : actual.appendRow(...args)
+			args[4]?.fetch ? actual.appendRow(...args) : held.writer?.appendRow ? (held.writer.appendRow as typeof actual.appendRow)(...args) : actual.appendRow(...args)
 	};
 });
 import { actions as personActions, load as personLoad } from '../../src/routes/(app)/people/[key]/+page.server';
@@ -1697,7 +1697,7 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 		db = await testDb();
 		held.db = db;
 		const g = sheetsHolding(wb, compute);
-		orgId = await seededGroup(db, g.wb);
+		orgId = await seededGroup(db, shown(g.wb, compute));
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		// Mark Test Plaza so Priorities don't interfere with finding shifts, and keep Onboarding on file.
 		await db.insert(schema.member).values({ org_id: orgId, email: 'org@example.org', role: 'organizer', sees_private: true });
@@ -1711,27 +1711,27 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 	test('Bug 1: a new open Shifts row with no hidden ID appears on /v/[token] right after a single runRead', async () => {
 		const { g, cleanup } = await setupSynced();
 		try {
+			const locHeaders = g.wb['Locations'][0] as string[];
+			g.wb['Locations'].push(locHeaders.map((c) => ({ Location: 'Mock Park', Quadrant: 'NE', Days: 'Sat', 'People wanted per shift': 1 }[c] ?? null)));
 			const grid = g.wb['Shifts'];
 			const h = grid[0] as string[];
-			const col = (name: string) => h.indexOf(name);
-			const fresh = grid[1].slice();
-			fresh[col('Date')] = dateCell('2025-12-06');
-			fresh[col('Day')] = 'Sat';
-			fresh[col('Location')] = 'Mock Park';
-			fresh[col('Start time')] = clockCell('10:00');
-			fresh[col('End time')] = clockCell('12:00');
-			fresh[col('Time block')] = '10 am to 12 pm';
-			fresh[col('Volunteer')] = '';
-			fresh[col('Status')] = '';
-			fresh[col('Notes')] = '';
-			fresh[col('ID')] = '';
+			const fresh = h.map((c) => ({
+				Date: asTyped(dateCell('2025-12-06')),
+				Start: clockCell('14:00'),
+				End: clockCell('16:00'),
+				Time: '=TIME',
+				Location: 'Mock Park',
+				Spots: '=SPOTS(1)',
+				ID: ''
+			}[c] ?? null));
 			grid.push(fresh);
 
 			expect((await runRead(db, orgId, new Date('2025-12-02T15:01:00Z'), g.fetch, { token: googleToken })).ok).toBe(true);
 			const token = await personToken(db, orgId, CASEY);
-			const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true });
+			const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}?day=2025-12-06`, signedOut: true });
 			const body = render(minePage as never, { props: { data: await mine.load(ev as never), form: null } as never }).body;
 			expect(text(body)).toContain('Mock Park');
+			expect(text(body)).toContain('Pick this shift');
 		} finally {
 			cleanup();
 		}
@@ -1755,7 +1755,11 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 			expect(refused.thrown).toMatchObject({ status: 303 });
 			const refusedLoc = String((refused.thrown as { location: string }).location);
 			expect(decodeURIComponent(refusedLoc)).toContain(JUST_TAKEN);
-			expect(refusedLoc).not.toContain('done=');
+			expect(decodeURIComponent(refusedLoc)).not.toContain(PLAZA_EARLY);
+			const refusedEv = await eventFor(db, orgId, { params: { token }, path: refusedLoc, signedOut: true });
+			const refusedBody = text(render(minePage as never, { props: { data: await mine.load(refusedEv as never), form: null } as never }).body);
+			expect(refusedBody).toContain(JUST_TAKEN);
+			expect(refusedBody).not.toContain("You're booked");
 			const heldEarly = (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, CASEY), eq(schema.booking.shift_key, PLAZA_EARLY))));
 			expect(heldEarly).toHaveLength(0);
 
@@ -1796,7 +1800,8 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 			};
 			const evBook = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, form: { pick: PLAZA_EARLY }, signedOut: true });
 			const booked = await outcome(() => mine.actions.book(evBook as never));
-			expect(String((booked.thrown as { location: string }).location)).toContain('done=');
+			const bookedUrl = new URL(String((booked.thrown as { location: string }).location), 'http://localhost');
+			expect(bookedUrl.searchParams.getAll('done')).toContain(PLAZA_EARLY);
 
 			// Next read drops Casey's held booking.
 			expect((await runRead(db, orgId, new Date('2025-12-02T15:05:00Z'), g.fetch, { token: googleToken })).ok).toBe(true);
@@ -1804,21 +1809,21 @@ describe('synced volunteer booking race and immediate new-row availability on /v
 			// Organizers see it on Updates and Problems (no sheet cell values like Avery Example).
 			const mId = await orgMemberId();
 			const upData = (await updates.load((await eventFor(db, orgId, { memberId: mId, path: '/updates' })) as never)) as unknown as {
-				groups: { heading: string; rows: { id: string; words: string }[] }[];
+				groups: { kind: string; heading: string; rows: { id: string; words: string }[] }[];
 			};
-			const wbGroup = upData.groups.find((gr) => gr.heading === 'Changes not saved to the workbook');
+			const wbGroup = upData.groups.find((gr) => gr.kind === 'workbook' && gr.heading.startsWith('Changes not saved to the workbook'));
 			expect(wbGroup?.rows.some((r) => r.id.startsWith('write-dropped:') && r.words.includes('Shifts row') && !r.words.includes('Avery'))).toBe(true);
 
 			const probData = (await problemsLoad((await eventFor(db, orgId, { memberId: mId, path: '/home/problems' })) as never)) as unknown as {
-				rows: { kind: string; tab: string; row: number | null; words: string }[];
+				writes: { tab: string; row?: number; words: string }[];
 			};
-			expect(probData.rows.some((r) => r.tab === 'Shifts' && r.words.includes('The booking was dropped when the workbook was read.'))).toBe(true);
+			expect(probData.writes.some((r) => r.tab === 'Shifts' && r.words.includes('The booking was dropped when the workbook was read.'))).toBe(true);
 
 			// Volunteer page renders the dropped notice using the volunteer's own shift day/place, and GET never clears it.
-			const getBody = () =>
-				mine.load(eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true }) as never).then(
-					(d) => render(minePage as never, { props: { data: d, form: null } as never }).body
-				);
+			const getBody = async () => {
+				const ev = await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true });
+				return render(minePage as never, { props: { data: await mine.load(ev as never), form: null } as never }).body;
+			};
 			const expected = 'Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.';
 			expect(text(await getBody())).toContain(expected);
 			expect(text(await getBody())).toContain(expected);

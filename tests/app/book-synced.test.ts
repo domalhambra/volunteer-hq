@@ -8,7 +8,8 @@ import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { dismissVolunteerNotice, drainWrites, droppedBookingWrites, parityProblems, queueWrite, volunteerNotices, writeProblems } from '../../src/lib/server/sync/outbox';
-import { appendRow, ServiceAccountConfigError, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
+import { ServiceAccountConfigError } from '../../src/lib/server/mirror/fetch';
+import { appendRow, writeRow, type Cells, type WriteResult } from '../../src/lib/server/sync/sheets';
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
@@ -488,7 +489,7 @@ describe('a booking the workbook did not take', () => {
 		expect(dropped).toHaveLength(1);
 		expect(dropped[0]).toMatchObject({ tab: 'Shifts', kind: 'held', about: CASEY_LATE, personKey: CASEY });
 		expect(dropped[0].row).toBeTypeOf('number');
-		const updateItem = (await needsFor(db, (await group())!, NOW)).find((n) => n.id.startsWith('write-dropped:'));
+		const updateItem = (await needsFor(db, (await group())!, NOW)).items.find((n) => n.id.startsWith('write-dropped:'));
 		expect(updateItem).toMatchObject({ kind: 'workbook', who: 'Casey Placeholder' });
 		expect(updateItem!.words).toContain('Shifts row');
 		expect(updateItem!.words).not.toContain('Avery');
@@ -514,7 +515,7 @@ describe('a booking the workbook did not take', () => {
 		expect(dropped).toHaveLength(1);
 		expect(dropped[0]).toMatchObject({ tab: 'Shifts', kind: 'not-written', about: CASEY_LATE, personKey: CASEY });
 		expect((await volunteerNotices(db, orgId, CASEY)).map((n) => n.words)).toEqual([
-			'Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.'
+			'Your spot on Friday 5 Dec at Test Plaza did not save to the sheet before it updated. Pick another.'
 		]);
 		expect(await dismissVolunteerNotice(db, orgId, CASEY, dropped[0].id)).toBe(true);
 		expect(await volunteerNotices(db, orgId, CASEY)).toEqual([]);
@@ -707,31 +708,29 @@ describe('a Shifts row reused by a new volunteer (six-volunteer run, 2026-12-07)
 describe('new open Shifts rows with no hidden ID (Bug 1)', () => {
 	test('a new open Shifts row with no ID is stamped and offered on openSpots in a single read, and can be booked right away', async () => {
 		const g = sheetsHolding(wb, compute);
+		const locHeaders = g.wb['Locations'][0] as string[];
+		g.wb['Locations'].push(locHeaders.map((c) => ({ Location: 'Mock Park', Quadrant: 'NE', Days: 'Sat', 'People wanted per shift': 1 }[c] ?? null)));
 		const grid = g.wb['Shifts'];
 		const h = grid[0] as string[];
-		const col = (name: string) => h.indexOf(name);
-		// Brand-new shift row at Mock Park with blank ID (not yet stamped).
-		const newPark = grid[1].slice();
-		newPark[col('Date')] = dateCell('2025-12-06');
-		newPark[col('Day')] = 'Sat';
-		newPark[col('Location')] = 'Mock Park';
-		newPark[col('Start time')] = clockCell('10:00');
-		newPark[col('End time')] = clockCell('12:00');
-		newPark[col('Time block')] = '10 am to 12 pm';
-		newPark[col('Volunteer')] = '';
-		newPark[col('Status')] = '';
-		newPark[col('Notes')] = '';
-		newPark[col('ID')] = '';
+		const newPark = h.map((c) => ({
+			Date: asTyped(dateCell('2025-12-06')),
+			Start: clockCell('14:00'),
+			End: clockCell('16:00'),
+			Time: '=TIME',
+			Location: 'Mock Park',
+			Spots: '=SPOTS(1)',
+			ID: ''
+		}[c] ?? null));
 		grid.push(newPark);
-		const SAT_PARK = 'shift:place:mock park:2025-12-06:10:00-12:00';
+		const SAT_PARK = 'shift:place:mock park:2025-12-06:14:00-16:00';
 
 		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
 		expect(read.ok).toBe(true);
 		// stampIds gave the row an ID in the sheet...
-		const stampedId = String(newPark[col('ID')] ?? '');
+		const stampedId = String(newPark[h.indexOf('ID')] ?? '');
 		expect(stampedId).not.toBe('');
 		// ...and that same read carried it into open_sheet_ids so openSpots offers it right away.
-		const spots = await openSpots(db, orgId, CASEY, ZONE, NOW);
+		const spots = await openSpots(db, (await group())!, NOW, 14, CASEY);
 		expect(spots.map((s) => s.key)).toContain(SAT_PARK);
 
 		const res = await book(CASEY, SAT_PARK, { calls: [], writer: g.writer });
@@ -750,9 +749,9 @@ describe('live sheet pre-check before booking (Bug 2)', () => {
 		const checked: string[] = [];
 		const writer = {
 			...g.writer,
-			checkRow: async (id: string, tab: string, rowId: string, cells: Record<string, Cell>, opts?: unknown) => {
+			checkRow: async (id: string, tab: string, rowId: string, cells: Cells, opts?: Parameters<typeof g.writer.checkRow>[4]) => {
 				checked.push(rowId);
-				return g.writer.checkRow(id, tab, rowId, cells, opts as never);
+				return g.writer.checkRow(id, tab, rowId, cells, opts);
 			}
 		};
 		const res = await book(CASEY, PLAZA_LATE, { calls: [], writer });
@@ -791,15 +790,15 @@ describe('live sheet pre-check before booking (Bug 2)', () => {
 	});
 
 	test('when the sheet is unreachable during pre-check, booking still confirms and queues', async () => {
-		const g = sheetsHolding(wb, compute);
 		const errs: unknown[] = [
 			{ ok: false, why: 'google-error' as const },
 			{ ok: false, why: 'timeout' as const },
-			new ServiceAccountConfigError('missing env')
+			new ServiceAccountConfigError()
 		];
 		for (const err of errs) {
+			const g = sheetsHolding(synced(), compute);
 			const freshDb = await testDb();
-			const freshOrgId = await seededGroup(freshDb, shown(wb, compute));
+			const freshOrgId = await seededGroup(freshDb, shown(g.wb, compute));
 			await freshDb.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, freshOrgId));
 			const unreachableWriter = {
 				...g.writer,
@@ -831,8 +830,21 @@ describe('live sheet pre-check before booking (Bug 2)', () => {
 		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: unreachablePrecheck })).ok).toBe(true);
 		const r3 = grid.find((r) => r[h.indexOf('ID')] === 'open3')!;
 		r3[h.indexOf('Volunteer')] = 'Casey Placeholder';
-		r3[h.indexOf('Status')] = 'Booked';
+		r3[h.indexOf('Status')] = 'Tentative';
 		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
 		expect(await volunteerNotices(db, orgId, CASEY)).toEqual([]);
+
+		// Cancelling a held booking before the next read also leaves no false taken notice.
+		const freshDb = await testDb();
+		const freshOrgId = await seededGroup(freshDb, shown(wb, compute));
+		await freshDb.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, freshOrgId));
+		const g2 = sheetsHolding(synced(), compute);
+		const grid2 = g2.wb['Shifts'];
+		const h2 = grid2[0] as string[];
+		grid2.find((r) => r[h2.indexOf('ID')] === 'open2')![h2.indexOf('Volunteer')] = 'Avery Example';
+		expect((await placePerson(freshDb, freshOrgId, ZONE, { personKey: CASEY, shiftKey: PLAZA_EARLY, source: 'volunteer', by: `volunteer:${CASEY}`, now: NOW, writer: unreachablePrecheck })).ok).toBe(true);
+		await answer(freshDb, freshOrgId, ZONE, 'row:open2', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, unreachablePrecheck);
+		expect((await runRead(freshDb, freshOrgId, new Date(Date.now() + 60_000), g2.fetch, { token })).ok).toBe(true);
+		expect(await volunteerNotices(freshDb, freshOrgId, CASEY)).toEqual([]);
 	});
 });
