@@ -80,12 +80,12 @@ People already has volunteers at Onboarding call done when the script is install
 
 It runs once. When it is done it sets the script property `welcomeBaselineDone` to that day (`yyyy-MM-dd`, the script's time zone); while that property is set, running `installTriggers()` again skips the baseline. Because the baseline runs before the triggers exist, the first timed run cannot email those rows.
 
-Volunteers stamped `Already onboarded` get their link from Messages: the app hides the "Their own page" email only for `Sent` and `Drafted`, so Messages still offers it to them.
+Volunteers stamped `Already onboarded` get their link from Messages, where an organizer sends the "Their own page" email by hand.
 
 ## The app's part
 
 - `welcome` joins the app's emails as "Welcome email", with fill-ins `{first name}` and `{your link}`, and `{your link}` must be present. The app checks the rows on Email templates like any other email and lists a bad one under Problems by name and kind. The app's own words are a starting draft, with [bracketed] lines where Lea's pieces go. The app never offers the Welcome email in Messages: the script sends it.
-- People's optional **Welcome email sent** column is read. When it starts with `Sent` or `Drafted`, Messages does not offer that person the "Their own page" email for having been onboarded, and the person page shows "Welcome email sent" with what the cell says.
+- People's optional **Welcome email sent** column is read, and the person page shows "Welcome email sent" with what the cell says. Messages never offers the "Their own page" email by itself (an organizer opens it by hand), so the stamp changes nothing there; the person page line is what tells an organizer the Welcome email already went out (2026-12-08).
 - The app never writes Welcome email sent.
 
 ## Where it lives
