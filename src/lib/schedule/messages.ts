@@ -453,7 +453,7 @@ export function howDidItGo(o: {
 	});
 	if (t) return templated(howDidItGo({ ...o, template: null }), t);
 	const ask = o.link
-		? `How did it go? Your signature collection report takes a minute. Tell us here: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
+		? `How did it go? The link opens a short 3-question check-in: ${o.link}/report?booking=${encodeURIComponent(o.bookingKey)}`
 		: 'How did it go? Reply with about how many signatures you got, and where we can pick up the signed sheets.';
 	const lines = [`Hi ${first(o.name)}. Thank you for going to ${o.shift.where} ${shiftDayWords(o.shift.date, o.today ?? o.shift.date)}.`, '', ask];
 	if (o.link) lines.push('', "We'll ask about how many signatures you got and how the signed sheets get back to us.");

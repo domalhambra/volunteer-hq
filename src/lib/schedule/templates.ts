@@ -166,7 +166,7 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 		report: {
 			subject: 'How did it go at {place}?',
 			body:
-				'Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? Your signature collection report takes a minute. Tell us here: {report link}\n\n' +
+				'Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? The link opens a short 3-question check-in: {report link}\n\n' +
 				`We'll ask about how many signatures you got and how the signed sheets get back to us.\n\n${sign}`
 		},
 		changed: {
