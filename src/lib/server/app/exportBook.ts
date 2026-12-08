@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun, isSignedPickup } from '../../schedule/custody';
+import { clockCell } from '../sync/shiftCells';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
 import { appEdits, writesWorkbook } from './mode';
 
@@ -92,7 +93,8 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('Signatures', (b) => b.signatures),
 		col<B>('Notes', (b) => b.notes)
 	], bookings);
-	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type.
+	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the
+	// trimmed headers (2026-12-07). The workbook's own formula columns are left blank or out; Removed is the app's.
 	type L = typeof schema.place.$inferSelect;
 	type E = typeof schema.event.$inferSelect;
 	type Pl = { location: L; event?: never } | { event: E; location?: never };
@@ -101,18 +103,16 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<Pl>('Type', (r) => (r.location ? 'Location' : 'Event')),
 		col<Pl>('Area', (r) => r.location?.area),
 		col<Pl>('Quadrant', (r) => r.location?.quadrant),
-		col<Pl>('People wanted per shift', (r) => r.location?.people_wanted),
-		col<Pl>('Notes', (r) => r.event?.notes),
+		col<Pl>('Address', (r) => r.location?.address ?? r.event?.address),
 		col<Pl>('Days (locations)', (r) => r.location?.days),
 		col<Pl>('Date (events)', (r) => r.event?.date),
-		col<Pl>('Address', (r) => r.location?.address ?? r.event?.address),
-		col<Pl>('Start', (r) => r.event?.start_time),
-		col<Pl>('End', (r) => r.event?.end_time),
-		col<Pl>('Est. crowd', (r) => r.event?.est_crowd),
-		col<Pl>('Est. DC residents', (r) => r.event?.est_dc_residents),
-		col<Pl>("Who's going (lead)", (r) => r.event?.whos_going),
-		col<Pl>('Status', (r) => r.event?.status),
-		col<Pl>('Confidential', (r) => r.event?.private),
+		col<Pl>('Hours', (r) => (r.event?.start_time && r.event.end_time ? `${clockCell(r.event.start_time)}–${clockCell(r.event.end_time)}` : null)),
+		col<Pl>('Notes', (r) => r.event?.notes),
+		col<Pl>('Send volunteers', (r) => (r.location ? r.location.send_volunteers : r.event.bookable)),
+		col<Pl>('Priority', (r) => (r.location ?? r.event).priority),
+		col<Pl>('Signatures collected', () => null),
+		col<Pl>('Worth going back?', () => null),
+		col<Pl>('What volunteers said', () => null),
 		col<Pl>('Removed', (r) => (r.location ?? r.event).archived)
 	], [...places.map((location) => ({ location })), ...events.map((event) => ({ event }))]);
 	type A = typeof schema.availability.$inferSelect;
