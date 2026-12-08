@@ -184,11 +184,11 @@ export function withCrowd(base: Workbook): Workbook {
 	append(
 		wb,
 		'People',
-		onPeople.map((p, i) => ({
+		people.map((p, i) => ({
 			Name: p.name,
 			'Best phone': p.phone,
 			Email: p.email,
-			Status: r.pick(STATUSES),
+			Status: p.onPeople ? r.pick(STATUSES) : 'New',
 			'Last contact': r.chance(0.25) ? null : TODAY - r.int(0, 90),
 			'Next step': r.chance(0.35) ? r.pick(STEPS) : null,
 			"Ankit's category": r.pick(['A', 'B', 'C', null]),
@@ -330,16 +330,6 @@ export function withCrowd(base: Workbook): Workbook {
 	}
 	append(wb, 'Availability', avail);
 
-	// Priorities: two more weeks, one with all four places and one naming a place that does not exist.
-	append(wb, 'Priorities', [
-		{ 'Week of (Monday)': MON + 14, Place: NEW_PLACES[0].Location, 'Why (note for Dennis)': 'Made up' },
-		{ 'Week of (Monday)': MON + 14, Place: 'Fixture Park' },
-		{ 'Week of (Monday)': MON + 14, Place: 'Sample Farmers Market' },
-		{ 'Week of (Monday)': MON + 14, Place: 'Mock Community Center' },
-		{ 'Week of (Monday)': MON + 21, Place: 'Rehearsal Hall' },
-		{ 'Week of (Monday)': MON + 21, Place: 'A Place Nobody Added' }
-	]);
-
 	// Sheet log: about 45 circulators, a stack or two each. Some hold sheets for
 	// weeks, some stacks are back, some requests never went out, and one row has no ID.
 	const holders = bookable.filter(() => r.chance(0.25)).slice(0, 45);
@@ -373,31 +363,6 @@ export function withCrowd(base: Workbook): Workbook {
 			})
 		)
 	);
-
-	// Signups: everyone not on People, and some who are, across all three signup tabs.
-	const signedUp = [...people.filter((p) => !p.onPeople), ...bookable.filter(() => r.chance(0.1))];
-	const tabs = ['Signups', 'Phone & text signups', 'Form responses (raw)'] as const;
-	signedUp.forEach((p, i) => {
-		const tab = tabs[i % 3];
-		const headers = headerRow(wb, tab).map((h) => String(h ?? ''));
-		const first = headers[0];
-		const question = headers.find((h) => h.includes('[10am–12pm]'));
-		const comments = headers.find((h) => h.startsWith('Any questions'));
-		const phoneHeader = headers.find((h) => h.startsWith('Phone Number'));
-		append(wb, tab, [
-			{
-				[first]: TODAY - r.int(0, 20),
-				'Came in by': tab === 'Phone & text signups' ? r.pick(['Phone', 'Text']) : 'Web form',
-				'Full Name': i % 11 === 0 ? null : p.name, // a signup with no name keys by email or phone
-				Email: p.email,
-				[phoneHeader ?? 'Phone']: p.phone,
-				'Is this a cell number?': r.pick(['Yes', 'No', null]),
-				'Can Ankit count on you to collect signatures?': r.pick(['Yes', 'Maybe', null]),
-				...(question ? { [question]: r.pick(['Yes', null]) } : {}),
-				...(comments ? { [comments]: i % 5 === 0 ? 'Made up: can I bring my kid along on Saturdays?' : null } : {})
-			}
-		]);
-	});
 
 	return wb;
 }

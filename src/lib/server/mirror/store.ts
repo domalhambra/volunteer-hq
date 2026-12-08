@@ -75,7 +75,6 @@ type MirroredTable =
 	| typeof schema.availability
 	| typeof schema.sheet_request
 	| typeof schema.handoff
-	| typeof schema.signup_answer
 	| typeof schema.count_change
 	| typeof schema.count_source
 	| typeof schema.home_setting
@@ -629,22 +628,6 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				signatures: h.signatures,
 				where_text: h.where,
 				notes: h.notes
-			}))
-		),
-		batch(
-			schema.signup_answer,
-			r.signupAnswers.map((s) => ({
-				source_key: s.key,
-				source_row: s.sourceRow,
-				sheet_id: s.sheetId ?? null,
-				tab: s.tab,
-				person_key: s.personKey,
-				name: s.name,
-				email: s.email,
-				phone: s.phone,
-				submitted_on: s.submittedOn,
-				came_in_by: s.cameInBy,
-				answers: s.answers
 			}))
 		),
 		...homeBatches

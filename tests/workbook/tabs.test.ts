@@ -6,10 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
-import { parseSignups } from '../../src/lib/workbook/tabs/signups';
 import { makeWorkbook, withLeftoverRows, withRunners } from '../fixtures/workbook';
-
-const PHONE = 'Phone Number -- Only digits please';
 
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
@@ -30,17 +27,7 @@ const runs: Record<Exclude<TabKey, 'places'>, [number, Run]> = {
 	locations: [3, (w) => parseLocations(w['Locations'], columnsOf(w).locations)],
 	events: [3, (w) => parseEvents(w['Events'], columnsOf(w).events)],
 	availability: [3, (w) => parseAvailability(w['Availability'], columnsOf(w).availability)],
-	sheetLog: [4, (w) => parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog)],
-	signups: [3, (w) => parseSignups('Signups', w['Signups'], columnsOf(w).signups)],
-	phoneSignups: [
-		3,
-		(w) => parseSignups('Phone & text signups', w['Phone & text signups'], columnsOf(w).phoneSignups)
-	],
-	formResponses: [
-		3,
-		(w) =>
-			parseSignups('Form responses (raw)', w['Form responses (raw)'], columnsOf(w).formResponses)
-	]
+	sheetLog: [4, (w) => parseSheetLog(w['Sheet log'], columnsOf(w).sheetLog)]
 };
 
 /** A copy of one tab with its rows below the header changed. */
@@ -404,24 +391,6 @@ describe('ruling fixes', () => {
 			validated: null
 		});
 	});
-
-	test('a text signup timestamp gives a null submittedOn and no problem', () => {
-		const w = makeWorkbook();
-		const grid = w['Phone & text signups'].map((r) => r.slice());
-		grid[1][0] = 'last week';
-		const w2 = makeWorkbook({ 'Phone & text signups': grid });
-		const result = parseSignups('Phone & text signups', w2['Phone & text signups'], columnsOf(w2).phoneSignups);
-		expect(result.rows[0].submittedOn).toBeNull();
-		expect(result.rows[1].submittedOn).toBe('2025-12-04');
-		expect(result.problems).toEqual([]);
-		expect(result.rows[0].answers.map((a) => a.question)).not.toContain('Date added');
-	});
-
-	test('Form responses (raw) reads Timestamp and has no Came in by', () => {
-		const w = makeWorkbook();
-		const result = parseSignups('Form responses (raw)', w['Form responses (raw)'], columnsOf(w).formResponses);
-		expect(result.rows[0]).toMatchObject({ submittedOn: '2025-12-04', cameInBy: null });
-	});
 });
 
 describe('Events', () => {
@@ -581,76 +550,5 @@ describe('Locations', () => {
 			days: 'Thu, Fri',
 			peopleWanted: 2
 		});
-	});
-});
-
-describe('signup tabs', () => {
-	test('a signup keeps name, lowercased email, phone digits and every other answer', () => {
-		const w = makeWorkbook();
-		const { rows } = parseSignups('Signups', w['Signups'], columnsOf(w).signups);
-		expect(rows[0]).toMatchObject({
-			name: 'Avery Example',
-			email: 'avery@example.org',
-			phone: '2025550101'
-		});
-		expect(rows[0].answers).toContainEqual({
-			question: 'What shifts can you sign up for? [10am–12pm]',
-			answer: 'Yes'
-		});
-		expect(rows[0].cameInBy).toBe('Web form');
-		expect(rows[0].submittedOn).toBe('2025-12-04');
-		const questions = rows[0].answers.map((a) => a.question);
-		expect(questions).not.toContain('Full Name');
-		expect(questions).not.toContain('Email');
-		expect(questions).not.toContain(PHONE);
-		expect(questions).not.toContain('Came in by');
-		expect(questions).not.toContain('Timestamp');
-	});
-
-	test('a duplicated question header keeps both answers as separate entries', () => {
-		const w = makeWorkbook();
-		const grid = w['Form responses (raw)'].map((r) => r.slice());
-		const dup = "If you'd like to collect signatures on a weekday, just tell us when and where you'd like to go!";
-		const indexes = grid[0].flatMap((h, i) => (h === dup ? [i] : []));
-		expect(indexes).toHaveLength(2);
-		grid[1][indexes[0]] = 'Tuesdays';
-		grid[1][indexes[1]] = 'Wednesdays';
-		const w2 = makeWorkbook({ 'Form responses (raw)': grid });
-		const { rows } = parseSignups('Form responses (raw)', w2['Form responses (raw)'], columnsOf(w2).formResponses);
-		expect(rows[0].answers.filter((a) => a.question === dup)).toEqual([
-			{ question: dup, answer: 'Tuesdays' },
-			{ question: dup, answer: 'Wednesdays' }
-		]);
-	});
-
-	const withSignupRow = (change: (row: Cell[]) => void) => {
-		const w = makeWorkbook();
-		const grid = w['Signups'].map((r) => r.slice());
-		change(grid[1]);
-		const w2 = makeWorkbook({ Signups: grid });
-		return parseSignups('Signups', w2['Signups'], columnsOf(w2).signups);
-	};
-
-	test('an email is trimmed and lowercased', () => {
-		const result = withSignupRow((row) => (row[3] = '  AVERY@Example.ORG '));
-		expect(result.rows[0].email).toBe('avery@example.org');
-	});
-
-	test('no name but an email or phone is still placed', () => {
-		const result = withSignupRow((row) => (row[2] = null));
-		expect(result.rows[0].name).toBeNull();
-		expect(result.rows[0].email).toBe('avery@example.org');
-		expect(result.problems).toEqual([]);
-	});
-
-	test('no name, email or phone is a no-name problem and is not placed', () => {
-		const result = withSignupRow((row) => {
-			row[2] = null;
-			row[3] = null;
-			row[4] = null;
-		});
-		expect(result.problems).toEqual([{ tab: 'Signups', row: 2, kind: 'no-name', column: 'Full Name' }]);
-		expect(result.rows).toHaveLength(2);
-		expect(result.rowsIn).toBe(3);
 	});
 });

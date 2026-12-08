@@ -38,12 +38,8 @@ export const PRIORITY_DATA = {
 	headers: ['Place', 'Date']
 } as const;
 
-const PHONE_HEADER = 'Phone Number -- Only digits please';
-
 /**
- * Every tab the app reads. `headerRow` is 1-based. For the three signup tabs
- * only the headers listed here are located; every other column is kept as a
- * question and its answer.
+ * Every tab the app reads. `headerRow` is 1-based.
  */
 export const TABS = {
 	people: {
@@ -204,21 +200,6 @@ export const TABS = {
 		],
 		// The workbook fills it; the app works the stage out itself. Not required.
 		optional: ['Status']
-	},
-	signups: {
-		name: 'Signups',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
-	},
-	phoneSignups: {
-		name: 'Phone & text signups',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
-	},
-	formResponses: {
-		name: 'Form responses (raw)',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
 	}
 } as const;
 
@@ -237,13 +218,6 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	// A row stamped with an ID and nothing typed is blank.
 	sheetLog: ['ID', 'Status']
 };
-
-/** The tabs whose every headed column is kept, as a question and its answer. */
-export const SIGNUP_TABS: readonly string[] = [
-	TABS.signups.name,
-	TABS.phoneSignups.name,
-	TABS.formResponses.name
-];
 
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [

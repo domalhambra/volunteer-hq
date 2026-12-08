@@ -134,25 +134,20 @@ describe('workbook shape', () => {
 		expect(result.columns.people['Best phone']).toBe(1);
 	});
 
-	test('the old Priorities tab is ignored whether present or absent', () => {
-		const without = locate(withoutTab(makeWorkbook(), 'Priorities'));
-		expect(without.ok).toBe(true);
+	test('the old Priorities and signup tabs are ignored whether present or absent', () => {
+		let without = makeWorkbook();
+		for (const tab of ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)']) {
+			without = withoutTab(without, tab);
+		}
+		expect(locate(without).ok).toBe(true);
 		const withIt = locate(makeWorkbook());
 		expect(withIt.ok).toBe(true);
-		if (withIt.ok) expect('priorities' in withIt.columns).toBe(false);
-	});
-
-	test('the signup tabs need only name, email and phone', () => {
-		const result = locate(makeWorkbook());
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(Object.keys(result.columns.signups)).toEqual([
-			'Full Name',
-			'Email',
-			'Phone Number -- Only digits please'
-		]);
-		expect(result.columns.signups['Full Name']).toBe(2);
-		expect(result.columns.formResponses['Full Name']).toBe(1);
+		if (withIt.ok) {
+			expect('priorities' in withIt.columns).toBe(false);
+			expect('signups' in withIt.columns).toBe(false);
+			expect('phoneSignups' in withIt.columns).toBe(false);
+			expect('formResponses' in withIt.columns).toBe(false);
+		}
 	});
 
 	test('locate succeeds even if Priorities has a renamed header', () => {

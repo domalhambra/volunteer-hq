@@ -14,7 +14,6 @@ import { HOME_DATA, readHomeData, type HomeData } from './tabs/homeData';
 import { EMAIL_TEMPLATES, readEmailTemplates, type EmailTemplateRow } from './tabs/emailTemplates';
 import { EMAILS, checkTemplate, usable, type TemplateKey } from '../schedule/templates';
 import { parseShifts } from './tabs/shifts';
-import { parseSignups, type SignupRow } from './tabs/signups';
 import { PRIORITY_DATA } from './shape';
 
 export type { BookingRecord, ShiftRecord } from './match';
@@ -29,11 +28,11 @@ export type Keyed = { key: string; sourceRow: number; sheetId?: string };
 
 export type PersonRecord = Keyed &
 	Omit<Fields<PersonRow>, 'name'> & {
-		/** Null only for a new person from a signup row with an email or phone and no name. */
+		/** Null only for historical rows added without a name. */
 		name: string | null;
-		/** `People`, or the signup tab that first named a new person. */
+		/** `People`, or a historical source tab name. */
 		sourceTab: string;
-		/** True when the person came from a signup row and is not on People. */
+		/** True when the person came from a sign-up source outside People. */
 		isNew: boolean;
 	};
 export type PlaceRecord = Keyed & Fields<LocationRow>;
@@ -88,7 +87,6 @@ export type HandoffRecord = Keyed & {
 	where: string | null;
 	notes: string | null;
 };
-export type SignupAnswersRecord = Keyed & Fields<SignupRow> & { tab: string; personKey: string };
 
 export type TargetTable =
 	| 'people'
@@ -97,8 +95,7 @@ export type TargetTable =
 	| 'shifts'
 	| 'bookings'
 	| 'availability'
-	| 'sheetRequests'
-	| 'signupAnswers';
+	| 'sheetRequests';
 
 /** One non-blank source row of a read tab, and where it went. Target is null when the row was not placed. */
 export type OriginalRow = {
@@ -123,7 +120,6 @@ export type ReadResult =
 			availability: AvailabilityRecord[];
 			sheetRequests: SheetRequestRecord[];
 			handoffs: HandoffRecord[];
-			signupAnswers: SignupAnswersRecord[];
 			originals: OriginalRow[];
 			problems: Problem[];
 			/** Keyed by the real tab name, one entry for every read tab. */
@@ -161,7 +157,6 @@ const fields = <Row extends RowBase>({
 	...rest
 }: Row): Fields<Row> & { sheetId?: string } => ({ ...rest, ...(sheetId ? { sheetId } : {}) });
 
-const SIGNUP_TABS = ['signups', 'phoneSignups', 'formResponses'] as const;
 const TAB_ORDER: string[] = Object.values(TABS).map((t) => t.name);
 
 /**
@@ -220,12 +215,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const people: PersonRecord[] = [];
 	const personKeys = keyring();
 	const byName = new Map<string, PersonRecord[]>();
-	const byEmail = new Map<string, PersonRecord>();
-	const byPhone = new Map<string, PersonRecord>();
-	const index = (person: PersonRecord) => {
-		if (person.email && !byEmail.has(person.email)) byEmail.set(person.email, person);
-		if (person.phone && !byPhone.has(person.phone)) byPhone.set(person.phone, person);
-	};
 	// Onboarded is the day a circulator was set up: a Sheet log request's date asked.
 	const onboardedOf = new Map<string, string | null>();
 	for (const row of parse('people', () => parsePeople(wb[TABS.people.name], columns.people))) {
@@ -240,7 +229,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		const onboarded = parseDate(row.original[columns.people['Onboarded']] ?? null);
 		onboardedOf.set(person.key, onboarded.ok ? onboarded.iso : null);
 		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
-		index(person);
 		place(TABS.people.name, row.sourceRow, 'people', person.key);
 	}
 
@@ -392,31 +380,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);
 	}
 
-	// Signups: matched by email, then phone. No match adds one new person, whom later rows also match.
-	const signupAnswers: SignupAnswersRecord[] = [];
-	const signupKeys = keyring();
-	for (const tabKey of SIGNUP_TABS) {
-		const tab = TABS[tabKey].name;
-		for (const row of parse(tabKey, () => parseSignups(tab, wb[tab], columns[tabKey]))) {
-			let person =
-				(row.email && byEmail.get(row.email)) || (row.phone && byPhone.get(row.phone)) || null;
-			if (!person) {
-				person = newPerson(personKeys(personKey(row)), tab, row);
-				people.push(person);
-				index(person);
-			}
-			const key = signupKeys(`signup:${tab}:${row.sourceRow}`);
-			signupAnswers.push({
-				key,
-				sourceRow: row.sourceRow,
-				tab,
-				personKey: person.key,
-				...fields(row)
-			});
-			place(tab, row.sourceRow, 'signupAnswers', key);
-		}
-	}
-
 	// Two rows with one ID: a whole row copied, or a sort of part of the columns.
 	// The app writes to neither of them (`writeRow` answers duplicate); each is listed.
 	for (const key of ['shifts', 'people', 'sheetLog'] as TabKey[]) {
@@ -524,7 +487,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 		availability,
 		sheetRequests,
 		handoffs,
-		signupAnswers,
 		originals,
 		problems,
 		counts,
@@ -557,39 +519,4 @@ function homeDataOf(wb: Workbook): { homeData?: HomeData } {
 	const title = Object.keys(wb).find((t) => norm(t) === norm(HOME_DATA.name));
 	const homeData = title ? readHomeData(wb[title]) : null;
 	return homeData ? { homeData } : {};
-}
-
-/** A person known only from a signup row. Every People column but name, email and phone is empty. */
-function newPerson(key: string, tab: string, row: SignupRow): PersonRecord {
-	return {
-		key,
-		sourceRow: row.sourceRow,
-		sourceTab: tab,
-		isNew: true,
-		name: row.name,
-		phone: row.phone,
-		email: row.email,
-		status: null,
-		lastContact: null,
-		nextStep: null,
-		ankitsCategory: null,
-		volunteerProspect: null,
-		wantsToPetitionNear: null,
-		homeQuadrant: null,
-		homeAddress: null,
-		zip: null,
-		dcResident: null,
-		notes: null,
-		ward: null,
-		listYear: null,
-		vanId: null,
-		unit: null,
-		dropOffInstructions: null,
-		usualDays: null,
-		usualTimes: null,
-		setupOnFile: false,
-		requestedBuddy: null,
-		runner: false,
-		webAppLink: null
-	};
 }

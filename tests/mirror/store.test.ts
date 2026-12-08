@@ -20,7 +20,6 @@ const LATER = new Date('2025-12-07T12:05:00Z');
 const DAY = 86_400_000;
 
 const AVERY = 'email:avery@example.org';
-const ERIN = 'email:erin@example.org';
 const MARKET = 'place:example market';
 const FAIR = 'event:2025-12-06:example street fair';
 const FESTIVAL = 'event:2025-12-12:sample festival';
@@ -35,8 +34,7 @@ const MIRRORED = {
 	bookings: schema.booking,
 	availability: schema.availability,
 	sheetRequests: schema.sheet_request,
-	handoffs: schema.handoff,
-	signupAnswers: schema.signup_answer
+	handoffs: schema.handoff
 } as const;
 type Mirrored = keyof typeof MIRRORED;
 const NAMES = Object.keys(MIRRORED) as Mirrored[];
@@ -131,8 +129,6 @@ describe('applyRead', () => {
 			source_tab: 'People',
 			is_new: false
 		});
-		const erin = await one(scoped.select(schema.person, eq(schema.person.source_key, ERIN)));
-		expect(erin).toMatchObject({ name: 'Erin Newcomer', source_tab: 'Signups', is_new: true });
 
 		const market = await one(scoped.select(schema.place, eq(schema.place.source_key, MARKET)));
 		expect(market).toMatchObject({ name: 'Example Market', quadrant: 'NW', people_wanted: 2 });
@@ -189,14 +185,6 @@ describe('applyRead', () => {
 			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0001:back'))
 		);
 		expect(handoff).toMatchObject({ date: '2025-12-05', signatures: 31, where_text: 'Test Plaza' });
-
-		const signup = await one(
-			scoped.select(schema.signup_answer, eq(schema.signup_answer.source_key, 'signup:Signups:2'))
-		);
-		expect(signup).toMatchObject({ tab: 'Signups', person_key: AVERY, submitted_on: '2025-12-04' });
-		expect(signup.answers).toEqual(
-			result.signupAnswers.find((s) => s.key === 'signup:Signups:2')!.answers
-		);
 
 		const importRows = await scoped.select(schema.import_row);
 		expect(importRows).toHaveLength(result.originals.length);
@@ -631,5 +619,22 @@ describe('priority_star and Places.Priority storage', () => {
 		expect(rows).toHaveLength(1);
 		expect(rows[0].source_key).toBe('app:priority:2025-12-01');
 		expect(rows[0].notes).toBe('App-set priority');
+	});
+
+	test('applyRead leaves existing schema.signup_answer rows intact when signup tabs are not read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await forOrg(db, a).insert(schema.signup_answer, {
+			source_key: 'app:signup:1',
+			source_row: 0,
+			tab: 'Sign-up page',
+			person_key: AVERY,
+			submitted_on: '2025-12-04',
+			answers: [{ question: 'Area', answer: 'NW' }]
+		});
+		await applyRead(db, a, read(), NOW);
+		const rows = await forOrg(db, a).select(schema.signup_answer);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].source_key).toBe('app:signup:1');
 	});
 });

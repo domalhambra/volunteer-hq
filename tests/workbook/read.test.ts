@@ -111,7 +111,7 @@ describe('readWorkbook', () => {
 		const result = read(makeWorkbook());
 		expect(result.problems).toEqual([]);
 		expectBalanced(result);
-		expect(result.people).toHaveLength(5); // four on People, one new from the signups
+		expect(result.people).toHaveLength(4);
 		expect(result.places).toHaveLength(3);
 		expect(result.events).toHaveLength(3);
 		expect(result.shifts).toHaveLength(5);
@@ -119,7 +119,6 @@ describe('readWorkbook', () => {
 		expect(result.availability).toHaveLength(3);
 		expect(result.sheetRequests).toHaveLength(4);
 		expect(result.handoffs).toHaveLength(4); // three deliveries, one pickup
-		expect(result.signupAnswers).toHaveLength(9);
 		expect(result.counts['Shifts']).toEqual({ rowsIn: 7, placed: 7, problems: 0 });
 	});
 
@@ -188,14 +187,6 @@ describe('readWorkbook', () => {
 		expect(result.sheetRequests.map((s) => s.key)).toEqual(['sheetlog:S0001', 'sheetlog:S0002', 'sheetlog:S0003', 'sheetlog:S0004']);
 		expect(result.handoffs.map((h) => h.key)).toEqual(['sheetlog:S0001:out', 'sheetlog:S0001:back', 'sheetlog:S0002:out', 'sheetlog:S0003:out']);
 		expect(result.handoffs[0]).toMatchObject({ personKey: AVERY, sheets: 4, date: '2025-12-04' });
-		expect(result.signupAnswers[0]).toMatchObject({
-			key: 'signup:Signups:2',
-			tab: 'Signups',
-			sourceRow: 2,
-			personKey: AVERY,
-			submittedOn: '2025-12-04',
-			cameInBy: 'Web form'
-		});
 	});
 
 	test('Shifts names match People without case or spacing', () => {
@@ -432,59 +423,6 @@ describe('readWorkbook', () => {
 		expect(festival).toMatchObject({ bookable: false, private: true });
 	});
 
-	test('a signup row for a known email adds answers and no person', () => {
-		const result = read(makeWorkbook());
-		const avery = result.signupAnswers.filter((s) => s.personKey === AVERY);
-		expect(avery.map((s) => s.tab)).toEqual([
-			'Signups',
-			'Phone & text signups',
-			'Form responses (raw)'
-		]);
-		expect(avery[0].answers).toContainEqual({
-			question: 'Can we text you about petitions?',
-			answer: 'Yes'
-		});
-		expect(result.people.filter((p) => p.key === AVERY)).toHaveLength(1);
-	});
-
-	test('a signup row with an unknown email but a known phone matches by phone', () => {
-		const workbook = withCell('Signups', 2, 'Email', 'avery.new@example.org');
-		const result = read(workbook);
-		expect(result.signupAnswers[0].personKey).toBe(AVERY);
-		expect(result.people.filter((p) => p.isNew)).toHaveLength(1);
-	});
-
-	test('a signup row for an unknown email adds a person marked new', () => {
-		const result = read(makeWorkbook());
-		const erin = result.people.filter((p) => p.isNew);
-		expect(erin).toEqual([
-			expect.objectContaining({
-				key: 'email:erin@example.org',
-				sourceTab: 'Signups',
-				sourceRow: 4,
-				isNew: true,
-				name: 'Erin Newcomer',
-				email: 'erin@example.org',
-				phone: '2025550105',
-				status: null
-			})
-		]);
-		const answers = result.signupAnswers.filter((s) => s.personKey === 'email:erin@example.org');
-		expect(answers).toHaveLength(3);
-	});
-
-	test('a later signup row with the same new phone adds answers to that same new person', () => {
-		const PHONE = 'Phone Number -- Only digits please';
-		const workbook = withAdded('Signups', [
-			{ 'Full Name': 'Erin N', Email: 'erin.other@example.org', [PHONE]: '(202) 555-0105' }
-		]);
-		const result = read(workbook);
-		expect(result.people.filter((p) => p.isNew)).toHaveLength(1);
-		expect(result.signupAnswers.find((s) => s.key === 'signup:Signups:5')?.personKey).toBe(
-			'email:erin@example.org'
-		);
-	});
-
 	test('an unknown person on Availability or the Sheet log is listed and not placed', () => {
 		let workbook = withCell('Availability', 3, 'Name', 'Nobody Known');
 		workbook = withCell('Sheet log', 4, 'Circulator', 'Nobody Known', workbook);
@@ -533,12 +471,6 @@ describe('readWorkbook', () => {
 			targetTable: null,
 			targetKey: null
 		});
-		expect(
-			result.originals.find((o) => o.tab === 'Form responses (raw)' && o.row === 4)
-		).toMatchObject({
-			targetTable: 'signupAnswers',
-			targetKey: 'signup:Form responses (raw):4'
-		});
 	});
 
 	test('counts balance when rows have problems', () => {
@@ -554,7 +486,6 @@ describe('readWorkbook', () => {
 		workbook = withCell('Events', 3, 'Date', 'next Friday', workbook);
 		workbook = withCell('Sheet log', 5, 'Circulator', 'Nobody Known', workbook);
 		workbook = withCell('Sheet log', 3, 'ID', null, workbook);
-		workbook = withAdded('Signups', [{ 'Came in by': 'Web form' }], workbook);
 		const result = read(workbook);
 		expectBalanced(result);
 		expect(result.counts).toMatchObject({
@@ -564,7 +495,6 @@ describe('readWorkbook', () => {
 			Events: { rowsIn: 3, placed: 2, problems: 1 },
 			// The row with no ID is listed and still placed; the unknown circulator is not placed.
 			'Sheet log': { rowsIn: 4, placed: 3, problems: 1 },
-			Signups: { rowsIn: 4, placed: 3, problems: 1 },
 			Locations: { rowsIn: 3, placed: 3, problems: 0 }
 		});
 		// The double booking is listed and both rows are still placed.
@@ -603,10 +533,7 @@ describe('readWorkbook', () => {
 			Shifts: ['Date'],
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
-			'Sheet log': ['Plan to deliver', 'Delivered on', 'Due back', 'Picked up on', 'Reported on', 'Keeper received on'],
-			Signups: ['Timestamp'],
-			'Phone & text signups': ['Date added'],
-			'Form responses (raw)': ['Timestamp']
+			'Sheet log': ['Plan to deliver', 'Delivered on', 'Due back', 'Picked up on', 'Reported on', 'Keeper received on']
 		};
 		const VALUES: Cell[] = [
 			3000000,
@@ -650,8 +577,7 @@ describe('readWorkbook', () => {
 		const keysOf = (result: Ok) => [
 			...result.people.map((p) => p.key),
 			...result.shifts.map((s) => s.key),
-			...result.bookings.map((b) => b.key),
-			...result.signupAnswers.map((s) => s.key)
+			...result.bookings.map((b) => b.key)
 		];
 		expect(keysOf(read(makeWorkbook()))).toEqual(keysOf(read(makeWorkbook())));
 	});
