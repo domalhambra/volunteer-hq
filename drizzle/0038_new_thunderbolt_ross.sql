@@ -1,0 +1,1 @@
+ALTER TABLE "place" ADD COLUMN "send_volunteers" boolean DEFAULT true NOT NULL;
