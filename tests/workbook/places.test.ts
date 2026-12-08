@@ -4,8 +4,10 @@ import { locate, tabsToRead, type Cell, type Workbook } from '../../src/lib/work
 import { parsePlaces } from '../../src/lib/workbook/tabs/places';
 import {
 	makeWorkbook,
+	OLD_PLACES_HEADERS,
 	PLACES_HEADERS,
 	withLeftoverRows,
+	withOldPlaces,
 	withoutTab,
 	withPlaces,
 	withRenamedHeader
@@ -64,6 +66,10 @@ describe('the Places tab', () => {
 		expect(result.counts['Places']).toBeUndefined();
 		expect(result.counts['Locations']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
 		expect(result.counts['Events']).toEqual({ rowsIn: 3, placed: 3, problems: 0 });
+		// The old tabs have no Send volunteers: every location is offered, an event when its Status reads Going.
+		expect(result.places.every((p) => p.sendVolunteers)).toBe(true);
+		expect(result.events.map((e) => e.bookable)).toEqual([false, false, false]);
+		expect(result.events.map((e) => e.private)).toEqual([false, true, false]);
 	});
 
 	test('(3) every place and event gets the same key and record either way, and so do shifts and bookings', () => {
@@ -71,9 +77,57 @@ describe('the Places tab', () => {
 		const now = read(withPlaces());
 		expect(now.places.map((p) => p.key)).toEqual([MARKET, 'place:sample library', 'place:test plaza']);
 		expect(now.events.map((e) => e.key)).toContain(FAIR);
-		expect(placesAndEvents(now)).toEqual(placesAndEvents(old));
+		// The columns both layouts still share read the same.
+		const shared = (r: ReturnType<typeof read>) => ({
+			places: r.places.map((p) => [p.key, p.name, p.area, p.quadrant, p.days, p.address, p.priority]),
+			events: r.events.map((e) => [e.key, e.date, e.event, e.address, e.start, e.end, e.notes, e.priority])
+		});
+		expect(shared(now)).toEqual(shared(old));
 		expect(now.shifts.map((s) => s.key)).toEqual(old.shifts.map((s) => s.key));
 		expect(now.bookings.map((b) => b.key)).toEqual(old.bookings.map((b) => b.key));
+	});
+
+	test("today's layout, with every column that is coming out, reads exactly as the trimmed one", () => {
+		const today = withOldPlaces();
+		expect(today['Places'][0]).toContain('People wanted per shift');
+		expect(today['Places'][0]).toContain('Status now (automatic)');
+		const result = read(today);
+		expect(placesAndEvents(result)).toEqual(placesAndEvents(read(withPlaces())));
+		expect(result.shifts.map((s) => [s.key, s.spots])).toEqual(read(withPlaces()).shifts.map((s) => [s.key, s.spots]));
+		expect(result.problems).toEqual([]);
+	});
+
+	test('a Location reads Send volunteers; People wanted per shift is no longer read', () => {
+		const result = read(withOldPlaces());
+		expect(result.places.map((p) => [p.name, p.sendVolunteers, p.peopleWanted])).toEqual([
+			['Example Market', true, null],
+			['Sample Library', true, null],
+			['Test Plaza', false, null]
+		]);
+	});
+
+	test('an Event is bookable when Send volunteers is ticked, whatever its old Status says', () => {
+		let workbook = withOldPlaces();
+		const at = (h: string) => OLD_PLACES_HEADERS.indexOf(h);
+		const grid = workbook['Places'].map((r) => r.slice());
+		grid[5][at('Status now (automatic)')] = 'Going';
+		grid[5][at('Status (type to override)')] = 'Going';
+		workbook = { ...workbook, Places: grid };
+		const result = read(workbook);
+		expect(result.events.map((e) => [e.event, e.bookable])).toEqual([
+			['Example Street Fair', true],
+			['Sample Festival', false],
+			['Test Concert', false]
+		]);
+		// Status, Est. crowd, Est. DC residents, Who's going and Shifts placed are no longer read.
+		const fair = result.events.find((e) => e.key === FAIR)!;
+		expect(fair).toMatchObject({ status: null, estCrowd: null, estDcResidents: null, whosGoing: null, shiftsPlaced: null });
+	});
+
+	test('an Event read from Places is never private, even with Confidential ticked', () => {
+		const result = read(withOldPlaces());
+		expect(result.events.map((e) => e.private)).toEqual([false, false, false]);
+		expect(result.problems).toEqual([]);
 	});
 
 	test('keys match even when two places share a name: the second still gets #2', () => {
@@ -107,10 +161,21 @@ describe('the Places tab', () => {
 		expect(result.places).toHaveLength(3);
 	});
 
-	test('a missing Places header stops the read and names Places', () => {
-		expect(readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Status now (automatic)', 'Status now'))).toEqual({
+	test('a workbook without Send volunteers stops the read and names it', () => {
+		expect(readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Send volunteers', 'Send'))).toEqual({
 			ok: false,
-			missingHeader: { tab: 'Places', header: 'Status now (automatic)' }
+			missingHeader: { tab: 'Places', header: 'Send volunteers' }
+		});
+		expect(readWorkbook(withRenamedHeader(withOldPlaces(), 'Places', 'Send volunteers', 'Send'))).toEqual({
+			ok: false,
+			missingHeader: { tab: 'Places', header: 'Send volunteers' }
+		});
+	});
+
+	test('a missing Places header stops the read and names Places', () => {
+		expect(readWorkbook(withRenamedHeader(withPlaces(), 'Places', 'Days (locations)', 'Days'))).toEqual({
+			ok: false,
+			missingHeader: { tab: 'Places', header: 'Days (locations)' }
 		});
 	});
 
@@ -133,37 +198,31 @@ describe('the Places tab', () => {
 		expect(result.events[0].sourceRow).toBe(5);
 	});
 
-	test('an event takes its status from Status now (automatic), never the typed override alone', () => {
-		let workbook = withPlacesCell(5, 'Status now (automatic)', 'Going');
-		workbook = withPlacesCell(6, 'Status (type to override)', 'Going', workbook);
-		const result = read(workbook);
-		const fair = result.events.find((e) => e.key === FAIR)!;
-		expect(fair).toMatchObject({ status: 'Going', bookable: true });
-		const festival = result.events.find((e) => e.event === 'Sample Festival')!;
-		expect(festival).toMatchObject({ status: 'Tentative', bookable: false });
-	});
-
-	test("a formula's error value in Status now is no status", () => {
-		const result = read(withPlacesCell(5, 'Status now (automatic)', '#N/A'));
-		expect(result.events.find((e) => e.key === FAIR)).toMatchObject({ status: null, bookable: false });
-	});
-
-	test('Confidential is TRUE or FALSE on events; blank on a location is fine', () => {
+	test('Send volunteers ticked: Test Plaza is an unticked location, Example Street Fair a ticked event', () => {
 		const result = read(withPlaces());
-		expect(result.events.map((e) => e.private)).toEqual([false, true, false]);
+		expect(result.places.map((p) => [p.name, p.sendVolunteers])).toEqual([
+			['Example Market', true],
+			['Sample Library', true],
+			['Test Plaza', false]
+		]);
+		expect(result.events.map((e) => [e.event, e.bookable, e.private])).toEqual([
+			['Example Street Fair', true, false],
+			['Sample Festival', false, false],
+			['Test Concert', false, false]
+		]);
 		expect(result.problems).toEqual([]);
 	});
 
-	test('a blank People wanted per shift on an event row means 2 spots', () => {
+	test('an event shift with no Spots on Shifts means 2 spots', () => {
 		let workbook = withPlacesAdded([
-			{ Name: 'Quiet Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', Confidential: false }
+			{ Name: 'Quiet Fair', Type: 'Event', 'Date (events)': 45997, Hours: '1–2pm', 'Send volunteers': true }
 		]);
 		const shiftHeaders = workbook['Shifts'][0];
 		const shiftRow = shiftHeaders.map((h) => ({ Date: 45997, Time: '1–2pm', Location: 'Quiet Fair' })[String(h)] ?? null);
 		workbook = { ...workbook, Shifts: [...workbook['Shifts'], shiftRow] };
 		const result = read(workbook);
 		const quiet = result.events.find((e) => e.event === 'Quiet Fair')!;
-		expect(quiet).toMatchObject({ key: 'event:2025-12-06:quiet fair', private: false });
+		expect(quiet).toMatchObject({ key: 'event:2025-12-06:quiet fair', private: false, bookable: true });
 		expect(result.shifts.find((s) => s.eventKey === quiet.key)).toMatchObject({ spots: 2 });
 	});
 

@@ -304,8 +304,34 @@ export function withExtraColumn(workbook: Workbook, tab: string, header: string,
 	return { ...workbook, [tab]: grid };
 }
 
-/** The Places tab's headers, as built, including the columns the app does not read. */
+/**
+ * The Places tab's headers once the organizers trimmed it (decided 2026-12-07),
+ * including the columns the app does not read.
+ */
 export const PLACES_HEADERS = [
+	'Name',
+	'Type',
+	'Area',
+	'Quadrant',
+	'Address',
+	'Days (locations)',
+	'Date (events)',
+	'Hours',
+	'Notes',
+	'Send volunteers',
+	'Priority',
+	'Signatures collected',
+	'Worth going back?',
+	'What volunteers said',
+	'Place list for Shifts (automatic)',
+	'Name last saved (automatic)'
+];
+
+/**
+ * The Places tab's headers before the trim: today's live layout, with every
+ * column that is coming out, plus Send volunteers and Priority.
+ */
+export const OLD_PLACES_HEADERS = [
 	'Name',
 	'Type',
 	'Area',
@@ -323,6 +349,7 @@ export const PLACES_HEADERS = [
 	'Confidential',
 	'Status now (automatic)',
 	'Shifts placed',
+	'Send volunteers',
 	'Signatures collected',
 	'Last went',
 	'Next 7 days',
@@ -330,17 +357,24 @@ export const PLACES_HEADERS = [
 	'Priority'
 ];
 
+/** The made-up places whose Send volunteers box is ticked. Every other one is unticked. */
+export const SENDING = ['Example Market', 'Sample Library', 'Example Street Fair'];
+
 /**
  * A copy with the workbook's Locations and Events rows moved onto one Places
  * tab, the way the workbook merged them: each Locations row as a Location,
- * then each Events row as an Event, and no Locations or Events tab. An Events
- * Status becomes "Status now (automatic)"; the typed override stays blank.
+ * then each Events row as an Event, and no Locations or Events tab. Send
+ * volunteers is ticked for the names in `SENDING`: Test Plaza is an unticked
+ * location, Example Street Fair a ticked event, the other two events unticked.
+ * With `OLD_PLACES_HEADERS` the old columns are filled too: an Events Status
+ * becomes "Status now (automatic)"; the typed override stays blank.
  */
-export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+export function withPlaces(workbook: Workbook = makeWorkbook(), headers: readonly string[] = PLACES_HEADERS): Workbook {
 	const recordsOf = (tab: string) => {
 		const [header, ...data] = workbook[tab];
 		return data.map((row) => Object.fromEntries(header.map((h, i) => [String(h ?? ''), row[i] ?? null])));
 	};
+	const sending = (name: Cell) => SENDING.includes(String(name));
 	const placeRows = [
 		...recordsOf('Locations').map((r) => ({
 			Name: r['Location'],
@@ -349,7 +383,8 @@ export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
 			Quadrant: r['Quadrant'],
 			'People wanted per shift': r['People wanted per shift'],
 			'Days (locations)': r['Days'],
-			Address: r['Address']
+			Address: r['Address'],
+			'Send volunteers': sending(r['Location'])
 		})),
 		...recordsOf('Events').map((r) => ({
 			Name: r['Event'],
@@ -363,12 +398,18 @@ export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
 			"Who's going (lead)": r["Who's going (lead)"],
 			Confidential: r['Confidential'],
 			'Status now (automatic)': r['Status'],
-			'Shifts placed': r['Shifts placed']
+			'Shifts placed': r['Shifts placed'],
+			'Send volunteers': sending(r['Event'])
 		}))
 	];
 	const copy = withoutTab(withoutTab(workbook, 'Locations'), 'Events');
-	copy['Places'] = [PLACES_HEADERS.slice(), ...rows(PLACES_HEADERS, placeRows)];
+	copy['Places'] = [headers.slice(), ...rows(headers, placeRows)];
 	return copy;
+}
+
+/** `withPlaces` in today's live layout, before the trim: every old column is still there. */
+export function withOldPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+	return withPlaces(workbook, OLD_PLACES_HEADERS);
 }
 
 /** A copy without one tab. */
@@ -401,8 +442,8 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	],
 	// Read only when the workbook has Places (see `withPlaces`).
 	Places: [
-		{ 'Status now (automatic)': 'Past', 'Shifts placed': 0, Confidential: false },
-		{ 'Place list for Shifts (automatic)': 'Example Market', 'Next 7 days': 0, 'Last went': '#N/A' }
+		{ 'Send volunteers': false, Priority: false, 'Signatures collected': 0 },
+		{ 'Place list for Shifts (automatic)': 'Example Market', 'Name last saved (automatic)': 'Example Market' }
 	],
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
