@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today &amp; Shifts (Synthesis) | Volunteer HQ</title>
+<style>
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Canon design tokens from src/lib/styles/tokens.css */
+:root {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --accent-ring: rgba(73, 115, 179, 0.25);
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+
+  --page-max: 1200px;
+  --gutter: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);
+  --gap-row: var(--space-4);
+  --gap-group: var(--space-6);
+  --pad-card: var(--space-3);
+
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+
+  --control-h: 40px;
+  --control-min: 36px;
+  --radius: 6px;
+  --radius-key: 4px;
+  --dot: 14px;
+  --dot-sm: 10px;
+
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);
+  --control-edge: var(--border);
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);
+
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --scrim: rgba(2, 3, 6, 0.45);
+  --dialog-shadow: 0 12px 40px rgba(2, 3, 6, 0.35);
+  --field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding-bottom: 84px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+h3 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.hidden { display: none !important; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+/* Top bar */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+}
+.bar .wrap {
+  display: flex; align-items: center; gap: var(--space-2) var(--space-6);
+  flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2);
+}
+.brand {
+  display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong);
+  min-height: var(--control-h); justify-content: center;
+}
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-body); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; padding: 2px; }
+.nav a {
+  display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-key); color: var(--text-strong); text-decoration: none; white-space: nowrap;
+  font-size: var(--fs-body);
+}
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) { .nav { flex-basis: 100%; } }
+
+/* Live workbook status strip */
+.status {
+  background: var(--section-050);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: inset 0 -1px 0 var(--surface-raised);
+}
+.status .wrap {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-4); padding-top: var(--space-2); padding-bottom: var(--space-2);
+}
+.sync-pill {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-weight: 700; color: var(--success);
+}
+.sync-dot {
+  width: var(--dot-sm); height: var(--dot-sm); border-radius: 50%;
+  background: var(--success-fill); display: inline-block; flex: none;
+}
+
+/* Explorer legend */
+.pv-legend {
+  background: var(--azurite-wash);
+  border: 1px solid var(--section-300);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+}
+.pv-legend summary {
+  cursor: pointer; font-weight: 700; color: var(--text-strong);
+  min-height: var(--control-h); display: flex; align-items: center;
+}
+.pv-legend ol { margin-top: var(--space-2); padding-left: 1.4em; list-style: decimal; }
+.pv-legend li { margin: var(--space-1) 0; }
+
+/* Buttons & switch banks */
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-4);
+  font: inherit; font-size: var(--fs-body); font-weight: 700; line-height: 1.2;
+  text-decoration: none; text-align: center; border-radius: var(--radius); cursor: pointer;
+}
+.key-primary {
+  background: var(--accent-fill); color: var(--accent-on-fill);
+  border: 1px solid var(--accent-fill); box-shadow: var(--primary-shadow);
+}
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-primary:active { box-shadow: var(--inset-key); }
+.key-action {
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); color: var(--text-strong);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-action:hover { background-image: var(--metal-hover); }
+.key-action:active { background: var(--sunk); box-shadow: var(--inset-key); }
+.key-row {
+  min-height: var(--control-h); padding: 0 var(--space-3);
+  font-weight: 700; background: var(--paper); color: var(--text-strong);
+  border: 1px solid var(--control-edge);
+}
+.key-row:hover { background: var(--section-050); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
+.key-inline {
+  min-height: var(--control-h); padding: 0 var(--space-3);
+  font: inherit; font-size: var(--fs-body); font-weight: 700;
+  background: transparent; color: var(--link);
+  border: 1px solid transparent; border-radius: var(--radius); cursor: pointer;
+}
+.key-inline:hover { background: var(--section-050); border-color: var(--paper-edge); text-decoration: underline; }
+
+.bank {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); max-width: 100%;
+}
+.bank > button, .bank > a {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-3);
+  font: inherit; font-size: var(--fs-body); color: var(--text-strong); text-decoration: none;
+  cursor: pointer; background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--metal-edge); border-radius: var(--radius-key);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > button:hover, .bank > a:hover { background-image: var(--metal-hover); }
+.bank > [aria-pressed="true"], .bank > [aria-current="true"] {
+  background: var(--sunk); background-image: none; border-color: var(--section-400);
+  box-shadow: var(--inset-key); font-weight: 700;
+}
+.bank > [aria-pressed="true"]::before, .bank > [aria-current="true"]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent-fill); box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* Page Head & Toolbar */
+.head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: var(--gap-item) var(--gap-row);
+}
+.head-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tools-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-3); padding: var(--space-3);
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.quad-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dennis-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Tags & Pills (all 18px) */
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px var(--space-2); border-radius: var(--radius-key);
+  font-size: var(--fs-body); font-weight: 700; line-height: 1.3;
+  border: 1px solid transparent;
+}
+.tag.danger { background: var(--danger-wash); color: var(--danger); border-color: var(--danger-fill); }
+.tag.ask { background: var(--limonite-wash); color: var(--limonite-ink); border-color: var(--limonite-fill); }
+.tag.ready { background: var(--success-wash); color: var(--success); border-color: var(--success-fill); }
+.tag.info { background: var(--azurite-wash); color: var(--link-hover); border-color: var(--accent-fill); }
+.tag.area { background: var(--section-100); color: var(--text-strong); border-color: var(--section-300); }
+.tag.pickup { background: var(--text-strong); color: var(--on-fill); border-color: var(--text-strong); }
+
+/* Section Cards */
+.section-card {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--drop);
+}
+.section-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo);
+}
+.section-head.urgent {
+  background: var(--danger-wash); background-image: none;
+  border-bottom-color: var(--danger-fill);
+}
+.section-head.urgent h2 { color: var(--danger); }
+.section-head.tomorrow {
+  background: var(--azurite-wash); background-image: none;
+  border-bottom-color: var(--accent-fill);
+}
+
+/* Urgent Strip */
+.urgent-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--rule);
+  border-left: 6px solid var(--danger-fill);
+}
+.urgent-list > li:first-child { border-top: 0; }
+.urgent-list > li.tone-ask { border-left-color: var(--limonite-fill); }
+@media (max-width: 720px) {
+  .urgent-list > li { grid-template-columns: 1fr; }
+}
+.urgent-copy { display: flex; flex-direction: column; gap: 4px; }
+.urgent-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Tomorrow Place Grid & Cards */
+.places-stack { display: flex; flex-direction: column; gap: var(--gap-row); }
+.place-card {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--drop);
+}
+.place-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.place-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.shift-rows > li {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1.1fr) minmax(16rem, 1.4fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--rule);
+}
+.shift-rows > li:first-child { border-top: 0; }
+.shift-rows > li.row-open { background: var(--section-050); border-left: 6px solid var(--accent-fill); }
+.shift-rows > li.row-blocked { border-left: 6px solid var(--danger-fill); }
+.shift-rows > li.row-wait { border-left: 6px solid var(--limonite-fill); }
+.shift-rows > li.row-ready { border-left: 6px solid var(--success-fill); }
+@media (max-width: 900px) {
+  .shift-rows > li { grid-template-columns: 1fr; }
+}
+.person-col { display: flex; flex-direction: column; gap: 4px; }
+.person-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.person-name { font-weight: 700; color: var(--text-strong); font-size: var(--fs-h2); text-decoration: none; }
+.person-name:hover { text-decoration: underline; color: var(--link-hover); }
+.state-col { display: flex; flex-direction: column; gap: 4px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+@media (max-width: 900px) { .row-actions { justify-content: flex-start; } }
+
+/* Matches inside open spots */
+.match-list { display: flex; flex-direction: column; gap: 4px; }
+.match-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Later this week & Rebook rows */
+.week-rows > li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.8fr) minmax(16rem, 1.6fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--rule);
+}
+.week-rows > li:first-child { border-top: 0; }
+@media (max-width: 900px) {
+  .week-rows > li { grid-template-columns: 1fr; }
+}
+
+/* Lea's Checklist View */
+.checklist-stack { display: flex; flex-direction: column; gap: var(--gap-item); }
+.check-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 8px solid var(--danger-fill);
+  border-radius: var(--radius);
+  box-shadow: var(--drop);
+}
+.check-card.ask { border-left-color: var(--limonite-fill); }
+.check-card.ready { border-left-color: var(--success-fill); }
+@media (max-width: 720px) {
+  .check-card { grid-template-columns: 1fr; }
+}
+.check-copy { display: flex; flex-direction: column; gap: var(--space-2); }
+.check-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Dialogs */
+dialog.pop {
+  width: min(46rem, calc(100vw - 24px));
+  max-height: 90vh;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--dialog-shadow);
+  font-size: var(--fs-body);
+}
+dialog.pop.wide { width: min(68rem, calc(100vw - 24px)); }
+dialog.pop::backdrop { background: var(--scrim); }
+.pop-head {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+}
+.pop-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.pop-card {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+}
+.pop-msg {
+  background: var(--azurite-wash); border-left: 6px solid var(--accent-fill);
+  border-radius: var(--radius); padding: var(--space-3) var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+.pop-choice {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  min-height: var(--control-h); padding: var(--space-1) 0; cursor: pointer;
+}
+.pop-choice input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 640px) { .field-grid { grid-template-columns: 1fr; } }
+label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+select, input[type="text"], textarea {
+  font: inherit; font-size: var(--fs-body); color: var(--text);
+  min-height: var(--control-h); padding: var(--space-1) var(--space-3);
+  background: var(--paper); border: 1px solid var(--control-edge);
+  border-radius: var(--radius); box-shadow: var(--field-shadow);
+}
+.notice-box {
+  background: var(--limonite-wash); color: var(--limonite-ink);
+  border-left: 6px solid var(--limonite-fill); border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+}
+.notice-box.success {
+  background: var(--success-wash); color: var(--success); border-left-color: var(--success-fill);
+}
+
+/* 28-day Calendar Table & Route Table inside modals */
+.cal-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2);
+}
+@media (max-width: 780px) { .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cal-day {
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+  padding: var(--space-2); display: flex; flex-direction: column; gap: 4px; min-height: 7.5rem;
+}
+.cal-day.is-tomorrow { border: 2px solid var(--accent-fill); background: var(--azurite-wash); }
+.cal-date { font-weight: 700; color: var(--text-strong); border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+.table-scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+table.data-table { border-collapse: collapse; width: 100%; font-size: var(--fs-body); }
+table.data-table th, table.data-table td {
+  text-align: left; padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule); vertical-align: top;
+}
+table.data-table th { background: var(--section-100); color: var(--text-strong); }
+
+/* Summary view (Stuart / Ankit / Dennis Homepage 2) */
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 760px) { .summary-grid { grid-template-columns: 1fr; } }
+.stat-card {
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: 4px;
+}
+.stat-num { font-size: var(--fs-title); font-weight: 700; color: var(--text-strong); line-height: 1.1; }
+.meter-track {
+  height: 18px; background: var(--well); border: 1px solid var(--well-edge);
+  border-radius: 999px; overflow: hidden; box-shadow: var(--inset);
+}
+.meter-fill { height: 100%; background: var(--accent-fill); width: 32%; }
+
+/* Review bar & Undo toast */
+.rv-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--text-strong); color: var(--on-fill); font-size: var(--fs-body);
+}
+.rv-toast {
+  position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 1000;
+  display: none; align-items: center; gap: var(--space-3);
+  background: var(--text-strong); color: var(--on-fill);
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius);
+  box-shadow: var(--dialog-shadow); font-size: var(--fs-body);
+}
+.rv-toast.open { display: flex; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="brand-org">DC Petition Campaign</span>
+      <span class="brand-app">Volunteer HQ</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#top" aria-current="page">Today</a>
+      <a href="#people" data-toast="People tab holds full volunteer profiles and call history.">People</a>
+      <a href="#places" data-toast="Places tab manages locations, shifts, and priorities.">Places</a>
+      <a href="#messages" data-toast="Messages tab holds 4 waiting emails to review and copy.">Messages (4)</a>
+      <a href="#petition" data-toast="Petition tab shows signature counts, drops, and batch checks.">Petition</a>
+      <a href="#updates" data-toast="Updates tab logs recent edits with Undo.">Updates</a>
+      <a href="#settings" data-toast="Settings tab manages team logins and workbook sync.">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="status">
+  <div class="wrap">
+    <p class="sync-pill"><span class="sync-dot" aria-hidden="true"></span> Synced with Dennis's workbook · Read 4 min ago · <button type="button" class="key-inline" data-toast="Checking Dennis's workbook now. Bookings write to open Shifts rows and planned cells to Sheet log by ID.">Check now</button></p>
+    <p><strong>1,420</strong> of <strong>4,500</strong> signatures in · Goal Jan 3</p>
+  </div>
+</div>
+
+<main class="wrap" id="top">
+
+  <details class="pv-legend">
+    <summary>About this Synthesis mockup: one page replacing Schedule and Pipeline</summary>
+    <ol>
+      <li><strong>Who goes where when comes first:</strong> Opens straight onto Tomorrow's shifts by place and open spots with zero clicks.</li>
+      <li><strong>Two calm views, zero row meters:</strong> Switch between <strong>By place &amp; day</strong> (for Dennis and daily coordination) and <strong>My list</strong> (Lea's plain-sentence checklist with <strong>Do top move</strong>).</li>
+      <li><strong>Sheets before confirmation:</strong> No volunteer shows Confirmed until sheets are in hand. Signed sheets return only through campaign staff (Lea, Dennis, Stuart).</li>
+      <li><strong>Dennis's tools stay linked:</strong> Workbook sync stays live, <strong>Quick log a yes or move</strong> handles text-then-log edits, and quiet links open the <strong>28-day calendar</strong>, <strong>Sheet routes (ZIP)</strong>, <strong>Volunteer's first screen</strong>, and <strong>Campaign summary</strong>.</li>
+      <li><strong>Works without JavaScript:</strong> In the app, view toggles (<code>?view=list</code>), quadrant filters (<code>?where=NW</code>), and all buttons are server links and standard form posts returning with Undo.</li>
+    </ol>
+  </details>
+
+  <!-- Page Header -->
+  <div class="head">
+    <div class="head-title">
+      <p class="quiet">Monday, Dec 7, 2026</p>
+      <h1>Today &amp; tomorrow's shifts</h1>
+      <p>Tomorrow, Tue Dec 8: <strong>5 volunteers</strong> across <strong>3 places</strong> · <strong>2 open spots</strong> · <strong>4 urgent items</strong></p>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" id="primary-btn" data-open-dialog="dlg-quick-log">Quick log a yes or move</button>
+    </div>
+  </div>
+
+  <!-- Sparse Control Bar: 2-view switch + 4-quadrant filter + Dennis/viewer links -->
+  <div class="tools-bar">
+    <div class="row">
+      <div class="bank" role="group" aria-label="Choose view">
+        <button type="button" data-view-btn="place" aria-pressed="true">By place &amp; day</button>
+        <button type="button" data-view-btn="list" aria-pressed="false">My list (6)</button>
+      </div>
+      <div class="quad-filter" role="group" aria-label="Filter by part of town">
+        <span class="quiet">Area:</span>
+        <div class="bank">
+          <button type="button" data-quad-btn="all" aria-pressed="true">All</button>
+          <button type="button" data-quad-btn="NW" aria-pressed="false">NW</button>
+          <button type="button" data-quad-btn="NE" aria-pressed="false">NE</button>
+          <button type="button" data-quad-btn="SW" aria-pressed="false">SW</button>
+          <button type="button" data-quad-btn="SE" aria-pressed="false">SE</button>
+        </div>
+      </div>
+    </div>
+    <div class="dennis-tools">
+      <button type="button" class="key key-row" data-open-dialog="dlg-calendar">28-day calendar</button>
+      <button type="button" class="key key-row" data-open-dialog="dlg-routes">Sheet routes (ZIP)</button>
+      <button type="button" class="key key-row" data-open-dialog="dlg-volunteer-first">Volunteer's first screen</button>
+      <button type="button" class="key key-row" data-open-dialog="dlg-summary">Campaign summary</button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: BY PLACE & DAY (DEFAULT)                          -->
+  <!-- ========================================================= -->
+  <div id="view-place" class="places-stack">
+
+    <!-- Band 1: Needs you today (Staff alerts & urgent blocks) -->
+    <section class="section-card" aria-labelledby="h-urgent">
+      <header class="section-head urgent">
+        <div>
+          <h2 id="h-urgent">Needs you today (4 items)</h2>
+          <p>Silent sheet holders, staff-only signature pickups, and overdue drops for tomorrow.</p>
+        </div>
+      </header>
+      <ul class="urgent-list">
+        <li data-quad="NW">
+          <div class="urgent-copy">
+            <div class="urgent-meta">
+              <span class="tag danger">Silent holder · 2 days</span>
+              <span class="tag area">NW · Logan Circle</span>
+              <strong>Blake S.</strong>
+            </div>
+            <p>Sat Dec 5 at Sample Farmers Market: <strong>30 sheets out</strong>, no report and no reply in 2 days. Staff follow-up needed.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-silent-blake">Call &amp; enter report</button>
+          </div>
+        </li>
+
+        <li data-quad="SE">
+          <div class="urgent-copy">
+            <div class="urgent-meta">
+              <span class="tag danger">Signed sheets · Staff pickup only</span>
+              <span class="tag area">SE · Capitol Hill</span>
+              <strong>Jordan E.</strong>
+            </div>
+            <p>Reported <strong>12 signed sheets (290 signatures)</strong> ready Tue Dec 8. Only Lea, Dennis, or Stuart coordinate signed pickups.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-staff-pickup">Assign staff pickup</button>
+          </div>
+        </li>
+
+        <li data-quad="NE">
+          <div class="urgent-copy">
+            <div class="urgent-meta">
+              <span class="tag danger">Tomorrow missing sheets</span>
+              <span class="tag area">NE · Brookland</span>
+              <strong>Parker D.</strong>
+            </div>
+            <p>Scheduled tomorrow Tue Dec 8, 10 am at Sample Library. Runner Morgan F.'s drop of <strong>30 sheets is overdue</strong>. Cannot mark Confirmed yet.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-parker-sheets">Ask Morgan / Mark in hand</button>
+          </div>
+        </li>
+
+        <li class="tone-ask" data-quad="NW">
+          <div class="urgent-copy">
+            <div class="urgent-meta">
+              <span class="tag ask">New sign-up · 4 days</span>
+              <span class="tag area">NW · Columbia Heights</span>
+              <span class="tag pickup">Self-pickup · Priority</span>
+              <strong>Casey P.</strong>
+            </div>
+            <p>Waiting on organizer review before booking link unlocks. Free Tue and Sat mornings, willing to pick up own sheets.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-review-casey">Review &amp; call</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Band 2: Tomorrow, Tue Dec 8 by Place (Zero clicks) -->
+    <section class="places-stack" aria-labelledby="h-tomorrow">
+      <div class="row">
+        <h2 id="h-tomorrow">Tomorrow, Tue Dec 8: Who goes where</h2>
+        <span class="quiet">Grouped by place · Self-pickup matches listed first · Confirmed requires sheets in hand</span>
+      </div>
+
+      <!-- Place 1: Sample Farmers Market -->
+      <article class="place-card" data-quad="NW">
+        <header class="place-head">
+          <div class="place-title">
+            <h3>Sample Farmers Market</h3>
+            <span class="tag area">NW · Columbia Heights (20010)</span>
+          </div>
+          <p><strong>10 am to 1 pm</strong> · 2 of 3 spots filled · <strong>1 open spot</strong></p>
+        </header>
+        <ul class="shift-rows">
+          <li class="row-ready">
+            <div class="person-col">
+              <div class="person-name-line">
+                <a class="person-name" href="#person-finley" data-toast="Opens Finley F.'s profile with full call log and sheet history.">Finley F.</a>
+                <span class="tag area">NW · Adams Morgan</span>
+                <span class="tag pickup">Self-pickup · Priority</span>
+              </div>
+              <p class="quiet">Picked up sheets Fri Dec 4 · Buddy: Avery M.</p>
+            </div>
+            <div class="state-col">
+              <div class="row"><span class="tag ready">Confirmed · 25 sheets in hand</span></div>
+              <p>Confirmed by text Mon Dec 7 at 9:15 am.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-row" data-open-dialog="dlg-quick-log" data-prefill-person="Finley F.">Move place</button>
+            </div>
+          </li>
+
+          <li class="row-wait">
+            <div class="person-col">
+              <div class="person-name-line">
+                <a class="person-name" href="#person-logan" data-toast="Opens Logan S.'s profile.">Logan S.</a>
+                <span class="tag area">NW · Mount Pleasant</span>
+              </div>
+              <p class="quiet">Day-before reminder sent Sun 8 pm</p>
+            </div>
+            <div class="state-col">
+              <div class="row"><span class="tag ask">Booked · No reply yet</span><span class="tag ready">30 sheets in hand</span></div>
+              <p>Sheets are in hand, waiting on Logan to say yes for tomorrow.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-action" data-open-dialog="dlg-confirm-logan">Call &amp; confirm</button>
+              <button type="button" class="key key-row" data-open-dialog="dlg-quick-log" data-prefill-person="Logan S.">Move place</button>
+            </div>
+          </li>
+
+          <li class="row-open">
+            <div class="person-col">
+              <div class="person-name-line">
+                <strong>1 open spot</strong>
+                <span class="tag info">Open</span>
+              </div>
+              <p class="quiet">Self-pickup and local NW volunteers listed first</p>
+            </div>
+            <div class="state-col">
+              <div class="match-list">
+                <div class="match-line">
+                  <span class="tag pickup">Self-pickup · Priority</span>
+                  <span><strong>Quinn S.</strong> (NW · Columbia Heights · Free Tue)</span>
+                </div>
+                <div class="match-line">
+                  <span><strong>Rory E.</strong> (NW · Petworth · Usually Tue)</span>
+                </div>
+              </div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Sample Farmers Market (NW · Columbia Heights) Tue Dec 8, 10 am">Fill spot / Log yes</button>
+            </div>
+          </li>
+        </ul>
+      </article>
+
+      <!-- Place 2: Sample Library -->
+      <article class="place-card" data-quad="NE">
+        <header class="place-head">
+          <div class="place-title">
+            <h3>Sample Library</h3>
+            <span class="tag area">NE · Brookland (20017)</span>
+          </div>
+          <p><strong>10 am to 1 pm</strong> · 1 of 2 spots filled · <strong>1 open spot</strong></p>
+        </header>
+        <ul class="shift-rows">
+          <li class="row-blocked">
+            <div class="person-col">
+              <div class="person-name-line">
+                <a class="person-name" href="#person-parker" data-toast="Opens Parker D.'s profile.">Parker D.</a>
+                <span class="tag area">NE · Brookland</span>
+              </div>
+              <p class="quiet">Booked Fri Dec 4 · Runner: Morgan F.</p>
+            </div>
+            <div class="state-col">
+              <div class="row"><span class="tag danger">Cannot confirm · Needs sheets in hand</span></div>
+              <p>Morgan F.'s drop of 30 sheets was due Sat Dec 5. Get sheets in hand before setting Confirmed.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-action" data-open-dialog="dlg-parker-sheets">Ask Morgan / Mark in hand</button>
+              <button type="button" class="key key-row" data-open-dialog="dlg-quick-log" data-prefill-person="Parker D.">Move place</button>
+            </div>
+          </li>
+
+          <li class="row-open">
+            <div class="person-col">
+              <div class="person-name-line">
+                <strong>1 open spot</strong>
+                <span class="tag info">Open</span>
+              </div>
+              <p class="quiet">Self-pickup and local NE volunteers listed first</p>
+            </div>
+            <div class="state-col">
+              <div class="match-list">
+                <div class="match-line">
+                  <span class="tag pickup">Self-pickup · Priority</span>
+                  <span><strong>Ari S.</strong> (NE · Trinidad · Holds 15 blank sheets)</span>
+                </div>
+                <div class="match-line">
+                  <span class="tag pickup">Self-pickup · Priority</span>
+                  <span><strong>Casey P.</strong> (NW · Columbia Heights · Free Tue)</span>
+                </div>
+              </div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Sample Library (NE · Brookland) Tue Dec 8, 10 am">Fill spot / Log yes</button>
+            </div>
+          </li>
+        </ul>
+      </article>
+
+      <!-- Place 3: Mock Community Center -->
+      <article class="place-card" data-quad="SE">
+        <header class="place-head">
+          <div class="place-title">
+            <h3>Mock Community Center</h3>
+            <span class="tag area">SE · Capitol Hill (20003)</span>
+          </div>
+          <p><strong>2 pm to 5 pm</strong> · 2 of 2 spots filled · <span class="tag ready">Full</span></p>
+        </header>
+        <ul class="shift-rows">
+          <li class="row-ready">
+            <div class="person-col">
+              <div class="person-name-line">
+                <a class="person-name" href="#person-avery" data-toast="Opens Avery M.'s profile.">Avery M. (+1)</a>
+                <span class="tag area">SE · Eastern Market</span>
+                <span class="tag pickup">Self-pickup · Priority</span>
+              </div>
+              <p class="quiet">Bringing +1 · Own 20 sheets verified</p>
+            </div>
+            <div class="state-col">
+              <div class="row"><span class="tag ready">Confirmed · 20 sheets in hand</span></div>
+              <p>Confirmed by text Sun Dec 6.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-row" data-open-dialog="dlg-quick-log" data-prefill-person="Avery M.">Move place</button>
+            </div>
+          </li>
+
+          <li class="row-wait">
+            <div class="person-col">
+              <div class="person-name-line">
+                <a class="person-name" href="#person-emerson" data-toast="Opens Emerson T.'s profile.">Emerson T.</a>
+                <span class="tag area">SE · Navy Yard</span>
+              </div>
+              <p class="quiet">Picked up 25 sheets at office Dec 6</p>
+            </div>
+            <div class="state-col">
+              <div class="row"><span class="tag ready">25 sheets in hand</span><span class="tag ask">Tentative · Waiting reply</span></div>
+              <p>Texted reminder today at 9 am. Waiting for Emerson's yes.</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="key key-action" data-toast="Emerson T. set to Confirmed for Tue Dec 8, 2 pm. Undo available.">Set Confirmed</button>
+              <button type="button" class="key key-row" data-open-dialog="dlg-quick-log" data-prefill-person="Emerson T.">Move place</button>
+            </div>
+          </li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- Band 3: Later this week (Exact dates, sheets in transit stay visible) -->
+    <section class="section-card" aria-labelledby="h-week">
+      <header class="section-head">
+        <div>
+          <h2 id="h-week">Later this week (Wed Dec 9 to Sun Dec 13)</h2>
+          <p>Exact dates, upcoming shifts, open spots, and sheets in transit until marked in hand.</p>
+        </div>
+        <button type="button" class="key key-row" data-open-dialog="dlg-calendar">Open 28-day calendar</button>
+      </header>
+      <ul class="week-rows">
+        <li data-quad="NE">
+          <div>
+            <strong>Thu Dec 10</strong>
+            <p class="quiet">Sheet drop due</p>
+          </div>
+          <div>
+            <div class="row">
+              <strong>Rowan E.</strong>
+              <span class="tag area">NE · Eckington</span>
+              <span class="tag danger">Needs 40 sheets dropped off</span>
+            </div>
+            <p>For Sat Dec 12 at Fixture Park (NE · Brookland). Address: 12 Sample St NE (20002). Rowan stays unconfirmed until sheets arrive.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-rowan-drop">Choose runner</button>
+          </div>
+        </li>
+
+        <li data-quad="NW">
+          <div>
+            <strong>Fri Dec 11</strong>
+            <p class="quiet">Sheets in transit</p>
+          </div>
+          <div>
+            <div class="row">
+              <strong>Jules S.</strong>
+              <span class="tag area">NW · Dupont Circle</span>
+              <span class="tag pickup">Self-pickup · Priority</span>
+              <span class="tag info">Scheduled at office</span>
+            </div>
+            <p>Picking up 30 blank sheets from Dennis at Campaign Office after 5 pm for Sun Dec 13 shift. Stays visible until handed over.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-row" data-toast="Marked 30 sheets in hand for Jules S. Undo available.">Mark in hand</button>
+          </div>
+        </li>
+
+        <li data-quad="NE">
+          <div>
+            <strong>Sat Dec 12 · 10 am</strong>
+            <p class="quiet">Fixture Park</p>
+          </div>
+          <div>
+            <div class="row">
+              <span class="tag area">NE · Brookland</span>
+              <span>1 of 2 filled (Rowan E.) · <strong>1 open spot</strong></span>
+            </div>
+            <p>Best match: <strong>Kai F.</strong> (NE · Eckington · <span class="tag pickup">Self-pickup · Priority</span> · Free Sat)</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Fixture Park (NE · Brookland) Sat Dec 12, 10 am">Fill spot / Log yes</button>
+          </div>
+        </li>
+
+        <li data-quad="SE">
+          <div>
+            <strong>Sun Dec 13 · 2 pm</strong>
+            <p class="quiet">Specimen Square</p>
+          </div>
+          <div>
+            <div class="row">
+              <span class="tag area">SE · Capitol Hill</span>
+              <span class="tag danger">2 open spots · Nobody free yet</span>
+            </div>
+            <p>No volunteer has marked Sun Dec 13 free in SE yet.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-row" data-toast="Drafted 'Ask who is free' email for SE volunteers to copy and send.">Write ask email</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Band 4: Signatures back, ready to book again -->
+    <section class="section-card" aria-labelledby="h-rebook">
+      <header class="section-head">
+        <div>
+          <h2 id="h-rebook">Signatures back: Ready to book again (2)</h2>
+          <p>Verified signatures received by staff. Self-pickup volunteers appear first.</p>
+        </div>
+      </header>
+      <ul class="week-rows">
+        <li data-quad="NW">
+          <div>
+            <span class="tag pickup">Self-pickup · Priority</span>
+            <p class="quiet">NW · Columbia Heights</p>
+          </div>
+          <div>
+            <strong>Quinn S.</strong> · 14 sheets, <strong>210 signatures verified</strong> · Free Tue Dec 8 &amp; Thu Dec 10. Matches tomorrow at Sample Farmers Market (NW).
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Book Quinn S. for Sample Farmers Market (NW) Tue Dec 8, 10 am">Book next shift</button>
+          </div>
+        </li>
+
+        <li data-quad="NE">
+          <div>
+            <span class="tag pickup">Self-pickup · Priority</span>
+            <p class="quiet">NE · Trinidad</p>
+          </div>
+          <div>
+            <strong>Ari S.</strong> · 22 sheets, <strong>340 signatures verified</strong> · Still holds 15 blank sheets. Usually free Mon, Wed, Tue mornings.
+          </div>
+          <div class="row-actions">
+            <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Book Ari S. for Sample Library (NE) Tue Dec 8, 10 am">Book next shift</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: MY LIST (LEA'S PLAIN-SENTENCE CHECKLIST)          -->
+  <!-- ========================================================= -->
+  <section id="view-list" class="checklist-stack hidden" aria-label="My list for Lea">
+    <p class="quiet">One plain sentence per waiting person, most urgent first. No stage numbers or extra meters.</p>
+
+    <div class="check-card" data-quad="NW">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag danger">Urgent · Silent sheet holder</span>
+          <span class="tag area">NW · Logan Circle</span>
+        </div>
+        <p><strong>Blake S.</strong> worked Sat Dec 5 at Sample Farmers Market with <strong>30 blank sheets</strong> and has not sent a report or replied in 2 days.</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-silent-blake">Call &amp; enter report</button>
+      </div>
+    </div>
+
+    <div class="check-card" data-quad="SE">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag danger">Urgent · Staff pickup only</span>
+          <span class="tag area">SE · Capitol Hill</span>
+        </div>
+        <p><strong>Jordan E.</strong> has <strong>12 signed sheets (290 signatures)</strong> ready Tue Dec 8 and needs Lea, Dennis, or Stuart named to pick them up.</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-staff-pickup">Assign staff pickup</button>
+      </div>
+    </div>
+
+    <div class="check-card" data-quad="NE">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag danger">Tomorrow · Missing sheets</span>
+          <span class="tag area">NE · Brookland</span>
+        </div>
+        <p><strong>Parker D.</strong> is scheduled tomorrow Tue Dec 8 at 10 am (Sample Library), and Morgan F.'s drop of <strong>30 sheets is overdue</strong>. Parker cannot be Confirmed until sheets arrive.</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-parker-sheets">Ask Morgan / Mark in hand</button>
+      </div>
+    </div>
+
+    <div class="check-card ask" data-quad="NW">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag ask">Tomorrow · Confirm</span>
+          <span class="tag area">NW · Mount Pleasant</span>
+        </div>
+        <p><strong>Logan S.</strong> already has 30 sheets in hand for tomorrow's 10 am shift at Sample Farmers Market, and has not replied to Sunday's reminder.</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-confirm-logan">Call &amp; confirm</button>
+      </div>
+    </div>
+
+    <div class="check-card ask" data-quad="NW">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag ask">New sign-up · 4 days</span>
+          <span class="tag area">NW · Columbia Heights</span>
+          <span class="tag pickup">Self-pickup · Priority</span>
+        </div>
+        <p><strong>Casey P.</strong> signed up 4 days ago, can pick up own sheets, and is free Tuesdays and Saturdays.</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-review-casey">Review &amp; call</button>
+      </div>
+    </div>
+
+    <div class="check-card ready" data-quad="NW">
+      <div class="check-copy">
+        <div class="check-tags">
+          <span class="tag ready">Book again · 210 signatures back</span>
+          <span class="tag area">NW · Columbia Heights</span>
+          <span class="tag pickup">Self-pickup · Priority</span>
+        </div>
+        <p><strong>Quinn S.</strong> returned 14 sheets (210 signatures) and matches tomorrow's open spot at Sample Farmers Market (NW).</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="key key-action" data-open-dialog="dlg-fill-spot" data-spot-title="Book Quinn S. for Sample Farmers Market (NW) Tue Dec 8, 10 am">Book next shift</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ========================================================= -->
+<!-- DIALOGS                                                   -->
+<!-- ========================================================= -->
+
+<!-- 1. Dennis's Quick Log (Text-then-log) -->
+<dialog class="pop" id="dlg-quick-log" aria-labelledby="t-quick-log">
+  <div class="pop-head">
+    <h2 id="t-quick-log">Quick log a yes, move, or cancel</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p>Log a text reply straight into the schedule and Dennis's workbook (`Shifts` row by hidden ID). Nothing is auto-confirmed.</p>
+    <div class="field-grid">
+      <label class="field">Volunteer
+        <input type="text" id="ql-person" value="Quinn S.">
+      </label>
+      <label class="field">What happened by text?
+        <select id="ql-action">
+          <option>Booked a new shift (text yes)</option>
+          <option>Moved to a different place</option>
+          <option>Cancelled a shift</option>
+        </select>
+      </label>
+      <label class="field">Day and place
+        <select id="ql-place">
+          <option>Tue Dec 8, 10 am · Sample Farmers Market (NW · Columbia Heights)</option>
+          <option>Tue Dec 8, 10 am · Sample Library (NE · Brookland)</option>
+          <option>Sat Dec 12, 10 am · Fixture Park (NE · Brookland)</option>
+          <option>Sun Dec 13, 2 pm · Specimen Square (SE · Capitol Hill)</option>
+        </select>
+      </label>
+      <label class="field">Sheets status
+        <select id="ql-sheets">
+          <option value="hand">Sheets in hand (Self-pickup or own stock)</option>
+          <option value="need">Needs sheets delivered (blocks Confirmed)</option>
+        </select>
+      </label>
+    </div>
+    <fieldset class="pop-card">
+      <legend>Booking status (set by a person only)</legend>
+      <label class="pop-choice"><input type="radio" name="ql-status" value="tentative" checked> <span><strong>Tentative / Booked</strong> (use whenever sheets are not in hand yet)</span></label>
+      <label class="pop-choice"><input type="radio" name="ql-status" value="confirmed"> <span><strong>Confirmed</strong> (allowed only once sheets are marked in hand)</span></label>
+    </fieldset>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Saved to Shifts row and queued for Dennis's workbook. Undo available.">Save to schedule &amp; workbook</button>
+      <button type="button" class="key key-row" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 2. Lea's Do Top Move Stepper -->
+<dialog class="pop" id="dlg-stepper" aria-labelledby="t-stepper">
+  <div class="pop-head">
+    <h2 id="t-stepper">Top move (1 of 3): Call Blake S.</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body" id="stepper-body">
+    <div class="pop-card">
+      <div class="row">
+        <span class="tag danger">Silent sheet holder · 2 days</span>
+        <span class="tag area">NW · Logan Circle</span>
+      </div>
+      <p><strong>Blake S.</strong> · Phone: <strong>(202) 555-0134</strong></p>
+      <p>Worked Sat Dec 5 at Sample Farmers Market with 30 blank sheets. No report or reply in 2 days.</p>
+    </div>
+    <div class="pop-msg">
+      <p><strong>Message to copy and send yourself (app never sends):</strong></p>
+      <p>Hi Blake, this is Lea from the DC petition team. Checking in on Saturday's shift at Sample Farmers Market and the 30 sheets. How many signatures did you collect, and when can Dennis or I pick up the sheets?</p>
+      <div class="row">
+        <button type="button" class="key key-row" data-toast="Copied Blake's message to clipboard.">Copy message</button>
+        <button type="button" class="key key-row" data-toast="Opens your mail app with Blake's address and draft filled in.">Open in Gmail</button>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" id="btn-step-next">Mark sent &amp; next move</button>
+      <button type="button" class="key key-row" data-close>Stop here</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 3. Silent holder Blake S. -->
+<dialog class="pop" id="dlg-silent-blake" aria-labelledby="t-blake">
+  <div class="pop-head">
+    <h2 id="t-blake">Silent sheet holder: Blake S.</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="pop-card">
+      <p><strong>Blake S.</strong> (NW · Logan Circle, 20009) · Phone: <strong>(202) 555-0134</strong></p>
+      <p>Shift: Sat Dec 5, Sample Farmers Market · <strong>30 sheets out</strong>, 2 days silent.</p>
+    </div>
+    <div class="pop-msg">
+      <p><strong>Draft text or email to copy and send yourself:</strong></p>
+      <p>Hi Blake, checking in on Saturday's shift at Sample Farmers Market and your 30 petition sheets. Let us know how many signatures you got so staff can arrange pickup.</p>
+      <div class="row">
+        <button type="button" class="key key-row" data-toast="Draft copied to clipboard.">Copy message</button>
+      </div>
+    </div>
+    <div class="field-grid">
+      <label class="field">Signatures reported (if reached)
+        <input type="text" value="" placeholder="e.g. 140">
+      </label>
+      <label class="field">Staff pickup owner (staff only)
+        <select>
+          <option>Dennis</option>
+          <option>Lea</option>
+          <option>Stuart</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Saved Blake S.'s follow-up and staff pickup note. Undo available.">Save follow-up</button>
+      <button type="button" class="key key-row" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 4. Staff-only pickup for Jordan E. -->
+<dialog class="pop" id="dlg-staff-pickup" aria-labelledby="t-staff">
+  <div class="pop-head">
+    <h2 id="t-staff">Assign staff pickup: Jordan E.</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="notice-box">
+      <strong>Chain of custody rule:</strong> Signed sheets only travel through campaign staff (Lea, Dennis, or Stuart). Volunteer runners carry blank sheets only.
+    </div>
+    <div class="pop-card">
+      <p><strong>Jordan E.</strong> · SE · Capitol Hill (20003) · 14 Sample Ave SE</p>
+      <p>Reported <strong>12 signed sheets (290 signatures)</strong> · Ready for pickup Tue Dec 8 after 5 pm.</p>
+    </div>
+    <fieldset class="pop-card">
+      <legend>Which staff member picks up?</legend>
+      <label class="pop-choice"><input type="radio" name="staff-pick" checked> <span><strong>Dennis</strong> (Campaign coordinator)</span></label>
+      <label class="pop-choice"><input type="radio" name="staff-pick"> <span><strong>Lea</strong> (Organizer)</span></label>
+      <label class="pop-choice"><input type="radio" name="staff-pick"> <span><strong>Stuart</strong> (Field director)</span></label>
+    </fieldset>
+    <div class="pop-msg">
+      <p><strong>Message for Jordan to copy and send yourself:</strong></p>
+      <p>Hi Jordan, thank you for the 290 signatures! Dennis will stop by 14 Sample Ave SE on Tue Dec 8 after 5 pm to pick up the 12 signed sheets.</p>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Assigned Dennis for staff pickup from Jordan E. Written to Sheet log by ID. Undo available.">Save staff pickup &amp; copy note</button>
+      <button type="button" class="key key-row" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 5. Parker D. sheets before confirmation -->
+<dialog class="pop" id="dlg-parker-sheets" aria-labelledby="t-parker">
+  <div class="pop-head">
+    <h2 id="t-parker">Sheets check: Parker D. (Tomorrow 10 am)</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="notice-box">
+      <strong>Sheets before confirmation:</strong> Parker D. cannot be set to Confirmed until the 30 blank sheets are marked in hand.
+    </div>
+    <div class="pop-card">
+      <p><strong>Parker D.</strong> (NE · Brookland) · Tomorrow Tue Dec 8, 10 am at Sample Library</p>
+      <p>Assigned runner: <strong>Morgan F.</strong> ((202) 555-0158) · 30 sheets were due Sat Dec 5.</p>
+    </div>
+    <div class="pop-msg">
+      <p><strong>Text to copy to Morgan F.:</strong></p>
+      <p>Hi Morgan, did the 30 blank sheets reach Parker D. in Brookland? Parker shifts tomorrow Tue Dec 8 at 10 am.</p>
+      <div class="row">
+        <button type="button" class="key key-row" data-toast="Copied text for Morgan F.">Copy message</button>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Marked 30 sheets in hand for Parker D. You can now confirm tomorrow's shift. Undo available.">Mark 30 sheets in hand</button>
+      <button type="button" class="key key-row" data-close>Keep waiting</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 6. Confirm Logan S. -->
+<dialog class="pop" id="dlg-confirm-logan" aria-labelledby="t-logan">
+  <div class="pop-head">
+    <h2 id="t-logan">Call &amp; confirm: Logan S.</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="notice-box success">
+      <strong>Sheets ready:</strong> Logan S. already holds 30 blank sheets in hand. Only a human organizer sets Confirmed after hearing back.
+    </div>
+    <div class="pop-card">
+      <p><strong>Logan S.</strong> (NW · Mount Pleasant) · Phone: <strong>(202) 555-0172</strong></p>
+      <p>Tomorrow Tue Dec 8, 10 am to 1 pm · Sample Farmers Market (NW · Columbia Heights)</p>
+    </div>
+    <div class="pop-msg">
+      <p><strong>Quick text to copy and send:</strong></p>
+      <p>Hi Logan, confirming you are all set with your 30 sheets for tomorrow Tue Dec 8 at 10 am at Sample Farmers Market. Reply yes to confirm!</p>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Logan S. marked Confirmed for Tue Dec 8, 10 am. Undo available.">Logan said yes: Set Confirmed</button>
+      <button type="button" class="key key-action" data-save="Logged 'Left message' for Logan S. Undo available.">Left message</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 7. Review Casey P. -->
+<dialog class="pop" id="dlg-review-casey" aria-labelledby="t-casey">
+  <div class="pop-head">
+    <h2 id="t-casey">Review new sign-up: Casey P.</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="pop-card">
+      <div class="row">
+        <span class="tag pickup">Self-pickup · Priority</span>
+        <span class="tag area">NW · Columbia Heights (20010)</span>
+      </div>
+      <p><strong>Casey P.</strong> · Phone: <strong>(202) 555-0108</strong> · Signed up 4 days ago</p>
+      <p>Free Tue and Sat mornings. Willing to pick up own sheets.</p>
+    </div>
+    <div class="pop-msg">
+      <p><strong>Draft call / text opener to copy:</strong></p>
+      <p>Hi Casey, thanks for signing up to collect signatures! We have an open spot tomorrow Tue Dec 8 at 10 am at Sample Farmers Market in Columbia Heights, or Sat Dec 12 in NE. Would either work?</p>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Casey P. marked reviewed. Personal booking link unlocked. Undo available.">Mark reviewed &amp; unlock link</button>
+      <button type="button" class="key key-row" data-close>Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 8. Fill spot (Self-pickup priority first) -->
+<dialog class="pop" id="dlg-fill-spot" aria-labelledby="t-fill-spot">
+  <div class="pop-head">
+    <h2 id="t-fill-spot">Fill open spot</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p id="fill-spot-sub"><strong>Sample Farmers Market (NW · Columbia Heights) · Tue Dec 8, 10 am</strong></p>
+    <fieldset class="pop-card">
+      <legend>Local matches (Self-pickup volunteers listed first)</legend>
+      <label class="pop-choice"><input type="radio" name="fill-who" checked> <span><span class="tag pickup">Self-pickup · Priority</span> <strong>Quinn S.</strong> (NW · Columbia Heights · Free Tue · 210 sigs returned)</span></label>
+      <label class="pop-choice"><input type="radio" name="fill-who"> <span><span class="tag pickup">Self-pickup · Priority</span> <strong>Ari S.</strong> (NE · Trinidad · Holds 15 blank sheets)</span></label>
+      <label class="pop-choice"><input type="radio" name="fill-who"> <span><strong>Rory E.</strong> (NW · Petworth · Usually Tue · Needs sheet drop-off)</span></label>
+    </fieldset>
+    <div class="pop-msg">
+      <p><strong>Invite text to copy (if asking first):</strong></p>
+      <p>Hi Quinn, we have 1 open spot tomorrow Tue Dec 8 at 10 am at Sample Farmers Market in Columbia Heights. Can you take it?</p>
+    </div>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Saved to Shifts row. Remember: set Confirmed only once sheets are in hand. Undo available.">Log yes (Book shift)</button>
+      <button type="button" class="key key-action" data-save="Pencilled in as Tentative and copied invite message. Undo available.">Pencil in &amp; copy ask</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 9. Rowan E. Drop-off runner picker -->
+<dialog class="pop" id="dlg-rowan-drop" aria-labelledby="t-rowan">
+  <div class="pop-head">
+    <h2 id="t-rowan">Choose runner for Rowan E. (40 blank sheets)</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <div class="pop-card">
+      <p><strong>Rowan E.</strong> · NE · Eckington (20002) · 12 Sample St NE (Ring side door)</p>
+      <p>Needs <strong>40 blank sheets</strong> by Thu Dec 10 for Sat Dec 12 shift at Fixture Park (NE · Brookland).</p>
+    </div>
+    <fieldset class="pop-card">
+      <legend>NE &amp; nearby runners (blank sheets only)</legend>
+      <label class="pop-choice"><input type="radio" name="rowan-run" checked> <span><strong>Alex S.</strong> (NE · Brookland · 60 blank sheets on hand · 1 run this week)</span></label>
+      <label class="pop-choice"><input type="radio" name="rowan-run"> <span><strong>Morgan F.</strong> (SE · Capitol Hill · 40 blank sheets on hand)</span></label>
+      <label class="pop-choice"><input type="radio" name="rowan-run"> <span><strong>Dennis or Lea</strong> (Campaign staff will drop off)</span></label>
+    </fieldset>
+    <div class="row">
+      <button type="button" class="key key-primary" data-save="Assigned Alex S. for Thu Dec 10 drop-off. Stays visible in Later this week until in hand. Undo available.">Save runner &amp; write Sheet log</button>
+      <button type="button" class="key key-row" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 10. Dennis's 28-day Calendar -->
+<dialog class="pop wide" id="dlg-calendar" aria-labelledby="t-cal">
+  <div class="pop-head">
+    <h2 id="t-cal">28-day calendar (Dennis's place &amp; day grid)</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p>Shows places by exact date so Dennis can spot gaps at a glance. Click any day on the live page to jump straight to that day's shifts.</p>
+    <div class="cal-grid">
+      <div class="cal-day">
+        <div class="cal-date">Mon Dec 7 (Today)</div>
+        <p><strong>Campaign Office (NE)</strong> · 2 pickups</p>
+      </div>
+      <div class="cal-day is-tomorrow">
+        <div class="cal-date">Tue Dec 8 (Tomorrow)</div>
+        <p><strong>Farmers Mkt (NW)</strong> · 1 open</p>
+        <p><strong>Sample Lib (NE)</strong> · 1 open</p>
+        <p><strong>Mock Ctr (SE)</strong> · Full</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Wed Dec 9</div>
+        <p><strong>Farmers Mkt (NW)</strong> · 2 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Thu Dec 10</div>
+        <p><strong>Example Lib (NW)</strong> · 2 open</p>
+        <p class="quiet">Rowan drop due</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Fri Dec 11</div>
+        <p><strong>Specimen Ctr (SE)</strong> · 1 open</p>
+        <p class="quiet">Jules office pickup</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Sat Dec 12</div>
+        <p><strong>Fixture Park (NE)</strong> · 1 open</p>
+        <p><strong>Sample Plaza (SW)</strong> · Full</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Sun Dec 13</div>
+        <p><strong>Specimen Sq (SE)</strong> · 2 open (nobody free)</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Mon Dec 14</div>
+        <p><strong>Mock Ctr (SE)</strong> · 1 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Tue Dec 15</div>
+        <p><strong>Testbed Fair (NE)</strong> · 2 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Wed Dec 16</div>
+        <p><strong>Farmers Mkt (NW)</strong> · 2 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Thu Dec 17</div>
+        <p><strong>Specimen Ctr (SE)</strong> · 1 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Fri Dec 18</div>
+        <p><strong>Tenants Union (NW)</strong> · 2 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Sat Dec 19</div>
+        <p><strong>Fixture Park (NE)</strong> · 3 open</p>
+        <p><strong>Farmers Mkt (NW)</strong> · 2 open</p>
+      </div>
+      <div class="cal-day">
+        <div class="cal-date">Sun Dec 20</div>
+        <p><strong>Specimen Sq (SE)</strong> · 2 open</p>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- 11. Dennis's Route List with Quadrant + ZIP -->
+<dialog class="pop wide" id="dlg-routes" aria-labelledby="t-routes">
+  <div class="pop-head">
+    <h2 id="t-routes">Sheet delivery &amp; pickup routes (by Quadrant &amp; ZIP)</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p>Sorted by Quadrant and ZIP for planning delivery runs. Pulled straight from Dennis's workbook columns.</p>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Volunteer</th>
+            <th>Quadrant</th>
+            <th>Neighborhood</th>
+            <th>ZIP</th>
+            <th>Address &amp; delivery notes</th>
+            <th>Sheets</th>
+            <th>Who goes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Jules S.</strong></td>
+            <td>NW</td>
+            <td>Dupont Circle</td>
+            <td>20036</td>
+            <td>Self-pickup at Campaign Office Fri Dec 11 after 5 pm</td>
+            <td>30 blank</td>
+            <td>Self-pickup (Dennis)</td>
+          </tr>
+          <tr>
+            <td><strong>Blake S.</strong></td>
+            <td>NW</td>
+            <td>Logan Circle</td>
+            <td>20009</td>
+            <td>45 Sample Ave NW, Apt 3B (Call before coming)</td>
+            <td>30 out (silent)</td>
+            <td>Staff pickup needed</td>
+          </tr>
+          <tr>
+            <td><strong>Rowan E.</strong></td>
+            <td>NE</td>
+            <td>Eckington</td>
+            <td>20002</td>
+            <td>12 Sample St NE (Ring side door, leave on porch)</td>
+            <td>40 blank (due Thu)</td>
+            <td>Unassigned runner</td>
+          </tr>
+          <tr>
+            <td><strong>Parker D.</strong></td>
+            <td>NE</td>
+            <td>Brookland</td>
+            <td>20017</td>
+            <td>88 Example Rd NE (Front desk holds packages)</td>
+            <td>30 blank (overdue)</td>
+            <td>Morgan F.</td>
+          </tr>
+          <tr>
+            <td><strong>Jordan E.</strong></td>
+            <td>SE</td>
+            <td>Capitol Hill</td>
+            <td>20003</td>
+            <td>14 Sample Ave SE (Text 15 min ahead)</td>
+            <td>12 signed (290 sigs)</td>
+            <td>Staff pickup needed</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</dialog>
+
+<!-- 12. Volunteer's First Screen Preview -->
+<dialog class="pop" id="dlg-volunteer-first" aria-labelledby="t-vfirst">
+  <div class="pop-head">
+    <h2 id="t-vfirst">Preview: What a volunteer sees first on their link</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p class="quiet">Dennis asked to see what a volunteer sees the very first time they open a link. Names of other volunteers never appear.</p>
+    <div class="pop-card">
+      <h3>Help collect 4,500 signatures in DC by Jan 3</h3>
+      <p><strong>What you are asked to do:</strong> Pick one 3-hour shift near you, tell us if you need blank petition sheets, and we will text you to confirm.</p>
+    </div>
+    <div class="pop-card">
+      <p><strong>1. Pick your part of town:</strong></p>
+      <div class="row">
+        <span class="tag info">NW (3 open shifts)</span>
+        <span class="tag area">NE (2 open shifts)</span>
+        <span class="tag area">SW (1 open shift)</span>
+        <span class="tag area">SE (2 open shifts)</span>
+      </div>
+      <p><strong>2. Open shifts this week in NW:</strong></p>
+      <p>Tue Dec 8, 10 am to 1 pm · Sample Farmers Market (Columbia Heights) · <strong>1 spot open</strong></p>
+      <p>Thu Dec 10, 4 pm to 7 pm · Example Library (Petworth) · <strong>2 spots open</strong></p>
+    </div>
+    <div class="pop-card">
+      <p><strong>3. Do you need petition sheets?</strong></p>
+      <p>Choice: <strong>I can pick up sheets</strong> (prioritized first) / <strong>Please drop off sheets</strong> / <strong>I already have sheets</strong></p>
+    </div>
+  </div>
+</dialog>
+
+<!-- 13. Calm View-Only Campaign Summary (Homepage 2 for Stuart, Ankit, Dennis) -->
+<dialog class="pop wide" id="dlg-summary" aria-labelledby="t-summary">
+  <div class="pop-head">
+    <h2 id="t-summary">Campaign summary (Homepage 2 for Stuart, Ankit, and Dennis)</h2>
+    <button type="button" class="key key-row" data-close>Close</button>
+  </div>
+  <div class="pop-body">
+    <p class="quiet">Read-only summary page. Leaves off to-do counts, call queues, and settings.</p>
+    <div class="summary-grid">
+      <div class="stat-card">
+        <span class="quiet">Signatures in hand</span>
+        <span class="stat-num">1,420 / 4,500</span>
+        <div class="meter-track" aria-hidden="true"><div class="meter-fill"></div></div>
+        <span>Goal date: Jan 3 (27 days left)</span>
+      </div>
+      <div class="stat-card">
+        <span class="quiet">This week's pace</span>
+        <span class="stat-num">280 / 450</span>
+        <span>Signatures collected this week vs weekly target</span>
+      </div>
+      <div class="stat-card">
+        <span class="quiet">Tomorrow's coverage</span>
+        <span class="stat-num">5 of 7 spots</span>
+        <span>3 places covered · 2 open spots left</span>
+      </div>
+    </div>
+
+    <div class="pop-card">
+      <h3>Who is scheduled tomorrow (Tue Dec 8)</h3>
+      <p><strong>Sample Farmers Market (NW):</strong> Finley F. (Confirmed), Logan S. (Booked), 1 spot open</p>
+      <p><strong>Sample Library (NE):</strong> Parker D. (Waiting on sheets), 1 spot open</p>
+      <p><strong>Mock Community Center (SE):</strong> Avery M. +1 (Confirmed), Emerson T. (Tentative)</p>
+    </div>
+
+    <div class="pop-card">
+      <h3>Sheets moving this week</h3>
+      <p><strong>To deliver:</strong> 30 to Parker D. (NE, due), 40 to Rowan E. (NE, Thu Dec 10), 30 self-pickup by Jules S. (NW, Fri Dec 11)</p>
+      <p><strong>Signed sheets to pick up:</strong> 12 sheets (290 sigs) from Jordan E. (SE), 30 sheets out with Blake S. (NW)</p>
+    </div>
+  </div>
+</dialog>
+
+<div class="rv-bar">
+  <span><strong>Synthesis mockup:</strong> Today &amp; Shifts (consolidates Schedule + Pipeline)</span>
+  <span>Made-up data only · 18px+ body text · Canon CSS tokens</span>
+</div>
+
+<div class="rv-toast" id="toast" role="status">
+  <span id="toast-msg">Saved.</span>
+  <button type="button" class="key key-row" id="toast-undo">Undo</button>
+</div>
+
+<script>
+(function () {
+  var viewPlace = document.getElementById('view-place');
+  var viewList = document.getElementById('view-list');
+  var primaryBtn = document.getElementById('primary-btn');
+  var viewBtns = document.querySelectorAll('[data-view-btn]');
+  var quadBtns = document.querySelectorAll('[data-quad-btn]');
+  var toast = document.getElementById('toast');
+  var toastMsg = document.getElementById('toast-msg');
+  var toastTimer;
+  var currentView = 'place';
+  var currentQuad = 'all';
+
+  function showToast(msg) {
+    toastMsg.textContent = msg;
+    toast.classList.add('open');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('open'); }, 4000);
+  }
+
+  document.getElementById('toast-undo').addEventListener('click', function () {
+    showToast('Undone. Restored previous state.');
+  });
+
+  function applyFilters() {
+    var items = document.querySelectorAll('[data-quad]');
+    items.forEach(function (el) {
+      var q = el.getAttribute('data-quad');
+      if (currentQuad === 'all' || q === currentQuad) {
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  viewBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentView = btn.getAttribute('data-view-btn');
+      viewBtns.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      if (currentView === 'place') {
+        viewPlace.classList.remove('hidden');
+        viewList.classList.add('hidden');
+        primaryBtn.textContent = 'Quick log a yes or move';
+        primaryBtn.setAttribute('data-open-dialog', 'dlg-quick-log');
+      } else {
+        viewPlace.classList.add('hidden');
+        viewList.classList.remove('hidden');
+        primaryBtn.textContent = 'Do top move: Call Blake S.';
+        primaryBtn.setAttribute('data-open-dialog', 'dlg-stepper');
+      }
+    });
+  });
+
+  quadBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentQuad = btn.getAttribute('data-quad-btn');
+      quadBtns.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('[data-open-dialog]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-open-dialog');
+      var dlg = document.getElementById(id);
+      if (!dlg) return;
+      var prefill = btn.getAttribute('data-prefill-person');
+      if (prefill && document.getElementById('ql-person')) {
+        document.getElementById('ql-person').value = prefill;
+      }
+      var spotTitle = btn.getAttribute('data-spot-title');
+      if (spotTitle && document.getElementById('fill-spot-sub')) {
+        document.getElementById('fill-spot-sub').innerHTML = '<strong>' + spotTitle + '</strong>';
+      }
+      dlg.showModal();
+    });
+  });
+
+  document.querySelectorAll('[data-close]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var dlg = btn.closest('dialog');
+      if (dlg) dlg.close();
+    });
+  });
+
+  document.querySelectorAll('[data-save]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var dlg = btn.closest('dialog');
+      if (dlg) dlg.close();
+      showToast(btn.getAttribute('data-save'));
+    });
+  });
+
+  document.querySelectorAll('[data-toast]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      showToast(btn.getAttribute('data-toast'));
+    });
+  });
+
+  var stepIndex = 0;
+  var steps = [
+    { title: 'Top move (1 of 3): Call Blake S.', who: 'Blake S. (NW · Logan Circle) · (202) 555-0134', detail: '30 sheets out from Sat Dec 5, no report or reply in 2 days.', msg: 'Hi Blake, this is Lea from the DC petition team. Checking in on Saturday\'s shift and the 30 sheets. How many signatures did you collect, and when can Dennis or I pick up the sheets?' },
+    { title: 'Top move (2 of 3): Assign staff pickup for Jordan E.', who: 'Jordan E. (SE · Capitol Hill) · 14 Sample Ave SE', detail: '12 signed sheets (290 signatures) ready Tue Dec 8. Staff pickup only (Lea, Dennis, or Stuart).', msg: 'Hi Jordan, thank you for the 290 signatures! Dennis will stop by 14 Sample Ave SE on Tue Dec 8 after 5 pm to pick up the 12 signed sheets.' },
+    { title: 'Top move (3 of 3): Check Parker D.\'s sheets with Morgan F.', who: 'Morgan F. (Runner) · (202) 555-0158', detail: '30 blank sheets for Parker D. (tomorrow 10 am at Sample Library) were due Sat Dec 5.', msg: 'Hi Morgan, did the 30 blank sheets reach Parker D. in Brookland? Parker shifts tomorrow Tue Dec 8 at 10 am.' }
+  ];
+
+  var btnStepNext = document.getElementById('btn-step-next');
+  if (btnStepNext) {
+    btnStepNext.addEventListener('click', function () {
+      stepIndex = (stepIndex + 1) % steps.length;
+      if (stepIndex === 0) {
+        document.getElementById('dlg-stepper').close();
+        showToast('Finished top 3 urgent moves. Undo available.');
+        return;
+      }
+      var s = steps[stepIndex];
+      document.getElementById('t-stepper').textContent = s.title;
+      var cards = document.getElementById('stepper-body').querySelectorAll('p');
+      cards[0].innerHTML = '<strong>' + s.who + '</strong>';
+      cards[1].textContent = s.detail;
+      cards[3].textContent = s.msg;
+      showToast('Marked sent and moved to next item.');
+    });
+  }
+})();
+</script>
+</body>
+</html>
