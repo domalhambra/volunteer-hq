@@ -78,7 +78,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
-		expect(t).toContain("We'll contact you to set when and where.");
+		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
 		expect(t).not.toMatch(/\btext\b/i);
 		expect(body).toMatch(/name="n"[^>]*value=""/);
 		expect(primaries(body)).toBe(1);
@@ -112,7 +112,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		const r = await send(token, { n: '5', how: 'dropoff' });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.get('done')).toBe('Thanks. We get 5 sheets to you. You will need them dropped off. We\'ll contact you to set when and where. Your shifts show "sheets on the way" until they reach you.');
+		expect(to.searchParams.get('done')).toBe('Thanks. We get 5 sheets to you. You will need them dropped off. You\'ll hear from us to schedule drop-off. Your shifts show "sheets on the way" until they reach you.');
 		const [row] = await db.select().from(schema.sheet_ask);
 		expect(row).toMatchObject({ person_key: DEVON, count: 5, how: 'dropoff' });
 		const t = text(await ownBody(token));
@@ -189,6 +189,6 @@ describe('I need more sheets: the page (4.5)', () => {
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We get 1 sheet to you. You can pick them up. We\'ll contact you to set when and where.');
+		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We get 1 sheet to you. You can pick them up. You\'ll hear from us to schedule pickup.');
 	});
 });

@@ -22,15 +22,15 @@ What: "I'll pick them up from someone" and "Please drop them off" become **I can
 
 Why: "Please drop them off" promised a drop-off the organizers had not set (S1-25). The new words say what the volunteer can do.
 
-## 4. "We'll contact you to set when and where." (S2-8)
+## 4. "You'll hear from us to schedule pickup." (S2-8)
 
-What: replaces "We message you to set when and where." on the Sheets step, Check and book, I need more sheets, the follow-up and its thanks.
+What: replaces "We message you to set when and where." on the Sheets step, Check and book, I need more sheets, the follow-up and its thanks. Where the volunteer picked a way, the line names it: "You'll hear from us to schedule pickup." or "...to schedule drop-off." Where no way is picked yet, it reads "You'll hear from us to schedule pickup or drop-off." For signed sheets after a shift: "You'll hear from us to schedule getting the signed sheets back."
 
-Why: the organizers may call, text or email; "message" promised one way.
+Why: the organizers may call, text or email; "message" promised one way. Dom, 2026-12-08, from Lea's words on the Dec 7 call ("further communications to schedule pickup"): say what the next contact is for, not "when and where".
 
 ## 5. No drop-off address on Check and book (S2-7)
 
-What: Check and book no longer says "We drop them at <address>" or asks for an address. The old sheets page's drop-off legend reads "Your address", and what happens next says "We'll contact you to set when and where to get sheets." The Sheet log's Deliver to is still filled from People.
+What: Check and book no longer says "We drop them at <address>" or asks for an address. The old sheets page's drop-off legend reads "Your address", and what happens next says "You'll hear from us to schedule drop-off." The Sheet log's Deliver to is still filled from People.
 
 Why: the page promised a drop-off at an address before the organizers had set one (S2-7).
 

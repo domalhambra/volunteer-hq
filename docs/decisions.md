@@ -816,3 +816,9 @@ Spec: `docs/superpowers/specs/2026-12-07-call-changes-design.md`, item 12.
 |---|---|---|
 | On the own link, I already have sheets books the picked shift at once, through the same `?/book` action as Check and book, and lands on You're booked; I need sheets keeps Check and book (S2-9, Dom). It is a POST key, never a link, so a GET cannot book. Want a buddy? moves to the Sheets step, above both choices, and Check and book shows that answer instead of asking again. Supersedes the Sheets step half of "Want a buddy? is asked on Check and book" (2026-12-07, above). | Volunteers with sheets stalled or failed at Check and book; one shared action keeps the booking-race checks, writes and messages the same. | A volunteer who taps I already have sheets by mistake is booked without a review screen and must cancel or change the shift. On the need path the typed buddy name rides in the address to Check and book. |
 | A typed buddy name is never carried in a page address. The Sheets step (a GET form) asks Want a buddy? Yes or No only; Check and book asks the optional name in its POST form after Yes; I already have sheets saves Yes or No with no name, and a `mate` in the address is ignored (Dec 8). | A name is personal data and an address lands in browser history and request logs. | A volunteer on the have path who wants a named buddy adds the name afterwards under their shifts, or the organizer pairs them. |
+
+## 2026-12-08, the pickup line
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| "We'll contact you to set when and where." becomes "You'll hear from us to schedule pickup." (or "drop-off", or "pickup or drop-off" before a way is picked; "getting the signed sheets back" after a shift). Supersedes the second half of the S2-8 row above (Dom, 2026-12-08). | Lea's words on the Dec 7 call asked for a line about scheduling pickup; "when and where" did not say what the contact is for. | None known; words only. |
