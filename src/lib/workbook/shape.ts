@@ -22,6 +22,13 @@ export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed']
 /** People's column for a buddy request: the name as typed. Shifts' column of the same name is a lookup of it. */
 export const BUDDY_HEADER = 'Requested buddy';
 
+/**
+ * Shifts' column for a volunteer who wants a buddy on that shift: Yes or No. The
+ * app writes it in a synced group when the volunteer books; optional, and a
+ * workbook without it reads and books as before. The name stays in Requested buddy.
+ */
+export const WANTS_BUDDY_HEADER = 'Wants a buddy';
+
 /** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
 export const RUNNER_HEADER = 'Runner';
 
@@ -97,8 +104,9 @@ export const TABS = {
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
 		// Sheets plan and Return plan carry the booking's sheets plan both ways
-		// (W14); a workbook without them reads and writes as before.
-		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan']
+		// (W14); a workbook without them reads and writes as before. Wants a buddy
+		// is the volunteer's Yes or No from booking (2026-12-07 call).
+		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan', WANTS_BUDDY_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

@@ -17,6 +17,7 @@ import { ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
 import { drainWrites, knownCells, queueWrite, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
+import { queueWantsBuddyCell } from '../sync/buddyCell';
 import { markPending } from '../sync/watch';
 import { checkRow, newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
@@ -315,6 +316,8 @@ export type Place = {
 	writer?: Writer;
 	/** Joins the booking's history line to a batch the caller opened, so one Undo reverses the whole save. */
 	batch?: string;
+	/** Want a buddy? as the volunteer answered it when booking; null or left out when not asked (2026-12-07 call). */
+	wantsBuddy?: boolean | null;
 };
 
 /**
@@ -373,6 +376,7 @@ async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, 
 		shift_key: s.source_key,
 		state,
 		plus_one: !!p.plusOne,
+		wants_buddy: p.wantsBuddy ?? null,
 		asked_at: p.pencil ? now : null,
 		source: p.source,
 		changed_by: p.source === 'organizer' ? 'organizer' : 'volunteer'
@@ -449,7 +453,7 @@ export async function takeSpots(
 	db: Db,
 	orgId: string,
 	zone: string,
-	p: { personKey: string; shiftKeys: string[]; swap?: string | null; sheets?: SheetsPick | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
+	p: { personKey: string; shiftKeys: string[]; swap?: string | null; sheets?: SheetsPick | null; wantsBuddy?: boolean | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
 ): Promise<TakeResult> {
 	const now = p.now ?? new Date();
 	const rejected = new Set<string>();
@@ -493,7 +497,7 @@ export async function takeSpots(
 						if (clash.kind === 'full') out.full += 1;
 						continue;
 					}
-					const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch }, now, sent, old?.source_key, live);
+					const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch, wantsBuddy: p.wantsBuddy ?? null }, now, sent, old?.source_key, live);
 					if (placed.ok) {
 						out.booked.push(placed.shiftKey);
 						bookingKeys.push(placed.bookingKey);
@@ -524,6 +528,8 @@ export async function takeSpots(
 					// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
 					if (!saved.ok) out.planError = saved.why;
 				}
+				// Wants a buddy goes after the plan cells, as its own write (2026-12-07 call).
+				for (const key of bookingKeys) if (await queueWantsBuddyCell(t, orgId, key)) sent.queued = true;
 				return out;
 			});
 		} catch (error) {
@@ -657,6 +663,7 @@ export async function answer(
 				shift_key: s.source_key,
 				state: 'booked',
 				plus_one: b.plus_one,
+				wants_buddy: b.wants_buddy,
 				source: b.source,
 				changed_by: who.as
 			});
@@ -667,6 +674,7 @@ export async function answer(
 			await queueWrite(t, orgId, filled.write);
 			// The new row carries the plan's Sheets plan and Return plan, as the cancelled row did (eight-volunteer run, 2026-12-07).
 			await queuePlanCells(t, orgId, filled.key);
+			await queueWantsBuddyCell(t, orgId, filled.key);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}

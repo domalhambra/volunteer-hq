@@ -8,7 +8,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { ID_HEADER, TABS } from '../../workbook/shape';
+import { ID_HEADER, TABS, WANTS_BUDDY_HEADER } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -168,7 +168,9 @@ async function store(
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			await upsert(t, orgId, table, rows);
+			// A workbook without Shifts' Wants a buddy leaves the app's answer as it is (2026-12-07 call).
+			const alsoKept = table === schema.booking && result.columns[TABS.shifts.name]?.[WANTS_BUDDY_HEADER] === undefined ? ['wants_buddy'] : [];
+			await upsert(t, orgId, table, rows, alsoKept);
 			await stampFirstSeen(t, orgId, table, fresh, now);
 			// One statement removes the rows this read no longer has, with no round trip to list them.
 			const keep = rows.map((r) => r.source_key);
@@ -388,9 +390,9 @@ async function rekey(t: Db, orgId: string, from: string, to: string) {
  * row carries this org_id and the conflict target includes it, so the statement
  * reaches no other group's rows. The id is never changed.
  */
-async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[]) {
+async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[], alsoKept: readonly string[] = []) {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
-	const kept = schema.KEPT_ON_READ[getTableName(table)] ?? [];
+	const kept = [...(schema.KEPT_ON_READ[getTableName(table)] ?? []), ...alsoKept];
 	const set = Object.fromEntries(
 		Object.entries(columns)
 			.filter(([key]) => !['id', 'org_id', 'source_key', ...kept].includes(key))
@@ -567,7 +569,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				deliverer: b.deliverer,
 				campaign_contact: b.campaignContact,
 				notes: b.notes,
-				wants_to_petition_near: b.wantsToPetitionNear
+				wants_to_petition_near: b.wantsToPetitionNear,
+				wants_buddy: b.wantsBuddy
 			}))
 		),
 		batch(

@@ -169,7 +169,8 @@ describe('readWorkbook', () => {
 			deliverer: null,
 			campaignContact: null,
 			notes: null,
-			wantsToPetitionNear: null
+			wantsToPetitionNear: null,
+			wantsBuddy: null
 		});
 		expect(result.availability[0]).toMatchObject({
 			key: `availability:${AVERY}:2025-12-01`,

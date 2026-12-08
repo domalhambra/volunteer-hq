@@ -285,6 +285,9 @@ export const booking = pgTable(
 		campaign_contact: text('campaign_contact'),
 		notes: text('notes'),
 		wants_to_petition_near: text('wants_to_petition_near'),
+		// Shifts' optional "Wants a buddy": true for Yes, false for No, null when not asked or the column is missing.
+		// The volunteer answers it when booking; a synced group writes it to the row (2026-12-07 call, S3-25).
+		wants_buddy: boolean('wants_buddy'),
 		// Bringing one more person, who takes no spot.
 		plus_one: boolean('plus_one').notNull().default(false),
 		// After the shift: showed, late or no-show.
