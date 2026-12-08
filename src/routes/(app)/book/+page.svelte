@@ -4,6 +4,7 @@
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords, whenWords } from '../../../lib/schedule/dates';
 	import { actionFrom } from '../../../lib/components/jobLink';
+	import { shown } from '../../../lib/pages';
 	let { data, form }: PageProps = $props();
 	const keep = (extra: Record<string, string>) => {
 		const p = new URLSearchParams();
@@ -53,7 +54,7 @@
 							</a>
 						</li>
 					{:else}
-						<li class="quiet">Nobody matches. <a href="/people/new">Add a person</a>.</li>
+						<li class="quiet">Nobody matches.{#if shown('people', data.frame?.hidden)} <a href="/people/new">Add a person</a>.{/if}</li>
 					{/each}
 				</ul>
 			</div>
@@ -124,7 +125,7 @@
 								<a class="pick" href={keep({ place: p.key })}><strong>{p.name}</strong><span class="quiet">{p.line}</span></a>
 							</li>
 						{:else}
-							<li class="quiet">No place matches. <a href="/places/new">Add a place</a>.</li>
+							<li class="quiet">No place matches.{#if shown('places', data.frame?.hidden)} <a href="/places/new">Add a place</a>.{/if}</li>
 						{/each}
 					</ul>
 				</div>

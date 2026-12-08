@@ -9,6 +9,7 @@
 	import SheetTag from '../../../../lib/components/SheetTag.svelte';
 	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import NextStop from '../../../../lib/components/NextStop.svelte';
+	import { hrefShown, shown as pageShown } from '../../../../lib/pages';
 	let { data, form }: PageProps = $props();
 
 	const LIMIT = 10;
@@ -84,7 +85,7 @@
 	</div>
 	{#if !data.moved}<p class="quiet">To log a delivery or a pickup, use the Sheet log tab in the workbook.</p>{/if}
 
-	<NeedsCard items={data.needs} from={SHEETS} />
+	<NeedsCard items={data.needs} from={SHEETS} hidden={data.frame?.hidden} />
 
 	{#if data.arrange.length}
 		<section class="group" aria-labelledby="arrange-h">
@@ -94,7 +95,7 @@
 				{#each data.arrange as r (r.bookingKey)}
 					<li class="arrange">
 						<div>
-							<a href={`/people/${q(r.personKey)}`}><strong>{r.name}</strong></a>
+							{#if pageShown('people', data.frame?.hidden)}<a href={`/people/${q(r.personKey)}`}><strong>{r.name}</strong></a>{:else}<strong>{r.name}</strong>{/if}
 							<p class:late={r.late}>{r.shift}</p>
 						</div>
 						<div>
@@ -108,7 +109,9 @@
 						</div>
 						{#if r.key}
 							{#if 'href' in r.key}
-								<Button variant="row" href={jobAction(r.key.href, SHEETS).href} job={jobAction(r.key.href, SHEETS).job}>{r.key.label}</Button>
+								{#if hrefShown(r.key.href, data.frame?.hidden)}
+									<Button variant="row" href={jobAction(r.key.href, SHEETS).href} job={jobAction(r.key.href, SHEETS).job}>{r.key.label}</Button>
+								{/if}
 							{:else}
 								<form method="POST" action={r.key.post}>
 									{#each Object.entries(r.key.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -149,10 +152,10 @@
 			<ul class="paper list" aria-label="Blank sheets to collect">
 				{#each data.blanks as b (b.key)}
 					<li class="out">
-						<div><a href={`/people/${q(b.personKey)}`}><strong>{b.name}</strong></a></div>
+						<div>{#if pageShown('people', data.frame?.hidden)}<a href={`/people/${q(b.personKey)}`}><strong>{b.name}</strong></a>{:else}<strong>{b.name}</strong>{/if}</div>
 						<p>{b.words}</p>
 						<div class="acts">
-							{#each b.keys as k (k.label)}<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>{/each}
+							{#each b.keys as k (k.label)}{#if hrefShown(k.href, data.frame?.hidden)}<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>{/if}{/each}
 						</div>
 					</li>
 				{/each}
@@ -173,7 +176,7 @@
 		<ul class="paper list" aria-label="Asked for sheets">
 			{#each data.waiting as w (w.key)}
 				<li class="h">
-					<div class="holder-name"><a href={`/people/${q(w.personKey)}`}><strong>{w.name}</strong></a></div>
+					<div class="holder-name">{#if pageShown('people', data.frame?.hidden)}<a href={`/people/${q(w.personKey)}`}><strong>{w.name}</strong></a>{:else}<strong>{w.name}</strong>{/if}</div>
 					<div><p>Asked for {w.sheets ?? 'some'} {w.sheets === 1 ? 'sheet' : 'sheets'}</p>{#if w.asked}<p class="quiet">On {day(w.asked)}</p>{/if}</div>
 					<div>
 						{#if w.delivery?.open}<p>Delivery {day(w.delivery.date)}: {w.delivery.runner}</p>{:else if w.delivery}<p>{w.delivery.runner} delivers {day(w.delivery.date)}</p>{:else}<p>Nobody is set to deliver them</p>{/if}
@@ -205,7 +208,7 @@
 			{#each shown as h (h.key)}
 				<li class="h">
 					<div class="holder-name">
-						<a href={`/people/${q(h.key)}`}><strong>{h.name}</strong></a>
+						{#if pageShown('people', data.frame?.hidden)}<a href={`/people/${q(h.key)}`}><strong>{h.name}</strong></a>{:else}<strong>{h.name}</strong>{/if}
 						{#if where(h)}<p class="quiet">{where(h)}</p>{/if}
 					</div>
 					<div>
@@ -288,7 +291,7 @@
 			</ul>
 		</section>
 	{/if}
-	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
+	{#if data.nextStop && pageShown('pipeline', data.frame?.hidden)}<NextStop {...data.nextStop} />{/if}
 </main>
 
 {#snippet entries(list: typeof data.collect, label: string)}
@@ -296,7 +299,7 @@
 		{#each list as e (e.id)}
 			<li class="out">
 				<div>
-					{#each e.people as p, i (p.key)}{i > 0 ? ', ' : ''}<a href={`/people/${q(p.key)}`}><strong>{p.name}</strong></a>{/each}
+					{#each e.people as p, i (p.key)}{i > 0 ? ', ' : ''}{#if pageShown('people', data.frame?.hidden)}<a href={`/people/${q(p.key)}`}><strong>{p.name}</strong></a>{:else}<strong>{p.name}</strong>{/if}{/each}
 					<p class="quiet">{e.where}, {shortDateWords(e.date)}</p>
 				</div>
 				<div>
@@ -310,7 +313,9 @@
 					{#if e.reach}<Reach phone={e.reach.phone} email={e.reach.email} name={e.people[0].name} />{/if}
 					{#each e.keys as k (k.label)}
 						{#if 'href' in k}
-							<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>
+							{#if hrefShown(k.href, data.frame?.hidden)}
+								<Button variant="row" href={jobAction(k.href, SHEETS).href} job={jobAction(k.href, SHEETS).job}>{k.label}</Button>
+							{/if}
 						{:else}
 							<form method="POST" action={k.post}>
 								{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}

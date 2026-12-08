@@ -9,6 +9,7 @@
 	import SheetBadge from '#lib/components/SheetBadge.svelte';
 	import BoardCard from '#lib/components/BoardCard.svelte';
 	import Highlights from '#lib/components/Highlights.svelte';
+	import { hrefShown, shown } from '../../../lib/pages';
 	import { LATE } from '../../../lib/schedule/custody';
 	import type { GiverChip, PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
 
@@ -86,7 +87,7 @@
 
 {#snippet rowKey(k: RowKey | null, label: string | null = null)}
 	{#if k?.href}
-		<a class="key key-row" href={k.href} data-job={k.job ? '' : undefined}>{label ?? k.label}</a>
+		{#if hrefShown(k.href, data.frame?.hidden)}<a class="key key-row" href={k.href} data-job={k.job ? '' : undefined}>{label ?? k.label}</a>{/if}
 	{:else if k?.post}
 		<form method="POST" action={k.post} use:enhance={keep}>
 			{#each Object.entries(k.fields) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
@@ -134,6 +135,7 @@
 		savedLine={data.savedLine}
 		boardHref={`/pipeline?view=board&opened=${data.opened}`}
 		from={data.from}
+		hidden={data.frame?.hidden}
 	/>
 </main>
 {:else}
@@ -193,7 +195,7 @@
 								<ul class="peek">
 									{#each s.longest as r (r.personKey + (r.bookingKey ?? ''))}
 										<li>
-											<a href={r.href}>{r.name}</a>
+											{#if shown('people', data.frame?.hidden)}<a href={r.href}>{r.name}</a>{:else}<strong>{r.name}</strong>{/if}
 											{#if r.peek}
 												{#if r.peek.chip && r.peek.chipFirst}{@render face(r.peek.chip)}{/if}
 												{#if r.peek.what}<span class="quiet">{r.peek.what}</span>{/if}
@@ -254,12 +256,12 @@
 			<div class="board" id="board">
 				<section class="bcol need" aria-label="Needs someone">
 					<header><h2>Needs someone</h2><span>{board.need.length}</span></header>
-					{#each board.need as c (c.id)}<BoardCard card={c} from={data.from} />{:else}<p class="quiet">Nothing waiting on you.</p>{/each}
+					{#each board.need as c (c.id)}<BoardCard card={c} from={data.from} hidden={data.frame?.hidden} />{:else}<p class="quiet">Nothing waiting on you.</p>{/each}
 				</section>
 				<section class="bcol prog" aria-label="In progress">
 					<header><h2>In progress</h2><span>{board.prog.length}</span></header>
 					<p class="quiet">Each run shows when and where the runner and the volunteer meet. A run with none after 2 days moves back to Needs someone.</p>
-					{#each board.prog as c (c.id)}<BoardCard card={c} from={data.from} />{:else}<p class="quiet">None.</p>{/each}
+					{#each board.prog as c (c.id)}<BoardCard card={c} from={data.from} hidden={data.frame?.hidden} />{:else}<p class="quiet">None.</p>{/each}
 				</section>
 				<section class="bcol done" aria-label="Done this week">
 					<header><h2>Done this week</h2><span>{board.done.length}</span></header>
@@ -302,7 +304,7 @@
 					{#if i === gapAt}<li class="moved" id="saved" tabindex="-1">{@render moved()}</li>{/if}
 					<li id={`row-${r.personKey}-${r.bookingKey ?? 'none'}`}>
 						<div class="who">
-							<a href={r.href}>{r.name}</a>
+							{#if shown('people', data.frame?.hidden)}<a href={r.href}>{r.name}</a>{:else}<strong>{r.name}</strong>{/if}
 							{#if r.shiftAt}<span class="shift" title={r.place}>{r.star ? '★ ' : ''}{r.shiftAt}</span>{/if}
 							{#if r.waited && !data.sheetsStop}<span class="wait" class:late={!!r.late}>Here {r.waited}{r.late ? `, late: ${r.late}` : ''}</span>{/if}
 						</div>
@@ -363,7 +365,7 @@
 					{#each data.fold as r (r.personKey + (r.bookingKey ?? ''))}
 						<li>
 							<div class="who">
-								<a href={r.href}>{r.name}</a>
+								{#if shown('people', data.frame?.hidden)}<a href={r.href}>{r.name}</a>{:else}<strong>{r.name}</strong>{/if}
 								{#if r.shiftAt}<span class="shift" title={r.place}>{r.shiftAt}</span>{/if}
 							</div>
 							<div class="said">

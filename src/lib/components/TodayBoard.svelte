@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { hrefShown } from '../pages';
 	import type { SignatureLine, Tile } from '../server/app/today';
 
 	/**
@@ -6,14 +7,15 @@
 	 * A band's numbers sit in a well, each a metal key. Jobs at zero fold into one
 	 * quiet line at the bottom.
 	 */
-	let { tiles, late = null, signatures = null }: { tiles: Tile[]; late?: number | null; signatures?: SignatureLine | null } = $props();
+	let { tiles, late = null, signatures = null, hidden }: { tiles: Tile[]; late?: number | null; signatures?: SignatureLine | null; hidden?: readonly string[] | null } = $props();
 	const BANDS = [
 		{ state: 'act', name: 'Needs you today' },
 		{ state: 'ready', name: 'Ready to fill' },
 		{ state: 'ask', name: 'Worth a call' }
 	] as const;
-	const bands = $derived(BANDS.map((b) => ({ ...b, tiles: tiles.filter((t) => t.state === b.state) })).filter((b) => b.tiles.length));
-	const idle = $derived(tiles.filter((t) => t.state === 'done'));
+	const shownTiles = $derived(tiles.filter((t) => hrefShown(t.href, hidden)));
+	const bands = $derived(BANDS.map((b) => ({ ...b, tiles: shownTiles.filter((t) => t.state === b.state) })).filter((b) => b.tiles.length));
+	const idle = $derived(shownTiles.filter((t) => t.state === 'done'));
 	const count = (n: number) => n.toLocaleString('en-US');
 </script>
 
@@ -44,7 +46,7 @@
 			{#each idle as t, i (t.key)}{i ? ' · ' : ' '}<a href={t.href}>{count(t.n)} {t.words}</a>{/each}
 		</p>
 	{/if}
-	{#if signatures}
+	{#if signatures && hrefShown(signatures.href, hidden)}
 		<!-- The total against the goal, the Petition page's count (decision 5.1). Plain words: never behind, late or short. -->
 		<p class="idle foot">
 			{#if signatures.goal}<strong>{count(signatures.total)}</strong> of {count(signatures.goal.signatures)} signatures so far.{:else}<strong
@@ -54,7 +56,7 @@
 			<a href={signatures.href}>Open the petition</a>
 		</p>
 	{/if}
-	{#if late !== null}
+	{#if late !== null && hrefShown('/pipeline', hidden)}
 		<p class="idle foot pipeline-foot">
 			{#if late > 0}{late === 1 ? '1 person has' : `${late} people have`} waited too long somewhere on the line.{:else}Everyone on the line is on time.{/if}
 			<a href="/pipeline">Open the pipeline</a>

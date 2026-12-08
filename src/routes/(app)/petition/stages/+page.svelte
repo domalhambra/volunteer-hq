@@ -6,6 +6,7 @@
 	import { shortDateWords, whenWords } from '../../../../lib/schedule/dates';
 	import type { Stage, StackCard } from '../../../../lib/server/app/stages';
 	import { withFrom } from '../../../../lib/components/jobLink';
+	import { shown } from '../../../../lib/pages';
 
 	let { data }: PageProps = $props();
 	const tabs = [
@@ -73,7 +74,7 @@
 							{c.stage === 'Pickup overdue' ? `Overdue, was due ${shortDateWords(c.due!)}` : deliver(c.stage) ? 'To deliver' : `Pick up ${whenWords(c.due!, data.today)}`}
 						</p>
 						<div>
-							<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>
+							{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>{:else}<strong>{c.name}</strong>{/if}
 							<p class="quiet">{sheets(c.sheets)}{c.address ? `, ${c.address}` : ', no address on People'}</p>
 						</div>
 						{#if c.notAssigned}<span class="pill act">Not assigned</span>{:else}<span>{c.runner}</span>{/if}
@@ -93,7 +94,7 @@
 				<ul>
 					{#each col.cards as c (c.key)}
 						<li class="card-s">
-							<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>
+							{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(c.personKey)}`}><strong>{c.name}</strong></a>{:else}<strong>{c.name}</strong>{/if}
 							<p class="label">{sheets(c.sheets)}{c.signatures !== null ? `, ${c.signatures} signatures` : ''}</p>
 							{#if pickup(col.stage) && c.due}<p class="label" class:danger={col.stage === 'Pickup overdue'}>Due back {shortDateWords(c.due)}</p>{/if}
 							{#if c.notAssigned}<span class="pill act">Not assigned</span>{:else if c.runner}<p class="label">{deliver(col.stage) ? 'Delivers' : 'Picks up'}: {c.runner}</p>{/if}

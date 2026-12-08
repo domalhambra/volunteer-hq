@@ -6,10 +6,11 @@
 	 * without script; Give it to and When and where open in place on the card.
 	 * Organizer pages only: a card carries names and phone numbers.
 	 */
+	import { hrefShown } from '../pages';
 	import type { Card, CardAction } from '../schedule/cardShape';
 	import { mapsUrl } from '../schedule/maps';
 
-	let { card, from, big = false }: { card: Card; from: string; big?: boolean } = $props();
+	let { card, from, big = false, hidden }: { card: Card; from: string; big?: boolean; hidden?: readonly string[] | null } = $props();
 
 	const TAG: Record<Card['kind'], string> = {
 		drop: 'Drop off',
@@ -72,7 +73,7 @@
 				{#if a.kind === 'call'}
 					<a class="key key-action" href={`tel:${a.tel}`}>{a.label}</a>
 				{:else if a.kind === 'people'}
-					<a class="linkb" href={a.href}>{a.label}</a>
+					{#if hrefShown(a.href, hidden)}<a class="linkb" href={a.href}>{a.label}</a>{/if}
 				{:else if a.kind === 'give'}
 					<details class="open-in">
 						<summary class="key key-action">{a.label}</summary>

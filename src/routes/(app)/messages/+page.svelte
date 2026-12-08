@@ -5,6 +5,7 @@
 	import MessageFolds from '../../../lib/components/MessageFolds.svelte';
 	import { withFrom } from '../../../lib/components/jobLink';
 	import NextStop from '../../../lib/components/NextStop.svelte';
+	import { shown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 </script>
 
@@ -51,11 +52,11 @@
 			{/each}
 		</ul>
 		<p class="others quiet">
-			Other emails: <a href="/week/email">Write the week's email</a> · <a href={withFrom('/people/ask-free', '/messages')} data-job="">Ask who is free next week</a> · <a href="/messages/tomorrow">Tomorrow as a text</a>
+			Other emails: <a href="/week/email">Write the week's email</a>{#if shown('people', data.frame?.hidden)} · <a href={withFrom('/people/ask-free', '/messages')} data-job="">Ask who is free next week</a>{/if} · <a href="/messages/tomorrow">Tomorrow as a text</a>
 		</p>
 		<MessageFolds sent={data.sentToday} notSending={data.notSending} back="/messages" />
 	{/if}
-	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
+	{#if data.nextStop && shown('pipeline', data.frame?.hidden)}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>

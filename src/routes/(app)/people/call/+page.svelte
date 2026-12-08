@@ -7,6 +7,7 @@
 	import { TIERS, type Tier } from '../../../../lib/schedule/fit';
 	import { spotWords, TIER_WORDS } from '../../../../lib/schedule/callWords';
 	import NextStop from '../../../../lib/components/NextStop.svelte';
+	import { shown } from '../../../../lib/pages';
 
 	let { data }: PageProps = $props();
 	const views = $derived([
@@ -113,7 +114,7 @@
 	{:else if !data.moved}
 		<p class="quiet">After a call, type the Status, Last contact and Next step on the People tab in the workbook.</p>
 	{/if}
-	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
+	{#if data.nextStop && shown('pipeline', data.frame?.hidden)}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>

@@ -4,6 +4,7 @@
 	import SheetTag from '../../../lib/components/SheetTag.svelte';
 	import { phoneWords, shortDateWords } from '../../../lib/schedule/dates';
 	import { actionFrom } from '../../../lib/components/jobLink';
+	import { shown } from '../../../lib/pages';
 	let { data, form }: PageProps = $props();
 	const first = (n: string) => n.split(' ')[0];
 	const SHOWN = 4;
@@ -18,7 +19,7 @@
 	<li class="stack">
 		<div>
 			<p>
-				<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>
+				{#if shown('people', data.frame?.hidden)}<a href={`/people/${encodeURIComponent(f.key)}`}><strong>{f.name}</strong></a>{:else}<strong>{f.name}</strong>{/if}
 				{#if f.isNew}<span class="tag new">New</span>{/if}
 				{f.reasons.filter((r) => !(f.isNew && r.startsWith('New.'))).join(' · ')}
 				{#if f.labels.length}<span class="quiet">· {f.labels.join(', ')}</span>{/if}
@@ -101,7 +102,7 @@
 		<summary>Everyone else · {data.other.length}</summary>
 		<p class="card quiet">Only the part of town or New matches. People who said Can't help now in the last two weeks come last.</p>
 		<ul class="list">
-			{#each data.other as f (f.key)}{@render person(f)}{:else}<li>Nobody else. <a href="/people?show=all">Look through everyone</a>.</li>{/each}
+			{#each data.other as f (f.key)}{@render person(f)}{:else}<li>Nobody else.{#if shown('people', data.frame?.hidden)} <a href="/people?show=all">Look through everyone</a>.{/if}</li>{/each}
 		</ul>
 	</details>
 

@@ -1,5 +1,6 @@
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import { hiddenPages, hrefShown } from '../../pages';
 import { addDays, todayIn } from '../../schedule/dates';
 import { rowsToFix } from '../mirror/screens';
 import { callRows, fitContext, openBoard } from './callList';
@@ -61,7 +62,8 @@ export async function todayBoard(db: Db, group: Group, now: Date = new Date()): 
 	tiles.push({ key: 'phone', n: noPhone.length, words: 'with no good phone number', sub: 'get it and type it on People', href: '/people/call', state: quiet(noPhone.length, 'act') });
 	const fix = group.workbook_id && group.mode !== 'moved' ? await rowsToFix(db, group.id) : 0;
 	tiles.push({ key: 'fix', n: fix, words: 'rows in the workbook to fix', sub: null, href: '/home/problems', state: quiet(fix, 'act') });
-	return tiles;
+	const hidden = hiddenPages(group);
+	return tiles.filter((t) => hrefShown(t.href, hidden));
 }
 
 /** The Today panel's signature line: the total against the goal, and where it opens. */

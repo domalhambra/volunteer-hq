@@ -20,7 +20,8 @@
 		today,
 		zone = 'UTC',
 		from,
-		stops = {}
+		stops = {},
+		showPeople = true
 	}: {
 		place: PlaceDay;
 		organizer: boolean;
@@ -31,6 +32,7 @@
 		from?: string;
 		/** Each person's stop, for the marker beside the name (Task 15). */
 		stops?: Record<string, { n: number; name: string }>;
+		showPeople?: boolean;
 	} = $props();
 
 	const first = (short: string) => short.split(' ')[0];
@@ -68,11 +70,11 @@
 						<li>
 							<span class="grow">
 								{#if organizer && stops[p.personKey]}<StopDisc n={stops[p.personKey].n} name={stops[p.personKey].name} sm />{/if}
-								{#if organizer}<a href={`/people/${encodeURIComponent(p.personKey)}`}>{p.name}</a>{:else}{p.short}{/if}
+								{#if organizer && showPeople}<a href={`/people/${encodeURIComponent(p.personKey)}`}>{p.name}</a>{:else if organizer}{p.name}{:else}{p.short}{/if}
 								{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
 								{#if p.buddy}<span class="quiet">with {p.buddy}</span>{/if}
 							</span>
-							{#if word === 'No reply' && organizer}
+							{#if word === 'No reply' && organizer && showPeople}
 								<a class="key key-action reach" href={withFrom(`/people/${encodeURIComponent(p.personKey)}/call`, from ?? back)} data-job>
 									<span class="lamp" aria-hidden="true"></span><span class="reach-word">No reply</span> · Call{' '}<span class="sr">or text {p.name}</span>
 								</a>

@@ -20,8 +20,9 @@
 		opened: 'highlights' | 'board';
 		boardHref: string;
 		from: string;
+		hidden?: readonly string[] | null;
 	};
-	let { name, today, mine, card, savedLine, opened, boardHref, from }: Props = $props();
+	let { name, today, mine, card, savedLine, opened, boardHref, from, hidden }: Props = $props();
 
 	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 	/** Every link here carries `?view=`, which saves the view: never preloaded on hover (I1). */
@@ -33,7 +34,7 @@
 	<p><a class="linkb" href={home} data-sveltekit-preload-data="off">Back to highlights</a></p>
 	{#if card.card}
 		<p class="quiet">{card.n} of {card.of} waiting</p>
-		<div class="hcard"><BoardCard card={card.card} {from} big /></div>
+		<div class="hcard"><BoardCard card={card.card} {from} {hidden} big /></div>
 		<p><a class="key key-row" href={cardHref(card.n + 1)} data-sveltekit-preload-data="off">{card.n < card.of ? 'Skip, show the next one' : 'Skip this one'}</a></p>
 	{:else}
 		<h1>That's all of them</h1>

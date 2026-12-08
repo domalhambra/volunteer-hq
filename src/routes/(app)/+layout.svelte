@@ -2,26 +2,28 @@
 	import { page } from '$app/state';
 	import Button from '#lib/components/Button.svelte';
 	import JobDialog from '#lib/components/JobDialog.svelte';
+	import { shown } from '../../lib/pages';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	const f = $derived(data.frame);
 	const organizer = $derived(f.role === 'organizer');
+	const hidden = $derived(f.hidden ?? (f.petitionOn ? [] : ['petition']));
 	const links = $derived(
 		organizer
 			? [
 					{ href: '/schedule', label: 'Schedule' },
-					{ href: '/pipeline', label: 'Pipeline' },
-					{ href: '/people', label: 'People' },
-					{ href: '/places', label: 'Places' },
-					{ href: '/messages', label: 'Messages' },
-					...(f.petitionOn ? [{ href: '/petition', label: 'Petition' }] : []),
-					{ href: '/updates', label: 'Updates' },
+					...(shown('pipeline', hidden) ? [{ href: '/pipeline', label: 'Pipeline' }] : []),
+					...(shown('people', hidden) ? [{ href: '/people', label: 'People' }] : []),
+					...(shown('places', hidden) ? [{ href: '/places', label: 'Places' }] : []),
+					...(shown('messages', hidden) ? [{ href: '/messages', label: 'Messages' }] : []),
+					...(shown('petition', hidden) ? [{ href: '/petition', label: 'Petition' }] : []),
+					...(shown('updates', hidden) ? [{ href: '/updates', label: 'Updates' }] : []),
 					{ href: '/settings', label: 'Settings' }
 				]
 			: [
 					{ href: '/schedule', label: 'Schedule' },
-					...(f.petitionOn ? [{ href: '/petition', label: 'Petition' }] : [])
+					...(shown('petition', hidden) ? [{ href: '/petition', label: 'Petition' }] : [])
 				]
 	);
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
@@ -62,7 +64,7 @@
 	<div class="toast wrap" role="status">
 		<p>{f.flash.words}</p>
 		{#if f.flash.next}
-			<p>{f.flash.next.words} <a href={f.flash.next.href}>Go to {f.flash.next.n}</a></p>
+			<p>{f.flash.next.words}{#if shown('pipeline', hidden)} <a href={f.flash.next.href}>Go to {f.flash.next.n}</a>{/if}</p>
 		{/if}
 		{#if f.flash.buddy}
 			{@const b = f.flash.buddy}

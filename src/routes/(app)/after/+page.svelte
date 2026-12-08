@@ -2,6 +2,7 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../lib/components/Button.svelte';
 	import NextStop from '../../../lib/components/NextStop.svelte';
+	import { shown } from '../../../lib/pages';
 	let { data }: PageProps = $props();
 	const SHEETS = [
 		['kept', 'Still with them'],
@@ -60,7 +61,7 @@
 			<Button variant="row" formaction="?/skip">Skip this shift</Button>
 		</div>
 	</form>
-	{#if data.nextStop}<NextStop {...data.nextStop} />{/if}
+	{#if data.nextStop && shown('pipeline', data.frame?.hidden)}<NextStop {...data.nextStop} />{/if}
 </main>
 
 <style>
