@@ -88,14 +88,14 @@ describe('the own link: the calendar first', () => {
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
-	test('two picks: the tray says so, each with its remove link, and Next', async () => {
+	test('a second pick in the query is ignored so only one shift is picked, with its remove link and Next', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI, MARKET_NEXT)}`);
-		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI, MARKET_NEXT]);
+		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
-		expect(t).toContain('2 shifts picked. Nothing is booked yet.');
-		expect((t.match(/Never mind, remove this shift/g) ?? []).length).toBeGreaterThanOrEqual(2);
-		expect(body).toContain(`href="/v/${token}?${q(MARKET_NEXT)}"`);
+		expect(t).toContain('1 shift picked. Nothing is booked yet.');
+		expect(t).toContain('Never mind, remove this shift');
+		expect(body).toContain(`href="/v/${token}"`);
 		expect(t).toContain('Next');
 		expect(primaries(body)).toBe(1);
 	});
@@ -148,10 +148,11 @@ describe('the own link: steps', () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 	});
 
-	test('a person with no sheets has three steps; Check and book without an answer falls back to Sheets', async () => {
+	test('a person with no sheets has the Sheets step; Check and book without an answer falls back to Sheets', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { data, body } = await page(token, `?${q(PLAZA_FRI)}&step=check`);
-		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		// No sheets choice yet: "I already have sheets" books from here, so Check and book is not a step until "I need sheets" (S2-9).
+		expect(data.steps).toEqual(['pick', 'sheets']);
 		expect(data.picks.step).toBe('sheets');
 		expect(data.screen).toBe('sheets');
 		const t = text(body);
@@ -166,10 +167,10 @@ describe('the own link: steps', () => {
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		const t = text(body);
 		expect(t).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
-		expect(t).toContain("I'll pick them up from someone");
+		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
-		expect(t).toContain('Please drop them off');
-		expect(t).toContain('We message you to set when and where.');
+		expect(t).toContain('I will need them dropped off');
+		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
 		expect(body).toMatch(/<input[^>]*name="n"[^>]*value=""/);
 		expect(body).toContain('method="GET"');
 		expect(primaries(body)).toBe(1);
@@ -182,17 +183,17 @@ describe('the own link: steps', () => {
 		expect(text(body)).toContain('Type how many sheets you would like.');
 	});
 
-	test('I already have sheets goes straight to Check and book', async () => {
+	test('I already have sheets is a POST to Book, not a link (S2-9)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
-		expect(body).toContain(`href="/v/${token}?${q(PLAZA_FRI)}&amp;step=check&amp;have=1"`);
+		expect(body).not.toContain('have=1');
+		expect(body).toMatch(/<button[^>]*formmethod="POST"[^>]*formaction="\?\/book"[^>]*name="have"[^>]*value="1"[^>]*>I already have sheets<\/button>/);
+		// An old Check and book address with have=1 still shows Check and book, and books nothing on its own.
 		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&have=1`);
 		expect(check.data.screen).toBe('check');
 		const t = text(check.body);
-		expect(t).toContain('Nothing is booked until you press the blue button.');
 		expect(t).toContain('Book this shift');
 		expect(t).toContain('You already have sheets.');
-		expect(t).toContain('Add another shift');
 		expect(primaries(check.body)).toBe(1);
 	});
 
@@ -212,27 +213,33 @@ describe('the own link: steps', () => {
 });
 
 describe('the own link: Book', () => {
-	test('Book books every pick and goes to the Booked screen', async () => {
+	test('Book books one pick, goes to the Booked screen, and Book another shift lets them book a second', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		const r = await book(token, { pick: [PLAZA_FRI, MARKET_NEXT] });
+		const r = await book(token, { pick: [PLAZA_FRI] });
 		expect(r.thrown).toMatchObject({ status: 303 });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.getAll('done').sort()).toEqual([PLAZA_FRI, MARKET_NEXT].sort());
-		for (const k of [PLAZA_FRI, MARKET_NEXT]) expect((await bookingOf(DEVON, k)).state).toBe('booked');
+		expect(to.searchParams.getAll('done')).toEqual([PLAZA_FRI]);
+		expect((await bookingOf(DEVON, PLAZA_FRI)).state).toBe('booked');
 		const { data, body } = await page(token, to.search);
 		expect(data.screen).toBe('done');
-		expect(data.booked.map((b) => b.key).sort()).toEqual([PLAZA_FRI, MARKET_NEXT].sort());
+		expect(data.booked.map((b) => b.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
 		expect(t).toContain('Book another shift');
 		expect(t).toContain('Test Plaza');
 		expect(primaries(body)).toBe(1);
+		// Book another shift takes them back to the calendar, where they can book a second shift on its own.
+		expect(body).toContain(`href="/v/${token}"`);
+		const r2 = await book(token, { pick: [MARKET_NEXT] });
+		expect(locationOf(r2).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
+		expect((await bookingOf(DEVON, MARKET_NEXT)).state).toBe('booked');
 	});
 
 	test('Book saves the sheets answer on each new booking', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'pickup' });
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		for (const k of [PLAZA_FRI, MARKET_NEXT]) {
 			const b = await bookingOf(DEVON, k);
 			const [plan] = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
@@ -259,15 +266,14 @@ describe('the own link: Book', () => {
 		expect(t).not.toContain('not open any more');
 	});
 
-	test('a pick that filled up is named; the rest still book', async () => {
+	test('a pick that filled up is named and books nothing', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		// Library next week has one spot: someone else takes it first.
 		await db.update(schema.shift).set({ spots: 1 }).where(eq(schema.shift.source_key, LIBRARY_NEXT));
 		await placePerson(db, orgId, ZONE, { personKey: 'email:casey@example.org', shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await book(token, { pick: [PLAZA_FRI, LIBRARY_NEXT] });
-		const to = locationOf(r);
-		expect(to.searchParams.getAll('done')).toEqual([PLAZA_FRI]);
-		expect(text((await page(token, to.search)).body)).toContain('Thursday 11 Dec at Sample Library filled up before you booked.');
+		const r = await book(token, { pick: [LIBRARY_NEXT] });
+		expect(locationOf(r).searchParams.get('done')).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
+		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
 	});
 });
 
@@ -304,7 +310,8 @@ describe('the own link: Your shifts and what is kept', () => {
 		const blake = text((await page(await personToken(db, orgId, BLAKE))).body);
 		expect(blake).not.toContain('Change to another shift');
 		const devon = await page(await personToken(db, orgId, DEVON));
-		expect(text(devon.body)).toContain('Fill in the Onboarding form first.');
+		expect(text(devon.body)).toContain('Fill in the volunteer sign-up form first.');
+		expect(text(devon.body)).toContain('Open the volunteer sign-up form');
 		expect(devon.body).not.toMatch(/class="cal[ "]/);
 	});
 
@@ -353,7 +360,8 @@ describe('the status tag (A5)', () => {
 	test('a "have" answer followed by an open ask reads on the way for every booking', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], have: '1' });
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'dropoff', asked_at: new Date(Date.now() + 60_000) });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
@@ -363,7 +371,8 @@ describe('the status tag (A5)', () => {
 	test('one done delivery turns both coming bookings to in hand', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'dropoff' });
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'dropoff' });
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'dropoff' });
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-04', sheets: 3, done_at: new Date() });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
@@ -411,25 +420,27 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		}
 	});
 
-	test('the Sheets step suggests 5, and Check and book shows where a drop-off goes (six-volunteer run)', async () => {
+	test('the Sheets step suggests 5, and Check and book does not ask for or promise a doorstep drop-off', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		expect(text(sheets.body)).toContain('Not sure? Most people take 5.');
 		expect(sheets.body).toMatch(/placeholder="5"/);
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(none.body)).toContain("We don't have your address yet.");
+		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(none.body)).not.toContain("We don't have your address yet.");
 		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: 'Ring twice' }).where(eq(schema.person.source_key, DEVON));
 		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(withAddress.body)).toContain('We drop them at 12 Sample St NE, Apt 2. Ring twice.');
+		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(withAddress.body)).not.toContain('We drop them at');
 		const pickup = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
-		expect(text(pickup.body)).not.toContain('We drop them at');
+		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
 	});
 
 	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
 		const { token, old } = await devonOnPlaza();
 		const data = await load(token, `?${q(MARKET_NEXT)}&step=check&swap=${enc(old)}`);
-		expect(data.steps).toEqual(['pick', 'sheets', 'check']);
+		expect(data.steps).toEqual(['pick', 'sheets']);
 		expect(data.screen).toBe('sheets');
 		// Book without an answer goes back to it.
 		const unanswered = await book(token, { pick: MARKET_NEXT, swap: old });
@@ -458,31 +469,27 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 	});
 });
 
-describe('Add to my calendar and Before your shift (B2)', () => {
+describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () => {
 	const bookedPage = async (query = '') => {
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT] });
-		const done = `done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}`;
+		await book(token, { pick: [PLAZA_FRI] });
+		const done = `done=${enc(PLAZA_FRI)}`;
 		return { token, ...(await page(token, `?${done}${query}`)) };
 	};
 
-	test('the Booked screen shows Before your shift without a draft label or the lines waiting for Dennis', async () => {
+	test('the Booked screen drops the Before your shift checklist', async () => {
 		const { body } = await bookedPage();
 		const t = text(body);
-		expect(t).toContain('Before your shift');
-		// Volunteers never see the organizers' approval label (eight-volunteer run, 2026-12-07).
+		expect(t).not.toContain('Before your shift');
 		expect(t).not.toContain('Draft for Dennis to approve');
-		expect(t).toContain('A black pen.');
-		expect(t).toContain('Two clipboards, with the campaign QR code on the back.');
-		expect(t).not.toContain('circulator affidavit');
-		expect(t).not.toContain('DC Board of Elections');
-		expect(t).not.toContain('campaign contact');
+		expect(t).not.toContain('A black pen.');
+		expect(t).not.toContain('Two clipboards, with the campaign QR code on the back.');
 		expect(t).not.toContain('\u2014');
 	});
 
-	test('Add them to my calendar is the one primary key, and Book another shift waits', async () => {
+	test('Add it to my calendar is the one primary key, and Book another shift waits', async () => {
 		const { body, head, data } = await bookedPage();
-		expect(text(body)).toContain('Add them to my calendar');
+		expect(text(body)).toContain('Add it to my calendar');
 		expect(text(body)).toContain('Your phone or computer reminds you the day before.');
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/class="key key-primary" href="[^"]*got=1/);
@@ -491,10 +498,11 @@ describe('Add to my calendar and Before your shift (B2)', () => {
 		expect(head).not.toContain('http-equiv="refresh"');
 	});
 
-	test('one booking says "it"', async () => {
+	test('two bookings in done say "them"', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });
-		expect(text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body)).toContain('Add it to my calendar');
+		await book(token, { pick: [MARKET_NEXT] });
+		expect(text((await page(token, `?done=${enc(PLAZA_FRI)}&done=${enc(MARKET_NEXT)}`)).body)).toContain('Add them to my calendar');
 	});
 
 	test('after the file is taken (got=1) the page starts the download, says so, and Book another shift is primary', async () => {
@@ -505,18 +513,18 @@ describe('Add to my calendar and Before your shift (B2)', () => {
 		expect(primaries(body)).toBe(1);
 		expect(body).toMatch(/class="key key-primary" href="\/v\/[^"]*">(<!---->)?Book another shift/);
 		expect(body).toMatch(/Download it again/);
-		expect(t).not.toContain('Add them to my calendar');
+		expect(t).not.toContain('Add it to my calendar');
 	});
 
-	test('the calendar link names the bookings just booked, and the got link keeps the screen', async () => {
+	test('the calendar link names the booking just booked, and the got link keeps the screen', async () => {
 		const { data, token } = await bookedPage();
 		const d = data as unknown as { icsHref: string; gotHref: string };
 		const ics = new URL(d.icsHref, 'http://x');
 		expect(ics.pathname).toBe(`/v/${token}/calendar.ics`);
-		expect(ics.searchParams.getAll('b')).toHaveLength(2);
+		expect(ics.searchParams.getAll('b')).toHaveLength(1);
 		const got = new URL(d.gotHref, 'http://x');
 		expect(got.pathname).toBe(`/v/${token}`);
-		expect(got.searchParams.getAll('done').sort()).toEqual([PLAZA_FRI, MARKET_NEXT].sort());
+		expect(got.searchParams.getAll('done')).toEqual([PLAZA_FRI]);
 		expect(got.searchParams.get('got')).toBe('1');
 	});
 
@@ -533,10 +541,8 @@ describe('Add to my calendar and Before your shift (B2)', () => {
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		const t = text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body);
 		expect(t).toContain('Petition sheets');
-		expect(t).toContain('3 sheets, you pick them up from someone. We message you to set when and where.');
-		// It sits between the shifts and Before your shift, as in the mockup.
+		expect(t).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
 		expect(t.indexOf('Petition sheets')).toBeGreaterThan(t.indexOf('Test Plaza'));
-		expect(t.indexOf('Petition sheets')).toBeLessThan(t.indexOf('Before your shift'));
 		const other = await personToken(db, orgId, BLAKE);
 		await book(other, { pick: [MARKET_NEXT], have: '1' });
 		expect(text((await page(other, `?done=${enc(MARKET_NEXT)}`)).body)).not.toContain('Petition sheets');

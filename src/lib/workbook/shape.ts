@@ -16,21 +16,54 @@ export const SETUP_HEADER_OLD = 'Setup form on file';
 /** People's column for each volunteer's own web app link. The app writes it in a synced group; optional. */
 export const LINK_HEADER = 'Web app link';
 
+/** People's column the workbook's Welcome email script stamps ("Sent 2026-12-08", "Drafted ...", "Not sent: no email"). Optional; the app only reads it. */
+export const WELCOME_HEADER = 'Welcome email sent';
+
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */
-export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed'];
+export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
 /** People's column for a buddy request: the name as typed. Shifts' column of the same name is a lookup of it. */
 export const BUDDY_HEADER = 'Requested buddy';
 
+/**
+ * Shifts' column for a volunteer who wants a buddy on that shift: Yes or No. The
+ * app writes it in a synced group when the volunteer books; optional, and a
+ * workbook without it reads and books as before. The name stays in Requested buddy.
+ */
+export const WANTS_BUDDY_HEADER = 'Wants a buddy';
+
 /** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
 export const RUNNER_HEADER = 'Runner';
 
-const PHONE_HEADER = 'Phone Number -- Only digits please';
+/**
+ * Places' on/off switch (decided 2026-12-07): ticked, the place or event is
+ * offered for booking; unticked, it is offered nowhere. Required.
+ */
+export const SEND_HEADER = 'Send volunteers';
 
 /**
- * Every tab the app reads. `headerRow` is 1-based. For the three signup tabs
- * only the headers listed here are located; every other column is kept as a
- * question and its answer.
+ * Places' Status column (kept 2026-12-08): Suggested marks a place someone
+ * suggested, for example on the Onboarding form, that nobody has checked yet.
+ * A Suggested place or event is not offered, whatever Send volunteers says.
+ * Optional; Going, Done and blank change nothing.
+ */
+export const STATUS_HEADER = 'Status';
+
+/** Places' column for priority sites: TRUE makes every open shift at that place a priority on every day (◆). */
+export const PRIORITY_HEADER = 'Priority';
+
+/**
+ * The workbook's hidden Priority data tab: one row per starred spot (Place, Date).
+ * Optional: a workbook without the tab or its headers has no starred spots.
+ */
+export const PRIORITY_DATA = {
+	name: 'Priority data',
+	headerRow: 1,
+	headers: ['Place', 'Date']
+} as const;
+
+/**
+ * Every tab the app reads. `headerRow` is 1-based.
  */
 export const TABS = {
 	people: {
@@ -62,7 +95,7 @@ export const TABS = {
 			'Collect next'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER]
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER, WELCOME_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',
@@ -88,33 +121,31 @@ export const TABS = {
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
 		// Sheets plan and Return plan carry the booking's sheets plan both ways
-		// (W14); a workbook without them reads and writes as before.
-		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan']
+		// (W14); a workbook without them reads and writes as before. Wants a buddy
+		// is the volunteer's Yes or No from booking (2026-12-07 call).
+		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan', WANTS_BUDDY_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
 	places: {
 		name: 'Places',
 		headerRow: 1,
+		// The trimmed tab (2026-12-07). Today's layout still has the columns that
+		// are coming out (Status, Est. crowd, People wanted per shift, Confidential
+		// and the rest); they are not read, so either layout reads.
 		headers: [
 			'Name',
 			'Type',
 			'Area',
 			'Quadrant',
-			'People wanted per shift',
-			'Notes',
+			'Address',
 			'Days (locations)',
 			'Date (events)',
-			'Address',
 			'Hours',
-			'Est. crowd',
-			'Est. DC residents',
-			"Who's going (lead)",
-			'Confidential',
-			// The workbook's own status: the typed override if any, else worked out.
-			'Status now (automatic)',
-			'Shifts placed'
-		]
+			'Notes',
+			SEND_HEADER
+		],
+		optional: [PRIORITY_HEADER, STATUS_HEADER]
 	},
 	// Locations and Events are read only when the workbook has no Places tab.
 	locations: {
@@ -163,15 +194,6 @@ export const TABS = {
 		],
 		optional: [ID_HEADER]
 	},
-	priorities: {
-		name: 'Priorities',
-		headerRow: 4,
-		headers: [
-			'Week of (Monday)',
-			'Place',
-			'Why (note for Dennis)'
-		]
-	},
 	// One row per stack of petition sheets, filled in across the stack's life.
 	// ID is stamped and Status is a formula: both are computed (see COMPUTED).
 	sheetLog: {
@@ -199,21 +221,6 @@ export const TABS = {
 		],
 		// The workbook fills it; the app works the stage out itself. Not required.
 		optional: ['Status']
-	},
-	signups: {
-		name: 'Signups',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
-	},
-	phoneSignups: {
-		name: 'Phone & text signups',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
-	},
-	formResponses: {
-		name: 'Form responses (raw)',
-		headerRow: 1,
-		headers: ['Full Name', 'Email', PHONE_HEADER]
 	}
 } as const;
 
@@ -226,19 +233,11 @@ export type TabKey = keyof typeof TABS;
  */
 export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	shifts: ['Spots'],
-	places: ['Status now (automatic)', 'Shifts placed'],
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
 	// A row stamped with an ID and nothing typed is blank.
 	sheetLog: ['ID', 'Status']
 };
-
-/** The tabs whose every headed column is kept, as a question and its answer. */
-export const SIGNUP_TABS: readonly string[] = [
-	TABS.signups.name,
-	TABS.phoneSignups.name,
-	TABS.formResponses.name
-];
 
 /** Tabs in the workbook that the app never reads. */
 export const NOT_READ = [
@@ -262,12 +261,13 @@ type Switched = 'places' | (typeof OLD_PLACE_TABS)[number];
  * `canonicalTabs` finds them.
  */
 export function tabsToRead(given: Workbook): TabKey[] {
-	const hasPlaces = TABS.places.name in canonicalTabs(given);
+	const canonical = canonicalTabs(given);
+	const hasPlaces = TABS.places.name in canonical;
 	const skip: readonly TabKey[] = hasPlaces ? OLD_PLACE_TABS : ['places'];
 	return (Object.keys(TABS) as TabKey[]).filter((key) => !skip.includes(key));
 }
 
-/** Header indexes per read tab. Only one of Places, or Locations and Events, is there. */
+/** Header indexes per read tab. Only one of Places vs Locations/Events is present. */
 export type LocatedColumns = Record<Exclude<TabKey, Switched>, Record<string, number>> &
 	Partial<Record<Switched, Record<string, number>>>;
 
@@ -285,7 +285,7 @@ const normalize = (cell: Cell | undefined) => String(cell ?? '').trim().toLowerC
  */
 export function canonicalTabs(workbook: Workbook): Workbook {
 	const out: Workbook = { ...workbook };
-	for (const { name } of Object.values(TABS)) {
+	for (const { name } of [...Object.values(TABS), PRIORITY_DATA]) {
 		if (name in workbook) continue;
 		const loose = Object.keys(workbook).filter((title) => norm(title) === norm(name));
 		if (loose.length !== 1) continue;

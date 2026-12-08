@@ -9,6 +9,7 @@
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
 	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
+	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
@@ -203,19 +204,13 @@
 				{/each}
 			</ul>
 			{#if data.savedSheets}<div class="q"><p class="l">Petition sheets</p><p>{data.savedSheets}</p></div>{/if}
-			<div class="q before">
-				<p class="l">Before your shift</p>
-				<ul>
-					{#each data.before as line (line)}<li>{line}</li>{/each}
-				</ul>
-			</div>
 			<div class="q ics">
 				{#if data.got}
 					<p class="notice" role="status">Saved to your calendar, with a reminder the day before.</p>
 					<p><a class="textlink" href={data.icsHref}>Download it again</a></p>
 				{:else}
 					<p><Button variant="primary" href={data.gotHref}>Add {data.booked.length === 1 ? 'it' : 'them'} to my calendar</Button></p>
-					<p class="quiet">Your phone or computer reminds you the day before. The calendar entry carries the Before your shift list.</p>
+					<p class="quiet">Your phone or computer reminds you the day before.</p>
 				{/if}
 			</div>
 			<div class="end"><Button variant={data.got ? 'primary' : 'action'} href={own}>Book another shift</Button></div>
@@ -226,9 +221,9 @@
 			action={own}
 			shifts={data.picks.shifts}
 			swap={data.picks.swap}
+			replaces={data.swapping}
 			want={data.want}
-			needHref={data.needHref}
-			haveHref={data.haveHref}
+			buddy={data.buddy}
 			backHref={data.pickBackHref}
 			typed={data.typed}
 			error={data.sheetsError}
@@ -254,21 +249,15 @@
 			</ul>
 			{#if data.swapping}
 				<p class="q">This replaces your {data.swapping.day} shift at {data.swapping.where}. That spot opens for someone else.</p>
-			{:else}
-				<p class="q"><a class="textlink" href={data.addHref}>Add another shift</a></p>
 			{/if}
 			{#if data.sheetsWords}
 				<div class="q">
 					<p class="l">Petition sheets</p>
 					<p>{data.sheetsWords}</p>
-					{#if data.dropAsk}
-						{#if data.dropTo}<p>We drop them at {data.dropTo}.</p>
-						{:else}<p class="quiet">We don't have your address yet. We message you to ask for it.</p>{/if}
-					{/if}
 					<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 				</div>
 			{/if}
-			<form method="POST" action="?/book" class="end">
+			<form method="POST" action="?/book">
 				{#each data.picks.shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
 				{#if data.picks.sheets?.have}<input type="hidden" name="have" value="1" />{/if}
 				{#if data.picks.sheets && !data.picks.sheets.have}
@@ -276,8 +265,30 @@
 					<input type="hidden" name="how" value={data.picks.sheets.how} />
 				{/if}
 				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
-				<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
-				<a class="textlink" href={data.checkBackHref}>Back</a>
+				{#if data.buddy.askedOnSheets}
+					<!-- Asked on the Sheets step (S2-9): the same answer, not a second question. -->
+					{#if data.buddy.answer}<input type="hidden" name="buddy" value={data.buddy.answer} />{/if}
+					{#if data.buddy.words}
+						<div class="q">
+							<p class="l">Want a buddy?</p>
+							<p>{data.buddy.words}</p>
+							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
+						</div>
+					{/if}
+					{#if data.buddy.answer === 'yes'}
+						<!-- The name is asked here, in the POST form, never on the Sheets step's GET form. -->
+						<div class="q">
+							<label class="l" for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
+							<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" />
+						</div>
+					{/if}
+				{:else}
+					<BuddyQuestion />
+				{/if}
+				<div class="end">
+					<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
+					<a class="textlink" href={data.checkBackHref}>Back</a>
+				</div>
 			</form>
 		</section>
 	{:else if runs?.finish}
@@ -387,6 +398,15 @@
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
 	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
+	{#each data.droppedNotices ?? [] as n (n.id)}
+		<div class="attention dropped" role="status">
+			<p>{n.words}</p>
+			<form method="POST" action="?/dismissnotice">
+				<input type="hidden" name="write" value={n.id} />
+				<Button variant="quiet">Got it</Button>
+			</form>
+		</div>
+	{/each}
 	{#if data.done}<p class="paper card" role="status">{data.done}</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
@@ -495,8 +515,8 @@
 		<section class="paper panel" id="open-spots">
 			<div class="plate"><h2>{data.title}</h2></div>
 			<p class="pad">
-				Fill in the Onboarding form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the Onboarding form</a>{/if}
+				Fill in the volunteer sign-up form first. Then you can pick a shift here.
+				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the volunteer sign-up form</a>{/if}
 			</p>
 		</section>
 	{:else}
@@ -944,14 +964,6 @@
 		font-weight: 700;
 		color: var(--text-strong);
 	}
-	.before ul {
-		margin: 0;
-		padding-left: 1.2em;
-		list-style: disc;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
 	.end .textlink,
 	.acts .textlink {
 		align-self: center;
@@ -1062,5 +1074,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.dropped {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--gap-item);
 	}
 </style>

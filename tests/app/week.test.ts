@@ -45,7 +45,7 @@ describe('each priority with its days, times and counts', () => {
 			{ org_id: orgId, source_key: 'fixture:mon', source_row: 90, place_key: place.source_key, date: '2025-12-01', start_time: '17:00', end_time: '19:00', spots: 1 },
 			{ org_id: orgId, source_key: 'fixture:wed', source_row: 91, place_key: place.source_key, date: '2025-12-03', start_time: '17:00', end_time: '19:00', spots: 1 }
 		]);
-		await db.update(schema.priority).set({ place_or_event_1: place.name, place_or_event_1_key: place.source_key });
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.id, place.id));
 		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
 		const slot = plan.slots.find((s) => s.key === place.source_key)!;
 		expect(slot.days).toContain('Mon, Wed, 5 to 7 pm');
@@ -100,19 +100,38 @@ describe('the week page', () => {
 	});
 });
 
-describe('two Priorities rows for one week', () => {
-	test('a blank row above the filled one does not hide the week', async () => {
-		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week', source_row: 1, week_of: MONDAY });
+describe('Priority data and Places Priority on week plan', () => {
+	test('ranks ★ spots before ◆ Places and ignores the weekly Priorities tab', async () => {
+		await db.update(schema.place).set({ priority: true });
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
+		// Weekly Priorities rows alone do not make an unstarred place a priority.
+		await db.delete(schema.priority_star);
+		await db.update(schema.place).set({ priority: false });
+		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:legacy-only', source_row: 1, week_of: MONDAY, place_or_event_1: 'Sample Library', place_or_event_1_key: 'place:sample library' });
+		expect((await weekPlan(db, orgId, MONDAY, 'America/New_York')).slots).toEqual([]);
+
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
 		const plan = await weekPlan(db, orgId, MONDAY, 'America/New_York');
-		expect(plan.slots.map((s) => s.name)).toContain('Example Market');
+		expect(plan.slots.map((s) => [s.name, s.priority])).toEqual([
+			['Test Plaza', 'star'],
+			['Example Market', 'place']
+		]);
+		const data = await week.load(await eventFor(db, orgId, { path: `/week?week=${MONDAY}` }));
+		const rendered = text(render(weekPage as never, { props: { data, form: null } as never }).body);
+		expect(rendered).toContain('★ Test Plaza');
+		expect(rendered).toContain('◆ Example Market');
 	});
 });
 
 describe('saving priorities with two rows for one week', () => {
 	test('the save changes the row the week page shows', async () => {
-		await db.insert(schema.priority).values({ org_id: orgId, source_key: 'fixture:blank-week-2', source_row: 1, week_of: MONDAY });
+		await db.insert(schema.priority).values([
+			{ org_id: orgId, source_key: 'fixture:blank-week-2', source_row: 1, week_of: MONDAY },
+			{ org_id: orgId, source_key: 'fixture:filled-week', source_row: 2, week_of: MONDAY, place_or_event_1: 'Example Market', place_or_event_1_key: 'place:example market' }
+		]);
 		const { weekRow } = await import('../../src/lib/server/app/week');
 		const shown = weekRow(await db.select().from(schema.priority).where(eq(schema.priority.week_of, MONDAY)));
-		expect(shown?.source_key).not.toBe('fixture:blank-week-2');
+		expect(shown?.source_key).toBe('fixture:filled-week');
 	});
 });

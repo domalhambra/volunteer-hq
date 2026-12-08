@@ -75,10 +75,10 @@ describe('I need more sheets: the page (4.5)', () => {
 		const t = text(body);
 		expect(t).toContain('More sheets');
 		expect(t).toContain('Each sheet has 10 signature rows. How many sheets would you like?');
-		expect(t).toContain("I'll pick them up from someone");
+		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
-		expect(t).toContain('Please drop them off');
-		expect(t).toContain('We message you to set when and where.');
+		expect(t).toContain('I will need them dropped off');
+		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
 		expect(t).not.toMatch(/\btext\b/i);
 		expect(body).toMatch(/name="n"[^>]*value=""/);
 		expect(primaries(body)).toBe(1);
@@ -106,12 +106,13 @@ describe('I need more sheets: the page (4.5)', () => {
 
 	test('Send saves the ask and goes back to the page with the thanks; every coming booking reads on the way', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], have: '1' });
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		expect(text(await ownBody(token)).match(/Booked, sheets in hand/g)).toHaveLength(2);
 		const r = await send(token, { n: '5', how: 'dropoff' });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.get('done')).toBe('Thanks. We get 5 sheets to you. We drop them off, and we message you to set when and where. Your shifts show "sheets on the way" until they reach you.');
+		expect(to.searchParams.get('done')).toBe('Thanks. We get 5 sheets to you. You will need them dropped off. You\'ll hear from us to schedule drop-off. Your shifts show "sheets on the way" until they reach you.');
 		const [row] = await db.select().from(schema.sheet_ask);
 		expect(row).toMatchObject({ person_key: DEVON, count: 5, how: 'dropoff' });
 		const t = text(await ownBody(token));
@@ -121,7 +122,8 @@ describe('I need more sheets: the page (4.5)', () => {
 
 	test('a delivery done after the ask turns them back to in hand; one done before it does not', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'pickup' });
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		// A delivery done the day before the ask.
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-01', sheets: 3, done_at: new Date('2025-12-01T18:00:00Z') });
 		expect(text(await ownBody(token)).match(/Booked, sheets in hand/g)).toHaveLength(2);
@@ -137,7 +139,8 @@ describe('I need more sheets: the page (4.5)', () => {
 
 	test('a "Blank sheets delivered" handoff dated the day of the ask answers it, later the same day or earlier (final review I3)', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], n: '3', how: 'pickup' });
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], n: '3', how: 'pickup' });
 		await send(token, { n: '2', how: 'pickup' });
 		expect(text(await ownBody(token)).match(/Booked, sheets on the way/g)).toHaveLength(2);
 		// The same day (2 Dec), logged after the ask: answered, the tag is in hand.
@@ -167,7 +170,8 @@ describe('I need more sheets: the page (4.5)', () => {
 
 	test('a moved drop-off ask stays on the way once its run has a runner, until the run is done (fix round 2, N1)', async () => {
 		const token = await personToken(db, orgId, DEVON);
-		await book(token, { pick: [PLAZA_FRI, MARKET_NEXT], have: '1' });
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		await send(token, { n: '2', how: 'dropoff' });
 		const [ask] = await db.select().from(schema.sheet_ask);
 		expect(ask.run_id).not.toBeNull();
@@ -185,6 +189,6 @@ describe('I need more sheets: the page (4.5)', () => {
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We get 1 sheet to you. You pick them up from someone, and we message you to set when and where.');
+		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We get 1 sheet to you. You can pick them up. You\'ll hear from us to schedule pickup.');
 	});
 });

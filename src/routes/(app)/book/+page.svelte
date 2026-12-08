@@ -3,6 +3,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import Marks from '../../../lib/components/Marks.svelte';
 	import { dateWords, timeWords, whenWords } from '../../../lib/schedule/dates';
+	import { priorityPrefix } from '../../../lib/schedule/priorities';
 	import { actionFrom } from '../../../lib/components/jobLink';
 	import { shown } from '../../../lib/pages';
 	let { data, form }: PageProps = $props();
@@ -99,7 +100,7 @@
 							{#each data.fits as f (f.shiftKey)}
 								<li>
 									<a class="pick" href={keep({ shift: f.shiftKey })}>
-										<strong>{f.where}, {dateWords(f.date)}, {timeWords(f.start, f.end)} · {f.open} open</strong>
+										<strong>{priorityPrefix(f.priority)}{f.where}, {dateWords(f.date)}, {timeWords(f.start, f.end)} · {f.open} open</strong>
 										<span class="quiet">{f.reasons.join(' · ')}</span>
 									</a>
 								</li>

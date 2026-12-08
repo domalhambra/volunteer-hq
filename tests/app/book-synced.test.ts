@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { answer, CONFIRM_LATER, lapsePencils, placePerson, SETUP_FIRST, takeSpots } from '../../src/lib/server/app/book';
+import { answer, CONFIRM_LATER, JUST_TAKEN, lapsePencils, placePerson, SETUP_FIRST, takeSpots } from '../../src/lib/server/app/book';
+import { needsFor } from '../../src/lib/server/app/needs';
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, parityProblems, queueWrite, writeProblems } from '../../src/lib/server/sync/outbox';
-import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
+import { dismissVolunteerNotice, drainWrites, droppedBookingWrites, parityProblems, queueWrite, volunteerNotices, writeProblems } from '../../src/lib/server/sync/outbox';
+import { ServiceAccountConfigError } from '../../src/lib/server/mirror/fetch';
+import { appendRow, writeRow, type Cells, type WriteResult } from '../../src/lib/server/sync/sheets';
 import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
@@ -108,6 +110,14 @@ describe('booking in a synced group', () => {
 		const people = makeWorkbook()['People'];
 		const answers = ['Staff, not needed', ' staff, NOT needed ', 'Staff, maybe', ''];
 		const grid = people.map((r, i) => [...r, i === 0 ? 'Setup form on file' : answers[i - 1]]);
+		const columns = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
+		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
+	});
+
+	test('"Not needed" (long-time campaign volunteers) counts as on file', () => {
+		const people = makeWorkbook()['People'];
+		const answers = ['Not needed', ' NOT NEEDED ', 'Not yet needed', ''];
+		const grid = people.map((r, i) => [...r, i === 0 ? 'Onboarding form on file' : answers[i - 1]]);
 		const columns = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
 		expect(parsePeople(grid, columns).rows.map((p) => p.setupOnFile)).toEqual([true, true, false, false]);
 	});
@@ -467,29 +477,56 @@ describe('a change goes only to the row the app read', () => {
 describe('a booking the workbook did not take', () => {
 	const CASEY_LATE = 'Casey Placeholder at Test Plaza, Friday, December 5, 4 to 6 pm';
 
-	test('a held booking keeps a trace after the next read: the Problems line names the person and the shift', async () => {
+	test('a held booking keeps a trace after the next read: Problems, Updates, and the volunteer notice fire with no cell values', async () => {
 		const g = sheetsHolding(wb, compute);
 		const grid = g.wb['Shifts'];
 		const h = grid[0] as string[];
 		// Someone typed a name on the open row after the last read.
 		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Avery Example';
 		const errors = vi.mocked(console.error);
-		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: g.writer })).ok).toBe(true);
+		// Pre-check is temporarily unreachable, so the booking confirms and queues; drain hits the held guard.
+		const writer = { ...g.writer, checkRow: async () => ({ ok: false as const, why: 'google-error' as const }) };
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer })).ok).toBe(true);
 		expect((await writes())[0]).toMatchObject({ last_error: 'changed' });
 		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
 		expect(read.ok).toBe(true);
 		// The read shows Avery on that row; Casey's booking is not in the workbook.
 		expect((await bookingOf(CASEY, PLAZA_LATE))?.state ?? 'gone').not.toBe('booked');
 		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.about])).toEqual([['held', CASEY_LATE]]);
-		// Names stay on the organizer's screen: none is logged.
+		const dropped = await droppedBookingWrites(db, orgId);
+		expect(dropped).toHaveLength(1);
+		expect(dropped[0]).toMatchObject({ tab: 'Shifts', kind: 'held', about: CASEY_LATE, personKey: CASEY });
+		expect(dropped[0].row).toBeTypeOf('number');
+		const updateItem = (await needsFor(db, (await group())!, NOW)).items.find((n) => n.id.startsWith('write-dropped:'));
+		expect(updateItem).toMatchObject({ kind: 'workbook', who: 'Casey Placeholder' });
+		expect(updateItem!.words).toContain('Shifts row');
+		expect(updateItem!.words).not.toContain('Avery');
+		const notices = await volunteerNotices(db, orgId, CASEY);
+		expect(notices.map((n) => n.words)).toEqual(['Your spot on Friday 5 Dec at Test Plaza was taken in the sheet before it saved. Pick another.']);
+		// Names stay on the organizer's screen: none is logged, and sheet text never leaks.
 		expect(errors.mock.calls.flat().map(String).join(' ')).not.toMatch(/Casey|Avery|Test Plaza/);
 	});
 
-	test('a booking given up after 5 tries names the person and the shift too', async () => {
+	test('a booking given up after 5 tries names the person and the shift too, and notifies after a read drops it', async () => {
 		const failing = scripted({ ok: false, why: 'google-error' });
 		await book(CASEY, PLAZA_LATE, failing);
 		for (const m of [1, 3, 7, 15]) await drainWrites(db, orgId, new Date(NOW.getTime() + m * 60_000), failing.writer);
 		expect((await writeProblems(db, orgId)).map((p) => [p.kind, p.about])).toEqual([['not-written', CASEY_LATE]]);
+		expect(await droppedBookingWrites(db, orgId)).toEqual([]);
+		// Next read drops the never-written booking when someone else filled the row.
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Avery Example';
+		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
+		const dropped = await droppedBookingWrites(db, orgId);
+		expect(dropped).toHaveLength(1);
+		expect(dropped[0]).toMatchObject({ tab: 'Shifts', kind: 'not-written', about: CASEY_LATE, personKey: CASEY });
+		expect((await volunteerNotices(db, orgId, CASEY)).map((n) => n.words)).toEqual([
+			'Your spot on Friday 5 Dec at Test Plaza did not save to the sheet before it updated. Pick another.'
+		]);
+		expect(await dismissVolunteerNotice(db, orgId, CASEY, dropped[0].id)).toBe(true);
+		expect(await volunteerNotices(db, orgId, CASEY)).toEqual([]);
 	});
 });
 
@@ -673,5 +710,149 @@ describe('a Shifts row reused by a new volunteer (six-volunteer run, 2026-12-07)
 		// A read after keeps it so.
 		expect((await runRead(db, orgId, new Date(Date.now() + 120_000), g.fetch, { token })).ok).toBe(true);
 		expect((await plans(CASEY)).map((p) => p.booking_key)).toContain(averys.source_key);
+	});
+});
+
+describe('new open Shifts rows with no hidden ID (Bug 1)', () => {
+	test('a new open Shifts row with no ID is stamped and offered on openSpots in a single read, and can be booked right away', async () => {
+		const g = sheetsHolding(wb, compute);
+		const locHeaders = g.wb['Locations'][0] as string[];
+		g.wb['Locations'].push(locHeaders.map((c) => ({ Location: 'Mock Park', Quadrant: 'NE', Days: 'Sat', 'People wanted per shift': 1 }[c] ?? null)));
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		const newPark = h.map((c) => ({
+			Date: asTyped(dateCell('2025-12-06')),
+			Start: clockCell('14:00'),
+			End: clockCell('16:00'),
+			Time: '=TIME',
+			Location: 'Mock Park',
+			Spots: '=SPOTS(1)',
+			ID: ''
+		}[c] ?? null));
+		grid.push(newPark);
+		const SAT_PARK = 'shift:place:mock park:2025-12-06:14:00-16:00';
+
+		const read = await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token });
+		expect(read.ok).toBe(true);
+		// stampIds gave the row an ID in the sheet...
+		const stampedId = String(newPark[h.indexOf('ID')] ?? '');
+		expect(stampedId).not.toBe('');
+		// ...and that same read carried it into open_sheet_ids so openSpots offers it right away.
+		const spots = await openSpots(db, (await group())!, NOW, 14, CASEY);
+		expect(spots.map((s) => s.key)).toContain(SAT_PARK);
+
+		const res = await book(CASEY, SAT_PARK, { calls: [], writer: g.writer });
+		expect(res.ok).toBe(true);
+		expect((await bookingOf(CASEY, SAT_PARK))?.sheet_id).toBe(stampedId);
+		expect(cellOf(g, stampedId, 'Volunteer')).toBe('Casey Placeholder');
+	});
+});
+
+describe('live sheet pre-check before booking (Bug 2)', () => {
+	test('if open1 was taken in the sheet, booking checks open3 and uses it cleanly', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Avery Example';
+		const checked: string[] = [];
+		const writer = {
+			...g.writer,
+			checkRow: async (id: string, tab: string, rowId: string, cells: Cells, opts?: Parameters<typeof g.writer.checkRow>[4]) => {
+				checked.push(rowId);
+				return g.writer.checkRow(id, tab, rowId, cells, opts);
+			}
+		};
+		const res = await book(CASEY, PLAZA_LATE, { calls: [], writer });
+		expect(res.ok).toBe(true);
+		expect(checked).toEqual(['open1', 'open3']);
+		expect((await bookingOf(CASEY, PLAZA_LATE))?.sheet_id).toBe('open3');
+		expect(cellOf(g, 'open3', 'Volunteer')).toBe('Casey Placeholder');
+	});
+
+	test('when the only open row is filled or shifted in the sheet, placePerson and takeSpots return JUST_TAKEN and book nothing for it', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		// Single open row for PLAZA_EARLY is filled by Avery; open1 for PLAZA_LATE has its Location changed.
+		grid.find((r) => r[h.indexOf('ID')] === 'open2')![h.indexOf('Volunteer')] = 'Avery Example';
+		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Location')] = 'Other Place';
+
+		const single = await book(CASEY, PLAZA_EARLY, { calls: [], writer: g.writer });
+		expect(single).toEqual({ ok: false, why: JUST_TAKEN });
+		expect(await bookingOf(CASEY, PLAZA_EARLY)).toBeUndefined();
+		expect(await writes()).toEqual([]);
+
+		// Batch pick: PLAZA_EARLY fails with justTaken while PLAZA_LATE falls back to open3 and succeeds.
+		const multi = await takeSpots(db, orgId, ZONE, {
+			personKey: CASEY,
+			shiftKeys: [PLAZA_EARLY, PLAZA_LATE],
+			sheets: { have: true },
+			by: `volunteer:${CASEY}`,
+			now: NOW,
+			writer: g.writer
+		});
+		expect(multi.booked).toEqual([PLAZA_LATE]);
+		expect(multi.justTaken).toEqual([PLAZA_EARLY]);
+		expect(await bookingOf(CASEY, PLAZA_EARLY)).toBeUndefined();
+		expect((await bookingOf(CASEY, PLAZA_LATE))?.sheet_id).toBe('open3');
+	});
+
+	test('when the sheet is unreachable during pre-check, booking still confirms and queues', async () => {
+		const errs: unknown[] = [
+			{ ok: false, why: 'google-error' as const },
+			{ ok: false, why: 'timeout' as const },
+			new ServiceAccountConfigError()
+		];
+		for (const err of errs) {
+			const g = sheetsHolding(synced(), compute);
+			const freshDb = await testDb();
+			const freshOrgId = await seededGroup(freshDb, shown(g.wb, compute));
+			await freshDb.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, freshOrgId));
+			const unreachableWriter = {
+				...g.writer,
+				checkRow: async () => {
+					if (err instanceof Error) throw err;
+					return err as WriteResult;
+				}
+			};
+			const res = await placePerson(freshDb, freshOrgId, ZONE, {
+				personKey: CASEY,
+				shiftKey: PLAZA_EARLY,
+				source: 'volunteer',
+				by: `volunteer:${CASEY}`,
+				now: NOW,
+				writer: unreachableWriter
+			});
+			expect(res.ok).toBe(true);
+			expect(await forOrg(freshDb, freshOrgId).select(schema.sheet_write)).toHaveLength(1);
+		}
+	});
+
+	test('cancelling before read or finding the same volunteer already on the shift leaves no false taken notice', async () => {
+		const g = sheetsHolding(wb, compute);
+		const grid = g.wb['Shifts'];
+		const h = grid[0] as string[];
+		// Held booking for Casey, then organizer writes Casey on open3 in the sheet -> no lost spot notice.
+		grid.find((r) => r[h.indexOf('ID')] === 'open1')![h.indexOf('Volunteer')] = 'Avery Example';
+		const unreachablePrecheck = { ...g.writer, checkRow: async () => ({ ok: false as const, why: 'google-error' as const }) };
+		expect((await book(CASEY, PLAZA_LATE, { calls: [], writer: unreachablePrecheck })).ok).toBe(true);
+		const r3 = grid.find((r) => r[h.indexOf('ID')] === 'open3')!;
+		r3[h.indexOf('Volunteer')] = 'Casey Placeholder';
+		r3[h.indexOf('Status')] = 'Tentative';
+		expect((await runRead(db, orgId, new Date(Date.now() + 60_000), g.fetch, { token })).ok).toBe(true);
+		expect(await volunteerNotices(db, orgId, CASEY)).toEqual([]);
+
+		// Cancelling a held booking before the next read also leaves no false taken notice.
+		const freshDb = await testDb();
+		const freshOrgId = await seededGroup(freshDb, shown(wb, compute));
+		await freshDb.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, freshOrgId));
+		const g2 = sheetsHolding(synced(), compute);
+		const grid2 = g2.wb['Shifts'];
+		const h2 = grid2[0] as string[];
+		grid2.find((r) => r[h2.indexOf('ID')] === 'open2')![h2.indexOf('Volunteer')] = 'Avery Example';
+		expect((await placePerson(freshDb, freshOrgId, ZONE, { personKey: CASEY, shiftKey: PLAZA_EARLY, source: 'volunteer', by: `volunteer:${CASEY}`, now: NOW, writer: unreachablePrecheck })).ok).toBe(true);
+		await answer(freshDb, freshOrgId, ZONE, 'row:open2', 'cancel', { by: `volunteer:${CASEY}`, as: 'volunteer' }, NOW, unreachablePrecheck);
+		expect((await runRead(freshDb, freshOrgId, new Date(Date.now() + 60_000), g2.fetch, { token })).ok).toBe(true);
+		expect(await volunteerNotices(freshDb, freshOrgId, CASEY)).toEqual([]);
 	});
 });

@@ -29,6 +29,7 @@ export async function stopReading(db: Db, orgId: string): Promise<void> {
 			schema.shift,
 			schema.availability,
 			schema.priority,
+			schema.priority_star,
 			schema.sheet_request,
 			schema.handoff,
 			schema.signup_answer,

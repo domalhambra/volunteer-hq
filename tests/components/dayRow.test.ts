@@ -51,6 +51,14 @@ describe('a place on the day', () => {
 		expect(body).toContain('href="/book?shift=s1&amp;from=%2Fschedule%3Fday%3D2025-12-05" data-job');
 	});
 
+	test('Wants a buddy shows as "wants a buddy" unless a buddy is matched (2026-12-07 call)', () => {
+		expect(card([shift('s1', '10:00', 6, [person({ wantsBuddy: true })])])).toContain('wants a buddy');
+		expect(card([shift('s1', '10:00', 6, [person({ wantsBuddy: false })])])).not.toContain('wants a buddy');
+		const matched = card([shift('s1', '10:00', 6, [person({ wantsBuddy: true, buddy: 'Sam' })])]);
+		expect(matched).toContain('with Sam');
+		expect(matched).not.toContain('wants a buddy');
+	});
+
 	test("a person's actions sit in one Change menu, named for the person", () => {
 		const body = card(morning);
 		expect(body.match(/<details class="menu[ "]/g)).toHaveLength(2);

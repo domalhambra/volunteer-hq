@@ -26,7 +26,7 @@
 				<ul class="stack">
 					{#each data.writes as w, i (i)}
 						<li>
-							<strong>{w.tab}</strong>{#if w.column}, {w.column}{/if}
+							<strong>{w.tab}{#if 'row' in w && w.row}, Row {w.row}{/if}</strong>{#if w.column}, {w.column}{/if}
 							{#if w.about}
 								<br />
 								{w.about}

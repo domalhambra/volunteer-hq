@@ -25,7 +25,14 @@ export const load: PageServerLoad = async (event) => {
 	// Writes the app owes the workbook and could not make: tab, column, who and which
 	// shift (`about`, so a booking the workbook did not take can be followed up), and
 	// words; never a cell value. Each carries its id, so it can be dismissed once dealt with.
-	const writes = (await writeProblems(db, org.id)).map(({ id, tab, column, about, words }) => ({ id: id ?? null, tab, column: column ?? null, about: about ?? null, words }));
+	const writes = (await writeProblems(db, org.id)).map(({ id, tab, row, column, about, words }) => ({
+		id: id ?? null,
+		tab,
+		...(row !== undefined ? { row } : {}),
+		column: column ?? null,
+		about: about ?? null,
+		words
+	}));
 	return {
 		connected: Boolean(group.workbook_id),
 		tabs,

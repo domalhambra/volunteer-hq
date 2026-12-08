@@ -20,7 +20,6 @@ const LATER = new Date('2025-12-07T12:05:00Z');
 const DAY = 86_400_000;
 
 const AVERY = 'email:avery@example.org';
-const ERIN = 'email:erin@example.org';
 const MARKET = 'place:example market';
 const FAIR = 'event:2025-12-06:example street fair';
 const FESTIVAL = 'event:2025-12-12:sample festival';
@@ -34,10 +33,8 @@ const MIRRORED = {
 	shifts: schema.shift,
 	bookings: schema.booking,
 	availability: schema.availability,
-	priorities: schema.priority,
 	sheetRequests: schema.sheet_request,
-	handoffs: schema.handoff,
-	signupAnswers: schema.signup_answer
+	handoffs: schema.handoff
 } as const;
 type Mirrored = keyof typeof MIRRORED;
 const NAMES = Object.keys(MIRRORED) as Mirrored[];
@@ -132,8 +129,6 @@ describe('applyRead', () => {
 			source_tab: 'People',
 			is_new: false
 		});
-		const erin = await one(scoped.select(schema.person, eq(schema.person.source_key, ERIN)));
-		expect(erin).toMatchObject({ name: 'Erin Newcomer', source_tab: 'Signups', is_new: true });
 
 		const market = await one(scoped.select(schema.place, eq(schema.place.source_key, MARKET)));
 		expect(market).toMatchObject({ name: 'Example Market', quadrant: 'NW', people_wanted: 2 });
@@ -181,16 +176,6 @@ describe('applyRead', () => {
 			placed_that_week: 2
 		});
 
-		const priority = await one(
-			scoped.select(schema.priority, eq(schema.priority.week_of, '2025-12-01'))
-		);
-		expect(priority).toMatchObject({
-			place_or_event_1: 'Example Market',
-			place_or_event_1_key: MARKET,
-			place_or_event_2_key: FAIR,
-			place_or_event_4: null
-		});
-
 		const request = await one(
 			scoped.select(schema.sheet_request, eq(schema.sheet_request.source_key, 'sheetlog:S0002'))
 		);
@@ -200,14 +185,6 @@ describe('applyRead', () => {
 			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0001:back'))
 		);
 		expect(handoff).toMatchObject({ date: '2025-12-05', signatures: 31, where_text: 'Test Plaza' });
-
-		const signup = await one(
-			scoped.select(schema.signup_answer, eq(schema.signup_answer.source_key, 'signup:Signups:2'))
-		);
-		expect(signup).toMatchObject({ tab: 'Signups', person_key: AVERY, submitted_on: '2025-12-04' });
-		expect(signup.answers).toEqual(
-			result.signupAnswers.find((s) => s.key === 'signup:Signups:2')!.answers
-		);
 
 		const importRows = await scoped.select(schema.import_row);
 		expect(importRows).toHaveLength(result.originals.length);
@@ -590,5 +567,74 @@ describe('the Runner column', () => {
 		const a = await makeOrg(db, 'A');
 		await applyRead(db, a, read(), NOW);
 		expect(await runnerNames(db, a)).toEqual([]);
+	});
+});
+
+describe('priority_star and Places.Priority storage', () => {
+	test('priority_star replaces whole on each good read and clears on stopReading', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const firstWb = makeWorkbook({
+			'Priority data': [
+				['Place', 'Date'],
+				['Example Market', 45995],
+				['Test Plaza', 45996]
+			]
+		});
+		await applyRead(db, a, read(firstWb), NOW);
+		const firstRows = await forOrg(db, a).select(schema.priority_star);
+		expect(firstRows.map((r) => [r.place, r.place_key, r.date]).sort()).toEqual([
+			['Example Market', 'example market', '2025-12-04'],
+			['Test Plaza', 'test plaza', '2025-12-05']
+		]);
+
+		const secondWb = makeWorkbook({
+			'Priority data': [
+				['Place', 'Date'],
+				['Sample Library', 45997]
+			]
+		});
+		await applyRead(db, a, read(secondWb), LATER);
+		const secondRows = await forOrg(db, a).select(schema.priority_star);
+		expect(secondRows.map((r) => [r.place, r.date])).toEqual([['Sample Library', '2025-12-06']]);
+
+		const { stopReading } = await import('../../src/lib/server/mirror/stop');
+		await stopReading(db, a);
+		expect(await forOrg(db, a).select(schema.priority_star)).toEqual([]);
+	});
+
+	test('applyRead leaves existing schema.priority rows intact when Priorities tab is not read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await forOrg(db, a).insert(schema.priority, {
+			source_key: 'app:priority:2025-12-01',
+			source_row: 0,
+			week_of: '2025-12-01',
+			place_or_event_1: 'Example Market',
+			place_or_event_1_key: MARKET,
+			notes: 'App-set priority'
+		});
+		await applyRead(db, a, read(), NOW);
+		const rows = await forOrg(db, a).select(schema.priority);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].source_key).toBe('app:priority:2025-12-01');
+		expect(rows[0].notes).toBe('App-set priority');
+	});
+
+	test('applyRead leaves existing schema.signup_answer rows intact when signup tabs are not read', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await forOrg(db, a).insert(schema.signup_answer, {
+			source_key: 'app:signup:1',
+			source_row: 0,
+			tab: 'Sign-up page',
+			person_key: AVERY,
+			submitted_on: '2025-12-04',
+			answers: [{ question: 'Area', answer: 'NW' }]
+		});
+		await applyRead(db, a, read(), NOW);
+		const rows = await forOrg(db, a).select(schema.signup_answer);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].source_key).toBe('app:signup:1');
 	});
 });

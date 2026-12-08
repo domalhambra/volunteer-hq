@@ -64,5 +64,6 @@ export const bookingStateWord: Record<string, string> = {
 	confirmed: 'Coming',
 	booked: 'Booked',
 	pencilled: 'Waiting for your answer',
+	moved: 'Rescheduled',
 	cancelled: "Can't make it"
 };

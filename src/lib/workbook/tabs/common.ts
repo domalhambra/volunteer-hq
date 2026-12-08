@@ -7,7 +7,7 @@ import {
 	parseTimeRange,
 	parseYes
 } from '../cells';
-import { COMPUTED, ID_HEADER, SIGNUP_TABS, TABS, type Cell, type Grid, type TabKey } from '../shape';
+import { COMPUTED, ID_HEADER, TABS, type Cell, type Grid, type TabKey } from '../shape';
 
 export type ProblemKind =
 	| 'date-as-text'
@@ -25,7 +25,6 @@ export type ProblemKind =
 	| 'over-spots'
 	| 'unknown-status'
 	| 'week-not-monday'
-	| 'too-many-places'
 	| 'event-other-day'
 	| 'unknown-type'
 	| 'unknown-buddy'
@@ -136,14 +135,10 @@ const KEY_OF: Record<string, TabKey> = Object.fromEntries(
 
 /**
  * The columns that decide whether a row is blank: the tab's read headers less
- * the computed ones. On a signup tab every column with a header is read, so
- * every one counts. Columns outside these (form settings, the workbook's own
+ * the computed ones. Columns outside these (form settings, the workbook's own
  * formulas, columns with no header) never make a row count.
  */
-export function countedColumns(tab: string, grid: Grid, headerRow: number, columns: Columns): number[] {
-	if (SIGNUP_TABS.includes(tab)) {
-		return (grid[headerRow - 1] ?? []).flatMap((header, i) => (isBlank(header) ? [] : [i]));
-	}
+export function countedColumns(tab: string, _grid: Grid, _headerRow: number, columns: Columns): number[] {
 	const computed: readonly string[] = COMPUTED[KEY_OF[tab]] ?? [];
 	return Object.entries(columns)
 		.filter(([header]) => !computed.includes(header))

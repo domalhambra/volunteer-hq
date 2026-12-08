@@ -13,8 +13,8 @@
 	const answers = [
 		['have', 'Yes, I have sheets'],
 		['print', "I'll print my own"],
-		['pickup', "I'll pick some up"],
-		['dropoff', 'Please drop some off'],
+		['pickup', 'I can pick them up'],
+		['dropoff', 'I will need them dropped off'],
 		['unsure', 'Not sure yet']
 	] as const;
 </script>
@@ -51,7 +51,7 @@
 			<input type="hidden" name="has" value={data.has} />
 			{#if data.has === 'dropoff'}
 				<fieldset class="field">
-					<legend>Where should we drop them off?</legend>
+					<legend>Your address</legend>
 					{#if data.home}
 						<!-- B17: each radio is named by its own words, not its value. -->
 						<label class="choice" for="where-home"><input id="where-home" type="radio" name="where" value="home" checked aria-label={`At ${data.home}`} />At {data.home}</label>
@@ -71,7 +71,7 @@
 					<label for="want_by">By when?</label>
 					<input id="want_by" type="date" name="want_by" value={data.wantBy} />
 				</div>
-				<p>We drop them off before your shift.</p>
+				<p>You'll hear from us to schedule pickup or drop-off.</p>
 			{:else}
 				<div class="field">
 					<label for="sheets">{asks[data.has]}</label>

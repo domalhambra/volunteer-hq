@@ -37,4 +37,14 @@ describe('the open spots board', () => {
 		expect(body).toContain('nobody free');
 		expect(body).toContain('Tap a spot to see who fits');
 	});
+
+	test('shows ★ for Priority data and ◆ for Places Priority', async () => {
+		await db.delete(schema.priority_star);
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 });
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:example market'));
+		const data = await open.load(await eventFor(db, orgId, { path: '/schedule/open' }));
+		const body = text(render(openPage as never, { props: { data, form: null } as never }).body);
+		expect(body).toContain('★ Test Plaza');
+		expect(body).toContain('◆ Example Market');
+	});
 });

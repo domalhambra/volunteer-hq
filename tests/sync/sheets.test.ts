@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
 	appendRow,
+	checkRow,
 	newSheetId,
 	same,
 	stampIds,
@@ -92,27 +93,33 @@ describe('writeRow', () => {
 		expect(g.writes()).toHaveLength(0);
 	});
 
-	test('writeRow with expect writes nothing and answers changed when the sheet moved on', async () => {
+	test('writeRow with expect writes nothing and answers changed with row number when the sheet moved on', async () => {
 		const g = fake({ Shifts: [header, row('a'), row('b', 'Sam', 'Confirmed')] });
 		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: g.fetch, expect: { Status: 'Tentative' } });
-		expect(r).toEqual({ ok: false, why: 'changed' });
+		expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
 		expect(g.writes()).toHaveLength(0);
 	});
 
-	test('writeRow with expect writes when the text matches after trimming, and an empty expect means blank', async () => {
-		const g = fake({ Shifts: [header, row('a'), row('b', '', ' Tentative ')] });
+	test('writeRow with expect writes when text matches across case/whitespace, blank vs blank, and dates in either direction', async () => {
+		const g = fake({ Shifts: [header, row('a'), row('b', '   ', ' tentative ')] });
 		const ok = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Confirmed' }, { token, fetch: g.fetch, expect: { Status: 'Tentative', Volunteer: '' } });
 		expect(ok).toEqual({ ok: true });
+		const gCase = fake({ Shifts: [header, row('a'), row('b', '  sam   sample ', 'Confirmed')] });
+		expect(
+			await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: gCase.fetch, expect: { Volunteer: 'SAM SAMPLE' } })
+		).toEqual({ ok: true });
 		const g2 = fake({ Shifts: [header, row('b', 'Sam')] });
 		const bad = await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'x' }, { token, fetch: g2.fetch, expect: { Volunteer: '' } });
-		expect(bad).toEqual({ ok: false, why: 'changed' });
+		expect(bad).toEqual({ ok: false, why: 'changed', row: 2 });
 	});
 
-	test('an expected date written as 2025-12-05 matches the serial Sheets stores for it', async () => {
+	test('an expected date written as 2025-12-05 matches the serial Sheets stores, and vice versa', async () => {
 		const dated = ['Date', 'ID', 'Status'];
 		const g = fake({ Shifts: [dated, [45996 as unknown as string, 'a', '']] });
 		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-05' } })).toEqual({ ok: true });
-		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-06' } })).toEqual({ ok: false, why: 'changed' });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: g.fetch, expect: { Date: '2025-12-06' } })).toEqual({ ok: false, why: 'changed', row: 2 });
+		const gIso = fake({ Shifts: [dated, ['2025-12-05', 'a', '']] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { Status: 'x' }, { token, fetch: gIso.fetch, expect: { Date: '45996' } })).toEqual({ ok: true });
 	});
 
 	test('same: the one rule for a cell and the value the app wrote', () => {
@@ -147,7 +154,7 @@ describe('writeRow', () => {
 		// A sort of part of the columns left Pat's ID on an open row: a clear would "already hold" there.
 		const g = fake({ Shifts: [header, row('a'), row('b')] });
 		const r = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g.fetch, expect: { Volunteer: 'Pat' } });
-		expect(r).toEqual({ ok: false, why: 'changed' });
+		expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
 		expect(g.writes()).toHaveLength(0);
 	});
 
@@ -157,7 +164,7 @@ describe('writeRow', () => {
 		const g = fake({ Shifts: [dated, [45996 as unknown as string, 'Other Place', '', '', 'b']] });
 		const expectRow = { Date: '2025-12-05', Location: 'Test Plaza', Volunteer: 'Pat' };
 		const moved = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g.fetch, expect: expectRow, retried: true });
-		expect(moved).toEqual({ ok: false, why: 'changed' });
+		expect(moved).toEqual({ ok: false, why: 'changed', row: 2 });
 		// Same place and date: the earlier try landed, so nothing is written and it is not held.
 		const g2 = fake({ Shifts: [dated, [45996 as unknown as string, 'Test Plaza', '', '', 'b']] });
 		const landed = await writeRow(SHEET_ID, 'Shifts', 'b', { Volunteer: '', Status: '' }, { token, fetch: g2.fetch, expect: expectRow, retried: true });
@@ -180,6 +187,59 @@ describe('writeRow', () => {
 		const g = fake({ Shifts: [wide, idRow] });
 		await writeRow(SHEET_ID, 'Shifts', 'q', { Far: 'v' }, { token, fetch: g.fetch });
 		expect(g.writes()[0].body.data[0].range).toBe("'Shifts'!AB2");
+	});
+});
+
+describe('checkRow', () => {
+	const cols = ['Date', 'Location', 'Start', 'ID', 'Volunteer', 'Status'];
+	const openRow = (id = 'o1', over: Partial<Record<string, string>> = {}) => [
+		over.Date ?? '45996',
+		over.Location ?? 'Test Plaza',
+		over.Start ?? '4pm',
+		id,
+		over.Volunteer ?? '',
+		over.Status ?? ''
+	];
+
+	test('returns ok when Volunteer and Status are blank and Date, Location, Start hold', async () => {
+		const g = fake({ Shifts: [cols, openRow('o1')] });
+		const r = await checkRow(
+			SHEET_ID,
+			'Shifts',
+			'o1',
+			{ Volunteer: '', Status: '', Date: '2025-12-05', Location: 'Test Plaza', Start: '4pm' },
+			{ token, fetch: g.fetch }
+		);
+		expect(r).toEqual({ ok: true });
+		expect(g.writes()).toHaveLength(0);
+	});
+
+	test('returns changed with row number when Volunteer, Status, Date, Location, or Start changed', async () => {
+		for (const over of [
+			{ Volunteer: 'Avery Example' },
+			{ Status: 'Cancelled' },
+			{ Date: '45997' },
+			{ Location: 'Other Place' },
+			{ Start: '5pm' }
+		]) {
+			const g = fake({ Shifts: [cols, openRow('a'), openRow('o1', over)] });
+			const r = await checkRow(
+				SHEET_ID,
+				'Shifts',
+				'o1',
+				{ Volunteer: '', Status: '', Date: '45996', Location: 'Test Plaza', Start: '4pm' },
+				{ token, fetch: g.fetch }
+			);
+			expect(r).toEqual({ ok: false, why: 'changed', row: 3 });
+		}
+	});
+
+	test('returns no-row, duplicate, google-error, and timeout as expected', async () => {
+		expect(await checkRow(SHEET_ID, 'Shifts', 'missing', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols] }).fetch })).toEqual({ ok: false, why: 'no-row' });
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols, openRow('o1'), openRow('o1')] }).fetch })).toEqual({ ok: false, why: 'duplicate' });
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: fake({ Shifts: [cols] }, 500).fetch })).toEqual({ ok: false, why: 'google-error' });
+		const hang = (() => new Promise(() => {})) as typeof fetch;
+		expect(await checkRow(SHEET_ID, 'Shifts', 'o1', { Volunteer: '' }, { token, fetch: hang, timeoutMs: 20 })).toEqual({ ok: false, why: 'timeout' });
 	});
 });
 

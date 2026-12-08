@@ -1,17 +1,21 @@
 <script lang="ts">
-	// Step 2, Sheets (spec 4.3): one screen for every picked shift. Two large
-	// choices; "I need sheets" opens the count and the way to get them, in a GET
-	// form, so nothing is saved until Book and Back walks the steps.
+	// Step 2, Sheets (spec 4.3): one screen for every picked shift. Want a buddy?
+	// sits above the two large choices, and all three are one form, so the buddy
+	// answer goes with either key (S2-9). "I need sheets" goes on by GET: it opens
+	// the count and the way to get them, then Next carries the answers to Check and
+	// book, and nothing is saved until Book. "I already have sheets" is a POST to
+	// Book: it books the picked shift at once, so a link preview or a reload never can.
 	import Button from './Button.svelte';
+	import BuddyQuestion from './BuddyQuestion.svelte';
 	import SheetsQuestions from './SheetsQuestions.svelte';
 
 	let {
 		action,
 		shifts,
 		swap = null,
+		replaces = null,
 		want,
-		needHref,
-		haveHref,
+		buddy = null,
 		backHref,
 		typed,
 		error = null
@@ -21,9 +25,11 @@
 		/** The picked shift keys, carried as hidden fields. */
 		shifts: string[];
 		swap?: string | null;
+		/** Changing a shift: the one the booking replaces. */
+		replaces?: { day: string; where: string } | null;
 		want: 'need' | 'have' | null;
-		needHref: string;
-		haveHref: string;
+		/** Want a buddy?, when this step books a shift; its answer so far. */
+		buddy?: { answer: 'yes' | 'no' | null; mate: string } | null;
 		backHref: string;
 		typed: { n: string; how: string };
 		error?: string | null;
@@ -34,31 +40,53 @@
 <h1>Petition sheets</h1>
 <p>Signatures are collected on official petition sheets, so you need them at every shift.</p>
 <p class="quiet">This covers your {n === 1 ? 'shift' : `${n} shifts`}. You can ask for more any time from your page.</p>
-<div class="choose" role="group" aria-label="Petition sheets">
-	<a class="key key-action big" href={needHref} aria-current={want === 'need' ? 'true' : undefined}>I need sheets</a>
-	<a class="key key-action big" href={haveHref} aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</a>
-</div>
-{#if want === 'need'}
-	<form method="GET" {action} class="paper panel">
-		{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
-		{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
-		<input type="hidden" name="step" value="check" />
-		<input type="hidden" name="want" value="need" />
-		<SheetsQuestions {typed} />
-		{#if error}<p class="q err" role="alert">{error}</p>{/if}
-		<div class="q end">
-			<Button variant="primary">Next</Button>
-			<a class="back" href={backHref}>Back</a>
+{#if replaces}<p>This replaces your {replaces.day} shift at {replaces.where}. That spot opens for someone else.</p>{/if}
+<form method="GET" {action} class="sheets">
+	<!-- Enter in a box with the count open means Next, never a sheets choice: the first key in the form is the one Enter presses. -->
+	{#if want === 'need'}<button class="enter" name="step" value="check" tabindex="-1" aria-hidden="true">Next</button>{/if}
+	{#each shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
+	{#if swap}<input type="hidden" name="swap" value={swap} />{/if}
+	<input type="hidden" name="want" value="need" />
+	{#if buddy}<div class="paper panel buddy"><BuddyQuestion answer={buddy.answer} name={false} /></div>{/if}
+	<div class="choose" role="group" aria-label="Petition sheets">
+		<button class="key key-action big" name="step" value="sheets" formnovalidate aria-current={want === 'need' ? 'true' : undefined}>I need sheets</button>
+		<button class="key key-action big" formmethod="POST" formaction="?/book" name="have" value="1" formnovalidate aria-current={want === 'have' ? 'true' : undefined}>I already have sheets</button>
+	</div>
+	{#if want === 'need'}
+		<div class="paper panel">
+			<SheetsQuestions {typed} />
+			{#if error}<p class="q err" role="alert">{error}</p>{/if}
+			<div class="q end">
+				<Button variant="primary" name="step" value="check">Next</Button>
+				<a class="back" href={backHref}>Back</a>
+			</div>
 		</div>
-	</form>
-{:else}
-	<p><a class="back" href={backHref}>Back</a></p>
-{/if}
+	{:else}
+		<p><a class="back" href={backHref}>Back</a></p>
+	{/if}
+</form>
 
 <style>
 	h1,
 	p {
 		margin: 0;
+	}
+	.sheets {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.buddy :global(.q) {
+		border-top: 0;
+	}
+	/* Off screen, not display: none, so Enter still presses it in every browser. */
+	.enter {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.choose {
 		display: flex;

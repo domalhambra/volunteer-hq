@@ -7,7 +7,7 @@ const read = (qs: string) => readPicks(new URLSearchParams(qs), OPEN);
 describe('picks in the address', () => {
 	test('readPicks round-trips picksQuery', () => {
 		const p: Picks = {
-			shifts: ['a', 'b'],
+			shifts: ['a'],
 			step: 'check',
 			sheets: { have: false, count: 3, how: 'pickup' },
 			swap: null,
@@ -23,8 +23,8 @@ describe('picks in the address', () => {
 		expect(read(qs)).toEqual(p);
 	});
 
-	test('drops a key not open, a repeat, and an empty key; keeps first-seen order', () => {
-		expect(read('pick=b&pick=zzz&pick=&pick=a&pick=b').shifts).toEqual(['b', 'a']);
+	test('drops a key not open, extra picks beyond one, and an empty key; keeps first open pick', () => {
+		expect(read('pick=b&pick=zzz&pick=&pick=a&pick=b').shifts).toEqual(['b']);
 	});
 
 	test('step=check with no shifts is step pick', () => {
@@ -41,10 +41,10 @@ describe('picks in the address', () => {
 		expect(removePick(p, 'a')).toMatchObject({ shifts: [], step: 'pick' });
 	});
 
-	test('addPick appends once and ignores a repeat', () => {
+	test('addPick replaces the current pick with the new one', () => {
 		const p = read('pick=a');
-		expect(addPick(p, 'b').shifts).toEqual(['a', 'b']);
-		expect(addPick(addPick(p, 'b'), 'b').shifts).toEqual(['a', 'b']);
+		expect(addPick(p, 'b').shifts).toEqual(['b']);
+		expect(addPick(addPick(p, 'b'), 'b').shifts).toEqual(['b']);
 	});
 
 	test('empty values are left out of the query', () => {

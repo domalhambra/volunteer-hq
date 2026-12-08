@@ -14,11 +14,11 @@ export type Picks = {
 const STEPS = ['pick', 'sheets', 'check'] as const;
 const HOW = ['pickup', 'dropoff'] as const;
 
-/** Picks from the address. A key that is empty, repeated or not open is dropped; a step with nothing to show falls back to pick. */
+/** Picks from the address. Keeps at most one open shift (each shift is booked on its own); a key that is empty or not open is dropped; a step with nothing to show falls back to pick. */
 export function readPicks(q: URLSearchParams, open: Set<string>): Picks {
 	const shifts: string[] = [];
 	for (const key of q.getAll('pick')) {
-		if (key && open.has(key) && !shifts.includes(key)) shifts.push(key);
+		if (key && open.has(key) && shifts.length === 0) shifts.push(key);
 	}
 	const asked = STEPS.find((s) => s === q.get('step')) ?? 'pick';
 	const step = shifts.length === 0 ? 'pick' : asked;
@@ -52,9 +52,9 @@ export function picksQuery(p: Picks): string {
 	return q.toString();
 }
 
-/** Add a shift once; a repeat changes nothing. */
+/** Pick one shift (each shift is booked on its own, replacing any earlier pick). */
 export function addPick(p: Picks, key: string): Picks {
-	return !key || p.shifts.includes(key) ? p : { ...p, shifts: [...p.shifts, key] };
+	return !key ? p : { ...p, shifts: [key] };
 }
 
 /** Take a shift out. With none left, the step goes back to pick. */

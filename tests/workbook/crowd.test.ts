@@ -8,10 +8,9 @@ describe('the crowd for the local preview', () => {
 	const read = readWorkbook(withCrowd(makeWorkbook()));
 	if (!base.ok || !read.ok) throw new Error('did not read');
 
-	it('adds 200 made-up people, some known only from a signup tab', () => {
+	it('adds 200 made-up people', () => {
 		expect(crowdPeople()).toHaveLength(200);
 		expect(read.people.length - base.people.length).toBe(200);
-		expect(read.people.some((p) => p.isNew)).toBe(true);
 	});
 
 	it('is the same on every build', () => {

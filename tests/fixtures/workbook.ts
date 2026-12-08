@@ -127,7 +127,7 @@ const availability = [
 	{ Name: 'Casey Placeholder', 'Week of (Monday)': NEXT_MON, Fri: true, 'Times they can do': 'Evenings', "Areas they'd go to": 'NE' }
 ];
 
-const priorityHeaders = [...TABS.priorities.headers, 'Open spots that week', 'Booked that week'];
+const priorityHeaders = ['Week of (Monday)', 'Place', 'Why (note for Dennis)', 'Open spots that week', 'Booked that week'];
 const priorities = [
 	{ 'Week of (Monday)': MON, Place: 'Example Market', 'Why (note for Dennis)': 'Made up', 'Open spots that week': 1, 'Booked that week': 5 },
 	{ 'Week of (Monday)': MON, Place: 'Example Street Fair' },
@@ -242,21 +242,18 @@ export function baseWorkbook(): Workbook {
 		'Petition sheets': [['Made-up old tab, hidden in the workbook, ignored by the reader']],
 		Locations: [locationHeaders, ...rows(locationHeaders, locations)],
 		Events: [eventHeaders, ...rows(eventHeaders, events)],
-		Priorities: [
-			['Weekly priorities'],
-			['Made-up sentence that explains this tab.'],
-			[],
-			priorityHeaders,
-			...rows(priorityHeaders, priorities)
+		'Priority data': [
+			['Place', 'Date'],
+			['Example Market', THU],
+			['Example Street Fair', SAT],
+			['Test Plaza', FRI],
+			['Sample Library', NEXT_MON + 4]
 		],
 		'Form slots': [['Made-up slot list, ignored by the reader']],
 		Calendar: [['Made-up calendar view, ignored by the reader']],
 		Home: [['Made-up home page, ignored by the reader']],
 		'Developer Decoded': [['Made-up notes for developers, ignored by the reader']],
 		Problems: [['Made-up problems list, ignored by the reader']],
-		Signups: [signupHeaders('Timestamp'), ...signupRows('Timestamp')],
-		'Phone & text signups': [signupHeaders('Date added'), ...signupRows('Date added')],
-		'Form responses (raw)': [formHeaders, ...formResponses],
 		'Calendar data': [['Made-up calendar data, ignored by the reader']]
 	};
 }
@@ -307,8 +304,35 @@ export function withExtraColumn(workbook: Workbook, tab: string, header: string,
 	return { ...workbook, [tab]: grid };
 }
 
-/** The Places tab's headers, as built, including the columns the app does not read. */
+/**
+ * The Places tab's headers once the organizers trimmed it (decided 2026-12-07),
+ * including the columns the app does not read.
+ */
 export const PLACES_HEADERS = [
+	'Name',
+	'Type',
+	'Status',
+	'Area',
+	'Quadrant',
+	'Address',
+	'Days (locations)',
+	'Date (events)',
+	'Hours',
+	'Notes',
+	'Send volunteers',
+	'Priority',
+	'Signatures collected',
+	'Worth going back?',
+	'What volunteers said',
+	'Place list for Shifts (automatic)',
+	'Name last saved (automatic)'
+];
+
+/**
+ * The Places tab's headers before the trim: today's live layout, with every
+ * column that is coming out, plus Send volunteers and Priority.
+ */
+export const OLD_PLACES_HEADERS = [
 	'Name',
 	'Type',
 	'Area',
@@ -326,23 +350,32 @@ export const PLACES_HEADERS = [
 	'Confidential',
 	'Status now (automatic)',
 	'Shifts placed',
+	'Send volunteers',
 	'Signatures collected',
 	'Last went',
 	'Next 7 days',
-	'Place list for Shifts (automatic)'
+	'Place list for Shifts (automatic)',
+	'Priority'
 ];
+
+/** The made-up places whose Send volunteers box is ticked. Every other one is unticked. */
+export const SENDING = ['Example Market', 'Sample Library', 'Example Street Fair'];
 
 /**
  * A copy with the workbook's Locations and Events rows moved onto one Places
  * tab, the way the workbook merged them: each Locations row as a Location,
- * then each Events row as an Event, and no Locations or Events tab. An Events
- * Status becomes "Status now (automatic)"; the typed override stays blank.
+ * then each Events row as an Event, and no Locations or Events tab. Send
+ * volunteers is ticked for the names in `SENDING`: Test Plaza is an unticked
+ * location, Example Street Fair a ticked event, the other two events unticked.
+ * With `OLD_PLACES_HEADERS` the old columns are filled too: an Events Status
+ * becomes "Status now (automatic)"; the typed override stays blank.
  */
-export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+export function withPlaces(workbook: Workbook = makeWorkbook(), headers: readonly string[] = PLACES_HEADERS): Workbook {
 	const recordsOf = (tab: string) => {
 		const [header, ...data] = workbook[tab];
 		return data.map((row) => Object.fromEntries(header.map((h, i) => [String(h ?? ''), row[i] ?? null])));
 	};
+	const sending = (name: Cell) => SENDING.includes(String(name));
 	const placeRows = [
 		...recordsOf('Locations').map((r) => ({
 			Name: r['Location'],
@@ -351,7 +384,8 @@ export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
 			Quadrant: r['Quadrant'],
 			'People wanted per shift': r['People wanted per shift'],
 			'Days (locations)': r['Days'],
-			Address: r['Address']
+			Address: r['Address'],
+			'Send volunteers': sending(r['Location'])
 		})),
 		...recordsOf('Events').map((r) => ({
 			Name: r['Event'],
@@ -365,12 +399,18 @@ export function withPlaces(workbook: Workbook = makeWorkbook()): Workbook {
 			"Who's going (lead)": r["Who's going (lead)"],
 			Confidential: r['Confidential'],
 			'Status now (automatic)': r['Status'],
-			'Shifts placed': r['Shifts placed']
+			'Shifts placed': r['Shifts placed'],
+			'Send volunteers': sending(r['Event'])
 		}))
 	];
 	const copy = withoutTab(withoutTab(workbook, 'Locations'), 'Events');
-	copy['Places'] = [PLACES_HEADERS.slice(), ...rows(PLACES_HEADERS, placeRows)];
+	copy['Places'] = [headers.slice(), ...rows(headers, placeRows)];
 	return copy;
+}
+
+/** `withPlaces` in today's live layout, before the trim: every old column is still there. */
+export function withOldPlaces(workbook: Workbook = makeWorkbook()): Workbook {
+	return withPlaces(workbook, OLD_PLACES_HEADERS);
 }
 
 /** A copy without one tab. */
@@ -403,20 +443,14 @@ export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	],
 	// Read only when the workbook has Places (see `withPlaces`).
 	Places: [
-		{ 'Status now (automatic)': 'Past', 'Shifts placed': 0, Confidential: false },
-		{ 'Place list for Shifts (automatic)': 'Example Market', 'Next 7 days': 0, 'Last went': '#N/A' }
+		{ 'Send volunteers': false, Priority: false, 'Signatures collected': 0 },
+		{ 'Place list for Shifts (automatic)': 'Example Market', 'Name last saved (automatic)': 'Example Market' }
 	],
 	Availability: [
 		{ Mon: false, Tue: false, Wed: false, Thu: false, Fri: false, Sat: false, Sun: false, 'Placed that week': 0 }
 	],
-	Priorities: [{ 'Open spots that week': 3, 'Booked that week': 0 }],
 	// Rows stamped with an ID ahead of use, and a Status formula with nothing to show.
-	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }],
-	Signups: [
-		{ 'Is this a cell number?': false },
-		{ 'Full Name': '#N/A' }, // an ARRAYFORMULA with nothing to show gives an error value
-		{ 'Full Name': '#N/A No matches are found in FILTER evaluation.' } // as the Sheets API returns it
-	]
+	'Sheet log': [{ ID: 'S0005', Status: 'Needs a sheet count' }, { Status: '' }]
 };
 
 /** A copy with `LEFTOVER_ROWS` added below each tab's rows. Reads exactly as the workbook does without them. */
@@ -471,5 +505,39 @@ export function withRunners(workbook: Workbook, runners: string[]): Workbook {
 	return {
 		...workbook,
 		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: runners.includes(String(row[name])) ? 'Yes' : null })))
+	};
+}
+
+/**
+ * A copy that still has the four retired workbook tabs (Priorities, Signups,
+ * Phone & text signups, Form responses (raw)) with made-up rows.
+ */
+export function withRetiredTabs(workbook: Workbook = makeWorkbook()): Workbook {
+	return {
+		...workbook,
+		Priorities: [
+			['Weekly priorities'],
+			['Made-up sentence that explains this tab.'],
+			[],
+			priorityHeaders,
+			...rows(priorityHeaders, priorities)
+		],
+		Signups: [signupHeaders('Timestamp'), ...signupRows('Timestamp')],
+		'Phone & text signups': [signupHeaders('Date added'), ...signupRows('Date added')],
+		'Form responses (raw)': [formHeaders, ...formResponses]
+	};
+}
+
+/**
+ * A copy with People's "Welcome email sent" column at the end, the stamp for
+ * each made-up name in `stamps` and blank for the rest.
+ */
+export function withWelcomeStamps(workbook: Workbook, stamps: Record<string, string>): Workbook {
+	const at = workbook['People'][0].length;
+	const people = withExtraColumn(workbook, 'People', 'Welcome email sent', at)['People'];
+	const name = people[0].indexOf('Name');
+	return {
+		...workbook,
+		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: stamps[String(row[name])] ?? null })))
 	};
 }

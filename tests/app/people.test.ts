@@ -572,6 +572,8 @@ describe('spots that fit', () => {
 	});
 
 	test('spots that fit list up to 5 open spots, best fit first', async () => {
+		await db.update(schema.place).set({ priority: false }).where(eq(schema.place.org_id, orgId));
+		await db.delete(schema.priority_star).where(eq(schema.priority_star.org_id, orgId));
 		// Avery: usual Thu, Fri; will go to NW (Example Market); free Thu and Fri the week of Dec 1.
 		for (let i = 0; i < 7; i++) await shiftOn(`s:fri${i}`, '2025-12-05', `${String(8 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:00`);
 		await db.insert(schema.shift).values({ org_id: orgId, source_key: 's:market', source_row: 0, place_key: 'place:example market', date: NEXT_FRI, start_time: '09:00', end_time: '10:00', spots: 2 });
@@ -633,6 +635,35 @@ describe('spots that fit', () => {
 		expect(place.shifts.map((s) => s.key)).toEqual(['s:fri', 's:mon', 's:tue']);
 		const all = (await bookRoute.load(await eventFor(db, orgId, { path: '/book' }).then((e: any) => ({ ...e, url: new URL('http://localhost/book?person=' + encodeURIComponent(AVERY)) })))) as unknown as { fits: { shiftKey: string }[] };
 		expect(all.fits.map((f) => f.shiftKey)).toEqual(['s:fri']);
+	});
+
+	test('at least 16 priority spots show before any cap, ranked star then place ahead of ordinary spots', async () => {
+		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+		await db.update(schema.place).set({ priority: false }).where(eq(schema.place.org_id, orgId));
+		await db.delete(schema.priority_star).where(eq(schema.priority_star.org_id, orgId));
+		// 18 priority spots on Avery's free Friday (2025-12-12): 8 ★ (Priority data) + 10 ◆ (Places.Priority), plus 3 non-priority higher-score/same-score spots.
+		for (let i = 1; i <= 10; i++) {
+			const placeKey = `place:priority place ${i}`;
+			await db.insert(schema.place).values({ org_id: orgId, source_key: placeKey, source_row: 0, name: `Priority Place ${i}`, priority: true });
+			await db.insert(schema.shift).values({ org_id: orgId, source_key: `s:p${i}`, source_row: 0, place_key: placeKey, date: NEXT_FRI, start_time: '09:00', end_time: '10:00', spots: 1 });
+		}
+		for (let i = 1; i <= 8; i++) {
+			const placeKey = `place:star place ${i}`;
+			await db.insert(schema.place).values({ org_id: orgId, source_key: placeKey, source_row: 0, name: `Star Place ${i}` });
+			await db.insert(schema.priority_star).values({ org_id: orgId, place: `Star Place ${i}`, place_key: placeKey, date: NEXT_FRI, row_number: i });
+			await db.insert(schema.shift).values({ org_id: orgId, source_key: `s:star${i}`, source_row: 0, place_key: placeKey, date: NEXT_FRI, start_time: '09:00', end_time: '10:00', spots: 1 });
+		}
+		for (let i = 1; i <= 3; i++) {
+			await shiftOn(`s:reg${i}`, '2025-12-05', `${String(9 + i).padStart(2, '0')}:00`, `${String(10 + i).padStart(2, '0')}:00`);
+		}
+		const spots = await spotsFor(db, orgId, AVERY, TODAY, 'America/New_York');
+		expect(spots).toHaveLength(18);
+		expect(spots.slice(0, 8).every((s) => s.priority === 'star')).toBe(true);
+		expect(spots.slice(8, 18).every((s) => s.priority === 'place')).toBe(true);
+		const bookData = (await bookRoute.load(await eventFor(db, orgId, { path: '/book' }).then((e: any) => ({ ...e, url: new URL('http://localhost/book?person=' + encodeURIComponent(AVERY)) })))) as unknown as { fits: { shiftKey: string; priority: string | null }[] };
+		expect(bookData.fits.filter((f) => f.priority !== null)).toHaveLength(18);
+		expect(bookData.fits.slice(0, 8).every((f) => f.priority === 'star')).toBe(true);
+		expect(bookData.fits.slice(8, 18).every((f) => f.priority === 'place')).toBe(true);
 	});
 });
 

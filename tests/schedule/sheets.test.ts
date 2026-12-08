@@ -280,9 +280,7 @@ describe('words', () => {
 		expect(whatHappensNext('have')).toBe('You have sheets: bring them, and a pen.');
 		expect(whatHappensNext('print')).toBe('You print your own: bring them all back after, used or not.');
 		expect(whatHappensNext('pickup')).toBe('Your organizer texts you where and when to pick up sheets.');
-		expect(whatHappensNext('dropoff')).toBe(
-			'Your organizer drops sheets at the address you gave before your first spot.'
-		);
+		expect(whatHappensNext('dropoff')).toBe("You'll hear from us to schedule drop-off.");
 		const none =
 			'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
 		expect(whatHappensNext('unsure')).toBe(none);

@@ -4,10 +4,11 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, weekday } from '../../schedule/dates';
 import { shiftEnd } from '../../workbook/cells';
-import { bestSpot, callTier, contactFlags, TIERS, timesFit, usualOn, type ContactFlags, type SpotChoice, type Tier } from '../../schedule/fit';
+import { bestSpot, callTier, choicePriority, contactFlags, TIERS, timesFit, usualOn, type ContactFlags, type SpotChoice, type Tier } from '../../schedule/fit';
+import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
+import { loadPrioritySource } from './priorities';
 import { peopleList, type PersonRow } from './people';
 import { shiftsBetween, type ShiftView } from './schedule';
-import { weekRow } from './week';
 
 /** The call list and the open spots board look this far ahead, as the Home tab does. */
 export const AHEAD_DAYS = 14;
@@ -37,23 +38,18 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 	const to = addDays(today, AHEAD_DAYS - 1);
 	const scoped = forOrg(db, orgId);
 	const shifts = await shiftsBetween(db, orgId, today, to, { seesPrivate: true }, zone);
-	const open = shifts.filter((s) => s.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+	// Only spots offered for booking: a place with Send volunteers unticked offers none.
+	const open = shifts.filter((s) => s.open > 0 && s.where.offered).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	const mondays = [...new Set([today, to].flatMap((d) => [mondayOf(d)]).concat(open.map((s) => mondayOf(s.date))))];
 	const [rows, people, availability, priorities] = await Promise.all([
 		peopleList(db, orgId, zone, today, now),
 		scoped.select(schema.person),
 		mondays.length ? scoped.select(schema.availability, inArray(schema.availability.week_of, mondays)) : Promise.resolve([]),
-		mondays.length ? scoped.select(schema.priority, inArray(schema.priority.week_of, mondays)) : Promise.resolve([])
+		loadPrioritySource(db, orgId, today)
 	]);
 	const record = new Map(people.map((p) => [p.source_key, p]));
-	// A week's priority places, by week: the row that sets the week (`weekRow`).
-	const starred = new Map<string, Set<string>>();
-	for (const monday of mondays) {
-		const row = weekRow(priorities.filter((p) => p.week_of === monday));
-		const keys = row ? [1, 2, 3, 4].map((n) => row[`place_or_event_${n as 1 | 2 | 3 | 4}_key`]).filter((k): k is string => !!k) : [];
-		starred.set(monday, new Set(keys));
-	}
-	const isStar = (s: ShiftView) => starred.get(mondayOf(s.date))?.has(s.where.key) ?? false;
+	const priorityOf = (s: ShiftView): PriorityKind => priorityOfSpot(priorities, s.where.name, s.date);
+	const isStar = (s: ShiftView) => priorityOf(s) !== null;
 	// Who holds a spot when, to leave out anyone already busy at that time.
 	const holding = new Map<string, { date: string; start: string; end: string; where: string }[]>();
 	for (const s of shifts)
@@ -82,7 +78,8 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 			const ticked = free && timesFit(av?.times_they_can_do ?? '', s.start);
 			const usual = usualOn(p.usual_days, d);
 			if (!free && !usual) continue;
-			fits.push({ shiftKey: s.key, date: s.date, start: s.start, end: s.end, where: s.where.name, open: s.open, ticked, usual, star: isStar(s) });
+			const priority = priorityOf(s);
+			fits.push({ shiftKey: s.key, date: s.date, start: s.start, end: s.end, where: s.where.name, open: s.open, ticked, usual, star: priority !== null, priority });
 		}
 		const next = (holding.get(row.key) ?? []).filter((h) => h.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0];
 		fitters.push({
@@ -95,7 +92,7 @@ export async function fitContext(db: Db, orgId: string, today: string, zone: str
 			nextShift: next ? { date: next.date, where: next.where } : null
 		});
 	}
-	return { today, to, open, fitters, isStar };
+	return { today, to, open, fitters, isStar, priorityOf };
 }
 
 export type CallRow = {
@@ -136,7 +133,7 @@ export function callRows(ctx: Awaited<ReturnType<typeof fitContext>>): CallRow[]
 			usualDays: !!(f.usualDays ?? '').trim(),
 			knowsDays: !!(f.usualDays ?? '').trim() || f.hasAvailability
 		});
-		const ordered = best ? [best, ...f.fits.filter((x) => x !== best).sort((a, b) => Number(b.ticked) - Number(a.ticked) || Number(b.star) - Number(a.star) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))] : [];
+		const ordered = best ? [best, ...f.fits.filter((x) => x !== best).sort((a, b) => Number(b.ticked) - Number(a.ticked) || priorityRank(choicePriority(a)) - priorityRank(choicePriority(b)) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))] : [];
 		return {
 			key: f.key,
 			name: f.row.name,
@@ -159,6 +156,7 @@ export function callRows(ctx: Awaited<ReturnType<typeof fitContext>>): CallRow[]
 		(a, b) =>
 			TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) ||
 			reach(a) - reach(b) ||
+			priorityRank(a.best ? choicePriority(a.best) : null) - priorityRank(b.best ? choicePriority(b.best) : null) ||
 			Number(b.isNew) - Number(a.isNew) ||
 			(a.best?.date ?? a.nextShift?.date ?? '').localeCompare(b.best?.date ?? b.nextShift?.date ?? '') ||
 			a.name.localeCompare(b.name)
@@ -178,24 +176,27 @@ export type BoardCell = {
 	open: number;
 	spots: number;
 	star: boolean;
+	priority: PriorityKind;
 	ticked: number;
 	usual: number;
 	/** The first few names that fit, best first, for the cell's title. */
 	names: string[];
 };
 
-/** Places down the side, days across: the next 14 days' open spots, priority places first. */
+/** Places down the side, days across: the next 14 days' open spots, ★ then ◆ priority places first. */
 export function openBoard(ctx: Awaited<ReturnType<typeof fitContext>>) {
 	const days = Array.from({ length: AHEAD_DAYS }, (_, i) => addDays(ctx.today, i));
-	const places = new Map<string, { key: string; name: string; star: boolean; quadrant: string | null; cells: BoardCell[] }>();
+	const places = new Map<string, { key: string; name: string; star: boolean; priority: PriorityKind; quadrant: string | null; cells: BoardCell[] }>();
 	for (const s of ctx.open) {
-		const place = places.get(s.where.key) ?? { key: s.where.key, name: s.where.name, star: false, quadrant: s.where.quadrant ?? null, cells: [] };
+		const place = places.get(s.where.key) ?? { key: s.where.key, name: s.where.name, star: false, priority: null, quadrant: s.where.quadrant ?? null, cells: [] };
 		const who = ctx.fitters
 			.filter((f) => !f.saidNo)
 			.map((f) => ({ f, fit: f.fits.find((x) => x.shiftKey === s.key) }))
 			.filter((x): x is { f: Fitter; fit: FitSpot } => !!x.fit)
 			.sort((a, b) => Number(b.fit.ticked) - Number(a.fit.ticked) || a.f.row.name.localeCompare(b.f.row.name));
-		const star = ctx.isStar(s);
+		const priority = ctx.priorityOf(s);
+		const star = priority !== null;
+		if (priorityRank(priority) < priorityRank(place.priority)) place.priority = priority;
 		place.star ||= star;
 		place.cells.push({
 			shiftKey: s.key,
@@ -205,18 +206,20 @@ export function openBoard(ctx: Awaited<ReturnType<typeof fitContext>>) {
 			open: s.open,
 			spots: s.spots,
 			star,
+			priority,
 			ticked: who.filter((x) => x.fit.ticked).length,
 			usual: who.filter((x) => !x.fit.ticked).length,
 			names: who.slice(0, 4).map((x) => x.f.row.name)
 		});
 		places.set(s.where.key, place);
 	}
-	const rows = [...places.values()].sort((a, b) => Number(b.star) - Number(a.star) || a.name.localeCompare(b.name));
+	const rows = [...places.values()].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.name.localeCompare(b.name));
 	const cells = rows.flatMap((r) => r.cells);
 	return {
 		days,
 		rows,
 		openSpots: cells.reduce((n, c) => n + c.open, 0),
+		prioritySpots: cells.filter((c) => c.priority !== null).reduce((n, c) => n + c.open, 0),
 		nobodyFree: cells.filter((c) => c.ticked + c.usual === 0).reduce((n, c) => n + c.open, 0)
 	};
 }

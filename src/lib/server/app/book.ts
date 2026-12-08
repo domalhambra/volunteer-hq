@@ -14,10 +14,12 @@ import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { rowKey } from '../../workbook/keys';
 import { ID_HEADER } from '../../workbook/shape';
-import { drainWrites, queueWrite, type Writer } from '../sync/outbox';
+import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
+import { drainWrites, knownCells, queueWrite, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
+import { queueWantsBuddyCell } from '../sync/buddyCell';
 import { markPending } from '../sync/watch';
-import { newSheetId, type Cells } from '../sync/sheets';
+import { checkRow, newSheetId, type Cells } from '../sync/sheets';
 import { clockCell, dateCell, rowIdOf } from '../sync/shiftCells';
 
 type Shift = typeof schema.shift.$inferSelect;
@@ -105,6 +107,95 @@ async function locationName(t: Db, orgId: string, s: Shift): Promise<string | nu
 
 /** A synced shift with no open row on Shifts: the organizer adds a row for each spot. */
 export const NO_OPEN_ROW = 'This shift is full. Every spot is taken.';
+/** Every open Shifts row of the shift was just taken or changed in the sheet before confirming. */
+export const JUST_TAKEN = 'Just taken. Pick another.';
+
+class RetryLiveCheck extends Error {}
+
+type LiveCheck = {
+	verifiedByShift: Map<string, string>;
+	rejected: Set<string>;
+	takenShifts: Set<string>;
+};
+
+/**
+ * Re-reads each candidate open Shifts row from the sheet before confirming a
+ * booking in a synced group, outside any DB transaction. Stops checking and
+ * returns null if the sheet cannot be reached, so a Google outage never blocks
+ * bookings.
+ */
+async function verifyOpenRows(
+	db: Db,
+	orgId: string,
+	personKey: string,
+	shiftKeys: string[],
+	writer: Writer | undefined,
+	rejected: Set<string>
+): Promise<LiveCheck | null> {
+	if (shiftKeys.length === 0) return null;
+	// `org` has no org_id, so it is read by its id.
+	const [group] = await db
+		.select({ mode: schema.org.mode, workbookId: schema.org.workbook_id })
+		.from(schema.org)
+		.where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode) || !group.workbookId) return null;
+	if (writer !== undefined && !writer.checkRow) return null;
+	const checker: typeof checkRow = writer?.checkRow
+		? writer.checkRow
+		: (w, t, i, e, o = {}) => checkRow(w, t, i, e, { timeoutMs: INTERACTIVE_TIMEOUT_MS, ...o });
+
+	const scoped = forOrg(db, orgId);
+	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
+	if (!person || person.archived || !person.setup_on_file) return null;
+
+	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys));
+	if (shifts.length === 0) return null;
+	const bookings = await scoped.select(schema.booking, inArray(schema.booking.shift_key, shifts.map((s) => s.source_key)));
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const shiftCols = runs[0]?.columns?.['Shifts'];
+	const hasStartCol = !!shiftCols && Object.keys(shiftCols).some((h) => h.trim().toLowerCase() === 'start');
+
+	const verifiedByShift = new Map<string, string>();
+	const takenShifts = new Set<string>();
+	for (const s of shifts) {
+		const onShift = bookings.filter((b) => b.shift_key === s.source_key);
+		const allFree = freeRows(s, onShift);
+		if (allFree.length === 0) continue;
+		const candidates = allFree.filter((id) => !rejected.has(id));
+		if (candidates.length === 0) {
+			takenShifts.add(s.source_key);
+			continue;
+		}
+		const fallbackLocation = await locationName(db, orgId, s);
+		for (const rowId of candidates) {
+			const known = await knownCells(db, orgId, 'Shifts', rowId, ['Date', 'Location', 'Start']);
+			const date = known.Date ?? dateCell(s.date);
+			const location = known.Location ?? fallbackLocation;
+			if (!location) continue;
+			const expect: Cells = { Volunteer: '', Status: '', Date: date, Location: location };
+			if (known.Start !== undefined) expect.Start = known.Start;
+			else if (hasStartCol) expect.Start = clockCell(s.start_time);
+
+			let res: Awaited<ReturnType<typeof checkRow>>;
+			try {
+				res = await checker(group.workbookId, 'Shifts', rowId, expect);
+			} catch (error) {
+				if (error instanceof ServiceAccountConfigError) return null;
+				throw error;
+			}
+			if (res.ok) {
+				verifiedByShift.set(s.source_key, rowId);
+				break;
+			}
+			if (res.why === 'google-error' || res.why === 'timeout' || res.why === 'no-column') return null;
+			rejected.add(rowId);
+		}
+		if (!verifiedByShift.has(s.source_key)) takenShifts.add(s.source_key);
+	}
+	return { verifiedByShift, rejected, takenShifts };
+}
 
 /**
  * A synced shift's free rows on Shifts, in the order a booking takes them: the
@@ -135,7 +226,8 @@ async function fillOpenRow(
 	orgId: string,
 	s: Shift,
 	personKey: string,
-	status: 'Asked' | 'Tentative'
+	status: 'Asked' | 'Tentative',
+	live?: LiveCheck | null
 ): Promise<{ ok: true; key: string; write: Write } | { ok: false; why: string }> {
 	const scoped = forOrg(t, orgId);
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
@@ -144,8 +236,24 @@ async function fillOpenRow(
 	const location = await locationName(t, orgId, s);
 	if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
 	const all = await scoped.select(schema.booking, eq(schema.booking.shift_key, s.source_key));
-	const [open] = freeRows(s, all);
-	if (!open) return { ok: false, why: NO_OPEN_ROW };
+	const candidates = freeRows(s, all).filter((id) => !live?.rejected.has(id));
+	if (candidates.length === 0) {
+		return { ok: false, why: live?.takenShifts.has(s.source_key) ? JUST_TAKEN : NO_OPEN_ROW };
+	}
+	let open: string;
+	if (live) {
+		const verified = live.verifiedByShift.get(s.source_key);
+		if (verified && candidates.includes(verified)) {
+			open = verified;
+		} else if (live.takenShifts.has(s.source_key) && candidates.length === 0) {
+			return { ok: false, why: JUST_TAKEN };
+		} else {
+			// A concurrent booking took the verified row (or a new open row appeared); re-verify outside the lock.
+			throw new RetryLiveCheck();
+		}
+	} else {
+		open = candidates[0];
+	}
 	// A cleared booking gives up the row's key to the new one and stays as an app
 	// record. Its queued clear follows it, so re-applying that never lands on the new booking.
 	for (const b of all.filter((b) => rowIdOf(b) === open)) {
@@ -208,6 +316,8 @@ export type Place = {
 	writer?: Writer;
 	/** Joins the booking's history line to a batch the caller opened, so one Undo reverses the whole save. */
 	batch?: string;
+	/** Want a buddy? as the volunteer answered it when booking; null or left out when not asked (2026-12-07 call). */
+	wantsBuddy?: boolean | null;
 };
 
 /**
@@ -220,14 +330,25 @@ export type Place = {
  */
 export async function placePerson(db: Db, orgId: string, zone: string, p: Place): Promise<BookResult> {
 	const now = p.now ?? new Date();
-	const sent = { queued: false };
-	const result = await inGroup(db, orgId, (t) => placeIn(t, orgId, zone, p, now, sent));
-	if (sent.queued) await flush(db, orgId, now, p.writer);
-	return result;
+	const rejected = new Set<string>();
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const live = await verifyOpenRows(db, orgId, p.personKey, [p.shiftKey], p.writer, rejected);
+		const sent = { queued: false };
+		try {
+			const result = await inGroup(db, orgId, (t) => placeIn(t, orgId, zone, p, now, sent, undefined, live));
+			if (sent.queued) await flush(db, orgId, now, p.writer);
+			return result;
+		} catch (error) {
+			if (error instanceof RetryLiveCheck && attempt < 2) continue;
+			if (error instanceof RetryLiveCheck) return { ok: false, why: JUST_TAKEN };
+			throw error;
+		}
+	}
+	return { ok: false, why: JUST_TAKEN };
 }
 
 /** One booking inside the caller's locked transaction. `except` is a booking of this person's to leave out of the overlap check. */
-async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, sent: { queued: boolean }, except?: string): Promise<BookResult> {
+async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, sent: { queued: boolean }, except?: string, live?: LiveCheck | null): Promise<BookResult> {
 	const scoped = forOrg(t, orgId);
 	const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, p.shiftKey));
 	if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
@@ -241,7 +362,7 @@ async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, 
 	let key = `app:${randomUUID()}`;
 	let write: Write | null = null;
 	if (synced) {
-		const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative');
+		const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative', live);
 		if (!filled.ok) return { ok: false, why: filled.why };
 		({ key, write } = filled);
 	}
@@ -255,6 +376,7 @@ async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, 
 		shift_key: s.source_key,
 		state,
 		plus_one: !!p.plusOne,
+		wants_buddy: p.wantsBuddy ?? null,
 		asked_at: p.pencil ? now : null,
 		source: p.source,
 		changed_by: p.source === 'organizer' ? 'organizer' : 'volunteer'
@@ -273,6 +395,8 @@ export type TakeResult = {
 	gone: number;
 	/** Of those, the spots that were full when booked. The rest were held, started, missing or failed. */
 	full: number;
+	/** Spots whose open Shifts rows were just taken or changed in the sheet before confirming. */
+	justTaken: string[];
 	/** Spots left out because they sit at the same time as another: "<place>, <time>" and the place it clashes with. */
 	skipped: { spot: string; with: string }[];
 	/** Whether a swap released the old booking. */
@@ -329,79 +453,96 @@ export async function takeSpots(
 	db: Db,
 	orgId: string,
 	zone: string,
-	p: { personKey: string; shiftKeys: string[]; swap?: string | null; sheets?: SheetsPick | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
+	p: { personKey: string; shiftKeys: string[]; swap?: string | null; sheets?: SheetsPick | null; wantsBuddy?: boolean | null; by: string; source?: 'volunteer' | 'signup'; now?: Date; writer?: Writer }
 ): Promise<TakeResult> {
 	const now = p.now ?? new Date();
-	const sent = { queued: false };
-	const result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
-		const scoped = forOrg(t, orgId);
-		const out: TakeResult = { booked: [], gone: 0, full: 0, skipped: [], swapped: false, already: [], planError: null };
-		// One batch for the bookings, the plans and the swap: one Undo reverses the whole save.
-		const batch = newBatch();
-		const bookingKeys: string[] = [];
-		// The booking to swap out: this person's own, holding a spot, in a group that does not write its workbook.
-		let old: Booking | null = null;
-		if (p.swap && !(await writes(t, orgId))) {
-			const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, p.swap));
-			if (b && b.person_key === p.personKey && HOLDS_SPOT.includes(b.state)) {
-				// Only a spot still ahead can be swapped out.
-				const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
-				if (os && zonedInstant(os.date, os.start_time, zone) > now) old = b;
-			}
-		}
-		const shifts = (await scoped.select(schema.shift, inArray(schema.shift.source_key, p.shiftKeys.length ? p.shiftKeys : ['']))).sort(
-			(a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.source_key.localeCompare(b.source_key)
-		);
-		out.gone += new Set(p.shiftKeys).size - shifts.length;
-		for (const s of shifts) {
-			const clash = await conflict(t, orgId, zone, p.personKey, s, old?.source_key, now);
-			if (clash?.kind === 'overlap') {
-				out.skipped.push({ spot: await placeAndTime(t, orgId, s), with: (await locationName(t, orgId, clash.with!)) ?? 'another spot' });
-				continue;
-			}
-			if (clash?.kind === 'there') {
-				out.already.push(s.source_key);
-				continue;
-			}
-			if (clash) {
-				out.gone += 1;
-				if (clash.kind === 'full') out.full += 1;
-				continue;
-			}
-			const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch }, now, sent, old?.source_key);
-			if (placed.ok) {
-				out.booked.push(placed.shiftKey);
-				bookingKeys.push(placed.bookingKey);
-			}
-			else {
-				out.gone += 1;
-				if (placed.why === NO_OPEN_ROW) out.full += 1;
-			}
-		}
-		if (old && out.booked.length) {
-			const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, old.shift_key));
-			const name = (await personName(t, orgId, p.personKey)) ?? 'Someone';
-			const at = os ? await shiftWords(t, orgId, os, zone, now) : 'a spot';
-			// S11: a swap moves the person; the delivery that served the old spot is flagged with the new spot's day.
-			const first = shifts.find((s) => out.booked.includes(s.source_key));
-			if (first) await flagForBooking(t, orgId, { by: p.by, batch }, old, { kind: 'moved', date: first.date }, todayIn(zone, now), out.booked);
-			await updateTracked(t, orgId, { by: p.by, batch, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
-				state: 'cancelled',
-				cancel_reason: 'swapped',
-				answered_at: now,
-				changed_by: 'volunteer'
+	const rejected = new Set<string>();
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const live = await verifyOpenRows(db, orgId, p.personKey, [...new Set(p.shiftKeys)], p.writer, rejected);
+		const sent = { queued: false };
+		let result: TakeResult;
+		try {
+			result = await inGroup(db, orgId, async (t): Promise<TakeResult> => {
+				const scoped = forOrg(t, orgId);
+				const out: TakeResult = { booked: [], gone: 0, full: 0, justTaken: [], skipped: [], swapped: false, already: [], planError: null };
+				// One batch for the bookings, the plans and the swap: one Undo reverses the whole save.
+				const batch = newBatch();
+				const bookingKeys: string[] = [];
+				// The booking to swap out: this person's own, holding a spot, in a group that does not write its workbook.
+				let old: Booking | null = null;
+				if (p.swap && !(await writes(t, orgId))) {
+					const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, p.swap));
+					if (b && b.person_key === p.personKey && HOLDS_SPOT.includes(b.state)) {
+						// Only a spot still ahead can be swapped out.
+						const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
+						if (os && zonedInstant(os.date, os.start_time, zone) > now) old = b;
+					}
+				}
+				const shifts = (await scoped.select(schema.shift, inArray(schema.shift.source_key, p.shiftKeys.length ? p.shiftKeys : ['']))).sort(
+					(a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.source_key.localeCompare(b.source_key)
+				);
+				out.gone += new Set(p.shiftKeys).size - shifts.length;
+				for (const s of shifts) {
+					const clash = await conflict(t, orgId, zone, p.personKey, s, old?.source_key, now);
+					if (clash?.kind === 'overlap') {
+						out.skipped.push({ spot: await placeAndTime(t, orgId, s), with: (await locationName(t, orgId, clash.with!)) ?? 'another spot' });
+						continue;
+					}
+					if (clash?.kind === 'there') {
+						out.already.push(s.source_key);
+						continue;
+					}
+					if (clash) {
+						out.gone += 1;
+						if (clash.kind === 'full') out.full += 1;
+						continue;
+					}
+					const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch, wantsBuddy: p.wantsBuddy ?? null }, now, sent, old?.source_key, live);
+					if (placed.ok) {
+						out.booked.push(placed.shiftKey);
+						bookingKeys.push(placed.bookingKey);
+					}
+					else {
+						out.gone += 1;
+						if (placed.why === NO_OPEN_ROW) out.full += 1;
+						if (placed.why === JUST_TAKEN) out.justTaken.push(s.source_key);
+					}
+				}
+				if (old && out.booked.length) {
+					const [os] = await scoped.select(schema.shift, eq(schema.shift.source_key, old.shift_key));
+					const name = (await personName(t, orgId, p.personKey)) ?? 'Someone';
+					const at = os ? await shiftWords(t, orgId, os, zone, now) : 'a spot';
+					// S11: a swap moves the person; the delivery that served the old spot is flagged with the new spot's day.
+					const first = shifts.find((s) => out.booked.includes(s.source_key));
+					if (first) await flagForBooking(t, orgId, { by: p.by, batch }, old, { kind: 'moved', date: first.date }, todayIn(zone, now), out.booked);
+					await updateTracked(t, orgId, { by: p.by, batch, words: `${name} swapped ${at} for another spot. The spot is open.` }, 'booking', old.source_key, {
+						state: 'cancelled',
+						cancel_reason: 'swapped',
+						answered_at: now,
+						changed_by: 'volunteer'
+					});
+					out.swapped = true;
+				}
+				if (p.sheets && bookingKeys.length) {
+					const saved = await saveSheetPlanIn(t, orgId, p.by, bookingKeys, answerOf(p.sheets), now, sent, batch);
+					// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
+					if (!saved.ok) out.planError = saved.why;
+				}
+				// Wants a buddy goes after the plan cells, as its own write (2026-12-07 call).
+				for (const key of bookingKeys) if (await queueWantsBuddyCell(t, orgId, key)) sent.queued = true;
+				return out;
 			});
-			out.swapped = true;
+		} catch (error) {
+			if (error instanceof RetryLiveCheck && attempt < 2) continue;
+			if (error instanceof RetryLiveCheck) {
+				return { booked: [], gone: p.shiftKeys.length, full: 0, justTaken: p.shiftKeys, skipped: [], swapped: false, already: [], planError: null };
+			}
+			throw error;
 		}
-		if (p.sheets && bookingKeys.length) {
-			const saved = await saveSheetPlanIn(t, orgId, p.by, bookingKeys, answerOf(p.sheets), now, sent, batch);
-			// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
-			if (!saved.ok) out.planError = saved.why;
-		}
-		return out;
-	});
-	if (sent.queued) await flush(db, orgId, now, p.writer);
-	return result;
+		if (sent.queued) await flush(db, orgId, now, p.writer);
+		return result;
+	}
+	return { booked: [], gone: p.shiftKeys.length, full: 0, justTaken: p.shiftKeys, skipped: [], swapped: false, already: [], planError: null };
 }
 
 /**
@@ -522,6 +663,7 @@ export async function answer(
 				shift_key: s.source_key,
 				state: 'booked',
 				plus_one: b.plus_one,
+				wants_buddy: b.wants_buddy,
 				source: b.source,
 				changed_by: who.as
 			});
@@ -532,6 +674,7 @@ export async function answer(
 			await queueWrite(t, orgId, filled.write);
 			// The new row carries the plan's Sheets plan and Return plan, as the cancelled row did (eight-volunteer run, 2026-12-07).
 			await queuePlanCells(t, orgId, filled.key);
+			await queueWantsBuddyCell(t, orgId, filled.key);
 			queued = true;
 			return { ok: true, words: `Saved. ${words}`, change, bookingKey: filled.key, personKey: b.person_key, shiftKey: s.source_key };
 		}

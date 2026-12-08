@@ -8,6 +8,9 @@ export type LocationRow = RowBase & {
 	days: string | null;
 	peopleWanted: number | null;
 	address: string | null;
+	/** Places' Send volunteers is ticked: the place is offered for booking. The old Locations tab offers every place. */
+	sendVolunteers: boolean;
+	priority: boolean;
 };
 
 /** A row with no name is a no-name problem and is not placed: a place is found by its name. */
@@ -26,7 +29,9 @@ export function parseLocations(grid: Grid, columns: Columns) {
 			quadrant: r.text('Quadrant'),
 			days: r.text('Days'),
 			peopleWanted: r.number('People wanted per shift'),
-			address: r.text('Address')
+			address: r.text('Address'),
+			sendVolunteers: true,
+			priority: false
 		};
 	});
 }

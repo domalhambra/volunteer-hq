@@ -223,16 +223,17 @@ describe('the outbox', () => {
 		const { db, orgId } = await group();
 		quiet();
 		await queueWrite(db, orgId, { ...statusUpdate, cells: { Volunteer: 'Made Up', Status: 'Tentative' }, expect: { Volunteer: '' } });
-		const s = scripted({ write: [{ ok: false, why: 'changed' }] });
+		const s = scripted({ write: [{ ok: false, why: 'changed', row: 4 }] });
 		expect(await drainWrites(db, orgId, NOW, s.writer)).toEqual({ written: 0, failed: 1 });
 		expect((s.calls[0].args[4] as { expect?: unknown }).expect).toEqual({ Volunteer: '' });
 		await drainWrites(db, orgId, min(60), s.writer);
 		expect(s.calls).toHaveLength(1);
 		const [w] = await writes(db, orgId);
 		expect(w.held_at).toEqual(NOW);
+		expect(w.tries).toBe(0);
 		expect(w.given_up_at).toBeNull();
 		expect(await writeProblems(db, orgId)).toEqual([
-			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', about: null, words: 'Held: the row changed in the workbook first' }
+			{ id: w.id, tab: 'Shifts', recordKey: 'row:abc', kind: 'held', row: 4, about: null, words: 'Row moved: ID beside a different shift' }
 		]);
 	});
 
@@ -482,7 +483,7 @@ describe('reads in a synced group', () => {
 		expect(g.wb['Shifts'][2][16]).toBe(stamped);
 	});
 
-	test('a copied open row gets its own ID on a synced read, and the next read offers both rows', async () => {
+	test('a copied open row gets its own ID on a synced read, and both rows are offered in the same run', async () => {
 		const { db, orgId } = await group();
 		quiet();
 		const wb = withShiftIds();
@@ -496,9 +497,9 @@ describe('reads in a synced group', () => {
 		const [first, copy] = [g.wb['Shifts'][8][16], g.wb['Shifts'][9][16]];
 		expect(first).toBe('o9');
 		expect(String(copy)).toMatch(/^[A-Za-z0-9_-]{12}$/);
-		// Until the next read, neither is offered: the ID was on two rows.
+		// Both rows count as open in this same run, and remain so on the next read.
 		const plaza = async () => (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.sheet_id, 'id5')))[0];
-		expect((await plaza()).open_sheet_ids).toEqual([]);
+		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
 		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
 		expect((await plaza()).open_sheet_ids).toEqual(['o9', copy]);
 	});
@@ -841,5 +842,94 @@ describe('With circulator on the booking\'s own row', () => {
 		await drainWrites(db, orgId, secs(1), scripted({ write: [{ ok: false, why: 'formula' }] }).writer);
 		const said = [...log.mock.calls, ...err.mock.calls].flat().join('\n');
 		for (const value of ['34567', 'Avery Example', 'Example Market']) expect(said).not.toContain(value);
+	});
+
+	test('People updates expect Name and hold with row number on partial sort, without cell values in Problems or logs', async () => {
+		const { db, orgId, g } = await syncedGroup();
+		const wb = makeWorkbook();
+		const pHeaders = [...wb['People'][0], 'Requested buddy', 'ID'];
+		const people = wb['People'].slice(1).map((r, i) => [...r, null, `pid${i + 1}`]);
+		g.wb['People'] = [pHeaders, ...people];
+		await runRead(db, orgId, secs(1), g.fetch, { token });
+		await queueWrite(db, orgId, {
+			tab: 'People',
+			sheetId: 'pid1',
+			kind: 'update',
+			cells: { 'Requested buddy': 'Zelda Secret' },
+			recordKey: 'email:avery@example.org',
+			about: "Avery's buddy request"
+		});
+		const [queued] = await writes(db, orgId);
+		expect(queued.expect).toEqual({ Name: 'Avery Example' });
+
+		// Matching Name writes normally.
+		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
+
+		// Partial sort swaps Name beside pid1 onto another person: skipped, kept owed (not given up), reported with tab + row + kind only.
+		const nameCol = pHeaders.indexOf('Name');
+		g.wb['People'][1][nameCol] = 'Someone Else Entirely';
+		await queueWrite(db, orgId, {
+			tab: 'People',
+			sheetId: 'pid1',
+			kind: 'update',
+			cells: { 'Requested buddy': 'Private Buddy Value' },
+			recordKey: 'email:avery@example.org',
+			about: "Avery's buddy request"
+		});
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 0, failed: 1 });
+		const logText = err.mock.calls.flat().join(' ');
+		expect(logText).not.toContain('Someone Else Entirely');
+		expect(logText).not.toContain('Avery Example');
+		expect(logText).not.toContain('Private Buddy Value');
+		const blocked = (await writes(db, orgId)).find((w) => w.held_at)!;
+		expect(blocked.written_at).toBeNull();
+		expect(blocked.given_up_at).toBeNull();
+		expect(blocked.tries).toBe(0);
+		expect(blocked.row_number).toBe(2);
+		const problems = await writeProblems(db, orgId);
+		expect(problems).toContainEqual({
+			id: blocked.id,
+			tab: 'People',
+			recordKey: 'email:avery@example.org',
+			kind: 'held',
+			row: 2,
+			about: "Avery's buddy request",
+			words: 'Row moved: ID beside a different person'
+		});
+		expect(JSON.stringify(problems)).not.toContain('Private Buddy Value');
+		expect(JSON.stringify(problems)).not.toContain('Someone Else Entirely');
+	});
+
+	test('in-flight change compares against pre-change identity values, not the queued new value', async () => {
+		const { db, orgId, g } = await syncedGroup();
+		const sHeaders = g.wb['Shifts'][0];
+		const idCol = sHeaders.indexOf('ID');
+		const volCol = sHeaders.indexOf('Volunteer');
+		const openId = 'id-open-1';
+		// Make row 2 open on the workbook.
+		g.wb['Shifts'][1][idCol] = openId;
+		g.wb['Shifts'][1][volCol] = '';
+		g.wb['Shifts'][1][sHeaders.indexOf('Status')] = '';
+		await runRead(db, orgId, secs(1), g.fetch, { token });
+
+		// Booking fills the open row (`Volunteer: ''` -> `'Avery Example'`), expecting pre-change `Volunteer: ''`.
+		await queueWrite(db, orgId, {
+			tab: 'Shifts',
+			sheetId: openId,
+			kind: 'update',
+			cells: { Volunteer: 'Avery Example', Status: 'Booked' },
+			expect: { Volunteer: '' },
+			recordKey: `row:${openId}`
+		});
+		// Second update before drain (`With circulator`) via replaceUntried keeps pre-change `Volunteer: ''`.
+		expect(
+			await replaceUntried(db, orgId, { tab: 'Shifts', sheetId: openId, cells: { [CIRC]: '25' }, expect: {} })
+		).toBe(true);
+		const [pending] = await writes(db, orgId);
+		expect(pending.expect?.Volunteer).toBe('');
+		// Because the sheet still holds `''` before writing, the combined write lands cleanly.
+		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
+		expect(g.wb['Shifts'][1][volCol]).toBe('Avery Example');
 	});
 });

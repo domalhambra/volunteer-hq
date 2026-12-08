@@ -7,6 +7,7 @@
 	import SheetsForm from '../../../../lib/components/SheetsForm.svelte';
 	import ReportForm from '../../../../lib/components/ReportForm.svelte';
 	import { dateWords, monthDayWords, phoneWords, shortDateWords, timeWords } from '../../../../lib/schedule/dates';
+	import { priorityPrefix } from '../../../../lib/schedule/priorities';
 	import { jobAction, withFrom } from '../../../../lib/components/jobLink';
 	import StopDisc from '../../../../lib/components/StopDisc.svelte';
 	import StopStrip from '../../../../lib/components/StopStrip.svelte';
@@ -29,7 +30,7 @@
 		confirmed: 'Confirmed',
 		booked: 'Booked',
 		pencilled: 'Tentative',
-		moved: 'Moved',
+		moved: 'Rescheduled',
 		cancelled: 'Cancelled',
 		declined: 'Said no',
 		lapsed: 'Never answered'
@@ -367,7 +368,7 @@
 					{#each data.spots as sp (sp.shiftKey)}
 						<div class="shiftrow">
 							<span>
-								<strong>{sp.where}</strong>, {dateWords(sp.date)}, {timeWords(sp.start, sp.end)} · {sp.open} open
+								<strong>{priorityPrefix(sp.priority)}{sp.where}</strong>, {dateWords(sp.date)}, {timeWords(sp.start, sp.end)} · {sp.open} open
 								<br /><span class="quiet">{sp.reasons.join(' · ')}</span>
 							</span>
 							{#if data.canAnswer}
@@ -502,8 +503,14 @@
 								{first} asked for a buddy named "{data.buddy.typed}". It matches no one on People.
 							{/if}
 						</p>
-					{:else}
+					{:else if !data.buddy.wantsOn.length}
 						<p class="quiet">No buddy requested.</p>
+					{/if}
+					{#if data.buddy.wantsOn.length}
+						<p>{first} wants a buddy on {data.buddy.wantsOn.length === 1 ? 'this shift' : 'these shifts'}:</p>
+						<ul>
+							{#each data.buddy.wantsOn as w (w.key)}<li>{w.words}</li>{/each}
+						</ul>
 					{/if}
 					{#each data.buddy.askedBy as a (a.key)}
 						<p><a href={`/people/${encodeURIComponent(a.key)}`}>{a.name}</a> asked to go with {first}.</p>
@@ -547,6 +554,8 @@
 							{/if}
 							{#if p.ankits_category}<div><dt>Category</dt><dd>{p.ankits_category}</dd></div>{/if}
 							{#if p.list_year !== null}<div><dt>List year</dt><dd>{p.list_year}</dd></div>{/if}
+							<!-- People's Welcome email sent, as the workbook's script stamped it. The app never writes it. -->
+							{#if p.welcome_sent}<div><dt>Welcome email sent</dt><dd>{p.welcome_sent}</dd></div>{/if}
 						</dl>
 					{/if}
 				</div>

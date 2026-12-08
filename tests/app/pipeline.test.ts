@@ -85,11 +85,11 @@ describe('the Pipeline rows', () => {
 		expect(pl.stops.find((s) => s.n === 4)!.fix).toBeNull();
 	});
 
-	test('priority-place shifts come first, then the soonest', async () => {
+	test('priority-place shifts come first (★ then ◆), then the soonest', async () => {
 		await shift('s14', 'pl-sam', '2026-12-14');
 		await shift('s18', 'pl-fix', '2026-12-18');
 		await shift('s15', 'pl-sam', '2026-12-15');
-		await db.insert(schema.priority).values({ ...mirrored('pr1'), week_of: '2026-12-14', place_or_event_1: 'Fixture Park', place_or_event_1_key: 'pl-fix' });
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Fixture Park', place_key: 'fixture park', date: '2026-12-18', row_number: 2 });
 		await person('pa', 'Avery Sample');
 		await person('pb', 'Rowan Example');
 		await person('pc', 'Finley Mock');
@@ -385,7 +385,7 @@ describe('the stop rows as the mockup draws them (M7 to M11)', () => {
 	test('stop 3: late handoffs first, then the soonest shift, even before a priority place (M9)', async () => {
 		await shift('s14', 'pl-fix', '2026-12-14');
 		await shift('s16', 'pl-sam', '2026-12-16');
-		await db.insert(schema.priority).values({ ...mirrored('pr1'), week_of: '2026-12-14', place_or_event_1: 'Fixture Park', place_or_event_1_key: 'pl-fix' });
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Fixture Park', place_key: 'fixture park', date: '2026-12-14', row_number: 2 });
 		await person('alex', 'Alex Sample', { can_run_sheets: true, home_quadrant: 'NE' });
 		await person('morgan', 'Morgan Fixture', { can_run_sheets: true, home_quadrant: 'SE' });
 		await person('pr', 'Rowan Example');
@@ -426,7 +426,7 @@ describe('the stop rows as the mockup draws them (M7 to M11)', () => {
 		expect(one.map((r) => r.name)).toEqual(['Avery Sample', 'Rowan Example']);
 		expect(sortNote('signup')).toBe('Longest wait first.');
 		expect(sortNote('sheets')).toBe('Late handoffs first, then the soonest shift.');
-		expect(sortNote('assigned')).toBe('Shifts at a priority place (★) first, then the soonest shift.');
+		expect(sortNote('assigned')).toBe('Shifts at a priority place (★, then ◆) first, then the soonest shift.');
 	});
 
 	test('stop 3, sheets already in hand with no giver on record: a neutral in-hand chip, never the red "?"', async () => {

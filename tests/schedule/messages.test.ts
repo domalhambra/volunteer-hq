@@ -114,7 +114,7 @@ describe('the report, sheets and Onboarding form messages', () => {
 		expect(m).toMatchObject({ about: 'report:b1', kind: 'report', to: ['avery@example.org'], bcc: false, personKey: 'p1', toName: 'Avery' });
 		expect(m.subject).toBe('How did it go at Example Market?');
 		expect(m.body).toContain('Hi Avery. Thank you for going to Example Market today.');
-		expect(m.body).toContain(`How did it go? Your signature collection report takes a minute. Tell us here: ${link}/report?booking=b1`);
+		expect(m.body).toContain(`How did it go? The link opens a short 3-question check-in: ${link}/report?booking=b1`);
 		expect(m.body).toContain("We'll ask about how many signatures you got and how the signed sheets get back to us.");
 		expect(m.body.endsWith('Thanks,\nMade-up Group')).toBe(true);
 	});

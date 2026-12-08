@@ -23,24 +23,40 @@ beforeEach(async () => {
 describe('the Today board', () => {
 	test('one tile per job in pipeline order, each a link; zero is quiet', async () => {
 		const tiles = await todayBoard(db, await group(), NOW);
-		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'checkin', 'phone', 'fix']);
+		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'priority', 'phone', 'fix']);
+		expect(tiles.find((t) => t.key === 'new')?.words).toBe('New volunteers we need to call');
+		expect(tiles.find((t) => t.key === 'open')?.words).toBe('Unassigned shifts');
 		for (const t of tiles) {
 			expect(t.href.startsWith('/')).toBe(true);
 			if (t.n === 0) expect(t.state).toBe('done');
 		}
 	});
 
-	test('a booked person within 2 days who has not confirmed is a check-in, in red', async () => {
+	test('unfilled priority spots (★ and ◆) are counted, without a to-check-in tile', async () => {
+		// The made-up events are offered (Send volunteers ticked); an event that is not is counted nowhere.
+		await db.update(schema.event).set({ bookable: true }).where(eq(schema.event.org_id, orgId));
 		const tiles = await todayBoard(db, await group(), NOW);
-		const checkIn = tiles.find((t) => t.key === 'checkin')!;
-		expect(checkIn.n).toBeGreaterThan(0);
-		expect(checkIn.state).toBe('act');
+		expect(tiles.find((t) => t.key === 'checkin')).toBeUndefined();
+		const priority = tiles.find((t) => t.key === 'priority')!;
+		expect(priority.n).toBe(5);
+		expect(priority.state).toBe('act');
+		expect(priority.sub).toContain('★');
+		expect(priority.sub).toContain('◆');
+		await db.update(schema.place).set({ priority: false }).where(eq(schema.place.org_id, orgId));
+		await db.delete(schema.priority_star).where(eq(schema.priority_star.org_id, orgId));
+		const cleared = (await todayBoard(db, await group(), NOW)).find((t) => t.key === 'priority')!;
+		expect(cleared.n).toBe(0);
+		expect(cleared.state).toBe('done');
+		await db.insert(schema.priority_star).values({ org_id: orgId, place: 'Test Plaza', place_key: 'place:test plaza', date: '2025-12-05', row_number: 2 });
+		const withStar = (await todayBoard(db, await group(), NOW)).find((t) => t.key === 'priority')!;
+		expect(withStar.n).toBeGreaterThan(0);
+		expect(withStar.state).toBe('act');
 	});
 
 	test('with the petition on, the sheet tiles join, after the schedule ones', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const keys = (await todayBoard(db, await group(), NOW)).map((t) => t.key);
-		expect(keys).toEqual(['call', 'new', 'open', 'checkin', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
+		expect(keys).toEqual(['call', 'new', 'open', 'priority', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
 	});
 });
 
@@ -49,7 +65,7 @@ describe('the Today panel and the Pipeline (PF24)', () => {
 		const { pipelineLate } = await import('../../src/lib/server/app/pipeline');
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const tiles = await todayBoard(db, await group(), NOW);
-		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'checkin', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
+		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'priority', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
 		const late = await pipelineLate(db, await group(), NOW);
 		expect(Number.isInteger(late)).toBe(true);
 		expect(late).toBeGreaterThanOrEqual(0);

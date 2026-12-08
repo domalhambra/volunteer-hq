@@ -22,20 +22,20 @@
 	{:else if screen === 'notfound' && form && 'setupUrl' in form}
 		<h1>We couldn't find you</h1>
 		<p role="status">{typed} is not on our volunteer list.</p>
-		<p>Check it and try again. If you are new, fill in the Onboarding form first. An organizer then sends you your own link.</p>
+		<p>Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your own link.</p>
 		<form method="POST">
 			<input type="hidden" name="who" value={typed} />
 			<input type="hidden" name="retry" value="1" />
 			<p><Button variant="primary">Try again</Button></p>
 		</form>
 		{#if form.setupUrl}
-			<p><a class="textlink" href={form.setupUrl}>Open the Onboarding form</a></p>
+			<p><a class="textlink" href={form.setupUrl}>Open the volunteer sign-up form</a></p>
 		{:else}
-			<p>Ask your organizer for the Onboarding form.</p>
+			<p>Ask your organizer for the volunteer sign-up form.</p>
 		{/if}
 	{:else}
 		<h1>Book a shift</h1>
-		<p>Type the phone number or email you gave us when you joined. This will take you to a page to see shifts to book and shifts you've already booked.</p>
+		<p>Type the phone number or email you gave us when you signed up. This will take you to a page to see shifts to book and shifts you've already booked.</p>
 		{#if problem}<p class="attention" role="alert">{problem}</p>{/if}
 		<form method="POST" class="find">
 			<label for="who"><strong>Your phone number or email</strong></label>

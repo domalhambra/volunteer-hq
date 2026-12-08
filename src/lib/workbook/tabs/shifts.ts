@@ -1,5 +1,5 @@
 import { parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
-import { TABS, type Grid } from '../shape';
+import { TABS, WANTS_BUDDY_HEADER, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -24,6 +24,8 @@ export type ShiftRow = RowBase & {
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
+	/** Wants a buddy: Yes is true, No is false; blank, other words or no column is null. */
+	wantsBuddy: boolean | null;
 };
 
 /**
@@ -69,7 +71,8 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			deliverer: r.text('Deliverer'),
 			withCirculator: r.number('With circulator'),
 			inFieldHands: r.number('In field hands'),
-			validated: r.number('Validated')
+			validated: r.number('Validated'),
+			wantsBuddy: r.has(WANTS_BUDDY_HEADER) ? r.yes(WANTS_BUDDY_HEADER) : null
 		};
 	});
 }

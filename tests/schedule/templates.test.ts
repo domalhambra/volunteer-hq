@@ -4,8 +4,8 @@ import { checkTemplate, renderTemplate, usable, EMAILS, MANY_LINE, LINK_FILL_INS
 const t = (subject: string, body: string) => ({ subject, body });
 
 describe('EMAILS', () => {
-	it('lists the 13 emails', () => {
-		expect(Object.keys(EMAILS)).toHaveLength(13);
+	it('lists the 14 emails', () => {
+		expect(Object.keys(EMAILS)).toHaveLength(14);
 		expect(EMAILS.ask.may).not.toContain('with line');
 		expect(EMAILS['reminder-place'].bcc).toBe(true);
 		expect(EMAILS.free.bcc).toBe(true);

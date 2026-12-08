@@ -134,6 +134,7 @@ describe('parseStatus', () => {
 		['Asked', 'pencilled'],
 		['tentative', 'booked'],
 		['CONFIRMED', 'confirmed'],
+		['Rescheduled', 'moved'],
 		[' Moved ', 'moved'],
 		['Cancelled', 'cancelled'],
 		['Maybe', null],

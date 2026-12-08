@@ -246,11 +246,11 @@ describe('problems and home', () => {
 		await db.update(schema.org).set({ workbook_id: SHEET_ID, mode: 'synced' }).where(eq(schema.org.id, orgId));
 		const base = { tab: 'Shifts', kind: 'update' as const, cells: { Volunteer: 'Zelda-Private-Name' }, created_at: new Date() };
 		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'a', record_key: 'row:a', tries: 5, given_up_at: new Date() });
-		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date(), about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm' });
+		await forOrg(db, orgId).insert(schema.sheet_write, { ...base, sheet_id: 'b', record_key: 'row:b', held_at: new Date(), last_error: 'changed', row_number: 12, about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm' });
 		const data = (await problemsLoad(event('organizer'))) as never as { writes: Record<string, unknown>[] };
 		expect(data.writes).toEqual([
 			{ id: expect.any(String), tab: 'Shifts', column: null, about: null, words: 'Not written to the workbook' },
-			{ id: expect.any(String), tab: 'Shifts', column: null, about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm', words: 'Held: the row changed in the workbook first' }
+			{ id: expect.any(String), tab: 'Shifts', row: 12, column: null, about: 'Made-up Person at Test Plaza, Friday, December 5, 4 to 6 pm', words: 'Row moved: ID beside a different shift' }
 		]);
 		expect(JSON.stringify(data)).not.toContain('Zelda-Private-Name');
 	});
@@ -350,30 +350,30 @@ describe('the Email templates line', () => {
 	const draw = async () =>
 		render(connectPage as never, { props: { data: await connectLoad(event('organizer')), form: null } as never }).body.replace(/<!--[^>]*-->/g, '');
 
-	test('13 rows with one red: the count says one needs a look and links to Problems', async () => {
+	test('14 rows with one red: the count says one needs a look and links to Problems', async () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, [keys[0]]);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: 14, needLook: 1 });
 		const body = await draw();
-		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 needs a look.');
+		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 14 emails read, 1 needs a look.');
 		expect(body).toContain('href="/home/problems"');
 	});
 
 	test('a key with no row counts as needing a look while any row exists', async () => {
 		await connected();
 		await db.delete(schema.email_template);
-		await addRows(keys.slice(0, 12), []);
+		await addRows(keys.slice(0, 13), []);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 12, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
 	});
 
 	test('all ready when nothing needs a look', async () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, []);
-		expect(await draw()).toContain('Email templates: 13 emails read, all ready.');
+		expect(await draw()).toContain('Email templates: 14 emails read, all ready.');
 	});
 
 	test('no rows at all: the app uses its own words', async () => {

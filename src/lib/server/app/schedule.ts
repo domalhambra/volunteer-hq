@@ -36,6 +36,8 @@ export type PersonOnShift = {
 	sheet: { words: string; tone: Tone } | null;
 	/** Requested buddy: the matched buddy's first name ("with Sam"); null when none or no match. */
 	buddy?: string | null;
+	/** Shifts' Wants a buddy for this booking: true, false, or null when not asked (2026-12-07 call). */
+	wantsBuddy?: boolean | null;
 };
 
 export type ShiftView = {
@@ -50,6 +52,12 @@ export type ShiftView = {
 		name: string;
 		address: string | null;
 		private: boolean;
+		/**
+		 * Offered for booking: a place's Send volunteers is ticked, an event is
+		 * bookable. Not offered, its open spots are offered nowhere; shifts with
+		 * people on them still show to those people and to organizers.
+		 */
+		offered: boolean;
 		/** A place's Quadrant as typed (NW, Northwest, ...); null for an event. */
 		quadrant?: string | null;
 		/** A place whose spot is not set yet (the Place to be confirmed flag). */
@@ -216,7 +224,7 @@ export async function describeShifts(
 		if (s.place_key) {
 			const p = placeBy.get(s.place_key);
 			if (!p || p.archived) continue;
-			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false, quadrant: p.quadrant, toConfirm: p.to_confirm };
+			where = { kind: 'place', key: p.source_key, name: p.name, address: p.address, private: false, offered: p.send_volunteers, quadrant: p.quadrant, toConfirm: p.to_confirm };
 		} else if (s.event_key) {
 			const e = eventBy.get(s.event_key);
 			if (!e || e.archived) continue;
@@ -226,7 +234,8 @@ export async function describeShifts(
 				key: e.source_key,
 				name: e.event ?? 'An event',
 				address: e.address,
-				private: e.private
+				private: e.private,
+				offered: e.bookable
 			};
 		}
 		if (!where) continue;
@@ -255,7 +264,8 @@ export async function describeShifts(
 					}),
 					source: b.source,
 					sheet: tags.get(b.source_key) ?? null,
-					buddy: buddyOf.get(b.person_key) ?? null
+					buddy: buddyOf.get(b.person_key) ?? null,
+					wantsBuddy: b.wants_buddy
 				};
 			})
 			.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || a.name.localeCompare(b.name));

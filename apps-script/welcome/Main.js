@@ -1,0 +1,217 @@
+/**
+ * The Welcome email's Google calls. The rules are in Core.js.
+ * Spec: docs/superpowers/specs/2026-12-07-welcome-email-script-design.md
+ * Install guide: docs/runbooks/welcome-email-script.md
+ *
+ * It writes only People's Welcome email sent column. Logs carry row numbers and
+ * counts, never a name, an email or a link.
+ */
+
+var WELCOME_PEOPLE = 'People';
+var WELCOME_TEMPLATES = 'Email templates';
+var WELCOME_FAILURE_KEY = 'welcomeFailureMailedOn';
+var WELCOME_BASELINE_KEY = 'welcomeBaselineDone';
+
+/** Run by both triggers. One run at a time. */
+function runWelcome() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) {
+		console.log('Welcome email: another run is going; this one stopped.');
+		return;
+	}
+	try {
+		welcomeRun_();
+	} catch (err) {
+		welcomeFail_('The run stopped on an error: ' + welcomeErrorKind_(err) + '.');
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+/** The edit trigger: acts only on edits to People. */
+function onEditWelcome(e) {
+	var sheet = e && e.range && e.range.getSheet();
+	if (!sheet || sheet.getName() !== WELCOME_PEOPLE) return;
+	runWelcome();
+}
+
+/**
+ * Run once by the installer. First, once only, the baseline: every People row
+ * already at Onboarding call done gets Already onboarded and no email, so the
+ * first timed run cannot email them. Then it removes this script's old triggers
+ * and adds the two it needs. Only triggers that call runWelcome or onEditWelcome
+ * are removed, so the workbook's own script, in the same project, keeps its triggers.
+ */
+function installTriggers() {
+	welcomeBaseline_();
+	ScriptApp.getProjectTriggers().forEach(function (t) {
+		var fn = t.getHandlerFunction();
+		if (fn === 'runWelcome' || fn === 'onEditWelcome') ScriptApp.deleteTrigger(t);
+	});
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	ScriptApp.newTrigger('onEditWelcome').forSpreadsheet(ss).onEdit().create();
+	ScriptApp.newTrigger('runWelcome').timeBased().everyMinutes(5).create();
+	console.log('Welcome email: 2 triggers installed.');
+}
+
+/**
+ * The one-time baseline. Skipped when the welcomeBaselineDone property is set.
+ * Writes only Welcome email sent, leaves formulas and filled cells as they are,
+ * and sends and drafts nothing. Throws when People cannot be read, so the
+ * triggers are not installed before the baseline is done.
+ */
+function welcomeBaseline_() {
+	var props = PropertiesService.getScriptProperties();
+	if (props.getProperty(WELCOME_BASELINE_KEY)) {
+		console.log('Welcome email: the baseline was already done; skipped.');
+		return;
+	}
+	var people = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WELCOME_PEOPLE);
+	if (!people) throw new Error('The People tab is missing.');
+	var values = people.getDataRange().getValues();
+	var marked = 0;
+	if (values.length >= 2) {
+		var columns = findColumns(values[0]);
+		if (columns.missing.length) {
+			throw new Error('People is missing these columns: ' + columns.missing.join(', ') + '.');
+		}
+		var rows = values.slice(1);
+		var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
+		var mark = baselineRows(rows, columns, formulas);
+		// Write each run of marked rows with one setValues; other cells are not touched.
+		for (var i = 0; i < rows.length; i++) {
+			if (!mark[i]) continue;
+			var end = i;
+			while (end + 1 < rows.length && mark[end + 1]) end++;
+			var run = [];
+			for (var j = i; j <= end; j++) run.push([WELCOME_BASELINE_STAMP]);
+			people.getRange(i + 2, columns.stamp + 1, run.length, 1).setValues(run);
+			marked += run.length;
+			i = end;
+		}
+		if (marked) SpreadsheetApp.flush();
+	}
+	console.log('Welcome email: baseline marked ' + marked + ' rows Already onboarded.');
+	props.setProperty(
+		WELCOME_BASELINE_KEY,
+		Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')
+	);
+}
+
+function welcomeRun_() {
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	var templatesSheet = ss.getSheetByName(WELCOME_TEMPLATES);
+	if (!templatesSheet) {
+		welcomeFail_('The Email templates tab is missing.');
+		return;
+	}
+	var t = readTemplateRows(templatesSheet.getDataRange().getValues());
+	if (t.mode === 'off') return;
+
+	var me = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+	if (!t.sendAs || t.sendAs.toLowerCase() !== me) {
+		welcomeFail_('The script is not running as the send as address on Email templates, so nothing was drafted or sent.');
+		return;
+	}
+
+	var problems = checkTemplate(t.subject, t.body);
+	if (problems.length) {
+		welcomeFail_(problems.map(function (p) { return p.words; }).join('\n'));
+		return;
+	}
+	if (ss.getSpreadsheetTimeZone() !== Session.getScriptTimeZone()) {
+		welcomeFail_('The workbook and the script are set to different time zones. Set both to Eastern time.');
+		return;
+	}
+
+	var people = ss.getSheetByName(WELCOME_PEOPLE);
+	if (!people) {
+		welcomeFail_('The People tab is missing.');
+		return;
+	}
+	var values = people.getDataRange().getValues();
+	if (values.length < 2) return;
+	var columns = findColumns(values[0]);
+	if (columns.missing.length) {
+		welcomeFail_('People is missing these columns: ' + columns.missing.join(', ') + '.');
+		return;
+	}
+	var rows = values.slice(1);
+	var formulas = people.getRange(2, columns.stamp + 1, rows.length, 1).getFormulas().map(function (r) { return r[0]; });
+	var due = dueRows(rows, columns, formulas);
+
+	var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+	var counts = { sent: 0, drafted: 0, noEmail: 0, failed: 0 };
+	var failedRows = [];
+	for (var i = 0; i < rows.length; i++) {
+		if (due[i] === 'skip') continue;
+		var rowNumber = i + 2;
+		var stampCell = people.getRange(rowNumber, columns.stamp + 1);
+		if (due[i] === 'no-email') {
+			stampCell.setValue(stampFor('no-email', today));
+			SpreadsheetApp.flush();
+			counts.noEmail++;
+			console.log('Welcome email: row ' + rowNumber + ' has no email.');
+			continue;
+		}
+		if (t.mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) {
+			console.log('Welcome email: the daily quota is used up; stopped for today.');
+			break;
+		}
+		var cells = rows[i];
+		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
+		var to = String(cells[columns.email]).trim();
+		try {
+			if (t.mode === 'send') {
+				GmailApp.sendEmail(to, mail.subject, mail.body);
+				stampCell.setValue(stampFor('sent', today));
+				counts.sent++;
+			} else {
+				GmailApp.createDraft(to, mail.subject, mail.body);
+				stampCell.setValue(stampFor('drafted', today));
+				counts.drafted++;
+			}
+			SpreadsheetApp.flush();
+			console.log('Welcome email: row ' + rowNumber + ' done.');
+		} catch (err) {
+			counts.failed++;
+			failedRows.push(rowNumber);
+			console.log('Welcome email: row ' + rowNumber + ' failed: ' + welcomeErrorKind_(err) + '.');
+		}
+	}
+	console.log(
+		'Welcome email: ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
+		counts.noEmail + ' with no email, ' + counts.failed + ' failed.'
+	);
+	if (failedRows.length) {
+		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
+	}
+}
+
+/** The kind of an error, never its message: a message can quote a cell. */
+function welcomeErrorKind_(err) {
+	return (err && err.name) || 'Error';
+}
+
+/** Logs the problem, and mails the account running the script at most once a day. */
+function welcomeFail_(words) {
+	console.log('Welcome email stopped: ' + words);
+	try {
+		var props = PropertiesService.getScriptProperties();
+		var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+		if (props.getProperty(WELCOME_FAILURE_KEY) === today) return;
+		var me = Session.getEffectiveUser().getEmail();
+		if (!me) return;
+		MailApp.sendEmail(
+			me,
+			'Volunteer HQ: the Welcome email script needs a look',
+			'The Welcome email script in ' + SpreadsheetApp.getActiveSpreadsheet().getName() + ' did not finish.\n\n' +
+				words + '\n\n' +
+				'Fix it in the workbook and the script tries again within five minutes. ' +
+				'You get this email at most once a day.'
+		);
+		props.setProperty(WELCOME_FAILURE_KEY, today);
+	} catch (err) {
+		console.log('Welcome email: the failure email could not be sent: ' + welcomeErrorKind_(err) + '.');
+	}
+}

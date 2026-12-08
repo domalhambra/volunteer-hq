@@ -2,17 +2,18 @@
 	import type { PageProps } from './$types';
 	import Button from '../../../../../lib/components/Button.svelte';
 	import OpenSpots from '../../../../../lib/components/OpenSpots.svelte';
+	import BuddyQuestion from '../../../../../lib/components/BuddyQuestion.svelte';
 	import { whatHappensNext } from '../../../../../lib/schedule/sheets';
 	import { mapsUrl } from '../../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const sheetAnswers = $derived([
 		['have', 'Yes, I have sheets'],
 		...(data.printOwn ? [['print', "I'll print my own"]] : []),
-		['pickup', "I'll pick some up"],
-		['dropoff', 'Please drop some off']
+		['pickup', 'I can pick them up'],
+		['dropoff', 'I will need them dropped off']
 	]);
 	const dropWords = 'Your organizer will confirm where to bring them.';
-	// A matched person is not offered the address; the next page says the organizer will confirm it (S18).
+	// No address is asked (Dec 8); a matched person's drop-off reads that the organizer will confirm where (S18).
 	const sheetsStep = $derived(data.confirmAddress ? dropWords : data.has ? whatHappensNext(data.has) : null);
 	// After a filter key the page comes back from the form's answer: the typed details, the filter, and its spots.
 	const back = $derived(form?.filtered ? form : null);
@@ -30,6 +31,7 @@
 		<h1>{data.first ? `You're in, ${data.first}` : "You're in"}</h1>
 		{#each data.notes as n, i (i)}<p class="attention">{n}</p>{/each}
 		{#if data.notes.length}<p class="quiet">Pick another from this form, or the organizer will find you one.</p>{/if}
+		{#if data.buddy}<p>{data.buddy}</p>{/if}
 		{#if data.took.length}
 			<section class="paper panel">
 				<div class="plate"><h2>Your spots</h2><span class="label">{data.took.length} {data.took.length === 1 ? 'spot' : 'spots'}</span></div>
@@ -82,6 +84,10 @@
 			</div>
 		</section>
 		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
+		<section class="paper panel buddy">
+			<div class="plate"><h2>A buddy (if you picked a spot)</h2><span class="label">You can skip this</span></div>
+			<BuddyQuestion form="join-form" answer={typed?.buddy ?? null} mate={typed?.mate ?? ''} />
+		</section>
 		{#if data.petition}
 			<section class="paper panel">
 				<div class="plate"><h2>Petition sheets (if you picked a spot)</h2><span class="label">You can skip this</span></div>
@@ -96,11 +102,6 @@
 						<label for="sheets">About how many sheets? (you can skip this)</label>
 						<input id="sheets" type="number" inputmode="numeric" min="0" name="sheets" form="join-form" value={typed?.sheetsText ?? ''} />
 						<span class="quiet">A guess is fine.</span>
-					</div>
-					<div class="field">
-						<label for="address">If you chose "Please drop some off", where should we bring them?</label>
-						<input id="address" type="text" name="address" form="join-form" autocomplete="street-address" value={typed?.address ?? ''} />
-						<span class="quiet">If you have signed up before, your organizer will confirm where to bring them.</span>
 					</div>
 				</div>
 			</section>
@@ -162,6 +163,9 @@
 		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: var(--space-1) var(--gap-item);
+	}
+	.buddy :global(.q) {
+		border-top: 0;
 	}
 	.steps {
 		margin: 0;

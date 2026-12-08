@@ -8,6 +8,8 @@ import { addDays, mondayOf, shortName, todayIn, zonedInstant } from '../../sched
 import { clearsNew, stillNew } from '../../schedule/personWords';
 import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
 import { fitScore, type FitPerson } from '../../schedule/fit';
+import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
+import { loadPrioritySource } from './priorities';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
@@ -168,7 +170,7 @@ async function opened(
 }
 
 
-export type Spot = { shiftKey: string; where: string; date: string; start: string; end: string; open: number; reasons: string[]; score: number };
+export type Spot = { shiftKey: string; where: string; date: string; start: string; end: string; open: number; reasons: string[]; score: number; priority: PriorityKind };
 
 /**
  * Open spots that suit one person, best fit first, then soonest. A spot fits
@@ -189,7 +191,7 @@ export async function spotsFor(
 	const scoped = forOrg(db, orgId);
 	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
 	if (!p) return [];
-	const [shifts, availability, bookings, allShifts, labels, links, places, contacts] = await Promise.all([
+	const [shifts, availability, bookings, allShifts, labels, links, places, contacts, prioritySource] = await Promise.all([
 		shiftsBetween(db, orgId, today, addDays(today, opts.days ?? 14), { seesPrivate: true }, zone),
 		scoped.select(schema.availability, eq(schema.availability.person_key, personKey)),
 		scoped.select(schema.booking, eq(schema.booking.person_key, personKey)),
@@ -197,7 +199,8 @@ export async function spotsFor(
 		scoped.select(schema.label),
 		scoped.select(schema.person_label, eq(schema.person_label.person_key, personKey)),
 		scoped.select(schema.place),
-		scoped.select(schema.contact, eq(schema.contact.person_key, personKey))
+		scoped.select(schema.contact, eq(schema.contact.person_key, personKey)),
+		loadPrioritySource(db, orgId, today)
 	]);
 	const shiftOf = new Map(allShifts.map((x) => [x.source_key, x]));
 	const holding = bookings.filter((b) => HOLDS_SPOT.includes(b.state));
@@ -210,7 +213,7 @@ export async function spotsFor(
 	const cantHelp = contacts.filter((c) => c.kind === 'cant-help').sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.at ?? null;
 	const out: Spot[] = [];
 	for (const s of shifts) {
-		if (s.open <= 0 || heldKeys.has(s.key)) continue;
+		if (s.open <= 0 || !s.where.offered || heldKeys.has(s.key)) continue;
 		// A shift that has already started, in the group's zone, is no spot to offer.
 		if (zonedInstant(s.date, s.start, zone) <= now) continue;
 		const end = shiftEnd(s.start, s.end);
@@ -237,8 +240,15 @@ export async function spotsFor(
 			area: s.where.kind === 'place' ? (placeArea.get(s.where.key) ?? null) : null
 		});
 		if (!reasons.length) continue;
-		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score });
+		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score, priority: priorityOfSpot(prioritySource, s.where.name, s.date) });
 	}
-	out.sort((a, b) => b.score - a.score || a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
-	return out.slice(0, opts.limit ?? 5);
+	out.sort(
+		(a, b) =>
+			priorityRank(a.priority) - priorityRank(b.priority) ||
+			b.score - a.score ||
+			a.date.localeCompare(b.date) ||
+			a.start.localeCompare(b.start)
+	);
+	const priorityCount = out.filter((s) => s.priority !== null).length;
+	return out.slice(0, Math.max(opts.limit ?? 5, priorityCount));
 }

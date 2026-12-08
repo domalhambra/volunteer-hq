@@ -3,6 +3,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, shortDateWords, timeWords, todayIn, weekdayWords, whenWords, zonedInstant } from '../../schedule/dates';
+import { droppedBookingWrites } from '../sync/outbox';
 import { cancelledOnLog, droppedStacks, keptUndos, sheetLogDiffers } from '../sync/sheetLog';
 import { writesWorkbook } from './mode';
 import { firstOf } from './signupNote';
@@ -55,6 +56,7 @@ export async function needsFor(db: Db, group: Group, now: Date, viewer?: string)
 		...(await fallbackNeeds(db, group, now)),
 		...(await buddyNeeds(db, group, now)),
 		...(await sheetLogNeeds(db, group, now)),
+		...(await workbookNeeds(db, group)),
 		...back.items
 	];
 	// G20: report-missing names the job of a shift's after-record for the bookings that can report.
@@ -408,6 +410,35 @@ export async function sheetLogNeeds(db: Db, group: Group, now: Date): Promise<Ne
 		});
 	}
 	return items;
+}
+
+/**
+ * Held or given-up Shifts booking writes dropped by a workbook read: surfaces
+ * tab, row and kind (no sheet cell values) to organizers until dismissed.
+ */
+async function workbookNeeds(db: Db, group: Group): Promise<NeedItem[]> {
+	if (!writesWorkbook(group.mode)) return [];
+	const dropped = await droppedBookingWrites(db, group.id);
+	if (dropped.length === 0) return [];
+	const people = new Map((await forOrg(db, group.id).select(schema.person)).map((p) => [p.source_key, p.name]));
+	return dropped.map((d) => {
+		const fullName = d.personKey ? people.get(d.personKey)?.trim() || null : null;
+		const first = d.personKey ? firstOf(fullName) || 'Someone' : null;
+		const where = d.row ? `${d.tab} row ${d.row}` : d.tab;
+		const lead = `${where} (${d.kind}):`;
+		const words = d.about
+			? `${lead} ${d.about} was dropped when the workbook was read.`
+			: `${lead} booking write was dropped when the workbook was read.`;
+		return {
+			id: `write-dropped:${d.id}`,
+			kind: 'workbook',
+			...(fullName ? { who: fullName } : {}),
+			words,
+			...(d.personKey && first ? { details: { label: `See ${first}'s details`, href: `/people/${encodeURIComponent(d.personKey)}` } } : {}),
+			actions: [{ label: 'See Rows to fix', href: '/home/problems' }],
+			at: d.at
+		};
+	});
 }
 
 /** Hides an item until `until`. */

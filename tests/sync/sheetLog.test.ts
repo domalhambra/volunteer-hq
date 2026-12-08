@@ -4,7 +4,7 @@ import type { Db } from '../../src/lib/server/db/client';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { drainWrites, HELD_NO_ROW_WORDS, lastAppValue, lastAppValues, parityProblems, writeProblems } from '../../src/lib/server/sync/outbox';
+import { drainWrites, HELD_NO_ROW_WORDS, lastAppValue, lastAppValues, parityProblems, writeProblems, type Writer } from '../../src/lib/server/sync/outbox';
 import { inGroup, logChange, newBatch, updateTracked } from '../../src/lib/server/app/history';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { answer } from '../../src/lib/server/app/book';
@@ -102,7 +102,7 @@ async function logGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced', wb = she
 		grid.find((r) => r[h.indexOf('ID')] === id)![h.indexOf(header)] = value;
 	};
 	const readAt = (at: Date) => runRead(db, orgId, at, g.fetch, { token });
-	const drain = (at: Date, writer = g.writer) => drainWrites(db, orgId, at, writer, () => at);
+	const drain = (at: Date, writer: Writer = g.writer) => drainWrites(db, orgId, at, writer, () => at);
 	const all = async () => (await scoped.select(schema.sheet_write)).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 	const pending = async () => (await all()).filter((w) => !w.written_at && !w.held_at && !w.given_up_at);
 	const queue = (id: string, cells: Partial<Record<SheetLogHeader, string>>, opts?: { clear?: boolean }) => queueSheetLog(db, orgId, id, cells, opts);

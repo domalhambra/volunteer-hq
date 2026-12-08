@@ -307,7 +307,7 @@ there", "I can't make it", the ask link and the runner's two buttons.
 - An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's own page and in any calendar view for volunteers. Dom, 2026-12-03.
 - A viewer sees short names. No phones, no addresses, no notes.
 - A runner gets one volunteer's address, in one message, for one errand.
-- Private events are hidden from the sign-up page and the open-spots list, from the week email by default, and from viewers unless an organizer turns that on for a viewer. A volunteer whom the organizer books onto a private event sees it on their own page and its messages are written for the organizer to send.
+- Private events are hidden from the sign-up page and the open-spots list, from the week email by default, and from viewers unless an organizer turns that on for a viewer. A volunteer whom the organizer books onto a private event sees it on their own page and its messages are written for the organizer to send. Since 2026-12-07 there are no invite-only events in the workbook: an event read from Places is never private (Dom). An event the organizer adds in the app can still be private.
 - Notes and Good to know labels are for organizers only.
 - Personal links are long random tokens. A link can be turned off and replaced.
 - The shared "when are you free" link shows nothing about any person. The page asks for an email address and fills nothing in. "Pick an open spot now" on that page books nothing on a typed address: it records the request, and the organizer sends that person their link.
@@ -359,8 +359,9 @@ find, and tries again at the next read.
 |---|---|
 | People | People. The 21 original columns are placed (screen 20); Onboarded and Collect next must be present but are not stored yet. |
 | Shifts | Bookings on shifts, with status and after-shift counts. |
-| Locations | Places. |
-| Events | Events. "Confidential" becomes Private. |
+| Places | Places and events, one row each, by Type (it replaced Locations and Events). Send volunteers is the on/off switch: ticked, the place or event is offered for booking; unticked, its open spots are offered nowhere, though shifts already booked there still show to the people on them and to organizers. Priority marks a standing priority (◆). Status Suggested marks a place suggested on the Onboarding form and not checked yet: it is not offered, whatever Send volunteers says (Dom, 2026-12-08). An event from Places is never private. Spots come from Shifts, else 2. Dom, 2026-12-07. |
+| Locations | Places. Read only when the workbook has no Places tab. |
+| Events | Events. "Confidential" becomes Private. Read only when the workbook has no Places tab. |
 | Availability | Availability by person and week. |
 | Priorities | Priorities by week. |
 | Sheet log | The petition add-on: one row per stack of sheets, keyed by its ID. The Sheet log replaced Sheets and Sheet handoffs on 2026-12-04; they replaced Petition sheets on 2026-12-03. |

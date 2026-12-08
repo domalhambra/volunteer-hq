@@ -186,6 +186,8 @@ export const person = pgTable(
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
 		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
 		requested_buddy: text('requested_buddy'),
+		// People's "Welcome email sent", as the workbook's script stamped it. Read only: the app never writes it.
+		welcome_sent: text('welcome_sent'),
 		// A buddy request the workbook does not show yet: the value saved (null: a removal) and when. App-only:
 		// a read keeps it and puts it back over the cell until the cell says the same (2026-12-07).
 		buddy_pending: text('buddy_pending'),
@@ -209,10 +211,15 @@ export const place = pgTable(
 		area: text('area'),
 		quadrant: text('quadrant'),
 		days: text('days'),
+		// No longer read from the workbook (Places lost the column, 2026-12-07); the app's own places still set it.
 		people_wanted: doublePrecision('people_wanted'),
 		address: text('address'),
+		// The workbook's Places Send volunteers tick box: unticked, the place's open spots are offered nowhere.
+		send_volunteers: boolean('send_volunteers').notNull().default(true),
 		// The place is not set yet; a volunteer sees "Place to be confirmed".
 		to_confirm: boolean('to_confirm').notNull().default(false),
+		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('place_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -235,10 +242,12 @@ export const event = pgTable(
 		notes: text('notes'),
 		shifts_placed: doublePrecision('shifts_placed'),
 		confidential: boolean('confidential'),
-		// The Status cell reads Going.
+		// Places' Send volunteers is ticked (the old Events tab: its Status reads Going).
 		bookable: boolean('bookable').notNull(),
-		// Confidential is ticked.
+		// The old Events tab's Confidential is ticked. An event from Places is never private.
 		private: boolean('private').notNull(),
+		// The workbook's Places Priority tick box: every open shift here is a ◆ priority.
+		priority: boolean('priority').notNull().default(false),
 		archived: boolean('archived').notNull().default(false)
 	},
 	(t) => [uniqueIndex('event_org_source_key_idx').on(t.org_id, t.source_key)]
@@ -281,6 +290,9 @@ export const booking = pgTable(
 		campaign_contact: text('campaign_contact'),
 		notes: text('notes'),
 		wants_to_petition_near: text('wants_to_petition_near'),
+		// Shifts' optional "Wants a buddy": true for Yes, false for No, null when not asked or the column is missing.
+		// The volunteer answers it when booking; a synced group writes it to the row (2026-12-07 call, S3-25).
+		wants_buddy: boolean('wants_buddy'),
 		// Bringing one more person, who takes no spot.
 		plus_one: boolean('plus_one').notNull().default(false),
 		// After the shift: showed, late or no-show.
@@ -344,6 +356,22 @@ export const priority = pgTable(
 		notes: text('notes')
 	},
 	(t) => [uniqueIndex('priority_org_source_key_idx').on(t.org_id, t.source_key)]
+);
+
+/** One starred spot from Priority data: a place on a single date (★). Replaced whole per read. */
+export const priority_star = pgTable(
+	'priority_star',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		org_id: uuid('org_id')
+			.notNull()
+			.references(() => org.id),
+		place: text('place').notNull(),
+		place_key: text('place_key').notNull(),
+		date: date('date', { mode: 'string' }).notNull(),
+		row_number: integer('row_number').notNull()
+	},
+	(t) => [index('priority_star_org_date_idx').on(t.org_id, t.date)]
 );
 
 export const sheet_request = pgTable(
@@ -880,6 +908,8 @@ export const sheet_write = pgTable(
 		record: jsonb('record').$type<Record<string, unknown>>(),
 		tries: integer('tries').notNull().default(0),
 		last_error: text('last_error'),
+		// The 1-based sheet row where the guard noticed an identity mismatch, for Problems (never logged with cell values).
+		row_number: integer('row_number'),
 		created_at: timestamp('created_at', { withTimezone: true }).notNull(),
 		// When the next try may start; null until the first try, which may start at once. A drain
 		// that takes the write moves it on first, so two drains never both send it.
@@ -893,7 +923,13 @@ export const sheet_write = pgTable(
 		// Who and which shift, in words, made when the write was queued: "Casey Placeholder
 		// at Test Plaza, Friday, December 5, 4 to 6 pm". Shown on Problems if the write is held
 		// or given up, after a read has dropped the booking. Never logged.
-		about: text('about')
+		about: text('about'),
+		// Set when a read dropped a held or given-up Shifts booking write (the volunteer no longer holds that shift).
+		dropped_at: timestamp('dropped_at', { withTimezone: true }),
+		// Plain notice for the volunteer's own link ("Your spot on <day> at <place> ..."), built from app booking data only.
+		volunteer_notice: text('volunteer_notice'),
+		// Set when the volunteer dismisses the notice or books another shift.
+		notice_seen_at: timestamp('notice_seen_at', { withTimezone: true })
 	},
 	(t) => [index('sheet_write_org_idx').on(t.org_id, t.written_at)]
 );

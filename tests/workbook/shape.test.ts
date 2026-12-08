@@ -5,7 +5,8 @@ import {
 	withColumnsSwapped,
 	withExtraColumn,
 	withoutTab,
-	withRenamedHeader
+	withRenamedHeader,
+	withRetiredTabs
 } from '../fixtures/workbook';
 
 describe('workbook shape', () => {
@@ -134,28 +135,26 @@ describe('workbook shape', () => {
 		expect(result.columns.people['Best phone']).toBe(1);
 	});
 
-	test('Priorities headers are read from row 4', () => {
-		const workbook = makeWorkbook();
-		expect(workbook['Priorities'][0][0]).toBe('Weekly priorities');
-		const result = locate(workbook);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.columns.priorities['Why (note for Dennis)']).toBe(2);
-		expect(
-			locate(withRenamedHeader(workbook, 'Priorities', 'Why (note for Dennis)', 'Remarks'))
-		).toEqual({ ok: false, missingHeader: { tab: 'Priorities', header: 'Why (note for Dennis)' } });
+	test('the old Priorities and signup tabs are ignored whether present or absent', () => {
+		const without = makeWorkbook();
+		for (const tab of ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)']) {
+			expect(without[tab]).toBeUndefined();
+		}
+		expect(locate(without).ok).toBe(true);
+		const withIt = locate(withRetiredTabs(without));
+		expect(withIt.ok).toBe(true);
+		if (withIt.ok) {
+			expect('priorities' in withIt.columns).toBe(false);
+			expect('signups' in withIt.columns).toBe(false);
+			expect('phoneSignups' in withIt.columns).toBe(false);
+			expect('formResponses' in withIt.columns).toBe(false);
+		}
 	});
 
-	test('the signup tabs need only name, email and phone', () => {
-		const result = locate(makeWorkbook());
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(Object.keys(result.columns.signups)).toEqual([
-			'Full Name',
-			'Email',
-			'Phone Number -- Only digits please'
-		]);
-		expect(result.columns.signups['Full Name']).toBe(2);
-		expect(result.columns.formResponses['Full Name']).toBe(1);
+	test('locate succeeds even if Priorities has a renamed header', () => {
+		const wb = withRetiredTabs(makeWorkbook());
+		const grid = wb['Priorities'].map((r) => r.slice());
+		grid[3] = grid[3].map((c) => (c === 'Why (note for Dennis)' ? 'Remarks' : c));
+		expect(locate({ ...wb, Priorities: grid }).ok).toBe(true);
 	});
 });

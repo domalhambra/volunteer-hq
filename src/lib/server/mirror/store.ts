@@ -7,11 +7,12 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
-import { ID_HEADER, TABS } from '../../workbook/shape';
+import { norm } from '../../workbook/keys';
+import { ID_HEADER, TABS, WANTS_BUDDY_HEADER } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
-import { reapplyPending } from '../sync/outbox';
+import { captureStuckBookings, markDroppedBookings, reapplyPending } from '../sync/outbox';
 import { checkStackLinks, sheetLogRowsInFlight } from '../sync/sheetLog';
 import { newlyAdded, newlyBooked } from './firstSeen';
 
@@ -72,10 +73,8 @@ type MirroredTable =
 	| typeof schema.shift
 	| typeof schema.booking
 	| typeof schema.availability
-	| typeof schema.priority
 	| typeof schema.sheet_request
 	| typeof schema.handoff
-	| typeof schema.signup_answer
 	| typeof schema.count_change
 	| typeof schema.count_source
 	| typeof schema.home_setting
@@ -162,13 +161,16 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		const stuck = writesWorkbook(group.mode) ? await captureStuckBookings(t, orgId) : [];
 		for (const { table, rows } of mirrorBatches(result)) {
 			if (table === schema.booking) {
 				await carryOverKeys(t, orgId, rows as BookingRow[]);
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			await upsert(t, orgId, table, rows);
+			// A workbook without Shifts' Wants a buddy leaves the app's answer as it is (2026-12-07 call).
+			const alsoKept = table === schema.booking && result.columns[TABS.shifts.name]?.[WANTS_BUDDY_HEADER] === undefined ? ['wants_buddy'] : [];
+			await upsert(t, orgId, table, rows, alsoKept);
 			await stampFirstSeen(t, orgId, table, fresh, now);
 			// One statement removes the rows this read no longer has, with no round trip to list them.
 			const keep = rows.map((r) => r.source_key);
@@ -177,6 +179,18 @@ async function store(
 
 		await scoped.delete(schema.import_row);
 		await scoped.delete(schema.problem);
+		await scoped.delete(schema.priority_star);
+		for (const part of chunks(result.priorityStars)) {
+			await t.insert(schema.priority_star).values(
+				part.map((s) => ({
+					org_id: orgId,
+					place: s.place,
+					place_key: norm(s.place),
+					date: s.date,
+					row_number: s.row
+				}))
+			);
+		}
 		await scoped.delete(
 			schema.import_run,
 			lt(schema.import_run.started_at, new Date(now.getTime() - KEEP_RUNS_MS))
@@ -233,6 +247,7 @@ async function store(
 		// each stack's Sheet log row is checked against its person (W5).
 		if (writesWorkbook(group.mode)) {
 			await reapplyPending(t, orgId);
+			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId);
 			await checkStackLinks(t, orgId, now);
 			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
@@ -375,9 +390,9 @@ async function rekey(t: Db, orgId: string, from: string, to: string) {
  * row carries this org_id and the conflict target includes it, so the statement
  * reaches no other group's rows. The id is never changed.
  */
-async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[]) {
+async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[], alsoKept: readonly string[] = []) {
 	const columns = getTableColumns(table) as Record<string, PgColumn>;
-	const kept = schema.KEPT_ON_READ[getTableName(table)] ?? [];
+	const kept = [...(schema.KEPT_ON_READ[getTableName(table)] ?? []), ...alsoKept];
 	const set = Object.fromEntries(
 		Object.entries(columns)
 			.filter(([key]) => !['id', 'org_id', 'source_key', ...kept].includes(key))
@@ -479,6 +494,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				usual_times: p.usualTimes,
 				setup_on_file: p.setupOnFile,
 				requested_buddy: p.requestedBuddy,
+				welcome_sent: p.welcomeSent,
 				can_run_sheets: p.runner,
 				source_tab: p.sourceTab,
 				is_new: p.isNew
@@ -495,7 +511,9 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				quadrant: p.quadrant,
 				days: p.days,
 				people_wanted: p.peopleWanted,
-				address: p.address
+				send_volunteers: p.sendVolunteers,
+				address: p.address,
+				priority: p.priority
 			}))
 		),
 		batch(
@@ -517,7 +535,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				shifts_placed: e.shiftsPlaced,
 				confidential: e.confidential,
 				bookable: e.bookable,
-				private: e.private
+				private: e.private,
+				priority: e.priority
 			}))
 		),
 		batch(
@@ -552,7 +571,8 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				deliverer: b.deliverer,
 				campaign_contact: b.campaignContact,
 				notes: b.notes,
-				wants_to_petition_near: b.wantsToPetitionNear
+				wants_to_petition_near: b.wantsToPetitionNear,
+				wants_buddy: b.wantsBuddy
 			}))
 		),
 		batch(
@@ -576,24 +596,6 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				asked_on: a.askedOn,
 				placed_that_week: a.placedThatWeek,
 				notes: a.notes
-			}))
-		),
-		batch(
-			schema.priority,
-			r.priorities.map((p) => ({
-				source_key: p.key,
-				source_row: p.sourceRow,
-				sheet_id: p.sheetId ?? null,
-				week_of: p.weekOf,
-				place_or_event_1: p.placeOrEvent1,
-				place_or_event_2: p.placeOrEvent2,
-				place_or_event_3: p.placeOrEvent3,
-				place_or_event_4: p.placeOrEvent4,
-				place_or_event_1_key: p.placeOrEvent1Key,
-				place_or_event_2_key: p.placeOrEvent2Key,
-				place_or_event_3_key: p.placeOrEvent3Key,
-				place_or_event_4_key: p.placeOrEvent4Key,
-				notes: p.notes
 			}))
 		),
 		batch(
@@ -633,22 +635,6 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				signatures: h.signatures,
 				where_text: h.where,
 				notes: h.notes
-			}))
-		),
-		batch(
-			schema.signup_answer,
-			r.signupAnswers.map((s) => ({
-				source_key: s.key,
-				source_row: s.sourceRow,
-				sheet_id: s.sheetId ?? null,
-				tab: s.tab,
-				person_key: s.personKey,
-				name: s.name,
-				email: s.email,
-				phone: s.phone,
-				submitted_on: s.submittedOn,
-				came_in_by: s.cameInBy,
-				answers: s.answers
 			}))
 		),
 		...homeBatches

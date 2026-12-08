@@ -11,6 +11,7 @@
 	import Highlights from '#lib/components/Highlights.svelte';
 	import { hrefShown, shown } from '../../../lib/pages';
 	import { LATE } from '../../../lib/schedule/custody';
+	import { priorityPrefix } from '../../../lib/schedule/priorities';
 	import type { GiverChip, PipelineRow, RowKey } from '../../../lib/server/app/pipeline';
 
 	let { data }: PageProps = $props();
@@ -305,7 +306,7 @@
 					<li id={`row-${r.personKey}-${r.bookingKey ?? 'none'}`}>
 						<div class="who">
 							{#if shown('people', data.frame?.hidden)}<a href={r.href}>{r.name}</a>{:else}<strong>{r.name}</strong>{/if}
-							{#if r.shiftAt}<span class="shift" title={r.place}>{r.star ? '★ ' : ''}{r.shiftAt}</span>{/if}
+							{#if r.shiftAt}<span class="shift" title={r.place}>{priorityPrefix(r.priority ?? (r.star ? 'star' : null))}{r.shiftAt}</span>{/if}
 							{#if r.waited && !data.sheetsStop}<span class="wait" class:late={!!r.late}>Here {r.waited}{r.late ? `, late: ${r.late}` : ''}</span>{/if}
 						</div>
 						{#if data.sheetsStop}

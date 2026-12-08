@@ -74,6 +74,7 @@ export async function placesList(db: Db, orgId: string, today: string, zone: str
 	const nextOf = (key: string) => views.find((v) => v.where.key === key) ?? null;
 	const cards: PlaceCard[] = places.map((p) => {
 		const mine = rules.filter((r) => r.place_key === p.source_key);
+		const next = nextOf(p.source_key);
 		return {
 			key: p.source_key,
 			kind: 'place',
@@ -83,8 +84,9 @@ export async function placesList(db: Db, orgId: string, today: string, zone: str
 			private: false,
 			pattern: ruleWords(mine) || (p.days ? `${p.days}` : 'No regular days yet'),
 			lines: ruleLines(mine),
-			spots: mine[0]?.spots ?? p.people_wanted,
-			next: nextOf(p.source_key)
+			// The repeating shifts' spots, else the next Shifts row's, else 2.
+			spots: mine[0]?.spots ?? next?.spots ?? 2,
+			next
 		};
 	});
 	const eventCards: PlaceCard[] = events.map((e) => {
@@ -441,7 +443,7 @@ export async function addEventShift(
 /**
  * At the move, each regular place gets repeating shifts from what the workbook
  * showed: every weekday and time it had a shift in the last 4 weeks and the
- * next 4, with the place's people wanted (else the shifts' own spots).
+ * next 4, with the shifts' own spots.
  */
 export async function rulesFromWorkbook(t: Db, orgId: string, today: string) {
 	const scoped = forOrg(t, orgId);
@@ -461,7 +463,7 @@ export async function rulesFromWorkbook(t: Db, orgId: string, today: string) {
 					weekday: weekday(s.date),
 					start_time: s.start_time,
 					end_time: s.end_time,
-					spots: Math.max(1, Math.round(p.people_wanted ?? s.spots))
+					spots: Math.max(1, Math.round(s.spots))
 				});
 		}
 		for (const r of seen.values()) {

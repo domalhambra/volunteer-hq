@@ -6,6 +6,7 @@ import { inGroup } from '../../../../lib/server/app/history';
 import { addDays, dateWords, timeWords, todayIn, weekday } from '../../../../lib/schedule/dates';
 import { firstOf, rememberSignup, takeSignup } from '../../../../lib/server/app/signupNote';
 import { timesFit } from '../../../../lib/schedule/fit';
+import { comparePrioritySpots, type PriorityKind } from '../../../../lib/schedule/priorities';
 import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
 import type { Db } from '../../../../lib/server/db/client';
 import type * as schema from '../../../../lib/server/db/schema';
@@ -56,18 +57,21 @@ export const load: PageServerLoad = async (event) => {
 	const said = told(event.url.searchParams);
 	const saturday = addDays(monday, -2);
 	// Spots that fit show only when the page knows who this is, and never one that clashes with a shift they hold.
-	let fits: { key: string; where: string; words: string; open: number; part: string | null }[] = [];
+	let fits: { key: string; where: string; words: string; open: number; part: string | null; priority: PriorityKind }[] = [];
 	if (known) {
 		const held = (await myShifts(db, group, known.person.source_key, now)).filter((m) => m.state !== 'cancelled').map((m) => floating(m.shift.date, m.shift.start, m.shift.end));
 		const times = said.times.join(', ');
-		fits = (await openSpots(db, group, now, 14, known.person.source_key))
+		const matching = (await openSpots(db, group, now, 14, known.person.source_key))
 			.filter((s) => s.date >= monday && s.date <= addDays(monday, 6))
 			.filter((s) => said.days.includes(weekday(s.date)))
 			.filter((s) => timesFit(times, s.start))
 			.filter((s) => !said.areas.length || (s.part !== null && said.areas.includes(s.part)))
 			.filter((s) => !overlapsHeld(s, held))
-			.slice(0, FITTING)
-			.map((s) => ({ key: s.key, where: s.where, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open, part: s.part }));
+			.sort(comparePrioritySpots);
+		const fitLimit = Math.max(FITTING, matching.filter((s) => s.priority != null).length);
+		fits = matching
+			.slice(0, fitLimit)
+			.map((s) => ({ key: s.key, where: s.where, words: `${dateWords(s.date)}, ${timeWords(s.start, s.end)}`, open: s.open, part: s.part, priority: s.priority ?? null }));
 	}
 	return {
 		...base,

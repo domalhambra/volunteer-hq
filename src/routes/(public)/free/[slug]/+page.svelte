@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 	import Button from '../../../../lib/components/Button.svelte';
+	import { priorityPrefix } from '../../../../lib/schedule/priorities';
 	let { data, form }: PageProps = $props();
 	const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 	const again = $derived(data.from ? `?from=${encodeURIComponent(data.from)}` : '?');
@@ -44,7 +45,7 @@
 				<ul class="spots">
 					{#each done.fits as s (s.key)}
 						<li>
-							<span class="what"><strong>{s.where}</strong><span class="quiet">{s.words} · {s.open} {s.open === 1 ? 'spot' : 'spots'} open{s.part ? ` · ${s.part}` : ''}</span></span>
+							<span class="what"><strong>{priorityPrefix(s.priority)}{s.where}</strong><span class="quiet">{s.words} · {s.open} {s.open === 1 ? 'spot' : 'spots'} open{s.part ? ` · ${s.part}` : ''}</span></span>
 							<form method="POST" action={`/v/${data.from}?/take`}>
 								<input type="hidden" name="shift" value={s.key} />
 								<Button variant="row">Take this spot</Button>

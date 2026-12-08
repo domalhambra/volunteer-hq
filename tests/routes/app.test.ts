@@ -518,6 +518,19 @@ describe('export', () => {
 		expect(first[9]).toBe('2025-12-05'); // Picked up on
 		expect(first[14]).toBe(31); // Signatures counted
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
+		// Places under the trimmed headers (2026-12-07), Send volunteers and Priority as TRUE or FALSE.
+		const placesSheet = book.getWorksheet('Places')!;
+		const placeHead = (placesSheet.getRow(1).values as unknown[]).slice(1);
+		expect(placeHead).toEqual([
+			'Name', 'Type', 'Area', 'Quadrant', 'Address', 'Days (locations)', 'Date (events)', 'Hours', 'Notes',
+			'Send volunteers', 'Priority', 'Signatures collected', 'Worth going back?', 'What volunteers said', 'Removed'
+		]);
+		const placeRows = (placesSheet.getRows(2, placesSheet.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1));
+		const market = placeRows.find((r) => r[0] === 'Example Market')!;
+		expect([market[placeHead.indexOf('Send volunteers')], market[placeHead.indexOf('Priority')]]).toEqual([true, false]);
+		const fair = placeRows.find((r) => r[0] === 'Example Street Fair')!;
+		expect(fair[placeHead.indexOf('Hours')]).toBe('10am–4pm');
+		expect(typeof fair[placeHead.indexOf('Send volunteers')]).toBe('boolean');
 	});
 
 	test('a note and a contact from 9 pm in New York are dated that day, not the next', async () => {

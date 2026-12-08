@@ -16,6 +16,9 @@ export type EventRow = RowBase & {
 	notes: string | null;
 	shiftsPlaced: number | null;
 	confidential: boolean | null;
+	/** Places' Send volunteers, ticked or not. Null on the old Events tab, which has none: its Status decides. */
+	sendVolunteers: boolean | null;
+	priority: boolean;
 };
 
 /** A text date is a problem and the event is not placed. An unreadable Hours cell is a problem and the event is placed. */
@@ -38,7 +41,9 @@ export function parseEvents(grid: Grid, columns: Columns) {
 			status: r.text('Status'),
 			notes: r.text('Notes'),
 			shiftsPlaced: r.number('Shifts placed'),
-			confidential: r.yes('Confidential')
+			confidential: r.yes('Confidential'),
+			sendVolunteers: null,
+			priority: false
 		};
 	});
 }

@@ -41,6 +41,8 @@ export type BookingRecord = {
 	campaignContact: string | null;
 	notes: string | null;
 	wantsToPetitionNear: string | null;
+	/** Shifts' Wants a buddy: true, false, or null when blank or the column is missing. */
+	wantsBuddy: boolean | null;
 	/** The row's ID, when it has one. */
 	sheetId?: string;
 };
@@ -136,6 +138,7 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			campaignContact: row.campaignContact,
 			notes: row.notes,
 			wantsToPetitionNear: row.wantsToPetitionNear,
+			wantsBuddy: row.wantsBuddy,
 			...(row.sheetId ? { sheetId: row.sheetId } : {})
 		};
 		bookings.push(booking);
