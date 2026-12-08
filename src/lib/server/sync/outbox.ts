@@ -856,7 +856,7 @@ export async function droppedBookingWrites(db: Db, orgId: string) {
 			id: w.id,
 			tab: w.tab,
 			row: w.row_number,
-			kind: (w.held_at ? (w.last_error ?? 'held') : 'not-written') as string,
+			kind: (w.held_at ? 'held' : 'not-written') as 'held' | 'not-written',
 			about: w.about,
 			personKey: typeof w.record?.person_key === 'string' ? w.record.person_key : null,
 			at: w.dropped_at!

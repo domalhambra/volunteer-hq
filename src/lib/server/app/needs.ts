@@ -422,8 +422,9 @@ async function workbookNeeds(db: Db, group: Group): Promise<NeedItem[]> {
 	if (dropped.length === 0) return [];
 	const people = new Map((await forOrg(db, group.id).select(schema.person)).map((p) => [p.source_key, p.name]));
 	return dropped.map((d) => {
-		const first = d.personKey ? firstOf(people.get(d.personKey)) || 'Someone' : null;
-		const where = d.row ? `${d.tab}, Row ${d.row}` : d.tab;
+		const fullName = d.personKey ? people.get(d.personKey)?.trim() || null : null;
+		const first = d.personKey ? firstOf(fullName) || 'Someone' : null;
+		const where = d.row ? `${d.tab} row ${d.row}` : d.tab;
 		const lead = `${where} (${d.kind}):`;
 		const words = d.about
 			? `${lead} ${d.about} was dropped when the workbook was read.`
@@ -431,6 +432,7 @@ async function workbookNeeds(db: Db, group: Group): Promise<NeedItem[]> {
 		return {
 			id: `write-dropped:${d.id}`,
 			kind: 'workbook',
+			...(fullName ? { who: fullName } : {}),
 			words,
 			...(d.personKey && first ? { details: { label: `See ${first}'s details`, href: `/people/${encodeURIComponent(d.personKey)}` } } : {}),
 			actions: [{ label: 'See Rows to fix', href: '/home/problems' }],
