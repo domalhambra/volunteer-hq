@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today's threads | Volunteer HQ</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2") format("woff2"); unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url("../../2026-12-05-pipeline/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* Design tokens from src/lib/styles/tokens.css and materials.css */
+:root {
+  color-scheme: light;
+  --section-050: #EFF3EE;
+  --section-100: #EAEEE9;
+  --section-150: #DEE4DD;
+  --section-200: #D2D9D2;
+  --section-300: #B8C5C2;
+  --section-400: #9FA8B1;
+  --section-600: #6D727E;
+  --section-800: #363A45;
+  --surface-raised: #FFFFFF;
+  --surface: #F4F8F3;
+  --bg: #EAEEE9;
+  --text: #1B1E26;
+  --text-strong: #020306;
+  --text-muted: #565B67;
+  --border: #747A86;
+  --border-strong: #535763;
+  --focus-ring: #6C7793;
+  --link: #38619F;
+  --link-hover: #174588;
+  --accent-fill: #4973B3;
+  --accent-on-fill: #FFFFFF;
+  --azurite-wash: #DBE3EE;
+  --accent-ring: rgba(73, 115, 179, 0.25);
+  --limonite-ink: #835800;
+  --limonite-fill: #9B6900;
+  --limonite-wash: #EAE0D3;
+  --success: #2D6D3F;
+  --success-fill: #40804F;
+  --success-wash: #DAE6DC;
+  --danger: #AF361E;
+  --danger-fill: #C54A32;
+  --danger-wash: #EEDEDA;
+  --on-fill: #FFFFFF;
+
+  --page-max: 1200px;
+  --gutter: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --gap-item: var(--space-3);
+  --gap-row: var(--space-4);
+  --gap-group: var(--space-6);
+  --pad-card: var(--space-3);
+
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-title: 30px;
+  --fs-h2: 20px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --lh-body: 1.4;
+  --lh-tight: 1.2;
+
+  --control-h: 40px;
+  --control-min: 36px;
+  --radius: 6px;
+  --radius-key: 4px;
+
+  --metal: linear-gradient(to bottom, var(--surface-raised), var(--section-100));
+  --metal-hover: linear-gradient(to bottom, var(--surface-raised), var(--section-050));
+  --metal-lo: var(--section-100);
+  --metal-edge: var(--section-400);
+  --control-edge: var(--border);
+  --well: var(--section-150);
+  --well-edge: var(--section-400);
+  --sunk: var(--section-200);
+  --paper: var(--surface-raised);
+  --paper-edge: var(--section-300);
+  --rule: var(--section-200);
+
+  --bevel-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --bevel-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  --drop: 0 1px 1px rgba(0, 0, 0, 0.10);
+  --bevel-hi-control: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --drop-control: 0 1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.22);
+  --inset: inset 0 1px 3px rgba(0, 0, 0, 0.20), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --inset-key: inset 0 2px 3px rgba(0, 0, 0, 0.22);
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --scrim: rgba(2, 3, 6, 0.45);
+  --dialog-shadow: 0 12px 40px rgba(2, 3, 6, 0.35);
+  --field-inset: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+@media (min-width: 768px) { :root { --gutter: 24px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+  padding-bottom: 64px;
+}
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1 { font-size: var(--fs-title); line-height: var(--lh-tight); color: var(--text-strong); }
+h2 { font-size: var(--fs-h2); line-height: var(--lh-tight); color: var(--text-strong); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.quiet { color: var(--text-muted); }
+.label { font-size: var(--fs-label); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+main.wrap { display: flex; flex-direction: column; gap: var(--gap-row); padding-top: var(--gap-row); padding-bottom: var(--gap-group); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+/* Top bar */
+.bar {
+  background-color: var(--metal-lo);
+  background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge);
+  box-shadow: var(--bevel-hi), var(--bevel-lo), var(--drop);
+  color: var(--text-strong);
+}
+.bar .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-6); flex-wrap: wrap; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: flex; flex-direction: column; text-decoration: none; color: var(--text-strong); min-height: var(--control-h); justify-content: center; }
+.brand-org { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.brand-app { font-size: var(--fs-label); color: var(--section-800); line-height: 1.2; }
+.nav { display: flex; gap: var(--space-1); overflow-x: auto; min-width: 0; flex: 1 1 0; scrollbar-width: thin; padding: 2px; }
+.nav a {
+  display: inline-flex; align-items: center; height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-key); color: var(--text-strong); text-decoration: none; white-space: nowrap;
+}
+.nav a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 2px; color: var(--text-strong); }
+.nav a[aria-current="page"] { background: var(--sunk); box-shadow: var(--inset-key); font-weight: 700; }
+@media (max-width: 767px) {
+  .bar .wrap { gap: var(--space-1); }
+  .nav { flex-basis: 100%; margin: 0 calc(-1 * var(--space-2)); }
+}
+
+.status { border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 var(--surface-raised); }
+.status .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); padding-top: var(--space-1); padding-bottom: var(--space-1); font-size: var(--fs-label); }
+.status p { color: var(--text-muted); }
+
+/* Page head */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gap-item) var(--gap-row); }
+.head-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-item); }
+
+/* Controls */
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-h); padding: 0 var(--space-4);
+  font: inherit; font-weight: 700; line-height: 1.15; text-decoration: none; text-align: center;
+  border-radius: var(--radius); cursor: pointer;
+}
+.key-primary {
+  background: var(--accent-fill); color: var(--accent-on-fill);
+  border: 1px solid var(--accent-fill); box-shadow: var(--primary-shadow);
+}
+.key-primary:hover { background: var(--link-hover); border-color: var(--link-hover); color: var(--accent-on-fill); }
+.key-primary:active { box-shadow: var(--inset-key); }
+
+.key-action {
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); color: var(--text-strong);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-action:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.key-action:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+.key-row {
+  min-height: var(--control-min); padding: 0 var(--space-3); font-weight: 600;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  color: var(--text-strong); border: 1px solid var(--control-edge);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.key-row:hover { background-image: var(--metal-hover); color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--link); }
+.key-row:active { background: var(--sunk); box-shadow: var(--inset-key); }
+
+/* Switch bank */
+.bank {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); max-width: 100%;
+}
+.bank > button, .bank > a {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-min); padding: 0 var(--space-3);
+  font: inherit; font-weight: 400; color: var(--text-strong); text-decoration: none; cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--metal-edge); border-radius: var(--radius-key);
+  box-shadow: var(--bevel-hi), var(--drop);
+}
+.bank > button:hover, .bank > a:hover { background-image: var(--metal-hover); color: var(--text-strong); }
+.bank > [aria-current="true"], .bank > [aria-pressed="true"] {
+  background: var(--sunk); background-image: none; border-color: var(--section-400);
+  box-shadow: var(--inset-key); font-weight: 700;
+}
+.bank > [aria-current="true"]::before, .bank > [aria-pressed="true"]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fill);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.bank .count { font-size: var(--fs-label); color: var(--text-muted); font-weight: 700; }
+.bank .count.hot { color: var(--danger); }
+
+input[type="search"], input[type="text"], input[type="number"], select {
+  font: inherit; color: var(--text); min-height: var(--control-h); padding: 0 var(--space-3);
+  background: var(--surface-raised); border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: var(--field-inset); max-width: 100%; min-width: 0;
+}
+
+/* 5-stop Journey Bar */
+.journey-well {
+  background: var(--well); border: 1px solid var(--well-edge); border-radius: var(--radius);
+  box-shadow: var(--inset); padding: var(--space-3);
+}
+.journey-track {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); position: relative;
+}
+.journey-track::before {
+  content: ""; position: absolute; left: 6%; right: 6%; top: 26px; height: 6px; border-radius: 3px;
+  background: var(--accent-fill); opacity: 0.3; pointer-events: none;
+}
+.station {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: 100%; min-height: var(--control-h); padding: var(--space-2) var(--space-3);
+  text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border: 1px solid var(--control-edge); border-radius: var(--radius);
+  box-shadow: var(--bevel-hi-control), var(--bevel-lo), var(--drop-control);
+}
+.station:hover { background-image: var(--metal-hover); }
+.station[aria-pressed="true"] {
+  background: var(--sunk); background-image: none; border-color: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--accent-fill), var(--inset-key);
+}
+.station-top { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+.disc {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 1.7em; height: 1.7em; border-radius: 999px;
+  background: var(--accent-fill); color: var(--accent-on-fill); font-weight: 700; font-size: var(--fs-label);
+}
+.station-n { font-size: 26px; font-weight: 700; line-height: 1; color: var(--text-strong); margin-left: auto; }
+.station-name { font-weight: 700; color: var(--text-strong); line-height: var(--lh-tight); }
+.station-warn { font-size: var(--fs-label); font-weight: 700; color: var(--danger); line-height: 1.25; }
+.station-warn::before { content: "! "; }
+.station-ok { font-size: var(--fs-label); color: var(--text-muted); line-height: 1.25; }
+.journey-loop {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  margin: var(--space-3) 8% 0 22%; padding-top: var(--space-2);
+  border-top: 3px dashed var(--accent-fill); font-size: var(--fs-label); color: var(--text-muted);
+}
+.journey-loop strong { color: var(--text-strong); }
+.loop-arrow { color: var(--link); font-weight: 700; }
+@media (max-width: 920px) {
+  .journey-track { grid-template-columns: 1fr; }
+  .journey-track::before { display: none; }
+  .journey-loop { margin: var(--space-2) 0 0; }
+}
+
+/* Lens row + search */
+.lens-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item); }
+.search-wrap { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 16rem; max-width: 24rem; }
+.search-wrap input { width: 100%; }
+.quiet-links { display: flex; flex-wrap: wrap; gap: var(--gap-item); font-size: var(--fs-label); align-items: center; }
+
+/* Thread sections and rows */
+.group-card {
+  background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius);
+  overflow: hidden;
+}
+.plate {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--gap-item); flex-wrap: wrap;
+  padding: var(--space-2) var(--space-4); color: var(--text-strong);
+  background-color: var(--metal-lo); background-image: var(--metal);
+  border-bottom: 1px solid var(--metal-edge); box-shadow: var(--bevel-hi), var(--bevel-lo);
+}
+.plate.urgent { border-left: 6px solid var(--danger-fill); }
+.plate.tomorrow { border-left: 6px solid var(--accent-fill); }
+.plate.calm { border-left: 6px solid var(--success-fill); }
+.plate h2 { font-size: var(--fs-h2); }
+
+.inline-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--gap-item);
+  padding: var(--space-2) var(--space-4); background: var(--azurite-wash); border-bottom: 1px solid var(--rule);
+  color: var(--text-strong);
+}
+.inline-banner p { margin: 0; }
+
+.thread-list { display: flex; flex-direction: column; }
+.thread-row {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1.1fr) minmax(18rem, 1.2fr) minmax(15rem, 1.25fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--rule);
+  border-left: 6px solid transparent;
+}
+.thread-row:first-child { border-top: 0; }
+.thread-row[data-urgency="act"] { border-left-color: var(--danger-fill); }
+.thread-row[data-urgency="ask"] { border-left-color: var(--limonite-fill); }
+.thread-row[data-urgency="ready"] { border-left-color: var(--success-fill); }
+
+@media (max-width: 980px) {
+  .thread-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .thread-act { justify-self: start; }
+}
+@media (max-width: 640px) {
+  .thread-row { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+
+.who-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.who-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.who-name a { font-weight: 700; text-decoration: none; color: var(--text-strong); }
+.who-name a:hover { text-decoration: underline; color: var(--link); }
+.area-chip {
+  display: inline-block; padding: 0 6px; border-radius: var(--radius-key);
+  background: var(--section-100); border: 1px solid var(--section-300);
+  font-size: var(--fs-label); font-weight: 700; color: var(--section-800);
+}
+.plus {
+  display: inline-block; padding: 0 6px; border-radius: var(--radius-key);
+  background: var(--text-strong); color: var(--surface-raised); font-size: var(--fs-label); font-weight: 700;
+}
+.where-line { font-size: var(--fs-label); color: var(--text-muted); }
+
+/* 5-bead horizontal thread */
+.bead-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.beads {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; position: relative;
+  padding: 2px 0;
+}
+.beads::before {
+  content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 3px;
+  transform: translateY(-50%); background: var(--section-300); z-index: 0;
+}
+.bead {
+  position: relative; z-index: 1; display: flex; justify-content: center; align-items: center;
+}
+.bead-dot {
+  width: 26px; height: 26px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--fs-label); font-weight: 700; border: 2px solid var(--border); background: var(--paper); color: var(--text-muted);
+}
+.bead.done .bead-dot { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-fill); }
+.bead.done.good .bead-dot { background: var(--success-fill); border-color: var(--success-fill); }
+.bead.now .bead-dot {
+  background: var(--paper); border-width: 3px; border-color: var(--accent-fill); color: var(--link);
+  box-shadow: 0 0 0 3px var(--azurite-wash);
+}
+.bead.now.act .bead-dot { border-color: var(--danger-fill); color: var(--danger); box-shadow: 0 0 0 3px var(--danger-wash); }
+.bead.now.ask .bead-dot { border-color: var(--limonite-fill); color: var(--limonite-ink); box-shadow: 0 0 0 3px var(--limonite-wash); }
+.bead.now.good .bead-dot { background: var(--success-fill); border-color: var(--success-fill); color: var(--on-fill); box-shadow: 0 0 0 3px var(--success-wash); }
+.bead-labels {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center;
+  font-size: var(--fs-label); color: var(--text-muted); line-height: 1.15; gap: 2px;
+}
+.bead-labels .now-lbl { color: var(--text-strong); font-weight: 700; }
+.thread-step-words { font-size: var(--fs-label); font-weight: 700; color: var(--text-strong); }
+
+/* Needs column */
+.need-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pill {
+  display: inline-block; align-self: flex-start; padding: 1px 8px; border-radius: var(--radius-key);
+  font-size: var(--fs-label); font-weight: 700; line-height: 1.35;
+}
+.pill.act { background: var(--danger-wash); color: var(--danger); border: 1px solid var(--danger-fill); }
+.pill.ask { background: var(--limonite-wash); color: var(--limonite-ink); border: 1px solid var(--limonite-fill); }
+.pill.ready { background: var(--success-wash); color: var(--success); border: 1px solid var(--success-fill); }
+.pill.info { background: var(--azurite-wash); color: var(--link-hover); border: 1px solid var(--accent-fill); }
+.need-detail { font-size: var(--fs-label); color: var(--text); }
+.runner-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-label); color: var(--text-strong);
+}
+.face {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  font-size: var(--fs-label); font-weight: 700; background: var(--section-800); color: var(--on-fill); flex: none;
+}
+.face.none { background: var(--danger-wash); color: var(--danger); border: 1.5px dashed var(--danger); }
+.face.org { border-radius: var(--radius-key); }
+.next-whisper { font-size: var(--fs-label); color: var(--text-muted); }
+
+.thread-act { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; align-items: center; }
+
+/* Secondary lens panels (Tomorrow by place, Open spots, Who to call, Runners) */
+.lens-panel { display: none; flex-direction: column; gap: var(--gap-row); }
+.lens-panel.active { display: flex; }
+.slot-card { background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); overflow: hidden; }
+.slot-block { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--space-2); }
+.slot-block:first-of-type { border-top: 0; }
+.slot-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.slot-people { display: flex; flex-direction: column; gap: var(--space-2); }
+.slot-person {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--surface); border-radius: var(--radius); border: 1px solid var(--rule);
+}
+.slot-open {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--limonite-wash); border-radius: var(--radius); border: 1px dashed var(--limonite-fill);
+}
+
+.open-table-wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); }
+table.open-grid { width: 100%; border-collapse: collapse; }
+table.open-grid th, table.open-grid td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--rule); text-align: left; vertical-align: middle; }
+table.open-grid thead th { border-top: 0; background: var(--section-050); font-size: var(--fs-label); color: var(--text-muted); }
+
+/* Dialog pop-up over the list */
+dialog.job-pop {
+  width: min(34rem, 100vw - 2 * var(--space-3)); max-height: calc(100vh - 2 * var(--space-4));
+  padding: 0; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--dialog-shadow);
+}
+dialog.job-pop::backdrop { background: var(--scrim); }
+.pop-head {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-4); background: var(--surface-raised); border-bottom: 1px solid var(--border);
+}
+.pop-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.runner-opt {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-2); align-items: center;
+  padding: var(--space-2) var(--space-3); background: var(--paper); border: 1px solid var(--paper-edge);
+  border-radius: var(--radius); cursor: pointer; min-height: var(--control-min);
+}
+.runner-opt.near { border-left: 4px solid var(--accent-fill); }
+.runner-opt input { width: 20px; height: 20px; margin: 0; grid-row: 1 / span 2; }
+.msg-box {
+  padding: var(--space-3); background: var(--paper); border: 1px solid var(--paper-edge);
+  border-radius: var(--radius); font-size: var(--fs-label); white-space: pre-line;
+}
+
+/* Toast with Undo */
+.toast {
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 9999;
+  display: none; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius);
+  background: var(--section-800); color: var(--on-fill); box-shadow: var(--dialog-shadow);
+  max-width: min(44rem, 94vw);
+}
+.toast.show { display: flex; }
+
+/* Reviewer footer bar + no-JS note */
+.notes-fold {
+  background: var(--azurite-wash); border: 1px solid var(--accent-fill); border-radius: var(--radius);
+  padding: var(--space-2) var(--space-4);
+}
+.notes-fold summary { cursor: pointer; font-weight: 700; min-height: var(--control-min); display: flex; align-items: center; color: var(--link-hover); }
+.notes-fold p { margin-top: var(--space-2); font-size: var(--fs-label); }
+
+.rv-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
+  display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+  padding: 8px 16px; background: var(--text-strong); color: var(--on-fill); font-size: var(--fs-label);
+}
+.rv-bar strong { font-weight: 700; }
+.rv-tag { opacity: 0.8; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#thread-view">
+      <span class="brand-org">Made-up Group</span>
+      <span class="brand-app">Volunteer HQ</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#thread-view" aria-current="page">Today</a>
+      <a href="#people">People</a>
+      <a href="#places">Places</a>
+      <a href="#messages">Messages <span class="label">(4)</span></a>
+      <a href="#petition">Petition</a>
+      <a href="#updates">Updates</a>
+      <a href="#settings">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="status">
+  <div class="wrap">
+    <p>You work in the app now. The workbook is no longer read.</p>
+    <p>Monday, Dec 7, 2026 · 54 active volunteers · 1,240 of 2,500 signatures in</p>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="head">
+    <div class="head-title">
+      <h1>Today's threads</h1>
+      <p class="quiet">One row per volunteer, from sign-up to signatures back. Most urgent first.</p>
+    </div>
+    <div class="tools">
+      <button type="button" class="key key-primary" data-job="put-someone">Put someone somewhere</button>
+    </div>
+  </div>
+
+  <!-- 5-stop Journey Bar -->
+  <section class="journey-well" aria-label="Where everyone is">
+    <div class="journey-track">
+      <button type="button" class="station" data-stop-btn="1" aria-pressed="false">
+        <span class="station-top"><span class="disc">1</span><span class="station-n">4</span></span>
+        <span class="station-name">Signed up</span>
+        <span class="station-warn">1 not called in 7 days</span>
+      </button>
+      <button type="button" class="station" data-stop-btn="2" aria-pressed="false">
+        <span class="station-top"><span class="disc">2</span><span class="station-n">3</span></span>
+        <span class="station-name">Booked, needs sheets</span>
+        <span class="station-warn">1 shift soon, no runner</span>
+      </button>
+      <button type="button" class="station" data-stop-btn="3" aria-pressed="false">
+        <span class="station-top"><span class="disc">3</span><span class="station-n">6</span></span>
+        <span class="station-name">Sheets set, ready</span>
+        <span class="station-warn">1 drop late · 1 no reply</span>
+      </button>
+      <button type="button" class="station" data-stop-btn="4" aria-pressed="false">
+        <span class="station-top"><span class="disc">4</span><span class="station-n">4</span></span>
+        <span class="station-name">Shift done, return</span>
+        <span class="station-warn">1 no report · 1 needs pickup</span>
+      </button>
+      <button type="button" class="station" data-stop-btn="5" aria-pressed="false">
+        <span class="station-top"><span class="disc">5</span><span class="station-n">2</span></span>
+        <span class="station-name">Signatures back</span>
+        <span class="station-ok">36 sheets, 550 sigs in</span>
+      </button>
+    </div>
+    <p class="journey-loop">
+      <span class="loop-arrow" aria-hidden="true">↺</span>
+      <span>From <strong>5</strong>, back to <strong>2</strong>: 2 volunteers ready to book their next shift.</span>
+      <button type="button" class="key key-row" id="clear-stop" style="display:none; margin-left:auto;">Show all stops</button>
+    </p>
+  </section>
+
+  <!-- Lens Bar + Search -->
+  <div class="lens-row">
+    <div class="bank" role="group" aria-label="Switch view">
+      <button type="button" data-lens-btn="all" aria-current="true">All threads <span class="count">19</span></button>
+      <button type="button" data-lens-btn="needs">Needs you <span class="count hot">6</span></button>
+      <button type="button" data-lens-btn="tomorrow">Tomorrow, Dec 8 <span class="count">4</span></button>
+      <button type="button" data-lens-btn="open">Open spots <span class="count">7</span></button>
+      <button type="button" data-lens-btn="call">Who to call <span class="count">6</span></button>
+      <button type="button" data-lens-btn="runners">Runners <span class="count">4</span></button>
+    </div>
+    <div class="search-wrap">
+      <label for="find-thread" class="sr">Find a person, place, or part of town</label>
+      <input id="find-thread" type="search" placeholder="Find a person, place, or part of town">
+    </div>
+    <div class="quiet-links">
+      <a href="#month-cal" data-job="month-cal">Month calendar</a>
+      <a href="#week-email" data-job="week-email">Write the week's email</a>
+    </div>
+  </div>
+
+  <!-- MAIN THREAD VIEW (All threads / Needs you / Stop filter) -->
+  <div id="thread-view" class="lens-panel active">
+
+    <!-- Group 1: Needs you today (6) -->
+    <section class="group-card" data-group="needs" aria-labelledby="h-needs">
+      <header class="plate urgent">
+        <h2 id="h-needs">Needs you today <span class="quiet label">(6 people)</span></h2>
+        <span class="label quiet">Sorted by most urgent first</span>
+      </header>
+      <ul class="thread-list">
+
+        <li class="thread-row" data-stop="1" data-urgency="act" data-search="casey p nw signed up weekend">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Casey P.">Casey P.</a> <span class="area-chip">NW</span></div>
+            <p class="where-line">Signed up Mon Nov 30 · Usually Sat, Sun</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 1 of 5: Signed up">
+              <span class="bead now act"><span class="bead-dot">1</span></span>
+              <span class="bead"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span class="now-lbl">Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! Not called in 7 days</span>
+            <p class="need-detail">No Setup form on file · Fits Sat Dec 12 in NW</p>
+            <p class="next-whisper">Next: Call and place on a weekend spot</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="call-place" data-person="Casey P.">Call Casey</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="3" data-urgency="act" data-search="parker d se sample plaza morgan f">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Parker D.">Parker D.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">Sat Dec 12, 9 am · Sample Plaza</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Sheets set, ready">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now act"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! Drop overdue: due today</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face">MF</span> <strong>Morgan F.</strong> (runner, SE) · 30 sheets</span></p>
+            <p class="next-whisper">Next: Confirm drop happened, then check-in</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="ask-morgan" data-person="Parker D.">Ask Morgan</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="2" data-urgency="act" data-search="rowan e ne fixture park drop off">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Rowan E.">Rowan E.</a> <span class="area-chip">NE</span></div>
+            <p class="where-line">★ Sat Dec 12, 10 am · Fixture Park</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 2 of 5: Booked, needs sheets">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now act"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span class="now-lbl">Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! Shift in 5 days, no runner yet</span>
+            <p class="need-detail">Asked for 40 sheets dropped at 12 Sample St NE by Thu</p>
+            <p class="next-whisper">Next: Name a NE runner (moves to 3 · Sheets set)</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="choose-runner-drop" data-person="Rowan E.">Choose runner</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="3" data-urgency="act" data-search="logan s nw tomorrow farmers market">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Logan S.">Logan S.</a> <span class="area-chip">NW</span></div>
+            <p class="where-line"><strong>Tomorrow, Tue Dec 8, 10 am</strong> · Sample Farmers Market</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Sheets set, ready">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now act"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! No reply for tomorrow</span>
+            <p class="need-detail">30 sheets in hand · Reminder sent Sun 8 pm</p>
+            <p class="next-whisper">Next: Call to confirm tomorrow's 10 am shift</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="call-confirm" data-person="Logan S.">No reply · Call</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="4" data-urgency="act" data-search="blake s nw farmers market report">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Blake S.">Blake S.</a> <span class="area-chip">NW</span></div>
+            <p class="where-line">Sat Dec 5 · Sample Farmers Market</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 4 of 5: Shift done, return">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now act"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span class="now-lbl">Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! No report 2 days after shift</span>
+            <p class="need-detail">30 blank sheets out · No return plan yet</p>
+            <p class="next-whisper">Next: Enter signature count and pickup plan</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="enter-report" data-person="Blake S.">Enter report</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="4" data-urgency="ask" data-search="jordan e ne fixture park pickup">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Jordan E.">Jordan E.</a> <span class="area-chip">NE</span></div>
+            <p class="where-line">Sat Dec 5 · Fixture Park</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 4 of 5: Shift done, return">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now ask"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span class="now-lbl">Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">Needs pickup tomorrow</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face none">?</span> <strong>Nobody named yet</strong> · 12 signed sheets (145 sigs)</span></p>
+            <p class="next-whisper">Next: Assign a NE runner for Tue Dec 8 after 5 pm</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="choose-runner-pick" data-person="Jordan E.">Choose runner</button>
+          </div>
+        </li>
+
+      </ul>
+    </section>
+
+    <!-- Group 2: Tomorrow, Tue Dec 8 (3 ready + open spots banner) -->
+    <section class="group-card" data-group="tomorrow" aria-labelledby="h-tomorrow">
+      <header class="plate tomorrow">
+        <h2 id="h-tomorrow">Tomorrow, Tue Dec 8 <span class="quiet label">(4 going out, 1 unconfirmed above)</span></h2>
+        <button type="button" class="key key-row" data-jump-lens="tomorrow">See tomorrow by place</button>
+      </header>
+      <div class="inline-banner">
+        <p><strong>2 open spots tomorrow:</strong> Sample Farmers Market (NW) 10 am (1 open) · Mock Community Center (SE) 2 pm (1 open)</p>
+        <button type="button" class="key key-row" data-jump-lens="open">Fill tomorrow's spots</button>
+      </div>
+      <ul class="thread-list">
+
+        <li class="thread-row" data-stop="3" data-urgency="ready" data-search="finley f nw tomorrow farmers market">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Finley F.">Finley F.</a> <span class="area-chip">NW</span></div>
+            <p class="where-line">Tomorrow, Tue Dec 8, 10 am · Sample Farmers Market</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Ready to go">
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead now good"><span class="bead-dot">✓</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Ready</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">Confirmed · 25 sheets in hand</span>
+            <p class="need-detail">Going with buddy Avery M.</p>
+            <p class="next-whisper">Next: Shift tomorrow, then report</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="change-shift" data-person="Finley F.">Change</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="3" data-urgency="ready" data-search="avery m nw tomorrow farmers market">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Avery M.">Avery M.</a> <span class="area-chip">NW</span> <span class="plus">+1</span></div>
+            <p class="where-line">Tomorrow, Tue Dec 8, 10 am · Sample Farmers Market</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Ready to go">
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead now good"><span class="bead-dot">✓</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Ready</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">Confirmed · 20 own sheets</span>
+            <p class="need-detail">Bringing +1 · With buddy Finley F.</p>
+            <p class="next-whisper">Next: Shift tomorrow, then report</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="change-shift" data-person="Avery M.">Change</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="3" data-urgency="info" data-search="emerson t se tomorrow community center">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Emerson T.">Emerson T.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">Tomorrow, Tue Dec 8, 2 pm · Mock Community Center</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Sheets at shift">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Confirmed · Sheets at shift</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face org">LO</span> <strong>Lea (you)</strong> brings 25 sheets at 2 pm</span></p>
+            <p class="next-whisper">Next: Hand sheets over at the shift</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="handed-over" data-person="Emerson T.">Handed over</button>
+          </div>
+        </li>
+
+      </ul>
+    </section>
+
+    <!-- Group 3: This week and on track (10) -->
+    <section class="group-card" data-group="track" aria-labelledby="h-track">
+      <header class="plate calm">
+        <h2 id="h-track">This week and on track <span class="quiet label">(10 people across all stops)</span></h2>
+        <span class="label quiet">New sign-ups, upcoming shifts, returns in motion, ready to rebook</span>
+      </header>
+      <ul class="thread-list">
+
+        <li class="thread-row" data-stop="1" data-urgency="ask" data-search="drew p se signed up email">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Drew P.">Drew P.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">Signed up Tue Dec 1 · Email only</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 1 of 5: Signed up">
+              <span class="bead now ask"><span class="bead-dot">1</span></span>
+              <span class="bead"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span class="now-lbl">Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">Missing phone number</span>
+            <p class="need-detail">Emailed Dec 3 · Wants SE weekend spot</p>
+            <p class="next-whisper">Next: Write email with SE open times</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="write-email" data-person="Drew P.">Write email</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="1" data-urgency="ready" data-search="kai f ne fixture park sat">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Kai F.">Kai F.</a> <span class="area-chip">NE</span></div>
+            <p class="where-line">Signed up Thu Dec 3 · Ticked Sat Dec 12 free</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 1 of 5: Signed up">
+              <span class="bead now"><span class="bead-dot">1</span></span>
+              <span class="bead"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span class="now-lbl">Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">Ready to place</span>
+            <p class="need-detail">Best fit: ★ Fixture Park (NE), Sat Dec 12, 10 am</p>
+            <p class="next-whisper">Next: Book Kai into Saturday's open spot</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="place-person" data-person="Kai F.">Place Kai</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="1" data-urgency="info" data-search="rory e se community center thu fri">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Rory E.">Rory E.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">Signed up Fri Dec 4 · Usually Tue, Thu</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 1 of 5: Signed up">
+              <span class="bead now"><span class="bead-dot">1</span></span>
+              <span class="bead"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span class="now-lbl">Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill info">New · Reviewed</span>
+            <p class="need-detail">Fits tomorrow 2 pm at Mock Community Center (SE)</p>
+            <p class="next-whisper">Next: Call Rory for tomorrow or Thursday</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="place-person" data-person="Rory E.">Place Rory</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="2" data-urgency="ask" data-search="sky p sw example street fair setup">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Sky P.">Sky P.</a> <span class="area-chip">SW</span></div>
+            <p class="where-line">Tue Dec 15, 4 pm · Example Street Fair</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 2 of 5: Booked, needs setup">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now ask"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span class="now-lbl">Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">Setup form not on file</span>
+            <p class="need-detail">No sheets go out until the Setup form arrives</p>
+            <p class="next-whisper">Next: Write email with Setup form link</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="write-email" data-person="Sky P.">Send Setup form</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="2" data-urgency="ask" data-search="robin t se mock community center">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Robin T.">Robin T.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">★ Mon Dec 14, 10 am · Mock Community Center</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 2 of 5: Booked, needs sheets">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now ask"><span class="bead-dot">2</span></span>
+              <span class="bead"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span class="now-lbl">Booked</span><span>Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">No sheets answer yet</span>
+            <p class="need-detail">Booked by phone Sun Dec 6</p>
+            <p class="next-whisper">Next: Ask how Robin wants sheets for Monday</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="ask-sheets" data-person="Robin T.">Ask about sheets</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="3" data-urgency="info" data-search="jules s sw specimen square tenants union">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Jules S.">Jules S.</a> <span class="area-chip">SW</span></div>
+            <p class="where-line">Sun Dec 13, 2 pm · Specimen Square</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 3 of 5: Sheets set, pickup">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now"><span class="bead-dot">3</span></span>
+              <span class="bead"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span class="now-lbl">Sheets</span><span>Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Pickup Fri after 5 · 30 sheets</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face org">TU</span> <strong>Tenants Union</strong> · Front desk</span></p>
+            <p class="next-whisper">Next: Mark picked up, then Friday check-in</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="has-sheets" data-person="Jules S.">Jules has them</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="4" data-urgency="ask" data-search="shay m sw nw example library runner">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Shay M.">Shay M.</a> <span class="area-chip">SW</span></div>
+            <p class="where-line">Fri Dec 4 · Example Library (NW)</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 4 of 5: Shift done, return">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now ask"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span class="now-lbl">Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">12 signed sheets with runner</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face">SM</span> <strong>Shay M.</strong> (runner, SW) · Due to Dana Dec 8</span></p>
+            <p class="next-whisper">Next: Dana logs receipt at Campaign office</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="got-them" data-person="Shay M.">Got them</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="4" data-urgency="info" data-search="lane m se campaign office">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Lane M.">Lane M.</a> <span class="area-chip">SE</span></div>
+            <p class="where-line">Sun Dec 6 · Mock Community Center</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 4 of 5: Shift done, return">
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead done"><span class="bead-dot">✓</span></span>
+              <span class="bead now"><span class="bead-dot">4</span></span>
+              <span class="bead"><span class="bead-dot">5</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span class="now-lbl">Return</span><span>Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Bringing 9 sheets to office</span>
+            <p class="need-detail"><span class="runner-chip"><span class="face org">CO</span> <strong>Campaign office</strong> (Dana) · By Thu Dec 10</span></p>
+            <p class="next-whisper">Next: Mark received when Lane drops them</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="got-them" data-person="Lane M.">Got them</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="5" data-urgency="ready" data-search="quinn s nw signatures back book again">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Quinn S.">Quinn S.</a> <span class="area-chip">NW</span></div>
+            <p class="where-line">Last shift Thu Dec 3 · 2 shifts done</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 5 of 5: Signatures back">
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead now good"><span class="bead-dot">✓</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span class="now-lbl">Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">14 sheets, 210 signatures in</span>
+            <p class="need-detail">Ticked Tue Dec 8 &amp; Thu Dec 10 free</p>
+            <p class="next-whisper">Next: Thank Quinn and book again (loops to 2)</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="book-again" data-person="Quinn S.">Book again</button>
+          </div>
+        </li>
+
+        <li class="thread-row" data-stop="5" data-urgency="ready" data-search="ari s ne signatures back book again">
+          <div class="who-col">
+            <div class="who-name"><a href="#person" data-job="person-detail" data-person="Ari S.">Ari S.</a> <span class="area-chip">NE</span></div>
+            <p class="where-line">Last shift Wed Dec 2 · 3 shifts done</p>
+          </div>
+          <div class="bead-col">
+            <div class="beads" aria-label="Stop 5 of 5: Signatures back">
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead done good"><span class="bead-dot">✓</span></span>
+              <span class="bead now good"><span class="bead-dot">✓</span></span>
+            </div>
+            <div class="bead-labels"><span>Signed up</span><span>Booked</span><span>Sheets</span><span>Return</span><span class="now-lbl">Back</span></div>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">22 sheets, 340 signatures in</span>
+            <p class="need-detail">Has 15 blank sheets left · Usually Mon, Wed</p>
+            <p class="next-whisper">Next: Book next shift (skips sheets step)</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="book-again" data-person="Ari S.">Book again</button>
+          </div>
+        </li>
+
+      </ul>
+    </section>
+
+    <p id="empty-search" class="quiet hidden">No volunteer threads match that filter. Clear the search or stop filter to see all 19.</p>
+  </div>
+
+  <!-- LENS: TOMORROW BY PLACE -->
+  <section id="lens-tomorrow" class="lens-panel" aria-labelledby="h-tom-panel">
+    <div class="head">
+      <div class="head-title">
+        <h2 id="h-tom-panel">Tomorrow, Tue Dec 8: shifts by place</h2>
+        <p class="quiet">4 volunteers scheduled across 2 places, 2 open spots, and 1 sheet pickup.</p>
+      </div>
+      <div class="tools">
+        <button type="button" class="key key-row" data-job="tom-text">Tomorrow as a text</button>
+      </div>
+    </div>
+
+    <article class="slot-card">
+      <header class="plate tomorrow">
+        <h3>Sample Farmers Market <span class="area-chip">NW</span></h3>
+        <span class="label quiet">3 of 4 spots filled tomorrow</span>
+      </header>
+      <div class="slot-block">
+        <div class="slot-head">
+          <strong>10 am to 1 pm</strong>
+          <span class="pill ask">1 open spot</span>
+        </div>
+        <div class="slot-people">
+          <div class="slot-person">
+            <div><strong>Logan S.</strong> <span class="pill act">! No reply</span> <span class="quiet label">30 sheets in hand · Stop 3</span></div>
+            <button type="button" class="key key-action" data-job="call-confirm" data-person="Logan S.">No reply · Call</button>
+          </div>
+          <div class="slot-person">
+            <div><strong>Finley F.</strong> <span class="pill ready">Confirmed</span> <span class="quiet label">25 sheets in hand · with Avery M. · Stop 3</span></div>
+            <button type="button" class="key key-row" data-job="change-shift" data-person="Finley F.">Change</button>
+          </div>
+          <div class="slot-person">
+            <div><strong>Avery M.</strong> <span class="plus">+1</span> <span class="pill ready">Confirmed</span> <span class="quiet label">20 own sheets · with Finley F. · Stop 3</span></div>
+            <button type="button" class="key key-row" data-job="change-shift" data-person="Avery M.">Change</button>
+          </div>
+          <div class="slot-open">
+            <div><strong>1 spot still open</strong> <span class="quiet label">Quinn S. (NW) ticked Tue Dec 8 free</span></div>
+            <button type="button" class="key key-action" data-job="put-someone" data-person="Quinn S.">Put Quinn here</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="slot-card">
+      <header class="plate tomorrow">
+        <h3>Mock Community Center <span class="area-chip">SE</span></h3>
+        <span class="label quiet">1 of 2 spots filled tomorrow</span>
+      </header>
+      <div class="slot-block">
+        <div class="slot-head">
+          <strong>2 pm to 5 pm</strong>
+          <span class="pill ask">1 open spot</span>
+        </div>
+        <div class="slot-people">
+          <div class="slot-person">
+            <div><strong>Emerson T.</strong> <span class="pill info">Confirmed · Sheets at shift</span> <span class="quiet label">Lea brings 25 sheets at 2 pm · Stop 3</span></div>
+            <button type="button" class="key key-row" data-job="handed-over" data-person="Emerson T.">Handed over</button>
+          </div>
+          <div class="slot-open">
+            <div><strong>1 spot still open</strong> <span class="quiet label">Rory E. (SE) usually works Tuesdays</span></div>
+            <button type="button" class="key key-action" data-job="put-someone" data-person="Rory E.">Put Rory here</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="slot-card">
+      <header class="plate urgent">
+        <h3>Tomorrow's sheet pickups and hand-ins</h3>
+        <span class="label quiet">2 items</span>
+      </header>
+      <div class="slot-block">
+        <div class="slot-people">
+          <div class="slot-person">
+            <div><strong>Jordan E.</strong> <span class="area-chip">NE</span> <span class="pill ask">Needs pickup after 5 pm</span> <span class="quiet label">12 signed sheets (145 sigs)</span></div>
+            <button type="button" class="key key-action" data-job="choose-runner-pick" data-person="Jordan E.">Choose runner</button>
+          </div>
+          <div class="slot-person">
+            <div><strong>Shay M.</strong> <span class="area-chip">SW</span> <span class="pill ask">Runner hand-in due</span> <span class="quiet label">12 signed sheets from Fri Dec 4 to Dana</span></div>
+            <button type="button" class="key key-row" data-job="got-them" data-person="Shay M.">Got them</button>
+          </div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- LENS: OPEN SPOTS (14 DAYS) -->
+  <section id="lens-open" class="lens-panel" aria-labelledby="h-open-panel">
+    <div class="head">
+      <div class="head-title">
+        <h2 id="h-open-panel">Open spots, next 14 days (Dec 8 to Dec 21)</h2>
+        <p class="quiet">9 spots across 7 shifts. 1 shift has nobody marked free yet.</p>
+      </div>
+    </div>
+    <div class="open-table-wrap">
+      <table class="open-grid">
+        <thead>
+          <tr>
+            <th scope="col">When</th>
+            <th scope="col">Place &amp; part of town</th>
+            <th scope="col">Open</th>
+            <th scope="col">Who fits</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Tomorrow, Tue Dec 8</strong><br><span class="quiet label">10 am to 1 pm</span></td>
+            <td>Sample Farmers Market <span class="area-chip">NW</span></td>
+            <td><strong>1 open</strong></td>
+            <td><span class="pill ready">1 ✓ free</span> <span class="label">Quinn S. (Stop 5)</span></td>
+            <td><button type="button" class="key key-row" data-job="put-someone" data-person="Quinn S.">Fill spot</button></td>
+          </tr>
+          <tr>
+            <td><strong>Tomorrow, Tue Dec 8</strong><br><span class="quiet label">2 pm to 5 pm</span></td>
+            <td>Mock Community Center <span class="area-chip">SE</span></td>
+            <td><strong>1 open</strong></td>
+            <td><span class="pill info">1 usual</span> <span class="label">Rory E. (Stop 1)</span></td>
+            <td><button type="button" class="key key-row" data-job="put-someone" data-person="Rory E.">Fill spot</button></td>
+          </tr>
+          <tr>
+            <td><strong>Thu Dec 10</strong><br><span class="quiet label">4 pm to 7 pm</span></td>
+            <td>Example Library <span class="area-chip">NW</span></td>
+            <td><strong>2 open</strong></td>
+            <td><span class="pill ready">1 ✓ free</span> <span class="label">Quinn S., Rory E.</span></td>
+            <td><button type="button" class="key key-row" data-job="put-someone" data-person="Quinn S.">Fill spot</button></td>
+          </tr>
+          <tr>
+            <td><strong>Sat Dec 12</strong><br><span class="quiet label">10 am to 1 pm</span></td>
+            <td>★ Fixture Park <span class="area-chip">NE</span></td>
+            <td><strong>1 open</strong></td>
+            <td><span class="pill ready">1 ✓ free</span> <span class="label">Kai F. (Stop 1)</span></td>
+            <td><button type="button" class="key key-action" data-job="place-person" data-person="Kai F.">Place Kai</button></td>
+          </tr>
+          <tr>
+            <td><strong>Sat Dec 12</strong><br><span class="quiet label">noon to 3 pm</span></td>
+            <td>Sample Farmers Market <span class="area-chip">NW</span></td>
+            <td><strong>1 open</strong></td>
+            <td><span class="pill info">2 usual</span> <span class="label">Casey P., Quinn S.</span></td>
+            <td><button type="button" class="key key-row" data-job="call-place" data-person="Casey P.">Call Casey</button></td>
+          </tr>
+          <tr>
+            <td><strong>Sun Dec 13</strong><br><span class="quiet label">2 pm to 5 pm</span></td>
+            <td>Specimen Square <span class="area-chip">SW</span></td>
+            <td><strong>2 open</strong></td>
+            <td><span class="pill act">Nobody free</span> <span class="label">Ask wider</span></td>
+            <td><button type="button" class="key key-row" data-job="write-email" data-person="Everyone free">Ask who is free</button></td>
+          </tr>
+          <tr>
+            <td><strong>Mon Dec 14</strong><br><span class="quiet label">10 am to 1 pm</span></td>
+            <td>★ Mock Community Center <span class="area-chip">SE</span></td>
+            <td><strong>1 open</strong></td>
+            <td><span class="pill info">1 usual</span> <span class="label">Ari S. (Stop 5)</span></td>
+            <td><button type="button" class="key key-row" data-job="book-again" data-person="Ari S.">Book Ari</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- LENS: WHO TO CALL -->
+  <section id="lens-call" class="lens-panel" aria-labelledby="h-call-panel">
+    <div class="head">
+      <div class="head-title">
+        <h2 id="h-call-panel">Who to call (6 people with no shift booked)</h2>
+        <p class="quiet">Best matches for the next 14 days first. 1 person has no phone number yet.</p>
+      </div>
+    </div>
+    <section class="group-card">
+      <ul class="thread-list">
+        <li class="thread-row" data-urgency="ready">
+          <div class="who-col">
+            <div class="who-name"><strong>Kai F.</strong> <span class="area-chip">NE</span> <span class="pill info">Stop 1</span></div>
+            <p class="where-line">(202) 555-0142 · Signed up Dec 3</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">✓ Ticked Sat Dec 12 free</span>
+            <p class="need-detail">Best spot: ★ Fixture Park (NE), Sat Dec 12, 10 am</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">Log call outcome or book at once</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="place-person" data-person="Kai F.">Place Kai</button>
+            <button type="button" class="key key-row" data-job="log-call" data-person="Kai F.">We talked</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="ready">
+          <div class="who-col">
+            <div class="who-name"><strong>Quinn S.</strong> <span class="area-chip">NW</span> <span class="pill ready">Stop 5</span></div>
+            <p class="where-line">(202) 555-0188 · 2 shifts done</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">✓ Ticked Tue Dec 8 &amp; Thu Dec 10</span>
+            <p class="need-detail">Best spot: Tomorrow 10 am, Sample Farmers Market (NW)</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">210 signatures back last week</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="book-again" data-person="Quinn S.">Book again</button>
+            <button type="button" class="key key-row" data-job="log-call" data-person="Quinn S.">Left message</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="act">
+          <div class="who-col">
+            <div class="who-name"><strong>Casey P.</strong> <span class="area-chip">NW</span> <span class="pill act">Stop 1</span></div>
+            <p class="where-line">(202) 555-0119 · Not called in 7 days</p>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Usual days: Sat, Sun</span>
+            <p class="need-detail">Best spot: Sat Dec 12, noon, Sample Farmers Market (NW)</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">Needs Setup form on call</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="call-place" data-person="Casey P.">Call Casey</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="info">
+          <div class="who-col">
+            <div class="who-name"><strong>Rory E.</strong> <span class="area-chip">SE</span> <span class="pill info">Stop 1</span></div>
+            <p class="where-line">(202) 555-0164 · Signed up Dec 4</p>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Usual days: Tue, Thu</span>
+            <p class="need-detail">Best spot: Tomorrow 2 pm, Mock Community Center (SE)</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">New, reviewed Dec 5</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="place-person" data-person="Rory E.">Place Rory</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="ready">
+          <div class="who-col">
+            <div class="who-name"><strong>Ari S.</strong> <span class="area-chip">NE</span> <span class="pill ready">Stop 5</span></div>
+            <p class="where-line">(202) 555-0177 · 3 shifts done</p>
+          </div>
+          <div class="need-col">
+            <span class="pill info">Usual days: Mon, Wed</span>
+            <p class="need-detail">Best spot: ★ Mon Dec 14, 10 am, Mock Community Center (SE)</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">Already holds 15 blank sheets</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="book-again" data-person="Ari S.">Book again</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="ask">
+          <div class="who-col">
+            <div class="who-name"><strong>Drew P.</strong> <span class="area-chip">SE</span> <span class="pill ask">Stop 1</span></div>
+            <p class="where-line">drew.placeholder@example.org · No phone</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">Missing phone number</span>
+            <p class="need-detail">Wants SE weekend shift · Emailed Dec 3</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">Ask for phone when writing</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="write-email" data-person="Drew P.">Write email</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </section>
+
+  <!-- LENS: RUNNERS -->
+  <section id="lens-runners" class="lens-panel" aria-labelledby="h-run-panel">
+    <div class="head">
+      <div class="head-title">
+        <h2 id="h-run-panel">Runners (4 people moving sheets this week)</h2>
+        <p class="quiet">Late drops or hand-ins sort to the top. Counts match the threads above.</p>
+      </div>
+    </div>
+    <section class="group-card">
+      <ul class="thread-list">
+        <li class="thread-row" data-urgency="act">
+          <div class="who-col">
+            <div class="who-name"><span class="face">MF</span> <strong>Morgan F.</strong> <span class="area-chip">SE</span></div>
+            <p class="where-line">Runner · 2 open runs, 1 done</p>
+          </div>
+          <div class="need-col">
+            <span class="pill info">30 blank sheets on hand</span>
+            <p class="need-detail">No signed sheets held</p>
+          </div>
+          <div class="need-col">
+            <span class="pill act">! Late: drop to Parker D. due today</span>
+            <p class="next-whisper">Sample Plaza shift is Sat Dec 12</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="ask-morgan" data-person="Parker D.">Ask Morgan</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="ask">
+          <div class="who-col">
+            <div class="who-name"><span class="face">SM</span> <strong>Shay M.</strong> <span class="area-chip">SW</span></div>
+            <p class="where-line">Runner · 1 open, 2 done</p>
+          </div>
+          <div class="need-col">
+            <span class="pill info">15 blank · 12 signed sheets</span>
+            <p class="need-detail">Signed sheets from Fri Dec 4</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">Hand-in to Dana due Tue Dec 8</span>
+            <p class="next-whisper">Bring to Campaign office</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="got-them" data-person="Shay M.">Ask Shay to hand in</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="ready">
+          <div class="who-col">
+            <div class="who-name"><span class="face">AS</span> <strong>Alex S.</strong> <span class="area-chip">NE</span></div>
+            <p class="where-line">Runner · 1 open run</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">60 blank sheets on hand</span>
+            <p class="need-detail">10 signed from Reese, due Fri Dec 11</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ready">Same part of town as Rowan E. &amp; Jordan E.</span>
+            <p class="next-whisper">Best runner for NE drops &amp; pickups</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-action" data-job="choose-runner-drop" data-person="Rowan E.">Give Rowan's drop</button>
+          </div>
+        </li>
+        <li class="thread-row" data-urgency="info">
+          <div class="who-col">
+            <div class="who-name"><span class="face">CP</span> <strong>Corin P.</strong> <span class="area-chip">NW</span></div>
+            <p class="where-line">Runner · Nothing planned</p>
+          </div>
+          <div class="need-col">
+            <span class="pill ask">0 blank sheets (out)</span>
+            <p class="need-detail">No signed sheets held</p>
+          </div>
+          <div class="need-col">
+            <p class="next-whisper">Restock blank sheets before next NW run</p>
+          </div>
+          <div class="thread-act">
+            <button type="button" class="key key-row" data-job="plan-run" data-person="Corin P.">Plan a run</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </section>
+
+  <!-- Collapsible design note & no-JS explanation -->
+  <details class="notes-fold">
+    <summary>How this mockup works without JavaScript (concept note)</summary>
+    <p>
+      In this static exploration, clicking stops, lens pills, search, and row buttons updates the view right away with a small script. In the real SvelteKit app, every stop button and lens pill is a standard link (for example <code>?lens=tomorrow</code> or <code>?stop=2</code>), search submits a GET form, and every row button opens a server-rendered route or submits a POST form with Undo. All 19 volunteers, numbers, places, and dates (December 2026) are made up.
+    </p>
+  </details>
+</main>
+
+<!-- In-place modal job dialog -->
+<dialog class="job-pop" id="job-dialog" aria-labelledby="pop-title">
+  <div class="pop-head">
+    <h2 id="pop-title">Job</h2>
+    <button type="button" class="key key-row" id="pop-close">Close</button>
+  </div>
+  <div class="pop-body" id="pop-body"></div>
+</dialog>
+
+<!-- Toast with Undo -->
+<div class="toast" id="toast" role="status">
+  <span id="toast-msg">Saved.</span>
+  <button type="button" class="key key-row" id="toast-undo">Undo</button>
+</div>
+
+<div class="rv-bar">
+  <strong>Concept A: The Person's Thread</strong>
+  <span class="rv-tag">Replaces Schedule and Pipeline with one person-first screen · Made-up data</span>
+</div>
+
+<script>
+(function () {
+  var activeLens = 'all';
+  var activeStop = null;
+  var searchTerm = '';
+
+  var threadView = document.getElementById('thread-view');
+  var lensPanels = {
+    tomorrow: document.getElementById('lens-tomorrow'),
+    open: document.getElementById('lens-open'),
+    call: document.getElementById('lens-call'),
+    runners: document.getElementById('lens-runners')
+  };
+  var lensBtns = document.querySelectorAll('[data-lens-btn]');
+  var stopBtns = document.querySelectorAll('[data-stop-btn]');
+  var clearStopBtn = document.getElementById('clear-stop');
+  var searchInput = document.getElementById('find-thread');
+  var emptySearch = document.getElementById('empty-search');
+
+  function applyFilters() {
+    var showMain = (activeLens === 'all' || activeLens === 'needs' || activeStop !== null);
+    threadView.classList.toggle('active', showMain);
+    Object.keys(lensPanels).forEach(function (k) {
+      lensPanels[k].classList.toggle('active', !showMain && activeLens === k);
+    });
+
+    clearStopBtn.style.display = activeStop ? 'inline-flex' : 'none';
+    stopBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-stop-btn') === activeStop ? 'true' : 'false');
+    });
+    lensBtns.forEach(function (b) {
+      var l = b.getAttribute('data-lens-btn');
+      b.setAttribute('aria-current', (!activeStop && l === activeLens) ? 'true' : 'false');
+    });
+
+    if (!showMain) return;
+
+    var q = searchTerm.trim().toLowerCase();
+    var visibleCount = 0;
+    var groups = threadView.querySelectorAll('.group-card');
+    groups.forEach(function (g) {
+      var groupKind = g.getAttribute('data-group');
+      var groupAllowed = (activeLens !== 'needs') || (groupKind === 'needs');
+      var rows = g.querySelectorAll('.thread-row');
+      var groupVisible = 0;
+      rows.forEach(function (r) {
+        var rStop = r.getAttribute('data-stop');
+        var rText = (r.getAttribute('data-search') || r.textContent).toLowerCase();
+        var matchStop = !activeStop || rStop === activeStop;
+        var matchSearch = !q || rText.indexOf(q) !== -1;
+        var show = groupAllowed && matchStop && matchSearch;
+        r.classList.toggle('hidden', !show);
+        if (show) { groupVisible++; visibleCount++; }
+      });
+      g.classList.toggle('hidden', groupVisible === 0);
+    });
+    emptySearch.classList.toggle('hidden', visibleCount > 0);
+  }
+
+  lensBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activeLens = btn.getAttribute('data-lens-btn');
+      activeStop = null;
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('[data-jump-lens]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activeLens = btn.getAttribute('data-jump-lens');
+      activeStop = null;
+      applyFilters();
+      window.scrollTo({ top: 180, behavior: 'smooth' });
+    });
+  });
+
+  stopBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var s = btn.getAttribute('data-stop-btn');
+      activeStop = (activeStop === s) ? null : s;
+      if (activeStop) activeLens = 'all';
+      applyFilters();
+    });
+  });
+
+  clearStopBtn.addEventListener('click', function () {
+    activeStop = null;
+    applyFilters();
+  });
+
+  searchInput.addEventListener('input', function () {
+    searchTerm = searchInput.value;
+    if (activeLens !== 'all' && activeLens !== 'needs') {
+      activeLens = 'all';
+    }
+    applyFilters();
+  });
+
+  // Modal dialog for in-place jobs
+  var dialog = document.getElementById('job-dialog');
+  var popTitle = document.getElementById('pop-title');
+  var popBody = document.getElementById('pop-body');
+  var toast = document.getElementById('toast');
+  var toastMsg = document.getElementById('toast-msg');
+  var toastTimer = null;
+
+  function showToast(msg) {
+    toastMsg.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 4500);
+  }
+
+  document.getElementById('toast-undo').addEventListener('click', function () {
+    toast.classList.remove('show');
+    showToast('Undone. Back where it was.');
+  });
+
+  document.getElementById('pop-close').addEventListener('click', function () { dialog.close(); });
+  dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+
+  function openJob(kind, person) {
+    if (kind === 'choose-runner-drop') {
+      popTitle.textContent = 'Choose runner for ' + person;
+      popBody.innerHTML =
+        '<p><strong>Sat Dec 12, 10 am · Fixture Park (NE)</strong><br>40 blank sheets to 12 Sample St NE by Thu Dec 10.</p>' +
+        '<label class="runner-opt near"><input type="radio" name="r" checked><strong>Alex S. (NE · same part of town)</strong><span class="label quiet">60 blank sheets on hand · 1 run this week</span></label>' +
+        '<label class="runner-opt"><input type="radio" name="r"><strong>Morgan F. (SE · next part over)</strong><span class="label quiet">30 blank sheets · 2 runs this week</span></label>' +
+        '<label class="runner-opt"><input type="radio" name="r"><strong>Lea (you bring them)</strong><span class="label quiet">Drop off or hand over at shift</span></label>' +
+        '<p class="label quiet">The app writes the message for you to send from your own mail.</p>' +
+        '<div class="msg-box">Hi Alex. Could you drop off 40 petition sheets with Rowan E. on Thu Dec 10?\n12 Sample St NE · Ring side door.</div>' +
+        '<div class="row"><button type="button" class="key key-primary" id="pop-save">Save &amp; copy message</button></div>';
+      popBody.querySelector('#pop-save').addEventListener('click', function () {
+        dialog.close();
+        showToast('Saved. Rowan E. assigned to Alex S. (NE) and moved to 3 · Sheets set, ready.');
+      });
+    } else if (kind === 'enter-report') {
+      popTitle.textContent = 'Enter report for ' + person;
+      popBody.innerHTML =
+        '<p><strong>Sat Dec 5 · Sample Farmers Market (NW)</strong></p>' +
+        '<p><label><strong>Did Blake go?</strong><br><select><option>Yes, went</option><option>Came late</option><option>Did not go</option></select></label></p>' +
+        '<p><label><strong>How many signatures?</strong><br><input type="number" value="95"></label></p>' +
+        '<p><label><strong>How do sheets come back?</strong><br><select><option>Pick up from Blake (NW)</option><option>Blake drops at Campaign office</option><option>Kept for next shift</option></select></label></p>' +
+        '<div class="row"><button type="button" class="key key-primary" id="pop-save">Save report</button></div>';
+      popBody.querySelector('#pop-save').addEventListener('click', function () {
+        dialog.close();
+        showToast('Saved. Blake S. reported 95 signatures. Pickup added to Stop 4.');
+      });
+    } else if (kind === 'put-someone' || kind === 'place-person' || kind === 'book-again') {
+      popTitle.textContent = person ? ('Place ' + person) : 'Put someone somewhere';
+      popBody.innerHTML =
+        '<p><label><strong>Volunteer</strong><br><input type="text" value="' + (person || 'Kai F.') + '"></label></p>' +
+        '<p><label><strong>Open shift</strong><br><select><option>Sat Dec 12, 10 am · Fixture Park (NE)</option><option>Tomorrow, Tue Dec 8, 10 am · Sample Farmers Market (NW)</option><option>Tomorrow, Tue Dec 8, 2 pm · Mock Community Center (SE)</option></select></label></p>' +
+        '<p><label><strong>Sheets plan</strong><br><select><option>Needs drop-off</option><option>Will pick up at office</option><option>Already has sheets</option></select></label></p>' +
+        '<div class="row"><button type="button" class="key key-primary" id="pop-save">Book spot</button> <button type="button" class="key key-action" id="pop-pencil">Pencil in</button></div>';
+      popBody.querySelector('#pop-save').addEventListener('click', function () {
+        dialog.close();
+        showToast('Booked. ' + (person || 'Kai F.') + ' moved to Stop 2 · Booked, needs sheets.');
+      });
+      popBody.querySelector('#pop-pencil').addEventListener('click', function () {
+        dialog.close();
+        showToast('Pencilled in. Waiting on reply from ' + (person || 'Kai F.') + '.');
+      });
+    } else {
+      popTitle.textContent = person ? (person + ' · Next step') : 'Action';
+      popBody.innerHTML =
+        '<p>This job opens right over Today\'s threads so you keep your place in the list.</p>' +
+        '<div class="msg-box">Volunteer HQ prepares any call script or email words here. Nothing sends automatically.</div>' +
+        '<div class="row"><button type="button" class="key key-primary" id="pop-save">Save &amp; advance thread</button></div>';
+      popBody.querySelector('#pop-save').addEventListener('click', function () {
+        dialog.close();
+        showToast('Saved. Thread updated for ' + (person || 'volunteer') + '.');
+      });
+    }
+    dialog.showModal();
+  }
+
+  document.addEventListener('click', function (e) {
+    var trigger = e.target.closest('[data-job]');
+    if (!trigger) return;
+    e.preventDefault();
+    openJob(trigger.getAttribute('data-job'), trigger.getAttribute('data-person') || '');
+  });
+})();
+</script>
+</body>
+</html>
