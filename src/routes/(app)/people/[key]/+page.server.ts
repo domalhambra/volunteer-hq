@@ -245,7 +245,14 @@ export const load: PageServerLoad = async (event) => {
 		})),
 		editing: event.url.searchParams.get('edit') === '1' && moved,
 		// Requested buddy: organizers see the name and who it matches; in a synced group it is changed on People.
-		buddy: { ...(await buddyLine(getDb(), org.id, key)), workbook: moved ? null : workbookLink(org.workbook_id) },
+		buddy: {
+			...(await buddyLine(getDb(), org.id, key)),
+			workbook: moved ? null : workbookLink(org.workbook_id),
+			// Shifts' Wants a buddy (2026-12-07 call): each coming shift where the answer was Yes.
+			wantsOn: found.onShifts
+				.filter((x) => x.shift.date >= today && HOLDS_SPOT.includes(x.booking.state) && x.booking.wantsBuddy === true)
+				.map((x) => ({ key: x.booking.bookingKey, words: `${x.shift.where.name}, ${dateWords(x.shift.date)}` }))
+		},
 		goodToKnow: GOOD_TO_KNOW,
 		areas: AREAS,
 		link: links && found.link ? `${event.url.origin}/v/${found.link}` : null,

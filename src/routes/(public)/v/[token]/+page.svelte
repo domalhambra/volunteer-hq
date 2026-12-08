@@ -9,6 +9,7 @@
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
 	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
+	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const live = $derived(data.off ? 0 : data.mine.filter((m) => m.state !== 'cancelled').length);
@@ -256,7 +257,7 @@
 					<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 				</div>
 			{/if}
-			<form method="POST" action="?/book" class="end">
+			<form method="POST" action="?/book">
 				{#each data.picks.shifts as k (k)}<input type="hidden" name="pick" value={k} />{/each}
 				{#if data.picks.sheets?.have}<input type="hidden" name="have" value="1" />{/if}
 				{#if data.picks.sheets && !data.picks.sheets.have}
@@ -264,8 +265,11 @@
 					<input type="hidden" name="how" value={data.picks.sheets.how} />
 				{/if}
 				{#if data.picks.swap}<input type="hidden" name="swap" value={data.picks.swap} />{/if}
-				<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
-				<a class="textlink" href={data.checkBackHref}>Back</a>
+				<BuddyQuestion />
+				<div class="end">
+					<Button variant="primary">{data.check.length === 1 ? 'Book this shift' : `Book these ${data.check.length} shifts`}</Button>
+					<a class="textlink" href={data.checkBackHref}>Back</a>
+				</div>
 			</form>
 		</section>
 	{:else if runs?.finish}

@@ -503,8 +503,14 @@
 								{first} asked for a buddy named "{data.buddy.typed}". It matches no one on People.
 							{/if}
 						</p>
-					{:else}
+					{:else if !data.buddy.wantsOn.length}
 						<p class="quiet">No buddy requested.</p>
+					{/if}
+					{#if data.buddy.wantsOn.length}
+						<p>{first} wants a buddy on {data.buddy.wantsOn.length === 1 ? 'this shift' : 'these shifts'}:</p>
+						<ul>
+							{#each data.buddy.wantsOn as w (w.key)}<li>{w.words}</li>{/each}
+						</ul>
 					{/if}
 					{#each data.buddy.askedBy as a (a.key)}
 						<p><a href={`/people/${encodeURIComponent(a.key)}`}>{a.name}</a> asked to go with {first}.</p>

@@ -16,6 +16,8 @@ import type { BuddyOffer } from './guard';
 /** What a volunteer reads after saving, matched or not (Dom, 2026-12-06). */
 export const BUDDY_THANKS = "Thanks. We'll try to put you on the same shift.";
 export const BUDDY_CLEARED = 'Your buddy request is removed.';
+/** What a volunteer reads after booking with Want a buddy? Yes and no name (2026-12-07 call). */
+export const BUDDY_PAIR = "Thanks. We'll try to pair you with a buddy.";
 
 type Group = { id: string; mode: Mode };
 

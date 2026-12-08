@@ -23,7 +23,7 @@ import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
-import { askersOf, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
+import { askersOf, BUDDY_PAIR, BUDDY_THANKS, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
@@ -620,13 +620,21 @@ export const actions: Actions = {
 		// The sheets question is unanswered: back to it, nothing booked. A double press (every pick held already) goes on to say so.
 		if (needsSheets && !counted && heldBefore.length < posted.length) redirect(303, linkTo(token, { shifts: posted, step: 'sheets', sheets: null, swap, day: null }));
 		const asked = posted.filter((k) => openByKey.has(k));
+		// Want a buddy? Yes, No, or not answered (2026-12-07 call). A name only with Yes.
+		const buddy = form.get('buddy');
+		const wantsBuddy = buddy === 'yes' ? true : buddy === 'no' ? false : null;
+		const mate = wantsBuddy ? cleanBuddy(String(form.get('mate') ?? '')) : null;
 		const done = await takeSpots(getDb(), group.id, group.time_zone, {
 			personKey: person.source_key,
 			shiftKeys: asked,
 			swap,
 			sheets: needsSheets ? counted : null,
+			wantsBuddy,
 			by: `volunteer:${person.source_key}`
 		});
+		// A name typed goes to Requested buddy, by the same rules as the box under Your shifts:
+		// matched or not, the volunteer reads the same thanks and never another person's name.
+		if (done.booked.length > 0 && mate) await saveBuddyRequest(getDb(), group, person.source_key, mate, `volunteer:${person.source_key}`);
 		const already = [...new Set([...heldBefore, ...done.already])];
 		if (done.booked.length > 0 && writesWorkbook(group.mode)) {
 			await dismissVolunteerNotice(getDb(), group.id, person.source_key, undefined, now);
@@ -653,7 +661,8 @@ export const actions: Actions = {
 			...takeNotes(done.skipped, 0, other),
 			already.length && done.booked.length ? `${already.length} of them ${already.length === 1 ? 'was' : 'were'} already booked.` : '',
 			already.length && !done.booked.length ? `${already.length === 1 ? 'That shift is' : 'Those shifts are'} already booked.` : '',
-			done.planError ? `${done.planError} Your shifts are booked; the sheets answer was not saved.` : ''
+			done.planError ? `${done.planError} Your shifts are booked; the sheets answer was not saved.` : '',
+			done.booked.length && wantsBuddy ? (mate ? BUDDY_THANKS : BUDDY_PAIR) : ''
 		].filter(Boolean);
 		const shown = [...done.booked, ...already];
 		if (!shown.length) redirect(303, back(token, notes.join(' ') || 'Those shifts are not open any more.'));
