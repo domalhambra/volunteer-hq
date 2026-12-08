@@ -26,6 +26,8 @@ How Lea answers the three questions in one or two taps:
 - **What do they need?** Read the colored status line and custody badge: red flags overdue calls, late drops, missing reports, or unassigned pickups; amber flags pending confirmations or check-ins; green shows sheets in hand. Tap **Needs you now** for action items only.
 - **Where do they go next?** Tap the single raised button on the right (**Plan the drop-off**, **Call & place Casey**, **Choose who picks up**), which shows which stop the move lands on.
 
+Without JavaScript, every filter chip and view switch works as a server link (`?when=weekend&where=NE`), and every action button opens its own server-rendered form page.
+
 ## 4. How it absorbs Schedule and Pipeline
 
 | Today's piece | Where it lives now |
