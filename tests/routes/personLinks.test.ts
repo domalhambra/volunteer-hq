@@ -809,8 +809,9 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect(locationOf(s).searchParams.get('step')).toBe('back');
 		expect((await plan(key)).has).toBe('have');
 		const r = await post(token, [key], 'back', 'back', { skip: '1' });
-		expect(doneOf(r)).toBe(`Thank you. Sheets: Has sheets. After: pick up from ${HOME}.`);
-		expect((await plan(key)).return_how).toBe('pickup');
+		// No pickup at the address on People is guessed (Dec 7): the way back waits.
+		expect(doneOf(r)).toBe('Thank you. Sheets: Has sheets. After: decides after the shift.');
+		expect((await plan(key)).return_how).toBe('later');
 		// A Skip with a bad count still saves the answer, and a no-count have saves with none.
 		expect((await plan(key)).sheets).toBeNull();
 	});

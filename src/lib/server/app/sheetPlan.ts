@@ -199,7 +199,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		await releaseBookingKey(t, orgId, b.source_key, person.source_key);
 		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
 		// The way back already chosen stays; otherwise it follows how the sheets come (P3).
-		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt }, homeOf(person));
+		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt });
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
 		const line = sheetLine({ ...fields, giver_day: had?.giver_day ?? null, return_how: null, return_where: null }, today);
 		words = `Sheets for ${short}: ${line}.`;

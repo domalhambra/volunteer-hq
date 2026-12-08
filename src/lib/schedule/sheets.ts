@@ -78,16 +78,14 @@ export function returnLine(
 	}
 }
 
-/** P3: the way back filled in from how the sheets reached the volunteer. */
-export function returnDefault(
-	plan: Pick<PlanLike, 'has' | 'deliver_to' | 'pickup_at'>,
-	homeAddress: string | null
-): { how: ReturnHow; where: string | null } {
+/**
+ * P3: the way back filled in from how the sheets reached the volunteer. Never
+ * a pickup at the address on People (Dec 7): with sheets already in hand or
+ * printed, the way back waits for the volunteer or the organizer's call.
+ */
+export function returnDefault(plan: Pick<PlanLike, 'has' | 'deliver_to' | 'pickup_at'>): { how: ReturnHow; where: string | null } {
 	if (plan.has === 'dropoff') return { how: 'pickup', where: plan.deliver_to };
 	if (plan.has === 'pickup') return { how: 'dropoff', where: plan.pickup_at };
-	if ((plan.has === 'have' || plan.has === 'print') && homeAddress) {
-		return { how: 'pickup', where: homeAddress };
-	}
 	return { how: 'later', where: null };
 }
 

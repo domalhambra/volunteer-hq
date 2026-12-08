@@ -79,36 +79,31 @@ describe('returnLine', () => {
 
 describe('returnDefault', () => {
 	test('the return default follows how the sheets came', () => {
-		const home = '40 Example Rd NE';
-		expect(returnDefault({ has: 'dropoff', deliver_to: '12 Sample St NE', pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'dropoff', deliver_to: '12 Sample St NE', pickup_at: null })).toEqual({
 			how: 'pickup',
 			where: '12 Sample St NE'
 		});
-		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: 'Office front desk' }, home)).toEqual({
+		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: 'Office front desk' })).toEqual({
 			how: 'dropoff',
 			where: 'Office front desk'
 		});
-		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'pickup', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'dropoff',
 			where: null
 		});
-		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null }, home)).toEqual({
-			how: 'pickup',
-			where: home
-		});
-		expect(returnDefault({ has: 'print', deliver_to: null, pickup_at: null }, home)).toEqual({
-			how: 'pickup',
-			where: home
-		});
-		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null }, null)).toEqual({
+		expect(returnDefault({ has: 'have', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});
-		expect(returnDefault({ has: 'unsure', deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'print', deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});
-		expect(returnDefault({ has: null, deliver_to: null, pickup_at: null }, home)).toEqual({
+		expect(returnDefault({ has: 'unsure', deliver_to: null, pickup_at: null })).toEqual({
+			how: 'later',
+			where: null
+		});
+		expect(returnDefault({ has: null, deliver_to: null, pickup_at: null })).toEqual({
 			how: 'later',
 			where: null
 		});

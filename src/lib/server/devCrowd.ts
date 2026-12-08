@@ -220,7 +220,7 @@ export async function seedFinalCheckCases(db: Db, orgId: string, now: Date = new
 		const answeredAt = instant(-2, '19:00');
 		const [stack] = await db.insert(schema.sheet_stack).values({ org_id: orgId, person_key: p.key, sheets, opened_at: answeredAt }).returning();
 		const deliverTo = has === 'dropoff' ? p.home! : null;
-		const way = returnDefault({ has, deliver_to: deliverTo, pickup_at: null }, p.home ?? null);
+		const way = returnDefault({ has, deliver_to: deliverTo, pickup_at: null });
 		await db.insert(schema.sheet_plan).values({
 			org_id: orgId,
 			booking_key: b.key,

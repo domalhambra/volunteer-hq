@@ -124,7 +124,7 @@ For several bookings the first line reads "You took 3 spots. They are on your li
 >
 > [Save] *(primary)*   Skip this *(link)*
 
-The default selected row follows P3: drop-off → pick up from the same address; pick up → drop at the place they picked up from (the chosen drop spot, else "I'll drop them off"); have or print → pick up from the address on People, else "I'll decide after the shift".
+The default selected row follows P3: drop-off → pick up from the same address; pick up → drop at the place they picked up from (the chosen drop spot, else "I'll drop them off"); have or print → "I'll decide after the shift" (since Dec 7, never a pickup at the address on People).
 
 **After Save**, back to `/v/<token>` with the note: "Thank you. Sheets: we drop about 10 at 12 Sample St NE before Saturday. After the shift: we pick them up from the same address." The words come from the plan (`sheetLine` and `returnLine`, 5.6).
 
