@@ -944,6 +944,29 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect((await ownPage(token)).data.report).toBeNull();
 		});
 
+		test('a page opened before the Shifts row got its ID still works after the read re-keys the booking', async () => {
+			await setup('synced');
+			const { token, key: made } = await devon();
+			// The page carries the key the read gave the row before its ID: booking:<person>|<shift>. The read
+			// that sees the stamped ID moves the booking to row:<ID> (second fifteen-volunteer run, 2026-12-08).
+			const key = `booking:${DEVON}|${PLAZA_FRI}`;
+			await db.update(schema.booking).set({ source_key: 'row:stampedID01' }).where(eq(schema.booking.source_key, made));
+			dayAfter();
+			expect((await go(token, rbase(token, key))).data.step).toBe('went');
+			expect(await sendAt(token, `${rbase(token, key)}&${FULL}`)).toMatchObject({ thrown: { status: 303 } });
+			expect(await reportRow('row:stampedID01')).toBeTruthy();
+			expect(await reportRow(key)).toBeUndefined();
+			// The sheets page and I can't make it follow the same way.
+			vi.setSystemTime(new Date('2025-12-01T15:00:00Z'));
+			const s = (await sheets.load((await ev(token, `/v/${token}/sheets${qs([key], 'has')}`)) as never)) as { bookingQs: string };
+			expect(s.bookingQs).toBe(`booking=${encodeURIComponent('row:stampedID01')}`);
+			const c = (await cant.load((await ev(token, `/v/${token}/cant?booking=${encodeURIComponent(key)}`)) as never)) as { booking: string };
+			expect(c.booking).toBe('row:stampedID01');
+			// Someone else's old key is still refused.
+			const other = `booking:${BLAKE}|${PLAZA_FRI}`;
+			expect((await loadAt(token, rbase(token, other))).thrown).toMatchObject({ status: 404 });
+		});
+
 		test('three questions, then Check and send, then Thanks, in the mockup words', async () => {
 			await setup();
 			const { token, key } = await devon();

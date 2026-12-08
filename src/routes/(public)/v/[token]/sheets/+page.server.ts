@@ -11,6 +11,7 @@ import { dateWords, timeWords, todayIn } from '../../../../../lib/schedule/dates
 import { sheetsOutFrom } from '../../../../../lib/schedule/handoffs';
 import { returnLine, sheetLine } from '../../../../../lib/schedule/sheets';
 import { parseCount } from '../../../../../lib/schedule/counts';
+import { followBookingKey } from '../../../../../lib/workbook/keys';
 
 const NOT_YOURS = 'That shift is not yours.';
 const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff', 'unsure'];
@@ -24,9 +25,12 @@ const homeOf = (p: Link['person']) => [p.home_address, p.unit].map(text).filter(
 
 /** The bookings named in the address, each this person's and holding a spot, with how each reads. Null when any is not. */
 async function ownBookings(link: Link, url: URL) {
-	const keys = [...new Set(url.searchParams.getAll('booking').filter(Boolean))];
-	if (!keys.length) return null;
+	const asked = url.searchParams.getAll('booking').filter(Boolean);
+	if (!asked.length) return null;
 	const mine = await myShifts(getDb(), link.group, link.person.source_key, new Date());
+	// A page opened before the app stamped the Shifts row's ID still works (followBookingKey).
+	const known = mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: HOLDS_SPOT.includes(m.state) }));
+	const keys = [...new Set(asked.map((k) => followBookingKey(k, link.person.source_key, known)))];
 	const picked = keys.map((k) => mine.find((m) => m.bookingKey === k && HOLDS_SPOT.includes(m.state)));
 	return picked.every(Boolean) ? { keys, shifts: picked as typeof mine } : null;
 }

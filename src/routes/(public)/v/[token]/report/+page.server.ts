@@ -10,6 +10,7 @@ import { canChange } from '../../../../../lib/server/app/mode';
 import { lockedWords, saveReport, sendReport } from '../../../../../lib/server/app/report';
 import { describeShiftByKey } from '../../../../../lib/server/app/schedule';
 import { firstOf } from '../../../../../lib/server/app/signupNote';
+import { followBookingKey } from '../../../../../lib/workbook/keys';
 import { dayMonthWords, timeWords } from '../../../../../lib/schedule/dates';
 import {
 	applySet,
@@ -36,7 +37,15 @@ type Link = NonNullable<Awaited<ReturnType<typeof fromPersonLink>>>;
 /** This person's own booking that holds a spot, and its shift, or null. A mirror group has no report. */
 async function ownBooking(link: Link, key: string | null) {
 	if (!key || !canChange(link.group.mode)) return null;
-	const [booking] = await forOrg(getDb(), link.group.id).select(schema.booking, eq(schema.booking.source_key, key));
+	const scoped = forOrg(getDb(), link.group.id);
+	const theirs = await scoped.select(schema.booking, eq(schema.booking.person_key, link.person.source_key));
+	// A page opened before the app stamped the Shifts row's ID still works (followBookingKey).
+	const current = followBookingKey(
+		key,
+		link.person.source_key,
+		theirs.map((b) => ({ key: b.source_key, shiftKey: b.shift_key, live: HOLDS_SPOT.includes(b.state) }))
+	);
+	const booking = theirs.find((b) => b.source_key === current);
 	if (!booking || booking.person_key !== link.person.source_key || !HOLDS_SPOT.includes(booking.state)) return null;
 	const [shift] = await forOrg(getDb(), link.group.id).select(schema.shift, eq(schema.shift.source_key, booking.shift_key));
 	return shift ? { booking, shift } : null;
