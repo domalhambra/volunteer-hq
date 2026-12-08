@@ -42,7 +42,10 @@ export const actions: Actions = {
 		// with what was typed back in the field. It looks nothing up, and the value never goes in the address.
 		if (form.has('retry')) return { screen: 'find' as const, who };
 		if (!who) return fail(400, { screen: 'find' as const, error: 'Type your phone number or email.', who });
-		const found = await findByPhoneOrEmail(db, group.id, who);
+		const first = String(form.get('first') ?? '').trim().slice(0, 80);
+		const found = await findByPhoneOrEmail(db, group.id, who, first);
+		// One phone, several people: ask for a first name. The number comes back in a hidden field, never the address.
+		if (found && 'shared' in found) return { screen: 'shared' as const, who, tried: !!first };
 		const [person] = found ? await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, found.personKey)) : [];
 		// What was typed comes back only to the person who typed it, never into a log or the address.
 		if (!person) return fail(400, { screen: 'notfound' as const, who, setupUrl: setupLink(group, event.params.slug) });

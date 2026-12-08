@@ -19,6 +19,17 @@
 		<p role="status">Lea or Dennis looks at every new sign-up first, and may call you.</p>
 		<p>After that, they send you your own link. You book shifts there, and they get petition sheets to you.</p>
 		<p class="quiet">There is nothing else to do for now.</p>
+	{:else if screen === 'shared' && form && 'tried' in form}
+		<h1>More than one person uses this number</h1>
+		<p role="status">Type your first name, so we open your page.</p>
+		{#if form.tried}<p class="attention" role="alert">That name is not one we have for this number. Type it the way you gave it to us, or use your email.</p>{/if}
+		<form method="POST" class="find">
+			<input type="hidden" name="who" value={typed} />
+			<label for="first"><strong>Your first name</strong></label>
+			<input id="first" type="text" name="first" autocomplete="given-name" required />
+			<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" type="text" name="website" tabindex="-1" autocomplete="off" /></div>
+			<p><Button variant="primary">Continue</Button></p>
+		</form>
 	{:else if screen === 'notfound' && form && 'setupUrl' in form}
 		<h1>We couldn't find you</h1>
 		<p role="status">{typed} is not on our volunteer list.</p>
@@ -60,7 +71,8 @@
 		color: var(--text-strong);
 	}
 	/* The one field, larger than body text, as the mockup draws it. */
-	.find input#who {
+	.find input#who,
+	.find input#first {
 		font-size: var(--fs-h2);
 		color: var(--text-strong);
 	}

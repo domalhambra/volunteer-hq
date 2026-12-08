@@ -213,15 +213,38 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(synced).not.toContain('Open the volunteer sign-up form');
 	});
 
-	test('an empty find asks again; an archived person, or two with one phone, are not found', async () => {
+	test('an empty find asks again; an archived person is not found', async () => {
 		const empty = await find({ who: '  ' });
 		expect(returned<{ error: string }>(empty).error).toBe('Type your phone number or email.');
 		expect(text(finderHtml(await loadFinder(), returned(empty)))).toContain(WORDS.title);
 		await db.update(schema.person).set({ archived: true }).where(eq(schema.person.source_key, AVERY));
 		expect(text(finderHtml(await loadFinder(), returned(await find({ who: 'avery@example.org' }))))).toContain(WORDS.notFound);
+	});
+
+	test('two people on one phone: the finder asks for a first name, names no one, and the right name opens that person', async () => {
 		await db.update(schema.person).set({ phone: '2025550102' }).where(eq(schema.person.source_key, DEVON));
-		await db.update(schema.person).set({ phone: '2025550102', archived: false }).where(eq(schema.person.source_key, AVERY));
-		expect(text(finderHtml(await loadFinder(), returned(await find({ who: '202-555-0102' }))))).toContain(WORDS.notFound);
+		await db.update(schema.person).set({ phone: '2025550102' }).where(eq(schema.person.source_key, AVERY));
+		const tokens = (await db.select().from(schema.token)).length;
+		const ask = await find({ who: '202-555-0102' });
+		expect(returned(ask)).toEqual({ screen: 'shared', who: '202-555-0102', tried: false });
+		const body = finderHtml(await loadFinder(), returned(ask));
+		expect(text(body)).toContain('More than one person uses this number');
+		expect(body).toMatch(/<input id="first"/);
+		expect(body).toMatch(/<input type="hidden" name="who" value="202-555-0102"/);
+		expect(text(body)).not.toMatch(/Avery|Devon/);
+		expect(primaries(body)).toBe(1);
+		// A name that is not one of them asks again, and still names no one.
+		const wrong = await find({ who: '202-555-0102', first: 'Robin' });
+		expect(returned(wrong)).toEqual({ screen: 'shared', who: '202-555-0102', tried: true });
+		expect(text(finderHtml(await loadFinder(), returned(wrong)))).toContain('That name is not one we have for this number.');
+		expect((await db.select().from(schema.token)).length).toBe(tokens);
+		// The right first name, in any case, opens that person's own link.
+		const right = await find({ who: '2025550102', first: '  avery ' });
+		const location = (right.thrown as { location: string }).location;
+		expect(location).toMatch(/^\/v\/[^/?]+\?first=1$/);
+		const [person] = await db.select().from(schema.person).where(eq(schema.person.source_key, AVERY));
+		const [tok] = await db.select().from(schema.token).where(eq(schema.token.token, location.split('/')[2].split('?')[0]));
+		expect(tok.person_key).toBe(person.source_key);
 	});
 
 	test('a synced group sends a found person without the Onboarding form to their own link, which keeps the Setup-form gate (D12)', async () => {
