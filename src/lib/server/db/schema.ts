@@ -900,6 +900,8 @@ export const sheet_write = pgTable(
 		record: jsonb('record').$type<Record<string, unknown>>(),
 		tries: integer('tries').notNull().default(0),
 		last_error: text('last_error'),
+		// The 1-based sheet row where the guard noticed an identity mismatch, for Problems (never logged with cell values).
+		row_number: integer('row_number'),
 		created_at: timestamp('created_at', { withTimezone: true }).notNull(),
 		// When the next try may start; null until the first try, which may start at once. A drain
 		// that takes the write moves it on first, so two drains never both send it.

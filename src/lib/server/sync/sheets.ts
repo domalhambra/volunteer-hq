@@ -7,7 +7,7 @@ import {
 } from '../mirror/fetch';
 import { ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
-import { parseDate } from '../../workbook/cells';
+import { isBlank, parseDate } from '../../workbook/cells';
 
 /** The scopes a synced group's token asks for. Mirror-mode reads keep the read-only scope. */
 export const WRITE_SCOPES = [
@@ -19,7 +19,7 @@ export const WRITE_SCOPES = [
 export type Cells = Record<string, string>;
 export type WriteResult =
 	| { ok: true }
-	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting' };
+	| { ok: false; why: 'no-row' | 'no-column' | 'formula' | 'changed' | 'duplicate' | 'google-error' | 'timeout' | 'waiting'; row?: number };
 type Why = Extract<WriteResult, { ok: false }>['why'];
 
 export type SheetOptions = FetchOptions & { fetch?: typeof fetch };
@@ -127,26 +127,58 @@ function columnOf(headers: string[], name: string): number {
 
 const text = (v: unknown) => String(v ?? '').trim();
 
+const asDateIso = (v: unknown): string | null => {
+	if (typeof v === 'number') {
+		const d = parseDate(v);
+		return d.ok ? d.iso : null;
+	}
+	const s = text(v);
+	if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+	if (/^\d+(\.\d+)?$/.test(s)) {
+		const d = parseDate(Number(s));
+		return d.ok ? d.iso : null;
+	}
+	return null;
+};
+
+const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
 /**
  * The one rule for whether a cell holds what the app wrote, used by the writer
  * and the outbox: the same text, or both read as the same number, or a date the
- * app wrote as `2026-12-10` reads as that day's serial (Sheets stores a typed
- * date as a serial number), as a number or as the text of one (the outbox keeps
- * a read cell as text).
+ * app wrote as `2026-12-10` reads as that day's serial (or the reverse).
  */
 export function same(cell: unknown, written: string): boolean {
 	const a = text(cell);
 	const b = written.trim();
 	if (a === b) return true;
-	if (/^\d{4}-\d{2}-\d{2}$/.test(b) && (typeof cell === 'number' || /^\d+(\.\d+)?$/.test(a))) {
-		const day = parseDate(Number(a));
-		return day.ok && day.iso === b;
+	if (isIso(b) || isIso(a)) {
+		const left = asDateIso(cell);
+		const right = asDateIso(b);
+		if (left && right && left === right) return true;
 	}
 	return a !== '' && b !== '' && Number.isFinite(Number(a)) && Number(a) === Number(b);
 }
 
+/**
+ * Identity comparison for expected cells: blank matches blank (including outer
+ * spaces), case and repeated inner spaces match (`norm`), and dates compare as
+ * dates regardless of serial vs ISO form.
+ */
+export function sameIdentity(cell: unknown, expected: string): boolean {
+	if (same(cell, expected)) return true;
+	const a = text(cell);
+	const b = expected.trim();
+	if (a === '' || b === '') return a === b;
+	return norm(a) === norm(b);
+}
+
 /** A cell read as formulas holds what `value` says (`same`). */
 const holds = (cell: unknown, value: string): boolean => same(cell, value);
+
+/** An expected identity cell matches (`sameIdentity`, expecting blank when empty). */
+const holdsIdentity = (cell: unknown, expected: string): boolean =>
+	expected.trim() === '' ? isBlank(cell) : sameIdentity(cell, expected);
 
 /**
  * Whether a value goes in as typed (USER_ENTERED): only an ISO date, so Sheets
@@ -230,12 +262,12 @@ export async function writeRow(
 		// a sort left the ID on another row, "already holds" proves nothing.
 		if (opts.retried && want.length > 0 && want.every(({ value }, i) => holds(cellAt(i), value))) {
 			const written = new Set(want.map(({ col }) => col));
-			const rowHolds = expected.every(({ col, value }, i) => written.has(col) || holds(cellAt(want.length + i), value));
+			const rowHolds = expected.every(({ col, value }, i) => written.has(col) || holdsIdentity(cellAt(want.length + i), value));
 			if (rowHolds) return { ok: true };
 		}
 		if (want.some((_, i) => isFormula(cellAt(i)))) return { ok: false, why: 'formula' };
-		const moved = expected.some(({ value }, i) => !holds(cellAt(want.length + i), value));
-		if (moved) return { ok: false, why: 'changed' };
+		const moved = expected.some(({ value }, i) => !holdsIdentity(cellAt(want.length + i), value));
+		if (moved) return { ok: false, why: 'changed', row: rowNumber };
 
 		if (want.length === 0) return { ok: true };
 		await put(g, sheet, tab, rowNumber, want);

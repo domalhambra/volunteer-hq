@@ -63,7 +63,11 @@ async function groupOf(db: Db, orgId: string) {
  * still read as the app last saw them, so an ID that moved to another row (a
  * sort of part of the columns) or a row retyped by hand is held, not written.
  */
-const IDENTITY: Record<string, readonly string[]> = { Shifts: ['Date', 'Location', 'Start', 'Volunteer'] };
+const IDENTITY: Record<string, readonly string[]> = {
+	Shifts: ['Date', 'Location', 'Start', 'Volunteer'],
+	People: ['Name'],
+	'Sheet log': ['Circulator']
+};
 
 const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
@@ -256,7 +260,8 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 	}
 	if (old.kind !== 'update') return false;
 	const touched = new Set([...Object.keys(old.cells), ...Object.keys(old.expect ?? {})]);
-	const added = Object.entries(w.expect).filter(([h]) => !touched.has(h));
+	const mergedExpect = { ...(await identityOf(t, orgId, w.tab, w.sheetId)), ...w.expect };
+	const added = Object.entries(mergedExpect).filter(([h]) => !touched.has(h));
 	const expect = { ...(old.expect ?? {}), ...Object.fromEntries(added) };
 	const done = await forOrg(t, orgId).updateReturning(
 		sw,
@@ -486,9 +491,11 @@ async function drainLeased(
 		const sheetLog = w.tab === SHEET_LOG_TAB;
 		const claim = isClaim(w.tab, cells, expect);
 		if (result.why === 'changed' || result.why === 'duplicate' || (sheetLog && result.why === 'no-row')) {
-			await forOrg(db, orgId).update(sw, { held_at: now, last_error: result.why }, eq(sw.id, w.id));
-			const words = result.why === 'changed' ? 'the row changed' : result.why === 'duplicate' ? 'two rows share the ID' : 'no row has the ID';
-			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}, ${words}`);
+			const rowNumber = 'row' in result && typeof result.row === 'number' ? result.row : null;
+			await forOrg(db, orgId).update(sw, { held_at: now, last_error: result.why, row_number: rowNumber }, eq(sw.id, w.id));
+			const words = result.why === 'changed' ? 'the row moved' : result.why === 'duplicate' ? 'two rows share the ID' : 'no row has the ID';
+			const where = rowNumber ? `, row ${rowNumber}` : '';
+			console.error(`write held: group ${orgId}, write ${w.id}, ${w.tab}${where}, ${words}`);
 			if (sheetLog && (claim || result.why !== 'changed')) await releaseLink(db, orgId, w.sheet_id, now);
 			if (claim) await forgetOpenRow(db, orgId, w.sheet_id);
 			continue;
@@ -669,6 +676,7 @@ export type WriteProblem = {
 	recordKey: string;
 	kind: 'not-written' | 'held' | 'differs' | 'no-count';
 	column?: string;
+	row?: number;
 	words: string;
 };
 
@@ -685,11 +693,18 @@ export const HELD_DUPLICATE_WORDS = 'Held: two rows in the workbook have the sam
 /** A held Sheet log write's words when no row has its ID any more (Dennis deleted the row). */
 export const HELD_NO_ROW_WORDS = 'Held: the row is gone from the Sheet log';
 
-/** The words of a held or given-up write: a copied ID and a gone Sheet log row have their own. */
+const MOVED_WORDS: Record<string, string> = {
+	Shifts: 'Row moved: ID beside a different shift',
+	People: 'Row moved: ID beside a different person',
+	'Sheet log': 'Row moved: ID beside a different stack'
+};
+
+/** The words of a held or given-up write: a copied ID, moved row and a gone Sheet log row have their own. */
 function stuckWords(w: { held_at: Date | null; last_error: string | null; tab: string }): string {
 	if (!w.held_at) return WRITE_PROBLEM_WORDS['not-written'];
 	if (w.last_error === 'duplicate') return HELD_DUPLICATE_WORDS;
 	if (w.last_error === 'no-row' && w.tab === SHEET_LOG_TAB) return HELD_NO_ROW_WORDS;
+	if (w.last_error === 'changed') return MOVED_WORDS[w.tab] ?? 'Row moved: ID beside a different row';
 	return WRITE_PROBLEM_WORDS.held;
 }
 
@@ -700,7 +715,15 @@ export async function writeProblems(db: Db, orgId: string): Promise<WriteProblem
 	stuck.sort((a, b) => Number(Boolean(a.held_at)) - Number(Boolean(b.held_at)) || a.created_at.getTime() - b.created_at.getTime());
 	const out: WriteProblem[] = stuck.map((w) => {
 		const kind = w.held_at ? 'held' : 'not-written';
-		return { id: w.id, tab: w.tab, recordKey: w.record_key, kind, about: w.about, words: stuckWords(w) };
+		return {
+			id: w.id,
+			tab: w.tab,
+			recordKey: w.record_key,
+			kind,
+			...(w.row_number !== null ? { row: w.row_number } : {}),
+			about: w.about,
+			words: stuckWords(w)
+		};
 	});
 	for (const p of await parity(db, orgId)) {
 		out.push({ tab: p.tab, recordKey: p.recordKey, kind: 'differs', column: p.column, words: WRITE_PROBLEM_WORDS.differs });
