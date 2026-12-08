@@ -98,3 +98,18 @@ No other tabs are written by hidden ID.
    - `exportBook.ts` still exports the `Priorities` sheet from `schema.priority` (`tests/routes/app.test.ts` checks worksheet names). Decide whether a follow-up should add `Priority` to exported `Places` and switch `Priorities` export to `Priority data`.
 3. **Volunteer-facing badges for priority spots.**
    - Ranking uses `comparePrioritySpots` on volunteer finders (`/free/[slug]`, `OpenSpots.svelte`), while `★` and `◆` symbols are shown on organizer screens (`/week`, `/schedule/open`, `/people/call`, `/pipeline`, `/book`, `/people/[key]`). Confirm whether volunteers should keep seeing plain place names or also see any priority cue.
+
+---
+
+## Part 3. Retiring the four old workbook tabs (follow-up)
+
+Organizers are deleting four legacy tabs from the live workbook: the old weekly `Priorities` tab and three empty sign-up tabs (`Signups`, `Phone & text signups`, and `Form responses (raw)` from forms closed on Dec 4). To keep reads and syncs running whether those tabs are still present or already deleted:
+
+- **Weekly `Priorities` tab (supersedes Part 1's skip-when-absent note):**
+  - Removed `priorities` from `TABS` and the `hasPriorities` skip logic in `src/lib/workbook/shape.ts`, removed its parse/fold from `src/lib/workbook/read.ts` (and the `too-many-places` problem kind from `src/lib/workbook/tabs/common.ts` and `src/lib/words.ts`), and removed its legacy parser.
+  - `schema.priority`, `/week/priorities`, `setPriorities` (`src/lib/server/app/week.ts`), and `exportBook.ts` stay as app-only / historical data for now. `applyRead` (`src/lib/server/mirror/store.ts`) no longer touches `schema.priority` in `mirrorBatches`, so a read never wipes app-set or existing `schema.priority` rows. Nothing in `src/lib/server/sync/` writes to `Priorities`.
+- **Three sign-up tabs (`Signups`, `Phone & text signups`, `Form responses (raw)`):**
+  - Dropped from `TABS` and `SIGNUP_TABS` in `src/lib/workbook/shape.ts`, removed `SIGNUP_TABS` special-casing from `src/lib/workbook/tabs/common.ts`, removed their reads and person-creation loop from `src/lib/workbook/read.ts`, and removed their legacy parser.
+  - `applyRead` (`src/lib/server/mirror/store.ts`) no longer touches `schema.signup_answer` in `mirrorBatches`, so reads do not wipe moved-group or existing rows. `schema.signup_answer` and its readers/writers (`src/lib/server/app/updates.ts`, `src/lib/server/app/personEdit.ts` `HELD_SOURCES`, `src/lib/server/app/people.ts`, `src/lib/server/app/pipeline.ts`, `src/lib/server/app/volunteer.ts`, and `src/lib/server/devCrowd.ts`) stay intact for moved-group sign-ups and existing rows.
+- **Fixtures and compatibility:**
+  - `fetchWorkbook` (`src/lib/server/mirror/fetch.ts`), `locate`, and `readWorkbook` succeed both when none of the four tabs exist (`makeWorkbook()` in `tests/fixtures/workbook.ts`) and when all four still exist (`withRetiredTabs()` in `tests/fixtures/workbook.ts`), ignoring them in both places.
