@@ -6,7 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
-import { makeWorkbook, OLD_SHIFTS_HEADERS, withLeftoverRows, withRunners } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS, withLeftoverRows, withRunners } from '../fixtures/workbook';
 
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
@@ -201,7 +201,7 @@ describe('Shifts', () => {
 	};
 	/** A Shifts row holding only the given cells, by header. */
 	const shiftRow = (cells: Record<string, Cell>) =>
-		OLD_SHIFTS_HEADERS.map((h) => cells[h] ?? null);
+		SHIFTS_HEADERS.map((h) => cells[h] ?? null);
 
 	test('reads a shift into typed fields', () => {
 		const w = makeWorkbook();
@@ -214,8 +214,8 @@ describe('Shifts', () => {
 			spots: 2,
 			volunteer: 'Avery Example',
 			status: 'confirmed',
-			dayBeforeCall: 'true',
-			signatures: 12,
+			dayBeforeCall: null,
+			signatures: null,
 			sourceRow: 2
 		});
 		expect(rows.map((r) => r.status)).toEqual([
@@ -249,9 +249,9 @@ describe('Shifts', () => {
 		}
 	);
 
-	test('a row with only an unticked Confirmed box or only a Spots result is skipped', () => {
+	test('a row with only a Spots result is skipped', () => {
 		const result = edited((rows) => {
-			rows.push(shiftRow({ Confirmed: false }), shiftRow({ Spots: '0 of 2' }));
+			rows.push(shiftRow({ Spots: '0 of 2' }));
 		});
 		expect(result.rowsIn).toBe(7);
 		expect(result.problems).toEqual([]);
@@ -269,24 +269,19 @@ describe('Shifts', () => {
 		expect(result.rows).toHaveLength(6);
 	});
 
-	test('Status alone decides: Tentative with the old Confirmed box ticked, or Day-before call Reached, stays booked', () => {
-		const ticked = edited((rows) => {
-			rows[2][5] = 'Tentative';
-			rows[2][7] = true;
-		});
-		expect(ticked.rows[2].status).toBe('booked');
+	test('Status alone decides: Tentative with Day-before call Reached stays booked', () => {
 		const reached = edited((rows) => {
 			rows[2][5] = 'Tentative';
-			rows[2][7] = 'Reached';
+			rows[2][6] = 'Reached';
 		});
 		expect(reached.rows[2].status).toBe('booked');
 		expect(reached.rows[2].dayBeforeCall).toBe('Reached');
 	});
 
-	test('Tentative without the box stays booked, and Asked with the box stays pencilled', () => {
+	test('Tentative without a call stays booked, and Asked with a call Reached stays pencilled', () => {
 		const result = edited((rows) => {
 			rows[1][5] = 'Asked';
-			rows[1][7] = true;
+			rows[1][6] = 'Reached';
 		});
 		expect(result.rows[1].status).toBe('pencilled');
 		expect(result.rows[2].status).toBe('booked');
@@ -383,17 +378,14 @@ describe('ruling fixes', () => {
 		expect(result.problems.map((p) => p.kind)).toEqual(['unknown-status']);
 	});
 
-	test('With circulator, In field hands, Validated and Signatures are numbers', () => {
+	test('Signatures reported is a number; the columns phase 4 deleted read as null', () => {
 		const result = shiftsWith((rows) => {
-			rows[0][8] = 12;
-			rows[0][13] = 5;
-			rows[0][14] = '3';
-			rows[0][15] = 'n/a';
+			rows[0][9] = '5';
 		});
 		expect(result.rows[0]).toMatchObject({
-			signatures: 12,
+			signatures: null,
 			withCirculator: 5,
-			inFieldHands: 3,
+			inFieldHands: null,
 			validated: null
 		});
 	});
@@ -492,8 +484,9 @@ describe('Availability, Handoffs and Sheets', () => {
 			whoDelivers: 'Blake Sample',
 			whoPicksUp: 'Blake Sample',
 			pickUpAt: 'Test Plaza',
-			signaturesReported: 30,
-			reportedOn: '2025-12-04',
+			signaturesReported: null,
+			reportedOnShifts: 30,
+			reportedOn: null,
 			signaturesCounted: 31,
 			petitionKeeper: null,
 			keeperReceivedOn: null,

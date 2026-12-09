@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { requireMember } from '../../../lib/server/auth/google';
-import { EMAILS } from '../../../lib/schedule/templates';
+import { EMAILS, type TemplateKey } from '../../../lib/schedule/templates';
 import { forOrg } from '../../../lib/server/db/scope';
 import { getDb } from '../../../lib/server/db/client';
 import * as schema from '../../../lib/server/db/schema';
@@ -32,7 +32,7 @@ async function emailTemplateLine(orgId: string) {
 	const rows = await forOrg(getDb(), orgId).select(schema.email_template);
 	if (!rows.length) return { read: 0, needLook: 0 };
 	const present = new Set(rows.map((r) => r.source_key));
-	const missing = Object.keys(EMAILS).filter((k) => !present.has(k)).length;
+	const missing = (Object.keys(EMAILS) as TemplateKey[]).filter((k) => !present.has(k) && !EMAILS[k].optional).length;
 	return { read: rows.length, needLook: rows.filter((r) => r.tone === 'red').length + missing };
 }
 

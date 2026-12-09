@@ -369,6 +369,14 @@ describe('the Email templates line', () => {
 		expect(data.emailTemplates).toEqual({ read: 12, needLook: 1 });
 	});
 
+	test('the optional emails the workbook deleted (Sheets question, The week) do not count as needing a look', async () => {
+		await connected();
+		await db.delete(schema.email_template);
+		await addRows(keys.filter((k) => k !== 'sheets' && k !== 'week'), []);
+		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
+		expect(data.emailTemplates).toEqual({ read: keys.length - 2, needLook: 0 });
+	});
+
 	test('all ready when nothing needs a look', async () => {
 		await connected();
 		await db.delete(schema.email_template);

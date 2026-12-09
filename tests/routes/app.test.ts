@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
-import { OLD_SHEET_LOG_HEADERS } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
@@ -88,6 +87,9 @@ import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
+
+/** The export book's Sheet log columns: the layout before the pipeline restructure (2026-12-08). */
+const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Delivered on', 'Who delivers', 'Deliver to', 'Due back', 'Picked up on', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on', 'Signatures counted', 'Petition Keeper', 'Keeper received on', 'Signatures verified', 'Notes'];
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -510,8 +512,8 @@ describe('export', () => {
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
 		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Places', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
 		const log = book.getWorksheet('Sheet log')!;
-		// The Sheet log's columns in its own order: ID, then Status, then the rest.
-		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...OLD_SHEET_LOG_HEADERS.slice(1)]);
+		// The Sheet log's columns in the export's own order: ID, then Status, then the rest.
+		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(EXPORT_SHEET_LOG_HEADERS);
 		const requests = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.org_id, orgId));
 		expect(log.rowCount).toBe(1 + requests.length);
 		const first = (log.getRow(2).values as unknown[]).slice(1);
@@ -1777,7 +1779,7 @@ describe('Enter <first>\'s report (8.2)', () => {
 		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
 		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
 		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
-		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
+		expect(body).toContain('Type who picks them up in Who picks up on the Sheet log.');
 		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });
@@ -1841,7 +1843,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Named: the item leaves Updates; the row now carries the words to type.
 		const after = await finleyRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When someone has them, type Picked up on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+		expect(after.type).toBe("When someone has them, type Picked up on on Finley's Sheet log row.");
 		// A typed name works without script too.
 		expect((await save({ who: 'name:', typed: 'Morgan Fixture' })).thrown).toMatchObject({ status: 303 });
 		expect((await planOf()).collector).toBe('Morgan Fixture');
@@ -1884,7 +1886,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		expect(mine.keys).toEqual([]);
 		const body = render(sheetsPage as never, { props: { data: data2, form: null } as never }).body;
 		expect(body).toContain('The app wrote this on the Sheet log: Finley Mock, Dec 6');
-		expect(body).toMatch(/When someone has them, type Picked up on on Finley(&#39;|')s Sheet log row, or a Retriever on Finley(&#39;|')s Shifts row\./);
+		expect(body).toMatch(/When someone has them, type Picked up on on Finley(&#39;|')s Sheet log row\./);
 		// Never words to type for a cell the app writes, and no moved keys.
 		for (const gone of ['type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
 	});
@@ -1923,6 +1925,6 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Someone takes them now: the words to type for the cells the app never writes, and no key.
 		const after = await dropRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+		expect(after.type).toBe("When they arrive, type Picked up on on Finley's Sheet log row.");
 	});
 });

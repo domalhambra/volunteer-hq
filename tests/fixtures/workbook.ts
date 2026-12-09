@@ -18,13 +18,12 @@ function rows(headers: readonly string[], data: Record<string, Cell | undefined>
 }
 
 /**
- * The live layout before the pipeline restructure (2026-12-08): old header
- * names and every column phase 4 deletes. The app reads it as well as the new
- * one (`NEW_HEADERS`).
+ * The live layout after the pipeline restructure (2026-12-08): the columns of
+ * plan section 9 that the app reads, in the made-up workbook's own order.
  */
-export const OLD_PEOPLE_HEADERS = [
+export const PEOPLE_HEADERS = [
 	'Name',
-	'Best phone',
+	'Phone',
 	'Email',
 	'Status',
 	'Last contact',
@@ -44,29 +43,23 @@ export const OLD_PEOPLE_HEADERS = [
 	'Drop-off instructions',
 	'Usual days',
 	'Usual times',
-	'Onboarded',
 	'Collect next'
 ] as const;
-export const OLD_SHIFTS_HEADERS = [
+export const SHIFTS_HEADERS = [
 	'Date',
 	'Time',
 	'Location',
 	'Spots',
 	'Volunteer',
 	'Status',
-	'Wants to petition near',
-	'Confirmed',
-	'Signatures',
+	'Day-before call',
 	'Notes',
-	'Campaign contact',
-	'Retriever',
-	'Deliverer',
-	'With circulator',
-	'In field hands',
-	'Validated'
+	'Caller',
+	'Signatures reported'
 ] as const;
-export const OLD_SHEET_LOG_HEADERS = [
+export const SHEET_LOG_HEADERS = [
 	'ID',
+	'Status',
 	'Circulator',
 	'Sheets',
 	'Plan to deliver',
@@ -77,27 +70,17 @@ export const OLD_SHEET_LOG_HEADERS = [
 	'Picked up on',
 	'Who picks up',
 	'Pick up at',
-	'Signatures reported',
-	'Reported on',
+	'Reported on shifts',
 	'Signatures counted',
-	'Petition Keeper',
-	'Keeper received on',
 	'Signatures verified',
 	'Notes'
 ] as const;
 
-/** The same tabs after phase 4 (plan section 9), as far as the app reads them. */
-export const NEW_HEADERS = {
-	People: [...TABS.people.headers],
-	Shifts: [...TABS.shifts.headers, 'Day-before call', 'Caller', 'ID', 'Buddy', 'Stack ID'],
-	'Sheet log': ['ID', 'Status', ...TABS.sheetLog.headers.slice(1), 'Reported on shifts']
-};
-
-const peopleHeaders: string[] = [...OLD_PEOPLE_HEADERS];
+const peopleHeaders: string[] = [...PEOPLE_HEADERS];
 const people = [
 	{
 		Name: 'Avery Example',
-		'Best phone': '202-555-0101',
+		Phone: '202-555-0101',
 		Email: 'avery@example.org',
 		Status: 'Active',
 		'Last contact': MON,
@@ -117,12 +100,11 @@ const people = [
 		'Drop-off instructions': 'Leave with front desk',
 		'Usual days': 'Thu, Fri',
 		'Usual times': 'Mornings',
-		Onboarded: MON,
 		'Collect next': 'Weekend mornings'
 	},
 	{
 		Name: 'Blake Sample',
-		'Best phone': '202-555-0102',
+		Phone: '202-555-0102',
 		Email: 'blake@example.org',
 		Status: 'Active',
 		'Last contact': MON,
@@ -138,12 +120,11 @@ const people = [
 		'List year': 2025,
 		'VAN ID': 'X-0002',
 		'Usual days': 'Sat',
-		'Usual times': 'Afternoons',
-		Onboarded: FRI
+		'Usual times': 'Afternoons'
 	},
 	{
 		Name: 'Casey Placeholder',
-		'Best phone': '202-555-0103',
+		Phone: '202-555-0103',
 		Email: 'casey@example.org',
 		Status: 'New',
 		'Wants to petition near': 'Test Plaza',
@@ -156,12 +137,11 @@ const people = [
 		'VAN ID': 'X-0003',
 		'Usual days': 'Fri',
 		'Usual times': 'Evenings',
-		Onboarded: THU,
 		'Collect next': 'Friday evenings'
 	},
 	{
 		Name: 'Devon Testwell',
-		'Best phone': '202-555-0104',
+		Phone: '202-555-0104',
 		Email: 'devon@example.org',
 		Status: 'Paused',
 		'Home quadrant': 'SW',
@@ -172,15 +152,15 @@ const people = [
 	}
 ];
 
-const shiftHeaders = OLD_SHIFTS_HEADERS;
+const shiftHeaders = SHIFTS_HEADERS;
 const shifts = [
-	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed', Confirmed: true, Signatures: 12 },
-	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Asked', Confirmed: false },
-	{ Date: THU, Time: '7:30–8:30pm', Location: 'Sample Library', Spots: '1 of 1', Volunteer: 'Casey Placeholder', Status: 'Tentative', Confirmed: false },
-	{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '1 of 3', Volunteer: 'Avery Example', Status: 'Moved', Confirmed: false, Notes: 'Moved from Thursday' },
-	{ Date: SAT, Time: '7–8pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Devon Testwell', Status: 'Cancelled', Confirmed: false },
-	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Confirmed', Confirmed: true, Signatures: 8 },
-	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '2 of 2', Volunteer: 'Casey Placeholder', Status: 'Asked', Confirmed: false }
+	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed' },
+	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Asked' },
+	{ Date: THU, Time: '7:30–8:30pm', Location: 'Sample Library', Spots: '1 of 1', Volunteer: 'Casey Placeholder', Status: 'Tentative' },
+	{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '1 of 3', Volunteer: 'Avery Example', Status: 'Moved', Notes: 'Moved from Thursday' },
+	{ Date: SAT, Time: '7–8pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Devon Testwell', Status: 'Cancelled' },
+	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Confirmed' },
+	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '2 of 2', Volunteer: 'Casey Placeholder', Status: 'Asked' }
 ];
 
 const locationHeaders = [...TABS.locations.headers, '', 'Sign-up form settings', 'Change the yellow cells'];
@@ -218,10 +198,10 @@ const priorities = [
  * and ID is stamped; the rest is typed. Avery has one stack back and one out,
  * Casey one out (due back a week after delivery), Blake a request waiting to go out.
  */
-const sheetLogHeaders = ['ID', 'Status', ...OLD_SHEET_LOG_HEADERS.slice(1)];
+const sheetLogHeaders: string[] = [...SHEET_LOG_HEADERS];
 const sheetLog = [
-	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Pick up at': 'Test Plaza', 'Signatures reported': 30, 'Reported on': THU, 'Signatures counted': 31 },
-	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Due back': NEXT_MON, 'Who picks up': 'Blake Sample', 'Signatures reported': 20, 'Reported on': THU, Notes: 'Made up' },
+	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Pick up at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 31 },
+	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Due back': NEXT_MON, 'Who picks up': 'Blake Sample', 'Reported on shifts': 20, Notes: 'Made up' },
 	{ ID: 'S0003', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': SAT, 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' },
 	{ ID: 'S0004', Status: 'Waiting to go out', Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': NEXT_MON, 'Who delivers': 'Volunteer picks up' }
 ];
@@ -362,31 +342,6 @@ export function withoutColumns(workbook: Workbook, tab: string, headers: readonl
 	return { ...workbook, [tab]: workbook[tab].map((row) => row.filter((_, i) => !drop.has(i))) };
 }
 
-/** The header renames of phase 3 of the pipeline restructure (2026-12-08): tab, old, new. */
-export const RENAMES: [string, string, string][] = [
-	['People', 'Best phone', 'Phone'],
-	['Shifts', 'With circulator', 'Signatures reported'],
-	['Shifts', 'Confirmed', 'Day-before call'],
-	['Shifts', 'Deliverer', 'Caller']
-];
-
-/** The columns phase 4 deletes, per tab, as far as the made-up workbook has them. */
-export const DROPPED: Record<string, string[]> = {
-	People: ['Onboarded'],
-	Shifts: ['Wants to petition near', 'Signatures', 'Campaign contact', 'Retriever', 'In field hands', 'Validated'],
-	'Sheet log': ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
-};
-
-/** A copy with the phase 3 renames: the new headers in place of the old. */
-export function withNewHeaders(workbook: Workbook = makeWorkbook()): Workbook {
-	return RENAMES.reduce((wb, [tab, from, to]) => withRenamedHeader(wb, tab, from, to), workbook);
-}
-
-/** A copy with the phase 3 renames and the phase 4 deletions. */
-export function withNewLayout(workbook: Workbook = makeWorkbook()): Workbook {
-	return Object.entries(DROPPED).reduce((wb, [tab, headers]) => withoutColumns(wb, tab, headers), withNewHeaders(workbook));
-}
-
 /** A copy with two whole columns (header and data) swapped, found by header text. */
 export function withColumnsSwapped(workbook: Workbook, tab: string, a: string, b: string) {
 	const headerIndex = headerRowOf(tab) - 1;
@@ -432,7 +387,6 @@ export const PLACES_HEADERS = [
 	'Priority',
 	'Signatures collected',
 	'Worth going back?',
-	'What volunteers said',
 	'Place list for Shifts (automatic)',
 	'Name last saved (automatic)'
 ];
@@ -537,9 +491,8 @@ export function withoutTab(workbook: Workbook, tab: string) {
 export const LEFTOVER_ROWS: Record<string, Record<string, Cell>[]> = {
 	People: [{ 'Volunteer prospect': false, 'DC resident': false }],
 	Shifts: [
-		{ Confirmed: false }, // checkbox only
 		{ Spots: '0 of 2' }, // computed only
-		{ Spots: 0, Confirmed: true },
+		{ Spots: 0 },
 		{ Date: '#REF!' } // a formula's error value only
 	],
 	Locations: [
@@ -582,15 +535,15 @@ export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook 
  * workbook), reading Yes for each made-up name listed and blank for the rest.
  */
 export function withSetupForms(workbook: Workbook, onFile: string[]): Workbook {
-	const at = OLD_PEOPLE_HEADERS.indexOf('Onboarded');
+	const at = PEOPLE_HEADERS.indexOf('Collect next');
 	const grid = withExtraColumn(workbook, 'People', 'Setup form on file', at)['People'];
 	const name = grid[0].indexOf('Name');
 	return { ...workbook, People: grid.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: onFile.includes(String(row[name])) ? 'Yes' : null }))) };
 }
 
 /**
- * A copy with People's "Requested buddy" column (column Z in the real
- * workbook), the typed text for each made-up name in `asked` and blank for the rest.
+ * A copy with People's old "Requested buddy" column, deleted in phase 4 of the
+ * pipeline restructure (2026-12-08) and no longer read, the typed text for each made-up name in `asked` and blank for the rest.
  */
 export function withBuddies(workbook: Workbook, asked: Record<string, string>): Workbook {
 	const grid = workbook['People'];

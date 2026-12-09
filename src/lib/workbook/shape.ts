@@ -22,19 +22,9 @@ export const WELCOME_HEADER = 'Welcome email sent';
 /** The answers in that column that mean on file, lowercased. The workbook's own staff answer is "Staff, not needed". */
 export const SETUP_ON_FILE = ['yes', 'staff', 'staff, not needed', 'not needed'];
 
-/** People's column for a buddy request: the name as typed. Shifts' column of the same name is a lookup of it. */
-export const BUDDY_HEADER = 'Requested buddy';
-
-/**
- * Shifts' column for a volunteer who wants a buddy on that shift: Yes or No. The
- * app writes it in a synced group when the volunteer books; optional, and a
- * workbook without it reads and books as before. The name stays in Requested buddy.
- */
-export const WANTS_BUDDY_HEADER = 'Wants a buddy';
-
 /**
  * Shifts' one buddy column (2026-12-08): "Wants one", or the People name of the
- * buddy asked for. Optional; without it the app reads and writes Wants a buddy.
+ * buddy asked for. Optional; without it the app reads and writes no buddy cell.
  */
 export const BUDDY_COLUMN = 'Buddy';
 
@@ -45,18 +35,12 @@ export const WANTS_ONE = 'Wants one';
 export const STACK_ID_HEADER = 'Stack ID';
 
 /**
- * Headers renamed by the pipeline restructure (2026-12-08), per tab: the new
- * header to its old names. A read or a write accepts either, and the column is
- * known by the new name. Phase 4 drops the old names.
+ * Renamed headers, per tab: the new header to its old names. A read or a write
+ * accepts either, and the column is known by the new name. Empty since phase 4
+ * of the pipeline restructure (2026-12-08) dropped the old names; kept for the
+ * next rename.
  */
-export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
-	People: { Phone: ['Best phone'] },
-	Shifts: {
-		'Signatures reported': ['With circulator'],
-		'Day-before call': ['Confirmed'],
-		Caller: ['Deliverer']
-	}
-};
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {};
 
 /**
  * Every name a header goes by on a tab, the given one first: a new header and
@@ -136,8 +120,7 @@ export const TABS = {
 			'Collect next'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		// Onboarded leaves in phase 4 of the pipeline restructure (2026-12-08); read while it is there.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER, WELCOME_HEADER, 'Onboarded']
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, RUNNER_HEADER, WELCOME_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',
@@ -154,30 +137,9 @@ export const TABS = {
 		],
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
-		// Sheets plan and Return plan carry the booking's sheets plan both ways
-		// (W14); a workbook without them reads and writes as before. Wants a buddy
-		// is the volunteer's Yes or No from booking (2026-12-07 call).
-		// The pipeline restructure (2026-12-08) drops or renames the rest: they are
-		// read while they are there, and a workbook without them reads. Buddy is
-		// "Wants one" or a People name; Stack ID is the Sheet log ID of the stack
-		// the shift's signatures go on.
-		optional: [
-			'Start',
-			ID_HEADER,
-			'Sheets plan',
-			'Return plan',
-			WANTS_BUDDY_HEADER,
-			BUDDY_COLUMN,
-			STACK_ID_HEADER,
-			'Wants to petition near',
-			'Day-before call',
-			'Signatures',
-			'Campaign contact',
-			'Retriever',
-			'Caller',
-			'In field hands',
-			'Validated'
-		]
+		// Buddy is "Wants one" or a People name; Stack ID is the Sheet log ID of
+		// the stack the shift's signatures go on (2026-12-08).
+		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, 'Day-before call', 'Caller']
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
@@ -270,9 +232,8 @@ export const TABS = {
 			'Notes'
 		],
 		// Status: the workbook fills it; the app works the stage out itself.
-		// Reported on shifts is a formula over Shifts (2026-12-08). The other four
-		// leave in phase 4 of the pipeline restructure; read while they are there.
-		optional: ['Status', 'Reported on shifts', 'Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
+		// Reported on shifts is a formula over Shifts (2026-12-08).
+		optional: ['Status', 'Reported on shifts']
 	}
 } as const;
 
@@ -305,7 +266,7 @@ export const NOT_READ = [
 
 /** Places replaces these two. A workbook is read one way or the other, never both. */
 const OLD_PLACE_TABS = ['locations', 'events'] as const;
-/** Tabs read only when present (2026-12-08): My usual days on People replaces Availability, which leaves in phase 4. */
+/** Tabs read only when present: My usual days on People replaced Availability, deleted in phase 4 (2026-12-08). */
 const OPTIONAL_TABS = ['availability'] as const;
 type Switched = 'places' | (typeof OLD_PLACE_TABS)[number] | (typeof OPTIONAL_TABS)[number];
 

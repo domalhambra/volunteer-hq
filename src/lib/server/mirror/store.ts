@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { takeTypedPlans } from '../app/sheetPlan';
 import { keepPendingBuddies } from '../app/buddy';
 import { and, eq, getTableColumns, getTableName, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
@@ -8,7 +7,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { BUDDY_COLUMN, BUDDY_HEADER, ID_HEADER, TABS, WANTS_BUDDY_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, ID_HEADER, TABS } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -169,11 +168,12 @@ async function store(
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
-			// A workbook without Shifts' Wants a buddy leaves the app's answer as it is (2026-12-07 call).
-			const alsoKept: string[] = table === schema.booking && result.columns[TABS.shifts.name]?.[WANTS_BUDDY_HEADER] === undefined && result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] === undefined ? ['wants_buddy'] : [];
-			// Shifts' Buddy (2026-12-08) without People's Requested buddy: a typed name that matched nobody
-			// stays in the app (it goes to Updates); a name on the person's next booking is taken below.
-			if (table === schema.person && result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined && result.columns[TABS.people.name]?.[BUDDY_HEADER] === undefined) alsoKept.push('requested_buddy');
+			// A workbook without Shifts' Buddy leaves the app's answer as it is (2026-12-07 call).
+			const hasBuddy = result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined;
+			const alsoKept: string[] = table === schema.booking && !hasBuddy ? ['wants_buddy'] : [];
+			// People's Requested buddy left in phase 4 (2026-12-08): a request is the app's, and a read keeps it.
+			// A typed name that matched nobody goes to Updates; a name on the person's next Shifts Buddy is taken below.
+			if (table === schema.person) alsoKept.push('requested_buddy');
 			await upsert(t, orgId, table, rows, alsoKept);
 			if (table === schema.person) {
 				for (const [key, name] of buddyNames) await scoped.update(schema.person, { requested_buddy: name }, eq(schema.person.source_key, key));
@@ -264,8 +264,6 @@ async function store(
 			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId, now);
 			await checkStackLinks(t, orgId, now);
-			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
-			await takeTypedPlans(t, orgId, now);
 		}
 		return { runId: run.id };
 	});
@@ -527,7 +525,7 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
 				setup_on_file: p.setupOnFile,
-				requested_buddy: buddyNames.get(p.key) ?? p.requestedBuddy,
+				requested_buddy: buddyNames.get(p.key) ?? null,
 				welcome_sent: p.welcomeSent,
 				can_run_sheets: p.runner,
 				source_tab: p.sourceTab,
@@ -597,16 +595,13 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				person_key: b.personKey,
 				shift_key: b.shiftKey,
 				state: b.state,
-				signatures: b.signatures,
+				// Signatures, In field hands, Validated, Campaign contact and Wants to petition near left
+				// Shifts in phase 4 (2026-12-08): their database columns stay, and a read leaves them blank.
 				with_circulator: b.withCirculator,
-				in_field_hands: b.inFieldHands,
-				validated: b.validated,
-				// Who picks up of the stack's Sheet log row, else the Shifts Retriever cell while it exists.
-				retriever: (b.stackId && pickerOf.get(b.stackId)) || b.retriever,
+				// Who picks up of the stack's Sheet log row.
+				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				deliverer: b.deliverer,
-				campaign_contact: b.campaignContact,
 				notes: b.notes,
-				wants_to_petition_near: b.wantsToPetitionNear,
 				wants_buddy: b.wantsBuddy,
 				stack_sheet_id: b.stackId
 			}))

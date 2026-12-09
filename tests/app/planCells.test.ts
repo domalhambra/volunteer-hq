@@ -8,7 +8,6 @@ import { queuePlanCells } from '../../src/lib/server/sync/planCells';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { rowIdOf } from '../../src/lib/server/sync/shiftCells';
-import { parseReturnPlan, parseSheetsPlan, planCells } from '../../src/lib/schedule/planCells';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -24,20 +23,7 @@ const NOW = new Date('2025-12-02T15:00:00Z');
 const BY = 'dana@example.org';
 const HAVE = { has: 'have' as const, sheets: 20, deliverTo: null, wantBy: null, pickupAt: null };
 
-describe('the plan words', () => {
-	test('each answer has one word, and the word reads back', () => {
-		expect(planCells({ has: 'dropoff', return_how: 'pickup' })).toEqual({ 'Sheets plan': 'Needs a drop-off', 'Return plan': 'We pick them up' });
-		expect(planCells(null)).toEqual({ 'Sheets plan': '', 'Return plan': '' });
-		expect(parseSheetsPlan('needs a  DROP-OFF')).toBe('dropoff');
-		expect(parseSheetsPlan('Has sheets, about 20')).toBe('have');
-		expect(parseSheetsPlan('Has sheetsy')).toBeNull();
-		expect(parseSheetsPlan('')).toBeNull();
-		expect(parseReturnPlan('Hand to organizer at shift')).toBe('handover');
-		expect(parseReturnPlan('call Dennis')).toBeNull();
-	});
-});
-
-/** The synced workbook with the two plan columns at the right end of Shifts. */
+/** The synced workbook with the old plan columns, deleted in phase 4 (2026-12-08), at the right end of Shifts. */
 function withPlanColumns(): Workbook {
 	const wb = syncedWorkbook();
 	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, 'Sheets plan', 'Return plan'] : [...r, null, null]));
@@ -74,9 +60,9 @@ const read = (g: ReturnType<typeof sheetsHolding>) => runRead(db, orgId, new Dat
 
 afterEach(() => vi.restoreAllMocks());
 
-/** The plan columns plus Stack ID at the right end of Shifts (P2-18). */
+/** Stack ID at the right end of Shifts (P2-18). */
 function withStackId(): Workbook {
-	const wb = withPlanColumns();
+	const wb = syncedWorkbook();
 	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, 'Stack ID'] : [...r, null]));
 	// One open Sheet log row (ID only) for a stack to claim.
 	const sh = wb['Sheet log'][0] as string[];
@@ -96,11 +82,9 @@ describe('the app writes Stack ID on Shifts, not the plan words (P2-18, 2026-12-
 		g = await group(withStackId());
 	});
 
-	test('a sheets answer writes no Sheets plan or Return plan; a linked stack writes its row ID to Stack ID', async () => {
+	test('a linked stack writes its row ID to Stack ID', async () => {
 		const c = await caseysBooking();
 		expect((await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer })).ok).toBe(true);
-		expect(cell(g, c.id, 'Sheets plan') ?? '').toBe('');
-		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
 		// An own stack has no Sheet log row yet: nothing at all is written.
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		await linkStack(c.key, 'S0077');
@@ -147,72 +131,20 @@ describe('the app writes Stack ID on Shifts, not the plan words (P2-18, 2026-12-
 		expect(log.some((w) => w.cells.Notes === 'Own sheets')).toBe(true);
 		expect(log.flatMap((w) => Object.keys(w.cells))).not.toContain('Signatures reported');
 		expect(cell(g, c.id, 'Stack ID')).toBe(claimed);
-		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
 	});
 });
 
-describe('the app takes in a plan typed on Shifts (W14)', () => {
-	let g: ReturnType<typeof sheetsHolding>;
-	beforeEach(async () => {
-		g = await group(withPlanColumns());
-	});
-
-	test('a Sheets plan typed with no plan in the app becomes the plan, answered by the workbook', async () => {
+describe('a plan typed in the old plan columns (deleted 2026-12-08)', () => {
+	test('is not read, and the app writes nothing there', async () => {
+		const g = await group(withPlanColumns());
 		const c = await caseysBooking();
-		type(g, c.id, 'Sheets plan', 'Prints their own');
-		await db.update(schema.org).set({ print_own: true }).where(eq(schema.org.id, orgId));
-		expect((await read(g)).ok).toBe(true);
-		const plan = await planFor(db, orgId, c.key);
-		expect(plan).toMatchObject({ has: 'print', answered_by: 'workbook', return_how: 'later', return_answered_at: null });
-		// The guessed way back stays in the app: nothing goes to the Return plan cell.
-		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
-		expect(pending).toEqual([]);
-	});
-
-	test('a changed word replaces the kind and keeps the count', async () => {
-		const c = await caseysBooking();
-		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
 		type(g, c.id, 'Sheets plan', 'Will pick up');
 		type(g, c.id, 'Return plan', 'They drop them off');
-		await read(g);
-		expect(await planFor(db, orgId, c.key)).toMatchObject({ has: 'pickup', sheets: 20, return_how: 'dropoff', answered_by: 'workbook' });
-		// The app no longer writes the plan words back (2026-12-08): the typed words stay.
+		expect((await read(g)).ok).toBe(true);
+		expect(await planFor(db, orgId, c.key)).toBeNull();
 		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		expect(cell(g, c.id, 'Sheets plan')).toBe('Will pick up');
-	});
-
-	test('a drop-off typed with no address saves with none', async () => {
-		const c = await caseysBooking();
-		type(g, c.id, 'Sheets plan', 'Needs a drop-off');
-		await read(g);
-		expect(await planFor(db, orgId, c.key)).toMatchObject({ has: 'dropoff', deliver_to: null });
-	});
-
-	test('words not on the list, a blank cell, or a print in a group that does not print change nothing', async () => {
-		const c = await caseysBooking();
-		type(g, c.id, 'Sheets plan', 'maybe');
-		await read(g);
-		expect(await planFor(db, orgId, c.key)).toBeNull();
-		type(g, c.id, 'Sheets plan', 'Prints their own');
-		await read(g);
-		expect(await planFor(db, orgId, c.key)).toBeNull();
-	});
-
-	test('a Return plan with no Sheets plan changes nothing', async () => {
-		const c = await caseysBooking();
-		type(g, c.id, 'Return plan', 'We pick them up');
-		await read(g);
-		expect(await planFor(db, orgId, c.key)).toBeNull();
-	});
-
-	test('a row with an app write the read cannot show yet is left alone', async () => {
-		const c = await caseysBooking();
-		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
-		await read(g);
-		// The app changes the plan, but the write has not landed (no writer: it stays pending).
-		await saveSheetPlan(db, orgId, BY, [c.key], { ...HAVE, has: 'pickup', pickupAt: 'Office' }, { now: NOW });
-		await read(g);
-		expect((await planFor(db, orgId, c.key))?.has).toBe('pickup');
 	});
 });
 

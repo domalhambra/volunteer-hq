@@ -37,19 +37,17 @@ describe('Requested buddy matching', () => {
 	});
 });
 
-describe('The reader and People "Requested buddy"', () => {
+describe('The reader and People "Requested buddy" (deleted 2026-12-08)', () => {
 	test('a workbook without the column reads, with no buddy and no problem', () => {
 		const r = readWorkbook(makeWorkbook());
 		if (!r.ok) throw new Error('read failed');
 		expect(r.people.every((p) => p.requestedBuddy === null)).toBe(true);
 		expect(r.problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
-	test('a matched name is kept; a name that matches no one is kept too, and is no workbook problem', () => {
+	test('a workbook that still has the column reads it as no buddy, with no problem', () => {
 		const r = readWorkbook(withBuddies(makeWorkbook(), { 'Avery Example': 'Blake Sample', 'Casey Placeholder': 'Sammy S.' }));
 		if (!r.ok) throw new Error('read failed');
-		const by = Object.fromEntries(r.people.map((p) => [p.name, p.requestedBuddy]));
-		expect(by['Avery Example']).toBe('Blake Sample');
-		expect(by['Casey Placeholder']).toBe('Sammy S.');
+		expect(r.people.every((p) => p.requestedBuddy === null)).toBe(true);
 		expect(r.problems.filter((p) => p.kind === 'unknown-buddy')).toEqual([]);
 	});
 });

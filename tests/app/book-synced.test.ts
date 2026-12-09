@@ -14,7 +14,7 @@ import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
 import { locate, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, OLD_SHIFTS_HEADERS } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { asTyped, sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -595,7 +595,7 @@ describe('a cleared row is filled again', () => {
 
 describe('written rows read back the same', () => {
 	test('dates, starts and ends the app writes read back as the same shift', () => {
-		const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Volunteer', 'Status', ...OLD_SHIFTS_HEADERS.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
+		const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Volunteer', 'Status', ...SHIFTS_HEADERS.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
 		const cases: [string, string, string][] = [
 			['2025-12-05', '09:00', '12:00'],
 			['2026-01-31', '19:30', '20:30'],

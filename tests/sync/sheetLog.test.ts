@@ -822,18 +822,6 @@ describe('the link check on a synced read (W5)', () => {
 		expect((await queue(next, { Circulator: 'Morgan Fixture', Sheets: '30' })).sheetId).toBe('S0003');
 	});
 
-	test('a read that shows Keeper received on closes the stack', async () => {
-		const { stack, stackRow, queue, drain, readAt, setCell } = await logGroup();
-		const morgan = await stack('Morgan Fixture', 30);
-		await queue(morgan, { 'Deliver to': '12 Sample St NE' });
-		await drain(secs(1));
-		setCell('S0002', 'Keeper received on', 46002);
-		await readAt(secs(2));
-		const s = await stackRow(morgan);
-		expect(s.closed_at).not.toBeNull();
-		expect(s.unlinked_at).toBeNull();
-	});
-
 	test('a stack given before any write takes its row on the next read, adding one when none is open', async () => {
 		const { db, orgId, stack, stackRow, queue, keyOf, drain, readAt, pending } = await logGroup();
 		await queue(await stack('Rowan Example'), CLAIM);
@@ -866,10 +854,10 @@ describe('the link check on a synced read (W5)', () => {
 });
 
 describe('the link rules from the review of the writer', () => {
-	test('a row the keeper received is not an open stack', async () => {
+	test('a row picked up is not an open stack', async () => {
 		const wb = sheetLogWorkbook();
 		const sh = wb[LOG][0] as string[];
-		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Rowan Example' : x === 'Keeper received on' ? 46003 : null)));
+		wb[LOG].push(sh.map((x) => (x === 'ID' ? 'S0005' : x === 'Circulator' ? 'Rowan Example' : x === 'Picked up on' ? 46003 : null)));
 		const { stack, queue } = await logGroup('synced', wb);
 		expect((await queue(await stack('Rowan Example'), CLAIM)).sheetId).toBe('S0003');
 	});

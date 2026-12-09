@@ -186,7 +186,7 @@ export function withCrowd(base: Workbook): Workbook {
 		'People',
 		people.map((p, i) => ({
 			Name: p.name,
-			'Best phone': p.phone,
+			Phone: p.phone,
 			Email: p.email,
 			Status: p.onPeople ? r.pick(STATUSES) : 'New',
 			'Last contact': r.chance(0.25) ? null : TODAY - r.int(0, 90),
@@ -274,9 +274,9 @@ export function withCrowd(base: Workbook): Workbook {
 				Spots: `${n + 1} of ${spots}`,
 				Volunteer: person.name,
 				Status: status,
-				Confirmed: status === 'Confirmed',
-				Signatures: past && status === 'Confirmed' ? r.int(0, 45) : null,
-				Validated: past && status === 'Confirmed' && r.chance(0.4) ? r.int(0, 30) : null,
+				'Signatures reported': past && status === 'Confirmed' ? r.int(0, 45) : null,
+				// Drawn and not used, so the rest of the made-up crowd stays the same (Validated left Shifts, 2026-12-08).
+				...(past && status === 'Confirmed' && r.chance(0.4) ? { unused: r.int(0, 30) } : {}),
 				Notes: status === 'Moved' ? 'Moved from another day' : status === 'Cancelled' ? 'Made up: sick' : null
 			});
 		}
@@ -300,7 +300,7 @@ export function withCrowd(base: Workbook): Workbook {
 	// Today's evening shift is booked twice by one person: the reader lists it.
 	const twice = bookable[5].name;
 	shiftRows.push(
-		{ Date: TODAY, Time: '6–8pm', Location: 'Rehearsal Hall', Spots: '1 of 5', Volunteer: twice, Status: 'Confirmed', Confirmed: true },
+		{ Date: TODAY, Time: '6–8pm', Location: 'Rehearsal Hall', Spots: '1 of 5', Volunteer: twice, Status: 'Confirmed' },
 		{ Date: TODAY, Time: '7–9pm', Location: 'Specimen Square', Spots: '1 of 2', Volunteer: twice, Status: 'Tentative' },
 		// Rows the reader lists as problems and does not place.
 		{ Date: 'Dec 5', Time: '10am–12pm', Location: 'Test Grocery', Volunteer: bookable[8].name, Status: 'Tentative' },
@@ -355,8 +355,9 @@ export function withCrowd(base: Workbook): Workbook {
 					'Picked up on': back && out ? Math.min(TODAY, out + r.int(1, 12)) : null,
 					'Who picks up': delivered && r.chance(0.6) ? r.pick([...bookable.slice(0, 6).map((b) => b.name), 'Volunteer drops off']) : null,
 					'Pick up at': back && r.chance(0.3) ? r.pick(NEW_PLACES).Location : null,
-					'Signatures reported': reported,
-					'Reported on': reported !== null ? TODAY - r.int(0, 14) : null,
+					'Reported on shifts': reported,
+					// Drawn and not used, so the rest stays the same (Reported on left the Sheet log, 2026-12-08).
+					...(reported !== null ? { unused: TODAY - r.int(0, 14) } : {}),
 					'Signatures counted': back ? r.int(5, 160) : null,
 					Notes: i % 9 === 0 ? 'Made up' : null
 				};

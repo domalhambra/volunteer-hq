@@ -4,10 +4,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { askersOf, buddyPairs, cleanBuddy, matchBuddy, unmatchedBuddies } from '../../schedule/buddy';
-import { BUDDY_COLUMN, BUDDY_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN } from '../../workbook/shape';
 import { buddyColumn, queueWantsBuddyCell } from '../sync/buddyCell';
 import { rowIdOf } from '../sync/shiftCells';
-import { queueWrite, replaceUntried } from '../sync/outbox';
 import { inGroup, updateTracked } from './history';
 import { appEdits, writesWorkbook, type Mode } from './mode';
 import { HOLDS_SPOT } from '../db/schema';
@@ -33,9 +32,10 @@ export async function buddyPeople(db: Db, orgId: string) {
  * Saves the name a person typed, or clears it (blank). A synced group writes it
  * to Shifts "Buddy" on the person's next booking (2026-12-08): the People name
  * when it equals exactly one, else "Wants one", the typed words staying in the
- * app for Updates. A workbook without Buddy still takes it on People "Requested
- * buddy" by the row's hidden ID. Until the workbook shows it, the app holds it,
- * so a read never loses it. The answer never says whether it matched.
+ * app for Updates. A workbook without Buddy takes nothing: People's Requested
+ * buddy was deleted in phase 4, so the request lives in the app. Until the
+ * workbook shows it, the app holds it, so a read never loses it. The answer
+ * never says whether it matched.
  */
 export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, now: Date = new Date()) {
 	const text = cleanBuddy(typed);
@@ -78,41 +78,23 @@ async function nextBooking(t: Db, orgId: string, personKey: string, now: Date) {
 	return held[0] ?? null;
 }
 
-/**
- * Queues a buddy request to the workbook: Shifts Buddy on the next booking when
- * the workbook has Buddy (2026-12-08), else People Requested buddy. Answers
- * whether it queued.
- */
-async function queueBuddy(t: Db, orgId: string, p: { source_key: string; sheet_id: string | null; name: string | null; requested_buddy: string | null }, now: Date): Promise<boolean> {
-	const column = await buddyColumn(t, orgId);
-	if (column === BUDDY_COLUMN) {
-		const next = await nextBooking(t, orgId, p.source_key, now);
-		return next ? queueWantsBuddyCell(t, orgId, next.source_key, p.requested_buddy) : false;
-	}
-	return queueBuddyCell(t, orgId, p);
-}
-
-/** Queues a person's Requested buddy cell, once their People row has an ID (a workbook without Shifts Buddy). Answers whether it queued. */
-async function queueBuddyCell(t: Db, orgId: string, p: { source_key: string; sheet_id: string | null; name: string | null; requested_buddy: string | null }): Promise<boolean> {
-	if (!p.sheet_id) return false;
-	const first = (p.name ?? '').split(' ')[0] || 'Someone';
-	const cells = { [BUDDY_HEADER]: p.requested_buddy ?? '' };
-	if (!(await replaceUntried(t, orgId, { tab: 'People', sheetId: p.sheet_id, cells, expect: {} }))) {
-		await queueWrite(t, orgId, { tab: 'People', sheetId: p.sheet_id, kind: 'update', cells, recordKey: p.source_key, about: `${first}'s buddy request` });
-	}
-	return true;
+/** Queues a buddy request to Shifts Buddy on the next booking, when the workbook has Buddy (2026-12-08). Answers whether it queued. */
+async function queueBuddy(t: Db, orgId: string, p: { source_key: string; requested_buddy: string | null }, now: Date): Promise<boolean> {
+	if ((await buddyColumn(t, orgId)) !== BUDDY_COLUMN) return false;
+	const next = await nextBooking(t, orgId, p.source_key, now);
+	return next ? queueWantsBuddyCell(t, orgId, next.source_key, p.requested_buddy) : false;
 }
 
 /**
  * In a synced read's transaction, after People is stored: each buddy request
- * the workbook does not show yet goes back over the cell just read, and is
- * queued once the row has an ID. A cell that says the same lets it go. Answers
+ * the workbook does not show yet goes back over the Shifts Buddy cell just read,
+ * and is queued once the next booking's row has an ID. A cell that says the
+ * same lets it go. Without Buddy the request is let go into the app. Answers
  * whether anything was queued; the caller drains after it commits.
  */
 export async function keepPendingBuddies(t: Db, orgId: string, now: Date = new Date()): Promise<boolean> {
 	const scoped = forOrg(t, orgId);
 	const people = await scoped.select(schema.person, isNotNull(schema.person.buddy_pending_at));
-	const sw = schema.sheet_write;
 	let queued = false;
 	const shiftsBuddy = (await buddyColumn(t, orgId)) === BUDDY_COLUMN;
 	for (const p of people) {
@@ -120,15 +102,8 @@ export async function keepPendingBuddies(t: Db, orgId: string, now: Date = new D
 			if (await keepOnShifts(t, orgId, p, now)) queued = true;
 			continue;
 		}
-		if ((cleanBuddy(p.requested_buddy) ?? null) === (p.buddy_pending ?? null)) {
-			await scoped.update(schema.person, { buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
-			continue;
-		}
-		await scoped.update(schema.person, { requested_buddy: p.buddy_pending }, eq(schema.person.source_key, p.source_key));
-		// A write already on its way is enough.
-		const waiting = await scoped.select(sw, and(eq(sw.tab, 'People'), eq(sw.record_key, p.source_key), isNull(sw.written_at), isNull(sw.given_up_at), isNull(sw.held_at)));
-		if (waiting.some((w) => BUDDY_HEADER in w.cells)) continue;
-		if (await queueBuddyCell(t, orgId, { ...p, requested_buddy: p.buddy_pending })) queued = true;
+		// No Buddy column: the request is the app's alone, and the read keeps it.
+		await scoped.update(schema.person, { requested_buddy: p.buddy_pending, buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
 	}
 	return queued;
 }
