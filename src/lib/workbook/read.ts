@@ -1,4 +1,4 @@
-import { isBlankRow, parseDate } from './cells';
+import { isBlankRow } from './cells';
 import { eventKey, keyring, norm, personKey, placeKey } from './keys';
 import { placeShifts, type BookingRecord, type ShiftRecord } from './match';
 import { canonicalTabs, ID_HEADER, locate, TABS, tabsToRead, type Cell, type TabKey, type Workbook } from './shape';
@@ -52,7 +52,7 @@ export type AvailabilityRecord = Keyed & Fields<AvailabilityRow> & { personKey: 
  */
 export type SheetRequestRecord = Keyed & {
 	personKey: string;
-	/** From People's Onboarded: the day the circulator was set up. */
+	/** Always null since People's Onboarded left (2026-12-08). */
 	dateAsked: string | null;
 	volunteer: string | null;
 	/** Deliver to; blank means the home address on People. */
@@ -73,7 +73,7 @@ export type SheetRequestRecord = Keyed & {
 };
 /**
  * A dated step in a stack's life, from its Sheet log row: the delivery, the
- * pickup, and the Petition Keeper's receipt. Keyed by the row's key plus
+ * pickup, and the turn-in once verified. Keyed by the row's key plus
  * `:out`, `:back` or `:keeper`.
  */
 export type HandoffRecord = Keyed & {
@@ -215,8 +215,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const people: PersonRecord[] = [];
 	const personKeys = keyring();
 	const byName = new Map<string, PersonRecord[]>();
-	// Onboarded is the day a circulator was set up: a Sheet log request's date asked.
-	const onboardedOf = new Map<string, string | null>();
 	for (const row of parse('people', () => parsePeople(wb[TABS.people.name], columns.people))) {
 		const person: PersonRecord = {
 			key: personKeys(personKey(row)),
@@ -226,10 +224,6 @@ export function readWorkbook(given: Workbook): ReadResult {
 			isNew: false
 		};
 		people.push(person);
-		// Onboarded leaves the workbook in the pipeline restructure: without it, no date asked.
-		const onboardedCol = columns.people['Onboarded'];
-		const onboarded = parseDate(onboardedCol === undefined ? null : (row.original[onboardedCol] ?? null));
-		onboardedOf.set(person.key, onboarded.ok ? onboarded.iso : null);
 		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
 		place(TABS.people.name, row.sourceRow, 'people', person.key);
 	}
@@ -344,7 +338,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 			// The row's hidden ID, so the Sheet log writer can link a stack to it (W3).
 			...(row.id ? { sheetId: row.id } : {}),
 			personKey: pk,
-			dateAsked: onboardedOf.get(pk) ?? null,
+			// People's Onboarded left in phase 4 of the pipeline restructure (2026-12-08): no date asked.
+			dateAsked: null,
 			volunteer: row.circulator,
 			homeAddress: row.deliverTo,
 			homeQuadrant: null,
@@ -355,9 +350,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 			notes: row.notes,
 			whoPicksUp: row.whoPicksUp,
 			nextPickup: back ? null : dueBack(row),
-			// Reported on shifts (the workbook's sum over Shifts, 2026-12-08), else the old Signatures reported.
-			signaturesOnHand: back ? null : (row.reportedOnShifts ?? row.signaturesReported),
-			estimateAsOf: back ? null : row.reportedOn
+			// Reported on shifts: the workbook's sum over Shifts (2026-12-08).
+			signaturesOnHand: back ? null : row.reportedOnShifts,
+			estimateAsOf: null
 		});
 		const step = (suffix: string, date: string, whatHappened: string, handedByOrTo: string | null, signatures: number | null, where: string | null) =>
 			handoffs.push({
@@ -377,13 +372,12 @@ export function readWorkbook(given: Workbook): ReadResult {
 		if (row.deliveredOn) step('out', row.deliveredOn, 'Blank sheets delivered', row.whoDelivers, null, row.deliverTo);
 		if (row.pickedUpOn) {
 			const droppedOff = norm(row.whoPicksUp ?? '') === 'volunteer drops off';
-			step('back', row.pickedUpOn, droppedOff ? 'Filled sheets dropped off' : 'Filled sheets picked up', row.whoPicksUp, row.signaturesCounted ?? row.signaturesReported, row.pickUpAt);
+			step('back', row.pickedUpOn, droppedOff ? 'Filled sheets dropped off' : 'Filled sheets picked up', row.whoPicksUp, row.signaturesCounted, row.pickUpAt);
 		}
-		// A record only: the counts never change on it. Dated Keeper received on
-		// while that column is there; without it (the pipeline restructure,
-		// 2026-12-08) made once Signatures verified is filled, dated Picked up on.
-		const keeperDate = row.keeperReceivedOn ?? (row.signaturesVerified !== null ? row.pickedUpOn : null);
-		if (keeperDate) step('keeper', keeperDate, 'Turned in to campaign', row.petitionKeeper, row.signaturesVerified, null);
+		// A record only: the counts never change on it. Made once Signatures
+		// verified is filled, dated Picked up on (2026-12-08).
+		const keeperDate = row.signaturesVerified !== null ? row.pickedUpOn : null;
+		if (keeperDate) step('keeper', keeperDate, 'Turned in to campaign', null, row.signaturesVerified, null);
 		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);
 	}
 

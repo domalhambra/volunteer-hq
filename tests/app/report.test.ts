@@ -344,9 +344,9 @@ describe('saving a report (moved)', () => {
 
 const CASEY = 'email:casey@example.org';
 const CASEY_THU = 'row:id4';
-const CIRC = 'With circulator';
-/** What the app writes since the pipeline restructure; it lands in the column headed With circulator until the rename. */
+/** What the app writes since the pipeline restructure (With circulator before 2026-12-08). */
 const SR = 'Signatures reported';
+const CIRC = SR;
 const SPOT = 'Sample Tenants Union';
 /** Friday morning in New York, after Casey's Thursday evening shift. */
 const FRI = new Date('2025-12-05T15:00:00Z');
@@ -385,7 +385,7 @@ const caseyStep = (s: Parameters<typeof saveReport>[4], values: Parameters<typeo
 const writesTo = async (sheetId: string) => (await scoped().select(schema.sheet_write)).filter((w) => w.sheet_id === sheetId);
 
 describe('saving a report (synced)', () => {
-	test('synced: the count is queued for Signatures reported (the With circulator column) and kept on the report', async () => {
+	test('synced: the count is queued for Signatures reported and kept on the report', async () => {
 		const { g, cell } = await synced();
 		await caseyStep('went', { went: 'yes' }, g);
 		expect(await caseyStep('count', { signatures: 34, sheets: 6 }, g)).toEqual({ ok: true, next: 'place' });
@@ -393,7 +393,7 @@ describe('saving a report (synced)', () => {
 		const own = await writesTo('id4');
 		expect(own.map((w) => w.cells)).toEqual([{ [SR]: '34' }]);
 		expect(cell('id4', CIRC)).toBe(34);
-		// The booking's own Signatures cell is never written; the app's copy of With circulator follows the write.
+		// The booking's own Signatures cell is never written; the app's copy of Signatures reported follows the write.
 		expect(await bookingOf(CASEY_THU)).toMatchObject({ signatures: null, with_circulator: 34 });
 		// The Sheet log row is never given the count since 2026-12-08: the workbook sums Shifts by Stack ID.
 		const log = await writesTo('S0009');

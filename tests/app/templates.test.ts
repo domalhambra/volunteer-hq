@@ -25,7 +25,7 @@ function grown(): Workbook {
 	const base = makeWorkbook();
 	const headerRow = Object.values(TABS).find((t) => t.name === 'Shifts')?.headerRow ?? 1;
 	const headers = base.Shifts[headerRow - 1];
-	const record: Record<string, Cell> = { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: 'Tentative', Confirmed: false };
+	const record: Record<string, Cell> = { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: 'Tentative' };
 	return { ...base, Shifts: [...base.Shifts.map((r) => r.slice()), headers.map((h) => record[String(h)] ?? null)] };
 }
 

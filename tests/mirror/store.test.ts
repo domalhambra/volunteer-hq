@@ -163,7 +163,7 @@ describe('applyRead', () => {
 			person_key: AVERY,
 			shift_key: MARKET_THU,
 			state: 'confirmed',
-			signatures: 12
+			signatures: null
 		});
 
 		const week = await one(
@@ -179,7 +179,7 @@ describe('applyRead', () => {
 		const request = await one(
 			scoped.select(schema.sheet_request, eq(schema.sheet_request.source_key, 'sheetlog:S0002'))
 		);
-		expect(request).toMatchObject({ person_key: AVERY, date_asked: '2025-12-01', sheets_needed: 6, delivered: true, next_pickup: '2025-12-08', signatures_on_hand: 20 });
+		expect(request).toMatchObject({ person_key: AVERY, date_asked: null, sheets_needed: 6, delivered: true, next_pickup: '2025-12-08', signatures_on_hand: 20 });
 
 		const handoff = await one(
 			scoped.select(schema.handoff, eq(schema.handoff.source_key, 'sheetlog:S0001:back'))
@@ -648,14 +648,15 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 	test("a booking's Stack ID is stored, and Who picks up comes from that Sheet log row", async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
-		// Row 2 is Avery's; S0002's Who picks up is Blake Sample. The Retriever cell says otherwise and loses.
-		let book = withCell('Shifts', 2, 'Stack ID', 'S0002', wb());
+		// Row 2 is Avery's; S0002's Who picks up is Blake Sample. A Retriever column still there is not read.
+		let book = withExtraColumn(wb(), 'Shifts', 'Retriever', 99);
+		book = withCell('Shifts', 2, 'Stack ID', 'S0002', book);
 		book = withCell('Shifts', 2, 'Retriever', 'Someone Typed', book);
 		book = withCell('Shifts', 3, 'Retriever', 'Casey Placeholder', book);
 		await applyRead(db, a, read(book), NOW);
 		expect(await bookingOn(db, a, 2)).toMatchObject({ stack_sheet_id: 'S0002', retriever: 'Blake Sample' });
-		// No Stack ID: the Shifts Retriever cell while it exists.
-		expect(await bookingOn(db, a, 3)).toMatchObject({ stack_sheet_id: null, retriever: 'Casey Placeholder' });
+		// No Stack ID: no one picks up.
+		expect(await bookingOn(db, a, 3)).toMatchObject({ stack_sheet_id: null, retriever: null });
 	});
 
 	test('Went sets the after-shift record to showed, No-show to no-show; other statuses keep the app\'s', async () => {

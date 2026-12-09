@@ -73,19 +73,18 @@ describe('writeRow', () => {
 		]);
 	});
 
-	test('a write to a renamed header lands before and after the rename (pipeline restructure)', async () => {
-		const before = ['A', 'ID', 'Volunteer', 'With circulator', 'Deliverer'];
-		const g = fake({ Shifts: [before, ['', 'a', 'Pat', '', '']] });
+	test('a write lands under the new header only: the old names are gone (pipeline restructure, phase 4)', async () => {
+		const after = ['A', 'ID', 'Volunteer', 'Signatures reported'];
+		const g = fake({ Shifts: [after, ['', 'a', 'Pat', '']] });
 		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'Signatures reported': '12' }, { token, fetch: g.fetch })).toEqual({ ok: true });
 		expect(g.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['12']] }]);
-		const after = ['A', 'ID', 'Volunteer', 'Signatures reported'];
+		// A column still headed With circulator is not found for Signatures reported, and the old name is not found for the new one.
+		const before = fake({ Shifts: [['A', 'ID', 'Volunteer', 'With circulator'], ['', 'a', 'Pat', '']] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'Signatures reported': '12' }, { token, fetch: before.fetch })).toEqual({ ok: false, why: 'no-column' });
 		const h = fake({ Shifts: [after, ['', 'a', 'Pat', '']] });
-		// A write queued under the old name before the rename still lands.
-		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'With circulator': '7' }, { token, fetch: h.fetch })).toEqual({ ok: true });
-		expect(h.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['7']] }]);
-		// Aliases are per tab: the Sheet log has no With circulator.
-		const log = fake({ 'Sheet log': [['ID', 'With circulator'], ['S1', '']] });
-		expect(await writeRow(SHEET_ID, 'Sheet log', 'S1', { 'Signatures reported': '3' }, { token, fetch: log.fetch })).toEqual({ ok: false, why: 'no-column' });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'With circulator': '7' }, { token, fetch: h.fetch })).toEqual({ ok: false, why: 'no-column' });
+		expect(before.writes()).toHaveLength(0);
+		expect(h.writes()).toHaveLength(0);
 	});
 
 	test('writeRow finds the row after rows were inserted above it', async () => {

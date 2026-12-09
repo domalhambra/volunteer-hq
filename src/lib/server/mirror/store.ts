@@ -595,16 +595,13 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				person_key: b.personKey,
 				shift_key: b.shiftKey,
 				state: b.state,
-				signatures: b.signatures,
+				// Signatures, In field hands, Validated, Campaign contact and Wants to petition near left
+				// Shifts in phase 4 (2026-12-08): their database columns stay, and a read leaves them blank.
 				with_circulator: b.withCirculator,
-				in_field_hands: b.inFieldHands,
-				validated: b.validated,
-				// Who picks up of the stack's Sheet log row, else the Shifts Retriever cell while it exists.
-				retriever: (b.stackId && pickerOf.get(b.stackId)) || b.retriever,
+				// Who picks up of the stack's Sheet log row.
+				retriever: (b.stackId && pickerOf.get(b.stackId)) || null,
 				deliverer: b.deliverer,
-				campaign_contact: b.campaignContact,
 				notes: b.notes,
-				wants_to_petition_near: b.wantsToPetitionNear,
 				wants_buddy: b.wantsBuddy,
 				stack_sheet_id: b.stackId
 			}))

@@ -188,7 +188,14 @@ describe('the After a shift page', () => {
 		expect(((await load(MARKET_THU)) as { place: string | null }).place).toBeNull();
 	});
 
+	/** Avery's 12 signatures on Thursday, as the app holds them once the group has moved over. */
+	const averyCounted = async () => {
+		const b = await bookingOf(AVERY, MARKET_THU);
+		await db.update(schema.booking).set({ signatures: 12 }).where(eq(schema.booking.id, b.id));
+	};
+
 	test('the page: the place in the queue, the one primary, the running total and the sheets question', async () => {
+		await averyCounted();
 		const body = await page(MARKET_THU);
 		const t = text(body);
 		expect(t).toContain('Shift 1 of 2');
@@ -220,6 +227,7 @@ describe('the After a shift page', () => {
 
 	test('a shift on another day names that day in the running total', async () => {
 		vi.setSystemTime(new Date('2025-12-06T15:00:00Z'));
+		await averyCounted();
 		expect(text(await page(MARKET_THU))).toContain('This shift: 12 signatures. Thursday so far: 12.');
 	});
 

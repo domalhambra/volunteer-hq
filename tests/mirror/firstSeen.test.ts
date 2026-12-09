@@ -77,8 +77,8 @@ function withRow(tab: string, record: Record<string, Cell>, base: Workbook = mak
 const grown = () =>
 	withRow(
 		'People',
-		{ Name: 'Emery Madeup', 'Best phone': '202-555-0105', Email: 'emery@example.org', Status: 'New' },
-		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: 'Tentative', Confirmed: false })
+		{ Name: 'Emery Madeup', Phone: '202-555-0105', Email: 'emery@example.org', Status: 'New' },
+		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: 'Tentative' })
 	);
 
 /** A copy whose Asked row for Blake on Thursday now reads Tentative. */

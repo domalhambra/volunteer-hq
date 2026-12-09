@@ -3,7 +3,7 @@ import { readTab, type Columns, type RowBase } from './common';
 
 /**
  * One Sheet log row: one stack of petition sheets, from the request to the
- * Petition Keeper. A row with no Delivered on is a request waiting to go out.
+ * count and the check. A row with no Delivered on is a request waiting to go out.
  * Blank Deliver to and Pick up at mean the circulator's home address.
  */
 export type SheetLogRow = RowBase & {
@@ -22,6 +22,7 @@ export type SheetLogRow = RowBase & {
 	/** Text as typed; may be "Volunteer drops off". */
 	whoPicksUp: string | null;
 	pickUpAt: string | null;
+	/** Signatures reported, Reported on, Petition Keeper and Keeper received on left the Sheet log in phase 4 (2026-12-08): always null. */
 	signaturesReported: number | null;
 	/** Reported on shifts (2026-12-08): the workbook's sum of Shifts Signatures reported on the shifts naming this stack. */
 	reportedOnShifts: number | null;
@@ -46,7 +47,7 @@ export function dueBack(row: Pick<SheetLogRow, 'dueBack' | 'deliveredOn'>): stri
 /**
  * Reads the Sheet log. Every date is typed, so a date typed as words is a
  * problem; the row is still read, with that date blank. An optional column the
- * workbook no longer has reads as null.
+ * workbook does not have reads as null.
  */
 export function parseSheetLog(grid: Grid, columns: Columns) {
 	const tab = TABS.sheetLog;
@@ -63,12 +64,12 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		pickedUpOn: r.softDate('Picked up on'),
 		whoPicksUp: r.text('Who picks up'),
 		pickUpAt: r.text('Pick up at'),
-		signaturesReported: r.number('Signatures reported'),
+		signaturesReported: null,
 		reportedOnShifts: r.number('Reported on shifts'),
-		reportedOn: r.softDate('Reported on'),
+		reportedOn: null,
 		signaturesCounted: r.number('Signatures counted'),
-		petitionKeeper: r.text('Petition Keeper'),
-		keeperReceivedOn: r.softDate('Keeper received on'),
+		petitionKeeper: null,
+		keeperReceivedOn: null,
 		signaturesVerified: r.number('Signatures verified'),
 		notes: r.text('Notes')
 	}));

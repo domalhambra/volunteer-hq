@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
-import { OLD_SHEET_LOG_HEADERS } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
@@ -88,6 +87,9 @@ import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
 import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
+
+/** The export book's Sheet log columns: the layout before the pipeline restructure (2026-12-08). */
+const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Delivered on', 'Who delivers', 'Deliver to', 'Due back', 'Picked up on', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on', 'Signatures counted', 'Petition Keeper', 'Keeper received on', 'Signatures verified', 'Notes'];
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -510,8 +512,8 @@ describe('export', () => {
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
 		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Places', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
 		const log = book.getWorksheet('Sheet log')!;
-		// The Sheet log's columns in its own order: ID, then Status, then the rest.
-		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...OLD_SHEET_LOG_HEADERS.slice(1)]);
+		// The Sheet log's columns in the export's own order: ID, then Status, then the rest.
+		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(EXPORT_SHEET_LOG_HEADERS);
 		const requests = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.org_id, orgId));
 		expect(log.rowCount).toBe(1 + requests.length);
 		const first = (log.getRow(2).values as unknown[]).slice(1);

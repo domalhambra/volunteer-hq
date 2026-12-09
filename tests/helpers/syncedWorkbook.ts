@@ -1,7 +1,7 @@
 import { parseTimeRange } from '../../src/lib/workbook/cells';
 import { clockCell } from '../../src/lib/server/sync/shiftCells';
 import { type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, OLD_SHIFTS_HEADERS, withSetupForms } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS, withSetupForms } from '../fixtures/workbook';
 import type { Compute } from './fakeSheets';
 
 
@@ -15,7 +15,7 @@ export function syncedWorkbook(): Workbook {
 	const base = withSetupForms(makeWorkbook(), ['Avery Example', 'Blake Sample', 'Casey Placeholder']);
 	const old = base['Shifts'];
 	const oldHeaders = old[0] as string[];
-	const rest = OLD_SHIFTS_HEADERS.filter((h) => !['Date', 'Time', 'Location', 'Spots'].includes(h));
+	const rest = SHIFTS_HEADERS.filter((h) => !['Date', 'Time', 'Location', 'Spots'].includes(h));
 	const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Spots', ...rest, 'ID'];
 	const row = (r: Record<string, Cell>) => headers.map((h) => r[h] ?? null);
 	const typed = old.slice(1).map((r, i) => {

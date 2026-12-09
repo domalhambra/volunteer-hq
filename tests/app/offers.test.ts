@@ -40,8 +40,8 @@ function withRow(tab: string, record: Record<string, Cell>, base: Workbook = mak
 const grown = (status = 'Tentative') =>
 	withRow(
 		'People',
-		{ Name: 'Emery Madeup', 'Best phone': '202-555-0105', Email: 'emery@example.org', Status: 'New' },
-		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: status, Confirmed: false })
+		{ Name: 'Emery Madeup', Phone: '202-555-0105', Email: 'emery@example.org', Status: 'New' },
+		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '2 of 3', Volunteer: 'Devon Testwell', Status: status })
 	);
 
 async function readAgain(wb: Workbook, at: Date) {
@@ -249,7 +249,7 @@ describe("You're booked wins over the reminder", () => {
 
 	/** `grown()` plus Emery, Tentative on the same Friday shift. */
 	const two = () =>
-		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '3 of 3', Volunteer: 'Emery Madeup', Status: 'Tentative', Confirmed: false }, grown());
+		withRow('Shifts', { Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '3 of 3', Volunteer: 'Emery Madeup', Status: 'Tentative' }, grown());
 
 	test('each reminder carries the place email to everyone on the shift', async () => {
 		await readAgain(two(), SECOND_READ);

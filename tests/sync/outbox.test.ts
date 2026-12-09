@@ -23,7 +23,7 @@ import {
 } from '../../src/lib/server/sync/outbox';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook, withExtraColumn } from '../fixtures/workbook';
+import { makeWorkbook, SHIFTS_HEADERS, withExtraColumn } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding as fakeSheets, shown } from '../helpers/fakeSheets';
@@ -124,12 +124,15 @@ function sheetsHolding(wb: Workbook) {
 	return { fetch: fetchFn, writer, wb };
 }
 
+/** Where the ID column goes: the end of Shifts. */
+const ID_AT = SHIFTS_HEADERS.length;
+
 /** The made-up workbook with an ID column at the end of Shifts. Sheet rows listed in `blank` get no ID. */
 function withShiftIds(blank: number[] = []): Workbook {
-	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', 16);
+	const wb = withExtraColumn(makeWorkbook(), 'Shifts', 'ID', ID_AT);
 	wb['Shifts'] = wb['Shifts'].map((row, i) => {
 		const copy = row.slice();
-		if (i > 0 && !blank.includes(i + 1)) copy[16] = `id${i + 1}`;
+		if (i > 0 && !blank.includes(i + 1)) copy[ID_AT] = `id${i + 1}`;
 		return copy;
 	});
 	return wb;
@@ -203,7 +206,7 @@ describe('the outbox', () => {
 		await drainWrites(db, orgId, NOW, writer);
 		expect(await drainWrites(db, orgId, min(1), writer, () => min(1))).toEqual({ written: 1, failed: 0 });
 		// The retry found its ID on the tab and added nothing.
-		const ids = g.wb['Shifts'].map((r) => r[16]);
+		const ids = g.wb['Shifts'].map((r) => r[ID_AT]);
 		expect(ids.filter((id) => id === 'new1')).toHaveLength(1);
 		expect((await writes(db, orgId))[0].written_at).toEqual(min(1));
 	});
@@ -376,7 +379,7 @@ describe('reads in a synced group', () => {
 
 		// The write goes out, and the next read finds the row in the sheet: still one booking.
 		expect(await drainWrites(db, orgId, min(2), g.writer, () => min(2))).toEqual({ written: 1, failed: 0 });
-		expect(g.wb['Shifts'].filter((r) => r[16] === 'new1')).toHaveLength(1);
+		expect(g.wb['Shifts'].filter((r) => r[ID_AT] === 'new1')).toHaveLength(1);
 		expect(await read(db, orgId, min(3), g)).toEqual({ ok: true });
 		const after = await scoped.select(schema.booking, eq(schema.booking.person_key, devon.source_key));
 		expect(after.filter((b) => b.shift_key === avery.shift_key).map((b) => b.source_key)).toEqual(['row:new1']);
@@ -457,10 +460,10 @@ describe('reads in a synced group', () => {
 		expect(before.source_key.startsWith('booking:')).toBe(true);
 
 		// The read stamped row 3 with a new ID, and only that cell.
-		const stamped = g.wb['Shifts'][2][16];
+		const stamped = g.wb['Shifts'][2][ID_AT];
 		expect(typeof stamped).toBe('string');
 		expect(String(stamped)).toMatch(/^[A-Za-z0-9_-]{12}$/);
-		expect(g.wb['Shifts'][3][16]).toBe('id4');
+		expect(g.wb['Shifts'][3][ID_AT]).toBe('id4');
 
 		// App state tied to the old key, made before the next read.
 		const old = before.source_key;
@@ -480,7 +483,7 @@ describe('reads in a synced group', () => {
 		expect((await scoped.select(schema.snooze)).map((s) => s.item)).toEqual([`pencil:row:${stamped}`]);
 		expect((await scoped.select(schema.token, eq(schema.token.kind, 'ask'))).map((t) => t.booking_key)).toEqual([`row:${stamped}`]);
 		// No second stamp: the row has its ID now.
-		expect(g.wb['Shifts'][2][16]).toBe(stamped);
+		expect(g.wb['Shifts'][2][ID_AT]).toBe(stamped);
 	});
 
 	test('a copied open row gets its own ID on a synced read, and both rows are offered in the same run', async () => {
@@ -490,11 +493,11 @@ describe('reads in a synced group', () => {
 		const h = wb['Shifts'][0] as string[];
 		// Two open copies of row 5 (Test Plaza, Friday), both carrying o9, as copying a row does.
 		const open = wb['Shifts'][4].slice();
-		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'o9'];
+		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[ID_AT]] = ['', '', '', 'o9'];
 		wb['Shifts'].push(open, open.slice());
 		const g = sheetsHolding(wb);
 		expect(await read(db, orgId, NOW, g)).toEqual({ ok: true });
-		const [first, copy] = [g.wb['Shifts'][8][16], g.wb['Shifts'][9][16]];
+		const [first, copy] = [g.wb['Shifts'][8][ID_AT], g.wb['Shifts'][9][ID_AT]];
 		expect(first).toBe('o9');
 		expect(String(copy)).toMatch(/^[A-Za-z0-9_-]{12}$/);
 		// Both rows count as open in this same run, and remain so on the next read.
@@ -520,9 +523,9 @@ describe('reads in a synced group', () => {
 			return res;
 		}) as typeof fetch;
 		expect(await runRead(db, orgId, NOW, editing, { token })).toEqual({ ok: true });
-		expect(g.wb['Shifts'][2][16] ?? null).toBeNull();
+		expect(g.wb['Shifts'][2][ID_AT] ?? null).toBeNull();
 		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
-		expect(String(g.wb['Shifts'][2][16])).toMatch(/^[A-Za-z0-9_-]{12}$/);
+		expect(String(g.wb['Shifts'][2][ID_AT])).toMatch(/^[A-Za-z0-9_-]{12}$/);
 	});
 
 	test('parityProblems lists a written cell the next read shows differently', async () => {
@@ -558,13 +561,13 @@ describe('reads in a synced group', () => {
 	});
 });
 
-// ---- With circulator on a booking's own Shifts row (W2), compared, expected and replaced (W7) ----
+// ---- Signatures reported (With circulator before 2026-12-08) on a booking's own Shifts row (W2), compared, expected and replaced (W7) ----
 
 const AVERY_ROW = 'row:id2';
 const BLAKE_ROW = 'row:id3';
-const CIRC = 'With circulator';
-/** The header the app writes since the pipeline restructure; `columnOf` finds the old With circulator column by it. */
+/** The header the app writes since the pipeline restructure. */
 const SR = 'Signatures reported';
+const CIRC = SR;
 const secs = (n: number) => new Date(Date.now() + n * 1000);
 
 /** A synced group read from the made-up workbook in the live Shifts layout, and a fake Sheets holding it. */
@@ -650,10 +653,7 @@ describe('With circulator on the booking\'s own row', () => {
 	});
 
 	test('nothing is queued once the booking\'s stack row has Signatures counted (2026-12-08)', async () => {
-		const { db, orgId, setCell, readAt, own } = await syncedGroup();
-		// The old custody columns no longer stop the count.
-		setCell('id2', 'Retriever', 'Alex Sample');
-		await readAt(secs(1));
+		const { db, orgId, own } = await syncedGroup();
 		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
 		await forOrg(db, orgId).delete(schema.sheet_write);
 		// S0001 has Signatures counted on the made-up Sheet log; S0002 does not.
@@ -664,16 +664,11 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
 	});
 
-	test('the count lands in the column headed With circulator today, and Signatures reported after the rename', async () => {
-		const { db, orgId, g, cell, own } = await syncedGroup();
-		await own('12');
-		expect(await drainWrites(db, orgId, secs(1), g.writer, () => secs(1))).toEqual({ written: 1, failed: 0 });
-		expect(cell('id2', CIRC)).toBe(12);
+	test('a column still headed With circulator gets no count: the read needs Signatures reported', async () => {
+		const { g, readAt } = await syncedGroup();
 		const h = g.wb['Shifts'][0] as string[];
-		h[h.indexOf(CIRC)] = SR;
-		await own('14');
-		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
-		expect(g.wb['Shifts'].find((r) => r[h.indexOf('ID')] === 'id2')![h.indexOf(SR)]).toBe(14);
+		h[h.indexOf(SR)] = 'With circulator';
+		expect(await readAt(secs(1))).toMatchObject({ ok: false });
 	});
 
 	test('the after-shift check-in writes Status Went or No-show over Tentative or Confirmed only', async () => {
@@ -876,15 +871,15 @@ describe('With circulator on the booking\'s own row', () => {
 	test('People updates expect Name and hold with row number on partial sort, without cell values in Problems or logs', async () => {
 		const { db, orgId, g } = await syncedGroup();
 		const wb = makeWorkbook();
-		const pHeaders = [...wb['People'][0], 'Requested buddy', 'ID'];
-		const people = wb['People'].slice(1).map((r, i) => [...r, null, `pid${i + 1}`]);
+		const pHeaders = [...wb['People'][0], 'ID'];
+		const people = wb['People'].slice(1).map((r, i) => [...r, `pid${i + 1}`]);
 		g.wb['People'] = [pHeaders, ...people];
 		await runRead(db, orgId, secs(1), g.fetch, { token });
 		await queueWrite(db, orgId, {
 			tab: 'People',
 			sheetId: 'pid1',
 			kind: 'update',
-			cells: { 'Requested buddy': 'Zelda Secret' },
+			cells: { 'Usual days': 'Zelda Secret' },
 			recordKey: 'email:avery@example.org',
 			about: "Avery's buddy request"
 		});
@@ -901,7 +896,7 @@ describe('With circulator on the booking\'s own row', () => {
 			tab: 'People',
 			sheetId: 'pid1',
 			kind: 'update',
-			cells: { 'Requested buddy': 'Private Buddy Value' },
+			cells: { 'Usual days': 'Private Buddy Value' },
 			recordKey: 'email:avery@example.org',
 			about: "Avery's buddy request"
 		});

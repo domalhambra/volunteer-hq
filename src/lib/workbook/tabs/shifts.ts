@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, STACK_ID_HEADER, TABS, WANTS_BUDDY_HEADER, WANTS_ONE, type Grid } from '../shape';
+import { BUDDY_COLUMN, STACK_ID_HEADER, TABS, WANTS_ONE, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -15,8 +15,9 @@ export type ShiftRow = RowBase & {
 	volunteer: string | null;
 	/** Null for an open shift (no volunteer and no status). */
 	status: Status | null;
+	/** Wants to petition near, Signatures, Campaign contact, Retriever, In field hands and Validated left Shifts in phase 4 (2026-12-08): always null. */
 	wantsToPetitionNear: string | null;
-	/** Day-before call (Confirmed before 2026-12-08) as typed: Reached, Left message, or null. Never decides the status. */
+	/** Day-before call as typed: Reached, Left message, or null. Never decides the status. */
 	dayBeforeCall: string | null;
 	signatures: number | null;
 	notes: string | null;
@@ -26,10 +27,7 @@ export type ShiftRow = RowBase & {
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
-	/**
-	 * Buddy (2026-12-08): "Wants one" or a name is true, blank null. Without that
-	 * column, Wants a buddy: Yes is true, No is false; blank, other words or no column is null.
-	 */
+	/** Buddy (2026-12-08): "Wants one" or a name is true; blank or no column is null. */
 	wantsBuddy: boolean | null;
 	/** The buddy named in Buddy, as typed; null for "Wants one", blank or no column. */
 	buddyName: string | null;
@@ -39,14 +37,11 @@ export type ShiftRow = RowBase & {
 	attendance: 'came' | 'no-show' | null;
 };
 
-/** Buddy first, else Wants a buddy. */
-function buddyOf(r: { has(h: string): boolean; text(h: string): string | null; yes(h: string): boolean | null }) {
-	if (r.has(BUDDY_COLUMN)) {
-		const cell = r.text(BUDDY_COLUMN);
-		if (!cell) return { wantsBuddy: null, buddyName: null };
-		return { wantsBuddy: true, buddyName: norm(cell) === norm(WANTS_ONE) ? null : cell };
-	}
-	return { wantsBuddy: r.has(WANTS_BUDDY_HEADER) ? r.yes(WANTS_BUDDY_HEADER) : null, buddyName: null };
+/** The Buddy cell: blank or no column is nobody asked. */
+function buddyOf(r: { text(h: string): string | null }) {
+	const cell = r.text(BUDDY_COLUMN);
+	if (!cell) return { wantsBuddy: null, buddyName: null };
+	return { wantsBuddy: true, buddyName: norm(cell) === norm(WANTS_ONE) ? null : cell };
 }
 
 /**
@@ -81,18 +76,17 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			spots: parseSpots(r.cell('Spots')),
 			volunteer,
 			status,
-			wantsToPetitionNear: r.text('Wants to petition near'),
+			wantsToPetitionNear: null,
 			dayBeforeCall: r.text('Day-before call'),
-			signatures: r.number('Signatures'),
+			signatures: null,
 			notes: r.text('Notes'),
-			campaignContact: r.text('Campaign contact'),
-			retriever: r.text('Retriever'),
-			// Caller (Deliverer before 2026-12-08): kept as read; no rule uses it as the sheets giver.
+			campaignContact: null,
+			retriever: null,
+			// Caller: kept as read; no rule uses it as the sheets giver.
 			deliverer: r.text('Caller'),
-			// Signatures reported (With circulator before 2026-12-08).
 			withCirculator: r.number('Signatures reported'),
-			inFieldHands: r.number('In field hands'),
-			validated: r.number('Validated'),
+			inFieldHands: null,
+			validated: null,
 			...buddyOf(r),
 			stackId: r.text(STACK_ID_HEADER),
 			attendance: parseAttendance(r.cell('Status'))

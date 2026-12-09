@@ -327,7 +327,7 @@ describe('a volunteer own link in a synced group', () => {
 		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? r : Object.assign(r.slice(), { 16: `id${i + 1}` })));
 		const h = wb['Shifts'][0] as string[];
 		const open = wb['Shifts'][4].slice();
-		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+		[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[h.indexOf('ID')]] = ['', '', '', 'open9'];
 		wb['Shifts'].push(open);
 		orgId = await seededGroup(db, wb);
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
@@ -538,7 +538,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			// One open row for Friday's Test Plaza, as the synced own-link tests have.
 			const h = wb['Shifts'][0] as string[];
 			const open = wb['Shifts'][4].slice();
-			[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[16]] = ['', '', '', 'open9'];
+			[open[h.indexOf('Volunteer')], open[h.indexOf('Status')], open[h.indexOf('Notes')], open[h.indexOf('ID')]] = ['', '', '', 'open9'];
 			wb['Shifts'].push(open);
 		}
 		orgId = await seededGroup(db, wb);

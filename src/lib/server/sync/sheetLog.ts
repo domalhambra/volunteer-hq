@@ -648,7 +648,7 @@ export async function sheetLogRowsInFlight(t: Db, orgId: string, since: Date): P
  * person (under the reader's `norm`), loses its link (`releaseLink`), and nothing
  * more is written for it until "Link again". A stack whose row has a write the
  * read cannot show yet is left alone, so a claim racing the read keeps its link
- * (PF3). A stack whose row shows Picked up on or Keeper received on is closed,
+ * (PF3). A stack whose row shows Picked up on is closed,
  * untracked (PF8), so the person's next booking starts a new stack. Answers the
  * stacks let go.
  */
@@ -683,7 +683,7 @@ export async function checkStackLinks(t: Db, orgId: string, at: Date): Promise<s
 
 /**
  * Each person's open Sheet log row, as read: the row their open linked stack
- * holds, else their newest row with no Picked up on and no Keeper received on.
+ * holds, else their newest row with no Picked up on.
  */
 /** Rows a caller already read (the Pipeline reads each table once), so these helpers need not read them again. */
 export type SheetLogRead = {

@@ -1,5 +1,5 @@
 import { parseNumber, parsePhone } from '../cells';
-import { BUDDY_HEADER, LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
+import { LINK_HEADER, RUNNER_HEADER, SETUP_HEADER, SETUP_HEADER_OLD, SETUP_ON_FILE, TABS, WELCOME_HEADER } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 import type { Grid } from '../shape';
 
@@ -32,7 +32,7 @@ export type PersonRow = RowBase & {
 	 * reads Yes, Staff or "Staff, not needed". A workbook without that column has no one on file.
 	 */
 	setupOnFile: boolean;
-	/** People's "Requested buddy", as typed; null when blank or the column is missing. */
+	/** People's Requested buddy left in phase 4 (2026-12-08): always null. Shifts' Buddy carries a request. */
 	requestedBuddy: string | null;
 	/** People's "Runner" reads Yes (spec 7). A workbook without that column has no runners. */
 	runner: boolean;
@@ -50,7 +50,6 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			r.problem('no-name', 'Name');
 			return null;
 		}
-		// Phone (Best phone before 2026-12-08): `locate` finds either, under Phone.
 		const phone = parsePhone(r.cell('Phone'));
 		if (phone.digits && phone.short) r.problem('short-phone', 'Phone');
 		return {
@@ -77,7 +76,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			usualDays: r.text('Usual days'),
 			usualTimes: r.text('Usual times'),
 			setupOnFile: setupOnFile(r),
-			requestedBuddy: r.has(BUDDY_HEADER) ? r.text(BUDDY_HEADER) : null,
+			requestedBuddy: null,
 			runner: r.has(RUNNER_HEADER) && r.yes(RUNNER_HEADER) === true,
 			webAppLink: r.has(LINK_HEADER) ? (r.text(LINK_HEADER) ?? '') : null,
 			welcomeSent: r.has(WELCOME_HEADER) ? r.text(WELCOME_HEADER) : null

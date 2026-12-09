@@ -116,10 +116,13 @@ describe('petition', () => {
 		expect(s.numbers.collected).toBe(before.numbers.collected + 34);
 		expect(s.byPlace.reduce((n, p) => n + p.shifts, 0)).toBe(before.byPlace.reduce((n, p) => n + p.shifts, 0) + 1);
 		// A booking's own cell wins over its report.
-		const avery = (await forOrg(db, orgId).select(schema.booking)).find((b) => b.signatures === 12)!;
+		const avery = (await forOrg(db, orgId).select(schema.booking)).find((b) => b.person_key === 'email:avery@example.org' && b.state === 'confirmed')!;
+		await forOrg(db, orgId).update(schema.booking, { signatures: 12 }, eq(schema.booking.id, avery.id));
+		const counted = await petitionState(db, await group(), NOW);
+		expect(counted.numbers.collected).toBe(before.numbers.collected + 34 + 12);
 		await forOrg(db, orgId).insert(schema.shift_report, { ...report, booking_key: avery.source_key, shift_key: avery.shift_key, signatures: 99 });
 		s = await petitionState(db, await group(), NOW);
-		expect(s.numbers.collected).toBe(before.numbers.collected + 34);
+		expect(s.numbers.collected).toBe(before.numbers.collected + 34 + 12);
 	});
 
 	test('a pickup marked done logs the sheets with the runner, and turns nothing in yet (C1)', async () => {
@@ -290,9 +293,9 @@ describe('the sheets screens, from the Sheet log', () => {
 	};
 	const wb = log([
 		{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up' },
-		{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': 45995, 'Who delivers': 'Blake Sample', 'Signatures reported': 20, 'Reported on': 45995 },
+		{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': 45995, 'Who delivers': 'Blake Sample', 'Reported on shifts': 20 },
 		{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': 45981, 'Who delivers': 'Avery Example' },
-		{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Picked up on': 45997, 'Who picks up': 'Blake Sample', 'Signatures reported': 30, 'Signatures counted': 28 },
+		{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Picked up on': 45997, 'Who picks up': 'Blake Sample', 'Reported on shifts': 30, 'Signatures counted': 28 },
 		{ Circulator: 'Devon Testwell', Sheets: 2, 'Delivered on': 45995 }
 	]);
 
@@ -309,7 +312,7 @@ describe('the sheets screens, from the Sheet log', () => {
 		expect(s.waiting.map((w) => [w.key, w.personKey, w.sheets, w.whoDelivers])).toEqual([['sheetlog:S0010', 'email:blake@example.org', 8, 'Volunteer picks up']]);
 		// Out: six sheets since December 4, due back a week later, with the reported estimate.
 		const avery = s.holders.find((h) => h.key === 'email:avery@example.org')!;
-		expect(avery).toMatchObject({ sheetsOut: 6, since: '2025-12-04', daysHeld: 4, estimate: 20, estimateAsOf: '2025-12-04', nextPickup: '2025-12-11' });
+		expect(avery).toMatchObject({ sheetsOut: 6, since: '2025-12-04', daysHeld: 4, estimate: 20, estimateAsOf: null, nextPickup: '2025-12-11' });
 		expect(avery.delivered).toEqual({ by: 'Blake Sample', date: '2025-12-04' });
 		// Back: the stack that came back is in what came back, and its counted signatures are turned in.
 		expect(avery.back).toEqual({ sheets: 4, signatures: 28 });

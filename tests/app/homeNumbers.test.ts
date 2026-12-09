@@ -115,13 +115,12 @@ describe("the signature numbers, Home's way", () => {
 		const volCol = sh.indexOf('Volunteer');
 		const rows = wb['Shifts'].slice(1).filter((r) => r[volCol]);
 		// Three filled rows: one per stack, each reporting 10.
-		const circ = sh.indexOf('With circulator');
+		const circ = sh.indexOf('Signatures reported');
 		['S0001', 'S0002', 'S0003'].forEach((id, i) => {
 			rows[i][stackCol] = id;
 			rows[i][circ] = 10;
 		});
 		for (const r of rows.slice(3)) r[circ] = null;
-		for (const h of ['In field hands', 'Validated']) for (const r of rows) r[sh.indexOf(h)] = null;
 		const result = readWorkbook(wb);
 		if (!result.ok) throw new Error('no read');
 		await applyRead(db, orgId, result, new Date('2025-12-04T12:00:00Z'));
