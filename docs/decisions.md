@@ -900,16 +900,14 @@ Source: "Signature Collection Pipeline: clarify draft", revision 40 (Dom, Dec 8)
 |---|---|---|
 | In a synced group the follow-up's Send writes Shifts **Worth going back** and **Report note** (Dom, 2026-12-09). "Busy. Worth going back." and "Worth going back, at a different time" write Yes; "Not worth going back" writes No; the app never writes Maybe, which organizers type. Report note is the "Anything else about the place?" text, after the "Better time: ..." words when the answer was a different time; blank text and no better time write nothing. Both go in the one write with the count and Status, only over a blank cell or the app's last value, so a word typed by hand is kept (the write is held when it changed after the read). A No report, the organizer's After a shift (it asks no place answer), and moved and mirror groups write neither. Both headers are optional. Supersedes the 2026-12-09 note in the pipeline restructure change list that the answer stays in the app. | Places' **Worth going back?** and **What volunteers said** read these Shifts columns, so an answer kept only in the app never reached them. | A volunteer's Yes or No lands where an organizer would have typed Maybe; the organizer changes it and the app keeps that word. |
 
-<<<<<<< HEAD
 ## 2026-12-09, a booking while an ask for more sheets is open
 
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | A volunteer who holds sheets and has an open **I need more sheets** ask is still not asked the sheets question, but the new booking saves no "Has sheets" answer. Every coming booking keeps reading "Booked, sheets on the way" until blank sheets reach them. Refines the 2026-12-08 "Has sheets" stamp. | The stamp was newer than the ask, so it answered the ask: the next booking read "sheets in hand" while the sheets asked for had not come (end-to-end run, 2026-12-09). | Shifts' Sheets cell for that booking stays blank until the ask is met or an organizer fills it in. |
-=======
+
 ## 2026-12-09, queuing a finished report once its row gets an ID
 
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | Cells a finished `shift_report` could not queue because the booking had no Shifts row ID yet (`no-row-id`) are kept on `shift_report.pending_cells` (`drizzle/0041_parallel_moondragon.sql`) and queued in `applyRead` (`queuePendingReports` in `src/lib/server/app/report.ts`, called from `src/lib/server/mirror/store.ts`) once the booking gets a row ID, following `booking:` keys with `followBookingKey` (`src/lib/workbook/keys.ts`), then cleared so each cell is queued once. | On the 2026-12-09 end-to-end run, a report sent for a newly added Shifts row before its row ID reached the app got `no-row-id`, saved the finished report, and never wrote `Status` (`No-show` or `Went`), place cells, or `Signatures reported` after the next import re-keyed the booking to `row:<ID>`. Storing the exact skipped cells avoids conflating `What was different:` in `shift_report.note` with `Report note`, lets `queueOwnRow` and `putCount` enforce `STATUS_OVER` and hand-typed guards against the newly read sheet, and prevents re-queuing on later imports. | A pre-migration finished report with no `pending_cells` stays app-only unless entered in the workbook; an unfinished report's skipped count still waits until `finished_at` is set. |
->>>>>>> claude/agy-finetune-noshow
