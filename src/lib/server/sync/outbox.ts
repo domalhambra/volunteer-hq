@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
-import { ID_HEADER } from '../../workbook/shape';
+import { headerNames, ID_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
@@ -92,7 +92,7 @@ export async function knownCells(t: Db, orgId: string, tab: string, sheetId: str
 		const row = rows.find((r) => textOf(r.cells[idCol]) === sheetId);
 		if (row)
 			for (const h of headers) {
-				const col = columnOf(columns, h);
+				const col = columnOf(columns, h, tab);
 				if (col !== undefined) out[h] = cellText(row.cells[col]);
 			}
 	}
@@ -594,11 +594,18 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 const KEPT = (table: TabTable) => schema.KEPT_ON_READ[getTableName(table)] ?? [];
 
 const textOf = (v: unknown) => String(v ?? '').trim();
-/** The column of a header on a read tab: an exact match first, then equal under `norm`. */
-export function columnOf(columns: Record<string, number>, header: string): number | undefined {
-	if (header in columns) return columns[header];
-	const found = Object.keys(columns).find((h) => norm(h) === norm(header));
-	return found === undefined ? undefined : columns[found];
+/**
+ * The column of a header on a read tab: an exact match first, then equal under
+ * `norm`; then the same for each other name the header goes by on `tab`
+ * (`headerNames`), so a write queued under an old name still finds its column.
+ */
+export function columnOf(columns: Record<string, number>, header: string, tab = ''): number | undefined {
+	for (const each of headerNames(tab, header)) {
+		if (each in columns) return columns[each];
+		const found = Object.keys(columns).find((h) => norm(h) === norm(each));
+		if (found !== undefined) return columns[found];
+	}
+	return undefined;
 }
 
 async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: string; column: string }[]> {
@@ -648,7 +655,7 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 			missing.add(`${c.tab}\n${c.sheetId}`);
 			continue;
 		}
-		const col = columnOf(columns, c.column);
+		const col = columnOf(columns, c.column, c.tab);
 		if (col === undefined || same(row.cells[col], c.value)) continue;
 		// A Sheet log cell Dennis typed other words into is an "other words" item, not a parity one.
 		if (c.tab === SHEET_LOG_TAB && textOf(row.cells[col]) !== '') continue;

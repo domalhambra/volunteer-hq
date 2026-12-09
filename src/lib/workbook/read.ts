@@ -226,7 +226,9 @@ export function readWorkbook(given: Workbook): ReadResult {
 			isNew: false
 		};
 		people.push(person);
-		const onboarded = parseDate(row.original[columns.people['Onboarded']] ?? null);
+		// Onboarded leaves the workbook in the pipeline restructure: without it, no date asked.
+		const onboardedCol = columns.people['Onboarded'];
+		const onboarded = parseDate(onboardedCol === undefined ? null : (row.original[onboardedCol] ?? null));
 		onboardedOf.set(person.key, onboarded.ok ? onboarded.iso : null);
 		byName.set(norm(row.name), [...(byName.get(norm(row.name)) ?? []), person]);
 		place(TABS.people.name, row.sourceRow, 'people', person.key);
@@ -352,7 +354,8 @@ export function readWorkbook(given: Workbook): ReadResult {
 			notes: row.notes,
 			whoPicksUp: row.whoPicksUp,
 			nextPickup: back ? null : dueBack(row),
-			signaturesOnHand: back ? null : row.signaturesReported,
+			// Reported on shifts (the workbook's sum over Shifts, 2026-12-08), else the old Signatures reported.
+			signaturesOnHand: back ? null : (row.reportedOnShifts ?? row.signaturesReported),
 			estimateAsOf: back ? null : row.reportedOn
 		});
 		const step = (suffix: string, date: string, whatHappened: string, handedByOrTo: string | null, signatures: number | null, where: string | null) =>
@@ -375,8 +378,11 @@ export function readWorkbook(given: Workbook): ReadResult {
 			const droppedOff = norm(row.whoPicksUp ?? '') === 'volunteer drops off';
 			step('back', row.pickedUpOn, droppedOff ? 'Filled sheets dropped off' : 'Filled sheets picked up', row.whoPicksUp, row.signaturesCounted ?? row.signaturesReported, row.pickUpAt);
 		}
-		// A record only: the counts never change on it.
-		if (row.keeperReceivedOn) step('keeper', row.keeperReceivedOn, 'Turned in to campaign', row.petitionKeeper, row.signaturesVerified, null);
+		// A record only: the counts never change on it. Dated Keeper received on
+		// while that column is there; without it (the pipeline restructure,
+		// 2026-12-08) made once Signatures verified is filled, dated Picked up on.
+		const keeperDate = row.keeperReceivedOn ?? (row.signaturesVerified !== null ? row.pickedUpOn : null);
+		if (keeperDate) step('keeper', keeperDate, 'Turned in to campaign', row.petitionKeeper, row.signaturesVerified, null);
 		place(sheetLogTab, row.sourceRow, 'sheetRequests', key);
 	}
 

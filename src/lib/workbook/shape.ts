@@ -32,6 +32,46 @@ export const BUDDY_HEADER = 'Requested buddy';
  */
 export const WANTS_BUDDY_HEADER = 'Wants a buddy';
 
+/**
+ * Shifts' one buddy column (2026-12-08): "Wants one", or the People name of the
+ * buddy asked for. Optional; without it the app reads and writes Wants a buddy.
+ */
+export const BUDDY_COLUMN = 'Buddy';
+
+/** The Buddy cell's words for "wants a buddy, nobody named yet". */
+export const WANTS_ONE = 'Wants one';
+
+/** Shifts' hidden Stack ID: the Sheet log ID (column A) of the stack this shift's signatures go on. Optional. */
+export const STACK_ID_HEADER = 'Stack ID';
+
+/**
+ * Headers renamed by the pipeline restructure (2026-12-08), per tab: the new
+ * header to its old names. A read or a write accepts either, and the column is
+ * known by the new name. Phase 4 drops the old names.
+ */
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
+	People: { Phone: ['Best phone'] },
+	Shifts: {
+		'Signatures reported': ['With circulator'],
+		'Day-before call': ['Confirmed'],
+		Caller: ['Deliverer']
+	}
+};
+
+/**
+ * Every name a header goes by on a tab, the given one first: a new header and
+ * its old names, or an old name and the new header it became.
+ */
+export function headerNames(tab: string, header: string): string[] {
+	const aliases = HEADER_ALIASES[tab] ?? {};
+	const key = (h: string) => h.trim().toLowerCase();
+	for (const [now, old] of Object.entries(aliases)) {
+		const all = [now, ...old];
+		if (all.some((h) => key(h) === key(header))) return [header, ...all.filter((h) => key(h) !== key(header))];
+	}
+	return [header];
+}
+
 /** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
 export const RUNNER_HEADER = 'Runner';
 
@@ -73,7 +113,7 @@ export const TABS = {
 		headerRow: 1,
 		headers: [
 			'Name',
-			'Best phone',
+			'Phone',
 			'Email',
 			'Status',
 			'Last contact',
@@ -93,11 +133,11 @@ export const TABS = {
 			'Drop-off instructions',
 			'Usual days',
 			'Usual times',
-			'Onboarded',
 			'Collect next'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER, WELCOME_HEADER]
+		// Onboarded leaves in phase 4 of the pipeline restructure (2026-12-08); read while it is there.
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, BUDDY_HEADER, RUNNER_HEADER, WELCOME_HEADER, 'Onboarded']
 	},
 	shifts: {
 		name: 'Shifts',
@@ -109,23 +149,35 @@ export const TABS = {
 			'Spots',
 			'Volunteer',
 			'Status',
-			'Wants to petition near',
-			'Confirmed',
-			'Signatures',
 			'Notes',
-			'Campaign contact',
-			'Retriever',
-			'Deliverer',
-			'With circulator',
-			'In field hands',
-			'Validated'
+			'Signatures reported'
 		],
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
 		// Sheets plan and Return plan carry the booking's sheets plan both ways
 		// (W14); a workbook without them reads and writes as before. Wants a buddy
 		// is the volunteer's Yes or No from booking (2026-12-07 call).
-		optional: ['Start', ID_HEADER, 'Sheets plan', 'Return plan', WANTS_BUDDY_HEADER]
+		// The pipeline restructure (2026-12-08) drops or renames the rest: they are
+		// read while they are there, and a workbook without them reads. Buddy is
+		// "Wants one" or a People name; Stack ID is the Sheet log ID of the stack
+		// the shift's signatures go on.
+		optional: [
+			'Start',
+			ID_HEADER,
+			'Sheets plan',
+			'Return plan',
+			WANTS_BUDDY_HEADER,
+			BUDDY_COLUMN,
+			STACK_ID_HEADER,
+			'Wants to petition near',
+			'Day-before call',
+			'Signatures',
+			'Campaign contact',
+			'Retriever',
+			'Caller',
+			'In field hands',
+			'Validated'
+		]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).
@@ -213,16 +265,14 @@ export const TABS = {
 			'Picked up on',
 			'Who picks up',
 			'Pick up at',
-			'Signatures reported',
-			'Reported on',
 			'Signatures counted',
-			'Petition Keeper',
-			'Keeper received on',
 			'Signatures verified',
 			'Notes'
 		],
-		// The workbook fills it; the app works the stage out itself. Not required.
-		optional: ['Status']
+		// Status: the workbook fills it; the app works the stage out itself.
+		// Reported on shifts is a formula over Shifts (2026-12-08). The other four
+		// leave in phase 4 of the pipeline restructure; read while they are there.
+		optional: ['Status', 'Reported on shifts', 'Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
 	}
 } as const;
 
@@ -238,7 +288,7 @@ export const COMPUTED: Partial<Record<TabKey, readonly string[]>> = {
 	events: ['Shifts placed'],
 	availability: ['Placed that week'],
 	// A row stamped with an ID and nothing typed is blank.
-	sheetLog: ['ID', 'Status']
+	sheetLog: ['ID', 'Status', 'Reported on shifts']
 };
 
 /** Tabs in the workbook that the app never reads. */
@@ -311,13 +361,21 @@ export function locate(given: Workbook): Located {
 		if (!grid) return { ok: false, missingTab: tab.name };
 		const seen = (grid[tab.headerRow - 1] ?? []).map(normalize);
 		const found: Record<string, number> = {};
+		// A renamed header is found under its new name or an old one (HEADER_ALIASES).
+		const find = (header: string) => {
+			for (const name of headerNames(tab.name, header)) {
+				const index = seen.indexOf(normalize(name));
+				if (index >= 0) return index;
+			}
+			return -1;
+		};
 		for (const header of tab.headers) {
-			const index = seen.indexOf(normalize(header));
+			const index = find(header);
 			if (index < 0) return { ok: false, missingHeader: { tab: tab.name, header } };
 			found[header] = index;
 		}
 		for (const header of ('optional' in tab ? tab.optional : []) as readonly string[]) {
-			const index = seen.indexOf(normalize(header));
+			const index = find(header);
 			if (index >= 0) found[header] = index;
 		}
 		columns[key] = found;

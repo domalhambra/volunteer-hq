@@ -13,6 +13,9 @@ import {
 	makeWorkbook,
 	withExtraColumn,
 	withLeftoverRows,
+	withNewHeaders,
+	withNewLayout,
+	withoutColumns,
 	withRenamedHeader,
 	withRetiredTabs,
 	withoutTab
@@ -171,7 +174,10 @@ describe('readWorkbook', () => {
 			campaignContact: null,
 			notes: null,
 			wantsToPetitionNear: null,
-			wantsBuddy: null
+			wantsBuddy: null,
+			buddyName: null,
+			stackId: null,
+			attendance: null
 		});
 		expect(result.availability[0]).toMatchObject({
 			key: `availability:${AVERY}:2025-12-01`,
@@ -780,5 +786,90 @@ describe('retired Priorities and signup tabs', () => {
 		expect(withOld.people).toEqual(plain.people);
 		expect(withOld.originals).toEqual(plain.originals);
 		expect(withOld.originals.some((o) => (RETIRED as readonly string[]).includes(o.tab))).toBe(false);
+	});
+});
+
+describe('the pipeline restructure (2026-12-08)', () => {
+	test('People under "Phone" read the same phones as under "Best phone"', () => {
+		const old = read(makeWorkbook());
+		const now = read(withNewHeaders());
+		expect(now.people.map((p) => p.phone)).toEqual(old.people.map((p) => p.phone));
+		expect(now.people[0].phone).toBe('2025550101');
+	});
+
+	test('a short phone under "Phone" is listed under Phone', () => {
+		const wb = withCell('People', 2, 'Phone', '555-0101', withNewHeaders());
+		expect(read(wb).problems).toContainEqual({ tab: 'People', row: 2, kind: 'short-phone', column: 'Phone' });
+	});
+
+	test('DC resident "N, registered" is not a resident, with no problem', () => {
+		const result = read(withCell('People', 2, 'DC resident', 'N, registered'));
+		expect(result.people[0].dcResident).toBe(false);
+		expect(result.problems.filter((p) => p.tab === 'People' && p.row === 2)).toEqual([]);
+	});
+
+	test('a People tab without Onboarded reads, and each sheet request has no date asked', () => {
+		const result = read(withoutColumns(makeWorkbook(), 'People', ['Onboarded']));
+		expect(result.sheetRequests.length).toBeGreaterThan(0);
+		for (const r of result.sheetRequests) expect(r.dateAsked).toBeNull();
+	});
+
+	test('the whole new layout reads, with the same people, shifts and bookings', () => {
+		const old = read(makeWorkbook());
+		const now = read(withNewLayout());
+		expect(now.people.map((p) => p.key)).toEqual(old.people.map((p) => p.key));
+		expect(now.shifts.map((s) => s.key)).toEqual(old.shifts.map((s) => s.key));
+		expect(now.bookings.map((b) => [b.key, b.state])).toEqual(old.bookings.map((b) => [b.key, b.state]));
+	});
+
+	test('a Shifts row at Went is placed as confirmed with attendance came; No-show with no-show', () => {
+		let wb = withCell('Shifts', 2, 'Status', 'Went');
+		wb = withCell('Shifts', 4, 'Status', 'No-show', wb);
+		const result = read(wb);
+		expect(result.problems.filter((p) => p.kind === 'unknown-status')).toEqual([]);
+		expect(result.bookings[0]).toMatchObject({ state: 'confirmed', attendance: 'came' });
+		const casey = result.bookings.find((b) => b.sourceRow === 4)!;
+		expect(casey).toMatchObject({ state: 'confirmed', attendance: 'no-show' });
+	});
+
+	test('Signatures reported is read under its old name and its new one', () => {
+		const old = read(withCell('Shifts', 2, 'With circulator', 9));
+		const now = read(withCell('Shifts', 2, 'Signatures reported', 9, withNewHeaders()));
+		expect(old.bookings[0].withCirculator).toBe(9);
+		expect(now.bookings[0].withCirculator).toBe(9);
+	});
+
+	test('Buddy and Stack ID are read onto the booking', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
+		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', 17);
+		wb = withCell('Shifts', 2, 'Buddy', 'Wants one', wb);
+		wb = withCell('Shifts', 3, 'Buddy', 'Casey Placeholder', wb);
+		wb = withCell('Shifts', 2, 'Stack ID', 'S0002', wb);
+		const result = read(wb);
+		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, buddyName: null, stackId: 'S0002' });
+		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, buddyName: 'Casey Placeholder', stackId: null });
+		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null, buddyName: null });
+	});
+
+	test('a Sheet log without Signatures reported, Reported on, Petition Keeper and Keeper received on reads', () => {
+		const result = read(withoutColumns(makeWorkbook(), 'Sheet log', ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']));
+		expect(result.sheetRequests.map((r) => r.key)).toEqual(['sheetlog:S0001', 'sheetlog:S0002', 'sheetlog:S0003', 'sheetlog:S0004']);
+		expect(result.sheetRequests[1].signaturesOnHand).toBeNull();
+	});
+
+	test('signatures on hand come from Reported on shifts when the Sheet log has it', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Sheet log', 'Reported on shifts', 19);
+		wb = withCell('Sheet log', 3, 'Reported on shifts', 44, wb);
+		expect(read(wb).sheetRequests[1].signaturesOnHand).toBe(44);
+		const without = withoutColumns(wb, 'Sheet log', ['Signatures reported']);
+		expect(read(without).sheetRequests[1].signaturesOnHand).toBe(44);
+	});
+
+	test('Turned in to campaign is made once Signatures verified is filled, dated Picked up on without Keeper received on', () => {
+		let wb = withoutColumns(makeWorkbook(), 'Sheet log', ['Keeper received on', 'Petition Keeper']);
+		expect(read(wb).handoffs.some((h) => h.whatHappened === 'Turned in to campaign')).toBe(false);
+		wb = withCell('Sheet log', 2, 'Signatures verified', 29, wb);
+		const keeper = read(wb).handoffs.find((h) => h.whatHappened === 'Turned in to campaign');
+		expect(keeper).toMatchObject({ key: 'sheetlog:S0001:keeper', date: '2025-12-05', signatures: 29 });
 	});
 });
