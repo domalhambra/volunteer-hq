@@ -685,3 +685,292 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 		expect(await bookingOn(db, a, 3)).toMatchObject({ wants_buddy: true });
 	});
 });
+
+describe('keeping a person when their email changes on People', () => {
+	const NEW_EMAIL = 'avery.new@example.org';
+	const NEW_KEY = `email:${NEW_EMAIL}`;
+	const BLAKE = 'email:blake@example.org';
+
+	const withPeopleIds = (ids: Record<number, string>, base = makeWorkbook()) => {
+		const wb = withExtraColumn(base, 'People', 'ID', 99);
+		const col = wb['People'][0].indexOf('ID');
+		for (const [row, id] of Object.entries(ids)) wb['People'][Number(row) - 1][col] = id;
+		return wb;
+	};
+
+	test('changing email on a People row with an ID moves the person, token, and all app records to the new key', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const b = await makeOrg(db, 'B');
+		const firstWb = withPeopleIds({ 2: 'pid1', 3: 'pid2' });
+		await applyRead(db, a, read(firstWb), NOW);
+		await applyRead(db, b, read(firstWb), NOW);
+
+		const scopedA = forOrg(db, a);
+		const scopedB = forOrg(db, b);
+		const [averyBefore] = await scopedA.select(schema.person, eq(schema.person.source_key, AVERY));
+		const [availBefore] = await scopedA.select(schema.availability, eq(schema.availability.person_key, AVERY));
+		const [bookingBefore] = await scopedA.select(schema.booking, eq(schema.booking.person_key, AVERY));
+		const oldBookingKey = bookingBefore.source_key;
+		const seenAt = new Date('2025-12-01T10:00:00Z');
+		const reviewedAt = new Date('2025-12-02T10:00:00Z');
+		const buddyAt = new Date('2025-12-03T10:00:00Z');
+		await scopedA.update(
+			schema.person,
+			{
+				first_seen_at: seenAt,
+				reviewed_at: reviewedAt,
+				reviewed_by: 'dana@example.org',
+				buddy_pending: 'Blake Sample',
+				buddy_pending_at: buddyAt,
+				requested_buddy: 'Blake Sample'
+			},
+			eq(schema.person.id, averyBefore.id)
+		);
+		await scopedA.update(schema.booking, { booked_seen_at: seenAt, plus_one: true }, eq(schema.booking.id, bookingBefore.id));
+
+		const [label] = await scopedA.insert(schema.label, { kind: 'group', name: 'Eastside' });
+		await scopedA.insert(schema.person_label, { person_key: AVERY, label_id: label.id });
+		await scopedA.insert(schema.note, { person_key: AVERY, at: NOW, by: 'dana@example.org', text: 'Kept note' });
+		await scopedA.insert(schema.contact, { person_key: AVERY, at: NOW, kind: 'talked', by: 'dana@example.org' });
+		await scopedA.insert(schema.follow_up, { person_key: AVERY, due: '2025-12-10', text: 'Call back' });
+		await scopedA.insert(schema.signup_answer, {
+			source_key: 'app:signup:avery',
+			source_row: 0,
+			tab: 'Sign-up page',
+			person_key: AVERY,
+			submitted_on: '2025-12-01',
+			answers: [{ question: 'Area', answer: 'NW' }]
+		});
+		const personTokenStr = 'a'.repeat(43);
+		const askTokenStr = 'b'.repeat(43);
+		const runnerTokenStr = 'c'.repeat(43);
+		await scopedA.insert(schema.token, { token: personTokenStr, kind: 'person', person_key: AVERY, created_at: NOW });
+		await scopedA.insert(schema.token, { token: askTokenStr, kind: 'ask', person_key: AVERY, booking_key: oldBookingKey, created_at: NOW });
+		await scopedA.insert(schema.token, { token: runnerTokenStr, kind: 'runner', person_key: AVERY, created_at: NOW });
+		const [stack] = await scopedA.insert(schema.sheet_stack, { person_key: AVERY, sheets: 10, opened_at: NOW });
+		await scopedA.insert(schema.sheet_plan, {
+			booking_key: oldBookingKey,
+			person_key: AVERY,
+			shift_key: MARKET_THU,
+			has: 'pickup',
+			stack_id: stack.id,
+			answered_at: NOW,
+			answered_by: `volunteer:${AVERY}`
+		});
+		await scopedA.insert(schema.shift_report, {
+			booking_key: oldBookingKey,
+			person_key: AVERY,
+			shift_key: MARKET_THU,
+			went: 'yes',
+			signatures: 12,
+			return_who_key: AVERY,
+			answered_by: `volunteer:${AVERY}`
+		});
+		await scopedA.insert(schema.sheet_ask, {
+			person_key: AVERY,
+			count: 5,
+			how: 'dropoff',
+			asked_at: NOW,
+			booking_key: oldBookingKey,
+			stack_id: stack.id
+		});
+		const [run] = await scopedA.insert(schema.sheet_run, { kind: 'delivery', person_key: AVERY, runner_key: AVERY, date: '2025-12-05' });
+		await scopedA.insert(schema.run_suggestion, { run_id: run.id, by: 'dana@example.org', person_key: AVERY, created_at: NOW });
+		await scopedA.insert(schema.handoff, {
+			source_key: 'app:handoff:1',
+			source_row: 0,
+			person_key: AVERY,
+			runner_key: AVERY,
+			date: '2025-12-05',
+			what_happened: 'Blank sheets delivered'
+		});
+		await scopedA.insert(schema.message_sent, { about: `setup:${AVERY}`, kind: 'setup', person_key: AVERY, at: NOW, by: 'dana@example.org' });
+		await scopedA.insert(schema.message_sent, { about: `link:${AVERY}:12345678`, kind: 'link', person_key: AVERY, at: NOW, by: 'dana@example.org' });
+		await scopedA.insert(schema.message_sent, { about: `booked:${oldBookingKey}`, kind: 'booked', person_key: AVERY, at: NOW, by: 'dana@example.org' });
+		const future = new Date(LATER.getTime() + DAY);
+		await scopedA.insert(schema.snooze, { item: `aside:buddy:${AVERY}:blake sample`, until: future });
+		await scopedA.insert(schema.snooze, { item: `blank-mismatch:${AVERY}`, until: future });
+		await scopedA.insert(schema.snooze, { item: `sheets-unlogged:${AVERY}`, until: future });
+		await scopedA.insert(schema.snooze, { item: `petition-held:${AVERY}:2025-12-01`, until: future });
+		await scopedA.insert(schema.snooze, { item: `pencil:${oldBookingKey}`, until: future });
+		await scopedA.insert(schema.change, {
+			at: NOW,
+			by: 'dana@example.org',
+			words: 'Marked Avery reviewed.',
+			table_name: 'person',
+			record_key: AVERY,
+			before: null,
+			after: null
+		});
+		await scopedA.insert(schema.sheet_write, {
+			tab: 'People',
+			sheet_id: 'pid1',
+			kind: 'update',
+			cells: { 'Usual days': 'Mon' },
+			record_key: AVERY,
+			record: { source_key: AVERY, usual_days: 'Mon' },
+			created_at: NOW
+		});
+		await scopedA.insert(schema.sheet_write, {
+			tab: 'Shifts',
+			sheet_id: 'sh1',
+			kind: 'update',
+			cells: { Volunteer: 'Avery Example' },
+			record_key: oldBookingKey,
+			record: { person_key: AVERY, shift_key: MARKET_THU, state: 'booked' },
+			created_at: NOW,
+			held_at: NOW,
+			dropped_at: NOW,
+			volunteer_notice: 'Notice'
+		});
+		// Group B keeps its own records under the old key and same sheet_id.
+		await scopedB.insert(schema.note, { person_key: AVERY, at: NOW, by: 'other@example.org', text: 'B note' });
+
+		const nextWb = withCell('People', 2, 'Email', NEW_EMAIL, firstWb);
+		await applyRead(db, a, read(nextWb), LATER);
+
+		const averyAfter = await one(scopedA.select(schema.person, eq(schema.person.source_key, NEW_KEY)));
+		expect(averyAfter.id).toBe(averyBefore.id);
+		expect(averyAfter.sheet_id).toBe('pid1');
+		expect(averyAfter.email).toBe(NEW_EMAIL);
+		expect(averyAfter.first_seen_at?.getTime()).toBe(seenAt.getTime());
+		expect(averyAfter.reviewed_at?.getTime()).toBe(reviewedAt.getTime());
+		expect(averyAfter.reviewed_by).toBe('dana@example.org');
+		expect(averyAfter.buddy_pending).toBe('Blake Sample');
+		expect(averyAfter.buddy_pending_at?.getTime()).toBe(buddyAt.getTime());
+		expect(averyAfter.requested_buddy).toBe('Blake Sample');
+		expect(await scopedA.select(schema.person, eq(schema.person.source_key, AVERY))).toEqual([]);
+
+		const newBookingKey = `booking:${NEW_KEY}|${MARKET_THU}`;
+		const [bookingAfter] = await scopedA.select(schema.booking, eq(schema.booking.source_key, newBookingKey));
+		expect(bookingAfter.id).toBe(bookingBefore.id);
+		expect(bookingAfter.person_key).toBe(NEW_KEY);
+		expect(bookingAfter.booked_seen_at?.getTime()).toBe(seenAt.getTime());
+		expect(bookingAfter.plus_one).toBe(true);
+
+		const [availAfter] = await scopedA.select(schema.availability, eq(schema.availability.person_key, NEW_KEY));
+		expect(availAfter.id).toBe(availBefore.id);
+		expect(availAfter.source_key).toBe(`availability:${NEW_KEY}:2025-12-01`);
+
+		const [reqAfter] = await scopedA.select(schema.sheet_request, eq(schema.sheet_request.source_key, 'sheetlog:S0002'));
+		expect(reqAfter.person_key).toBe(NEW_KEY);
+
+		const tokens = await scopedA.select(schema.token);
+		expect(tokens.map((t) => [t.kind, t.token, t.person_key, t.booking_key]).sort()).toEqual([
+			['ask', askTokenStr, NEW_KEY, newBookingKey],
+			['person', personTokenStr, NEW_KEY, null],
+			['runner', runnerTokenStr, NEW_KEY, null]
+		]);
+
+		expect((await scopedA.select(schema.person_label)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.note)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.contact)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.follow_up)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.signup_answer)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.sheet_stack)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.sheet_ask)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.run_suggestion)).map((r) => r.person_key)).toEqual([NEW_KEY]);
+		expect((await scopedA.select(schema.sheet_run)).map((r) => [r.person_key, r.runner_key])).toEqual([[NEW_KEY, NEW_KEY]]);
+
+		const [planAfter] = await scopedA.select(schema.sheet_plan);
+		expect(planAfter).toMatchObject({ booking_key: newBookingKey, person_key: NEW_KEY, answered_by: `volunteer:${NEW_KEY}` });
+		const [reportAfter] = await scopedA.select(schema.shift_report);
+		expect(reportAfter).toMatchObject({ booking_key: newBookingKey, person_key: NEW_KEY, return_who_key: NEW_KEY, answered_by: `volunteer:${NEW_KEY}` });
+
+		expect((await scopedA.select(schema.message_sent)).map((m) => [m.about, m.person_key]).sort()).toEqual([
+			[`booked:${newBookingKey}`, NEW_KEY],
+			[`link:${NEW_KEY}:12345678`, NEW_KEY],
+			[`setup:${NEW_KEY}`, NEW_KEY]
+		]);
+		expect((await scopedA.select(schema.snooze)).map((s) => s.item).sort()).toEqual([
+			`aside:buddy:${NEW_KEY}:blake sample`,
+			`blank-mismatch:${NEW_KEY}`,
+			`pencil:${newBookingKey}`,
+			`petition-held:${NEW_KEY}:2025-12-01`,
+			`sheets-unlogged:${NEW_KEY}`
+		]);
+		expect((await scopedA.select(schema.change)).map((c) => c.record_key)).toEqual([NEW_KEY]);
+
+		const writesAfter = await scopedA.select(schema.sheet_write);
+		const peopleWrite = writesAfter.find((w) => w.tab === 'People')!;
+		expect(peopleWrite.record_key).toBe(NEW_KEY);
+		expect(peopleWrite.record).toMatchObject({ source_key: NEW_KEY });
+		const shiftsWrite = writesAfter.find((w) => w.tab === 'Shifts')!;
+		expect(shiftsWrite.record_key).toBe(newBookingKey);
+		expect(shiftsWrite.record).toMatchObject({ person_key: NEW_KEY });
+
+		// Group B was untouched.
+		expect((await scopedB.select(schema.person, eq(schema.person.source_key, AVERY)))[0].sheet_id).toBe('pid1');
+		expect((await scopedB.select(schema.note)).map((n) => n.person_key)).toEqual([AVERY]);
+	});
+
+	test('changing email on a People row without an ID keeps today\'s delete-and-create behaviour', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		const scoped = forOrg(db, a);
+		const [averyBefore] = await scoped.select(schema.person, eq(schema.person.source_key, AVERY));
+		expect(averyBefore.sheet_id).toBeNull();
+		const tok = 'd'.repeat(43);
+		await scoped.insert(schema.token, { token: tok, kind: 'person', person_key: AVERY, created_at: NOW });
+		await scoped.insert(schema.note, { person_key: AVERY, at: NOW, by: 'dana@example.org', text: 'Old note' });
+
+		await applyRead(db, a, read(withCell('People', 2, 'Email', NEW_EMAIL)), LATER);
+
+		expect(await scoped.select(schema.person, eq(schema.person.source_key, AVERY))).toEqual([]);
+		const [recreated] = await scoped.select(schema.person, eq(schema.person.source_key, NEW_KEY));
+		expect(recreated.id).not.toBe(averyBefore.id);
+		expect(recreated.first_seen_at?.getTime()).toBe(LATER.getTime());
+		expect((await scoped.select(schema.token))[0].person_key).toBe(AVERY);
+		expect((await scoped.select(schema.note))[0].person_key).toBe(AVERY);
+	});
+
+	test('a clash where the new key already belongs to another person (two rows merged) does not move', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const firstWb = withPeopleIds({ 2: 'pid1', 3: 'pid2' });
+		await applyRead(db, a, read(firstWb), NOW);
+		const scoped = forOrg(db, a);
+		const [blakeBefore] = await scoped.select(schema.person, eq(schema.person.source_key, BLAKE));
+		const averyTok = 'e'.repeat(43);
+		const blakeTok = 'f'.repeat(43);
+		await scoped.insert(schema.token, { token: averyTok, kind: 'person', person_key: AVERY, created_at: NOW });
+		await scoped.insert(schema.token, { token: blakeTok, kind: 'person', person_key: BLAKE, created_at: NOW });
+		await scoped.insert(schema.note, { person_key: AVERY, at: NOW, by: 'dana@example.org', text: 'Avery note' });
+		await scoped.insert(schema.note, { person_key: BLAKE, at: NOW, by: 'dana@example.org', text: 'Blake note' });
+
+		// Merge: delete Blake (row 3) and change Avery (row 2, pid1) to Blake's email.
+		const merged = withoutRow('People', 3, withCell('People', 2, 'Email', 'blake@example.org', firstWb));
+		await applyRead(db, a, read(merged), LATER);
+
+		const [blakeAfter] = await scoped.select(schema.person, eq(schema.person.source_key, BLAKE));
+		expect(blakeAfter.id).toBe(blakeBefore.id);
+		expect(blakeAfter.sheet_id).toBe('pid1');
+		expect(await scoped.select(schema.person, eq(schema.person.source_key, AVERY))).toEqual([]);
+		expect((await scoped.select(schema.token)).map((t) => [t.token, t.person_key]).sort()).toEqual([
+			[averyTok, AVERY],
+			[blakeTok, BLAKE]
+		]);
+		expect((await scoped.select(schema.note)).map((n) => [n.text, n.person_key]).sort()).toEqual([
+			['Avery note', AVERY],
+			['Blake note', BLAKE]
+		]);
+	});
+
+	test('duplicate sheet_id on People (same-id-twice) does not move', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		const firstWb = withPeopleIds({ 2: 'pid1', 3: 'pid2' });
+		await applyRead(db, a, read(firstWb), NOW);
+		const scoped = forOrg(db, a);
+		await scoped.insert(schema.note, { person_key: AVERY, at: NOW, by: 'dana@example.org', text: 'Avery note' });
+
+		// Two incoming rows both carry pid1 (row 3 copied pid1 and row 2 changed email).
+		const dupWb = withCell('People', 3, 'ID', 'pid1', withCell('People', 2, 'Email', NEW_EMAIL, firstWb));
+		await applyRead(db, a, read(dupWb), LATER);
+
+		expect((await scoped.select(schema.note))[0].person_key).toBe(AVERY);
+		expect((await scoped.select(schema.problem)).some((p) => p.tab === 'People' && p.kind === 'same-id-twice')).toBe(true);
+	});
+});

@@ -912,6 +912,12 @@ Source: "Signature Collection Pipeline: clarify draft", revision 40 (Dom, Dec 8)
 |---|---|---|
 | Cells a finished `shift_report` could not queue because the booking had no Shifts row ID yet (`no-row-id`) are kept on `shift_report.pending_cells` (`drizzle/0041_parallel_moondragon.sql`) and queued in `applyRead` (`queuePendingReports` in `src/lib/server/app/report.ts`, called from `src/lib/server/mirror/store.ts`) once the booking gets a row ID, following `booking:` keys with `followBookingKey` (`src/lib/workbook/keys.ts`), then cleared so each cell is queued once. | On the 2026-12-09 end-to-end run, a report sent for a newly added Shifts row before its row ID reached the app got `no-row-id`, saved the finished report, and never wrote `Status` (`No-show` or `Went`), place cells, or `Signatures reported` after the next import re-keyed the booking to `row:<ID>`. Storing the exact skipped cells avoids conflating `What was different:` in `shift_report.note` with `Report note`, lets `queueOwnRow` and `putCount` enforce `STATUS_OVER` and hand-typed guards against the newly read sheet, and prevents re-queuing on later imports. | A pre-migration finished report with no `pending_cells` stays app-only unless entered in the workbook; an unfinished report's skipped count still waits until `finished_at` is set. |
 
+## 2026-12-09, a changed email keeps the person
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A read moves a person to a new `source_key` when their People row has the same `sheet_id` under a new key (`rekeyPeople` in `src/lib/server/mirror/store.ts`, inside the read's transaction, through `forOrg`). The token, sheets answers, reports, stacks, asks, notes, history and other `person_key` records move with them, so the link the volunteer holds keeps working and People's Web app link cell is not rewritten. Rows with no ID, a repeated ID, or a new key that already belongs to another person keep the old behaviour (delete and recreate), with no problem recorded. Supersedes the 2026-12-07 note that a rekeyed person may be offered the Onboarding form again, and the Developer Decoded advice to make a new link by hand. | The owner asked for it. Removing the manual step stops a volunteer's link dying and their records being orphaned when an organizer fixes a typo in an email. | Two people whose IDs were swapped or copied would swap records; the repeated-ID guard stops the usual case. |
+
 ## 2026-12-09, People's Email Status column
 
 | Decision | Why | Cost if wrong |

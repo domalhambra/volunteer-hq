@@ -161,6 +161,7 @@ async function store(
 		if (group.lastMatchedAt && group.lastMatchedAt > now) throw new NewerReadError();
 
 		const scoped = forOrg(t, orgId);
+		await rekeyPeople(t, orgId, result);
 		const stuck = writesWorkbook(group.mode) ? await captureStuckBookings(t, orgId) : [];
 		const buddyNames = nextBuddyNames(result, now);
 		for (const { table, rows } of mirrorBatches(result, now)) {
@@ -397,6 +398,186 @@ async function rekey(t: Db, orgId: string, from: string, to: string) {
 		where org_id = ${orgId} and right(about, ${suffix.length}) = ${suffix}`);
 	await t.execute(sql`update snooze set item = left(item, length(item) - ${from.length}) || ${to}
 		where org_id = ${orgId} and right(item, ${suffix.length}) = ${suffix}`);
+}
+
+/**
+ * When a People row keeps its hidden ID (`sheet_id`) under a new `source_key`
+ * (for example, its email changed), moves the existing person and every record
+ * keyed by `person_key` to the new key inside the read's transaction.
+ * Rows without an ID, duplicate IDs, or keys that already belong to another
+ * person keep today's behaviour.
+ */
+async function rekeyPeople(t: Db, orgId: string, result: ReadOk) {
+	const scoped = forOrg(t, orgId);
+	const existing = await scoped.select(schema.person);
+	if (existing.length === 0) return;
+
+	const incomingIdCount = new Map<string, number>();
+	for (const p of result.people) {
+		if (p.sheetId) incomingIdCount.set(p.sheetId, (incomingIdCount.get(p.sheetId) ?? 0) + 1);
+	}
+	const existingById = new Map<string, typeof schema.person.$inferSelect>();
+	const existingIdCount = new Map<string, number>();
+	const existingKeys = new Set<string>();
+	for (const p of existing) {
+		existingKeys.add(p.source_key);
+		if (!p.sheet_id) continue;
+		existingIdCount.set(p.sheet_id, (existingIdCount.get(p.sheet_id) ?? 0) + 1);
+		existingById.set(p.sheet_id, p);
+	}
+
+	for (const p of result.people) {
+		if (!p.sheetId || incomingIdCount.get(p.sheetId) !== 1 || existingIdCount.get(p.sheetId) !== 1) continue;
+		const old = existingById.get(p.sheetId)!;
+		if (old.source_key === p.key) continue;
+		// Two rows merged or a key clash: do not move, leave today's behaviour.
+		if (existingKeys.has(p.key)) continue;
+		existingKeys.add(p.key);
+		await rekeyPerson(t, orgId, old.source_key, p.key);
+	}
+}
+
+function rekeyMessageAbout(about: string, from: string, to: string): string | null {
+	if (about === `setup:${from}`) return `setup:${to}`;
+	const linkPrefix = `link:${from}:`;
+	if (about.startsWith(linkPrefix)) return `link:${to}:${about.slice(linkPrefix.length)}`;
+	return null;
+}
+
+function rekeySnoozeItem(item: string, from: string, to: string): string | null {
+	const aside = item.startsWith('aside:') ? 'aside:' : '';
+	const rest = aside ? item.slice('aside:'.length) : item;
+	if (rest === `blank-mismatch:${from}`) return `${aside}blank-mismatch:${to}`;
+	if (rest === `sheets-unlogged:${from}`) return `${aside}sheets-unlogged:${to}`;
+	for (const prefix of ['buddy:', 'petition-held:']) {
+		const full = `${prefix}${from}:`;
+		if (rest.startsWith(full)) return `${aside}${prefix}${to}:${rest.slice(full.length)}`;
+	}
+	return null;
+}
+
+/** Moves one person and every record tied to `from` to `to`, using `forOrg` for every query. */
+async function rekeyPerson(t: Db, orgId: string, from: string, to: string) {
+	if (from === to) return;
+	const scoped = forOrg(t, orgId);
+
+	await scoped.update(schema.person, { source_key: to }, eq(schema.person.source_key, from));
+
+	for (const table of [
+		schema.sheet_request,
+		schema.signup_answer,
+		schema.person_label,
+		schema.note,
+		schema.contact,
+		schema.follow_up,
+		schema.token,
+		schema.sheet_stack,
+		schema.run_suggestion,
+		schema.sheet_ask
+	] as const) {
+		await scoped.update(table, { person_key: to }, eq(table.person_key, from));
+	}
+
+	await scoped.update(schema.handoff, { person_key: to }, eq(schema.handoff.person_key, from));
+	await scoped.update(schema.handoff, { runner_key: to }, eq(schema.handoff.runner_key, from));
+	await scoped.update(schema.sheet_run, { person_key: to }, eq(schema.sheet_run.person_key, from));
+	await scoped.update(schema.sheet_run, { runner_key: to }, eq(schema.sheet_run.runner_key, from));
+
+	const oldVolunteer = `volunteer:${from}`;
+	const newVolunteer = `volunteer:${to}`;
+	await scoped.update(schema.sheet_plan, { person_key: to }, eq(schema.sheet_plan.person_key, from));
+	await scoped.update(schema.sheet_plan, { answered_by: newVolunteer }, eq(schema.sheet_plan.answered_by, oldVolunteer));
+	await scoped.update(schema.shift_report, { person_key: to }, eq(schema.shift_report.person_key, from));
+	await scoped.update(schema.shift_report, { return_who_key: to }, eq(schema.shift_report.return_who_key, from));
+	await scoped.update(schema.shift_report, { answered_by: newVolunteer }, eq(schema.shift_report.answered_by, oldVolunteer));
+
+	await scoped.update(
+		schema.change,
+		{ record_key: to },
+		and(eq(schema.change.table_name, 'person'), eq(schema.change.record_key, from))
+	);
+
+	const avails = await scoped.select(schema.availability);
+	const availKeys = new Set(avails.map((a) => a.source_key));
+	const oldAvailPrefix = `availability:${from}:`;
+	for (const a of avails) {
+		if (a.person_key !== from) continue;
+		let nextKey: string | undefined;
+		if (a.source_key.startsWith(oldAvailPrefix)) {
+			const candidate = `availability:${to}:${a.source_key.slice(oldAvailPrefix.length)}`;
+			if (!availKeys.has(candidate)) {
+				availKeys.add(candidate);
+				nextKey = candidate;
+			}
+		}
+		await scoped.update(
+			schema.availability,
+			{ person_key: to, ...(nextKey ? { source_key: nextKey } : {}) },
+			eq(schema.availability.id, a.id)
+		);
+	}
+
+	const bookings = await scoped.select(schema.booking);
+	const bookingKeys = new Set(bookings.map((b) => b.source_key));
+	const oldBookingPrefix = `booking:${from}|`;
+	await scoped.update(schema.booking, { person_key: to }, eq(schema.booking.person_key, from));
+	for (const b of bookings) {
+		if (b.person_key !== from || !b.source_key.startsWith(oldBookingPrefix)) continue;
+		const candidate = `booking:${to}|${b.source_key.slice(oldBookingPrefix.length)}`;
+		if (bookingKeys.has(candidate)) continue;
+		bookingKeys.add(candidate);
+		await rekey(t, orgId, b.source_key, candidate);
+	}
+
+	const messages = await scoped.select(schema.message_sent);
+	const abouts = new Set(messages.map((m) => m.about));
+	for (const m of messages) {
+		const nextAbout = rekeyMessageAbout(m.about, from, to);
+		const moveAbout = nextAbout !== null && !abouts.has(nextAbout);
+		if (moveAbout) abouts.add(nextAbout);
+		if (m.person_key !== from && !moveAbout) continue;
+		await scoped.update(
+			schema.message_sent,
+			{
+				...(m.person_key === from ? { person_key: to } : {}),
+				...(moveAbout ? { about: nextAbout } : {})
+			},
+			eq(schema.message_sent.id, m.id)
+		);
+	}
+
+	const snoozes = await scoped.select(schema.snooze);
+	const items = new Set(snoozes.map((s) => s.item));
+	for (const s of snoozes) {
+		const nextItem = rekeySnoozeItem(s.item, from, to);
+		if (!nextItem || items.has(nextItem)) continue;
+		items.add(nextItem);
+		await scoped.update(schema.snooze, { item: nextItem }, eq(schema.snooze.id, s.id));
+	}
+
+	for (const w of await scoped.select(schema.sheet_write)) {
+		const moveRecordKey = w.tab === 'People' && w.record_key === from;
+		const rec = w.record;
+		const hasRecPerson = !!rec && rec.person_key === from;
+		const hasRecSource = moveRecordKey && !!rec && rec.source_key === from;
+		if (!moveRecordKey && !hasRecPerson && !hasRecSource) continue;
+		const nextRec =
+			rec && (hasRecPerson || hasRecSource)
+				? {
+						...rec,
+						...(hasRecPerson ? { person_key: to } : {}),
+						...(hasRecSource ? { source_key: to } : {})
+					}
+				: undefined;
+		await scoped.update(
+			schema.sheet_write,
+			{
+				...(moveRecordKey ? { record_key: to } : {}),
+				...(nextRec ? { record: nextRec } : {})
+			},
+			eq(schema.sheet_write.id, w.id)
+		);
+	}
 }
 
 /**

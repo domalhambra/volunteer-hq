@@ -6,6 +6,7 @@ import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { queueNewLink, syncPersonLinks } from '../../src/lib/server/sync/personLinks';
 import { replacePersonToken } from '../../src/lib/server/app/tokens';
+import { fromPersonLink } from '../../src/lib/server/app/volunteer';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
 import { LINK_HEADER, type Workbook } from '../../src/lib/workbook/shape';
 import { makeWorkbook } from '../fixtures/workbook';
@@ -155,5 +156,35 @@ describe("People's Web app link column", () => {
 		await replacePersonToken(db, orgId, p.source_key);
 		await queueNewLink(db, { id: orgId, mode: 'synced' }, p.source_key, ORIGIN);
 		expect(await linkWrites()).toEqual([]);
+	});
+
+	test('changing email on a People row with an ID keeps the same link, writes nothing new, and resolves /v/[token]', async () => {
+		await setUp(true);
+		await read();
+		await drainWrites(db, orgId, new Date(Date.now() + 61_000), g.writer);
+		await db.delete(schema.sheet_write);
+
+		const [p] = await people();
+		const oldToken = await liveToken(p.source_key);
+		expect(oldToken).toBeTruthy();
+		const oldCell = cell(p.sheet_id!);
+		expect(oldCell).toBe(`${ORIGIN}/v/${oldToken}`);
+
+		// Change the person's email in the workbook while leaving Web app link as it is.
+		const grid = g.wb['People'];
+		const h = grid[0] as string[];
+		const row = grid.find((r) => r[h.indexOf('ID')] === p.sheet_id)!;
+		row[h.indexOf('Email')] = 'renamed@example.org';
+
+		await read(120_000);
+
+		expect(await linkWrites()).toEqual([]);
+		expect(cell(p.sheet_id!)).toBe(oldCell);
+		expect(await liveToken('email:renamed@example.org')).toBe(oldToken);
+		expect(await liveToken(p.source_key)).toBeUndefined();
+
+		const resolved = await fromPersonLink(db, oldToken!);
+		expect(resolved?.person.source_key).toBe('email:renamed@example.org');
+		expect(resolved?.person.email).toBe('renamed@example.org');
 	});
 });
