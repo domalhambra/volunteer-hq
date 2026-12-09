@@ -286,23 +286,40 @@ export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cl
 
 const filled = (v: string | null) => (v ?? '').trim() !== '';
 
+/** The Status words the after-shift check-in may write over (2026-12-08): a booking still held, not a word typed after. */
+const STATUS_OVER = ['tentative', 'confirmed'];
+
+/** The Sheet log ID of a booking's stack: its Stack ID, else the stack its sheets plan names. */
+async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferSelect): Promise<string | null> {
+	if (filled(b.stack_sheet_id)) return b.stack_sheet_id!.trim();
+	const scoped = forOrg(t, orgId);
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+	if (!plan?.stack_id) return null;
+	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
+	return stack?.sheet_log_id ?? null;
+}
+
 /**
- * Queues cells on a booking's own Shifts row, found by its ID (W2): With
- * circulator. Nothing for a group that does not write its workbook, for a
- * booking with no row ID, for a booking the app cleared (a no or a lapse: its
- * row reads open again and may be another person's next), or once custody has moved (a Retriever, In field hands
- * or Validated on the row: a later count would be counted twice on Home). A
- * cell is skipped when it holds a value that is not the app's last (Dennis
- * typed it); otherwise it is written expecting the cell as the app last knew it
- * (`knownCell`), replacing an untried write for the row (`replaceUntried`) or
- * queued as a new update. In the caller's transaction; the caller drains after
- * it commits.
+ * Queues cells on a booking's own Shifts row, found by its ID (W2): Signatures
+ * reported (With circulator before the rename; `columnOf` finds either), and
+ * since the pipeline restructure (2026-12-08) Status Went or No-show from the
+ * after-shift check-in. Nothing for a group that does not write its workbook,
+ * for a booking with no row ID, or for a booking the app cleared (a no or a
+ * lapse: its row reads open again and may be another person's next). The count
+ * is skipped once the booking's stack row on the Sheet log has Signatures
+ * counted (a later count would be counted twice on Home). Status is written
+ * only over Tentative or Confirmed; any other word is left (typed by hand). A
+ * count cell is skipped when it holds a value that is not the app's last
+ * (Dennis typed it). Each is written expecting the cell as the app last knew
+ * it (`knownCell`), replacing an untried write for the row (`replaceUntried`)
+ * or queued as a new update. In the caller's transaction; the caller drains
+ * after it commits.
  */
 export async function queueOwnRow(
 	t: Db,
 	orgId: string,
 	bookingKey: string,
-	cells: { 'With circulator': string }
+	cells: { 'Signatures reported'?: string; Status?: 'Went' | 'No-show' }
 ): Promise<{ queued: string[]; skipped: OwnRowSkip[] }> {
 	const headers = Object.keys(cells);
 	const none = (why: OwnRowSkip['why']) => ({ queued: [], skipped: headers.map((header) => ({ header, why })) });
@@ -312,17 +329,29 @@ export async function queueOwnRow(
 	const sheetId = b ? rowIdOf(b) : null;
 	if (!b || !sheetId) return none('no-row-id');
 	if (schema.CLEARED.includes(b.state)) return none('cleared');
-	if (filled(b.retriever) || b.in_field_hands !== null || b.validated !== null) return none('retrieved');
 
 	const send: Cells = {};
 	const expect: Cells = {};
 	const skipped: OwnRowSkip[] = [];
-	for (const [header, value] of Object.entries(cells)) {
+	for (const [header, value] of Object.entries(cells) as [string, string][]) {
 		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
-		const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
-		if (known.trim() !== '' && (last === null || !same(known, last))) {
-			skipped.push({ header, why: 'typed-by-hand' });
-			continue;
+		if (header === 'Status') {
+			if (same(known, value)) continue;
+			if (!STATUS_OVER.includes(known.trim().toLowerCase())) {
+				skipped.push({ header, why: 'typed-by-hand' });
+				continue;
+			}
+		} else {
+			const stackRow = await stackRowOf(t, orgId, b);
+			if (stackRow && (await knownCell(t, orgId, SHEET_LOG_TAB, stackRow, 'Signatures counted')).trim() !== '') {
+				skipped.push({ header, why: 'retrieved' });
+				continue;
+			}
+			const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
+			if (known.trim() !== '' && (last === null || !same(known, last))) {
+				skipped.push({ header, why: 'typed-by-hand' });
+				continue;
+			}
 		}
 		send[header] = value;
 		expect[header] = known;

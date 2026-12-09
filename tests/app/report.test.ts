@@ -12,6 +12,8 @@ import type { FollowUp } from '../../src/lib/schedule/followUp';
 import { enterReport } from '../../src/lib/server/app/reportEntry';
 import { stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 import { markAssigned, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
+import { queueOwnRow } from '../../src/lib/server/sync/outbox';
+import { saveAfter } from '../../src/lib/server/app/after';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { reportNext } from '../../src/lib/schedule/sheets';
 import { returnPlanned } from '../../src/lib/schedule/custody';
@@ -343,6 +345,8 @@ describe('saving a report (moved)', () => {
 const CASEY = 'email:casey@example.org';
 const CASEY_THU = 'row:id4';
 const CIRC = 'With circulator';
+/** What the app writes since the pipeline restructure; it lands in the column headed With circulator until the rename. */
+const SR = 'Signatures reported';
 const SPOT = 'Sample Tenants Union';
 /** Friday morning in New York, after Casey's Thursday evening shift. */
 const FRI = new Date('2025-12-05T15:00:00Z');
@@ -381,13 +385,13 @@ const caseyStep = (s: Parameters<typeof saveReport>[4], values: Parameters<typeo
 const writesTo = async (sheetId: string) => (await scoped().select(schema.sheet_write)).filter((w) => w.sheet_id === sheetId);
 
 describe('saving a report (synced)', () => {
-	test('synced: the count is queued for With circulator and kept on the report', async () => {
+	test('synced: the count is queued for Signatures reported (the With circulator column) and kept on the report', async () => {
 		const { g, cell } = await synced();
 		await caseyStep('went', { went: 'yes' }, g);
 		expect(await caseyStep('count', { signatures: 34, sheets: 6 }, g)).toEqual({ ok: true, next: 'place' });
 		expect(await reportOf(CASEY_THU)).toMatchObject({ signatures: 34, sheets: 6, w2_skipped: false });
 		const own = await writesTo('id4');
-		expect(own.map((w) => w.cells)).toEqual([{ [CIRC]: '34' }]);
+		expect(own.map((w) => w.cells)).toEqual([{ [SR]: '34' }]);
 		expect(cell('id4', CIRC)).toBe(34);
 		// The booking's own Signatures cell is never written; the app's copy of With circulator follows the write.
 		expect(await bookingOf(CASEY_THU)).toMatchObject({ signatures: null, with_circulator: 34 });
@@ -820,7 +824,7 @@ describe('naming the collector', () => {
 			expect(all.some((w) => h in w.cells)).toBe(false);
 		}
 		// The Shifts row gets only With circulator: no Retriever, no stage.
-		expect((await writesTo('id4')).map((w) => Object.keys(w.cells))).toEqual([[CIRC]]);
+		expect((await writesTo('id4')).map((w) => Object.keys(w.cells))).toEqual([[SR]]);
 	}, 20_000);
 
 	test("synced: Dennis's different count is a count-differs item", async () => {
@@ -1102,13 +1106,39 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(await scoped().select(schema.sheet_ask)).toEqual([]);
 	});
 
-	test('synced: the count is queued for With circulator, as today', async () => {
+	test('synced: Send queues the count for Signatures reported and Status Went, on one write', async () => {
 		const { g, cell } = await synced();
 		const r = await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, back: 'bring' }, FRI, { writer: g.writer });
 		expect(r).toEqual({ ok: true, next: 'thanks' });
 		expect(await reportOf(CASEY_THU)).toMatchObject({ signatures: 34, return_how: 'handover', finished_at: FRI });
-		expect((await writesTo('id4')).map((w) => w.cells)).toEqual([{ [CIRC]: '34' }]);
+		const [w] = await writesTo('id4');
+		expect(w.cells).toEqual({ [SR]: '34', Status: 'Went' });
+		// Casey's row read Tentative: the Status write expects it.
+		expect(w.expect?.Status).toBe('Tentative');
 		expect(cell('id4', CIRC)).toBe(34);
+		expect(cell('id4', 'Status')).toBe('Went');
+	});
+
+	test("synced: the organizer's after-shift record queues Status Went or No-show on each row", async () => {
+		await synced();
+		const [b] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, CASEY_THU));
+		await saveAfter(db, orgId, 'organizer@example.org', b.shift_key, [{ bookingKey: CASEY_THU, attendance: 'no-show', plusOne: false, signatures: null, dropWhere: null }], null);
+		const own = await writesTo('id4');
+		expect(own.map((w) => w.cells)).toEqual([{ Status: 'No-show' }]);
+		expect(own[0].expect?.Status).toBe('Tentative');
+	});
+
+	test('synced: a No at Send queues Status No-show; a row reading Cancelled is left as typed by hand', async () => {
+		const { g, cell, setCell, readAt } = await synced();
+		expect(await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, went: 'no' }, FRI, { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
+		expect(cell('id4', 'Status')).toBe('No-show');
+		// Avery's row, set to Cancelled by hand, is never written.
+		setCell('id2', 'Status', 'Cancelled');
+		await readAt(FRI);
+		const own = await forOrg(db, orgId).select(schema.sheet_write);
+		const before = own.length;
+		await queueOwnRow(db, orgId, 'row:id2', { Status: 'Went' });
+		expect((await forOrg(db, orgId).select(schema.sheet_write)).length).toBe(before);
 	});
 });
 

@@ -51,14 +51,19 @@ async function ownBooking(link: Link, key: string | null) {
 	return shift ? { booking, shift } : null;
 }
 
-/** The link, the booking and the questions this person gets (spec 6): the Sheets step with the petition on, the blank-sheets question with another booking ahead. */
+/**
+ * The link, the booking and the questions this person gets (spec 6): the Sheets
+ * step with the petition on, asking the signature count and how the signed
+ * sheets come back. Since the pipeline restructure (2026-12-08) it asks no
+ * blank-sheets question: I need more sheets on the Volunteer Scheduling Page is the way to ask.
+ */
 async function ground(token: string, key: string | null, now: Date) {
 	const link = await fromPersonLink(getDb(), token);
 	if (!link) return null;
 	const own = await ownBooking(link, key);
 	if (!own) error(404, canChange(link.group.mode) ? NOT_YOURS : 'We could not find this page.');
 	const ahead = (await myShifts(getDb(), link.group, link.person.source_key, now)).filter((m) => m.state !== 'cancelled' && m.bookingKey !== own.booking.source_key);
-	const shape: Shape = { petitionOn: link.group.petition_on, nextShift: ahead.length > 0 };
+	const shape: Shape = { petitionOn: link.group.petition_on, nextShift: false };
 	return { link, ...own, ahead, shape };
 }
 

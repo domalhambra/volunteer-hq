@@ -980,34 +980,28 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(await reportRow(key)).toMatchObject({ went: 'no', signatures: null, go_back: null });
 		});
 
-		test('the blank-sheets question shows only with another booking ahead; No, I need more asks on Send', async () => {
+		test('no blank-sheets question, even with another booking ahead (pipeline restructure, 2026-12-08): count and way back only', async () => {
 			await setup();
 			const { token, key } = await devon();
 			await placePerson(db, orgId, 'America/New_York', { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
 			dayAfter();
-			let p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets`);
-			let t = text(p.body);
-			for (const w of ['Do you have blank sheets left for your next shift, Thursday 11 December?', 'Yes, I have enough', 'No, I need more']) expect(t).toContain(w);
-			expect(t).not.toContain('Each sheet has 10 signature rows.');
-			p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets&set=blank:more`);
-			t = text(p.body);
-			for (const w of ['Each sheet has 10 signature rows. How many sheets would you like?', 'I can pick them up', "We'll figure out who you can get them from.", 'I will need them dropped off', "You'll hear from us to schedule pickup or drop-off."]) expect(t).toContain(w);
-			p = await go(token, `${p.at.replace('&step=sheets', '')}&step=sheets&go=next`);
-			expect(text(p.body)).toContain('Type how many sheets you would like.');
+			const p = await go(token, `${rbase(token, key)}&went=yes&sig=4&back=pickup&step=sheets`);
+			const t = text(p.body);
+			expect(t).toContain('How many signatures did you get?');
+			expect(t).toContain('Signed sheets are precious. How should they get back to us?');
+			for (const w of ['Do you have blank sheets left', 'Yes, I have enough', 'No, I need more', 'How many sheets would you like?']) expect(t).not.toContain(w);
+			// Old answers in the address are dropped: Send asks for no sheets.
 			const at = `${rbase(token, key)}&went=yes&sig=4&back=pickup&blank=more&n=3&how=dropoff&place=good&step=check`;
-			expect(text((await go(token, at)).body)).toContain('3 sheets, you will need them dropped off');
+			const check = text((await go(token, at)).body);
+			expect(check).not.toContain('Blank sheets');
 			// A note after "Busy. Worth going back." gets one full stop, never two (eight-volunteer run, 2026-12-07).
 			const noted = text((await go(token, `${at}&note=Shady`)).body);
 			expect(noted).toContain('Busy. Worth going back. Shady');
 			expect(noted).not.toContain('..');
 			await sendAt(token, at);
-			expect(await db.select().from(schema.sheet_ask)).toMatchObject([{ person_key: DEVON, count: 3, how: 'dropoff' }]);
-			const thanks = text((await go(token, rbase(token, key))).body);
-			expect(thanks).toContain('We get 3 blank sheets to you before Thursday 11 December too. Your shift shows "sheets on the way" until they reach you.');
-			// No "I need more sheets" key: they just asked.
-			expect(thanks).not.toContain('I need more sheets');
-			// Their coming booking turns to "sheets on the way" (4.4).
-			expect(text((await ownPage(token)).body)).toContain('Booked, sheets on the way');
+			expect(await db.select().from(schema.sheet_ask)).toEqual([]);
+			const [r] = await db.select().from(schema.shift_report).where(eq(schema.shift_report.booking_key, key));
+			expect(r).toMatchObject({ went: 'yes', signatures: 4, return_how: 'pickup' });
 		});
 
 		test('Send pressed twice saves once, and Back after Send shows Thanks again', async () => {
@@ -1095,14 +1089,14 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(t).not.toContain('signatures');
 		});
 
-		test('synced: Send queues the count for With circulator', async () => {
+		test('synced: Send queues the count for Signatures reported, and Status Went', async () => {
 			await setup('synced');
 			const { token, key } = await devon();
 			dayAfter();
 			expect((await sendAt(token, `${rbase(token, key)}&went=yes&sig=34&back=bring&place=good&step=check`)).thrown).toMatchObject({ status: 303 });
 			expect(await reportRow(key)).toMatchObject({ signatures: 34, return_how: 'handover' });
 			const writes = await db.select().from(schema.sheet_write);
-			expect(writes.some((w) => w.cells['With circulator'] === '34')).toBe(true);
+			expect(writes.some((w) => w.cells['Signatures reported'] === '34' && w.cells.Status === 'Went')).toBe(true);
 		});
 
 		test('mirror: the follow-up is not found', async () => {
@@ -1124,8 +1118,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 			expect(went.body).toMatch(/<h1 id="q-went"[^>]*>Did you go to your shift\?<\/h1>/);
 			expect(went.body).toContain('aria-labelledby="q-went"');
 			const sheets = await go(token, `${rbase(token, key)}&went=yes&step=sheets`);
-			expect(sheets.body).toMatch(/<p id="q-blank"[^>]*><strong>Do you have blank sheets left/);
-			expect(sheets.body).toContain('aria-labelledby="q-blank"');
+			expect(sheets.body).not.toContain('q-blank');
 			expect((await go(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&step=place`)).body).toContain('aria-labelledby="q-place"');
 			await sendAt(token, `${rbase(token, key)}&went=yes&sig=0&blank=enough&place=no&step=check`);
 			const t = text((await go(token, rbase(token, key))).body);

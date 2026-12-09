@@ -10,6 +10,8 @@ import { HANDOFF_KINDS, callOffPickup, firstName, retrieverOf, takeReceipt } fro
 import { sheetsOutFrom } from '../../schedule/handoffs';
 import { returnLine } from '../../schedule/sheets';
 import { shiftsBetween } from './schedule';
+import { flush } from './book';
+import { queueOwnRow } from '../sync/outbox';
 
 type Booking = typeof schema.booking.$inferSelect;
 type Report = typeof schema.shift_report.$inferSelect;
@@ -70,13 +72,14 @@ export async function saveAfter(
 	entries: AfterEntry[],
 	note: string | null
 ) {
-	return inGroup(db, orgId, async (t) => {
+	let queued = false;
+	const now = new Date();
+	const result = await inGroup(db, orgId, async (t) => {
 		const scoped = forOrg(t, orgId);
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey));
 		const bookings = (await scoped.select(schema.booking, eq(schema.booking.shift_key, shiftKey))).filter((b) => HOLDS_SPOT.includes(b.state));
 		const people = await scoped.select(schema.person);
 		const who = { by, batch: newBatch() };
-		const now = new Date();
 		let retriever: string | null = null;
 		let last: string | undefined;
 		for (const b of bookings) {
@@ -90,6 +93,11 @@ export async function saveAfter(
 			const saved = await updateTracked(t, orgId, { ...who, words }, 'booking', b.source_key, set);
 			last = saved?.change ?? last;
 			const booking = (saved?.after ?? b) as Booking;
+			// A synced group: the check-in writes Shifts Status (2026-12-08), only over Tentative or Confirmed.
+			if (e?.attendance) {
+				const own = await queueOwnRow(t, orgId, b.source_key, { Status: e.attendance === 'no-show' ? 'No-show' : 'Went' });
+				if (own.queued.length > 0) queued = true;
+			}
 
 			const key = afterHandoffKey(b.source_key);
 			const theirs = await scoped.select(schema.handoff, eq(schema.handoff.person_key, b.person_key));
@@ -131,6 +139,8 @@ export async function saveAfter(
 		}
 		return { words: 'Saved. The after-shift record is written.', change: last };
 	});
+	if (queued) await flush(db, orgId, now);
+	return result;
 }
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';

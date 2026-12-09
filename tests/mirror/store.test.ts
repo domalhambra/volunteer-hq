@@ -643,7 +643,7 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 	const EARLY = new Date('2025-12-01T12:00:00Z');
 	/** Shifts with Buddy and Stack ID, and the Sheet log's IDs as the fixture has them. */
 	const wb = () => withExtraColumn(withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16), 'Shifts', 'Stack ID', 17);
-	const bookingOn = async (db: Db, org: string, row: number) => (await rowsOf(db, org, 'bookings')).find((b) => b.source_row === row)!;
+	const bookingOn = async (db: Db, org: string, row: number) => (await forOrg(db, org).select(schema.booking, eq(schema.booking.source_row, row)))[0];
 
 	test("a booking's Stack ID is stored, and Who picks up comes from that Sheet log row", async () => {
 		const db = await testDb();
@@ -678,7 +678,7 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 		let book = withCell('Shifts', 2, 'Buddy', 'Casey Placeholder', wb());
 		book = withCell('Shifts', 3, 'Buddy', 'Wants one', book);
 		await applyRead(db, a, read(book), EARLY);
-		const people = await rowsOf(db, a, 'people');
+		const people = await forOrg(db, a).select(schema.person);
 		expect(people.find((p) => p.source_key === AVERY)!.requested_buddy).toBe('Casey Placeholder');
 		expect(people.find((p) => p.source_key === 'email:blake@example.org')!.requested_buddy).toBeNull();
 		expect(await bookingOn(db, a, 3)).toMatchObject({ wants_buddy: true });
