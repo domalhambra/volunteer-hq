@@ -1,0 +1,1 @@
+ALTER TABLE "booking" ADD COLUMN "stack_sheet_id" text;

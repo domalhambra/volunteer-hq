@@ -293,6 +293,8 @@ export const booking = pgTable(
 		// Shifts' optional "Wants a buddy": true for Yes, false for No, null when not asked or the column is missing.
 		// The volunteer answers it when booking; a synced group writes it to the row (2026-12-07 call, S3-25).
 		wants_buddy: boolean('wants_buddy'),
+		// Shifts' hidden Stack ID (2026-12-08): the Sheet log ID (column A) of the stack this shift's signatures go on.
+		stack_sheet_id: text('stack_sheet_id'),
 		// Bringing one more person, who takes no spot.
 		plus_one: boolean('plus_one').notNull().default(false),
 		// After the shift: showed, late or no-show.

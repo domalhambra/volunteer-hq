@@ -8,7 +8,7 @@ import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import type { ReadResult } from '../../workbook/read';
 import { norm } from '../../workbook/keys';
-import { ID_HEADER, TABS, WANTS_BUDDY_HEADER } from '../../workbook/shape';
+import { BUDDY_COLUMN, BUDDY_HEADER, ID_HEADER, TABS, WANTS_BUDDY_HEADER } from '../../workbook/shape';
 import { writesWorkbook } from '../app/mode';
 import { checkTemplate } from '../../schedule/templates';
 import { moveBookingKey } from '../app/bookingKey';
@@ -162,15 +162,29 @@ async function store(
 
 		const scoped = forOrg(t, orgId);
 		const stuck = writesWorkbook(group.mode) ? await captureStuckBookings(t, orgId) : [];
-		for (const { table, rows } of mirrorBatches(result)) {
+		const buddyNames = nextBuddyNames(result, now);
+		for (const { table, rows } of mirrorBatches(result, now)) {
 			if (table === schema.booking) {
 				await carryOverKeys(t, orgId, rows as BookingRow[]);
 				await releaseGoneBookings(t, orgId, rows as BookingRow[], now);
 			}
 			const fresh = await firstSeenKeys(t, orgId, table, rows);
 			// A workbook without Shifts' Wants a buddy leaves the app's answer as it is (2026-12-07 call).
-			const alsoKept = table === schema.booking && result.columns[TABS.shifts.name]?.[WANTS_BUDDY_HEADER] === undefined ? ['wants_buddy'] : [];
+			const alsoKept: string[] = table === schema.booking && result.columns[TABS.shifts.name]?.[WANTS_BUDDY_HEADER] === undefined && result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] === undefined ? ['wants_buddy'] : [];
+			// Shifts' Buddy (2026-12-08) without People's Requested buddy: a typed name that matched nobody
+			// stays in the app (it goes to Updates); a name on the person's next booking is taken below.
+			if (table === schema.person && result.columns[TABS.shifts.name]?.[BUDDY_COLUMN] !== undefined && result.columns[TABS.people.name]?.[BUDDY_HEADER] === undefined) alsoKept.push('requested_buddy');
 			await upsert(t, orgId, table, rows, alsoKept);
+			if (table === schema.person) {
+				for (const [key, name] of buddyNames) await scoped.update(schema.person, { requested_buddy: name }, eq(schema.person.source_key, key));
+			}
+			// Went and No-show on Shifts (2026-12-08) set the after-shift record; any other status leaves the app's.
+			if (table === schema.booking) {
+				for (const b of result.bookings) {
+					if (!b.attendance) continue;
+					await scoped.update(schema.booking, { attendance: b.attendance === 'came' ? 'showed' : 'no-show' }, eq(schema.booking.source_key, b.key));
+				}
+			}
 			await stampFirstSeen(t, orgId, table, fresh, now);
 			// One statement removes the rows this read no longer has, with no round trip to list them.
 			const keep = rows.map((r) => r.source_key);
@@ -406,8 +420,28 @@ async function upsert(db: Db, orgId: string, table: MirroredTable, rows: object[
 	}
 }
 
+/**
+ * Each person's buddy from Shifts' Buddy (2026-12-08): the name on their next
+ * booking that holds a spot, on or after the read's day. Persons with none are left out.
+ */
+function nextBuddyNames(r: ReadOk, now: Date): Map<string, string> {
+	const today = now.toISOString().slice(0, 10);
+	const dateOf = new Map(r.shifts.map((s) => [s.key, s.date]));
+	const best = new Map<string, { date: string; name: string }>();
+	for (const b of r.bookings) {
+		const date = dateOf.get(b.shiftKey);
+		if (!b.buddyName || !date || date < today || !schema.HOLDS_SPOT.includes(b.state)) continue;
+		const was = best.get(b.personKey);
+		if (!was || date < was.date) best.set(b.personKey, { date, name: b.buddyName });
+	}
+	return new Map([...best].map(([k, v]) => [k, v.name]));
+}
+
 /** Each mirrored table with its rows from the read: one column per record field. */
-function mirrorBatches(r: ReadOk): Batch[] {
+function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
+	// Who picks up, from the Sheet log row a booking's Stack ID names (2026-12-08).
+	const pickerOf = new Map(r.sheetRequests.filter((s) => s.sheetId).map((s) => [s.sheetId!, s.whoPicksUp]));
+	const buddyNames = nextBuddyNames(r, now);
 	const home = r.homeData;
 	const homeBatches = [
 		batch(
@@ -493,7 +527,7 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				usual_days: p.usualDays,
 				usual_times: p.usualTimes,
 				setup_on_file: p.setupOnFile,
-				requested_buddy: p.requestedBuddy,
+				requested_buddy: buddyNames.get(p.key) ?? p.requestedBuddy,
 				welcome_sent: p.welcomeSent,
 				can_run_sheets: p.runner,
 				source_tab: p.sourceTab,
@@ -567,12 +601,14 @@ function mirrorBatches(r: ReadOk): Batch[] {
 				with_circulator: b.withCirculator,
 				in_field_hands: b.inFieldHands,
 				validated: b.validated,
-				retriever: b.retriever,
+				// Who picks up of the stack's Sheet log row, else the Shifts Retriever cell while it exists.
+				retriever: (b.stackId && pickerOf.get(b.stackId)) || b.retriever,
 				deliverer: b.deliverer,
 				campaign_contact: b.campaignContact,
 				notes: b.notes,
 				wants_to_petition_near: b.wantsToPetitionNear,
-				wants_buddy: b.wantsBuddy
+				wants_buddy: b.wantsBuddy,
+				stack_sheet_id: b.stackId
 			}))
 		),
 		batch(

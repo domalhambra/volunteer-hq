@@ -638,3 +638,49 @@ describe('priority_star and Places.Priority storage', () => {
 		expect(rows[0].source_key).toBe('app:signup:1');
 	});
 });
+
+describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
+	const EARLY = new Date('2025-12-01T12:00:00Z');
+	/** Shifts with Buddy and Stack ID, and the Sheet log's IDs as the fixture has them. */
+	const wb = () => withExtraColumn(withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16), 'Shifts', 'Stack ID', 17);
+	const bookingOn = async (db: Db, org: string, row: number) => (await rowsOf(db, org, 'bookings')).find((b) => b.source_row === row)!;
+
+	test("a booking's Stack ID is stored, and Who picks up comes from that Sheet log row", async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		// Row 2 is Avery's; S0002's Who picks up is Blake Sample. The Retriever cell says otherwise and loses.
+		let book = withCell('Shifts', 2, 'Stack ID', 'S0002', wb());
+		book = withCell('Shifts', 2, 'Retriever', 'Someone Typed', book);
+		book = withCell('Shifts', 3, 'Retriever', 'Casey Placeholder', book);
+		await applyRead(db, a, read(book), NOW);
+		expect(await bookingOn(db, a, 2)).toMatchObject({ stack_sheet_id: 'S0002', retriever: 'Blake Sample' });
+		// No Stack ID: the Shifts Retriever cell while it exists.
+		expect(await bookingOn(db, a, 3)).toMatchObject({ stack_sheet_id: null, retriever: 'Casey Placeholder' });
+	});
+
+	test('Went sets the after-shift record to showed, No-show to no-show; other statuses keep the app\'s', async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		await applyRead(db, a, read(), NOW);
+		await forOrg(db, a).update(schema.booking, { attendance: 'late' }, eq(schema.booking.source_row, 4));
+		let book = withCell('Shifts', 2, 'Status', 'Went');
+		book = withCell('Shifts', 3, 'Status', 'No-show', book);
+		await applyRead(db, a, read(book), LATER);
+		expect(await bookingOn(db, a, 2)).toMatchObject({ state: 'confirmed', attendance: 'showed' });
+		expect(await bookingOn(db, a, 3)).toMatchObject({ state: 'confirmed', attendance: 'no-show' });
+		expect((await bookingOn(db, a, 4)).attendance).toBe('late');
+	});
+
+	test("the person's requested buddy is the Buddy name on their next booking", async () => {
+		const db = await testDb();
+		const a = await makeOrg(db, 'A');
+		// Row 2: Avery on Thursday, asking for Casey; row 3: Blake on Thursday, Wants one.
+		let book = withCell('Shifts', 2, 'Buddy', 'Casey Placeholder', wb());
+		book = withCell('Shifts', 3, 'Buddy', 'Wants one', book);
+		await applyRead(db, a, read(book), EARLY);
+		const people = await rowsOf(db, a, 'people');
+		expect(people.find((p) => p.source_key === AVERY)!.requested_buddy).toBe('Casey Placeholder');
+		expect(people.find((p) => p.source_key === 'email:blake@example.org')!.requested_buddy).toBeNull();
+		expect(await bookingOn(db, a, 3)).toMatchObject({ wants_buddy: true });
+	});
+});
