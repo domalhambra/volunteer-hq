@@ -48,7 +48,7 @@ What each step sends, and when:
 - **Reminder: The Day Before**: one per person, due 8 pm the evening before. Past 8 pm it reads "Send now" in amber. A person who was booked inside that window gets no reminder, because You're booked already says it.
 - **After-Shift: How Did It Go?**: offered for 5 days after the shift. It links to the volunteer's Volunteer Scheduling Page, which asks the questions.
 
-The **Welcome email**, which follows the onboarding call, is never in Messages: a script in the workbook drafts or sends it from the campaign's Gmail. It stamps People's **Welcome email sent** column with `Sent` or `Drafted` and the date, or `Not sent: no email`. The app reads that column and never writes it, and the person page shows **Welcome email sent** with what the cell says.
+The **Welcome email**, which follows the onboarding call, is never in Messages: a script in the workbook drafts or sends it from the campaign's Gmail. It adds a `Welcome` chip to People's **Email Status** column (called **Welcome email sent** until the workbook is migrated) and keeps the date in the cell's note, or writes `Not sent: no email`. The app reads that column under either name and never writes it, and the person page shows **Welcome email sent** with what the cell says.
 
 The Email templates tab: every email the app writes can be kept, word for word, on one tab of the workbook called **Email templates**. A session builds the tab after this ships; until then the app writes every email in its own words, and nothing here changes what you see.
 
