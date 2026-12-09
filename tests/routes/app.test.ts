@@ -89,7 +89,8 @@ import { personToken, answerToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
 /** The export book's Sheet log columns: the layout before the pipeline restructure (2026-12-08). */
-const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Delivered on', 'Who delivers', 'Deliver to', 'Due back', 'Picked up on', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on', 'Signatures counted', 'Petition Keeper', 'Keeper received on', 'Signatures verified', 'Notes'];
+// Today's Sheet log headers (pipeline restructure, section 9).
+const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Delivered on', 'Due back', 'Due for pickup', 'Who picks up', 'Pick up at', 'Picked up on', 'Reported on shifts', 'Signatures counted', 'Signatures verified', 'Notes'];
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -518,7 +519,7 @@ describe('export', () => {
 		expect(log.rowCount).toBe(1 + requests.length);
 		const first = (log.getRow(2).values as unknown[]).slice(1);
 		expect(first.slice(0, 4)).toEqual(['S0001', '', 'Avery Example', 4]);
-		expect(first[9]).toBe('2025-12-05'); // Picked up on
+		expect(first[12]).toBe('2025-12-05'); // Picked up on
 		expect(first[14]).toBe(31); // Signatures counted
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
 		// Places under the trimmed headers (2026-12-07), Send volunteers and Priority as TRUE or FALSE.
@@ -600,7 +601,7 @@ describe('export', () => {
 		const log = book.getWorksheet('Sheet log')!;
 		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
 		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
-		const cells = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Who picks up', 'Pick up at', 'Signatures reported', 'Reported on'];
+		const cells = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Who picks up', 'Pick up at', 'Reported on shifts'];
 		const pick = (r: Record<string, unknown>) => Object.fromEntries(cells.map((h) => [h, r[h]]));
 		// Blake's stack is the folded S0004 row: the plan and the report replace what the workbook read.
 		expect(pick(rows.find((r) => r.ID === 'S0004')!)).toEqual({
@@ -612,13 +613,12 @@ describe('export', () => {
 			'Who picks up': 'Volunteer drops off',
 			'Pick up at': SPOT,
 			// The count stays on Shifts since 2026-12-08: the workbook sums it by Stack ID.
-			'Signatures reported': '',
-			'Reported on': ''
+			'Reported on shifts': ''
 		});
 		const [devon] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, DEVON));
 		const devonRows = rows.filter((r) => r.Circulator === devon.name);
 		expect(devonRows.map(pick)).toEqual([
-			{ Circulator: devon.name, Sheets: 5, 'Plan to deliver': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Deliver to': '1 Sample Ave NE', 'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': '' }
+			{ Circulator: devon.name, Sheets: 5, 'Plan to deliver': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Deliver to': '1 Sample Ave NE', 'Who picks up': '', 'Pick up at': '', 'Reported on shifts': '' }
 		]);
 		// Rows read from the workbook with no stack keep what was read.
 		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' });
@@ -634,7 +634,7 @@ describe('export', () => {
 		expect(synced).toHaveLength(rows.length - 1);
 		expect(pick(synced.find((r) => r.ID === 'S0004')!)).toEqual({
 			Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': '2026-12-10', 'Who delivers': 'Volunteer picks up', 'Deliver to': '',
-			'Who picks up': '', 'Pick up at': '', 'Signatures reported': '', 'Reported on': ''
+			'Who picks up': '', 'Pick up at': '', 'Reported on shifts': ''
 		});
 		// A mirror group's Sheet log is what the workbook read.
 		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
