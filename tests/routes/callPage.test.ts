@@ -47,7 +47,8 @@ describe('Who to call', () => {
 	test('missing contact details are written in red words, never left blank', async () => {
 		const body = await page();
 		expect(body).toMatch(/Devon Testwell.*Phone missing.*Email missing/);
-		expect(body).toContain('Ask which days they are free');
+		expect(body).toContain('Ask their usual days on the call, or they set them on their Volunteer Scheduling Page');
+		expect(body).not.toContain('Ask which days they are free');
 	});
 
 	test('before the move it says where to log a call; no change forms', async () => {

@@ -336,11 +336,11 @@ describe('the People screen after the review', () => {
 		expect(text(await html('/people?show=new'))).toContain('New until the first logged call, text or email, or the first booked shift.');
 	});
 
-	test('the ask tool reads "Write an ask-who-is-free email" with the hint under the tools', async () => {
+	test('no ask-who-is-free tool since the pipeline restructure (2026-12-08)', async () => {
 		const body = await html();
-		expect(body).toContain('Write an ask-who-is-free email');
-		expect(body).not.toContain('>Ask who is free<');
-		expect(text(body)).toContain('Each button names what it does. Writing an email only drafts it; you send it yourself.');
+		expect(body).not.toContain('Write an ask-who-is-free email');
+		expect(body).not.toContain('/people/ask-free');
+		expect(text(body)).not.toContain('Writing an email only drafts it');
 	});
 
 	test('a person with no contact reads "No contact yet", with a phone and last contact on one quiet line', async () => {

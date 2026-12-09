@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, whoIsFree, yourLink } from '../../src/lib/schedule/messages';
+import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, yourLink } from '../../src/lib/schedule/messages';
 import { beforeShiftLines, dayContactLine, dennisWords } from '../../src/lib/schedule/dennisWords';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
@@ -32,9 +32,6 @@ describe('messages', () => {
 		expect(m.bcc).toBe(true);
 		expect(gmailLink(m)).toContain('bcc=a%40example.org%2Cb%40example.org');
 		expect(gmailLink(m)).not.toContain('to=');
-		const free = whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: ['a@example.org'], group: 'G' });
-		expect(free.bcc).toBe(true);
-		expect(free.body).toContain('Reply with the days');
 	});
 
 	test('booked, changed, ask and your link', () => {
@@ -64,8 +61,7 @@ describe('messages', () => {
 		const all = [
 			reminder({ ...base, partners: ['A', 'B', 'C'], confirmed: false, link: 'x' }),
 			booked({ ...base, link: 'x' }),
-			changed({ ...base, from: SHIFT, to: SHIFT }),
-			whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: [], group: 'G', link: 'x' })
+			changed({ ...base, from: SHIFT, to: SHIFT })
 		];
 		for (const m of all) expect(m.subject + m.body).not.toContain('—');
 	});
@@ -149,9 +145,9 @@ describe('the report, sheets and Onboarding form messages', () => {
 });
 
 describe('the runner message (G22)', () => {
-	test("the runner message carries the runner's own link", () => {
+	test("the runner message carries the runner's scheduling link", () => {
 		const m = runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Alex Sample', email: 'alex@example.org', volunteer: 'Rowan Example', address: '14 Sample St NE', where: null, date: '2025-12-10', sheets: 40, group: 'Made-up Group', link: 'https://example.org/v/own-token' });
-		expect(m.body).toContain('Your runs are on your own page, with Done for when it is done: https://example.org/v/own-token');
+		expect(m.body).toContain('Your runs are on your Volunteer Scheduling Page, with Done for when it is done: https://example.org/v/own-token');
 		expect(m.body).not.toContain('/r/');
 	});
 

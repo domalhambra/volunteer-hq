@@ -8,17 +8,17 @@ import { compose } from './messages';
 export type FillIn =
 	| 'first name' | 'shift' | 'place' | 'date' | 'day' | 'time' | 'start time' | 'when'
 	| 'your link' | 'yes or no link' | 'form link' | 'sheets link' | 'report link'
-	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week' | 'free link'
+	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week'
 	| 'volunteer' | 'runner' | 'runs link' | 'schedule' | 'long date' | 'sheets';
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'reminder-confirmed' | 'reminder-place' | 'report'
-	| 'changed' | 'ask' | 'free' | 'link' | 'runner' | 'week' | 'welcome';
+	| 'changed' | 'ask' | 'link' | 'runner' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
-	'sheets line', 'with line', 'old shift', 'new shift', 'week', 'free link',
+	'sheets line', 'with line', 'old shift', 'new shift', 'week',
 	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
 ];
 
@@ -26,7 +26,7 @@ export const FILL_INS: FillIn[] = [
 export const MANY_LINE: FillIn[] = ['shift', 'new shift', 'schedule'];
 
 /** A link the volunteer taps; with no value the email is written in the app's own words. */
-export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'free link', 'runs link'];
+export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
 type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean };
 
@@ -50,8 +50,8 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
 	},
 	ask: { name: 'A spot opened up', may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'], must: ['yes or no link'], bcc: false },
-	free: { name: 'Who is free next week', may: ['week', 'free link'], must: ['free link'], bcc: true },
-	link: { name: 'Their own page', may: ['first name', 'your link'], must: ['your link'], bcc: false },
+	// "Who is free next week" was dropped by the pipeline restructure (2026-12-08): usual days live on the Volunteer Scheduling Page.
+	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
 	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'], bcc: false },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false },
 	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
@@ -179,19 +179,15 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: 'Can you take a spot at {place}?',
 			body: `Hi {first name}. A spot opened up at {place}, {long date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n${sign}`
 		},
-		free: {
-			subject: 'Can you help the week of {week}?',
-			body: `Hi all,\n\nWe are out again next week, {week}. Which days could you help?\n\nTap here and pick your days. It takes a minute: {free link}\n\n${sign}`
-		},
 		link: {
 			subject: 'Your shifts, in one place',
 			body:
-				`Hi {first name}. This is your own page for volunteering with ${group}. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\n` +
+				`Hi {first name}. This is your scheduling link for volunteering with ${group}. It opens your Volunteer Scheduling Page. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\n` +
 				`Keep this link to yourself. No password needed.\n\n${sign}`
 		},
 		runner: {
 			subject: 'Petition sheets to {volunteer}, {date}',
-			body: `Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your own page, with Done for when it is done: {runs link}\n\n${sign}`
+			body: `Hi {runner}. Could you drop off {sheets} petition sheets with {volunteer} on {long date}?\n\n{place}\n\nYour runs are on your Volunteer Scheduling Page, with Done for when it is done: {runs link}\n\n${sign}`
 		},
 		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` },
 		// A starting draft: the workbook's script sends it, and Lea writes her pieces over the [bracketed] lines.
@@ -199,7 +195,7 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: `Welcome to ${group}`,
 			body:
 				`Hi {first name}. Welcome to ${group}, and thank you for the call.\n\n` +
-				`This is your own page. You can pick shifts, see them, and say if you can make it:\n\n{your link}\n\n` +
+				`This is your scheduling link. It opens your Volunteer Scheduling Page. You can pick shifts, see them, and say if you can make it:\n\n{your link}\n\n` +
 				`Keep this link to yourself. No password needed.\n\n` +
 				`[How to pick your shifts: add the instructions link here.]\n\n` +
 				`[Sign the petition: add the link here, with a line to share on social media.]\n\n` +

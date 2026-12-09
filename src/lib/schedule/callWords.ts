@@ -7,7 +7,8 @@ export const TIER_WORDS: Record<Tier, { heading: string; short: string; state: '
 	priority: { heading: 'Their usual days fit a priority spot', short: 'Priority fit', state: 'ready' },
 	usual: { heading: 'Their usual days fit an open spot', short: 'Usual days fit', state: 'ready' },
 	unreachable: { heading: 'Would fit, but no phone, email or usual days on file', short: 'No contact', state: 'act' },
-	ask: { heading: 'Days not known: ask which days they are free', short: 'Ask their days', state: 'ask' },
+	// Since My usual days (2026-12-08) the volunteer can set them; the call can ask too.
+	ask: { heading: 'Usual days not known', short: 'Days not known', state: 'ask' },
 	'other-days': { heading: 'No open spot falls on their days', short: 'Other days', state: 'ask' },
 	booked: { heading: 'Already booked', short: 'Booked', state: 'done' },
 	'said-no': { heading: 'Said no', short: 'Said no', state: 'done' }

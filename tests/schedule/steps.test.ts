@@ -27,7 +27,7 @@ describe('steps', () => {
 		expect(stepOf('reminder')).toBe('remind');
 		expect(stepOf('report')).toBe('after');
 		expect(stepOf('ask')).toBeNull();
-		expect(stepOf('free')).toBeNull();
+		expect(stepOf('week')).toBeNull();
 	});
 
 	it('knows a step slug', () => {

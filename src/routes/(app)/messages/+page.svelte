@@ -52,7 +52,7 @@
 			{/each}
 		</ul>
 		<p class="others quiet">
-			Other emails: <a href="/week/email">Write the week's email</a>{#if shown('people', data.frame?.hidden)} · <a href={withFrom('/people/ask-free', '/messages')} data-job="">Ask who is free next week</a>{/if} · <a href="/messages/tomorrow">Tomorrow as a text</a>
+			Other emails: <a href="/week/email">Write the week's email</a> · <a href="/messages/tomorrow">Tomorrow as a text</a>
 		</p>
 		<MessageFolds sent={data.sentToday} notSending={data.notSending} back="/messages" />
 	{/if}

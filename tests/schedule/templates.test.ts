@@ -4,13 +4,14 @@ import { checkTemplate, renderTemplate, usable, EMAILS, MANY_LINE, LINK_FILL_INS
 const t = (subject: string, body: string) => ({ subject, body });
 
 describe('EMAILS', () => {
-	it('lists the 14 emails', () => {
-		expect(Object.keys(EMAILS)).toHaveLength(14);
+	it('lists the 13 emails', () => {
+		expect(Object.keys(EMAILS)).toHaveLength(13);
 		expect(EMAILS.ask.may).not.toContain('with line');
 		expect(EMAILS['reminder-place'].bcc).toBe(true);
-		expect(EMAILS.free.bcc).toBe(true);
+		expect('free' in EMAILS).toBe(false);
+		expect(EMAILS.link.name).toBe('Your scheduling link');
 		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule']);
-		expect(LINK_FILL_INS).toHaveLength(7);
+		expect(LINK_FILL_INS).toHaveLength(6);
 	});
 });
 
@@ -29,7 +30,7 @@ describe('checkTemplate', () => {
 		expect(checkTemplate('link', t('Hi', 'Hi } {your link}')).kind).toBe('unknown');
 	});
 	it('finds a fill-in that does not fit', () => {
-		expect(checkTemplate('free', t('Hi', '{free link} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'your link' });
+		expect(checkTemplate('week', t('Hi', '{schedule} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'your link' });
 		expect(checkTemplate('reminder-place', t('Hi {first name}', 'x'))).toMatchObject({ kind: 'unfit', fillIn: 'first name' });
 		expect(checkTemplate('ask', t('Hi', '{with line} {yes or no link}')).kind).toBe('unfit');
 	});
@@ -51,7 +52,7 @@ describe('checkTemplate', () => {
 		expect(usable(checkTemplate('booked', null))).toBe(false);
 	});
 	it('follows the order of precedence', () => {
-		expect(checkTemplate('free', t('{shift}', '{frist}')).kind).toBe('unknown');
+		expect(checkTemplate('week', t('{shift}', '{frist}')).kind).toBe('unknown');
 	});
 	it('lets ask and runner use {long date}, and runner alone {sheets}', () => {
 		expect(checkTemplate('ask', t('s', '{long date} {yes or no link}')).tone).toBe('green');

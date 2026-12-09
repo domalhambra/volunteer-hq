@@ -796,17 +796,17 @@ describe('settings', () => {
 		expect(words.sort()).toEqual(['Remove', 'Remove me (signs you out)']);
 	});
 
-	test('Settings lists the sign-up and When are you free links to copy', async () => {
+	test('Settings lists the sign-up links to copy, and no When are you free link (2026-12-08)', async () => {
 		await moveOver(db, orgId, new Date());
 		const [g] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 		const body = await page();
 		expect(body).toContain('Links to share');
 		expect(body).toContain(`http://localhost:3000/join/${g.slug}`.replace('localhost:3000', 'localhost'));
-		expect(body).toContain(`/free/${g.slug}`);
+		expect(body).not.toContain(`/free/${g.slug}`);
 		expect(body).toContain('Copy the sign-up link');
 		expect(body).toContain(`/join/${g.slug}/new`);
 		expect(body).toContain('Copy the sign-up form link');
-		expect(body).toContain('Copy the when are you free link');
+		expect(body).not.toContain('Copy the when are you free link');
 		expect(body).toContain('For new volunteers');
 	});
 
@@ -1128,7 +1128,8 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(body).toMatch(/<nav class="bank" aria-label="Which people to show"/);
 		expect(body.match(/aria-current="page"/g)).toHaveLength(1);
-		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Write an ask-who-is-free email', 'Bring in a list']));
+		expect(keys(body, 'key-action')).toEqual(expect.arrayContaining(['Bring in a list']));
+		expect(keys(body, 'key-action')).not.toContain('Write an ask-who-is-free email');
 		expect(keys(body, 'key-primary')).toEqual(['Add a person']);
 	});
 
@@ -1136,7 +1137,7 @@ describe('the organizer pages use the three controls', () => {
 		const body = await html(peoplePage, async () => people.load(await ev('/people')));
 		expect(keys(body, 'key-primary')).toEqual([]);
 		expect(body).not.toContain('Bring in a list');
-		expect(body).toContain('Write an ask-who-is-free email');
+		expect(body).not.toContain('Write an ask-who-is-free email');
 	});
 
 	test('the schedule zoom is a switch bank, and the day steps read Previous day and Next day', async () => {

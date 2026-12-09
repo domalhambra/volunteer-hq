@@ -5,6 +5,8 @@
  * read only for morning, afternoon and evening (`timesFit`).
  */
 
+import { slotsFit } from './usualDays';
+
 const SHORT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /** Which part of the day a start time falls in: before 12:00, 12:00 to before 17:00, from 17:00. */
@@ -22,6 +24,9 @@ const PARTS: Record<'Mornings' | 'Afternoons' | 'Evenings', RegExp> = { Mornings
  * board and Refill all use this.
  */
 export function timesFit(freeTimes: string, start: string): boolean {
+	// The Usual times chips (2026-12-08): a start fits when it falls in a slot picked.
+	const slot = slotsFit(freeTimes, start);
+	if (slot !== null) return slot;
 	const t = freeTimes.toLowerCase();
 	const named = Object.values(PARTS).some((re) => re.test(t));
 	return !named || PARTS[timeOfDay(start)].test(t);

@@ -86,7 +86,7 @@
 							{:else if r.tier === 'booked' && r.nextShift}
 								<span class="tag state-done">Booked: {shortDateWords(r.nextShift.date)}, {r.nextShift.where}</span>
 							{:else if r.tier === 'ask'}
-								<span class="tag state-ask">Ask which days they are free</span>
+								<span class="tag state-ask">Ask their usual days on the call, or they set them on their Volunteer Scheduling Page</span>
 							{:else if r.tier === 'other-days'}
 								<span class="tag state-ask">None of the open spots are on their days. Ask about others</span>
 							{:else}

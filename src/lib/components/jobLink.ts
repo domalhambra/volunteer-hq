@@ -39,7 +39,6 @@ const JOB_PATHS = [
 	/^\/book(\?|$)/,
 	/^\/import(\?|$)/,
 	/^\/people\/new(\?|$)/,
-	/^\/people\/ask-free(\?|$)/,
 	/^\/people\/[^/?#]+\/call(\?|#|$)/,
 	/^\/messages\/link(\?|$)/,
 	// G15, G23: write the check-in or the report ask; the one message returns to `from`.

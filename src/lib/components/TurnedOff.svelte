@@ -32,15 +32,13 @@
 		</div>
 	</section>
 
-	{#if off.signup || off.free}
+	{#if off.signup}
 		<section class="paper panel">
-			<div class="plate"><h2>{off.signup ? 'Or find your page now' : 'Or tell us when you are free'}</h2></div>
+			<div class="plate"><h2>Or find your page now</h2></div>
 			<div class="card stack">
-				{#if off.signup}<p>You don't need the old link. Type the phone number or email you gave us, and you go straight to your own page to book shifts.</p>{/if}
-				{#if off.free}<p>{off.signup ? 'Or tell us when you are free and we will match you.' : 'Say which days you are free and we will match you to a spot.'}</p>{/if}
+				<p>You don't need the old link. Type the phone number or email you gave us, and you go straight to your Volunteer Scheduling Page to book shifts.</p>
 				<div class="buttons">
-					{#if off.signup}<Button variant={nobody ? 'primary' : 'action'} href={off.signup}>Find your page</Button>{/if}
-					{#if off.free}<Button variant="action" href={off.free}>Tell us when you are free</Button>{/if}
+					<Button variant={nobody ? 'primary' : 'action'} href={off.signup}>Find your page</Button>
 				</div>
 			</div>
 		</section>

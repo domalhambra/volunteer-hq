@@ -12,7 +12,7 @@ import { renderTemplate, type FillIn, type Template } from './templates';
 export type Message = {
 	/** Identifies the message for "I sent it". */
 	about: string;
-	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'free' | 'week' | 'link' | 'runner' | 'report' | 'sheets' | 'setup';
+	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'week' | 'link' | 'runner' | 'report' | 'sheets' | 'setup';
 	to: string[];
 	bcc: boolean;
 	subject: string;
@@ -343,29 +343,6 @@ export function ask(o: {
 	};
 }
 
-/** "Who is free next week": one message, addresses in Bcc, one shared link after the move. */
-export function whoIsFree(o: {
-	monday: string;
-	sunday: string;
-	emails: string[];
-	group: string;
-	link?: string | null;
-	template?: Template | null;
-}): Message {
-	const range = `${shortDateWords(o.monday)} to ${shortDateWords(o.sunday)}`;
-	const t = fromTemplate(o.template, { week: range, 'free link': o.link ?? null });
-	if (t) return templated(whoIsFree({ ...o, template: null }), t);
-	const how = o.link ? `Tap here and pick your days. It takes a minute: ${o.link}` : 'Reply with the days and times you could do, and the parts of town you would go to.';
-	return {
-		about: `free:${o.monday}`,
-		kind: 'free',
-		to: o.emails,
-		bcc: true,
-		subject: `Can you help the week of ${shortDateWords(o.monday)}?`,
-		body: `Hi all,\n\nWe are out again next week, ${range}. Which days could you help?\n\n${how}\n\n${sign(o.group)}`
-	};
-}
-
 /** "The week" for named staff: places, times and short names only. */
 export function theWeek(o: {
 	monday: string;
@@ -414,7 +391,7 @@ export function yourLink(o: { personKey: string; name: string; email: string | n
 		to: o.email ? [o.email] : [],
 		bcc: false,
 		subject: 'Your shifts, in one place',
-		body: `Hi ${first(o.name)}. This is your own page for volunteering with ${o.group}. You can see your shifts, say if you can make it, and pick open spots:\n\n${o.link}\n\nKeep this link to yourself. No password needed.\n\n${sign(o.group)}`,
+		body: `Hi ${first(o.name)}. This is your scheduling link for volunteering with ${o.group}. It opens your Volunteer Scheduling Page. You can see your shifts, say if you can make it, and pick open spots:\n\n${o.link}\n\nKeep this link to yourself. No password needed.\n\n${sign(o.group)}`,
 		personKey: o.personKey,
 		toName: first(o.name)
 	};
@@ -430,7 +407,7 @@ function shiftDayWords(date: string, today: string): string {
 
 /**
  * "How did it go?" (spec 7): one per volunteer per shift, never in Bcc, since
- * each carries its own link. `link` is the volunteer's own address, or null in
+ * each carries its own link. `link` is the volunteer's scheduling link, or null in
  * mirror mode, where it asks for a reply instead.
  */
 export function howDidItGo(o: {
@@ -585,8 +562,8 @@ export function runnerRequest(o: {
 		placeLines(o.where, o.address) || 'Ask me for the address.',
 		''
 	];
-	// G22: the runner's own link holds this run, with Done for when it is done.
-	if (o.link) lines.push(`Your runs are on your own page, with Done for when it is done: ${o.link}`, '');
+	// G22: the runner's scheduling link holds this run, with Done for when it is done.
+	if (o.link) lines.push(`Your runs are on your Volunteer Scheduling Page, with Done for when it is done: ${o.link}`, '');
 	else lines.push('Reply to tell me when it is done.', '');
 	lines.push(sign(o.group));
 	return {

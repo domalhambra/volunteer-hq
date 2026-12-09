@@ -91,11 +91,12 @@
 	const seen = $derived(lookAt ?? way);
 	let setupUrl = $derived(g.setupFormUrl ?? '');
 
-	// 4. Links: the sign-up link in synced and moved; the sign-up form and When are you free once moved.
+	// 4. Links: the sign-up link in synced and moved; the sign-up form once moved.
+	// When are you free was retired by the pipeline restructure (2026-12-08).
 	const joinOn = $derived(!!g.slug && (g.mode === 'synced' || g.mode === 'moved'));
 	const publicOn = $derived(!!g.slug && g.publicPages);
-	const linkCount = $derived(joinOn ? (publicOn ? 3 : 1) : 0);
-	let linkTab = $state<'join' | 'new' | 'free'>('join');
+	const linkCount = $derived(joinOn ? (publicOn ? 2 : 1) : 0);
+	let linkTab = $state<'join' | 'new'>('join');
 	const linkSeen = $derived(publicOn ? linkTab : 'join');
 
 	// 5. How volunteers reach you: the turned-off page, as it reads with what is typed.
@@ -482,18 +483,10 @@
 							<p>For new volunteers. It signs them up and lets them pick spots. Each new sign-up waits for you to mark them reviewed before the sign-up link opens their page.</p>
 							<CopyBlock label="Sign-up form link" text={`${data.origin}/join/${g.slug}/new`} />
 						</div>
-						<div class="sub-box">
-							<p>For volunteers who have no spot that works. They say which days they are free, and you match them to spots.</p>
-							<CopyBlock label="When are you free link" text={`${data.origin}/free/${g.slug}`} />
-						</div>
 					{:else}
 						<div class="sub-box dim">
 							<div class="row"><strong class="grow">Sign-up form link</strong><span class="tag">After you move over</span></div>
 							<p class="note">For new volunteers. It opens once you move over to the app. Until then, new volunteers use your Onboarding form.</p>
-						</div>
-						<div class="sub-box dim">
-							<div class="row"><strong class="grow">When are you free link</strong><span class="tag">After you move over</span></div>
-							<p class="note">For volunteers with no spot that works. It opens once you move over to the app.</p>
 						</div>
 					{/if}
 				{/if}
@@ -506,7 +499,6 @@
 							<button type="button" aria-pressed={linkSeen === 'join'} onclick={() => (linkTab = 'join')}>Sign-up link</button>
 							{#if publicOn}
 								<button type="button" aria-pressed={linkSeen === 'new'} onclick={() => (linkTab = 'new')}>Sign-up form</button>
-								<button type="button" aria-pressed={linkSeen === 'free'} onclick={() => (linkTab = 'free')}>When are you free</button>
 							{/if}
 						</div>
 					{:else}
@@ -525,18 +517,12 @@
 							<p class="window label quiet">&nbsp;</p>
 							<p><span class="fake-key fill">Continue</span></p>
 						</div>
-					{:else if linkSeen === 'new'}
+					{:else}
 						<div class="pv-surface">
 							<p class="label quiet">{g.name}</p>
 							<p><strong>Sign up to volunteer</strong></p>
 							<p class="label">Their name, email and phone, then open spots to pick.</p>
 							<p class="label quiet">Each new sign-up waits on your list for you to mark them reviewed.</p>
-						</div>
-					{:else}
-						<div class="pv-surface">
-							<p class="label quiet">{g.name}</p>
-							<p><strong>When are you free?</strong></p>
-							<p class="label">They pick the days and times that work, and you match them to a spot.</p>
 						</div>
 					{/if}
 				</div>

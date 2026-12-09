@@ -58,7 +58,6 @@
 			</p>
 		</div>
 		<div class="tools">
-			<Button variant="action" href={withFrom('/people/ask-free', '/people')} job>Write an ask-who-is-free email</Button>
 			{#if data.moved}
 				<Button variant="action" href={withFrom('/import', '/people')} job>Bring in a list</Button>
 				<Button variant="primary" href={withFrom('/people/new', '/people')} job>Add a person</Button>
@@ -66,7 +65,7 @@
 		</div>
 	</div>
 
-	<p class="hint">Each button names what it does. Writing an email only drafts it; you send it yourself.</p>
+	{#if data.moved}<p class="hint">Each button names what it does.</p>{/if}
 
 	<div class="filters">
 		<SwitchBank label="Which people to show" items={filters} />

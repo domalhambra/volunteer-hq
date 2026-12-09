@@ -104,9 +104,9 @@ describe('the step home', () => {
 	test('one quiet line holds the other emails, and the top has no keys', async () => {
 		const html = await drawHome();
 		const t = text(html);
-		expect(t).toContain("Other emails: Write the week's email · Ask who is free next week · Tomorrow as a text");
+		expect(t).toContain("Other emails: Write the week's email · Tomorrow as a text");
 		expect(html).toContain('href="/week/email"');
-		expect(unescape(html)).toContain('href="/people/ask-free?from=%2Fmessages"');
+		expect(unescape(html)).not.toContain('/people/ask-free');
 		expect(html).toContain('href="/messages/tomorrow"');
 		expect(t).not.toContain('Write an ask-who-is-free email');
 		expect(primaries(html)).toEqual([]);

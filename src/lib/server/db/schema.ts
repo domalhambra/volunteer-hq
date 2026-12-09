@@ -45,7 +45,7 @@ export const org = pgTable('org', {
 	// The move can be undone while first_change_at is null.
 	moved_at: timestamp('moved_at', { withTimezone: true }),
 	first_change_at: timestamp('first_change_at', { withTimezone: true }),
-	// The public sign-up and "when are you free" pages use this in their address.
+	// The public sign-up pages use this in their address.
 	slug: text('slug').unique(),
 	// The Onboarding form's address. A synced group sends a volunteer it cannot find there.
 	setup_form_url: text('setup_form_url'),

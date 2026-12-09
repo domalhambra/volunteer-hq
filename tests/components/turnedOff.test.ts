@@ -2,7 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import TurnedOff from '../../src/lib/components/TurnedOff.svelte';
 
-const base = { group: 'Made-up Group', who: 'Sam', signup: '/join/made-up', free: null };
+const base = { group: 'Made-up Group', who: 'Sam', signup: '/join/made-up' };
 const phone = { words: '(202) 555-0101', tel: 'tel:+12025550101', sms: 'sms:+12025550101' };
 const email = { address: 'sam@example.org', mailto: 'mailto:sam%40example.org' };
 const html = (off: object) => render(TurnedOff, { props: { off } as never }).body;
@@ -35,22 +35,22 @@ describe('the turned-off link page', () => {
 		const body = html({ ...base, phone, email });
 		const t = text(body);
 		expect(t).toContain('Or find your page now');
-		expect(t).toContain("You don't need the old link. Type the phone number or email you gave us, and you go straight to your own page to book shifts.");
+		expect(t).toContain("You don't need the old link. Type the phone number or email you gave us, and you go straight to your Volunteer Scheduling Page to book shifts.");
 		expect(body).toMatch(/<a class="key key-action" href="\/join\/made-up"[^>]*>(<!---->)?Find your page/);
 		expect(t).not.toMatch(/See open spots|sign up|Pick an open spot/);
 		expect(t).not.toContain('—');
 	});
 
-	it('with no contact, Find your page is the one primary key; When are you free sits beside it', () => {
-		const body = html({ ...base, phone: null, email: null, free: '/free/made-up' });
+	it('with no contact, Find your page is the one primary key, and nothing offers When are you free (2026-12-08)', () => {
+		const body = html({ ...base, phone: null, email: null });
 		expect(primaries(body)).toEqual(['Find your page']);
-		expect(text(body)).toContain('Or tell us when you are free and we will match you.');
-		expect(body).toContain('Tell us when you are free');
+		expect(text(body)).not.toContain('when you are free');
+		expect(body).not.toContain('/free/');
 	});
 
-	it('with only When are you free, the panel is about that', () => {
-		const t = text(html({ ...base, signup: null, phone, email: null, free: '/free/made-up' }));
-		expect(t).toContain('Or tell us when you are free');
+	it('with no sign-up link, there is no second panel', () => {
+		const t = text(html({ ...base, signup: null, phone, email: null }));
 		expect(t).not.toContain('Find your page');
+		expect(t).not.toContain('when you are free');
 	});
 });
