@@ -33,6 +33,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - No model identifier in any commit, pull request or file.
 - A mockup is the authority for layout and clicks, the spec for rules and words. When they disagree, stop and ask Dom. Never resolve a mockup comment thread before a parity check (`docs/mockup-parity.md`).
 - Work on a `claude/*` branch. Never commit to `main`.
+- Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
 - Quote only paths that exist. The docs check fails on a dead path.
 
 ## Working here
