@@ -125,6 +125,8 @@ export type FitPerson = {
 	freeTimes: string;
 	/** Parts of town they will go to, as typed. */
 	areas: string[];
+	/** Neighborhood regions from "Wants to petition near", split on ";". Empty when none. */
+	regions?: string[];
 	/** Usual days as typed ("Sat, Sun"): the text, or an empty list. */
 	usualDays: string[];
 	/** When the latest "Can't help now" was logged. */
@@ -132,7 +134,28 @@ export type FitPerson = {
 };
 
 /** One shift to score: its place's part of town as typed, or null. */
-export type FitShift = { key: string; date: string; start: string; end: string; area: string | null };
+export type FitShift = { key: string; date: string; start: string; end: string; area: string | null; /** The place's Area (a neighborhood region), or null. */ region?: string | null };
+
+/** "Wants to petition near" split into its regions: on ";", trimmed, empties dropped. */
+export const splitRegions = (s: string | null | undefined): string[] => (s ?? '').split(';').map((x) => x.trim()).filter(Boolean);
+
+/** Region text for comparing: trimmed, spaces collapsed, lowercase, curly quotes straightened. */
+export const normRegion = (s: string | null | undefined): string =>
+	(s ?? '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Part of town match, one rule. When the place has an Area and the person
+ * named at least one region, they match when a region equals the Area, and the
+ * quadrant is not looked at. Otherwise the quadrant comparison decides.
+ * Returns the text to show as the reason, or null for no match.
+ */
+export function areaMatch(p: Pick<FitPerson, 'areas' | 'regions'>, s: Pick<FitShift, 'area' | 'region'>): string | null {
+	const regions = (p.regions ?? []).map(normRegion).filter(Boolean);
+	const region = normRegion(s.region);
+	if (region && regions.length) return regions.includes(region) ? (s.region ?? '').trim() : null;
+	const here = normArea(s.area);
+	return here && p.areas.map(normArea).includes(here) ? (s.area ?? here) : null;
+}
 
 export type FitResult = {
 	score: number;
@@ -165,9 +188,9 @@ export function fitScore(p: FitPerson, s: FitShift, now: Date = new Date()): Fit
 		reasons.push(`Usually does ${usual}`);
 		score += 3;
 	}
-	const here = normArea(s.area);
-	if (here && p.areas.map(normArea).includes(here)) {
-		reasons.push(s.area ?? here);
+	const where = areaMatch(p, s);
+	if (where) {
+		reasons.push(where);
 		score += 2;
 	}
 	if (p.isNew) {

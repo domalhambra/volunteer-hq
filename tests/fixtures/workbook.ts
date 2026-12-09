@@ -87,7 +87,7 @@ const people = [
 		'Next step': 'Ask for Thursday',
 		"Ankit's category": 'A',
 		'Volunteer prospect': true,
-		'Wants to petition near': 'Example Market',
+		'Wants to petition near': 'Market district',
 		'Home quadrant': 'NW',
 		'Home address': '100 Example St NW',
 		ZIP: '20001',

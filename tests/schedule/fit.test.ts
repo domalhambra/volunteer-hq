@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { bestSpot, callTier, contactFlags, fitScore, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
+import { bestSpot, callTier, contactFlags, areaMatch, fitScore, splitRegions, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
 
 describe('usual days', () => {
 	test('a weekday named in Usual days matches, in any case', () => {
@@ -119,5 +119,40 @@ describe('fit tiers', () => {
 		expect(recent).toMatchObject({ tier: 'other', recentNo: true });
 		const old = fitScore(person({ freeTimes: '', cantHelpSince: new Date('2025-11-19T15:00:00Z') }), shift('08:00'), NOW);
 		expect(old).toMatchObject({ tier: 'strong', recentNo: false });
+	});
+});
+
+describe('part of town: region first, quadrant fallback', () => {
+	const person = (regions: string[], areas: string[] = []) => ({ areas, regions });
+	test('region match wins over a quadrant mismatch', () => {
+		expect(areaMatch(person(['Capitol Hill & Eastern Market'], ['NW']), { area: 'SE', region: 'Capitol Hill & Eastern Market' })).toBe('Capitol Hill & Eastern Market');
+	});
+	test('region mismatch is no match even when quadrants agree', () => {
+		expect(areaMatch(person(['Southwest Waterfront'], ['NW']), { area: 'NW', region: 'Downtown & Core' })).toBeNull();
+	});
+	test('blank Area falls back to quadrant', () => {
+		expect(areaMatch(person(['Downtown & Core'], ['NW']), { area: 'Northwest', region: null })).toBe('Northwest');
+		expect(areaMatch(person(['Downtown & Core'], ['NE']), { area: 'NW', region: '' })).toBeNull();
+	});
+	test('a person with no regions falls back to quadrant', () => {
+		expect(areaMatch(person([], ['nw']), { area: 'NW', region: 'Downtown & Core' })).toBe('NW');
+		expect(areaMatch(person([], ['SE']), { area: 'NW', region: 'Downtown & Core' })).toBeNull();
+	});
+	test('case and spacing differences still match', () => {
+		expect(areaMatch(person(splitRegions('  downtown  &  core ')), { area: null, region: 'Downtown & Core' })).toBe('Downtown & Core');
+		expect(areaMatch(person(['Adams Morgan,  Columbia Heights']), { area: null, region: 'adams morgan, columbia heights' })).not.toBeNull();
+	});
+	test('two regions match either', () => {
+		const regions = splitRegions('Downtown & Core; H Street, NoMa & Brookland');
+		expect(regions).toHaveLength(2);
+		expect(areaMatch(person(regions), { area: null, region: 'H Street, NoMa & Brookland' })).not.toBeNull();
+		expect(areaMatch(person(regions), { area: null, region: 'Downtown & Core' })).not.toBeNull();
+		expect(areaMatch(person(regions), { area: null, region: 'Southwest Waterfront' })).toBeNull();
+	});
+	test('fitScore adds 2 for a region match', () => {
+		const p: FitPerson = { key: 'p', isNew: false, freeDays: [], freeTimes: '', areas: [], regions: ['Downtown & Core'], usualDays: [], cantHelpSince: null };
+		const r = fitScore(p, { key: 's', date: '2026-12-12', start: '10:00', end: '12:00', area: null, region: 'Downtown & Core' });
+		expect(r.score).toBe(2);
+		expect(r.reasons).toEqual(['Downtown & Core']);
 	});
 });

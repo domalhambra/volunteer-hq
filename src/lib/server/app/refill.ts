@@ -7,7 +7,7 @@ import { forOrg } from '../db/scope';
 import { addDays, mondayOf, shortName, todayIn, zonedInstant } from '../../schedule/dates';
 import { clearsNew, stillNew } from '../../schedule/personWords';
 import { describeShifts, shiftsBetween, type ShiftView } from './schedule';
-import { fitScore, type FitPerson } from '../../schedule/fit';
+import { fitScore, splitRegions, type FitPerson } from '../../schedule/fit';
 import { priorityOfSpot, priorityRank, type PriorityKind } from '../../schedule/priorities';
 import { loadPrioritySource } from './priorities';
 
@@ -54,7 +54,8 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string, zone: str
 		scoped.select(schema.contact)
 	]);
 	const shiftOf = new Map(shifts.map((x) => [x.source_key, x]));
-	const area = place[0]?.quadrant ?? place[0]?.area ?? null;
+	const area = place[0]?.quadrant ?? null;
+	const region = place[0]?.area ?? null;
 	const tiers: Fits = { strong: [], could: [], other: [] };
 	const noRecently = new Set<string>();
 	for (const p of people) {
@@ -89,10 +90,11 @@ export async function whoFits(db: Db, orgId: string, shiftKey: string, zone: str
 						.filter((l) => l?.kind === 'area')
 						.map((l) => l!.name)
 				],
+				regions: splitRegions(p.wants_to_petition_near),
 				usualDays: p.usual_days ? [p.usual_days] : [],
 				cantHelpSince: cantHelp
 			},
-			{ key: s.source_key, date: s.date, start: s.start_time, end: s.end_time, area },
+			{ key: s.source_key, date: s.date, start: s.start_time, end: s.end_time, area, region },
 			now
 		);
 		const worked = mine
@@ -205,7 +207,7 @@ export async function spotsFor(
 	const shiftOf = new Map(allShifts.map((x) => [x.source_key, x]));
 	const holding = bookings.filter((b) => HOLDS_SPOT.includes(b.state));
 	const heldKeys = new Set(holding.map((b) => b.shift_key));
-	const placeArea = new Map(places.map((x) => [x.source_key, x.quadrant ?? x.area ?? null]));
+	const placeArea = new Map(places.map((x) => [x.source_key, { quadrant: x.quadrant ?? null, region: x.area ?? null }]));
 	const areas = [
 		p.home_quadrant ?? '',
 		...links.map((l) => labels.find((x) => x.id === l.label_id)).filter((l) => l?.kind === 'area').map((l) => l!.name)
@@ -229,6 +231,7 @@ export async function spotsFor(
 			freeDays: DAYS.filter((d) => week?.[d]),
 			freeTimes: week?.times_they_can_do ?? '',
 			areas,
+			regions: splitRegions(p.wants_to_petition_near),
 			usualDays: p.usual_days ? [p.usual_days] : [],
 			cantHelpSince: cantHelp
 		};
@@ -237,7 +240,8 @@ export async function spotsFor(
 			date: s.date,
 			start: s.start,
 			end: s.end,
-			area: s.where.kind === 'place' ? (placeArea.get(s.where.key) ?? null) : null
+			area: s.where.kind === 'place' ? (placeArea.get(s.where.key)?.quadrant ?? null) : null,
+			region: s.where.kind === 'place' ? (placeArea.get(s.where.key)?.region ?? null) : null
 		});
 		if (!reasons.length) continue;
 		out.push({ shiftKey: s.key, where: s.where.name, date: s.date, start: s.start, end: s.end, open: s.open, reasons, score, priority: priorityOfSpot(prioritySource, s.where.name, s.date) });

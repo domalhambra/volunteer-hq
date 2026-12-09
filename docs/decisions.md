@@ -911,3 +911,9 @@ Source: "Signature Collection Pipeline: clarify draft", revision 40 (Dom, Dec 8)
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | Cells a finished `shift_report` could not queue because the booking had no Shifts row ID yet (`no-row-id`) are kept on `shift_report.pending_cells` (`drizzle/0041_parallel_moondragon.sql`) and queued in `applyRead` (`queuePendingReports` in `src/lib/server/app/report.ts`, called from `src/lib/server/mirror/store.ts`) once the booking gets a row ID, following `booking:` keys with `followBookingKey` (`src/lib/workbook/keys.ts`), then cleared so each cell is queued once. | On the 2026-12-09 end-to-end run, a report sent for a newly added Shifts row before its row ID reached the app got `no-row-id`, saved the finished report, and never wrote `Status` (`No-show` or `Went`), place cells, or `Signatures reported` after the next import re-keyed the booking to `row:<ID>`. Storing the exact skipped cells avoids conflating `What was different:` in `shift_report.note` with `Report note`, lets `queueOwnRow` and `putCount` enforce `STATUS_OVER` and hand-typed guards against the newly read sheet, and prevents re-queuing on later imports. | A pre-migration finished report with no `pending_cells` stays app-only unless entered in the workbook; an unfinished report's skipped count still waits until `finished_at` is set. |
+
+## 2026-12-09, matching people to places by region
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| 2026-12-09: People are matched to places by neighborhood region (Places Area vs People Wants to petition near) first; quadrant is the fallback. Dom's call. | The Onboarding form asks for neighborhood regions and the Area column holds the same names. Names are compared as text, so shorter labels keep working. | A place with no Area, or a person with no regions, still matches by quadrant. |

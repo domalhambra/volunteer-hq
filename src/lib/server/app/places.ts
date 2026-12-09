@@ -80,7 +80,7 @@ export async function placesList(db: Db, orgId: string, today: string, zone: str
 			kind: 'place',
 			name: p.name,
 			address: p.address,
-			area: p.quadrant ?? p.area,
+			area: p.area ?? p.quadrant,
 			private: false,
 			pattern: ruleWords(mine) || (p.days ? `${p.days}` : 'No regular days yet'),
 			lines: ruleLines(mine),
