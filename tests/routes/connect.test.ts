@@ -350,30 +350,30 @@ describe('the Email templates line', () => {
 	const draw = async () =>
 		render(connectPage as never, { props: { data: await connectLoad(event('organizer')), form: null } as never }).body.replace(/<!--[^>]*-->/g, '');
 
-	test('14 rows with one red: the count says one needs a look and links to Problems', async () => {
+	test('13 rows with one red: the count says one needs a look and links to Problems', async () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, [keys[0]]);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 14, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
 		const body = await draw();
-		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 14 emails read, 1 needs a look.');
+		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 needs a look.');
 		expect(body).toContain('href="/home/problems"');
 	});
 
 	test('a key with no row counts as needing a look while any row exists', async () => {
 		await connected();
 		await db.delete(schema.email_template);
-		await addRows(keys.slice(0, 13), []);
+		await addRows(keys.slice(0, 12), []);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: 12, needLook: 1 });
 	});
 
 	test('all ready when nothing needs a look', async () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, []);
-		expect(await draw()).toContain('Email templates: 14 emails read, all ready.');
+		expect(await draw()).toContain('Email templates: 13 emails read, all ready.');
 	});
 
 	test('no rows at all: the app uses its own words', async () => {
