@@ -5,7 +5,8 @@ import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
+import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, saveUsualDays, type PublicShift } from '../../../../lib/server/app/volunteer';
+import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } from '../../../../lib/schedule/usualDays';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
@@ -191,6 +192,8 @@ export const load: PageServerLoad = async (event) => {
 		droppedNotices,
 		buddyAsks,
 		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
+		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
+		usual: usualView(person.usual_days, person.usual_times),
 		runner,
 		runsView,
 		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
@@ -480,6 +483,16 @@ const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing
 
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
 
+/** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
+function usualView(usualDays: string | null, usualTimes: string | null) {
+	const days = readUsualDays(usualDays);
+	const times = readUsualTimes(usualTimes);
+	const words = days.length
+		? `Usually ${days.join(', ')}${times.length ? `, ${times.join(', ')}` : ''}. Change them any time.`
+		: 'Pick the days and times you can usually go out. Change them any time.';
+	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
+}
+
 /**
  * Back to Sheet runs with a sentence, on the day the form was posted from; with
  * `leave`, on the month only, as the mockup goes back to the calendar once a
@@ -591,6 +604,21 @@ export const actions: Actions = {
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
+	},
+	/**
+	 * My usual days (2026-12-08): the day and time chips, saved whole with one
+	 * Save. A synced group writes People "Usual days" and "Usual times" through
+	 * the outbox. Works without script: a plain form of checkboxes.
+	 */
+	usualdays: async (event) => {
+		const { group, person } = await who(event.params.token);
+		if (!canChange(group.mode)) error(404, 'Not found');
+		const form = await event.request.formData();
+		const days = form.getAll('day').map(String);
+		const times = form.getAll('time').map(String);
+		const done = await saveUsualDays(getDb(), group, person.source_key, { days, times }, `volunteer:${person.source_key}`);
+		if (!done) error(404, 'Not found');
+		redirect(303, `${back(event.params.token, done.changed ? 'Saved your usual days.' : 'Your usual days are as they were.')}#usual-days`);
 	},
 	/** Requested buddy: the name as typed. The same thanks whether it matches or not (Dom, 2026-12-06). */
 	buddy: async (event) => {

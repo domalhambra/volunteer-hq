@@ -397,7 +397,7 @@
 	{:else}
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
-	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
+	{#if data.welcome}<p class="quiet">This is your Volunteer Scheduling Page. Bookmark it to come back.</p>{/if}
 	{#each data.droppedNotices ?? [] as n (n.id)}
 		<div class="attention dropped" role="status">
 			<p>{n.words}</p>
@@ -547,6 +547,31 @@
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 			</DaySheet>
 		{/if}
+
+	<!-- My usual days (2026-12-08): seen and changed at any time; People H and I in a synced group. -->
+	<section class="paper panel" id="usual-days" aria-labelledby="h-usual">
+		<div class="plate band"><h2 id="h-usual">My usual days</h2></div>
+		<form method="POST" action="?/usualdays" class="usual">
+			<p>{data.usual.words}</p>
+			<fieldset>
+				<legend>Days</legend>
+				<div class="chips">
+					{#each data.usual.dayTokens as d (d)}
+						<label class="choice chip"><input type="checkbox" name="day" value={d} checked={data.usual.days.includes(d)} />{d}</label>
+					{/each}
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Times</legend>
+				<div class="chips">
+					{#each data.usual.timeTokens as t (t)}
+						<label class="choice chip"><input type="checkbox" name="time" value={t} checked={data.usual.times.includes(t)} />{t}</label>
+					{/each}
+				</div>
+			</fieldset>
+			<div class="buttons"><Button variant="row">Save my usual days</Button></div>
+		</form>
+	</section>
 	{/if}
 </main>
 {/if}
@@ -1049,6 +1074,26 @@
 	}
 	.acts form {
 		display: contents;
+	}
+	.usual {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+	}
+	.usual fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+	}
+	.usual legend {
+		font-weight: 700;
+		padding: 0;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--gap-item);
 	}
 	.buddy summary {
 		display: flex;
