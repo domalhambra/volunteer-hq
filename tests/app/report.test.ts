@@ -856,7 +856,7 @@ describe('naming the collector', () => {
 		expect(out.shifts.some((o) => o.bookingKey === 'app:casey-thu')).toBe(false);
 		const { collect: rows } = collectList(out, 'synced', '2025-12-05', 'America/New_York');
 		const mine = rows.find((e) => e.rows[0].bookingKey === 'app:casey-thu')!;
-		expect(mine.type).toBe("Type 34 in With circulator on Casey's Shifts row.");
+		expect(mine.type).toBe("Type 34 in Signatures reported on Casey's Shifts row.");
 	}, 20_000);
 
 	test('moved: Choose who picks up fills the open pickup run', async () => {

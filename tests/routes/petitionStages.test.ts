@@ -51,6 +51,6 @@ describe('signatures still with shift volunteers', () => {
 		expect(body).toContain('After shifts: signatures to collect · 1');
 		expect(body).toContain('12 signatures from 1 shift are still with shift volunteers.');
 		expect(body).toMatch(/Avery Example .*Example Market.* Avery has 12 signatures\. No way back yet\./);
-		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
+		expect(body).toContain('Type who picks them up in Who picks up on the Sheet log.');
 	});
 });

@@ -131,7 +131,7 @@
 			<p>
 				{plural(data.stillOut.signatures, 'signature', 'signatures')} from {plural(data.stillOut.shifts, 'shift', 'shifts')} are still with shift volunteers.
 				{#if data.stillOut.late}<strong class="danger">{data.stillOut.late} out more than {data.overdueDays} days.</strong>{/if}
-				{#if !data.moved && !data.synced}Type who will collect them in Retriever on the Shifts tab.{/if}
+				{#if !data.moved && !data.synced}Type who picks them up in Who picks up on the Sheet log.{/if}
 			</p>
 			{#if data.collect.length}{@render entries(data.collect, 'After shifts: signatures to collect')}{/if}
 		{:else}

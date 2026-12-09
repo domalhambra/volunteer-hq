@@ -547,15 +547,15 @@ export function collectList(
 			else if (w.how === 'dropoff' && nobodyTakes) keys.push(receive());
 			else if (w.how === 'handover' && bringsThem(o) && !rows.some((x) => filled(x.collector))) {
 				if (untimed) keys.push(job('Add the time', '&job=time'));
-				type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+				type = `When they come in, type Picked up on on ${first}'s Sheet log row.`;
 			} else if (w.how === 'handover' && !o.toMember && !rows.some((x) => filled(x.collector))) keys.push(job('Name who picks up'));
 			else {
 				if ((w.how === 'pickup' || w.how === 'dropoff') && untimed) keys.push(job('Add the time', '&job=time'));
-				if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
-				else if (w.how === 'dropoff') type = `When they arrive, type Keeper received on on ${first}'s Sheet log row, or a Retriever on ${first}'s Shifts row.`;
-				else if (w.how === 'handover') type = `When they come in, type a Retriever on ${first}'s Shifts row.`;
+				if (w.how === 'pickup') type = `When someone has them, type Picked up on on ${first}'s Sheet log row.`;
+				else if (w.how === 'dropoff') type = `When they arrive, type Picked up on on ${first}'s Sheet log row.`;
+				else if (w.how === 'handover') type = `When they come in, type Picked up on on ${first}'s Sheet log row.`;
 			}
-			if (o.noRowId) type = [`Type ${o.signatures} in With circulator on ${first}'s Shifts row.`, type].filter(Boolean).join(' ');
+			if (o.noRowId) type = [`Type ${o.signatures} in Signatures reported on ${first}'s Shifts row.`, type].filter(Boolean).join(' ');
 		}
 		(w?.how === 'dropoff' && !o.withRunner ? dropoffs : collect).push({ id, rows, words, late, keys, type });
 	}

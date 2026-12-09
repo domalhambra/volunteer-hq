@@ -1779,7 +1779,7 @@ describe('Enter <first>\'s report (8.2)', () => {
 		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
 		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
 		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
-		expect(body).toContain('Type who will collect them in Retriever on the Shifts tab.');
+		expect(body).toContain('Type who picks them up in Who picks up on the Sheet log.');
 		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });
@@ -1843,7 +1843,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Named: the item leaves Updates; the row now carries the words to type.
 		const after = await finleyRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When someone has them, type Picked up on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+		expect(after.type).toBe("When someone has them, type Picked up on on Finley's Sheet log row.");
 		// A typed name works without script too.
 		expect((await save({ who: 'name:', typed: 'Morgan Fixture' })).thrown).toMatchObject({ status: 303 });
 		expect((await planOf()).collector).toBe('Morgan Fixture');
@@ -1886,7 +1886,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		expect(mine.keys).toEqual([]);
 		const body = render(sheetsPage as never, { props: { data: data2, form: null } as never }).body;
 		expect(body).toContain('The app wrote this on the Sheet log: Finley Mock, Dec 6');
-		expect(body).toMatch(/When someone has them, type Picked up on on Finley(&#39;|')s Sheet log row, or a Retriever on Finley(&#39;|')s Shifts row\./);
+		expect(body).toMatch(/When someone has them, type Picked up on on Finley(&#39;|')s Sheet log row\./);
 		// Never words to type for a cell the app writes, and no moved keys.
 		for (const gone of ['type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
 	});
@@ -1925,6 +1925,6 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Someone takes them now: the words to type for the cells the app never writes, and no key.
 		const after = await dropRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+		expect(after.type).toBe("When they arrive, type Picked up on on Finley's Sheet log row.");
 	});
 });

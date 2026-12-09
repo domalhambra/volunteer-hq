@@ -245,7 +245,7 @@ describe('the collect list (9, C2, C5)', () => {
 		expect((await list()).dropoffs[0]).toMatchObject({ keys: [got], late: null });
 		const synced = (await list('synced')).dropoffs[0];
 		expect(synced.keys).toEqual([]);
-		expect(synced.type).toBe("When they arrive, type Keeper received on on Finley's Sheet log row, or a Retriever on Finley's Shifts row.");
+		expect(synced.type).toBe("When they arrive, type Picked up on on Finley's Sheet log row.");
 
 		// Rowan got none and gives 40 blank sheets back.
 		await scoped().update(schema.booking, { with_circulator: 0 }, eq(schema.booking.source_key, `b:${ROWAN}`));
