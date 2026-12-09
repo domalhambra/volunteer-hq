@@ -10,7 +10,6 @@ import { headerNames, ID_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
-import { PLAN_HEADERS } from '../../schedule/planCells';
 import { firstOf } from '../app/signupNote';
 
 export { same };
@@ -692,8 +691,6 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 		if (col === undefined || same(row.cells[col], c.value)) continue;
 		// A Sheet log cell Dennis typed other words into is an "other words" item, not a parity one.
 		if (c.tab === SHEET_LOG_TAB && textOf(row.cells[col]) !== '') continue;
-		// A plan cell typed over in the workbook is taken in by the read (W14), not a parity miss.
-		if (c.tab === 'Shifts' && (PLAN_HEADERS as readonly string[]).includes(c.column) && textOf(row.cells[col]) !== '') continue;
 		out.push({ tab: c.tab, recordKey: c.recordKey, column: c.column });
 	}
 	return out;

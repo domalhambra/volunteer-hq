@@ -8,7 +8,7 @@ import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
-import { queuePlanCells, typedPlans, WORKBOOK_BY } from '../sync/planCells';
+import { queuePlanCells } from '../sync/planCells';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
 import { releaseBookingKey } from './bookingKey';
@@ -139,7 +139,7 @@ export async function saveSheetPlan(db: Db, orgId: string, by: string, bookingKe
 	return result;
 }
 
-/** `saveSheetPlan` inside the caller's transaction; `batch` joins the save to one the caller opened; `sent.queued` is set when a workbook write was queued. The read uses it to take in a typed Sheets plan (W14). */
+/** `saveSheetPlan` inside the caller's transaction; `batch` joins the save to one the caller opened; `sent.queued` is set when a workbook write was queued. */
 export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingKeys: string[], a: SheetAnswer, now: Date, sent: { queued: boolean }, batch?: string): Promise<PlanResult> {
 	const found = await bookingsFor(t, orgId, bookingKeys);
 	if (!found.ok) return found;
@@ -329,16 +329,12 @@ export type ReturnAnswer = { how: ReturnHow; where: string | null; addressLater?
 export async function saveReturn(db: Db, orgId: string, by: string, bookingKeys: string[], r: ReturnAnswer, opts: Options = {}): Promise<PlanResult> {
 	const now = opts.now ?? new Date();
 	const sent = { queued: false };
-	const result = await inGroup(db, orgId, (t) => saveReturnIn(t, orgId, by, bookingKeys, r, now, sent, false));
+	const result = await inGroup(db, orgId, (t) => saveReturnIn(t, orgId, by, bookingKeys, r, now, sent));
 	if (sent.queued) await flush(db, orgId, now, opts.writer);
 	return result;
 }
 
-/**
- * `saveReturn` inside the caller's transaction. `fromWorkbook` keeps a pickup
- * with no address on People ("After: pick up, no address yet") instead of
- * refusing it: the workbook said so, and the read takes it in (W14).
- */
+/** `saveReturn` inside the caller's transaction. */
 export async function saveReturnIn(
 	t: Db,
 	orgId: string,
@@ -346,8 +342,7 @@ export async function saveReturnIn(
 	bookingKeys: string[],
 	r: ReturnAnswer,
 	now: Date,
-	sent: { queued: boolean },
-	fromWorkbook: boolean
+	sent: { queued: boolean }
 ): Promise<PlanResult> {
 	const found = await bookingsFor(t, orgId, bookingKeys);
 	if (!found.ok) return found;
@@ -357,7 +352,7 @@ export async function saveReturnIn(
 	if (plans.length !== bookings.length) return { ok: false, why: 'Answer the sheets question first.' };
 	let where = r.how === 'pickup' || r.how === 'dropoff' ? text(r.where) : null;
 	if (r.how === 'pickup' && !where && !r.addressLater) where = homeOf(person);
-	if (r.how === 'pickup' && !where && !fromWorkbook && !r.addressLater) return { ok: false, why: 'We need an address to come to.' };
+	if (r.how === 'pickup' && !where && !r.addressLater) return { ok: false, why: 'We need an address to come to.' };
 
 	const who = { by, batch: newBatch() };
 	const words = `Way back for ${shortName(person.name)}: ${returnLine(r.how, where)}.`;
@@ -614,38 +609,4 @@ export async function stackOf(db: Db, orgId: string, bookingKey: string): Promis
 	if (!plan?.stack_id) return null;
 	const [row] = await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
 	return row ?? null;
-}
-
-/**
- * In a synced read's transaction: takes in each Sheets plan and Return plan
- * typed on Shifts (W14) through the same saves the app uses, answered by the
- * workbook. A new kind keeps the plan's count, address and pickup spot; a
- * drop-off typed with no address saves with none, as a sign-up may (S18). A
- * save the app would refuse (a group that does not print its own, a Return
- * plan with no Sheets plan) changes nothing. Answers how many plans changed.
- */
-export async function takeTypedPlans(t: Db, orgId: string, readStart: Date): Promise<number> {
-	let changed = 0;
-	const sent = { queued: false };
-	for (const typed of await typedPlans(t, orgId, readStart)) {
-		if (typed.has) {
-			const plan = await planFor(t, orgId, typed.bookingKey);
-			const a: SheetAnswer = {
-				has: typed.has,
-				sheets: plan?.sheets ?? null,
-				deliverTo: plan?.deliver_to ?? null,
-				wantBy: plan?.want_by ?? null,
-				pickupAt: plan?.pickup_at ?? null,
-				addressLater: true
-			};
-			if ((await saveSheetPlanIn(t, orgId, WORKBOOK_BY, [typed.bookingKey], a, readStart, sent)).ok) changed++;
-		}
-		if (typed.back) {
-			const plan = await planFor(t, orgId, typed.bookingKey);
-			if (!plan) continue;
-			const where = plan.return_how === typed.back ? plan.return_where : null;
-			if ((await saveReturnIn(t, orgId, WORKBOOK_BY, [typed.bookingKey], { how: typed.back, where }, readStart, sent, true)).ok) changed++;
-		}
-	}
-	return changed;
 }

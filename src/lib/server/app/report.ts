@@ -490,7 +490,7 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	await putPickupRun(t, group, booking, row.return_how === 'pickup' ? row : null, now, track);
 	if (!writesWorkbook(group.mode)) return false;
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
-	// The answer is the plan's way back too, so Return plan on the booking's Shifts row says it (eight-volunteer run, 2026-12-07).
+	// The answer is the plan's way back too (eight-volunteer run, 2026-12-07).
 	let queued = false;
 	const how = planReturn(row.return_how);
 	if (plan && how && (plan.return_how !== how || !plan.return_answered_at)) {
@@ -504,7 +504,7 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 	return (!!log && log.queued.length > 0) || queued;
 }
 
-/** A report's way back as a plan's (W14): the three a Return plan word names; keep, none and unsure leave the plan as it is. */
+/** A report's way back as a plan's (W14): pickup, dropoff or handover; keep, none and unsure leave the plan as it is. */
 const planReturn = (how: ReportReturn | null): ReturnHow | null => (how === 'pickup' || how === 'dropoff' || how === 'handover' ? how : null);
 
 /** A tracked save's history: who, the batch, and the person's short name for the lines. */

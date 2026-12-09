@@ -531,7 +531,7 @@ export async function takeSpots(
 					// A refusal comes before any plan write, so the bookings stand and the caller says why (4.3).
 					if (!saved.ok) out.planError = saved.why;
 				}
-				// Wants a buddy goes after the plan cells, as its own write (2026-12-07 call).
+				// The buddy cell goes after the plan cells, as its own write (2026-12-07 call).
 				for (const key of bookingKeys) if (await queueWantsBuddyCell(t, orgId, key)) sent.queued = true;
 				return out;
 			});
@@ -675,7 +675,7 @@ export async function answer(
 			const [was] = await scoped.select(schema.booking, eq(schema.booking.id, b.id));
 			await moveBookingKey(t, orgId, was?.source_key ?? b.source_key, filled.key);
 			await queueWrite(t, orgId, filled.write);
-			// The new row carries the plan's Sheets plan and Return plan, as the cancelled row did (eight-volunteer run, 2026-12-07).
+			// The new row carries the plan's Stack ID, as the cancelled row did.
 			await queuePlanCells(t, orgId, filled.key);
 			await queueWantsBuddyCell(t, orgId, filled.key);
 			queued = true;

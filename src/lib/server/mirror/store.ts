@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { takeTypedPlans } from '../app/sheetPlan';
 import { keepPendingBuddies } from '../app/buddy';
 import { and, eq, getTableColumns, getTableName, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
@@ -264,8 +263,6 @@ async function store(
 			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId, now);
 			await checkStackLinks(t, orgId, now);
-			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
-			await takeTypedPlans(t, orgId, now);
 		}
 		return { runId: run.id };
 	});
