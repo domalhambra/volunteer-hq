@@ -20,7 +20,7 @@
 		typed,
 		error = null
 	}: {
-		/** The own link's address: the form goes back to it with the answer in the query. */
+		/** The scheduling link's address: the form goes back to it with the answer in the query. */
 		action: string;
 		/** The picked shift keys, carried as hidden fields. */
 		shifts: string[];

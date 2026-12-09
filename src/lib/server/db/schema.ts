@@ -45,7 +45,7 @@ export const org = pgTable('org', {
 	// The move can be undone while first_change_at is null.
 	moved_at: timestamp('moved_at', { withTimezone: true }),
 	first_change_at: timestamp('first_change_at', { withTimezone: true }),
-	// The public sign-up and "when are you free" pages use this in their address.
+	// The public sign-up pages use this in their address.
 	slug: text('slug').unique(),
 	// The Onboarding form's address. A synced group sends a volunteer it cannot find there.
 	setup_form_url: text('setup_form_url'),
@@ -184,7 +184,7 @@ export const person = pgTable(
 		can_run_sheets: boolean('can_run_sheets').notNull().default(false),
 		// People's "Onboarding form on file" (formerly "Setup form on file"; Yes, Staff or "Staff, not needed"). A synced group books no one without it.
 		setup_on_file: boolean('setup_on_file').notNull().default(false),
-		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their own link.
+		// People's "Requested buddy": the name as typed, by an organizer or the volunteer on their scheduling link.
 		requested_buddy: text('requested_buddy'),
 		// People's "Welcome email sent", as the workbook's script stamped it. Read only: the app never writes it.
 		welcome_sent: text('welcome_sent'),
@@ -293,6 +293,8 @@ export const booking = pgTable(
 		// Shifts' optional "Wants a buddy": true for Yes, false for No, null when not asked or the column is missing.
 		// The volunteer answers it when booking; a synced group writes it to the row (2026-12-07 call, S3-25).
 		wants_buddy: boolean('wants_buddy'),
+		// Shifts' hidden Stack ID (2026-12-08): the Sheet log ID (column A) of the stack this shift's signatures go on.
+		stack_sheet_id: text('stack_sheet_id'),
 		// Bringing one more person, who takes no spot.
 		plus_one: boolean('plus_one').notNull().default(false),
 		// After the shift: showed, late or no-show.
@@ -658,7 +660,7 @@ export const week_recipient = pgTable('week_recipient', {
 });
 
 /**
- * A link: a person's own page, a one-use answer to an ask, or a runner's errand.
+ * A link: a person's Volunteer Scheduling Page, a one-use answer to an ask, or a runner's errand.
  * The token is kept so the organizer can send the link again; turning a link off
  * sets `revoked_at` and a new one is made.
  */
@@ -926,7 +928,7 @@ export const sheet_write = pgTable(
 		about: text('about'),
 		// Set when a read dropped a held or given-up Shifts booking write (the volunteer no longer holds that shift).
 		dropped_at: timestamp('dropped_at', { withTimezone: true }),
-		// Plain notice for the volunteer's own link ("Your spot on <day> at <place> ..."), built from app booking data only.
+		// Plain notice for the volunteer's scheduling link ("Your spot on <day> at <place> ..."), built from app booking data only.
 		volunteer_notice: text('volunteer_notice'),
 		// Set when the volunteer dismisses the notice or books another shift.
 		notice_seen_at: timestamp('notice_seen_at', { withTimezone: true })

@@ -10,7 +10,10 @@ import { loadPrioritySource } from './priorities';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken, turnedOff } from './tokens';
 import { appEdits, canChange, writesWorkbook } from './mode';
-import { freeRows } from './book';
+import { flush, freeRows } from './book';
+import { inGroup, updateTracked } from './history';
+import { knownCells, queueWrite, replaceUntried, type Writer } from '../sync/outbox';
+import { usualDaysCell, usualTimesCell } from '../../schedule/usualDays';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -79,11 +82,15 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string, f
 	return { personKey: found[0].source_key };
 }
 
-/** A synced group books no one without the Onboarding form on file (D12). Other groups always can. */
+/**
+ * Book-first (2026-12-08, supersedes the booking half of D12): in a synced group
+ * anyone on People who is not archived may book, whatever Onboarding form on
+ * file says; the form gates sheets only. Other groups always can.
+ */
 export async function mayBook(db: Db, group: Group, personKey: string): Promise<boolean> {
 	if (!writesWorkbook(group.mode)) return true;
 	const [p] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
-	return !!p?.setup_on_file;
+	return !!p && !p.archived;
 }
 
 /** What a volunteer may see of a shift: how full it is, never who is on it. */
@@ -194,7 +201,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	const keys = [...new Set(bookings.map((b) => b.shift_key))];
 	if (!keys.length) return [];
 	const shifts = (await scoped.select(schema.shift, gte(schema.shift.date, today))).filter((s) => keys.includes(s.source_key));
-	// A volunteer booked onto a private event sees it on their own page (spec section 9).
+	// A volunteer booked onto a private event sees it on their Volunteer Scheduling Page (spec section 9).
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	return views
 		.flatMap((s) => {
@@ -266,31 +273,53 @@ export async function storeAnswers(t: Db, orgId: string, personKey: string, tab:
 	});
 }
 
-const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+/** Usual days and times, as the workbook names the columns (People H and I, 2026-12-08). */
+export const USUAL_DAYS_HEADER = 'Usual days';
+export const USUAL_TIMES_HEADER = 'Usual times';
 
-/** "When are you free": the person's days, times and areas for one week. */
-export async function saveFree(
-	t: Db,
-	orgId: string,
+/**
+ * My usual days on the Volunteer Scheduling Page (2026-12-08): sets the
+ * person's usual days and times as the workbook's chips hold them ("Mon, Sat",
+ * "10am–2pm, 6pm or later"), with one history line. A synced group queues
+ * People "Usual days" and "Usual times" on the row's hidden ID, each expecting
+ * the value the app last knew, so a value someone typed after the read is held,
+ * never written over. Answers whether anything changed; null for no such person.
+ */
+export async function saveUsualDays(
+	db: Db,
+	group: { id: string; mode: Group['mode'] },
 	personKey: string,
-	name: string | null,
-	monday: string,
-	free: { days: number[]; times: string; areas: string }
-) {
-	const scoped = forOrg(t, orgId);
-	const values = Object.fromEntries(DAYS.map((d, i) => [d, free.days.includes(i + 1)])) as Record<(typeof DAYS)[number], boolean>;
-	const [row] = await scoped.select(schema.availability, and(eq(schema.availability.person_key, personKey), eq(schema.availability.week_of, monday)));
-	const set = { ...values, times_they_can_do: free.times || null, areas_theyd_go_to: free.areas || null };
-	if (row) await scoped.update(schema.availability, set, eq(schema.availability.id, row.id));
-	else
-		await scoped.insert(schema.availability, {
-			source_key: `app:availability:${personKey}:${monday}`,
-			source_row: 0,
-			person_key: personKey,
-			name,
-			week_of: monday,
-			...set
+	picked: { days: readonly string[]; times: readonly string[] },
+	by: string,
+	now: Date = new Date(),
+	writer?: Writer
+): Promise<{ changed: boolean } | null> {
+	const days = usualDaysCell(picked.days);
+	const times = usualTimesCell(picked.times);
+	let queued = false;
+	const result = await inGroup(db, group.id, async (t) => {
+		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
+		if (!p || p.archived) return null;
+		if ((p.usual_days ?? '') === days && (p.usual_times ?? '') === times) return { changed: false };
+		const first = (p.name ?? '').split(' ')[0] || 'Someone';
+		await updateTracked(t, group.id, { by, words: `${first} changed their usual days.` }, 'person', personKey, {
+			usual_days: days || null,
+			usual_times: times || null
 		});
+		if (writesWorkbook(group.mode) && p.sheet_id) {
+			const cells = { [USUAL_DAYS_HEADER]: days, [USUAL_TIMES_HEADER]: times };
+			const known = await knownCells(t, group.id, 'People', p.sheet_id, [USUAL_DAYS_HEADER, USUAL_TIMES_HEADER]);
+			const expect = { [USUAL_DAYS_HEADER]: known[USUAL_DAYS_HEADER] ?? '', [USUAL_TIMES_HEADER]: known[USUAL_TIMES_HEADER] ?? '' };
+			if (!(await replaceUntried(t, group.id, { tab: 'People', sheetId: p.sheet_id, cells, expect }))) {
+				await queueWrite(t, group.id, { tab: 'People', sheetId: p.sheet_id, kind: 'update', cells, expect, recordKey: personKey, about: `${first}'s usual days` });
+			}
+			queued = true;
+		}
+		return { changed: true };
+	});
+	// Sent at once, as a booking is, not left for the minute check.
+	if (queued) await flush(db, group.id, now, writer);
+	return result;
 }
 
 export const nextMonday = (zone: string, now: Date) => addDays(mondayOf(todayIn(zone, now)), 7);
@@ -327,9 +356,8 @@ export type LinkOff = {
 	/** Keys with a ready message; empty when the organizer saved no contact. */
 	phone: { words: string; tel: string; sms: string } | null;
 	email: { address: string; mailto: string } | null;
-	/** The sign-up link (the finder, spec 5), in a moved or synced group; When are you free, moved only. */
+	/** The sign-up link (the finder, spec 5), in a moved or synced group. */
 	signup: string | null;
-	free: string | null;
 };
 
 const NOT_FOUND = 'We could not find this link. Check that it was copied whole, or ask the person who sent it.';
@@ -360,7 +388,6 @@ export async function linkProblem(db: Db, token: string): Promise<LinkOff> {
 		email: email
 			? { address: email, mailto: `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('A new Volunteer HQ link')}&body=${encodeURIComponent(words)}` }
 			: null,
-		signup: group.slug && canChange(group.mode) ? `/join/${group.slug}` : null,
-		free: group.slug && appEdits(group.mode) ? `/free/${group.slug}` : null
+		signup: group.slug && canChange(group.mode) ? `/join/${group.slug}` : null
 	};
 }

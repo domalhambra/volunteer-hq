@@ -563,6 +563,8 @@ describe('reads in a synced group', () => {
 const AVERY_ROW = 'row:id2';
 const BLAKE_ROW = 'row:id3';
 const CIRC = 'With circulator';
+/** The header the app writes since the pipeline restructure; `columnOf` finds the old With circulator column by it. */
+const SR = 'Signatures reported';
 const secs = (n: number) => new Date(Date.now() + n * 1000);
 
 /** A synced group read from the made-up workbook in the live Shifts layout, and a fake Sheets holding it. */
@@ -584,7 +586,7 @@ async function syncedGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced') {
 		grid.find((r) => r[h.indexOf('ID')] === id)![h.indexOf(header)] = value;
 	};
 	const readAt = (at: Date) => runRead(db, orgId, at, g.fetch, { token });
-	const own = (value: string, key = AVERY_ROW) => queueOwnRow(db, orgId, key, { [CIRC]: value });
+	const own = (value: string, key = AVERY_ROW) => queueOwnRow(db, orgId, key, { [SR]: value });
 	const pendingWrites = async () => (await writes(db, orgId)).filter((w) => !w.written_at && !w.held_at && !w.given_up_at);
 	return { db, orgId, g, cell, setCell, readAt, own, pendingWrites };
 }
@@ -592,19 +594,19 @@ async function syncedGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced') {
 describe('With circulator on the booking\'s own row', () => {
 	test('a count is queued on the booking\'s own row only', async () => {
 		const { db, orgId, own } = await syncedGroup();
-		expect(await own('34')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
 		const all = await writes(db, orgId);
 		expect(all).toHaveLength(1);
-		expect(all[0]).toMatchObject({ tab: 'Shifts', sheet_id: 'id2', kind: 'update', record_key: AVERY_ROW, cells: { [CIRC]: '34' } });
+		expect(all[0]).toMatchObject({ tab: 'Shifts', sheet_id: 'id2', kind: 'update', record_key: AVERY_ROW, cells: { [SR]: '34' } });
 		// Expects the cell blank, as last read, and the row's identity as the outbox always does.
-		expect(all[0].expect).toEqual({ [CIRC]: '', Date: '45995', Location: 'Example Market', Start: '9am', Volunteer: 'Avery Example' });
+		expect(all[0].expect).toEqual({ [SR]: '', Date: '45995', Location: 'Example Market', Start: '9am', Volunteer: 'Avery Example' });
 	});
 
 	test('a number Dennis typed is never written over', async () => {
 		const { db, orgId, setCell, readAt, own } = await syncedGroup();
 		setCell('id2', CIRC, 30);
 		expect(await readAt(secs(1))).toEqual({ ok: true });
-		expect(await own('34')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'typed-by-hand' }] });
+		expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'typed-by-hand' }] });
 		expect(await writes(db, orgId)).toEqual([]);
 	});
 
@@ -614,10 +616,10 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await drainWrites(db, orgId, secs(1), g.writer, () => secs(1))).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(34);
 		await readAt(secs(2));
-		expect(await own('36')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await own('36')).toEqual({ queued: [SR], skipped: [] });
 		const second = (await writes(db, orgId)).find((w) => !w.written_at)!;
-		expect(second.cells).toEqual({ [CIRC]: '36' });
-		expect(second.expect?.[CIRC]).toBe('34');
+		expect(second.cells).toEqual({ [SR]: '36' });
+		expect(second.expect?.[SR]).toBe('34');
 		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(36);
 	});
@@ -628,12 +630,12 @@ describe('With circulator on the booking\'s own row', () => {
 		await drainWrites(db, orgId, secs(1), g.writer, () => secs(1));
 		expect(cell('id2', CIRC)).toBe(46366);
 		await readAt(secs(2));
-		const known = await knownCell(db, orgId, 'Shifts', 'id2', CIRC);
-		const last = await lastAppValue(db, orgId, 'Shifts', 'id2', CIRC);
+		const known = await knownCell(db, orgId, 'Shifts', 'id2', SR);
+		const last = await lastAppValue(db, orgId, 'Shifts', 'id2', SR);
 		expect([known, last]).toEqual(['46366', '2026-12-10']);
 		expect(same(known, last!)).toBe(true);
 		// A plan change queues a write, expecting the serial, and it lands.
-		expect(await own('2026-12-11')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await own('2026-12-11')).toEqual({ queued: [SR], skipped: [] });
 		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(46367);
 	});
@@ -642,33 +644,60 @@ describe('With circulator on the booking\'s own row', () => {
 		const { db, orgId, own } = await syncedGroup();
 		for (const state of ['declined', 'lapsed'] as const) {
 			await forOrg(db, orgId).update(schema.booking, { state }, eq(schema.booking.source_key, AVERY_ROW));
-			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'cleared' }] });
+			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'cleared' }] });
 		}
 		expect(await writes(db, orgId)).toEqual([]);
 	});
 
-	test('nothing is queued once Retriever, In field hands or Validated is filled', async () => {
+	test('nothing is queued once the booking\'s stack row has Signatures counted (2026-12-08)', async () => {
 		const { db, orgId, setCell, readAt, own } = await syncedGroup();
-		let at = 1;
-		for (const [header, value] of [['Retriever', 'Alex Sample'], ['In field hands', 10], ['Validated', 8]] as const) {
-			setCell('id2', header, value);
-			await readAt(secs(at++));
-			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'retrieved' }] });
-			setCell('id2', header, null);
-			await readAt(secs(at++));
-		}
+		// The old custody columns no longer stop the count.
+		setCell('id2', 'Retriever', 'Alex Sample');
+		await readAt(secs(1));
+		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
+		await forOrg(db, orgId).delete(schema.sheet_write);
+		// S0001 has Signatures counted on the made-up Sheet log; S0002 does not.
+		await forOrg(db, orgId).update(schema.booking, { stack_sheet_id: 'S0001' }, eq(schema.booking.source_key, AVERY_ROW));
+		expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'retrieved' }] });
 		expect(await writes(db, orgId)).toEqual([]);
-		// With custody back in nobody's hands, the count goes out again.
-		expect(await own('34')).toEqual({ queued: [CIRC], skipped: [] });
+		await forOrg(db, orgId).update(schema.booking, { stack_sheet_id: 'S0002' }, eq(schema.booking.source_key, AVERY_ROW));
+		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
+	});
+
+	test('the count lands in the column headed With circulator today, and Signatures reported after the rename', async () => {
+		const { db, orgId, g, cell, own } = await syncedGroup();
+		await own('12');
+		expect(await drainWrites(db, orgId, secs(1), g.writer, () => secs(1))).toEqual({ written: 1, failed: 0 });
+		expect(cell('id2', CIRC)).toBe(12);
+		const h = g.wb['Shifts'][0] as string[];
+		h[h.indexOf(CIRC)] = SR;
+		await own('14');
+		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
+		expect(g.wb['Shifts'].find((r) => r[h.indexOf('ID')] === 'id2')![h.indexOf(SR)]).toBe(14);
+	});
+
+	test('the after-shift check-in writes Status Went or No-show over Tentative or Confirmed only', async () => {
+		const { db, orgId, g, cell, setCell, readAt } = await syncedGroup();
+		// Avery's row reads Confirmed.
+		expect(await queueOwnRow(db, orgId, AVERY_ROW, { Status: 'Went' })).toEqual({ queued: ['Status'], skipped: [] });
+		const [w] = await writes(db, orgId);
+		expect(w.cells).toEqual({ Status: 'Went' });
+		expect(w.expect?.Status).toBe('Confirmed');
+		expect(await drainWrites(db, orgId, secs(1), g.writer, () => secs(1))).toEqual({ written: 1, failed: 0 });
+		expect(cell('id2', 'Status')).toBe('Went');
+		// A word typed by hand is left.
+		setCell('id3', 'Status', 'Rescheduled');
+		await readAt(secs(2));
+		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'No-show' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'typed-by-hand' }] });
 	});
 
 	test('three quick changes send one write', async () => {
 		const { own, pendingWrites } = await syncedGroup();
-		for (const n of ['30', '32', '34']) expect(await own(n)).toEqual({ queued: [CIRC], skipped: [] });
+		for (const n of ['30', '32', '34']) expect(await own(n)).toEqual({ queued: [SR], skipped: [] });
 		const pending = await pendingWrites();
 		expect(pending).toHaveLength(1);
-		expect(pending[0].cells).toEqual({ [CIRC]: '34' });
-		expect(pending[0].expect?.[CIRC]).toBe('');
+		expect(pending[0].cells).toEqual({ [SR]: '34' });
+		expect(pending[0].expect?.[SR]).toBe('');
 	});
 
 	test('a replace keeps the app\'s copy of the booking as it is now', async () => {
@@ -698,12 +727,12 @@ describe('With circulator on the booking\'s own row', () => {
 		const draining = drainWrites(db, orgId, secs(1), paused, () => secs(1));
 		await inCall;
 		// The taken write counts as the app's: the new one expects 34, and is not typed by hand.
-		expect(await own('36')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await own('36')).toEqual({ queued: [SR], skipped: [] });
 		release();
 		expect(await draining).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(34);
 		const all = (await writes(db, orgId)).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
-		expect(all.map((w) => [w.cells[CIRC], w.expect?.[CIRC]])).toEqual([['34', ''], ['36', '34']]);
+		expect(all.map((w) => [w.cells[SR], w.expect?.[SR]])).toEqual([['34', ''], ['36', '34']]);
 		expect(await drainWrites(db, orgId, secs(2), g.writer, () => secs(2))).toEqual({ written: 1, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(36);
 		expect((await writes(db, orgId)).filter((w) => w.held_at || w.given_up_at)).toEqual([]);
@@ -737,30 +766,30 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await draining).toEqual({ written: 2, failed: 0 });
 		expect(cell('id2', CIRC)).toBe(36);
 		const avery = (await writes(db, orgId)).find((w) => w.sheet_id === 'id2')!;
-		expect(avery.cells).toEqual({ [CIRC]: '36' });
+		expect(avery.cells).toEqual({ [SR]: '36' });
 	});
 
 	test('a write held or given up is not the app\'s last value', async () => {
 		const { db, orgId, own } = await syncedGroup();
 		await own('34');
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', CIRC)).toBe('34');
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', SR)).toBe('34');
 		await drainWrites(db, orgId, secs(1), scripted({ write: [{ ok: false, why: 'changed' }] }).writer);
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', CIRC)).toBeNull();
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', SR)).toBeNull();
 		await own('35', BLAKE_ROW);
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id3', CIRC)).toBe('35');
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id3', SR)).toBe('35');
 		await forOrg(db, orgId).update(schema.sheet_write, { given_up_at: secs(2) }, eq(schema.sheet_write.sheet_id, 'id3'));
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id3', CIRC)).toBeNull();
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id3', SR)).toBeNull();
 	});
 
 	test('a held or given-up write is not what the app knows of the cell', async () => {
 		const { db, orgId, own } = await syncedGroup();
 		await own('34');
 		await drainWrites(db, orgId, secs(1), scripted({ write: [{ ok: false, why: 'changed' }] }).writer);
-		expect(await knownCell(db, orgId, 'Shifts', 'id2', CIRC)).toBe('');
-		expect(await own('36')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await knownCell(db, orgId, 'Shifts', 'id2', SR)).toBe('');
+		expect(await own('36')).toEqual({ queued: [SR], skipped: [] });
 		const next = (await writes(db, orgId)).find((w) => !w.held_at)!;
-		expect(next.cells).toEqual({ [CIRC]: '36' });
-		expect(next.expect?.[CIRC]).toBe('');
+		expect(next.cells).toEqual({ [SR]: '36' });
+		expect(next.expect?.[SR]).toBe('');
 	});
 
 	test('a pending write is the app\'s last value', async () => {
@@ -768,10 +797,10 @@ describe('With circulator on the booking\'s own row', () => {
 		await own('34');
 		// A read that does not show it yet: the cell reads blank, the write still waits.
 		await readAt(secs(1));
-		expect(await own('36')).toEqual({ queued: [CIRC], skipped: [] });
+		expect(await own('36')).toEqual({ queued: [SR], skipped: [] });
 		const pending = await pendingWrites();
 		expect(pending).toHaveLength(1);
-		expect(pending[0].cells).toEqual({ [CIRC]: '36' });
+		expect(pending[0].cells).toEqual({ [SR]: '36' });
 	});
 
 	test('a replace keeps cells the new change leaves out, and the old expect', async () => {
@@ -799,9 +828,9 @@ describe('With circulator on the booking\'s own row', () => {
 		const { db, orgId, g, own } = await syncedGroup();
 		await own('34');
 		await drainWrites(db, orgId, secs(1), g.writer, () => secs(1));
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', CIRC)).toBe('34');
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', SR)).toBe('34');
 		await db.update(schema.org).set({ sync_since: secs(2) }).where(eq(schema.org.id, orgId));
-		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', CIRC)).toBeNull();
+		expect(await lastAppValue(db, orgId, 'Shifts', 'id2', SR)).toBeNull();
 	});
 
 	test('a formula in With circulator is tried again, then listed as not written', async () => {
@@ -822,7 +851,7 @@ describe('With circulator on the booking\'s own row', () => {
 	test('moved and mirror groups queue nothing', async () => {
 		for (const mode of ['moved', 'mirror'] as const) {
 			const { db, orgId, own } = await syncedGroup(mode);
-			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'not-synced' }] });
+			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'not-synced' }] });
 			expect(await writes(db, orgId)).toEqual([]);
 		}
 	});
@@ -830,7 +859,7 @@ describe('With circulator on the booking\'s own row', () => {
 	test('a booking with no row ID queues nothing', async () => {
 		const { db, orgId, own } = await syncedGroup();
 		await forOrg(db, orgId).update(schema.booking, { sheet_id: null, source_key: 'booking:made-up' }, eq(schema.booking.source_key, AVERY_ROW));
-		expect(await own('34', 'booking:made-up')).toEqual({ queued: [], skipped: [{ header: CIRC, why: 'no-row-id' }] });
+		expect(await own('34', 'booking:made-up')).toEqual({ queued: [], skipped: [{ header: SR, why: 'no-row-id' }] });
 		expect(await writes(db, orgId)).toEqual([]);
 	});
 
@@ -924,7 +953,7 @@ describe('With circulator on the booking\'s own row', () => {
 		});
 		// Second update before drain (`With circulator`) via replaceUntried keeps pre-change `Volunteer: ''`.
 		expect(
-			await replaceUntried(db, orgId, { tab: 'Shifts', sheetId: openId, cells: { [CIRC]: '25' }, expect: {} })
+			await replaceUntried(db, orgId, { tab: 'Shifts', sheetId: openId, cells: { [SR]: '25' }, expect: {} })
 		).toBe(true);
 		const [pending] = await writes(db, orgId);
 		expect(pending.expect?.Volunteer).toBe('');

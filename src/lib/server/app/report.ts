@@ -257,7 +257,7 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 	} else if (writesWorkbook(group.mode)) {
 		// The app's copy of the row carries the count the write sends, so a read before it lands keeps it.
 		await setBooking({ with_circulator: signatures });
-		const own = await queueOwnRow(t, orgId, bookingKey, { 'With circulator': String(signatures) });
+		const own = await queueOwnRow(t, orgId, bookingKey, { 'Signatures reported': String(signatures) });
 		if (own.queued.length > 0) queued = true;
 		else await setBooking({ with_circulator: booking.with_circulator });
 		// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
@@ -720,6 +720,8 @@ export async function sendReport(
 		else await scoped.insert(sr, { ...row, booking_key: bookingKey, person_key: booking.person_key, shift_key: booking.shift_key, started_at: now });
 		// An organizer's "late" stands when the volunteer says they went.
 		await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
+		// A synced group: Shifts Status takes Went or No-show (2026-12-08), only over Tentative or Confirmed.
+		if ((await queueOwnRow(t, orgId, bookingKey, { Status: went === 'no' ? 'No-show' : 'Went' })).queued.length > 0) sent.queued = true;
 		// A No takes back what an old part-way report's count put on the booking (moved), and nothing typed there since.
 		const old = report?.signatures ?? null;
 		if (went === 'no' && old !== null && appEdits(g.mode) && booking.signatures === old && booking.with_circulator === old) {
@@ -893,7 +895,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 }
 
 /**
- * The reports a person is offered on the own link (6.1, S12): bookings that
+ * The reports a person is offered on the scheduling link (6.1, S12): bookings that
  * held a spot, from the shift's end until `LATE.reportOfferDays` after, with no
  * finished report and custody not moved (R6: a read-only report is no ask), oldest first. `started` when a report is saved part way.
  * The offer only: the Pipeline keeps everyone until the signatures are back.

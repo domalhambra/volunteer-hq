@@ -59,7 +59,7 @@ export function statusWord(p: PersonOnShift, today: string, _zone = 'UTC'): Stat
 	return 'Booked';
 }
 
-/** The word the volunteer's own link shows for a booking in this state. One place, so the sign-up result page says the same. */
+/** The word the volunteer's scheduling link shows for a booking in this state. One place, so the sign-up result page says the same. */
 export const bookingStateWord: Record<string, string> = {
 	confirmed: 'Coming',
 	booked: 'Booked',

@@ -32,7 +32,7 @@ export const load: PageServerLoad = async (event) => {
 		if (!found) error(404, 'That plan is not on the list.');
 		// A run still waiting for a runner has no words to give a runner yet (PF20).
 		if (!found.run.runner) redirect(303, '/petition/sheets');
-		// G22: the runner message carries the runner's own link, which holds this run.
+		// G22: the runner message carries the runner's scheduling link, which holds this run.
 		const own = found.run.runner_key ? `${event.url.origin}/v/${await personToken(db, org.id, found.run.runner_key)}` : null;
 		const runnerPerson = found.run.runner_key ? await personDetail(db, org.id, found.run.runner_key, org.time_zone) : null;
 		const { runner: template } = await groupTemplates(db, org.id);

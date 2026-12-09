@@ -1,5 +1,5 @@
 /**
- * The own link's booking area as rows to show (spec 4.2, 4.3). Pure: the page
+ * The scheduling link's booking area as rows to show (spec 4.2, 4.3). Pure: the page
  * load passes what it read, and gets back the rows of one day and the words of
  * each picked shift. Links are built by the caller with picksQuery.
  */

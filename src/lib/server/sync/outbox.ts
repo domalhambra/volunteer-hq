@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
-import { ID_HEADER } from '../../workbook/shape';
+import { headerNames, ID_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
@@ -36,14 +36,18 @@ const TABLE_FOR_TAB = {
 	Shifts: schema.booking,
 	People: schema.person,
 	Locations: schema.place,
-	Events: schema.event,
-	Availability: schema.availability
+	Events: schema.event
 } as const;
 type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
 const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
 
 /** The People headers the app writes, and the person field each one holds. */
-export const PEOPLE_FIELD: Record<string, string> = { 'Requested buddy': 'requested_buddy' };
+export const PEOPLE_FIELD: Record<string, string> = {
+	'Requested buddy': 'requested_buddy',
+	// My usual days on the Volunteer Scheduling Page (2026-12-08).
+	'Usual days': 'usual_days',
+	'Usual times': 'usual_times'
+};
 
 async function groupOf(db: Db, orgId: string) {
 	// `org` has no org_id, so it is read by its id.
@@ -92,7 +96,7 @@ export async function knownCells(t: Db, orgId: string, tab: string, sheetId: str
 		const row = rows.find((r) => textOf(r.cells[idCol]) === sheetId);
 		if (row)
 			for (const h of headers) {
-				const col = columnOf(columns, h);
+				const col = columnOf(columns, h, tab);
 				if (col !== undefined) out[h] = cellText(row.cells[col]);
 			}
 	}
@@ -281,23 +285,40 @@ export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cl
 
 const filled = (v: string | null) => (v ?? '').trim() !== '';
 
+/** The Status words the after-shift check-in may write over (2026-12-08): a booking still held, not a word typed after. */
+const STATUS_OVER = ['tentative', 'confirmed'];
+
+/** The Sheet log ID of a booking's stack: its Stack ID, else the stack its sheets plan names. */
+async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferSelect): Promise<string | null> {
+	if (filled(b.stack_sheet_id)) return b.stack_sheet_id!.trim();
+	const scoped = forOrg(t, orgId);
+	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+	if (!plan?.stack_id) return null;
+	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
+	return stack?.sheet_log_id ?? null;
+}
+
 /**
- * Queues cells on a booking's own Shifts row, found by its ID (W2): With
- * circulator. Nothing for a group that does not write its workbook, for a
- * booking with no row ID, for a booking the app cleared (a no or a lapse: its
- * row reads open again and may be another person's next), or once custody has moved (a Retriever, In field hands
- * or Validated on the row: a later count would be counted twice on Home). A
- * cell is skipped when it holds a value that is not the app's last (Dennis
- * typed it); otherwise it is written expecting the cell as the app last knew it
- * (`knownCell`), replacing an untried write for the row (`replaceUntried`) or
- * queued as a new update. In the caller's transaction; the caller drains after
- * it commits.
+ * Queues cells on a booking's own Shifts row, found by its ID (W2): Signatures
+ * reported (With circulator before the rename; `columnOf` finds either), and
+ * since the pipeline restructure (2026-12-08) Status Went or No-show from the
+ * after-shift check-in. Nothing for a group that does not write its workbook,
+ * for a booking with no row ID, or for a booking the app cleared (a no or a
+ * lapse: its row reads open again and may be another person's next). The count
+ * is skipped once the booking's stack row on the Sheet log has Signatures
+ * counted (a later count would be counted twice on Home). Status is written
+ * only over Tentative or Confirmed; any other word is left (typed by hand). A
+ * count cell is skipped when it holds a value that is not the app's last
+ * (Dennis typed it). Each is written expecting the cell as the app last knew
+ * it (`knownCell`), replacing an untried write for the row (`replaceUntried`)
+ * or queued as a new update. In the caller's transaction; the caller drains
+ * after it commits.
  */
 export async function queueOwnRow(
 	t: Db,
 	orgId: string,
 	bookingKey: string,
-	cells: { 'With circulator': string }
+	cells: { 'Signatures reported'?: string; Status?: 'Went' | 'No-show' }
 ): Promise<{ queued: string[]; skipped: OwnRowSkip[] }> {
 	const headers = Object.keys(cells);
 	const none = (why: OwnRowSkip['why']) => ({ queued: [], skipped: headers.map((header) => ({ header, why })) });
@@ -307,17 +328,29 @@ export async function queueOwnRow(
 	const sheetId = b ? rowIdOf(b) : null;
 	if (!b || !sheetId) return none('no-row-id');
 	if (schema.CLEARED.includes(b.state)) return none('cleared');
-	if (filled(b.retriever) || b.in_field_hands !== null || b.validated !== null) return none('retrieved');
 
 	const send: Cells = {};
 	const expect: Cells = {};
 	const skipped: OwnRowSkip[] = [];
-	for (const [header, value] of Object.entries(cells)) {
+	for (const [header, value] of Object.entries(cells) as [string, string][]) {
 		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
-		const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
-		if (known.trim() !== '' && (last === null || !same(known, last))) {
-			skipped.push({ header, why: 'typed-by-hand' });
-			continue;
+		if (header === 'Status') {
+			if (same(known, value)) continue;
+			if (!STATUS_OVER.includes(known.trim().toLowerCase())) {
+				skipped.push({ header, why: 'typed-by-hand' });
+				continue;
+			}
+		} else {
+			const stackRow = await stackRowOf(t, orgId, b);
+			if (stackRow && (await knownCell(t, orgId, SHEET_LOG_TAB, stackRow, 'Signatures counted')).trim() !== '') {
+				skipped.push({ header, why: 'retrieved' });
+				continue;
+			}
+			const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
+			if (known.trim() !== '' && (last === null || !same(known, last))) {
+				skipped.push({ header, why: 'typed-by-hand' });
+				continue;
+			}
 		}
 		send[header] = value;
 		expect[header] = known;
@@ -594,11 +627,18 @@ export async function reapplyPending(t: Db, orgId: string): Promise<number> {
 const KEPT = (table: TabTable) => schema.KEPT_ON_READ[getTableName(table)] ?? [];
 
 const textOf = (v: unknown) => String(v ?? '').trim();
-/** The column of a header on a read tab: an exact match first, then equal under `norm`. */
-export function columnOf(columns: Record<string, number>, header: string): number | undefined {
-	if (header in columns) return columns[header];
-	const found = Object.keys(columns).find((h) => norm(h) === norm(header));
-	return found === undefined ? undefined : columns[found];
+/**
+ * The column of a header on a read tab: an exact match first, then equal under
+ * `norm`; then the same for each other name the header goes by on `tab`
+ * (`headerNames`), so a write queued under an old name still finds its column.
+ */
+export function columnOf(columns: Record<string, number>, header: string, tab = ''): number | undefined {
+	for (const each of headerNames(tab, header)) {
+		if (each in columns) return columns[each];
+		const found = Object.keys(columns).find((h) => norm(h) === norm(each));
+		if (found !== undefined) return columns[found];
+	}
+	return undefined;
 }
 
 async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: string; column: string }[]> {
@@ -648,7 +688,7 @@ async function parity(db: Db, orgId: string): Promise<{ tab: string; recordKey: 
 			missing.add(`${c.tab}\n${c.sheetId}`);
 			continue;
 		}
-		const col = columnOf(columns, c.column);
+		const col = columnOf(columns, c.column, c.tab);
 		if (col === undefined || same(row.cells[col], c.value)) continue;
 		// A Sheet log cell Dennis typed other words into is an "other words" item, not a parity one.
 		if (c.tab === SHEET_LOG_TAB && textOf(row.cells[col]) !== '') continue;

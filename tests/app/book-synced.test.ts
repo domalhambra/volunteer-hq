@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { answer, CONFIRM_LATER, JUST_TAKEN, lapsePencils, placePerson, SETUP_FIRST, takeSpots } from '../../src/lib/server/app/book';
+import { answer, CONFIRM_LATER, JUST_TAKEN, lapsePencils, placePerson, takeSpots } from '../../src/lib/server/app/book';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
@@ -14,7 +14,7 @@ import { clockCell, dateCell } from '../../src/lib/server/sync/shiftCells';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
 import { locate, TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
-import { makeWorkbook } from '../fixtures/workbook';
+import { makeWorkbook, OLD_SHIFTS_HEADERS } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { asTyped, sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -184,10 +184,19 @@ describe('booking in a synced group', () => {
 		expect((await offered())[PLAZA_LATE]).toBe(1);
 	});
 
-	test('a person without the Onboarding form on file is not offered a booking', async () => {
+	test('book-first: a person on People with Onboarding form on file blank books Tentative', async () => {
+		expect((await openSpots(db, await group(), NOW, 14, DEVON)).map((s) => s.key)).toContain(PLAZA_LATE);
+		const w = scripted();
+		const done = await book(DEVON, PLAZA_LATE, w);
+		expect(done).toMatchObject({ ok: true });
+		expect(await bookingOf(DEVON, PLAZA_LATE)).toMatchObject({ state: 'booked' });
+		expect(w.calls[0].args[3]).toEqual({ Volunteer: 'Devon Testwell', Status: 'Tentative' });
+	});
+
+	test('an archived person is still not booked', async () => {
+		await forOrg(db, orgId).update(schema.person, { archived: true }, eq(schema.person.source_key, DEVON));
 		expect(await openSpots(db, await group(), NOW, 14, DEVON)).toEqual([]);
-		expect((await openSpots(db, await group(), NOW, 14, CASEY)).map((s) => s.key)).toContain(PLAZA_LATE);
-		expect(await book(DEVON, PLAZA_LATE)).toEqual({ ok: false, why: SETUP_FIRST });
+		expect(await book(DEVON, PLAZA_LATE)).toEqual({ ok: false, why: 'That person is not on your list.' });
 		expect(await writes()).toHaveLength(0);
 	});
 
@@ -586,7 +595,7 @@ describe('a cleared row is filled again', () => {
 
 describe('written rows read back the same', () => {
 	test('dates, starts and ends the app writes read back as the same shift', () => {
-		const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Volunteer', 'Status', ...TABS.shifts.headers.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
+		const headers = ['Date', 'Start', 'End', 'Time', 'Location', 'Volunteer', 'Status', ...OLD_SHIFTS_HEADERS.filter((h) => !['Date', 'Time', 'Location', 'Volunteer', 'Status'].includes(h))];
 		const cases: [string, string, string][] = [
 			['2025-12-05', '09:00', '12:00'],
 			['2026-01-31', '19:30', '20:30'],
@@ -643,7 +652,7 @@ describe('written rows read back the same', () => {
 });
 
 describe('book every pick and its sheets answer in a synced group', () => {
-	test('a sheets answer with two picks queues the plan writes and fills open rows, adding none', async () => {
+	test('a sheets answer with two picks saves both plans and fills open rows, adding none', async () => {
 		// The Shifts tab with the two plan columns at its right end.
 		const withPlan = synced();
 		withPlan['Shifts'] = withPlan['Shifts'].map((r, i) => (i === 0 ? [...r, 'Sheets plan', 'Return plan'] : [...r, null, null]));
@@ -665,14 +674,14 @@ describe('book every pick and its sheets answer in a synced group', () => {
 		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
 		expect(plans.filter((p) => p.has === 'pickup' && p.sheets === 5)).toHaveLength(2);
 
-		// The plan writes were queued with the bookings and flushed after the commit: each booked row says the plan.
+		// Since 2026-12-08 the plan words stay off Shifts: the Sheet log carries the plan, and Stack ID links the row.
 		const sent = await writes();
-		expect(sent.filter((w) => 'Sheets plan' in w.cells)).toHaveLength(2);
+		expect(sent.filter((w) => 'Sheets plan' in w.cells || 'Return plan' in w.cells)).toHaveLength(0);
 		for (const shiftKey of [PLAZA_LATE, PLAZA_EARLY]) {
 			const b = await bookingOf(CASEY, shiftKey);
 			expect(b.state).toBe('booked');
 			expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
-			expect(cellOf(g, b.sheet_id!, 'Sheets plan')).toBe('Will pick up');
+			expect(cellOf(g, b.sheet_id!, 'Sheets plan') ?? '').toBe('');
 		}
 		// A booking fills an open row and never adds one.
 		expect(sent.every((w) => w.kind === 'update')).toBe(true);

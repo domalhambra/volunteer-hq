@@ -5,7 +5,7 @@ import {
 	type FetchOptions,
 	type TokenProvider
 } from '../mirror/fetch';
-import { ID_HEADER, TABS, type Cell } from '../../workbook/shape';
+import { headerNames, ID_HEADER, TABS, type Cell } from '../../workbook/shape';
 import { norm } from '../../workbook/keys';
 import { isBlank, parseDate } from '../../workbook/cells';
 
@@ -119,10 +119,19 @@ async function readHeaders(
 	return ((body.values?.[0] ?? []) as unknown[]).map((c) => String(c ?? ''));
 }
 
-/** The 0-based column of a header, or -1. An exact trimmed match first, then equal under `norm`. */
-function columnOf(headers: string[], name: string): number {
-	const exact = headers.findIndex((h) => h.trim() === name.trim());
-	return exact >= 0 ? exact : headers.findIndex((h) => norm(h) === norm(name));
+/**
+ * The 0-based column of a header, or -1. An exact trimmed match first, then
+ * equal under `norm`; then the same for each other name the header goes by on
+ * the tab (`headerNames`), so a write lands before and after a rename.
+ */
+function columnOf(headers: string[], name: string, tab: string): number {
+	for (const each of headerNames(tab, name)) {
+		const exact = headers.findIndex((h) => h.trim() === each.trim());
+		if (exact >= 0) return exact;
+		const loose = headers.findIndex((h) => norm(h) === norm(each));
+		if (loose >= 0) return loose;
+	}
+	return -1;
 }
 
 const text = (v: unknown) => String(v ?? '').trim();
@@ -226,8 +235,8 @@ async function readRowCells(
 	| { ok: false; why: 'no-row' | 'no-column' | 'duplicate' }
 > {
 	const headers = await readHeaders(g, sheet, tab);
-	const idCol = columnOf(headers, ID_HEADER);
-	const cols = names.map((name) => columnOf(headers, name));
+	const idCol = columnOf(headers, ID_HEADER, tab);
+	const cols = names.map((name) => columnOf(headers, name, tab));
 	if (idCol < 0 || cols.some((c) => c < 0)) return { ok: false, why: 'no-column' };
 
 	const letter = columnLetter(idCol);
@@ -337,8 +346,8 @@ export async function appendRow(
 	const sheet = encodeURIComponent(workbookId);
 	return finish(async () => {
 		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER);
-		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name), value }));
+		const idCol = columnOf(headers, ID_HEADER, tab);
+		const placed = Object.entries(cells).map(([name, value]) => ({ col: columnOf(headers, name, tab), value }));
 		if (idCol < 0 || placed.some((c) => c.col < 0)) return { ok: false, why: 'no-column' };
 		const columns = [idCol, ...placed.map((c) => c.col)];
 		const body = await g.get(`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=FORMULA`);
@@ -351,7 +360,7 @@ export async function appendRow(
 		if (mine === 0 && opts.when) {
 			const { [ID_HEADER]: whenId, ...want } = opts.when;
 			const rows = grid.slice(firstData).filter((row) => text(row?.[idCol]) === whenId);
-			const ready = rows.length === 1 && Object.entries(want).every(([name, value]) => columnOf(headers, name) >= 0 && text(rows[0][columnOf(headers, name)]) === value);
+			const ready = rows.length === 1 && Object.entries(want).every(([name, value]) => columnOf(headers, name, tab) >= 0 && text(rows[0][columnOf(headers, name, tab)]) === value);
 			if (!ready) return { ok: false, why: 'waiting' };
 		}
 		let last = firstData - 1;
@@ -401,7 +410,7 @@ export async function stampIds(
 	const sheet = encodeURIComponent(workbookId);
 	try {
 		const headers = await readHeaders(g, sheet, tab);
-		const idCol = columnOf(headers, ID_HEADER);
+		const idCol = columnOf(headers, ID_HEADER, tab);
 		if (idCol < 0) return stamps.map(() => ({ ok: false, why: 'no-column' }));
 		const body = await g.get(
 			`${API}/${sheet}/values/${encodeURIComponent(quoteTab(tab))}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`

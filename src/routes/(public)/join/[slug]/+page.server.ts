@@ -20,8 +20,8 @@ const setupLink = (group: Group, slug: string) => group.setup_form_url ?? (appEd
 
 /**
  * The sign-up link (spec 5): it only finds the person. It never books and never
- * creates a person, in any mode. A found, reviewed person goes to their own
- * link; a held one sees the pending words; anyone else is sent to the Onboarding form.
+ * creates a person, in any mode. A found, reviewed person goes to their
+ * scheduling link; a held one sees the pending words; anyone else is sent to the Onboarding form.
  */
 export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(getDb(), event.params.slug);
@@ -50,8 +50,8 @@ export const actions: Actions = {
 		// What was typed comes back only to the person who typed it, never into a log or the address.
 		if (!person) return fail(400, { screen: 'notfound' as const, who, setupUrl: setupLink(group, event.params.slug) });
 		if (isHeld(person)) return { screen: 'pending' as const };
-		// Their existing own link, or one made the way the app makes them (`personToken`, untracked like every link).
-		// A synced group's Setup-form gate (D12) stays on the own link, which shows it in place of the calendar.
+		// Their existing scheduling link, or one made the way the app makes them (`personToken`, untracked like every link).
+		// Book-first (2026-12-08): anyone on People books there; the Onboarding form gates sheets only.
 		// Under the group's lock, so two finds at once make one link.
 		const token = await inGroup(db, group.id, (t) => personToken(t, group.id, person.source_key));
 		redirect(303, `/v/${token}?first=1`);

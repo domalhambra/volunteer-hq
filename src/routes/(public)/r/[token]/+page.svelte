@@ -9,5 +9,5 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<!-- G22: an old runner link either goes to the runner's own link or shows the way back. -->
+<!-- G22: an old runner link either goes to the runner's scheduling link or shows the way back. -->
 <TurnedOff off={data} />

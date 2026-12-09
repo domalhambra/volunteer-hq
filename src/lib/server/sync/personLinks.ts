@@ -10,7 +10,7 @@ import { queueWrite, replaceUntried } from './outbox';
 
 /**
  * People's Web app link column (spec 2026-12-07-people-link-column-design.md):
- * a synced group writes each volunteer's own link there, by the row's ID. The
+ * a synced group writes each volunteer's scheduling link there, by the row's ID. The
  * app is the column's only writer, so a cell that differs is written again.
  * Never logs a link: callers log counts.
  */

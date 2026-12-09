@@ -53,7 +53,7 @@
 		<section class="paper panel">
 			<div class="plate"><h2>What happens next</h2></div>
 			<ol class="steps">
-				<li><strong>Today or tomorrow:</strong> your organizer sends you a link to your own page. Keep it: it shows your spots and lets you change them.</li>
+				<li><strong>Today or tomorrow:</strong> your organizer sends you your scheduling link. Keep it: it shows your spots and lets you change them.</li>
 				<li><strong>Two days before each spot:</strong> a message asks if you are still coming. Answer from the link in it, and the spot is Confirmed.</li>
 				{#if sheetsStep}
 					<li>{sheetsStep}</li>

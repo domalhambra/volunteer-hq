@@ -316,17 +316,18 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(body).toContain(`?pick=${enc(MARKET_NEXT)}&amp;step=check&amp;swap=${enc(key)}`);
 	});
 
-	test('a synced group: no Change to another shift, and the Onboarding form gate replaces the booking area', async () => {
+	test('a synced group: no Change to another shift, and book-first: no Onboarding form gate on the booking area', async () => {
 		db = await testDb();
 		held.db = db;
 		orgId = await seededGroup(db, withSetupForms(makeWorkbook(), ['Blake Sample']));
 		await db.update(schema.org).set({ mode: 'synced', setup_form_url: 'https://forms.example.org/setup' }).where(eq(schema.org.id, orgId));
 		const blake = text((await page(await personToken(db, orgId, BLAKE))).body);
 		expect(blake).not.toContain('Change to another shift');
+		// Devon has no Onboarding form on file and still sees the calendar (2026-12-08).
 		const devon = await page(await personToken(db, orgId, DEVON));
-		expect(text(devon.body)).toContain('Fill in the volunteer sign-up form first.');
-		expect(text(devon.body)).toContain('Open the volunteer sign-up form');
-		expect(devon.body).not.toMatch(/class="cal[ "]/);
+		expect(text(devon.body)).not.toContain('Fill in the volunteer sign-up form first.');
+		expect(devon.body).toContain('id="open-spots"');
+		expect(devon.body).toMatch(/class="cal[ "-]/);
 	});
 
 	test('a buddy invitation adds the shift to the tray instead of booking it', async () => {
@@ -560,5 +561,44 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		const other = await personToken(db, orgId, BLAKE);
 		await book(other, { pick: [MARKET_NEXT], have: '1' });
 		expect(text((await page(other, `?done=${enc(MARKET_NEXT)}`)).body)).not.toContain('Petition sheets');
+	});
+});
+
+describe('My usual days (2026-12-08)', () => {
+	test('the block shows the chips, ticks what is on file, and has no primary key of its own', async () => {
+		await db.update(schema.person).set({ usual_days: 'Thursdays and Saturdays', usual_times: '10am–2pm' }).where(eq(schema.person.source_key, BLAKE));
+		const token = await personToken(db, orgId, BLAKE);
+		const { body } = await page(token);
+		const block = body.slice(body.indexOf('id="usual-days"'));
+		expect(text(block)).toContain('My usual days');
+		expect(text(block)).toContain('Usually Thu, Sat, 10am–2pm. Change them any time.');
+		for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) expect(block).toContain(`value="${d}"`);
+		for (const t of ['7am–10am', '10am–2pm', '2pm–6pm', '6pm or later']) expect(block).toContain(`value="${t}"`);
+		expect(block).toMatch(/value="Thu" checked/);
+		expect(block).toMatch(/value="10am–2pm" checked/);
+		expect(block).not.toMatch(/value="Mon" checked/);
+		// A plain POST form: it works without script.
+		expect(block).toContain('method="POST" action="?/usualdays"');
+		expect(primaries(block.slice(0, block.indexOf('</section>')))).toBe(0);
+	});
+
+	test('a person with no usual days is asked to pick them', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token);
+		expect(text(body)).toContain('Pick the days and times you can usually go out. Change them any time.');
+	});
+
+	test('Save writes the chips as the workbook holds them and comes back to the block', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const r = await outcome(async () => own.actions.usualdays((await ev(token, `/v/${token}`, { day: ['Sat', 'Mon'], time: ['6pm or later', '10am–2pm'] })) as never));
+		expect(r.thrown).toMatchObject({ status: 303 });
+		expect((r.thrown as { location: string }).location).toBe(`/v/${token}?done=${encodeURIComponent('Saved your usual days.')}#usual-days`);
+		const [p] = await db.select().from(schema.person).where(eq(schema.person.source_key, BLAKE));
+		expect(p).toMatchObject({ usual_days: 'Mon, Sat', usual_times: '10am–2pm, 6pm or later' });
+	});
+
+	test('a link that is off saves nothing', async () => {
+		const r = await outcome(async () => own.actions.usualdays((await ev('x'.repeat(43), '/v/x', { day: 'Mon' })) as never));
+		expect(r.thrown?.status).toBe(404);
 	});
 });

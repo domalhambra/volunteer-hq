@@ -215,7 +215,7 @@ export const load: PageServerLoad = async (event) => {
 		.sort()
 		.pop();
 	const moved = appEdits(org.mode);
-	// A person's own link: synced or moved, never mirror (no volunteer pages there).
+	// A person's scheduling link: synced or moved, never mirror (no volunteer pages there).
 	const links = canChange(org.mode);
 	// The stop marker (Task 15): the strip and the next step.
 	const marks = await personStops(getDb(), org, new Date());

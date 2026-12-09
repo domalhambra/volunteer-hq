@@ -17,7 +17,83 @@ function rows(headers: readonly string[], data: Record<string, Cell | undefined>
 	return data.map((record) => headers.map((header) => record[header] ?? null));
 }
 
-const peopleHeaders = [...TABS.people.headers];
+/**
+ * The live layout before the pipeline restructure (2026-12-08): old header
+ * names and every column phase 4 deletes. The app reads it as well as the new
+ * one (`NEW_HEADERS`).
+ */
+export const OLD_PEOPLE_HEADERS = [
+	'Name',
+	'Best phone',
+	'Email',
+	'Status',
+	'Last contact',
+	'Next step',
+	"Ankit's category",
+	'Volunteer prospect',
+	'Wants to petition near',
+	'Home quadrant',
+	'Home address',
+	'ZIP',
+	'DC resident',
+	'Notes',
+	'Ward',
+	'List year',
+	'VAN ID',
+	'Unit',
+	'Drop-off instructions',
+	'Usual days',
+	'Usual times',
+	'Onboarded',
+	'Collect next'
+] as const;
+export const OLD_SHIFTS_HEADERS = [
+	'Date',
+	'Time',
+	'Location',
+	'Spots',
+	'Volunteer',
+	'Status',
+	'Wants to petition near',
+	'Confirmed',
+	'Signatures',
+	'Notes',
+	'Campaign contact',
+	'Retriever',
+	'Deliverer',
+	'With circulator',
+	'In field hands',
+	'Validated'
+] as const;
+export const OLD_SHEET_LOG_HEADERS = [
+	'ID',
+	'Circulator',
+	'Sheets',
+	'Plan to deliver',
+	'Delivered on',
+	'Who delivers',
+	'Deliver to',
+	'Due back',
+	'Picked up on',
+	'Who picks up',
+	'Pick up at',
+	'Signatures reported',
+	'Reported on',
+	'Signatures counted',
+	'Petition Keeper',
+	'Keeper received on',
+	'Signatures verified',
+	'Notes'
+] as const;
+
+/** The same tabs after phase 4 (plan section 9), as far as the app reads them. */
+export const NEW_HEADERS = {
+	People: [...TABS.people.headers],
+	Shifts: [...TABS.shifts.headers, 'Day-before call', 'Caller', 'ID', 'Buddy', 'Stack ID'],
+	'Sheet log': ['ID', 'Status', ...TABS.sheetLog.headers.slice(1), 'Reported on shifts']
+};
+
+const peopleHeaders: string[] = [...OLD_PEOPLE_HEADERS];
 const people = [
 	{
 		Name: 'Avery Example',
@@ -96,7 +172,7 @@ const people = [
 	}
 ];
 
-const shiftHeaders = TABS.shifts.headers;
+const shiftHeaders = OLD_SHIFTS_HEADERS;
 const shifts = [
 	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed', Confirmed: true, Signatures: 12 },
 	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Asked', Confirmed: false },
@@ -142,7 +218,7 @@ const priorities = [
  * and ID is stamped; the rest is typed. Avery has one stack back and one out,
  * Casey one out (due back a week after delivery), Blake a request waiting to go out.
  */
-const sheetLogHeaders = ['ID', 'Status', ...TABS.sheetLog.headers.slice(1)];
+const sheetLogHeaders = ['ID', 'Status', ...OLD_SHEET_LOG_HEADERS.slice(1)];
 const sheetLog = [
 	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Pick up at': 'Test Plaza', 'Signatures reported': 30, 'Reported on': THU, 'Signatures counted': 31 },
 	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Due back': NEXT_MON, 'Who picks up': 'Blake Sample', 'Signatures reported': 20, 'Reported on': THU, Notes: 'Made up' },
@@ -276,6 +352,39 @@ const editHeaderRow = (workbook: Workbook, tab: string, edit: (row: Cell[]) => C
 /** A copy with the tab's header row changed one header's text. */
 export function withRenamedHeader(workbook: Workbook, tab: string, from: string, to: string) {
 	return editHeaderRow(workbook, tab, (row) => row.map((c) => (c === from ? to : c)));
+}
+
+/** A copy without the named columns (header and data), found by header text. */
+export function withoutColumns(workbook: Workbook, tab: string, headers: readonly string[]) {
+	const headerIndex = headerRowOf(tab) - 1;
+	const header = workbook[tab][headerIndex];
+	const drop = new Set(headers.map((h) => header.indexOf(h)).filter((i) => i >= 0));
+	return { ...workbook, [tab]: workbook[tab].map((row) => row.filter((_, i) => !drop.has(i))) };
+}
+
+/** The header renames of phase 3 of the pipeline restructure (2026-12-08): tab, old, new. */
+export const RENAMES: [string, string, string][] = [
+	['People', 'Best phone', 'Phone'],
+	['Shifts', 'With circulator', 'Signatures reported'],
+	['Shifts', 'Confirmed', 'Day-before call'],
+	['Shifts', 'Deliverer', 'Caller']
+];
+
+/** The columns phase 4 deletes, per tab, as far as the made-up workbook has them. */
+export const DROPPED: Record<string, string[]> = {
+	People: ['Onboarded'],
+	Shifts: ['Wants to petition near', 'Signatures', 'Campaign contact', 'Retriever', 'In field hands', 'Validated'],
+	'Sheet log': ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
+};
+
+/** A copy with the phase 3 renames: the new headers in place of the old. */
+export function withNewHeaders(workbook: Workbook = makeWorkbook()): Workbook {
+	return RENAMES.reduce((wb, [tab, from, to]) => withRenamedHeader(wb, tab, from, to), workbook);
+}
+
+/** A copy with the phase 3 renames and the phase 4 deletions. */
+export function withNewLayout(workbook: Workbook = makeWorkbook()): Workbook {
+	return Object.entries(DROPPED).reduce((wb, [tab, headers]) => withoutColumns(wb, tab, headers), withNewHeaders(workbook));
 }
 
 /** A copy with two whole columns (header and data) swapped, found by header text. */
@@ -473,7 +582,7 @@ export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook 
  * workbook), reading Yes for each made-up name listed and blank for the rest.
  */
 export function withSetupForms(workbook: Workbook, onFile: string[]): Workbook {
-	const at = TABS.people.headers.indexOf('Onboarded');
+	const at = OLD_PEOPLE_HEADERS.indexOf('Onboarded');
 	const grid = withExtraColumn(workbook, 'People', 'Setup form on file', at)['People'];
 	const name = grid[0].indexOf('Name');
 	return { ...workbook, People: grid.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: onFile.includes(String(row[name])) ? 'Yes' : null }))) };

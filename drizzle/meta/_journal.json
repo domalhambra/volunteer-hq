@@ -281,6 +281,13 @@
       "when": 1796723634387,
       "tag": "0039_useful_wallflower",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796804085345,
+      "tag": "0040_pretty_stone_men",
+      "breakpoints": true
     }
   ]
 }

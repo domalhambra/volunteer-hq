@@ -243,11 +243,11 @@ a "needs you" item. It appears in What changed and at the top of People.
 **Requested buddy.** Dennis, 2026-12-06; Dom's rulings the same day. A person's
 request is one text, People's "Requested buddy" (column Z); Shifts' column of
 the same name is a workbook formula that looks it up, and the app never writes
-it. A volunteer types it on their own link; an organizer types or picks it on
+it. A volunteer types it on their scheduling link; an organizer types or picks it on
 the person page in a moved group, and on People in a synced or mirror one. A
 synced group writes the volunteer's text to People by the row's hidden ID. It
 matches when exactly one other person on People has that whole name, ignoring
-case and spaces. A match shows the request on the buddy's own link, "with
+case and spaces. A match shows the request on the buddy's scheduling link, "with
 <first>" on the asker's schedule row, and, after an organizer books the asker,
 Book <buddy> too (a spot left), or where the buddy is booked that day (Move
 <buddy> here, moved groups). A name that matches no one, two people, or the
@@ -303,11 +303,11 @@ there", "I can't make it", the ask link and the runner's two buttons.
 ## 9. Privacy
 
 - A volunteer sees their own details and the open spots. A volunteer sees a shift partner's first name only.
-- Requested buddy (Dom, 2026-12-06): a volunteer never sees a name from People. No picker, no suggestions, no "did you mean", and no word on whether the typed name matched. A buddy's own link names the asker by first name only, with the asker's shift. The asker's own page never shows the name they typed.
-- An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's own page and in any calendar view for volunteers. Dom, 2026-12-03.
+- Requested buddy (Dom, 2026-12-06): a volunteer never sees a name from People. No picker, no suggestions, no "did you mean", and no word on whether the typed name matched. A buddy's scheduling link names the asker by first name only, with the asker's shift. The asker's Volunteer Scheduling Page never shows the name they typed.
+- An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's Volunteer Scheduling Page and in any calendar view for volunteers. Dom, 2026-12-03.
 - A viewer sees short names. No phones, no addresses, no notes.
 - A runner gets one volunteer's address, in one message, for one errand.
-- Private events are hidden from the sign-up page and the open-spots list, from the week email by default, and from viewers unless an organizer turns that on for a viewer. A volunteer whom the organizer books onto a private event sees it on their own page and its messages are written for the organizer to send. Since 2026-12-07 there are no invite-only events in the workbook: an event read from Places is never private (Dom). An event the organizer adds in the app can still be private.
+- Private events are hidden from the sign-up page and the open-spots list, from the week email by default, and from viewers unless an organizer turns that on for a viewer. A volunteer whom the organizer books onto a private event sees it on their Volunteer Scheduling Page and its messages are written for the organizer to send. Since 2026-12-07 there are no invite-only events in the workbook: an event read from Places is never private (Dom). An event the organizer adds in the app can still be private.
 - Notes and Good to know labels are for organizers only.
 - Personal links are long random tokens. A link can be turned off and replaced.
 - The shared "when are you free" link shows nothing about any person. The page asks for an email address and fills nothing in. "Pick an open spot now" on that page books nothing on a typed address: it records the request, and the organizer sends that person their link.
@@ -371,6 +371,27 @@ find, and tries again at the next read.
 Status mapping: Asked becomes Pencilled in. Tentative becomes Booked. Confirmed
 stays Confirmed. Moved and Cancelled stay on the person's history.
 
+**Pipeline restructure (2026-12-08).** Change list:
+`docs/superpowers/plans/2026-12-08-pipeline-restructure.md`; decisions under
+that date in `docs/decisions.md`. The volunteer's page is the **Volunteer
+Scheduling Page** and its address the **scheduling link**. Status alone decides
+a booking (Shifts' Confirmed becomes Day-before call, read for nothing).
+Status **Went** and **No-show** read as Confirmed with the after-shift record
+set. The app reads old and new headers (People Phone or Best phone; Shifts
+Day-before call or Confirmed, Caller or Deliverer, Signatures reported or With
+circulator) and treats the columns phase 4 deletes as optional; Availability is
+read only while the tab exists. Anyone on People can book (book-first; the
+Onboarding form on file gates sheets only). In a synced group the app writes
+Shifts **Buddy** ("Wants one", or the typed name when it equals exactly one
+People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
+row), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
+**Signatures reported** from the report, and People **Usual days** and **Usual
+times** from My usual days (the chip words, comma separated). The app's writes
+to Status after the shift sit beside W2 to W13 of the sheets-at-sign-up spec:
+only over Tentative or Confirmed, never over a word typed by hand. The "when are
+you free" page and the "Who is free next week" email are gone; `/free/...`
+redirects to My usual days or the sign-up link.
+
 **Moving over.** One button in Settings, for an organizer. The app reads the
 workbook one last time, shows the counts, and asks for a typed yes. After that
 the app stops reading the workbook, turns on editing, volunteer pages and
@@ -402,7 +423,7 @@ stored nowhere. This is the one exception to rule 1.
   - **Turned in** is the count on sheets the campaign now holds, from handoffs to the campaign. Filing with an election board is outside version 1.
   - **Validated** is the count the campaign checked and found good. An organizer records it with "Record a check" on the progress page: the date, how many were checked, how many were good. It is stored in `signature_batch`.
 - "In hand" is validated plus turned in and not yet checked. Signatures still with volunteers are shown as an estimate and are not in the count.
-- A sheet request comes from the sign-up page, from the volunteer's own page, or from an organizer on the person's page.
+- A sheet request comes from the sign-up page, from the volunteer's Volunteer Scheduling Page, or from an organizer on the person's page.
 - The progress page follows the dataviz rules used for the mockup: one headline number, a unit grid, a pace line, a forecast, ranked bars, a table view of every chart, and no meaning carried by color alone.
 - A person can be marked "Can deliver and pick up petition sheets". Those people are the runners offered on screen 28. People who cover the volunteer's part of town come first. The app measures no distances.
 - A delivery or pickup is a plan first. The sheets and counts change only when it is marked done, by the runner from the link in the message or by the organizer.

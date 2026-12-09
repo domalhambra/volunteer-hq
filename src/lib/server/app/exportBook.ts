@@ -56,7 +56,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 	type P = typeof schema.person.$inferSelect;
 	sheet(book, 'People', [
 		col<P>('Name', (p) => p.name),
-		col<P>('Best phone', (p) => p.phone),
+		col<P>('Phone', (p) => p.phone),
 		col<P>('Email', (p) => p.email),
 		col<P>('Status', (p) => p.status),
 		col<P>('Last contact', (p) => p.last_contact),
@@ -297,9 +297,7 @@ const PLANNED = {
 	'Who delivers': 'whoDelivers',
 	'Deliver to': 'deliverTo',
 	'Who picks up': 'whoPicksUp',
-	'Pick up at': 'pickUpAt',
-	'Signatures reported': 'signaturesReported',
-	'Reported on': 'reportedOn'
+	'Pick up at': 'pickUpAt'
 } as const satisfies Partial<Record<SheetLogHeader, keyof SheetLogLine>>;
 
 const NO_PLAN: StackPlan = {
@@ -462,7 +460,7 @@ async function planLines(
 		for (const [header, field] of Object.entries(PLANNED) as [keyof typeof PLANNED, (typeof PLANNED)[keyof typeof PLANNED]][]) {
 			const v = cells[header];
 			if (v === undefined) continue;
-			set[field] = field === 'signaturesReported' ? Number(v) : v;
+			set[field] = v;
 		}
 	}
 }

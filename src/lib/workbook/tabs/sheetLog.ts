@@ -23,6 +23,8 @@ export type SheetLogRow = RowBase & {
 	whoPicksUp: string | null;
 	pickUpAt: string | null;
 	signaturesReported: number | null;
+	/** Reported on shifts (2026-12-08): the workbook's sum of Shifts Signatures reported on the shifts naming this stack. */
+	reportedOnShifts: number | null;
 	reportedOn: string | null;
 	signaturesCounted: number | null;
 	petitionKeeper: string | null;
@@ -43,7 +45,8 @@ export function dueBack(row: Pick<SheetLogRow, 'dueBack' | 'deliveredOn'>): stri
 
 /**
  * Reads the Sheet log. Every date is typed, so a date typed as words is a
- * problem; the row is still read, with that date blank.
+ * problem; the row is still read, with that date blank. An optional column the
+ * workbook no longer has reads as null.
  */
 export function parseSheetLog(grid: Grid, columns: Columns) {
 	const tab = TABS.sheetLog;
@@ -61,6 +64,7 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		whoPicksUp: r.text('Who picks up'),
 		pickUpAt: r.text('Pick up at'),
 		signaturesReported: r.number('Signatures reported'),
+		reportedOnShifts: r.number('Reported on shifts'),
 		reportedOn: r.softDate('Reported on'),
 		signaturesCounted: r.number('Signatures counted'),
 		petitionKeeper: r.text('Petition Keeper'),

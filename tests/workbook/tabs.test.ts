@@ -6,7 +6,7 @@ import { parseLocations } from '../../src/lib/workbook/tabs/locations';
 import { parseEvents } from '../../src/lib/workbook/tabs/events';
 import { parseAvailability } from '../../src/lib/workbook/tabs/availability';
 import { dueBack, OVERDUE_DAYS, parseSheetLog } from '../../src/lib/workbook/tabs/sheetLog';
-import { makeWorkbook, withLeftoverRows, withRunners } from '../fixtures/workbook';
+import { makeWorkbook, OLD_SHIFTS_HEADERS, withLeftoverRows, withRunners } from '../fixtures/workbook';
 
 function columnsOf(workbook = makeWorkbook()) {
 	const located = locate(workbook);
@@ -135,7 +135,7 @@ describe('People', () => {
 		});
 		const result = parsePeople(w['People'], columnsOf(w).people);
 		expect(result.problems).toEqual([
-			{ tab: 'People', row: 2, kind: 'short-phone', column: 'Best phone' }
+			{ tab: 'People', row: 2, kind: 'short-phone', column: 'Phone' }
 		]);
 		expect(result.rows).toHaveLength(4);
 		expect(result.rows[0].phone).toBe('5550123');
@@ -201,7 +201,7 @@ describe('Shifts', () => {
 	};
 	/** A Shifts row holding only the given cells, by header. */
 	const shiftRow = (cells: Record<string, Cell>) =>
-		TABS.shifts.headers.map((h) => cells[h] ?? null);
+		OLD_SHIFTS_HEADERS.map((h) => cells[h] ?? null);
 
 	test('reads a shift into typed fields', () => {
 		const w = makeWorkbook();
@@ -214,7 +214,7 @@ describe('Shifts', () => {
 			spots: 2,
 			volunteer: 'Avery Example',
 			status: 'confirmed',
-			confirmed: true,
+			dayBeforeCall: 'true',
 			signatures: 12,
 			sourceRow: 2
 		});
@@ -269,12 +269,18 @@ describe('Shifts', () => {
 		expect(result.rows).toHaveLength(6);
 	});
 
-	test('Tentative with the Confirmed box ticked becomes confirmed', () => {
-		const result = edited((rows) => {
+	test('Status alone decides: Tentative with the old Confirmed box ticked, or Day-before call Reached, stays booked', () => {
+		const ticked = edited((rows) => {
 			rows[2][5] = 'Tentative';
 			rows[2][7] = true;
 		});
-		expect(result.rows[2].status).toBe('confirmed');
+		expect(ticked.rows[2].status).toBe('booked');
+		const reached = edited((rows) => {
+			rows[2][5] = 'Tentative';
+			rows[2][7] = 'Reached';
+		});
+		expect(reached.rows[2].status).toBe('booked');
+		expect(reached.rows[2].dayBeforeCall).toBe('Reached');
 	});
 
 	test('Tentative without the box stays booked, and Asked with the box stays pencilled', () => {

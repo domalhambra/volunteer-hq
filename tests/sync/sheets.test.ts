@@ -73,6 +73,21 @@ describe('writeRow', () => {
 		]);
 	});
 
+	test('a write to a renamed header lands before and after the rename (pipeline restructure)', async () => {
+		const before = ['A', 'ID', 'Volunteer', 'With circulator', 'Deliverer'];
+		const g = fake({ Shifts: [before, ['', 'a', 'Pat', '', '']] });
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'Signatures reported': '12' }, { token, fetch: g.fetch })).toEqual({ ok: true });
+		expect(g.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['12']] }]);
+		const after = ['A', 'ID', 'Volunteer', 'Signatures reported'];
+		const h = fake({ Shifts: [after, ['', 'a', 'Pat', '']] });
+		// A write queued under the old name before the rename still lands.
+		expect(await writeRow(SHEET_ID, 'Shifts', 'a', { 'With circulator': '7' }, { token, fetch: h.fetch })).toEqual({ ok: true });
+		expect(h.writes()[0].body.data).toEqual([{ range: "'Shifts'!D2", values: [['7']] }]);
+		// Aliases are per tab: the Sheet log has no With circulator.
+		const log = fake({ 'Sheet log': [['ID', 'With circulator'], ['S1', '']] });
+		expect(await writeRow(SHEET_ID, 'Sheet log', 'S1', { 'Signatures reported': '3' }, { token, fetch: log.fetch })).toEqual({ ok: false, why: 'no-column' });
+	});
+
 	test('writeRow finds the row after rows were inserted above it', async () => {
 		const g = fake({ Shifts: [header, row('new'), row('a'), row('b')] });
 		await writeRow(SHEET_ID, 'Shifts', 'b', { Status: 'Tentative' }, { token, fetch: g.fetch });

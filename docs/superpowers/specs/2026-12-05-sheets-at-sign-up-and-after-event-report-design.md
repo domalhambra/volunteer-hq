@@ -813,6 +813,7 @@ History: every save is `insertTracked` or `updateTracked`, so it has a history l
 | W12 | A synced cancel or move never clears the Sheet log by itself: Updates offers "Clear the app's cells" or "Keep it"; late delivery days are flagged. | 5.5, 9.2 |
 | W13 | Mode changes keep every record and change only who writes; the export writes stacks and runs into the Sheet log sheet. | 5.7 |
 | W14 | Optional Sheets plan and Return plan columns on Shifts carry the plan both ways, one dropdown word each; the newest change that reaches the workbook wins, and a note typed by hand is never written over (Dom). | 5.5 |
+| W15 | Since the pipeline restructure (2026-12-08): the after-shift check-in (the volunteer's report or the organizer's After a shift) writes Shifts Status **Went** or **No-show** on the booking's own row, only over Tentative or Confirmed; any other word is left as typed by hand. The report's count goes to Shifts Signatures reported (With circulator until the rename) and is skipped once the stack's Sheet log row has Signatures counted; W3 no longer writes Signatures reported, Reported on, Petition Keeper or Keeper received on. W14's plan words are no longer written; Shifts Stack ID is. | 2026-12-08 change list |
 | R1 | The report is on the own link, not a new token. | 6.1 |
 | R2 | A finished report marks the after-record done. | 6.3 |
 | R3 | The report asks about how many sheets have signatures (optional); G13 compares sheet counts. | 6.2 |

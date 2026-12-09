@@ -397,7 +397,7 @@
 	{:else}
 	<p class="quiet">{data.group}</p>
 	<h1>Hi {data.first}</h1>
-	{#if data.welcome}<p class="quiet">This is your own page. Bookmark it to come back.</p>{/if}
+	{#if data.welcome}<p class="quiet">This is your Volunteer Scheduling Page. Bookmark it to come back.</p>{/if}
 	{#each data.droppedNotices ?? [] as n (n.id)}
 		<div class="attention dropped" role="status">
 			<p>{n.words}</p>
@@ -510,16 +510,6 @@
 		</section>
 	{/if}
 
-	{#if data.setupNeeded}
-		<!-- A synced group books no one without the Onboarding form (D12): the gate stands in for the booking area (4.1). -->
-		<section class="paper panel" id="open-spots">
-			<div class="plate"><h2>{data.title}</h2></div>
-			<p class="pad">
-				Fill in the volunteer sign-up form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the volunteer sign-up form</a>{/if}
-			</p>
-		</section>
-	{:else}
 		{#each data.buddyAsks as a (a.shiftKey)}
 			<section class="paper panel">
 				<div class="plate"><h2>{a.first} asked to go out with you</h2></div>
@@ -557,7 +547,31 @@
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 			</DaySheet>
 		{/if}
-	{/if}
+
+	<!-- My usual days (2026-12-08): seen and changed at any time; People H and I in a synced group. -->
+	<section class="paper panel" id="usual-days" aria-labelledby="h-usual">
+		<div class="plate band"><h2 id="h-usual">My usual days</h2></div>
+		<form method="POST" action="?/usualdays" class="usual">
+			<p>{data.usual.words}</p>
+			<fieldset>
+				<legend>Days</legend>
+				<div class="chips">
+					{#each data.usual.dayTokens as d (d)}
+						<label class="choice chip"><input type="checkbox" name="day" value={d} checked={data.usual.days.includes(d)} />{d}</label>
+					{/each}
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Times</legend>
+				<div class="chips">
+					{#each data.usual.timeTokens as t (t)}
+						<label class="choice chip"><input type="checkbox" name="time" value={t} checked={data.usual.times.includes(t)} />{t}</label>
+					{/each}
+				</div>
+			</fieldset>
+			<div class="buttons"><Button variant="row">Save my usual days</Button></div>
+		</form>
+	</section>
 	{/if}
 </main>
 {/if}
@@ -682,7 +696,7 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	/* The own link's booking area (spec 4.1 to 4.3), after the mockup's calScreen. A desktop
+	/* The scheduling link's booking area (spec 4.1 to 4.3), after the mockup's calScreen. A desktop
 	   gets the calendar and the day side by side, so the page is wider than the other public pages,
 	   and its type a step larger (the mockup's 20px). The steps after it stay a reading width. */
 	@media (min-width: 768px) {
@@ -1060,6 +1074,26 @@
 	}
 	.acts form {
 		display: contents;
+	}
+	.usual {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--pad-card);
+	}
+	.usual fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+	}
+	.usual legend {
+		font-weight: 700;
+		padding: 0;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--gap-item);
 	}
 	.buddy summary {
 		display: flex;

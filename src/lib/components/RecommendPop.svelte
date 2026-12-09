@@ -3,7 +3,7 @@
 
 	/**
 	 * "Recommend someone else" (G18, thread 7e9db8ca): a pop-up over the
-	 * runner's own link, from a run nobody has taken. The key is a plain link
+	 * runner's scheduling link, from a run nobody has taken. The key is a plain link
 	 * to `?recommend=<run>`, which renders this dialog open, so it works with no
 	 * script; with script the key opens it as a modal, which keeps focus inside
 	 * and closes on Escape. Close is a dialog form, which needs no script
@@ -58,7 +58,7 @@
 	</header>
 	<form method="POST" action={`?recommend=${encodeURIComponent(run.id)}&/recommend`} class="pop-body">
 		<input type="hidden" name="run" value={run.id} />
-		<p class="quiet">Over your own link, which stays where you left it. Send closes this.</p>
+		<p class="quiet">Over your Volunteer Scheduling Page, which stays where you left it. Send closes this.</p>
 		<p><strong>{run.words}</strong> · {run.when}</p>
 		{#if error}<p class="attention" role="alert">{error}</p>{/if}
 		<fieldset>

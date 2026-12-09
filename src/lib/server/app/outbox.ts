@@ -106,7 +106,7 @@ export async function reminders(
 	const emailOf = new Map(people.map((p) => [p.source_key, p.email]));
 	const moved = canChange(group.mode);
 	const dismissed = await dismissedAbouts(db, group.id);
-	// Each person's own link, in one read, only where the volunteer's pages exist.
+	// Each person's scheduling link, in one read, only where the volunteer's pages exist.
 	const tokens = moved
 		? await personTokens(db, group.id, views.flatMap((v) => v.people.filter((x) => x.state !== 'pencilled').map((x) => x.personKey)))
 		: null;
@@ -243,7 +243,7 @@ async function reportItems(
 	const asked = ended.flatMap((v) =>
 		v.people.filter((x) => x.state !== 'pencilled' && !finished.has(x.bookingKey) && !dismissed.has(`report:${x.bookingKey}`)).map((p) => ({ v, p }))
 	);
-	// Each person's own link, in one read, only where the volunteer's pages exist.
+	// Each person's scheduling link, in one read, only where the volunteer's pages exist.
 	const tokens = canChange(group.mode) ? await personTokens(db, group.id, asked.map((a) => a.p.personKey)) : null;
 	const templates = known ?? (await groupTemplates(db, group.id));
 	return asked.map(({ v, p }) => ({
@@ -352,8 +352,8 @@ const present = <T>(x: T | null): x is T => x !== null;
 
 const BOOKED_NOTE: Record<string, string> = {
 	workbook: 'Typed on Shifts',
-	volunteer: 'Booked on their own link',
-	signup: 'Booked on their own link',
+	volunteer: 'Booked on their scheduling link',
+	signup: 'Booked on their scheduling link',
 	organizer: 'Booked in the app'
 };
 

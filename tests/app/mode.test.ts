@@ -65,19 +65,19 @@ describe('a synced group', () => {
 		expect(await turnOnSync(db, orgId, 'organizer@example.org')).toBeNull();
 	});
 
-	test('a volunteer page: no "I will be there", no "when are you free", and no spots without the Onboarding form', async () => {
+	test('a volunteer page: no "I will be there", and book-first: spots whatever the Onboarding form says', async () => {
 		await db.update(schema.org).set({ setup_form_url: 'https://forms.example.org/setup' }).where(eq(schema.org.id, orgId));
 		await db.update(schema.person).set({ setup_on_file: true }).where(eq(schema.person.source_key, BLAKE));
 		const load = async (key: string) => {
 			const t = await personToken(db, orgId, key);
-			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; setupNeeded: boolean; setupUrl: string | null; days: { state: string }[]; none: boolean };
+			return (await mine.load(await eventFor(db, orgId, { params: { token: t }, path: `/v/${t}` }))) as { mine: { canConfirm: boolean }[]; days: { state: string }[]; none: boolean };
 		};
 		const blake = await load(BLAKE);
 		expect(blake.mine.every((m) => !m.canConfirm)).toBe(true);
-		expect(blake.setupNeeded).toBe(false);
+		expect(blake).not.toHaveProperty('setupNeeded');
 		const devon = await load('email:devon@example.org');
-		expect(devon).toMatchObject({ setupNeeded: true, setupUrl: 'https://forms.example.org/setup', none: true });
-		expect(devon.days.some((d) => d.state === 'open')).toBe(false);
+		expect(devon).not.toHaveProperty('setupNeeded');
+		expect(devon.days.some((d) => d.state === 'open')).toBe(blake.days.some((d) => d.state === 'open'));
 	});
 
 	test('serves a volunteer their own page, and a booking route is open', async () => {

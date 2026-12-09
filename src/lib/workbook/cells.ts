@@ -178,6 +178,11 @@ const STATUSES: Record<string, Status> = {
 	asked: 'pencilled',
 	tentative: 'booked',
 	confirmed: 'confirmed',
+	// After the shift (2026-12-08): the spot was held, so both read as confirmed;
+	// `parseAttendance` tells them apart.
+	went: 'confirmed',
+	'no-show': 'confirmed',
+	'no show': 'confirmed',
 	rescheduled: 'moved',
 	moved: 'moved',
 	cancelled: 'cancelled',
@@ -187,6 +192,15 @@ const STATUSES: Record<string, Status> = {
 export function parseStatus(cell: Cell | undefined): Status | null {
 	if (typeof cell !== 'string') return null;
 	return STATUSES[cell.trim().toLowerCase()] ?? null;
+}
+
+/** After-shift Status words: Went is "came", No-show (or "No show") is "no-show"; anything else null. */
+export function parseAttendance(cell: Cell | undefined): 'came' | 'no-show' | null {
+	if (typeof cell !== 'string') return null;
+	const word = cell.trim().toLowerCase();
+	if (word === 'went') return 'came';
+	if (word === 'no-show' || word === 'no show') return 'no-show';
+	return null;
 }
 
 /** The Shifts Spots cell: a number as is, or the n in text like "1 of 2". Otherwise null. */

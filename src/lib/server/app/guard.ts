@@ -65,7 +65,7 @@ export const workbookLink = (id: string | null) =>
 	id ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit` : null;
 
 /**
- * An organizer of a synced or moved group, for a person's own link. The link
+ * An organizer of a synced or moved group, for a person's scheduling link. The link
  * lives only in the app (never in the workbook), and in a synced group it is how
  * a volunteer books (D13). A mirror group has no volunteer pages: 403.
  */

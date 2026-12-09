@@ -4,6 +4,7 @@ import {
 	parseDate,
 	parsePhone,
 	parseSpots,
+	parseAttendance,
 	parseStatus,
 	parseTimeRange,
 	parseYes
@@ -137,7 +138,23 @@ describe('parseStatus', () => {
 		['Rescheduled', 'moved'],
 		[' Moved ', 'moved'],
 		['Cancelled', 'cancelled'],
+		// After the shift (2026-12-08): the spot was held.
+		['Went', 'confirmed'],
+		['No-show', 'confirmed'],
+		['no show', 'confirmed'],
 		['Maybe', null],
+		['', null],
+		[null, null]
+	]);
+});
+
+describe('parseAttendance', () => {
+	table(parseAttendance, [
+		['Went', 'came'],
+		[' went ', 'came'],
+		['No-show', 'no-show'],
+		['No show', 'no-show'],
+		['Confirmed', null],
 		['', null],
 		[null, null]
 	]);

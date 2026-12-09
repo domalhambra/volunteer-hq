@@ -88,7 +88,10 @@ async function personName(t: Db, orgId: string, key: string) {
 	return p && !p.archived ? shortName(p.name ?? p.email) : null;
 }
 
-/** The words a synced group answers someone without the Onboarding form on file (D12). */
+/**
+ * The words a synced group answers someone it cannot book: not on People, or
+ * archived. Since book-first (2026-12-08) the Onboarding form gates sheets, not booking.
+ */
 export const SETUP_FIRST = 'Fill in the Onboarding form first. Then you can pick a shift.';
 
 /** The group writes its workbook: each change here is queued for Shifts. Read inside the transaction. */
@@ -146,7 +149,7 @@ async function verifyOpenRows(
 
 	const scoped = forOrg(db, orgId);
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
-	if (!person || person.archived || !person.setup_on_file) return null;
+	if (!person || person.archived) return null;
 
 	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, shiftKeys));
 	if (shifts.length === 0) return null;
@@ -231,7 +234,7 @@ async function fillOpenRow(
 ): Promise<{ ok: true; key: string; write: Write } | { ok: false; why: string }> {
 	const scoped = forOrg(t, orgId);
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, personKey));
-	if (!person?.setup_on_file) return { ok: false, why: SETUP_FIRST };
+	if (!person || person.archived) return { ok: false, why: SETUP_FIRST };
 	const volunteer = person.name?.trim();
 	const location = await locationName(t, orgId, s);
 	if (!volunteer || !location) return { ok: false, why: 'That shift cannot be written to the workbook.' };
@@ -408,7 +411,7 @@ export type TakeResult = {
 };
 
 /**
- * The sentences that tell a volunteer what a take did not book, shared by the own link and the sign-up page.
+ * The sentences that tell a volunteer what a take did not book, shared by the scheduling link and the sign-up page.
  * `full` spots were taken by someone else first; `other` were not open any more; each overlap names the spot and its clash.
  */
 export function takeNotes(skipped: TakeResult['skipped'], full: number, other: number): string[] {

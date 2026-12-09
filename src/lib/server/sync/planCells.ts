@@ -3,8 +3,8 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
-import { ID_HEADER } from '../../workbook/shape';
-import { PLAN_HEADERS, RETURN_PLAN, SHEETS_PLAN, parseReturnPlan, parseSheetsPlan, planCells } from '../../schedule/planCells';
+import { ID_HEADER, STACK_ID_HEADER } from '../../workbook/shape';
+import { PLAN_HEADERS, RETURN_PLAN, SHEETS_PLAN, parseReturnPlan, parseSheetsPlan } from '../../schedule/planCells';
 import type { Cells } from './sheets';
 import { columnOf, knownCell, lastAppValue, lastAppValues, queueWrite, replaceUntried, same } from './outbox';
 import { rowIdOf } from './shiftCells';
@@ -30,52 +30,55 @@ async function planColumns(t: Db, orgId: string) {
 	return { run, id, sheets, back };
 }
 
+/** The Shifts column naming the Sheet log row of the booking's stack (R1, 2026-12-08). */
+export const STACK_ID = STACK_ID_HEADER;
+
 /**
- * Queues the Sheets plan and Return plan cells of a booking's own Shifts row
- * (W14) from its plan as it is now. Nothing for a group that does not write its
- * workbook, a workbook without both columns, a booking with no row ID or one
- * the app cleared. Return plan is written only once the way back was answered
- * (`return_answered_at`), never from the guess. A cell that already says the same is left alone; so is a
- * cell holding words that are not on the list (a note typed by hand). Each
- * write expects the cell as the app last knew it, so a cell changed in the
- * workbook since the last read is never written over: the next read takes it
- * in. In the caller's transaction; the caller drains after it commits.
- * Answers the headers queued.
+ * Queues the Stack ID cell of a booking's own Shifts row (R1, 2026-12-08): the
+ * ID of the Sheet log row its stack is linked to. Since the pipeline
+ * restructure the app no longer writes Sheets plan or Return plan; the Sheet
+ * log carries the plan, and the workbook sums Signatures reported by Stack ID.
+ * Nothing for a group that does not write its workbook, a workbook without
+ * Stack ID, a booking with no row ID or one the app cleared, or a booking whose
+ * stack is not linked. The cell is written only when it is blank or holds the
+ * app's last value, so an ID typed by hand stays. Each write expects the cell
+ * as the app last knew it. In the caller's transaction; the caller drains after
+ * it commits. Answers the headers queued.
  */
 export async function queuePlanCells(t: Db, orgId: string, bookingKey: string): Promise<string[]> {
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
 	if (!group || !writesWorkbook(group.mode)) return [];
-	if (!(await planColumns(t, orgId))) return [];
+	if (!(await stackIdColumn(t, orgId))) return [];
 	const scoped = forOrg(t, orgId);
 	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	const sheetId = b ? rowIdOf(b) : null;
 	if (!b || !sheetId || schema.CLEARED.includes(b.state)) return [];
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
-	const words = planCells(plan ?? null);
-	const send: Cells = {};
-	const expect: Cells = {};
-	for (const header of PLAN_HEADERS) {
-		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
-		if (header === RETURN_PLAN && !plan?.return_answered_at) {
-			// The way back goes to the workbook only once someone answered it, never the
-			// app's guess. Words the app wrote itself are taken back (an answer undone).
-			const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
-			if (known.trim() === '' || last === null || !same(known, last)) continue;
-			send[header] = '';
-			expect[header] = known;
-			continue;
-		}
-		if (same(known, words[header])) continue;
-		if (known.trim() !== '' && PARSE[header](known) === null) continue;
-		send[header] = words[header];
-		expect[header] = known;
+	if (!plan?.stack_id) return [];
+	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
+	const id = stack?.sheet_log_id?.trim();
+	if (!id) return [];
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
+	if (same(known, id)) return [];
+	if (known.trim() !== '') {
+		const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);
+		if (last === null || !same(known, last)) return [];
 	}
-	const queued = Object.keys(send);
-	if (queued.length === 0) return queued;
+	const send: Cells = { [STACK_ID]: id };
+	const expect: Cells = { [STACK_ID]: known };
 	if (!(await replaceUntried(t, orgId, { tab: 'Shifts', sheetId, cells: send, expect }))) {
 		await queueWrite(t, orgId, { tab: 'Shifts', sheetId, kind: 'update', cells: send, expect, recordKey: bookingKey });
 	}
-	return queued;
+	return [STACK_ID];
+}
+
+/** Whether the latest good read found Stack ID on Shifts. */
+async function stackIdColumn(t: Db, orgId: string): Promise<boolean> {
+	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const columns = runs[0]?.columns?.['Shifts'];
+	return !!columns && columnOf(columns, STACK_ID) !== undefined && columnOf(columns, ID_HEADER) !== undefined;
 }
 
 /** What one booking's row says that the app does not, for `takeTypedPlans`. */

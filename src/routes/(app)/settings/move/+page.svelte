@@ -15,7 +15,7 @@
 	<ul class="stack">
 		<li>The app stops reading the workbook. The workbook stays as it is.</li>
 		<li>You can book people, move them and change places here. Every change has an Undo.</li>
-		<li>Volunteers get their own links, and the sign-up page opens.</li>
+		<li>Volunteers get their scheduling links, and the sign-up page opens.</li>
 		<li>You can move back until you make the first change. After that, the way out is a copy of everything.</li>
 	</ul>
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}

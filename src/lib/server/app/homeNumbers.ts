@@ -1,4 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { ID_HEADER, TABS } from '../../workbook/shape';
+
+const SHEET_LOG_TAB = TABS.sheetLog.name;
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import type { ReportReturn } from '../db/schema';
@@ -77,7 +80,23 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 	]);
 	const dateOf = new Map(shifts.map((s) => [s.source_key, s.date]));
 	let fromShifts = ZERO;
-	for (const b of bookings) fromShifts = add(fromShifts, { withCirculator: b.with_circulator ?? 0, inFieldHands: b.in_field_hands ?? 0, validated: b.validated ?? 0 });
+	const log = keepsReading(group.mode) ? await sheetLogCounts(db, group.id) : null;
+	if (log) {
+		// The new rule (2026-12-08, Home row 191 after P3-12): With circulator is Shifts Signatures reported on
+		// bookings whose stack has no Signatures counted; In field hands is Signatures counted not yet verified;
+		// Validated is Signatures verified, both from the Sheet log.
+		const stackOf = await stackRows(db, group.id);
+		for (const b of bookings) {
+			const row = b.stack_sheet_id?.trim() || stackOf.get(b.source_key) || null;
+			if (row && log.get(row)?.counted !== null && log.get(row)?.counted !== undefined) continue;
+			fromShifts = add(fromShifts, { withCirculator: b.with_circulator ?? 0, inFieldHands: 0, validated: 0 });
+		}
+		for (const { counted, verified } of log.values()) {
+			fromShifts = add(fromShifts, { withCirculator: 0, inFieldHands: verified === null ? (counted ?? 0) : 0, validated: verified ?? 0 });
+		}
+	} else {
+		for (const b of bookings) fromShifts = add(fromShifts, { withCirculator: b.with_circulator ?? 0, inFieldHands: b.in_field_hands ?? 0, validated: b.validated ?? 0 });
+	}
 	const typed = sources.map((s) => ({ source: s.source, asOf: s.as_of, stages: { withCirculator: s.with_circulator, inFieldHands: s.in_field_hands, validated: s.validated } }));
 	const fromTyped = typed.reduce((n, s) => add(n, s.stages), ZERO);
 	const stages = add(fromShifts, fromTyped);
@@ -133,6 +152,47 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 		/** True when the workbook has Home data; false means the outside counts are not arriving. */
 		hasHomeData: settings.from === 'workbook' || sources.length > 0
 	};
+}
+
+/**
+ * Signatures counted and verified on each Sheet log row, by its ID, from the
+ * latest good read; null when that read had no Sheet log with Signatures
+ * counted (a group whose workbook is not read uses the Shifts stages).
+ */
+async function sheetLogCounts(db: Db, orgId: string): Promise<Map<string, { counted: number | null; verified: number | null }> | null> {
+	const scoped = forOrg(db, orgId);
+	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
+	const run = runs[0];
+	const columns = run?.columns?.[SHEET_LOG_TAB];
+	if (!run || !columns) return null;
+	const id = columns[ID_HEADER];
+	const counted = columns['Signatures counted'];
+	const verified = columns['Signatures verified'];
+	if (id === undefined || counted === undefined) return null;
+	const num = (v: unknown) => {
+		const n = typeof v === 'number' ? v : Number(String(v ?? '').trim());
+		return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n;
+	};
+	const out = new Map<string, { counted: number | null; verified: number | null }>();
+	const rows = await scoped.select(schema.import_row, and(eq(schema.import_row.run_id, run.id), eq(schema.import_row.tab, SHEET_LOG_TAB)));
+	for (const r of rows) {
+		const key = String(r.cells[id] ?? '').trim();
+		if (!key) continue;
+		out.set(key, { counted: num(r.cells[counted]), verified: verified === undefined ? null : num(r.cells[verified]) });
+	}
+	return out;
+}
+
+/** The Sheet log row each booking's sheets plan names through its stack, by booking key. */
+async function stackRows(db: Db, orgId: string): Promise<Map<string, string>> {
+	const scoped = forOrg(db, orgId);
+	const stacks = new Map((await scoped.select(schema.sheet_stack)).filter((s) => s.sheet_log_id).map((s) => [s.id, s.sheet_log_id!]));
+	const out = new Map<string, string>();
+	for (const p of await scoped.select(schema.sheet_plan)) {
+		const row = p.stack_id ? stacks.get(p.stack_id) : undefined;
+		if (row) out.set(p.booking_key, row);
+	}
+	return out;
 }
 
 /** The petition's headline count and its goal, as the Petition page shows them. */

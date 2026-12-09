@@ -97,6 +97,11 @@ describe('the signature total on the Today panel (Dom, 2026-12-06)', () => {
 	});
 
 	test('with no Home counts, the line is the handoff count, the same as the Petition page', async () => {
+		// No count anywhere in the workbook: the made-up Sheet log's Signatures counted blanked (the Sheet log counts toward Home since 2026-12-08).
+		const wb = makeWorkbook();
+		const lh = wb['Sheet log'][0] as string[];
+		for (const r of wb['Sheet log'].slice(1)) r[lh.indexOf('Signatures counted')] = null;
+		orgId = await seededGroup(db, wb, 'No Count Group');
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		await forOrg(db, orgId).insert(schema.goal, { signatures: 1000, by_date: '2026-01-31' });
 		const g = await group();

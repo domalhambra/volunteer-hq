@@ -5,7 +5,8 @@ import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
+import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, saveUsualDays, type PublicShift } from '../../../../lib/server/app/volunteer';
+import { readUsualDays, readUsualTimes, USUAL_DAY_TOKENS, USUAL_TIME_TOKENS } from '../../../../lib/schedule/usualDays';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
@@ -43,7 +44,7 @@ async function who(token: string) {
 const MAX_SHEETS = 500;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The own link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
+/** The scheduling link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
 const linkTo = (token: string, p: Picks, extra = '') => {
 	const query = [picksQuery(p), extra].filter(Boolean).join('&');
 	return `/v/${token}${query ? `?${query}` : ''}`;
@@ -66,16 +67,16 @@ export const load: PageServerLoad = async (event) => {
 	const today = todayIn(group.time_zone, now);
 	const mine = await myShifts(getDb(), group, person.source_key, now);
 	const live = mine.filter((m) => m.state !== 'cancelled');
-	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Onboarding form (D12).
+	// A synced group: Confirmed waits for the check-in (D4). Since book-first
+	// (2026-12-08) anyone on People books; the Onboarding form gates sheets only.
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
-	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));
 	// The calendar covers this month and the next (4.2).
 	const thisMonth = today.slice(0, 7);
 	const nextMonth = addDays(`${thisMonth}-01`, 32).slice(0, 7);
 	const span = calendarSpan(today);
-	const open = setupNeeded ? [] : await openSpots(getDb(), group, now, span, person.source_key);
-	const full = setupNeeded ? [] : await fullSpots(getDb(), group, now, span, person.source_key);
+	const open = await openSpots(getDb(), group, now, span, person.source_key);
+	const full = await fullSpots(getDb(), group, now, span, person.source_key);
 	const openByKey = new Map(open.map((s) => [s.key, s]));
 
 	// The picks, from the address (4.3). Bad values are dropped without a word.
@@ -189,8 +190,10 @@ export const load: PageServerLoad = async (event) => {
 	const droppedNotices = synced ? await volunteerNotices(getDb(), group.id, person.source_key) : [];
 	return {
 		droppedNotices,
-		buddyAsks: setupNeeded ? [] : buddyAsks,
+		buddyAsks,
 		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
+		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
+		usual: usualView(person.usual_days, person.usual_times),
 		runner,
 		runsView,
 		sheetsComing: sheetsComing.map((x) => ({ ...x, primary: key === 'got-them' && x.id === gotDue })),
@@ -211,8 +214,6 @@ export const load: PageServerLoad = async (event) => {
 		// 4.5: I need more sheets, under Your shifts, with the petition on and a coming booking.
 		moreHref: group.petition_on && canChange(group.mode) && live.length > 0 ? `/v/${token}/more` : null,
 		moved,
-		setupNeeded,
-		setupUrl: setupNeeded ? group.setup_form_url : null,
 		token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
 		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */
@@ -457,7 +458,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 	};
 }
 
-/** A runner's own link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
+/** A runner's scheduling link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
 async function runnerPost(event: Parameters<Actions[string]>[0]) {
 	const { group, person } = await who(event.params.token);
 	if (!appEdits(group.mode) || !group.petition_on) error(404, 'Not found');
@@ -481,6 +482,16 @@ const countOf = (v: FormDataEntryValue | null): number | null | undefined => par
 const RUN_GONE = 'That run is not yours any more, or it is already done. Nothing was saved.';
 
 const back = (token: string, done: string) => `/v/${token}?done=${encodeURIComponent(done)}`;
+
+/** My usual days as the page shows them: the chips ticked, every chip, and one line in words. */
+function usualView(usualDays: string | null, usualTimes: string | null) {
+	const days = readUsualDays(usualDays);
+	const times = readUsualTimes(usualTimes);
+	const words = days.length
+		? `Usually ${days.join(', ')}${times.length ? `, ${times.join(', ')}` : ''}. Change them any time.`
+		: 'Pick the days and times you can usually go out. Change them any time.';
+	return { days, times, dayTokens: [...USUAL_DAY_TOKENS], timeTokens: [...USUAL_TIME_TOKENS], words };
+}
 
 /**
  * Back to Sheet runs with a sentence, on the day the form was posted from; with
@@ -593,6 +604,21 @@ export const actions: Actions = {
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
+	},
+	/**
+	 * My usual days (2026-12-08): the day and time chips, saved whole with one
+	 * Save. A synced group writes People "Usual days" and "Usual times" through
+	 * the outbox. Works without script: a plain form of checkboxes.
+	 */
+	usualdays: async (event) => {
+		const { group, person } = await who(event.params.token);
+		if (!canChange(group.mode)) error(404, 'Not found');
+		const form = await event.request.formData();
+		const days = form.getAll('day').map(String);
+		const times = form.getAll('time').map(String);
+		const done = await saveUsualDays(getDb(), group, person.source_key, { days, times }, `volunteer:${person.source_key}`);
+		if (!done) error(404, 'Not found');
+		redirect(303, `${back(event.params.token, done.changed ? 'Saved your usual days.' : 'Your usual days are as they were.')}#usual-days`);
 	},
 	/** Requested buddy: the name as typed. The same thanks whether it matches or not (Dom, 2026-12-06). */
 	buddy: async (event) => {

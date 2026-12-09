@@ -50,8 +50,9 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			r.problem('no-name', 'Name');
 			return null;
 		}
-		const phone = parsePhone(r.cell('Best phone'));
-		if (phone.digits && phone.short) r.problem('short-phone', 'Best phone');
+		// Phone (Best phone before 2026-12-08): `locate` finds either, under Phone.
+		const phone = parsePhone(r.cell('Phone'));
+		if (phone.digits && phone.short) r.problem('short-phone', 'Phone');
 		return {
 			...r.base(),
 			name,
@@ -66,7 +67,7 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			homeQuadrant: r.text('Home quadrant'),
 			homeAddress: r.text('Home address'),
 			zip: r.text('ZIP'),
-			dcResident: r.yes('DC resident'),
+			dcResident: dcResident(r.text('DC resident'), r.yes('DC resident')),
 			notes: r.text('Notes'),
 			ward: parseNumber(r.cell('Ward')),
 			listYear: parseNumber(r.cell('List year')),
@@ -82,6 +83,12 @@ export function parsePeople(grid: Grid, columns: Columns) {
 			welcomeSent: r.has(WELCOME_HEADER) ? r.text(WELCOME_HEADER) : null
 		};
 	});
+}
+
+/** "N, registered" (a registered non-resident circulator, 2026-12-08) is not a DC resident; else Y or N as `parseYes` reads it. */
+function dcResident(text: string | null, yes: boolean | null): boolean | null {
+	if (text && /^n\s*,\s*registered$/i.test(text.trim())) return false;
+	return yes;
 }
 
 /** Fails closed: a missing column means no one is on file. The new name wins when both are there. */

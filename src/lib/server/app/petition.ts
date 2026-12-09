@@ -778,7 +778,7 @@ export async function finishRun(
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		// A cancelled or replaced run is off the plan: a runner link to it cannot mark it done.
 		if (!run || !openRun(run)) return null;
-		// From a runner's own link, under the lock: a run given to someone else is not theirs to finish.
+		// From a runner's scheduling link, under the lock: a run given to someone else is not theirs to finish.
 		if (opts.runnerKey !== undefined && run.runner_key !== opts.runnerKey) return null;
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const name = shortName(p?.name);

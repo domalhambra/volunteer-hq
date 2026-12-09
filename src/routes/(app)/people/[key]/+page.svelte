@@ -573,7 +573,7 @@
 
 			{#if data.links}
 				<section class="paper" id="link">
-					<div class="plate"><h2>{first}'s own link</h2></div>
+					<div class="plate"><h2>{first}'s scheduling link</h2></div>
 					<div class="card">
 						<p class="quiet">
 							With this link {first} sees their shifts, answers reminders and takes open spots. No password. Anyone with

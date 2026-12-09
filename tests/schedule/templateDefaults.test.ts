@@ -12,7 +12,6 @@ import {
 	theWeek,
 	smsLink,
 	smsText,
-	whoIsFree,
 	yourLink,
 	type Message
 } from '../../src/lib/schedule/messages';
@@ -76,7 +75,7 @@ const CASES: [TemplateKey, string, Build][] = [
 			runnerRequest({ runId: 'r3', kind: 'delivery', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: '1 Sample Ct, Unit 2', where: 'Example Market', date: SHIFT.date, sheets: 1, group: GROUP, link, template })
 	],
 	['ask', 'nobody else on', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
-	['link', 'own page', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
+	['link', 'scheduling link', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
 	[
 		'week',
 		'with a note',
@@ -154,21 +153,15 @@ describe('where the default cannot be today\'s words', () => {
 		expect(parts(build(D.ask, null))).toEqual(parts(build(null, null)));
 	});
 
-	test('free: {week} names Monday to Sunday, where the subject names Monday', () => {
-		const build = (template?: Template | null, link: string | null = LINK) =>
-			whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: ['a@example.org'], group: GROUP, link, template });
-		const today = build();
-		const t = build(D.free);
-		expect(t.body).toBe(today.body);
-		expect(t.subject).toBe(today.subject.replace('Dec 8', 'Dec 8 to Dec 14'));
-		expect(parts(build(D.free, null))).toEqual(parts(build(null, null)));
+	test('Who is free next week is gone (pipeline restructure, 2026-12-08)', () => {
+		expect('free' in D).toBe(false);
+		expect('free' in EMAILS).toBe(false);
 	});
 });
 
 describe('a changed template changes the email', () => {
 	const ALL: [TemplateKey, Build][] = [
-		...CASES.map(([k, , b]) => [k, b] as [TemplateKey, Build]),
-		['free', (link, template) => whoIsFree({ monday: '2025-12-08', sunday: '2025-12-14', emails: [], group: GROUP, link, template })],
+		...CASES.map(([k, , b]) => [k, b] as [TemplateKey, Build])
 	];
 	const seen = new Set<TemplateKey>();
 	for (const [key, build] of ALL) {

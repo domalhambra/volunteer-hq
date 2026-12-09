@@ -134,8 +134,10 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 		expectMarked(one, '/places/place%3Atest%20plaza');
 	});
 
-	test('Messages: the week email and the ask-who-is-free email', async () => {
-		expectMarked(await draw(messages, MessagesPage, '/messages'), '/messages');
+	test('Messages: no ask-who-is-free email since the pipeline restructure (2026-12-08)', async () => {
+		const body = await draw(messages, MessagesPage, '/messages');
+		expect(body).not.toContain('/people/ask-free');
+		for (const a of anchors(body).filter((x) => isJobPath(x.href))) expect(a.job).toBe(true);
 	});
 
 	test('Who has sheets: plan and handoff keys', async () => {

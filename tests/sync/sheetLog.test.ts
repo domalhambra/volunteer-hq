@@ -110,7 +110,7 @@ async function logGroup(mode: 'synced' | 'moved' | 'mirror' = 'synced', wb = she
 }
 
 const CLAIM = { Circulator: 'Rowan Example', Sheets: '40' };
-const ON_BLANK = { 'Delivered on': '', 'Picked up on': '', 'Keeper received on': '' };
+const ON_BLANK = { 'Delivered on': '', 'Picked up on': '' };
 
 /** A plan that names a giver for the stack, so the stack waits for a row. */
 async function assigned(db: Db, orgId: string, stackId: string, personKey: string, giverKind: 'runner' | 'own' = 'runner') {
@@ -133,12 +133,13 @@ describe('the Sheet log headers', () => {
 	test('the app writes only its own columns, and each planned column freezes at its on column', () => {
 		expect(SHEET_LOG_WRITES).not.toContain('ID');
 		expect(SHEET_LOG_WRITES).not.toContain('Status');
-		expect(SHEET_LOG_WRITES).not.toContain('Notes');
-		expect([...SHEET_LOG_ON]).toEqual(['Delivered on', 'Picked up on', 'Keeper received on']);
+		// Since the restructure (2026-12-08) the workbook sums the count; the app writes Notes only as Own sheets.
+		for (const h of ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']) expect(SHEET_LOG_WRITES).not.toContain(h);
+		expect(SHEET_LOG_WRITES).toContain('Notes');
+		expect([...SHEET_LOG_ON]).toEqual(['Delivered on', 'Picked up on']);
 		expect(FREEZES['Who delivers']).toBe('Delivered on');
 		expect(FREEZES['Due back']).toBe('Picked up on');
-		expect(FREEZES['Signatures reported']).toBe('Picked up on');
-		expect(FREEZES['Petition Keeper']).toBe('Keeper received on');
+		expect(FREEZES.Notes).toBeNull();
 		expect(FREEZES.Circulator).toBeNull();
 		expect(FREEZES['Picked up on']).toBeNull();
 	});
@@ -305,20 +306,20 @@ describe('guarded Sheet log writes', () => {
 		await queue(morgan, {});
 		setCell('S0002', 'Delivered on', 46000);
 		await readAt(secs(1));
-		expect(await queue(morgan, { 'Who delivers': 'Alex Sample', 'Signatures reported': '12' })).toEqual({
+		expect(await queue(morgan, { 'Who delivers': 'Alex Sample', 'Who picks up': 'Alex Sample' })).toEqual({
 			sheetId: 'S0002',
-			queued: ['Signatures reported'],
+			queued: ['Who picks up'],
 			skipped: [{ header: 'Who delivers', why: 'frozen' }]
 		});
 		setCell('S0002', 'Picked up on', 46002);
 		await readAt(secs(2));
-		const r = await queue(morgan, { 'Signatures reported': '14', 'Due back': '2025-12-20' });
+		const r = await queue(morgan, { 'Pick up at': 'Example Library', 'Due back': '2025-12-20' });
 		expect(r.queued).toEqual([]);
 		expect(r.skipped).toEqual([
-			{ header: 'Signatures reported', why: 'frozen' },
+			{ header: 'Pick up at', why: 'frozen' },
 			{ header: 'Due back', why: 'frozen' }
 		]);
-		expect((await all()).map((w) => w.cells)).toEqual([{ 'Signatures reported': '12' }]);
+		expect((await all()).map((w) => w.cells)).toEqual([{ 'Who picks up': 'Alex Sample' }]);
 	});
 
 	test('a clear blanks only the app\'s values and never Circulator or Sheets once delivered', async () => {
@@ -411,14 +412,14 @@ describe('guarded Sheet log writes', () => {
 		expect(ws[1].expect).toEqual({ Circulator: 'Rowan Example', ...ON_BLANK, 'Deliver to': '12 Sample St NE' });
 	});
 
-	test('ID, Status, Signatures counted, Signatures verified and Notes are refused', async () => {
+	test('ID, Status, Signatures counted, Signatures verified and the workbook-summed columns are refused', async () => {
 		const { stack, queue, all } = await logGroup();
 		const morgan = await stack('Morgan Fixture', 30);
-		for (const header of ['ID', 'Status', 'Signatures counted', 'Signatures verified', 'Notes']) {
+		for (const header of ['ID', 'Status', 'Signatures counted', 'Signatures verified', 'Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']) {
 			await expect(queue(morgan, { [header]: 'x' } as never)).rejects.toThrow();
 		}
-		// @ts-expect-error Notes is not a column the app writes.
-		await expect(queue(morgan, { Notes: 'x' })).rejects.toThrow();
+		// @ts-expect-error Signatures reported is summed by the workbook now (2026-12-08).
+		await expect(queue(morgan, { 'Signatures reported': 'x' })).rejects.toThrow();
 		expect(await all()).toEqual([]);
 	});
 });
@@ -582,7 +583,7 @@ describe('a stack\'s cells (W3, W8)', () => {
 		const pickup = stackCells(facts({ plans: [plan({ has: 'pickup', giverKind: 'spot', giverName: 'Office front desk', deliverTo: null, pickupAt: 'Office front desk' })] }));
 		expect(pickup).toMatchObject({ 'Who delivers': 'Volunteer picks up', 'Deliver to': 'Office front desk' });
 		const dropoff = stackCells(facts({ plans: [plan({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] }));
-		expect(dropoff).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk', 'Petition Keeper': 'Dana Organizer' });
+		expect(dropoff).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk' });
 	});
 
 	test('a pickup given to a runner or a member names them in Deliver to (2026-12-07)', () => {
@@ -627,25 +628,25 @@ describe('a stack\'s cells (W3, W8)', () => {
 		expect(stackCells(facts({ plans: [plan({ ...named, collectOn: '2025-12-20' })] }))).toMatchObject({ 'Due back': '2025-12-20' });
 	});
 
-	test('a stack of own sheets writes nothing', () => {
-		expect(stackCells(facts({ plans: [plan({ has: 'print', giverKind: 'own', giverName: null })] }))).toBeNull();
+	test('a stack of own sheets writes nothing until a report has a count above 0, then claims a row with Notes "Own sheets"', () => {
+		const own = plan({ has: 'have', giverKind: 'own', giverName: null });
+		expect(stackCells(facts({ plans: [own] }))).toBeNull();
+		expect(stackCells(facts({ plans: [own], reports: [report({ signatures: 0 })] }))).toBeNull();
+		const cells = stackCells(facts({ plans: [own], reports: [report({ signatures: 12, reportDate: '2025-12-06' })] }))!;
+		expect(cells.Notes).toBe('Own sheets');
+		expect(cells.Circulator).toBeTruthy();
+		expect('Who delivers' in cells).toBe(false);
 	});
 
-	test('Signatures reported sums the stack\'s reports since Delivered on, and skips what W2 skipped', () => {
+	test('the count is never written to the Sheet log: the workbook sums Shifts by Stack ID (2026-12-08)', () => {
 		const cells = stackCells(
 			facts({
-				deliveredOn: '2025-12-05',
-				reports: [
-					report({ shiftDate: '2025-12-01', signatures: 7, reportDate: '2025-12-01' }),
-					report({ shiftDate: '2025-12-06', signatures: 34, reportDate: '2025-12-06' }),
-					report({ shiftDate: '2025-12-13', signatures: 20, reportDate: '2025-12-14' }),
-					report({ shiftDate: '2025-12-13', signatures: 12, reportDate: '2025-12-15', w2Skipped: true })
-				]
+				reports: [report({ shiftDate: '2025-12-06', signatures: 34, reportDate: '2025-12-06' })]
 			})
 		)!;
-		expect(cells['Signatures reported']).toBe('54');
-		expect(cells['Reported on']).toBe('2025-12-14');
-		expect('Signatures reported' in stackCells(facts())!).toBe(false);
+		expect('Signatures reported' in cells).toBe(false);
+		expect('Reported on' in cells).toBe(false);
+		expect('Petition Keeper' in cells).toBe(false);
 	});
 
 	test('stack cells wait for a named giver', () => {
@@ -662,7 +663,7 @@ describe('a stack\'s cells (W3, W8)', () => {
 		const spot = stackCells(
 			facts({ plans: [signup], reports: [report({ returnHow: 'dropoff', returnWhere: 'Office front desk', keeperName: 'Dana Organizer' })] })
 		)!;
-		expect(spot).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk', 'Petition Keeper': 'Dana Organizer' });
+		expect(spot).toMatchObject({ 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Office front desk' });
 		// A report that names nobody leaves the sign-up plan's collector.
 		const nobody = stackCells(facts({ plans: [signup], reports: [report({ returnHow: 'pickup', returnWhere: '14 Sample St NE' })] }))!;
 		expect(nobody).toMatchObject({ 'Who picks up': 'Alex Sample', 'Pick up at': '12 Sample St NE' });
@@ -744,7 +745,7 @@ describe('syncStack', () => {
 		await memberPlan(db, orgId, rowan, await keyOf('Rowan Example'), { return_how: 'dropoff', return_where: 'office front desk' });
 		await syncStack(db, orgId, rowan);
 		const [w] = await pending();
-		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample', 'Who picks up': 'Volunteer drops off', 'Pick up at': 'office front desk', 'Petition Keeper': 'Dana Organizer' });
+		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample', 'Who picks up': 'Volunteer drops off', 'Pick up at': 'office front desk' });
 		expect(JSON.stringify(w.cells)).not.toContain('@');
 	});
 
@@ -913,7 +914,7 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		return wb;
 	}
 
-	test('the workbook giver: Who delivers on the open stack, else Deliverer', async () => {
+	test('the workbook giver: Who delivers on the open stack, never Shifts Deliverer (Caller since 2026-12-08)', async () => {
 		const { db, orgId, scoped, keyOf } = await logGroup('synced', blakeWorkbook());
 		const bookings = await scoped.select(schema.booking);
 		const blake = await keyOf('Blake Sample');
@@ -925,7 +926,7 @@ describe('the workbook\'s giver and other words (S14, W11)', () => {
 		const blakes = bookings.filter((b) => b.person_key === blake);
 		expect(blakes.length).toBeGreaterThan(0);
 		for (const b of blakes) expect(givers.get(b.source_key)).toBe('Casey Mock');
-		expect(givers.get(averys[0].source_key)).toBe('Finley Mock');
+		expect(givers.has(averys[0].source_key)).toBe(false);
 		for (const b of averys.slice(1)) expect(givers.has(b.source_key)).toBe(false);
 		const collectors = await workbookCollectors(db, orgId);
 		expect(collectors.has(blake)).toBe(false);
@@ -1238,15 +1239,13 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 			await syncStack(tx, orgId, s);
 			return id;
 		});
+		// The count is never written to the Sheet log since 2026-12-08: the workbook sums Shifts by Stack ID.
+		expect(await pending()).toEqual([]);
 		await drain(secs(5));
 		await readAt(secs(6));
-		expect(String(cell('S0003', 'Signatures reported'))).toBe('34');
 		expect(await undoWithSheetLog(db, orgId, change, BY)).toEqual({ ok: true, words: 'Undone. Blake reported 34 signatures.' });
 		expect((await scoped.select(schema.change)).some((l) => l.sheet_log_kept)).toBe(false);
-		const [w] = await pending();
-		expect(w.cells).toEqual({ 'Signatures reported': '', 'Reported on': '' });
-		await drain(secs(7));
-		expect(cell('S0003', 'Signatures reported')).toBe('');
+		expect(await pending()).toEqual([]);
 		expect(cell('S0003', 'Who delivers')).toBe('Alex Sample');
 	});
 
