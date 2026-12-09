@@ -42,7 +42,6 @@ const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as key
 
 /** The People headers the app writes, and the person field each one holds. */
 export const PEOPLE_FIELD: Record<string, string> = {
-	'Requested buddy': 'requested_buddy',
 	// My usual days on the Volunteer Scheduling Page (2026-12-08).
 	'Usual days': 'usual_days',
 	'Usual times': 'usual_times'

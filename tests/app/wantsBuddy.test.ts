@@ -5,7 +5,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { answer, takeSpots } from '../../src/lib/server/app/book';
 import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { BUDDY_COLUMN, TABS, WANTS_BUDDY_HEADER, WANTS_ONE, type Workbook } from '../../src/lib/workbook/shape';
+import { BUDDY_COLUMN, TABS, WANTS_ONE, type Workbook } from '../../src/lib/workbook/shape';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -13,7 +13,10 @@ import { sheetsHolding, shown } from '../helpers/fakeSheets';
 import { syncedCompute as compute, syncedWorkbook as synced } from '../helpers/syncedWorkbook';
 import { token } from '../mirror/google';
 
-// Want a buddy? at booking, and Shifts' optional Wants a buddy column (2026-12-07 call, S3-24/25). Made-up rows only.
+// Want a buddy? at booking, and Shifts' optional Buddy column (2026-12-07 call, S3-24/25; one Buddy column since 2026-12-08). Made-up rows only.
+
+/** The old Yes or No column, deleted in phase 4 of the pipeline restructure (2026-12-08). The app neither reads nor writes it. */
+const OLD_WANTS = 'Wants a buddy';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 const ZONE = 'America/New_York';
@@ -27,15 +30,15 @@ const PLAZA_EARLY = 'shift:place:test plaza:2025-12-05:07:00-08:00';
 let db: Db;
 let orgId: string;
 
-/** The synced workbook, with Wants a buddy (or, since 2026-12-08, Buddy) at the right end of Shifts when asked. */
-function workbook(withColumn: boolean | 'Buddy'): Workbook {
+/** The synced workbook, with Buddy (or the old Wants a buddy) at the right end of Shifts when asked. */
+function workbook(withColumn: boolean | 'old'): Workbook {
 	const wb = synced();
-	const header = withColumn === 'Buddy' ? BUDDY_COLUMN : WANTS_BUDDY_HEADER;
+	const header = withColumn === 'old' ? OLD_WANTS : BUDDY_COLUMN;
 	if (withColumn) wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, header] : [...r, null]));
 	return wb;
 }
 
-async function group(withColumn: boolean | 'Buddy') {
+async function group(withColumn: boolean | 'old') {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	const wb = workbook(withColumn);
@@ -65,26 +68,31 @@ const take = (g: ReturnType<typeof sheetsHolding>, shiftKey: string, wantsBuddy:
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('reading Wants a buddy', () => {
-	test('Yes and No read as true and false; blank or other words as not asked', () => {
+describe('reading Buddy', () => {
+	test('"Wants one" and a name read as wanting a buddy; blank as not asked; the old Wants a buddy is not read', () => {
 		const grid = [
-			['Date', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Wants to petition near', 'Confirmed', 'Signatures', 'Notes', 'Campaign contact', 'Retriever', 'Deliverer', 'With circulator', 'In field hands', 'Validated', WANTS_BUDDY_HEADER],
-			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, null, null, null, null, null, null, 'Yes'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Blake Sample', 'Tentative', null, null, null, null, null, null, null, null, null, null, 'no'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Casey Placeholder', 'Tentative', null, null, null, null, null, null, null, null, null, null, 'maybe']
+			['Date', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Day-before call', 'Notes', 'Caller', 'Signatures reported', OLD_WANTS, BUDDY_COLUMN],
+			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, 'No', 'Wants one'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Blake Sample', 'Tentative', null, null, null, null, null, 'Avery Example'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Casey Placeholder', 'Tentative', null, null, null, null, 'Yes', null]
 		];
 		const cols = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
 		const parsed = parseShifts(grid, cols);
-		expect(parsed.rows.map((r) => r.wantsBuddy)).toEqual([true, false, null]);
+		expect(parsed.rows.map((r) => [r.wantsBuddy, r.buddyName])).toEqual([
+			[true, null],
+			[true, 'Avery Example'],
+			[null, null]
+		]);
 		expect(parsed.problems).toEqual([]);
 	});
 
-	test('a Shifts tab without the column reads as before, with no problem', async () => {
+	test('a Shifts tab without Buddy reads as before, with no problem', async () => {
 		const g = await group(false);
 		expect((await read(g)).ok).toBe(true);
 		const problems = await forOrg(db, orgId).select(schema.problem);
-		expect(problems.filter((p) => p.column_name === WANTS_BUDDY_HEADER)).toEqual([]);
-		expect(TABS.shifts.optional).toContain(WANTS_BUDDY_HEADER);
+		expect(problems.filter((p) => p.column_name === BUDDY_COLUMN)).toEqual([]);
+		expect(TABS.shifts.optional).toContain(BUDDY_COLUMN);
+		expect(TABS.shifts.optional).not.toContain(OLD_WANTS);
 	});
 });
 
@@ -96,27 +104,27 @@ describe('booking with Want a buddy? in a synced group', () => {
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(true);
 		expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
-		expect(cellOf(g, b.sheet_id!, WANTS_BUDDY_HEADER)).toBe('Yes');
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		const buddy = writes.filter((w) => WANTS_BUDDY_HEADER in w.cells);
+		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
 		expect(buddy).toHaveLength(1);
-		expect(Object.keys(buddy[0].cells)).toEqual([WANTS_BUDDY_HEADER]);
+		expect(Object.keys(buddy[0].cells)).toEqual([BUDDY_COLUMN]);
 		expect(writes.every((w) => w.written_at)).toBe(true);
 		// The next read sees the app's own word: nothing changes.
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 	});
 
-	test('No writes No; no answer writes nothing', async () => {
+	test('No and no answer write nothing over a blank cell', async () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(false);
-		expect(cellOf(g, b.sheet_id!, WANTS_BUDDY_HEADER)).toBe('No');
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
 		await take(g, PLAZA_LATE, null);
 		const late = await bookingOf(CASEY, PLAZA_LATE);
 		expect(late.wants_buddy).toBeNull();
-		expect(cellOf(g, late.sheet_id!, WANTS_BUDDY_HEADER) ?? null).toBeNull();
+		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
 	});
 
 	test('without the column the booking still books, nothing is written for it, and a read keeps the answer', async () => {
@@ -124,31 +132,41 @@ describe('booking with Want a buddy? in a synced group', () => {
 		const done = await take(g, PLAZA_EARLY, true);
 		expect(done.booked).toEqual([PLAZA_EARLY]);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		expect(writes.some((w) => WANTS_BUDDY_HEADER in w.cells)).toBe(false);
+		expect(writes.some((w) => BUDDY_COLUMN in w.cells)).toBe(false);
 		expect(writes.every((w) => w.written_at && !w.given_up_at)).toBe(true);
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 	});
 
+	test('a workbook with only the old Wants a buddy gets no buddy cell written', async () => {
+		const g = await group('old');
+		await take(g, PLAZA_EARLY, true);
+		const b = await bookingOf(CASEY, PLAZA_EARLY);
+		expect(b.wants_buddy).toBe(true);
+		expect(cellOf(g, b.sheet_id!, OLD_WANTS) ?? null).toBeNull();
+		const writes = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(writes.some((w) => OLD_WANTS in w.cells || BUDDY_COLUMN in w.cells)).toBe(false);
+	});
+
 	test('a formula in the cell holds only that write: the booking lands', async () => {
 		const g = await group(true);
-		// The one open row of the early shift has a formula in Wants a buddy.
+		// The one open row of the early shift has a formula in Buddy.
 		const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
-		setCell(g, open, WANTS_BUDDY_HEADER, BLANK_FORMULA);
+		setCell(g, open, BUDDY_COLUMN, BLANK_FORMULA);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
 		expect(g.overwritten).toEqual([]);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		expect(writes.find((w) => 'Volunteer' in w.cells)?.written_at).toBeTruthy();
-		expect(writes.find((w) => WANTS_BUDDY_HEADER in w.cells)?.written_at ?? null).toBeNull();
+		expect(writes.find((w) => BUDDY_COLUMN in w.cells)?.written_at ?? null).toBeNull();
 	});
 
 	test('a word typed in the workbook is read in, and organizers see it on the shift', async () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		setCell(g, b.sheet_id!, WANTS_BUDDY_HEADER, 'Yes');
+		setCell(g, b.sheet_id!, BUDDY_COLUMN, WANTS_ONE);
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 		const view = await describeShiftByKey(db, orgId, PLAZA_EARLY, ZONE);
@@ -167,7 +185,7 @@ describe('booking with Want a buddy? in a synced group', () => {
 		if (!back.ok) return;
 		const now = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, back.bookingKey)))[0];
 		expect(now.wants_buddy).toBe(true);
-		expect(cellOf(g, now.sheet_id!, WANTS_BUDDY_HEADER)).toBe('Yes');
+		expect(cellOf(g, now.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
 	});
 });
 
@@ -175,14 +193,13 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 	const setBuddy = (name: string | null) => forOrg(db, orgId).update(schema.person, { requested_buddy: name }, eq(schema.person.source_key, CASEY));
 
 	test('Yes writes "Wants one" to Buddy, as its own write; No writes nothing over a blank cell', async () => {
-		const g = await group('Buddy');
+		const g = await group(true);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
 		expect(buddy.map((w) => w.cells)).toEqual([{ [BUDDY_COLUMN]: WANTS_ONE }]);
-		expect(writes.some((w) => WANTS_BUDDY_HEADER in w.cells)).toBe(false);
 		// The next read takes "Wants one" back as wanting a buddy, with no name.
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
@@ -192,7 +209,7 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 	});
 
 	test('a typed buddy name that equals one People name is written; any other name writes "Wants one"', async () => {
-		const g = await group('Buddy');
+		const g = await group(true);
 		await setBuddy('Blake Sample');
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
@@ -206,20 +223,12 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 	});
 
 	test('a name already in Buddy is never replaced by "Wants one"', async () => {
-		const g = await group('Buddy');
+		const g = await group(true);
 		const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
 		setCell(g, open, BUDDY_COLUMN, 'Avery Example');
 		expect((await read(g)).ok).toBe(true);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Avery Example');
-	});
-
-	test('a workbook without Buddy still writes Wants a buddy', async () => {
-		const g = await group(true);
-		await take(g, PLAZA_EARLY, true);
-		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		expect(cellOf(g, b.sheet_id!, WANTS_BUDDY_HEADER)).toBe('Yes');
-		expect((await forOrg(db, orgId).select(schema.sheet_write)).some((w) => BUDDY_COLUMN in w.cells)).toBe(false);
 	});
 });
