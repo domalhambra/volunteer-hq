@@ -90,9 +90,13 @@ async function finished(t: Db, orgId: string, requestKey: string): Promise<boole
 
 /**
  * The person's newest open Sheet log row (no Picked up on, no Keeper received
- * on) held by no other stack: the row to link before claiming one (W3).
+ * on) held by no other stack: the row to link before claiming one (W3). An
+ * "I need more sheets" ask's stack is a new lot of paper, so it never links a
+ * row already delivered: that row is the older lot (2026-12-09).
  */
 async function linkable(t: Db, orgId: string, stackId: string, personKey: string): Promise<string | null> {
+	const sa = schema.sheet_ask;
+	const newLot = (await forOrg(t, orgId).select(sa, eq(sa.stack_id, stackId))).length > 0;
 	const scoped = forOrg(t, orgId);
 	const sr = schema.sheet_request;
 	const rows = (await scoped.select(sr, and(eq(sr.person_key, personKey), isNotNull(sr.sheet_id)))).sort(
@@ -101,6 +105,7 @@ async function linkable(t: Db, orgId: string, stackId: string, personKey: string
 	for (const r of rows) {
 		if (await finished(t, orgId, r.source_key)) continue;
 		if (await heldByOther(t, orgId, stackId, r.sheet_id!)) continue;
+		if (newLot && filled(await knownCell(t, orgId, SHEET_LOG_TAB, r.sheet_id!, 'Delivered on'))) continue;
 		return r.sheet_id;
 	}
 	return null;
@@ -153,14 +158,30 @@ export async function queueSheetLog(
 ): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
 	const refused = Object.keys(cells).filter((h) => !WRITABLE.has(h));
 	if (refused.length > 0) throw new Error(`the app does not write ${refused.length === 1 ? 'that Sheet log column' : 'those Sheet log columns'}`);
-	const none = (why: SheetLogSkip['why'], sheetId: string | null = null) => ({ sheetId, queued: [], skipped: [{ header: null, why }] });
-
 	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
-	if (!group || !writesWorkbook(group.mode)) return none('not-synced');
+	if (!group || !writesWorkbook(group.mode)) return { sheetId: null, queued: [], skipped: [{ header: null, why: 'not-synced' }] };
+	const st = schema.sheet_stack;
+	const [stack] = await forOrg(t, orgId).select(st, eq(st.id, stackId));
+	if (!stack) throw new Error('no such stack');
+	return queueRow(t, orgId, stack, cells, opts);
+}
+
+/**
+ * `queueSheetLog` for a stack row in hand, in a group that writes its workbook:
+ * the Undo of a first answer, which removes the stack, still clears the app's
+ * cells on the row the stack held (`undoWithSheetLog`).
+ */
+async function queueRow(
+	t: Db,
+	orgId: string,
+	stack: typeof schema.sheet_stack.$inferSelect,
+	cells: Partial<Record<SheetLogHeader, string>>,
+	opts: { clear?: boolean }
+): Promise<{ sheetId: string | null; queued: SheetLogHeader[]; skipped: SheetLogSkip[] }> {
+	const none = (why: SheetLogSkip['why'], sheetId: string | null = null) => ({ sheetId, queued: [], skipped: [{ header: null, why }] });
+	const stackId = stack.id;
 	const scoped = forOrg(t, orgId);
 	const st = schema.sheet_stack;
-	const [stack] = await scoped.select(st, eq(st.id, stackId));
-	if (!stack) throw new Error('no such stack');
 	if (stack.unlinked_at) return none('unlinked');
 	if (opts.clear && !stack.sheet_log_id) return { sheetId: null, queued: [], skipped: [] };
 	const [person] = await scoped.select(schema.person, eq(schema.person.source_key, stack.person_key));
@@ -286,6 +307,12 @@ export type StackPlan = {
 	returnWhere: string | null;
 	/** The keeper of the drop spot the return names, by display name; null when it names none. */
 	keeperName: string | null;
+	/** When the volunteer answered (a plan) or asked (an "I need more sheets" ask): orders the answers. */
+	answeredAt: Date | null;
+	/** The day the volunteer wants the sheets by; null when not given (an ask has none). */
+	wantBy: string | null;
+	/** The day of the shift the answer is for: the plan's booking's shift, or for an ask the next booked shift when asked. */
+	shiftDate: string | null;
 };
 
 /** One report of a stack's bookings, as `stackCells` reads it. */
@@ -320,7 +347,7 @@ type SheetLogCells = Partial<Record<SheetLogHeader, string>>;
 const VOLUNTEER_PICKS_UP = 'Volunteer picks up';
 const VOLUNTEER_DROPS_OFF = 'Volunteer drops off';
 
-/** Whether a plan names a giver who is not the person's own sheets (G8, W9, PF5). */
+/** Whether a plan names a giver who is not the person's own sheets (G8, W9). */
 const givesSheets = (p: StackPlan) => p.assignedAt !== null && p.giverKind !== null && p.giverKind !== 'own';
 
 /** The collector cells a report names without a press: a drop spot with a keeper, or a member at a handover (PF6). */
@@ -367,10 +394,15 @@ function clean(cells: Record<string, string | number | null | undefined>): Sheet
 }
 
 /**
- * A stack's Sheet log cells in the workbook's own words (W3, W8). Null until
- * some plan of the stack names a giver other than the person's own sheets
- * (PF5, W9), so an answer with no giver named writes nothing.
+ * A stack's Sheet log cells in the workbook's own words (W3, W8).
  *
+ * Before a giver is named (2026-12-09, superseding PF5), a stack whose newest
+ * answer (a plan, or an "I need more sheets" ask) is a pickup or a drop-off
+ * writes the request at once (`answerCells`), so the organizers see the count
+ * in the workbook. A stack of own sheets writes nothing until a report has a
+ * count (`ownStackCells`); any other answer writes nothing.
+ *
+ * Once some plan names a giver other than the person's own sheets (W9):
  * Circulator and Sheets name the stack. Plan to deliver, Who delivers and
  * Deliver to come from the newest plan with a giver: Who delivers reads
  * "Volunteer picks up" for a pickup, with the place in Deliver to, else the
@@ -386,7 +418,10 @@ function clean(cells: Record<string, string | number | null | undefined>): Sheet
 export function stackCells(s: StackFacts): SheetLogCells | null {
 	const given = s.plans.filter(givesSheets).sort((a, b) => timeOf(b.assignedAt) - timeOf(a.assignedAt));
 	const giver = given[0];
-	if (!giver) return ownStackCells(s);
+	if (!giver) {
+		const answered = answerCells(s);
+		return answered ? withCollector(s, answered) : ownStackCells(s);
+	}
 	const pickup = giver.has === 'pickup';
 	const out: SheetLogCells = clean({
 		Circulator: s.name,
@@ -396,7 +431,32 @@ export function stackCells(s: StackFacts): SheetLogCells | null {
 		// A pickup names where, or whom, the volunteer gets the sheets from: a drop spot, or the runner or member (2026-12-07).
 		'Deliver to': pickup ? (giver.pickupAt ?? pickupFrom(giver)) : giver.deliverTo
 	});
+	return withCollector(s, out);
+}
 
+/**
+ * A request with no giver named (2026-12-09): the stack's newest answer, when
+ * it is a pickup or a drop-off, gives Circulator, Sheets (the stack's count,
+ * else the answer's) and Plan to deliver (the day wanted, else the day of the
+ * shift it is for). A pickup adds Who delivers "Volunteer picks up" and the
+ * place in Deliver to when one was typed; a drop-off adds Deliver to and never
+ * Who delivers, which the organizer types in the workbook. Null otherwise.
+ */
+function answerCells(s: StackFacts): SheetLogCells | null {
+	const newest = [...s.plans].sort((a, b) => timeOf(b.answeredAt) - timeOf(a.answeredAt))[0];
+	if (!newest || newest.giverKind === 'own' || (newest.has !== 'pickup' && newest.has !== 'dropoff')) return null;
+	const pickup = newest.has === 'pickup';
+	return clean({
+		Circulator: s.name,
+		Sheets: s.sheets ?? newest.sheets ?? s.plans.find((p) => p.sheets !== null)?.sheets,
+		'Plan to deliver': newest.wantBy ?? newest.shiftDate,
+		'Who delivers': pickup ? VOLUNTEER_PICKS_UP : null,
+		'Deliver to': pickup ? newest.pickupAt : newest.deliverTo
+	});
+}
+
+/** Adds the collector cells (the latest report's, else the newest plan's) and Due back to a stack's cells. */
+function withCollector(s: StackFacts, out: SheetLogCells): SheetLogCells {
 	const latest = [...s.reports].sort(
 		(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
 	)[0];
@@ -504,6 +564,16 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	const note = who?.drop_off_instructions?.trim() || null;
 	// No address on People: say so, so the runner asks first (eight-volunteer run, 2026-12-07).
 	const homeForDrop = home ? (note ? `${home}. ${note}` : home) : note ? `${NO_ADDRESS} ${note}` : NO_ADDRESS;
+	// The day of the shift each answer is for: Plan to deliver when no day wanted was given (2026-12-09).
+	const shiftDays = new Map<string, string>();
+	const dayOf = async (shiftKey: string | null): Promise<string | null> => {
+		if (!shiftKey) return null;
+		if (!shiftDays.has(shiftKey)) {
+			const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, shiftKey));
+			shiftDays.set(shiftKey, shift?.date ?? '');
+		}
+		return shiftDays.get(shiftKey) || null;
+	};
 	const plans: StackPlan[] = [];
 	for (const p of rows) {
 		plans.push({
@@ -520,15 +590,21 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 			collectOn: p.collect_on,
 			returnHow: p.return_how,
 			returnWhere: p.return_where,
-			keeperName: p.return_how === 'dropoff' ? keeperOf(p.return_where) : null
+			keeperName: p.return_how === 'dropoff' ? keeperOf(p.return_where) : null,
+			answeredAt: p.answered_at,
+			wantBy: p.want_by,
+			shiftDate: await dayOf(p.shift_key)
 		});
 	}
 
-	// An "I need more sheets" ask given in a synced group is a plan of its own stack (C1): its count, its giver, the address on People.
+	// An "I need more sheets" ask in a synced group is a plan of its own stack (C1): its count, its giver once named, the address on People.
+	// An ask with no giver yet is an answer too, so its request reaches the Sheet log at once (2026-12-09).
 	const sa = schema.sheet_ask;
-	const asks = await scoped.select(sa, and(eq(sa.stack_id, stack.id), isNotNull(sa.assigned_at)));
+	const asks = await scoped.select(sa, eq(sa.stack_id, stack.id));
 	if (asks.length > 0) {
 		for (const a of asks) {
+			// The ask has no day wanted of its own: the person's next booked shift when they asked, if any.
+			const [booking] = a.booking_key ? await scoped.select(schema.booking, eq(schema.booking.source_key, a.booking_key)) : [];
 			plans.push({
 				has: a.how,
 				sheets: a.count,
@@ -543,7 +619,10 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 				collectOn: null,
 				returnHow: null,
 				returnWhere: null,
-				keeperName: null
+				keeperName: null,
+				answeredAt: a.asked_at,
+				wantBy: null,
+				shiftDate: await dayOf(booking?.shift_key ?? null)
 			});
 		}
 	}
@@ -577,8 +656,9 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
  * works out `stackCells`, and queues them through `queueSheetLog` with every
  * guard. A cell the app wrote that is no longer planned goes back to blank
  * through `clear`, so an Undo or a changed plan writes the earlier value or a
- * blank (W11); a stack whose giver was dropped has all the app's cells cleared.
- * Null when there is nothing to write. In the caller's transaction; the caller
+ * blank (W11); a stack whose giver was dropped goes back to the request's
+ * own cells (2026-12-09), and a Who delivers the app wrote is cleared, never
+ * one typed in the workbook. Null when there is nothing to write. In the caller's transaction; the caller
  * drains after it commits.
  */
 export async function syncStack(t: Db, orgId: string, stackId: string): Promise<Awaited<ReturnType<typeof queueSheetLog>> | null> {
@@ -925,6 +1005,33 @@ async function reportStacks(db: Db, orgId: string, changeId: string): Promise<st
 	return plans.map((p) => p.stack_id).filter((s): s is string => !!s);
 }
 
+/** The stacks a line's batch touches that hold a Sheet log row, read before the Undo, which may remove them. */
+async function linkedStacks(db: Db, orgId: string, changeId: string): Promise<Map<string, typeof schema.sheet_stack.$inferSelect>> {
+	const out = new Map<string, typeof schema.sheet_stack.$inferSelect>();
+	if (!UUID.test(changeId)) return out;
+	const scoped = forOrg(db, orgId);
+	const ch = schema.change;
+	const [line] = await scoped.select(ch, eq(ch.id, changeId));
+	if (!line) return out;
+	const lines = line.batch ? await scoped.select(ch, eq(ch.batch, line.batch)) : [line];
+	const ids = (await stacksOf(db, orgId, lines)).filter((k) => UUID.test(k));
+	if (ids.length === 0) return out;
+	const st = schema.sheet_stack;
+	for (const s of await scoped.select(st, and(inArray(st.id, ids), isNotNull(st.sheet_log_id)))) out.set(s.id, s);
+	return out;
+}
+
+/** Blanks every cell the app last wrote on a removed stack's row, with every guard (`queueRow`). */
+async function clearGone(t: Db, orgId: string, stack: typeof schema.sheet_stack.$inferSelect) {
+	const cells: SheetLogCells = {};
+	for (const h of SHEET_LOG_WRITES) {
+		if ((SHEET_LOG_ON as readonly string[]).includes(h)) continue;
+		if (filled(await lastAppValue(t, orgId, SHEET_LOG_TAB, stack.sheet_log_id!, h))) cells[h] = '';
+	}
+	if (Object.keys(cells).length === 0) return null;
+	return queueRow(t, orgId, stack, cells, { clear: true });
+}
+
 /**
  * Undo in a group that writes its workbook (W11, PF21): `undo` with a hook, run
  * inside its transaction, that writes each stack the undone lines touched
@@ -937,6 +1044,7 @@ async function reportStacks(db: Db, orgId: string, changeId: string): Promise<st
  */
 export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, by: string): Promise<UndoResult> {
 	const fromReports = await reportStacks(db, orgId, changeId);
+	const linkedBefore = await linkedStacks(db, orgId, changeId);
 	let kept = false;
 	const result = await undo(db, orgId, changeId, by, async (t, lines) => {
 		kept = false;
@@ -944,7 +1052,12 @@ export async function undoWithSheetLog(db: Db, orgId: string, changeId: string, 
 		const st = schema.sheet_stack;
 		for (const id of new Set([...(await stacksOf(t, orgId, lines)), ...fromReports])) {
 			const [stack] = await forOrg(t, orgId).select(st, eq(st.id, id));
-			if (!stack) continue;
+			if (!stack) {
+				// The Undo removed a stack that already holds a row (a first answer, 2026-12-09): clear what the app wrote there.
+				const gone = linkedBefore.get(id);
+				if (gone && keptAny(await clearGone(t, orgId, gone))) kept = true;
+				continue;
+			}
 			if (keptAny(await syncStack(t, orgId, id))) kept = true;
 		}
 		if (kept) await forOrg(t, orgId).update(schema.change, { sheet_log_kept: true }, eq(schema.change.undoes, changeId));
