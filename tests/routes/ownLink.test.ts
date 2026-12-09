@@ -269,6 +269,23 @@ describe('the own link: Book', () => {
 		expect(plan.stack_id).toBe(first[0].stack_id);
 	});
 
+	test('someone who holds sheets and has an open ask is not stamped Has sheets: every booking reads on the way', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		// They run low and ask for more (4.5), then book again: the question is still skipped (they hold sheets),
+		// but the new booking must not answer "have" over the ask (end-to-end run, 2026-12-09).
+		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'pickup', asked_at: new Date() });
+		const r = await book(token, { pick: [MARKET_NEXT] });
+		expect(locationOf(r).searchParams.getAll('done')).toEqual([MARKET_NEXT]);
+		const b = await bookingOf(DEVON, MARKET_NEXT);
+		const plans = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
+		expect(plans.filter((p) => p.has === 'have')).toHaveLength(0);
+		const t = text((await page(token)).body);
+		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t).not.toContain('sheets in hand');
+	});
+
 	test('a double press says the shifts are already booked, never not open', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		await book(token, { pick: [PLAZA_FRI] });
