@@ -85,6 +85,13 @@ var EMAILS_REPORT_DAYS = 5;
 /** The reminder time when the `reminder time` row is blank or missing: 5 pm. */
 var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
 
+/**
+ * The report time when the `report time` row is blank or missing: 9 am. How did
+ * it go? goes from this time on the morning after the shift, because the
+ * volunteer's page shows "Tell us how it went" only from the day after.
+ */
+var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
+
 /** No-repeat records for shifts older than this many days are dropped. */
 var EMAILS_KEEP_DAYS = 14;
 
@@ -258,7 +265,7 @@ function emailsClock(text) {
 function emailsTimeRange(text) {
 	var t = emailsTrim_(text);
 	if (!t) return null;
-	var parts = t.split(/\s*[-–—]\s*/);
+	var parts = t.split(/\s*[-\u2013\u2014]\s*/);
 	if (parts.length === 1) {
 		var only = emailsClock(parts[0]);
 		return only ? { start: only, end: '' } : null;
@@ -274,12 +281,6 @@ function emailsTimeRange(text) {
 	}
 	if (!start || emailsMinutes_(start) >= emailsMinutes_(end)) return null;
 	return { start: start, end: end };
-}
-
-/** A shift's end in minutes: its End, or one hour after a start alone, never past 23:59. */
-function emailsEndMinutes_(shift) {
-	if (shift.end) return emailsMinutes_(shift.end);
-	return Math.min(emailsMinutes_(shift.start) + 60, 24 * 60 - 1);
 }
 
 /* ---------- The Email templates tab ---------- */
@@ -310,18 +311,20 @@ function emailsReadTemplates(grid) {
 			found: s !== undefined && b !== undefined
 		};
 	});
-	var timeCell = value('reminder time');
-	var reminderMinutes = EMAILS_DEFAULT_REMINDER_MINUTES;
-	var reminderTimeBad = false;
-	if (!emailsBlank_(timeCell)) {
-		var clock = emailsClock(timeCell);
-		if (clock) reminderMinutes = emailsMinutes_(clock);
-		else reminderTimeBad = true;
+	function time(key, fallback) {
+		var cell = value(key);
+		if (emailsBlank_(cell)) return { minutes: fallback, bad: false };
+		var clock = emailsClock(cell);
+		return clock ? { minutes: emailsMinutes_(clock), bad: false } : { minutes: fallback, bad: true };
 	}
+	var reminder = time('reminder time', EMAILS_DEFAULT_REMINDER_MINUTES);
+	var report = time('report time', EMAILS_DEFAULT_REPORT_MINUTES);
 	return {
 		sendAs: emailsTrim_(value('send as')),
-		reminderMinutes: reminderMinutes,
-		reminderTimeBad: reminderTimeBad,
+		reminderMinutes: reminder.minutes,
+		reminderTimeBad: reminder.bad,
+		reportMinutes: report.minutes,
+		reportTimeBad: report.bad,
 		emails: emails
 	};
 }
@@ -658,12 +661,15 @@ function emailsReminderDue(shift, now, reminderMinutes) {
 	return shift.status === 'confirmed' ? 'reminder-confirmed' : 'reminder';
 }
 
-/** How did it go?: a held spot (not yet Went or No-show) whose end has passed, for 5 days. */
-function emailsReportDue(shift, now) {
+/**
+ * How did it go?: a held spot (not yet Went or No-show), from the report time on
+ * the day after the shift through the 5th day after it.
+ */
+function emailsReportDue(shift, now, reportMinutes) {
 	if (!emailsHeld_(shift)) return false;
 	var ago = emailsDaysBetween(shift.date, now.date);
-	if (ago < 0 || ago > EMAILS_REPORT_DAYS) return false;
-	return ago > 0 || now.minutes >= emailsEndMinutes_(shift);
+	if (ago < 1 || ago > EMAILS_REPORT_DAYS) return false;
+	return ago > 1 || now.minutes >= reportMinutes;
 }
 
 /* ---------- The no-repeat record ---------- */
@@ -757,9 +763,12 @@ function emailsPlan(input) {
 		var p = emailsCheckTemplate(k, t.emails[k]);
 		if (p) problems[k] = p;
 	});
-	var timeProblem = null;
+	var timeProblems = [];
 	if (t.reminderTimeBad && !input.baseline && (t.emails.reminder.mode !== 'off' || t.emails['reminder-confirmed'].mode !== 'off')) {
-		timeProblem = { kind: 'reminder-time', words: 'The reminder time on Email templates is not a time, such as 5 pm. No reminder goes until it is.' };
+		timeProblems.push({ kind: 'reminder-time', words: 'The reminder time on Email templates is not a time, such as 5 pm. No reminder goes until it is.' });
+	}
+	if (t.reportTimeBad && !input.baseline && t.emails.report.mode !== 'off') {
+		timeProblems.push({ kind: 'report-time', words: 'The report time on Email templates is not a time, such as 9 am. No How did it go? goes until it is.' });
 	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
@@ -799,7 +808,7 @@ function emailsPlan(input) {
 		if (reminder && !t.reminderTimeBad && !done[emailsToken('r', shift)]) {
 			steps.push(step(reminder, shift, bookedNow));
 		}
-		if (emailsReportDue(shift, now) && !done[emailsToken('h', shift)]) {
+		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !done[emailsToken('h', shift)]) {
 			steps.push(step('report', shift, false));
 		}
 	});
@@ -807,7 +816,7 @@ function emailsPlan(input) {
 		steps: steps,
 		problems: Object.keys(problems)
 			.map(function (k) { return problems[k]; })
-			.concat(timeProblem ? [timeProblem] : [])
+			.concat(timeProblems)
 	};
 }
 

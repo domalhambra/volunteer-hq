@@ -153,6 +153,12 @@ describe('the template rows', () => {
 		expect(bad.reminderTimeBad).toBe(true);
 	});
 
+	test('the report time is 9 am when blank, read when typed, and flagged when not a time', () => {
+		expect(core.emailsReadTemplates(templateGrid()).reportMinutes).toBe(9 * 60);
+		expect(core.emailsReadTemplates(templateGrid({}, { 'report time': '10:30 am' })).reportMinutes).toBe(10 * 60 + 30);
+		expect(core.emailsReadTemplates(templateGrid({}, { 'report time': 'morning' })).reportTimeBad).toBe(true);
+	});
+
 	const cases: [TemplateKey, string, string][] = [
 		['booked', 'Booked: {place}', 'Hi {first name}. {shift}'],
 		['booked', 'Booked {shift}', 'Hi'],
@@ -227,18 +233,21 @@ describe('when each email is due', () => {
 		expect(core.emailsReminderDue({ ...s, status: 'asked' }, now(TODAY, '18:00'), 17 * 60)).toBeNull();
 	});
 
-	test('How did it go?: after the end, for 5 days, while not Went or No-show', () => {
+	test('How did it go?: from the report time the morning after, through day 5, while not Went or No-show', () => {
 		const s = shift({ date: TODAY, start: '10:00', end: '12:00' });
-		expect(core.emailsReportDue(s, now(TODAY, '11:59'))).toBe(false);
-		expect(core.emailsReportDue(s, now(TODAY, '12:00'))).toBe(true);
-		expect(core.emailsReportDue(s, now('2026-12-15', '23:00'))).toBe(true);
-		expect(core.emailsReportDue(s, now('2026-12-16', '09:00'))).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'went' }, now(TODAY, '13:00'))).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'no-show' }, now(TODAY, '13:00'))).toBe(false);
-		expect(core.emailsReportDue({ ...s, status: 'confirmed' }, now(TODAY, '13:00'))).toBe(true);
-		// A start alone ends an hour later.
-		expect(core.emailsReportDue({ ...s, end: '' }, now(TODAY, '10:59'))).toBe(false);
-		expect(core.emailsReportDue({ ...s, end: '' }, now(TODAY, '11:00'))).toBe(true);
+		const at9 = 9 * 60;
+		// Not the same day: the volunteer's page shows the report only from the day after.
+		expect(core.emailsReportDue(s, now(TODAY, '23:00'), at9)).toBe(false);
+		expect(core.emailsReportDue(s, now('2026-12-11', '08:59'), at9)).toBe(false);
+		expect(core.emailsReportDue(s, now('2026-12-11', '09:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(s, now('2026-12-12', '06:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(s, now('2026-12-15', '23:00'), at9)).toBe(true);
+		expect(core.emailsReportDue(s, now('2026-12-16', '09:00'), at9)).toBe(false);
+		const next = now('2026-12-11', '10:00');
+		expect(core.emailsReportDue({ ...s, status: 'went' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...s, status: 'no-show' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...s, status: 'cancelled' }, next, at9)).toBe(false);
+		expect(core.emailsReportDue({ ...s, status: 'confirmed' }, next, at9)).toBe(true);
 	});
 });
 
@@ -380,6 +389,12 @@ describe('emailsPlan', () => {
 		const p = plan({ shifts: rows().slice(2, 3), now: now(TODAY, '18:00'), over: { 'reminder time': 'evening' }, done: { [core.emailsToken('b', shift({ date: '2026-12-11', volunteer: 'Max Ortiz' }))]: true } });
 		expect(p.steps).toEqual([]);
 		expect(p.problems.map((x: any) => x.kind)).toEqual(['reminder-time']);
+	});
+
+	test('a bad report time holds How did it go? and is reported', () => {
+		const p = plan({ shifts: rows().slice(3, 4), now: now(TODAY, '18:00'), over: { 'report time': 'morning' } });
+		expect(p.steps).toEqual([]);
+		expect(p.problems.map((x: any) => x.kind)).toEqual(['report-time']);
 	});
 
 	test('the sheets line comes from the Sheet log row the Stack ID names', () => {
