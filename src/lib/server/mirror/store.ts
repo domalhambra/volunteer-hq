@@ -262,7 +262,7 @@ async function store(
 		if (writesWorkbook(group.mode)) {
 			await reapplyPending(t, orgId);
 			await markDroppedBookings(t, orgId, stuck, now);
-			await keepPendingBuddies(t, orgId);
+			await keepPendingBuddies(t, orgId, now);
 			await checkStackLinks(t, orgId, now);
 			// Then each Sheets plan and Return plan typed on Shifts is taken in (W14).
 			await takeTypedPlans(t, orgId, now);

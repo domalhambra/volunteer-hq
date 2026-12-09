@@ -103,3 +103,33 @@ describe('a buddy request the workbook does not show yet (six-volunteer run, 202
 		expect(await person()).toMatchObject({ requested_buddy: 'Sammy S.', buddy_pending: null, buddy_pending_at: null });
 	});
 });
+
+describe('a buddy request with Shifts Buddy (2026-12-08)', () => {
+	const NOW = new Date('2025-12-02T12:00:00Z');
+	async function withBuddyColumn() {
+		db = await testDb();
+		const book = withPeopleIds(withBuddies(synced(), {}));
+		book['Shifts'] = book['Shifts'].map((r, i) => (i === 0 ? [...r, 'Buddy'] : [...r, null]));
+		orgId = await seededGroup(db, shown(book, compute));
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+	}
+
+	test('a request queues a Shifts Buddy write on the next booking, and no People write', async () => {
+		await withBuddyColumn();
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Avery Example', `volunteer:${BLAKE}`, false, NOW);
+		const writes = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
+		expect(writes.map((w) => [w.tab, w.cells])).toEqual([['Shifts', { Buddy: 'Avery Example' }]]);
+		const [next] = writes;
+		const blakes = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, BLAKE))).filter((b) => b.sheet_id === next.sheet_id);
+		expect(blakes).toHaveLength(1);
+	});
+
+	test('a name that matches nobody writes "Wants one" and stays in the app', async () => {
+		await withBuddyColumn();
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`, false, NOW);
+		const writes = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(writes.map((w) => w.cells)).toEqual([{ Buddy: 'Wants one' }]);
+		expect((await person()).requested_buddy).toBe('Sammy S.');
+	});
+});

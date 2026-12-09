@@ -652,7 +652,7 @@ describe('written rows read back the same', () => {
 });
 
 describe('book every pick and its sheets answer in a synced group', () => {
-	test('a sheets answer with two picks queues the plan writes and fills open rows, adding none', async () => {
+	test('a sheets answer with two picks saves both plans and fills open rows, adding none', async () => {
 		// The Shifts tab with the two plan columns at its right end.
 		const withPlan = synced();
 		withPlan['Shifts'] = withPlan['Shifts'].map((r, i) => (i === 0 ? [...r, 'Sheets plan', 'Return plan'] : [...r, null, null]));
@@ -674,14 +674,14 @@ describe('book every pick and its sheets answer in a synced group', () => {
 		const plans = await forOrg(db, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.person_key, CASEY));
 		expect(plans.filter((p) => p.has === 'pickup' && p.sheets === 5)).toHaveLength(2);
 
-		// The plan writes were queued with the bookings and flushed after the commit: each booked row says the plan.
+		// Since 2026-12-08 the plan words stay off Shifts: the Sheet log carries the plan, and Stack ID links the row.
 		const sent = await writes();
-		expect(sent.filter((w) => 'Sheets plan' in w.cells)).toHaveLength(2);
+		expect(sent.filter((w) => 'Sheets plan' in w.cells || 'Return plan' in w.cells)).toHaveLength(0);
 		for (const shiftKey of [PLAZA_LATE, PLAZA_EARLY]) {
 			const b = await bookingOf(CASEY, shiftKey);
 			expect(b.state).toBe('booked');
 			expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
-			expect(cellOf(g, b.sheet_id!, 'Sheets plan')).toBe('Will pick up');
+			expect(cellOf(g, b.sheet_id!, 'Sheets plan') ?? '').toBe('');
 		}
 		// A booking fills an open row and never adds one.
 		expect(sent.every((w) => w.kind === 'update')).toBe(true);
