@@ -314,9 +314,10 @@ export function readWorkbook(given: Workbook): ReadResult {
 	const availability: AvailabilityRecord[] = [];
 	const availabilityKeys = keyring();
 	const availabilityTab = TABS.availability.name;
-	for (const row of parse('availability', () =>
-		parseAvailability(wb[availabilityTab], columns.availability)
-	)) {
+	// Read only when the workbook still has the tab (2026-12-08).
+	for (const row of columns.availability
+		? parse('availability', () => parseAvailability(wb[availabilityTab], columns.availability!))
+		: []) {
 		const pk = matchPerson(availabilityTab, row.sourceRow, 'Name', row.name);
 		if (!pk) continue;
 		const key = availabilityKeys(`availability:${pk}:${row.weekOf}`);

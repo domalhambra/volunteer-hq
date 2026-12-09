@@ -790,6 +790,17 @@ describe('retired Priorities and signup tabs', () => {
 });
 
 describe('the pipeline restructure (2026-12-08)', () => {
+	test('a workbook without Availability reads, with no availability rows (P4-10)', () => {
+		const wb = makeWorkbook();
+		delete wb['Availability'];
+		expect(tabsToRead(wb)).not.toContain('availability');
+		const r = readWorkbook(wb);
+		expect(r.ok).toBe(true);
+		if (!r.ok) return;
+		expect(r.availability).toEqual([]);
+		expect(r.people.length).toBeGreaterThan(0);
+	});
+
 	test('People under "Phone" read the same phones as under "Best phone"', () => {
 		const old = read(makeWorkbook());
 		const now = read(withNewHeaders());

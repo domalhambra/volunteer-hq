@@ -305,17 +305,20 @@ export const NOT_READ = [
 
 /** Places replaces these two. A workbook is read one way or the other, never both. */
 const OLD_PLACE_TABS = ['locations', 'events'] as const;
-type Switched = 'places' | (typeof OLD_PLACE_TABS)[number];
+/** Tabs read only when present (2026-12-08): My usual days on People replaces Availability, which leaves in phase 4. */
+const OPTIONAL_TABS = ['availability'] as const;
+type Switched = 'places' | (typeof OLD_PLACE_TABS)[number] | (typeof OPTIONAL_TABS)[number];
 
 /**
  * The tabs a read uses: every tab, with Places when the workbook has a Places
- * tab and Locations and Events when it does not. Found by title as
- * `canonicalTabs` finds them.
+ * tab and Locations and Events when it does not, and Availability only when the
+ * workbook has it. Found by title as `canonicalTabs` finds them.
  */
 export function tabsToRead(given: Workbook): TabKey[] {
 	const canonical = canonicalTabs(given);
 	const hasPlaces = TABS.places.name in canonical;
-	const skip: readonly TabKey[] = hasPlaces ? OLD_PLACE_TABS : ['places'];
+	const skip: TabKey[] = hasPlaces ? [...OLD_PLACE_TABS] : ['places'];
+	for (const key of OPTIONAL_TABS) if (!(TABS[key].name in canonical)) skip.push(key);
 	return (Object.keys(TABS) as TabKey[]).filter((key) => !skip.includes(key));
 }
 

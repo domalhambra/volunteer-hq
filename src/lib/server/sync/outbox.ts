@@ -36,8 +36,7 @@ const TABLE_FOR_TAB = {
 	Shifts: schema.booking,
 	People: schema.person,
 	Locations: schema.place,
-	Events: schema.event,
-	Availability: schema.availability
+	Events: schema.event
 } as const;
 type TabTable = (typeof TABLE_FOR_TAB)[keyof typeof TABLE_FOR_TAB];
 const tableFor = (tab: string): TabTable | undefined => TABLE_FOR_TAB[tab as keyof typeof TABLE_FOR_TAB];
