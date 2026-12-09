@@ -7,7 +7,7 @@ import { forOrg } from '../db/scope';
 /** A long random token: 32 bytes, base64url. */
 export const newToken = () => randomBytes(32).toString('base64url');
 
-/** The person's own link, made on first ask. */
+/** The person's scheduling link, made on first ask. */
 export async function personToken(db: Db, orgId: string, personKey: string): Promise<string> {
 	const scoped = forOrg(db, orgId);
 	const [found] = await scoped.select(
@@ -24,7 +24,7 @@ export async function personToken(db: Db, orgId: string, personKey: string): Pro
 	return made.token;
 }
 
-/** The person's live own link, or null: never makes one (an old runner link must not mint a link the organizer turned off). */
+/** The person's live scheduling link, or null: never makes one (an old runner link must not mint a link the organizer turned off). */
 export async function livePersonToken(db: Db, orgId: string, personKey: string): Promise<string | null> {
 	const [found] = await forOrg(db, orgId).select(
 		schema.token,
@@ -35,7 +35,7 @@ export async function livePersonToken(db: Db, orgId: string, personKey: string):
 
 /**
  * Turns off the person's link and makes a new one. The runner links issued to
- * the person stop too: each leads to the own link, so leaving them on would
+ * the person stop too: each leads to the scheduling link, so leaving them on would
  * undo "New link".
  */
 export async function replacePersonToken(db: Db, orgId: string, personKey: string): Promise<string> {
@@ -88,7 +88,7 @@ export async function askTokenFor(db: Db, orgId: string, bookingKey: string): Pr
 
 /**
  * The runner link for one planned run, made once, issued to the run's runner
- * at the time (`person_key`), so it only ever leads to that runner's own link.
+ * at the time (`person_key`), so it only ever leads to that runner's scheduling link.
  */
 export async function runnerTokenFor(db: Db, orgId: string, runId: string): Promise<string> {
 	const scoped = forOrg(db, orgId);
@@ -124,7 +124,7 @@ export async function turnedOff(db: Db, token: string) {
 }
 
 /**
- * Each person's own link, in one read: live tokens are found together, and one
+ * Each person's scheduling link, in one read: live tokens are found together, and one
  * is made only for a person who has none yet. Pass only the people a link is
  * about to be written for.
  */

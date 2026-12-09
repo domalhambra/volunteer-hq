@@ -118,7 +118,7 @@ function whyOf(f: WordFacts): string | null {
 			return `${f.runner ?? 'The runner'} has had this run ${plural(r.days, 'day')}, and ${f.runner ?? 'the runner'} and ${f.who} haven't picked when and where yet.`;
 		case 'asked': {
 			const when = r.from === 'booking' ? 'when booking' : r.on === r.today ? 'today' : `on ${cardDay(r.on)}`;
-			const where = r.from === 'followUp' ? ', in the after-shift follow-up' : r.from === 'own' ? ', on their own page' : '';
+			const where = r.from === 'followUp' ? ', in the after-shift follow-up' : r.from === 'own' ? ', on their Volunteer Scheduling Page' : '';
 			return `${f.who} asked ${when}${where}.${r.pickup ? ' Picks them up from someone.' : ''}`;
 		}
 		case 'signedPickup':

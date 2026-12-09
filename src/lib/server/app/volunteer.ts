@@ -201,7 +201,7 @@ export async function myShifts(db: Db, group: Group, personKey: string, now: Dat
 	const keys = [...new Set(bookings.map((b) => b.shift_key))];
 	if (!keys.length) return [];
 	const shifts = (await scoped.select(schema.shift, gte(schema.shift.date, today))).filter((s) => keys.includes(s.source_key));
-	// A volunteer booked onto a private event sees it on their own page (spec section 9).
+	// A volunteer booked onto a private event sees it on their Volunteer Scheduling Page (spec section 9).
 	const views = await describeShifts(db, group.id, shifts, { seesPrivate: true }, group.time_zone, now);
 	return views
 		.flatMap((s) => {

@@ -157,7 +157,7 @@ async function keepOnShifts(t: Db, orgId: string, p: typeof schema.person.$infer
 	return queueWantsBuddyCell(t, orgId, next.source_key, pending);
 }
 
-/** Whether this person has a buddy request on file. Their own page says only that, never the name. */
+/** Whether this person has a buddy request on file. Their Volunteer Scheduling Page says only that, never the name. */
 export async function hasBuddyRequest(db: Db, orgId: string, personKey: string) {
 	const [p] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, personKey));
 	return !!cleanBuddy(p?.requested_buddy);

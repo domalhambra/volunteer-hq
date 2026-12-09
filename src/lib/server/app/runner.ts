@@ -1,5 +1,5 @@
 /**
- * A runner's own link (9.2, G6, G11, G12, C3, C4): what they carry, their runs,
+ * A runner's scheduling link (9.2, G6, G11, G12, C3, C4): what they carry, their runs,
  * and the runs near them waiting for someone. Moved groups only.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -693,7 +693,7 @@ async function myDelivery(t: Db, orgId: string, personKey: string, runId: string
 	return run && run.person_key === personKey && run.kind === 'delivery' && (!!run.runner || run.flag === 'not_come') && openRun(run) ? run : null;
 }
 
-/** The volunteer's own link may say what came: a moved group with the petition on. */
+/** The volunteer's scheduling link may say what came: a moved group with the petition on. */
 async function volunteerIn(t: Db, orgId: string, personKey: string) {
 	const [group] = await t.select().from(schema.org).where(eq(schema.org.id, orgId));
 	if (!group || !appEdits(group.mode) || !group.petition_on) return null;
@@ -959,7 +959,7 @@ export async function runNeeds(db: Db, group: typeof schema.org.$inferSelect, no
 }
 
 /**
- * G21: the one filled key on the own link, in the order of harm: a report due,
+ * G21: the one filled key on the scheduling link, in the order of harm: a report due,
  * then "I got them" for a delivery due today or past, then Done on the next
  * run due, then the open spots. Every other key is outlined.
  */
@@ -976,7 +976,7 @@ type Suggestion = typeof schema.run_suggestion.$inferSelect;
 const suggestedFirst = (sg: Suggestion, people: Map<string, Person>) => firstName(sg.person_key ? people.get(sg.person_key)?.name : sg.name);
 
 /**
- * "Recommend someone else" (G18): a runner on their own link names another
+ * "Recommend someone else" (G18): a runner on their scheduling link names another
  * runner in the group, or writes someone in with a name, a phone if known, and
  * a note, for a live run with no runner. One `run_suggestion` row: it asks
  * nobody and books nobody; the organizer decides. Moved only; null for a run

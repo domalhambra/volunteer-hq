@@ -199,7 +199,7 @@ describe('asks for more sheets (B1 carry)', () => {
 		at(NOW.toISOString());
 		await askMore(db, await group(), K.avery, { count: 3, how: 'pickup' }, NOW);
 		const c = await card((x) => x.kind === 'collect');
-		expect(c).toMatchObject({ column: 'need', stop: 2, title: '3 blank sheets for Avery E. to pick up', why: 'Avery E. asked today, on their own page. Picks them up from someone.' });
+		expect(c).toMatchObject({ column: 'need', stop: 2, title: '3 blank sheets for Avery E. to pick up', why: 'Avery E. asked today, on their Volunteer Scheduling Page. Picks them up from someone.' });
 		const give = c!.actions.find((a) => a.kind === 'give');
 		expect(give?.kind === 'give' && give.choices.map((x) => x.label)).toEqual(expect.arrayContaining(['Lea · 0 runs', 'Rowan · 0 runs']));
 		// Blank sheets reach Avery after the ask: answered (moreSheets' rule), so no card; the ask row stays open.
@@ -223,7 +223,7 @@ describe('asks for more sheets (B1 carry)', () => {
 		at(NOW.toISOString());
 		await askMore(db, await group(), K.avery, { count: 3, how: 'dropoff' }, NOW);
 		const c = await card((x) => x.kind === 'drop');
-		expect(c).toMatchObject({ id: expect.stringMatching(/^run:/), stop: 2, why: 'Avery E. asked today, on their own page.', place: { name: 'Union Market' } });
+		expect(c).toMatchObject({ id: expect.stringMatching(/^run:/), stop: 2, why: 'Avery E. asked today, on their Volunteer Scheduling Page.', place: { name: 'Union Market' } });
 		expect((await cards()).filter((x) => x.who === 'Avery E.')).toHaveLength(1);
 	});
 });

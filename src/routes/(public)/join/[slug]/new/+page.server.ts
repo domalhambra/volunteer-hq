@@ -26,14 +26,14 @@ type Group = typeof schema.org.$inferSelect;
 const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff'];
 const AREAS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
 
-/** A sign-up here is placed by `placePerson`, which makes the booking `booked`. The word is the own link's word for that state. */
+/** A sign-up here is placed by `placePerson`, which makes the booking `booked`. The word is the scheduling link's word for that state. */
 const SIGNUP_WORD = bookingStateWord.booked;
 
 /** How long after signing up the result page still lists the spots. */
 const RECENT = 60 * 60_000;
 
 /**
- * The spots a new volunteer just took, as the own link shows a spot: place, day and time, address, how full.
+ * The spots a new volunteer just took, as the scheduling link shows a spot: place, day and time, address, how full.
  * Only a shift with a sign-up booking made in the last hour is listed; any other key in the address is dropped.
  * The address carries only shift keys, so no one's booking state is read: the word is the one for a fresh sign-up.
  * The hour counts from the booking's first change-log line (its insert).
@@ -122,7 +122,7 @@ export const actions: Actions = {
 		const parsed = has ? parseCount(countText) : null;
 		const sheets = parsed === undefined ? NaN : parsed;
 		// No address is asked here (Dec 8): drop-offs are set by phone, so a posted `address` is never read.
-		// Want a buddy? Yes, No, or not answered, as on the own link (Dec 8). A name only with Yes.
+		// Want a buddy? Yes, No, or not answered, as on the scheduling link (Dec 8). A name only with Yes.
 		const buddyAsked = String(form.get('buddy') ?? '');
 		const buddy: 'yes' | 'no' | null = buddyAsked === 'yes' ? 'yes' : buddyAsked === 'no' ? 'no' : null;
 		const mateText = buddy === 'yes' ? String(form.get('mate') ?? '').slice(0, 80) : '';
@@ -146,13 +146,13 @@ export const actions: Actions = {
 			await storeAnswers(t, group.id, person.source_key, 'Sign-up page', { name, email, phone }, answers, today);
 			return { person, isNew };
 		});
-		// One transaction under the group's lock, the own link's way: overlaps skip, full spots lose, the rest are gone.
+		// One transaction under the group's lock, the scheduling link's way: overlaps skip, full spots lose, the rest are gone.
 		const wanted = [...new Set(picked)];
 		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
 		const offered = wanted.filter((k) => open.has(k));
 		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, wantsBuddy, by: `volunteer:${person.source_key}`, source: 'signup' });
-		// A name typed goes to Requested buddy by the own link's rules: only with a booking, the same thanks matched or
-		// not, and never anyone's name on this page. A match shows only on the buddy's own link; a miss goes to Updates.
+		// A name typed goes to Requested buddy by the scheduling link's rules: only with a booking, the same thanks matched or
+		// not, and never anyone's name on this page. A match shows only on the buddy's scheduling link; a miss goes to Updates.
 		if (done.booked.length > 0 && mate) await saveBuddyRequest(db, group, person.source_key, mate, `volunteer:${person.source_key}`);
 		const buddySaid = done.booked.length > 0 && wantsBuddy ? (mate ? ('thanks' as const) : ('pair' as const)) : null;
 		const full = (await countFull(db, group, wanted.filter((k) => !open.has(k)), person.source_key)) + done.full;

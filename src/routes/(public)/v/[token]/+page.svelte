@@ -696,7 +696,7 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
-	/* The own link's booking area (spec 4.1 to 4.3), after the mockup's calScreen. A desktop
+	/* The scheduling link's booking area (spec 4.1 to 4.3), after the mockup's calScreen. A desktop
 	   gets the calendar and the day side by side, so the page is wider than the other public pages,
 	   and its type a step larger (the mockup's 20px). The steps after it stay a reading width. */
 	@media (min-width: 768px) {

@@ -2,7 +2,7 @@
  * The after-shift follow-up's answers, carried in the address until Send
  * (spec 6, the 4.3 pattern of `picks.ts`). Pure: the report page reads them
  * from the query and writes them back with `draftQuery`, so each step is its
- * own page, Back walks back a step, and it works without JavaScript. Nothing
+ * Volunteer Scheduling Page, Back walks back a step, and it works without JavaScript. Nothing
  * here writes; `toFollowUp` hands Send its answers.
  */
 import { MAX_ASK } from './moreWords';
@@ -162,7 +162,7 @@ export function nextStep(step: FuStep, d: Draft, shape: Shape): FuStep {
 	return steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? 'check';
 }
 
-/** The step Back goes to, or null on the first (Back then leaves for the own link). */
+/** The step Back goes to, or null on the first (Back then leaves for the scheduling link). */
 export function prevStep(step: FuStep, d: Draft, shape: Shape): FuStep | null {
 	const steps = stepsOf(d, shape);
 	const i = steps.indexOf(step);

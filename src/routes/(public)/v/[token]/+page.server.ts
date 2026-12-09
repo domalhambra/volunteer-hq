@@ -44,7 +44,7 @@ async function who(token: string) {
 const MAX_SHEETS = 500;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The own link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
+/** The scheduling link with these picks: `/v/<token>?pick=...`, or the bare page with none. */
 const linkTo = (token: string, p: Picks, extra = '') => {
 	const query = [picksQuery(p), extra].filter(Boolean).join('&');
 	return `/v/${token}${query ? `?${query}` : ''}`;
@@ -458,7 +458,7 @@ async function runnerView(group: Group, personKey: string, token: string, today:
 	};
 }
 
-/** A runner's own link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
+/** A runner's scheduling link action: the person, and the run posted. 404 outside a moved group with the petition on; 403 for anyone not a runner. */
 async function runnerPost(event: Parameters<Actions[string]>[0]) {
 	const { group, person } = await who(event.params.token);
 	if (!appEdits(group.mode) || !group.petition_on) error(404, 'Not found');

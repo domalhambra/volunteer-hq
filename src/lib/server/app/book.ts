@@ -411,7 +411,7 @@ export type TakeResult = {
 };
 
 /**
- * The sentences that tell a volunteer what a take did not book, shared by the own link and the sign-up page.
+ * The sentences that tell a volunteer what a take did not book, shared by the scheduling link and the sign-up page.
  * `full` spots were taken by someone else first; `other` were not open any more; each overlap names the spot and its clash.
  */
 export function takeNotes(skipped: TakeResult['skipped'], full: number, other: number): string[] {

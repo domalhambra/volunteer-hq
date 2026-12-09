@@ -323,7 +323,7 @@ export type ReturnAnswer = { how: ReturnHow; where: string | null; addressLater?
 /**
  * Saves the way back on each booking's plan (S3). A pickup with no address
  * given takes the one on People, and refuses when there is none, unless
- * `addressLater`: the volunteer's own page, where the organizer calls to set it up (Dec 7). One batch per
+ * `addressLater`: the volunteer's Volunteer Scheduling Page, where the organizer calls to set it up (Dec 7). One batch per
  * save (PF9); in a synced group each plan's stack is written (PF5).
  */
 export async function saveReturn(db: Db, orgId: string, by: string, bookingKeys: string[], r: ReturnAnswer, opts: Options = {}): Promise<PlanResult> {

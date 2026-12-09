@@ -17,7 +17,7 @@
 	{#if screen === 'pending'}
 		<h1>Thanks, we have your details</h1>
 		<p role="status">Lea or Dennis looks at every new sign-up first, and may call you.</p>
-		<p>After that, they send you your own link. You book shifts there, and they get petition sheets to you.</p>
+		<p>After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.</p>
 		<p class="quiet">There is nothing else to do for now.</p>
 	{:else if screen === 'shared' && form && 'tried' in form}
 		<h1>More than one person uses this number</h1>
@@ -33,7 +33,7 @@
 	{:else if screen === 'notfound' && form && 'setupUrl' in form}
 		<h1>We couldn't find you</h1>
 		<p role="status">{typed} is not on our volunteer list.</p>
-		<p>Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your own link.</p>
+		<p>Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your scheduling link.</p>
 		<form method="POST">
 			<input type="hidden" name="who" value={typed} />
 			<input type="hidden" name="retry" value="1" />

@@ -132,7 +132,7 @@
 	const overdueN = $derived(Number(sigOverdue) > 0 ? Math.floor(Number(sigOverdue)) : 10);
 	const weeklyN = $derived(Number(sigWeekly) > 0 ? Math.floor(Number(sigWeekly)) : 0);
 
-	// 8. Sheets: the drop spots as a volunteer's own page lists them.
+	// 8. Sheets: the drop spots as a volunteer's Volunteer Scheduling Page lists them.
 	let spots = $derived(g.spotRows.map((r) => ({ name: r.name, taker: r.orphaned ? '' : (r.taker ?? '') })));
 	let printOwn = $derived(g.printOwn);
 	const keeperName = (email: string) => {
@@ -255,7 +255,7 @@
 		</div>
 		<div class="q-cols">
 			<div class="q-controls">
-				<p>Only the people listed here can open Volunteer HQ with their Google account. Volunteers do not sign in here; they use their own link.</p>
+				<p>Only the people listed here can open Volunteer HQ with their Google account. Volunteers do not sign in here; they use their scheduling link.</p>
 				<ul class="paper lines">
 					{#each data.members as m (m.id)}
 						<li>
@@ -405,14 +405,14 @@
 						{#if data.isOperator}
 							<div class="sub-box">
 								<h3>Write changes to the workbook</h3>
-								<p class="label">Volunteers get their own links to book shifts, and those bookings also go into the workbook. The workbook is still read.</p>
+								<p class="label">Volunteers get their scheduling links to book shifts, and those bookings also go into the workbook. The workbook is still read.</p>
 								<form method="POST" action="?/sync"><Button variant="action">Write changes to the workbook too</Button></form>
 							</div>
 						{/if}
 						<p><Button variant="action" href="/home/connect">Workbook settings and counts</Button></p>
 						<div class="sub-box">
 							<h3>Move over</h3>
-							<p class="label">When you are ready, the app becomes the place where you make changes. Volunteers get their own links. You can go back until you make the first change.</p>
+							<p class="label">When you are ready, the app becomes the place where you make changes. Volunteers get their scheduling links. You can go back until you make the first change.</p>
 							<p><Button variant="primary" href="/settings/move">Get ready to move over</Button></p>
 						</div>
 					{/if}
@@ -475,7 +475,7 @@
 					<p class="note">What this changes: right now nobody can open a sign-up link. Volunteers ask you instead.</p>
 				{:else}
 					<div class="sub-box">
-						<p>For volunteers already on People. They type their phone number or email and go to their own page to book. Someone not found is sent to the Onboarding form.</p>
+						<p>For volunteers already on People. They type their phone number or email and go to their Volunteer Scheduling Page to book. Someone not found is sent to the Onboarding form.</p>
 						<CopyBlock label="Sign-up link" text={`${data.origin}/join/${g.slug}`} />
 					</div>
 					{#if publicOn}
@@ -707,7 +707,7 @@
 				{/if}
 				<form method="POST" action="?/sheets" class="stack" class:dim={!petitionOn}>
 					<!-- Two roles move sheets (Dom, 2026-12-06): keepers take them at a place and need an app login;
-					     runners carry them between people and use their own link. Side by side so the difference shows. -->
+					     runners carry them between people and use their scheduling link. Side by side so the difference shows. -->
 					<div class="roles">
 						<section class="role" aria-labelledby="role-keepers">
 							<h3 id="role-keepers">Petition Keepers</h3>
@@ -729,12 +729,12 @@
 									{#if row.orphaned}<span class="tag">Nobody takes sheets here: {row.taker} is no longer on the team. Pick a new keeper.</span>{/if}
 								</div>
 							{/each}
-							<p class="note">What this changes: listed on every volunteer's own page, and tells Updates whose list gets each drop-off. Only your team is listed: add someone in question 2 to make them a keeper.</p>
+							<p class="note">What this changes: listed on every volunteer's Volunteer Scheduling Page, and tells Updates whose list gets each drop-off. Only your team is listed: add someone in question 2 to make them a keeper.</p>
 						</section>
 						<section class="role" aria-labelledby="role-runners">
 							<h3 id="role-runners">Runners</h3>
 							<p class="label">Carry sheets between volunteers and to the keepers.</p>
-							<strong class="role-tag nologin">No login: they use their own link</strong>
+							<strong class="role-tag nologin">No login: they use their scheduling link</strong>
 							{#if data.runners.length}
 								<ul class="runners">
 									{#each data.runners as r (r.key)}
@@ -764,7 +764,7 @@
 			<SettingsPreview label="petition sheets" who="Volunteers and keepers see" dim={!petitionOn}>
 				<div class="pv-paper">
 					<div class="pv-surface">
-						<p><strong>A volunteer's own page shows:</strong></p>
+						<p><strong>A Volunteer Scheduling Page shows:</strong></p>
 						<p class="label">Where to drop signed sheets:</p>
 						{#if spots.some((s) => s.name.trim())}
 							<ul class="drops">

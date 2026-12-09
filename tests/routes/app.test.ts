@@ -609,8 +609,9 @@ describe('export', () => {
 			'Deliver to': SPOT,
 			'Who picks up': 'Volunteer drops off',
 			'Pick up at': SPOT,
-			'Signatures reported': 12,
-			'Reported on': '2025-12-04'
+			// The count stays on Shifts since 2026-12-08: the workbook sums it by Stack ID.
+			'Signatures reported': '',
+			'Reported on': ''
 		});
 		const [devon] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, DEVON));
 		const devonRows = rows.filter((r) => r.Circulator === devon.name);
@@ -945,7 +946,7 @@ describe('settings', () => {
 			expect(words).toContain('Petition Keepers');
 			expect(words).toContain('Needs an app login');
 			expect(words).toContain('Runners');
-			expect(words).toContain('No login: they use their own link');
+			expect(words).toContain('No login: they use their scheduling link');
 			expect(body).toContain('href="/people/p-alex"');
 			expect(words).toContain('AS Alex Sample Northeast');
 			expect(body).not.toContain('Rowan Example');

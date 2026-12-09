@@ -895,7 +895,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 }
 
 /**
- * The reports a person is offered on the own link (6.1, S12): bookings that
+ * The reports a person is offered on the scheduling link (6.1, S12): bookings that
  * held a spot, from the shift's end until `LATE.reportOfferDays` after, with no
  * finished report and custody not moved (R6: a read-only report is no ask), oldest first. `started` when a report is saved part way.
  * The offer only: the Pipeline keeps everyone until the signatures are back.

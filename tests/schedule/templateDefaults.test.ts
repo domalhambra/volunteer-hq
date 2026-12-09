@@ -75,7 +75,7 @@ const CASES: [TemplateKey, string, Build][] = [
 			runnerRequest({ runId: 'r3', kind: 'delivery', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: '1 Sample Ct, Unit 2', where: 'Example Market', date: SHIFT.date, sheets: 1, group: GROUP, link, template })
 	],
 	['ask', 'nobody else on', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
-	['link', 'own page', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
+	['link', 'scheduling link', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
 	[
 		'week',
 		'with a note',

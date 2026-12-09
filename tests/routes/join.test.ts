@@ -143,7 +143,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			const data = await own.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}${query}`, signedOut: true })) as never);
 			return text(render(ownPage as never, { props: { data, form: null } as never }).body);
 		};
-		const LINE = 'This is your own page. Bookmark it to come back.';
+		const LINE = 'This is your Volunteer Scheduling Page. Bookmark it to come back.';
 		expect(await loadOwn(location.search)).toContain(LINE);
 		expect(await loadOwn('')).not.toContain(LINE);
 	});
@@ -158,7 +158,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 				const t = text(finderHtml(await loadFinder(), returned(r)));
 				expect(t).toContain(WORDS.pending);
 				expect(t).toContain(WORDS.pendingWhy);
-				expect(t).toContain('After that, they send you your own link. You book shifts there, and they get petition sheets to you.');
+				expect(t).toContain('After that, they send you your scheduling link. You book shifts there, and they get petition sheets to you.');
 				expect(t).toContain('There is nothing else to do for now.');
 				for (const gone of ['Continue', 'Pick a day', 'sheets?', 'Sam']) expect(t).not.toContain(gone);
 			}
@@ -183,7 +183,7 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			const t = text(body);
 			expect(t, mode).toContain(WORDS.notFound);
 			expect(t, mode).toContain('nobody@example.org is not on our volunteer list.');
-			expect(t, mode).toContain('Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your own link.');
+			expect(t, mode).toContain('Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your scheduling link.');
 			expect(body, mode).toMatch(/<form method="POST">\s*<input type="hidden" name="who" value="nobody@example.org"\/?>\s*<input type="hidden" name="retry" value="1"\/?>[\s\S]*?<button type="submit" class="key key-primary"[^>]*>(<!---->)?Try again/);
 			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the volunteer sign-up form</a>`));
 			expect(primaries(body), mode).toBe(1);

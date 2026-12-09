@@ -186,7 +186,7 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		expect(noteOf(r)).toBe(BUDDY_THANKS);
 		expect((await bookingOf(BLAKE))?.wants_buddy).toBe(true);
 		expect((await nameOf(BLAKE)).requested_buddy).toBe(devon);
-		// The match still shows only on the buddy's own link, by the asker's first name.
+		// The match still shows only on the buddy's scheduling link, by the asker's first name.
 		expect((await page(DEVON)).buddyAsks.map((a) => a.shiftKey)).toEqual([PLAZA_FRI]);
 		expect(JSON.stringify(await page(BLAKE))).not.toContain(devon);
 	});
