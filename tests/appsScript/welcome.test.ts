@@ -9,16 +9,46 @@ const CORE = readFileSync('apps-script/welcome/Core.js', 'utf8');
 const MAIN = readFileSync('apps-script/welcome/Main.js', 'utf8');
 
 type Columns = { name: number; email: number; status: number; link: number; stamp: number; missing: string[] };
+type MigrationRow = { kind: string; value: string; note: string; changedValue: boolean; changedNote: boolean };
+type MigrationPlan = {
+	headerNeedsRename: boolean;
+	counts: {
+		total: number;
+		sent: number;
+		drafted: number;
+		noEmail: number;
+		alreadyOnboarded: number;
+		skip: number;
+		alreadyChips: number;
+		blank: number;
+		formula: number;
+		other: number;
+	};
+	rows: MigrationRow[];
+	otherRows: number[];
+};
 type Core = {
 	welcomeMode(text: unknown): 'off' | 'draft' | 'send';
 	readTemplateRows(grid: unknown[][]): { subject: string; body: string; mode: string; sendAs: string };
 	checkTemplate(subject: string, body: string): { kind: string; fillIn?: string; words: string }[];
 	fillWelcome(subject: string, body: string, person: { name?: unknown; link?: unknown }): { subject: string; body: string };
 	findColumns(header: unknown[]): Columns;
+	addEmailChip(cellText: unknown, chip: unknown): string;
+	addEmailNote(noteText: unknown, entry: unknown): string;
 	dueRows(rows: unknown[][], columns: Columns, formulas?: string[]): string[];
 	baselineRows(rows: unknown[][], columns: Columns, formulas?: string[]): boolean[];
-	stampFor(result: string, isoDate: string): string;
+	welcomeChipFor(result: string): string;
+	welcomeNoteFor(result: string, isoDate: string): string;
+	migrateStamp(cellValue: unknown, noteValue: unknown, formulaValue?: unknown): MigrationRow;
+	planEmailStatusMigration(
+		headerRow: unknown[],
+		rows: unknown[][],
+		stampCol: number,
+		formulas?: string[],
+		notes?: string[]
+	): MigrationPlan;
 	WELCOME_BASELINE_STAMP: string;
+	EMAIL_STATUS_CHIPS: string[];
 };
 
 function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.Context {
@@ -30,7 +60,8 @@ function load(extra: Record<string, unknown> = {}, withMain = false): Core & vm.
 
 const core = load();
 
-const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
+const HEADER = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Email Status'];
+const HEADER_OLD = ['Name', 'Phone', 'Email', 'Status', 'Web app link', 'Welcome email sent'];
 const DONE = 'Onboarding call done';
 const LINK = 'https://example.com/v/made-up-token';
 
@@ -147,21 +178,77 @@ describe('fillWelcome', () => {
 
 describe('findColumns', () => {
 	test('finds columns by header text, trimmed and case ignored', () => {
-		const c = core.findColumns([' name', 'Phone', 'EMAIL', 'Status ', 'Web app link', 'Welcome email sent']);
+		const c = core.findColumns([' name', 'Phone', 'EMAIL', 'Status ', 'Web app link', 'Email Status']);
 		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 2, status: 3, link: 4, stamp: 5, missing: [] });
+	});
+
+	test('accepts the old Welcome email sent header as well', () => {
+		const c = core.findColumns(['Name', 'Email', 'Status', 'Web app link', 'welcome email sent ']);
+		expect({ ...c, missing: [...c.missing] }).toEqual({ name: 0, email: 1, status: 2, link: 3, stamp: 4, missing: [] });
+	});
+
+	test('prefers Email Status if both headers are present', () => {
+		const c = core.findColumns(['Name', 'Email', 'Status', 'Web app link', 'Welcome email sent', 'Email Status']);
+		expect(c.stamp).toBe(5);
 	});
 
 	test('reports what is missing', () => {
 		const c = core.findColumns(['Name', 'Email', 'Status']);
 		expect(c.link).toBe(-1);
 		expect(c.stamp).toBe(-1);
-		expect([...c.missing]).toEqual(['Web app link', 'Welcome email sent']);
+		expect([...c.missing]).toEqual(['Web app link', 'Email Status']);
 	});
 
 	test('reports Status missing when it is absent', () => {
-		const c = core.findColumns(['Name', 'Email', 'Onboarded', 'Web app link', 'Welcome email sent']);
+		const c = core.findColumns(['Name', 'Email', 'Onboarded', 'Web app link', 'Email Status']);
 		expect(c.status).toBe(-1);
 		expect([...c.missing]).toEqual(['Status']);
+	});
+});
+
+describe('addEmailChip', () => {
+	test('adds a chip to a blank cell', () => {
+		expect(core.addEmailChip('', 'Welcome')).toBe('Welcome');
+		expect(core.addEmailChip(null, 'Welcome')).toBe('Welcome');
+		expect(core.addEmailChip('   ', '4 Booked')).toBe('4 Booked');
+	});
+
+	test('keeps existing chips and their order when adding a new chip', () => {
+		expect(core.addEmailChip('4 Booked, 1 Onboarding form', 'Welcome')).toBe('4 Booked, 1 Onboarding form, Welcome');
+		expect(core.addEmailChip('  4 Booked ,  6 Reminder  ', '8 How did it go')).toBe('4 Booked, 6 Reminder, 8 How did it go');
+	});
+
+	test('adds a chip at most once (case-insensitive) and keeps existing order', () => {
+		expect(core.addEmailChip('Welcome', 'Welcome')).toBe('Welcome');
+		expect(core.addEmailChip('4 Booked, Welcome, 6 Reminder', 'Welcome')).toBe('4 Booked, Welcome, 6 Reminder');
+		expect(core.addEmailChip('4 Booked, welcome', 'Welcome')).toBe('4 Booked, welcome');
+	});
+
+	test('keeps non-chip text already typed in the cell', () => {
+		expect(core.addEmailChip('leave it, 4 Booked', '6 Reminder')).toBe('leave it, 4 Booked, 6 Reminder');
+	});
+
+	test('ignores a blank chip argument', () => {
+		expect(core.addEmailChip('4 Booked', '')).toBe('4 Booked');
+	});
+});
+
+describe('addEmailNote', () => {
+	test('starts a note when blank and appends new dated entries in order', () => {
+		expect(core.addEmailNote('', 'Welcome drafted 2026-12-09')).toBe('Welcome drafted 2026-12-09');
+		expect(core.addEmailNote(null, 'Welcome sent 2026-12-09')).toBe('Welcome sent 2026-12-09');
+		expect(core.addEmailNote('4 Booked sent 2026-12-08', 'Welcome sent 2026-12-09')).toBe(
+			'4 Booked sent 2026-12-08\nWelcome sent 2026-12-09'
+		);
+	});
+
+	test('preserves existing human notes, normalizes CRLF, and avoids duplicates', () => {
+		expect(core.addEmailNote('Called Tuesday\r\n\r\n', 'Welcome drafted 2026-12-09')).toBe(
+			'Called Tuesday\nWelcome drafted 2026-12-09'
+		);
+		expect(core.addEmailNote('Welcome sent 2026-12-09\n4 Booked sent 2026-12-10', 'Welcome sent 2026-12-09')).toBe(
+			'Welcome sent 2026-12-09\n4 Booked sent 2026-12-10'
+		);
 	});
 });
 
@@ -170,7 +257,7 @@ describe('dueRows', () => {
 	const row = (over: Partial<Record<string, unknown>>) => {
 		const r: Record<string, unknown> = {
 			Name: 'Test Volunteer', Phone: '555-0100', Email: 'test@example.com',
-			Status: DONE, 'Web app link': LINK, 'Welcome email sent': '', ...over
+			Status: DONE, 'Web app link': LINK, 'Email Status': '', ...over
 		};
 		return HEADER.map((h) => r[h]);
 	};
@@ -178,13 +265,20 @@ describe('dueRows', () => {
 	test.each([
 		['Onboarding call done with link and email', {}, 'send'],
 		['Status with odd spaces and case', { Status: '  onboarding  call done ' }, 'send'],
+		['other email chips only still trigger Welcome', { 'Email Status': '1 Onboarding form, 4 Booked' }, 'send'],
 		['Status Not called', { Status: 'Not called' }, 'skip'],
 		['Status Maybe', { Status: 'Maybe' }, 'skip'],
 		['Status blank', { Status: '' }, 'skip'],
 		['Status missing', { Status: undefined }, 'skip'],
-		['stamp Already onboarded', { 'Welcome email sent': 'Already onboarded' }, 'skip'],
-		['stamp Sent', { 'Welcome email sent': 'Sent 2026-12-07' }, 'skip'],
-		['stamp typed to stop it', { 'Welcome email sent': 'leave it' }, 'skip'],
+		['chip Welcome', { 'Email Status': 'Welcome' }, 'skip'],
+		['chips including Welcome', { 'Email Status': '4 Booked, Welcome' }, 'skip'],
+		['chip Already onboarded', { 'Email Status': 'Already onboarded' }, 'skip'],
+		['chips including Already onboarded', { 'Email Status': 'Already onboarded, 4 Booked' }, 'skip'],
+		['chip Not sent: no email', { 'Email Status': 'Not sent: no email' }, 'skip'],
+		['chip skip', { 'Email Status': 'skip' }, 'skip'],
+		['old stamp Sent', { 'Email Status': 'Sent 2026-12-07' }, 'skip'],
+		['old stamp Drafted', { 'Email Status': 'Drafted 2026-12-07' }, 'skip'],
+		['stamp typed to stop it', { 'Email Status': 'leave it' }, 'skip'],
 		['link blank', { 'Web app link': ' ' }, 'skip'],
 		['email blank', { Email: '' }, 'no-email'],
 		['link and email blank: link wins, picked up later', { Email: '', 'Web app link': '' }, 'skip']
@@ -192,7 +286,7 @@ describe('dueRows', () => {
 		expect(core.dueRows([row(over)], columns)).toEqual([want]);
 	});
 
-	test('a formula in Welcome email sent is skipped', () => {
+	test('a formula in Email Status is skipped', () => {
 		expect(core.dueRows([row({}), row({})], columns, ['=IF(A2,"","")', ''])).toEqual(['skip', 'send']);
 	});
 });
@@ -202,32 +296,36 @@ describe('baselineRows', () => {
 	const row = (over: Partial<Record<string, unknown>>) => {
 		const r: Record<string, unknown> = {
 			Name: 'Test Volunteer', Phone: '', Email: 'test@example.com',
-			Status: DONE, 'Web app link': LINK, 'Welcome email sent': '', ...over
+			Status: DONE, 'Web app link': LINK, 'Email Status': '', ...over
 		};
 		return HEADER.map((h) => r[h]);
 	};
 
-	test('marks Onboarding call done rows with a blank stamp, link and email or not', () => {
+	test('marks Onboarding call done rows open for Welcome, link and email or not', () => {
 		const rows = [
 			row({}),
 			row({ 'Web app link': '' }),
 			row({ Email: '' }),
-			row({ Status: ' ONBOARDING call  done' })
+			row({ Status: ' ONBOARDING call  done' }),
+			row({ 'Email Status': '4 Booked' })
 		];
-		expect([...core.baselineRows(rows, columns)]).toEqual([true, true, true, true]);
+		expect([...core.baselineRows(rows, columns)]).toEqual([true, true, true, true, true]);
 	});
 
-	test('does not mark a stamp, a formula or another Status', () => {
+	test('does not mark Welcome, Already onboarded, skip, old stamps, free text, a formula or another Status', () => {
 		const rows = [
-			row({ 'Welcome email sent': 'Sent 2026-12-07' }),
-			row({ 'Welcome email sent': 'Already onboarded' }),
+			row({ 'Email Status': 'Welcome' }),
+			row({ 'Email Status': 'Sent 2026-12-07' }),
+			row({ 'Email Status': 'Already onboarded' }),
+			row({ 'Email Status': 'skip' }),
+			row({ 'Email Status': 'leave it' }),
 			row({}),
 			row({ Status: 'Not called' }),
 			row({ Status: 'Maybe' }),
 			row({ Status: '' })
 		];
-		const formulas = ['', '', '=A4', '', '', ''];
-		expect([...core.baselineRows(rows, columns, formulas)]).toEqual([false, false, false, false, false, false]);
+		const formulas = ['', '', '', '', '', '=A7', '', '', ''];
+		expect([...core.baselineRows(rows, columns, formulas)]).toEqual([false, false, false, false, false, false, false, false, false]);
 	});
 
 	test('the baseline stamp', () => {
@@ -235,28 +333,143 @@ describe('baselineRows', () => {
 	});
 });
 
-describe('stampFor', () => {
-	test('the three stamps', () => {
-		expect(core.stampFor('sent', '2026-12-08')).toBe('Sent 2026-12-08');
-		expect(core.stampFor('drafted', '2026-12-08')).toBe('Drafted 2026-12-08');
-		expect(core.stampFor('no-email', '2026-12-08')).toBe('Not sent: no email');
-		expect(() => core.stampFor('maybe', '2026-12-08')).toThrow();
+describe('welcomeChipFor and welcomeNoteFor', () => {
+	test('the three results', () => {
+		expect(core.welcomeChipFor('sent')).toBe('Welcome');
+		expect(core.welcomeChipFor('drafted')).toBe('Welcome');
+		expect(core.welcomeChipFor('no-email')).toBe('Not sent: no email');
+		expect(() => core.welcomeChipFor('maybe')).toThrow();
+
+		expect(core.welcomeNoteFor('sent', '2026-12-08')).toBe('Welcome sent 2026-12-08');
+		expect(core.welcomeNoteFor('drafted', '2026-12-08')).toBe('Welcome drafted 2026-12-08');
+		expect(core.welcomeNoteFor('no-email', '2026-12-08')).toBe('');
+		expect(() => core.welcomeNoteFor('maybe', '2026-12-08')).toThrow();
 	});
 });
 
-/* Main.js against fake Google services: what it writes, sends and logs. */
+describe('migrateStamp and planEmailStatusMigration', () => {
+	test('migrates Sent YYYY-MM-DD to Welcome chip + Welcome sent note', () => {
+		expect({ ...core.migrateStamp('Sent 2026-12-07', '') }).toEqual({
+			kind: 'sent',
+			value: 'Welcome',
+			note: 'Welcome sent 2026-12-07',
+			changedValue: true,
+			changedNote: true
+		});
+	});
+
+	test('migrates Drafted YYYY-MM-DD to Welcome chip + Welcome drafted note, keeping existing notes', () => {
+		expect({ ...core.migrateStamp(' drafted  2026-12-08 ', 'Organizer note') }).toEqual({
+			kind: 'drafted',
+			value: 'Welcome',
+			note: 'Organizer note\nWelcome drafted 2026-12-08',
+			changedValue: true,
+			changedNote: true
+		});
+	});
+
+	test('carries over Not sent: no email, Already onboarded, and skip', () => {
+		expect({ ...core.migrateStamp('Not sent: no email', '') }).toEqual({
+			kind: 'no-email',
+			value: 'Not sent: no email',
+			note: '',
+			changedValue: false,
+			changedNote: false
+		});
+		expect({ ...core.migrateStamp('Already onboarded', '') }).toEqual({
+			kind: 'already-onboarded',
+			value: 'Already onboarded',
+			note: '',
+			changedValue: false,
+			changedNote: false
+		});
+		expect({ ...core.migrateStamp('skip', '') }).toEqual({
+			kind: 'skip',
+			value: 'skip',
+			note: '',
+			changedValue: false,
+			changedNote: false
+		});
+		expect({ ...core.migrateStamp(' SKIP ', '') }).toEqual({
+			kind: 'skip',
+			value: 'skip',
+			note: '',
+			changedValue: true,
+			changedNote: false
+		});
+	});
+
+	test('leaves blank, already-chips, formula, and other values unchanged', () => {
+		expect({ ...core.migrateStamp('', '') }).toMatchObject({ kind: 'blank', changedValue: false, changedNote: false });
+		expect({ ...core.migrateStamp('4 Booked, Welcome', 'Welcome sent 2026-12-08') }).toMatchObject({
+			kind: 'already-chips',
+			value: '4 Booked, Welcome',
+			changedValue: false,
+			changedNote: false
+		});
+		expect({ ...core.migrateStamp('Sent 2026-12-07', '', '=IF(A2,"","")') }).toMatchObject({
+			kind: 'formula',
+			changedValue: false,
+			changedNote: false
+		});
+		expect({ ...core.migrateStamp('leave it', '') }).toMatchObject({
+			kind: 'other',
+			value: 'leave it',
+			changedValue: false,
+			changedNote: false
+		});
+	});
+
+	test('plans migration across all kinds and reports counts and other row numbers', () => {
+		const rows = [
+			['Sent 2026-12-07'],
+			['Drafted 2026-12-08'],
+			['Not sent: no email'],
+			['Already onboarded'],
+			['skip'],
+			['4 Booked, Welcome'],
+			[''],
+			['ignored'],
+			['leave it']
+		];
+		const formulas = ['', '', '', '', '', '', '', '=A9', ''];
+		const notes = ['', 'Called Monday', '', '', '', 'Welcome sent 2026-12-01', '', '', ''];
+		const plan = core.planEmailStatusMigration(['Welcome email sent'], rows, 0, formulas, notes);
+		expect(plan.headerNeedsRename).toBe(true);
+		expect({ ...plan.counts }).toEqual({
+			total: 9,
+			sent: 1,
+			drafted: 1,
+			noEmail: 1,
+			alreadyOnboarded: 1,
+			skip: 1,
+			alreadyChips: 1,
+			blank: 1,
+			formula: 1,
+			other: 1
+		});
+		expect([...plan.otherRows]).toEqual([10]);
+	});
+});
+
+/* Main.js against fake Google services: what it writes, sends, validates and logs. */
 describe('Main.js', () => {
-	type Sheet = { name: string; values: unknown[][]; formulas?: string[][] };
+	type Sheet = { name: string; values: unknown[][]; formulas?: string[][]; notes?: string[][]; maxRows?: number };
 
 	function fakes(opts: {
 		templates: unknown[][];
 		people: unknown[][];
+		formulas?: string[][];
+		notes?: string[][];
+		maxRows?: number;
 		me?: string;
 		quota?: number;
 		sheetZone?: string;
 		failOn?: string;
 	}) {
 		const writes: { row: number; col: number; value: unknown }[] = [];
+		const noteWrites: { row: number; col: number; note: string }[] = [];
+		const validations: { row: number; col: number; rows: number; values: string[]; showDropdown: boolean; allowInvalid: boolean }[] = [];
 		const gmail: { kind: string; to: string; subject: string; body: string }[] = [];
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
@@ -264,17 +477,38 @@ describe('Main.js', () => {
 		let quota = opts.quota ?? 100;
 		const sheets: Record<string, Sheet> = {
 			'Email templates': { name: 'Email templates', values: opts.templates },
-			People: { name: 'People', values: opts.people }
+			People: {
+				name: 'People',
+				values: opts.people,
+				formulas: opts.formulas,
+				notes: opts.notes,
+				maxRows: opts.maxRows ?? opts.people.length
+			}
+		};
+		const ensureNotes = (s: Sheet) => {
+			if (!s.notes) s.notes = s.values.map((r) => r.map(() => ''));
+			return s.notes;
 		};
 		const sheet = (s: Sheet) => ({
 			getName: () => s.name,
+			getMaxRows: () => s.maxRows ?? s.values.length,
 			getDataRange: () => ({ getValues: () => s.values.map((r) => [...r]) }),
 			getRange: (row: number, col: number, rows?: number) => ({
+				getValue: () => s.values[row - 1]?.[col - 1] ?? '',
 				setValue: (value: unknown) => {
 					writes.push({ row, col, value });
 					s.values[row - 1][col - 1] = value;
 				},
-				getFormulas: () => Array.from({ length: rows ?? 1 }, (_, i) => [s.formulas?.[row - 1 + i]?.[col - 1] ?? ''])
+				getNote: () => ensureNotes(s)[row - 1]?.[col - 1] ?? '',
+				setNote: (note: string) => {
+					noteWrites.push({ row, col, note });
+					ensureNotes(s)[row - 1][col - 1] = note;
+				},
+				getFormulas: () => Array.from({ length: rows ?? 1 }, (_, i) => [s.formulas?.[row - 1 + i]?.[col - 1] ?? '']),
+				getNotes: () => Array.from({ length: rows ?? 1 }, (_, i) => [ensureNotes(s)[row - 1 + i]?.[col - 1] ?? '']),
+				setDataValidation: (rule: { values: string[]; showDropdown: boolean; allowInvalid: boolean }) => {
+					validations.push({ row, col, rows: rows ?? 1, ...rule });
+				}
 			})
 		});
 		const ss = {
@@ -285,7 +519,28 @@ describe('Main.js', () => {
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
 			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {} },
+			SpreadsheetApp: {
+				getActiveSpreadsheet: () => ss,
+				flush: () => {},
+				newDataValidation: () => {
+					let values: string[] = [];
+					let showDropdown = false;
+					let allowInvalid = false;
+					const builder = {
+						requireValueInList: (v: string[], show: boolean) => {
+							values = [...v];
+							showDropdown = show;
+							return builder;
+						},
+						setAllowInvalid: (allow: boolean) => {
+							allowInvalid = allow;
+							return builder;
+						},
+						build: () => ({ values, showDropdown, allowInvalid })
+					};
+					return builder;
+				}
+			},
 			Session: {
 				getEffectiveUser: () => ({ getEmail: () => opts.me ?? 'Organizer@Example.com' }),
 				getScriptTimeZone: () => 'America/New_York'
@@ -310,8 +565,14 @@ describe('Main.js', () => {
 				})
 			}
 		};
-		const ctx = load(globals, true) as Core & vm.Context & { runWelcome(): void; onEditWelcome(e: unknown): void };
-		return { ctx, writes, gmail, mailed, logs, sheets };
+		const ctx = load(globals, true) as Core &
+			vm.Context & {
+				runWelcome(): void;
+				onEditWelcome(e: unknown): void;
+				migrateEmailStatusDryRun(): void;
+				migrateEmailStatus(): void;
+			};
+		return { ctx, writes, noteWrites, validations, gmail, mailed, logs, sheets };
 	}
 
 	const templates = (mode: string, over: Record<string, string> = {}) =>
@@ -323,29 +584,45 @@ describe('Main.js', () => {
 			...over
 		}).map(([k, v]) => [k, '', v]);
 
-	const people = () => [
-		HEADER,
+	const people = (header = HEADER) => [
+		header,
 		['Sam Rivera', '', 'sam@example.com', DONE, LINK, ''],
 		['Alex Kim', '', '', DONE, `${LINK}-2`, ''],
 		['Jo Park', '', 'jo@example.com', 'Left message', `${LINK}-3`, ''],
 		['Lee Chen', '', 'lee@example.com', DONE, '', ''],
-		['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'Sent 2026-12-07'],
+		['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'Welcome'],
 		['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, 'Already onboarded']
 	];
 
-	test('draft mode drafts, stamps only Welcome email sent, and logs no cell value', () => {
+	test('draft mode drafts, writes Welcome chip and dated note, and logs no cell value', () => {
 		const f = fakes({ templates: templates('Draft'), people: people() });
 		f.ctx.runWelcome();
 		expect(f.gmail).toEqual([
 			{ kind: 'draft', to: 'sam@example.com', subject: 'Welcome, Sam', body: `Hi Sam.\nYour page: ${LINK}` }
 		]);
 		expect(f.writes).toEqual([
-			{ row: 2, col: 6, value: 'Drafted 2026-12-08' },
+			{ row: 2, col: 6, value: 'Welcome' },
 			{ row: 3, col: 6, value: 'Not sent: no email' }
 		]);
+		expect(f.noteWrites).toEqual([{ row: 2, col: 6, note: 'Welcome drafted 2026-12-08' }]);
 		const log = f.logs.join('\n');
 		for (const secret of ['Sam', 'Rivera', 'example.com', LINK, 'Alex']) expect(log).not.toContain(secret);
 		expect(f.mailed).toEqual([]);
+	});
+
+	test('keeps existing non-Welcome chips and existing cell notes when writing Welcome', () => {
+		const p = people(HEADER_OLD);
+		p[1][5] = '1 Onboarding form, 4 Booked';
+		const notes = p.map(() => ['', '', '', '', '', '']);
+		notes[1][5] = '4 Booked sent 2026-12-07';
+		const f = fakes({ templates: templates('Send'), people: p, notes });
+		f.ctx.runWelcome();
+		expect(f.writes[0]).toEqual({ row: 2, col: 6, value: '1 Onboarding form, 4 Booked, Welcome' });
+		expect(f.noteWrites[0]).toEqual({
+			row: 2,
+			col: 6,
+			note: '4 Booked sent 2026-12-07\nWelcome sent 2026-12-08'
+		});
 	});
 
 	test('send mode sends, and a second run sends nothing more', () => {
@@ -353,7 +630,8 @@ describe('Main.js', () => {
 		f.ctx.runWelcome();
 		f.ctx.runWelcome();
 		expect(f.gmail.map((g) => g.kind)).toEqual(['sent']);
-		expect(f.writes[0]).toEqual({ row: 2, col: 6, value: 'Sent 2026-12-08' });
+		expect(f.writes[0]).toEqual({ row: 2, col: 6, value: 'Welcome' });
+		expect(f.noteWrites[0]).toEqual({ row: 2, col: 6, note: 'Welcome sent 2026-12-08' });
 	});
 
 	test('send mode stops at a quota of zero', () => {
@@ -393,12 +671,12 @@ describe('Main.js', () => {
 		expect(f.mailed[0].body).not.toContain('Sam');
 	});
 
-	test('a missing Welcome email sent column stops the run', () => {
+	test('a missing Email Status column stops the run', () => {
 		const p = people().map((r) => r.slice(0, 5));
 		const f = fakes({ templates: templates('Send'), people: p });
 		f.ctx.runWelcome();
 		expect([f.gmail, f.writes]).toEqual([[], []]);
-		expect(f.mailed[0].body).toContain('Welcome email sent');
+		expect(f.mailed[0].body).toContain('Email Status');
 	});
 
 	test('different time zones stop the run', () => {
@@ -424,6 +702,88 @@ describe('Main.js', () => {
 		expect(f.gmail).toEqual([]);
 		f.ctx.onEditWelcome({ range: { getSheet: () => ({ getName: () => 'People' }) } });
 		expect(f.gmail).toHaveLength(1);
+	});
+
+	test('migrateEmailStatusDryRun writes nothing and logs only counts and unrecognized row numbers', () => {
+		const p = [
+			HEADER_OLD,
+			['Sam Rivera', '', 'sam@example.com', DONE, LINK, 'Sent 2026-12-07'],
+			['Alex Kim', '', 'alex@example.com', DONE, `${LINK}-2`, 'Drafted 2026-12-08'],
+			['Jo Park', '', '', DONE, `${LINK}-3`, 'Not sent: no email'],
+			['Lee Chen', '', 'lee@example.com', DONE, `${LINK}-4`, 'Already onboarded'],
+			['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'skip'],
+			['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, ''],
+			['Pat Doe', '', 'pat@example.com', DONE, `${LINK}-7`, 'leave it']
+		];
+		const f = fakes({ templates: templates('Off'), people: p });
+		f.ctx.migrateEmailStatusDryRun();
+		expect(f.writes).toEqual([]);
+		expect(f.noteWrites).toEqual([]);
+		expect(f.validations).toEqual([]);
+		expect(f.gmail).toEqual([]);
+		const log = f.logs.join('\n');
+		expect(log).toContain('will become "Email Status"');
+		expect(log).toContain('7 rows checked (1 sent, 1 drafted, 1 no-email, 1 already-onboarded, 1 skip, 0 already-chips, 1 blank, 0 formula, 1 other)');
+		expect(log).toContain('rows with unrecognized text (left as-is): 8');
+		for (const secret of ['Sam', 'Rivera', 'example.com', LINK, 'leave it']) expect(log).not.toContain(secret);
+	});
+
+	test('migrateEmailStatus renames header, converts stamps to chips + notes, sets validation, and is idempotent', () => {
+		const p = [
+			HEADER_OLD,
+			['Sam Rivera', '', 'sam@example.com', DONE, LINK, 'Sent 2026-12-07'],
+			['Alex Kim', '', 'alex@example.com', DONE, `${LINK}-2`, 'Drafted 2026-12-08'],
+			['Jo Park', '', '', DONE, `${LINK}-3`, 'Not sent: no email'],
+			['Lee Chen', '', 'lee@example.com', DONE, `${LINK}-4`, 'Already onboarded'],
+			['Max Ortiz', '', 'max@example.com', DONE, `${LINK}-5`, 'skip'],
+			['Kim Test', '', 'kim@example.com', DONE, `${LINK}-6`, ''],
+			['Pat Doe', '', 'pat@example.com', DONE, `${LINK}-7`, 'Sent 2026-12-01'],
+			['Ray Fox', '', 'ray@example.com', DONE, `${LINK}-8`, 'leave it']
+		];
+		const formulas = p.map(() => ['', '', '', '', '', '']);
+		formulas[7][5] = '=IF(A8,"","")';
+		const notes = p.map(() => ['', '', '', '', '', '']);
+		notes[2][5] = 'Called Tuesday';
+		const f = fakes({ templates: templates('Off'), people: p, formulas, notes, maxRows: 50 });
+
+		f.ctx.migrateEmailStatus();
+
+		expect(f.sheets.People.values[0][5]).toBe('Email Status');
+		expect(f.sheets.People.values[1][5]).toBe('Welcome');
+		expect(f.sheets.People.notes![1][5]).toBe('Welcome sent 2026-12-07');
+		expect(f.sheets.People.values[2][5]).toBe('Welcome');
+		expect(f.sheets.People.notes![2][5]).toBe('Called Tuesday\nWelcome drafted 2026-12-08');
+		expect(f.sheets.People.values[3][5]).toBe('Not sent: no email');
+		expect(f.sheets.People.values[4][5]).toBe('Already onboarded');
+		expect(f.sheets.People.values[5][5]).toBe('skip');
+		expect(f.sheets.People.values[6][5]).toBe('');
+		expect(f.sheets.People.values[7][5]).toBe('Sent 2026-12-01'); // formula untouched
+		expect(f.sheets.People.values[8][5]).toBe('leave it'); // unrecognized text untouched
+
+		expect(f.validations).toEqual([
+			{
+				row: 2,
+				col: 6,
+				rows: 49,
+				values: [...core.EMAIL_STATUS_CHIPS],
+				showDropdown: true,
+				allowInvalid: true
+			}
+		]);
+
+		const log = f.logs.join('\n');
+		expect(log).toContain('renamed to "Email Status"');
+		expect(log).toContain('rows with unrecognized text (left as-is): 9');
+		for (const secret of ['Sam', 'Rivera', 'example.com', LINK, 'leave it', 'Called Tuesday']) {
+			expect(log).not.toContain(secret);
+		}
+
+		// Second run changes no values or notes.
+		const prevWrites = f.writes.length;
+		const prevNotes = f.noteWrites.length;
+		f.ctx.migrateEmailStatus();
+		expect(f.writes.length).toBe(prevWrites);
+		expect(f.noteWrites.length).toBe(prevNotes);
 	});
 });
 
@@ -493,20 +853,20 @@ describe('installTriggers', () => {
 		]);
 	});
 
-	test('first marks rows already at Onboarding call done, before any trigger, and emails nobody', () => {
+	test('first marks rows already at Onboarding call done, before any trigger, preserving other chips and emailing nobody', () => {
 		const rows = [
 			HEADER,
 			['Test Volunteer', '', 'test@example.com', DONE, LINK, ''],
-			['Test Two', '', '', DONE, '', ''],
+			['Test Two', '', '', DONE, '', '4 Booked'],
 			['Test Three', '', 'three@example.com', 'Not called', LINK, ''],
-			['Test Four', '', 'four@example.com', DONE, LINK, 'Sent 2026-12-01'],
+			['Test Four', '', 'four@example.com', DONE, LINK, 'Welcome'],
 			['Test Five', '', 'five@example.com', DONE, LINK, ''],
 			['Test Six', '', 'six@example.com', DONE, LINK, '']
 		];
 		const formulas = ['', '', '', '', '', '=A7'];
 		const r = install({ people: rows, formulas });
 		expect(r.writes).toEqual([
-			{ row: 2, col: 6, values: [['Already onboarded'], ['Already onboarded']] },
+			{ row: 2, col: 6, values: [['Already onboarded'], ['4 Booked, Already onboarded']] },
 			{ row: 6, col: 6, values: [['Already onboarded']] }
 		]);
 		expect(r.events.indexOf('baseline write')).toBeLessThan(r.events.indexOf('runWelcome every 5'));

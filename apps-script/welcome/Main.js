@@ -1,10 +1,12 @@
 /**
- * The Welcome email's Google calls. The rules are in Core.js.
- * Spec: docs/superpowers/specs/2026-12-07-welcome-email-script-design.md
+ * The Welcome email's Google calls and Email Status migration. The rules are in Core.js.
+ * Specs:
+ * - docs/superpowers/specs/2026-12-07-welcome-email-script-design.md
+ * - docs/superpowers/specs/2026-12-09-email-status-column-design.md
  * Install guide: docs/runbooks/welcome-email-script.md
  *
- * It writes only People's Welcome email sent column. Logs carry row numbers and
- * counts, never a name, an email or a link.
+ * It writes only People's Email Status (or Welcome email sent) column. Logs carry
+ * row numbers and counts, never a name, an email or a link.
  */
 
 var WELCOME_PEOPLE = 'People';
@@ -56,9 +58,9 @@ function installTriggers() {
 
 /**
  * The one-time baseline. Skipped when the welcomeBaselineDone property is set.
- * Writes only Welcome email sent, leaves formulas and filled cells as they are,
- * and sends and drafts nothing. Throws when People cannot be read, so the
- * triggers are not installed before the baseline is done.
+ * Writes only Email Status (or Welcome email sent), leaves formulas and handled
+ * cells as they are, and sends and drafts nothing. Throws when People cannot be
+ * read, so the triggers are not installed before the baseline is done.
  */
 function welcomeBaseline_() {
 	var props = PropertiesService.getScriptProperties();
@@ -84,7 +86,9 @@ function welcomeBaseline_() {
 			var end = i;
 			while (end + 1 < rows.length && mark[end + 1]) end++;
 			var run = [];
-			for (var j = i; j <= end; j++) run.push([WELCOME_BASELINE_STAMP]);
+			for (var j = i; j <= end; j++) {
+				run.push([addEmailChip(rows[j][columns.stamp], WELCOME_BASELINE_STAMP)]);
+			}
 			people.getRange(i + 2, columns.stamp + 1, run.length, 1).setValues(run);
 			marked += run.length;
 			i = end;
@@ -148,7 +152,7 @@ function welcomeRun_() {
 		var rowNumber = i + 2;
 		var stampCell = people.getRange(rowNumber, columns.stamp + 1);
 		if (due[i] === 'no-email') {
-			stampCell.setValue(stampFor('no-email', today));
+			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor('no-email')));
 			SpreadsheetApp.flush();
 			counts.noEmail++;
 			console.log('Welcome email: row ' + rowNumber + ' has no email.');
@@ -162,15 +166,16 @@ function welcomeRun_() {
 		var mail = fillWelcome(t.subject, t.body, { name: cells[columns.name], link: cells[columns.link] });
 		var to = String(cells[columns.email]).trim();
 		try {
-			if (t.mode === 'send') {
+			var outcome = t.mode === 'send' ? 'sent' : 'drafted';
+			if (outcome === 'sent') {
 				GmailApp.sendEmail(to, mail.subject, mail.body);
-				stampCell.setValue(stampFor('sent', today));
 				counts.sent++;
 			} else {
 				GmailApp.createDraft(to, mail.subject, mail.body);
-				stampCell.setValue(stampFor('drafted', today));
 				counts.drafted++;
 			}
+			stampCell.setValue(addEmailChip(stampCell.getValue(), welcomeChipFor(outcome)));
+			stampCell.setNote(addEmailNote(stampCell.getNote(), welcomeNoteFor(outcome, today)));
 			SpreadsheetApp.flush();
 			console.log('Welcome email: row ' + rowNumber + ' done.');
 		} catch (err) {
@@ -185,6 +190,106 @@ function welcomeRun_() {
 	);
 	if (failedRows.length) {
 		welcomeFail_('Gmail refused the Welcome email for People rows ' + failedRows.join(', ') + '. Check the email address on those rows.');
+	}
+}
+
+function emailStatusMigrationContext_() {
+	var people = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WELCOME_PEOPLE);
+	if (!people) throw new Error('The People tab is missing.');
+	var values = people.getDataRange().getValues();
+	if (!values.length) throw new Error('The People tab is empty.');
+	var columns = findColumns(values[0]);
+	if (columns.stamp < 0) {
+		throw new Error('People is missing the Email Status (or Welcome email sent) column.');
+	}
+	var rows = values.slice(1);
+	var formulas = [];
+	var notes = [];
+	if (rows.length) {
+		var colRange = people.getRange(2, columns.stamp + 1, rows.length, 1);
+		formulas = colRange.getFormulas().map(function (r) { return r[0]; });
+		notes = colRange.getNotes().map(function (r) { return r[0]; });
+	}
+	return {
+		people: people,
+		col: columns.stamp + 1,
+		plan: planEmailStatusMigration(values[0], rows, columns.stamp, formulas, notes)
+	};
+}
+
+function logMigrationPlan_(prefix, plan, applied) {
+	var c = plan.counts;
+	var headerState = plan.headerNeedsRename
+		? (applied ? 'renamed to "' + EMAIL_STATUS_HEADER + '"' : 'will become "' + EMAIL_STATUS_HEADER + '"')
+		: 'is already "' + EMAIL_STATUS_HEADER + '"';
+	console.log(prefix + ': header ' + headerState + '.');
+	console.log(
+		prefix + ': ' + c.total + ' rows checked (' +
+		c.sent + ' sent, ' + c.drafted + ' drafted, ' + c.noEmail + ' no-email, ' +
+		c.alreadyOnboarded + ' already-onboarded, ' + c.skip + ' skip, ' +
+		c.alreadyChips + ' already-chips, ' + c.blank + ' blank, ' +
+		c.formula + ' formula, ' + c.other + ' other).'
+	);
+	if (plan.otherRows.length) {
+		console.log(prefix + ': rows with unrecognized text (left as-is): ' + plan.otherRows.join(', ') + '.');
+	}
+}
+
+/**
+ * Dry run for the one-time Email Status migration. Logs counts and row numbers
+ * only; writes nothing to the workbook. Run from the Apps Script editor first.
+ */
+function migrateEmailStatusDryRun() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) {
+		console.log('Email Status dry run: another run is going; this one stopped.');
+		return;
+	}
+	try {
+		var ctx = emailStatusMigrationContext_();
+		logMigrationPlan_('Email Status dry run', ctx.plan, false);
+	} finally {
+		lock.releaseLock();
+	}
+}
+
+/**
+ * One-time migration from Welcome email sent to Email Status.
+ * Renames the header, converts each old stamp into its chip and dated note,
+ * and sets the dropdown validation rule. Afterwards, turn on "Allow multiple
+ * selections" (Chip style) under Data > Data validation in Google Sheets.
+ */
+function migrateEmailStatus() {
+	var lock = LockService.getScriptLock();
+	if (!lock.tryLock(20000)) {
+		console.log('Email Status migration: another run is going; this one stopped.');
+		return;
+	}
+	try {
+		var ctx = emailStatusMigrationContext_();
+		var plan = ctx.plan;
+		if (plan.headerNeedsRename) {
+			ctx.people.getRange(1, ctx.col).setValue(EMAIL_STATUS_HEADER);
+		}
+		for (var i = 0; i < plan.rows.length; i++) {
+			var r = plan.rows[i];
+			if (!r.changedValue && !r.changedNote) continue;
+			var cell = ctx.people.getRange(i + 2, ctx.col);
+			if (r.changedValue) cell.setValue(r.value);
+			if (r.changedNote) cell.setNote(r.note);
+		}
+		var maxRows = typeof ctx.people.getMaxRows === 'function' ? ctx.people.getMaxRows() : plan.counts.total + 1;
+		var dataRows = Math.max(maxRows - 1, 1);
+		var rule = SpreadsheetApp.newDataValidation()
+			.requireValueInList(EMAIL_STATUS_CHIPS, true)
+			.setAllowInvalid(true)
+			.build();
+		ctx.people.getRange(2, ctx.col, dataRows, 1).setDataValidation(rule);
+		SpreadsheetApp.flush();
+		logMigrationPlan_('Email Status migration', plan, true);
+		console.log('Email Status migration: done. Open Data > Data validation on Email Status and turn on Allow multiple selections (Chip style).');
+	} finally {
+		lock.releaseLock();
 	}
 }
 
