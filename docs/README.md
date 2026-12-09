@@ -12,6 +12,7 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `runbooks/pi-workers.md` | You are a Claude Code session starting workers (Gemini through the shared kit in `~/.agent-workers`), answering their requests, or reviewing what they made. |
 | `runbooks/rehearse-a-workbook.md` | You are checking a private copy of a workbook against the app's counts before the real one is connected. |
 | `runbooks/welcome-email-script.md` | You are installing, testing or stopping the workbook script that drafts or sends the Welcome email after the onboarding call. Written for Dennis, with a section for testing on a copy. |
+| `runbooks/workbook-email-sender.md` | You are installing, testing or stopping the workbook script that drafts or sends You're booked, the day-before reminders, How did it go?, A spot opened up and Your scheduling link: the mode rows, the baseline, the menu line, and switching one email to Draft first. |
 | `handbook.md` | You are the organizer, or helping one: how to use the app, from the first day to the move over. |
 | `calendar-lessons.md` | You are changing the schedule views or the day's summary. Lessons from the workbook's Calendar tab, with what is still open. |
 | `mockup-parity.md` | You are changing a mockup, writing a spec or plan from one, briefing a screen task, or reviewing a built screen. |
@@ -44,6 +45,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-07-email-templates-tab.md` | You are building the Email templates tab: the seven tasks, their tests, and the live tab's setup. |
 | `superpowers/specs/2026-12-07-email-templates-tab-design.md` | You are changing how the app builds an email from the workbook's Email templates tab: the fill-ins, the check, when the app uses its own words, and how the tab is read. |
 | `superpowers/specs/2026-12-07-welcome-email-script-design.md` | You are changing the workbook script that drafts or sends the Welcome email after the onboarding call, its Email templates rows, or how the app reads Welcome email sent. |
+| `superpowers/specs/2026-12-09-email-status-column-design.md` | You are changing People's Email Status column (the chip list, the dated cell notes, the old Welcome email sent header) or adding a script that writes a chip there. |
+| `superpowers/specs/2026-12-09-workbook-email-sender-design.md` | You are changing the workbook script that sends the other volunteer emails: what makes each due, the fill-ins it fills, the Off, Draft and Send rows, the baseline, the menu, or the no-repeat record in Script Properties. |
 | `superpowers/mockups/2026-12-07-email-templates-tab/parity.md` | You are building or checking the workbook's Email templates tab, where Dennis keeps every email the app writes: the mockup in `superpowers/mockups/2026-12-07-email-templates-tab/index.html`, what it shows, and its comment threads. |
 | `superpowers/mockups/2026-12-03-information-first/` | You want to see a screen as designed: static pages with made-up data. Open `index.html`. |
 | `superpowers/specs/2026-12-04-screen-review-changes-design.md` | You are changing People, the person page, Refill, Updates, the schedule day, Places, Messages, Settings, Petition sheets or a volunteer's own link after Dom's screen review. Its mockups are in `superpowers/mockups/2026-12-04-screen-review/`. |

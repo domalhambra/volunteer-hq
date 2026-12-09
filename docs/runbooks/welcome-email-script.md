@@ -6,16 +6,26 @@ This guide is for Dom and Dennis. It puts a small script into the Volunteer HQ w
 
 ## What it does
 
-When you set a volunteer's **Status** on People to `Onboarding call done`, the script finds the row, fills the Welcome email from the Email templates tab, and drafts or sends it from your campaign Gmail. Then it writes what it did into People's **Welcome email sent** column:
+When you set a volunteer's **Status** on People to `Onboarding call done`, the script finds the row, fills the Welcome email from the Email templates tab, and drafts or sends it from your campaign Gmail. Then it writes what it did into People's **Email Status** column (called **Welcome email sent** before the migration below; the script reads either name):
 
-- `Sent 2026-12-08`: the email went.
-- `Drafted 2026-12-08`: a draft is waiting in your Gmail Drafts.
+- `Welcome` chip, with the note line `Welcome sent 2026-12-08`: the email went.
+- `Welcome` chip, with the note line `Welcome drafted 2026-12-08`: a draft is waiting in your Gmail Drafts. Hover the cell's note to see the date.
 - `Not sent: no email`: the row has no email address. Call or text this volunteer instead.
 - `Already onboarded`: the volunteer was already at Onboarding call done when the script was turned on, so the script did not email them. Send their link from Messages.
 
 It also checks every five minutes, so it picks up rows the app fills in. A row waits, with nothing written, until the app has filled in its Web app link.
 
-To send the email again to someone, clear their Welcome email sent cell. To make sure someone never gets it, type anything in that cell, such as `skip`.
+To send the email again to someone, clear the `Welcome` chip in their Email Status cell. To make sure someone never gets it, add the `skip` chip, or type anything else in that cell.
+
+## Moving from Welcome email sent to Email Status
+
+Do this once, after the new script files are pasted in. Run each function from the script editor (pick it in the function menu, then Run).
+
+1. Run `migrateEmailStatusDryRun`. It changes nothing. Open Executions and read the log: it gives counts only (how many `Sent`, `Drafted`, `no email`, `Already onboarded`, `skip`, blank, formula and unrecognized cells) and the row numbers of any unrecognized cells, which the migration leaves alone.
+2. If the counts look right, run `migrateEmailStatus`. It renames the header to `Email Status`, turns each `Sent` or `Drafted` stamp into the `Welcome` chip plus a note line with its date, keeps `Already onboarded`, `Not sent: no email` and `skip`, and sets the dropdown list.
+3. Apps Script cannot switch on chips or multiple selections. On People, select the Email Status column, open Data > Data validation, open Advanced options, choose Chip and tick Allow multiple selections. Do not run `migrateEmailStatus` again afterwards: it resets the rule.
+
+Back up first: make a copy of the workbook. The app reads either header, so nothing breaks if you wait.
 
 ## Who does what
 
@@ -32,7 +42,7 @@ To send the email again to someone, clear their Welcome email sent cell. To make
 ## Step 1. Add the column on People (Dom)
 
 1. Open the People tab.
-2. In the first empty column on the right, type this header exactly: `Welcome email sent`
+2. In the first empty column on the right, type this header exactly: `Email Status` (`Welcome email sent` also works)
 3. Leave the cells under it blank.
 
 ## Step 2. Add four rows to Email templates (Dom)
@@ -73,7 +83,7 @@ About the words:
 2. In the Apps Script editor, open `WelcomeMain`.
 3. In the list of functions at the top, pick `installTriggers`, then select **Run**.
 4. Google shows a permission screen. Pick dennis@jainfordc.com, check what it asks for (your spreadsheet, making and sending Gmail, running on a schedule, and your email address), and select **Allow**. If Google says the app is not verified, select **Advanced**, then go to the project. This is your own script.
-5. Before it adds any trigger, the script marks everyone already at Onboarding call done as `Already onboarded` in Welcome email sent, and emails none of them. Those volunteers get their link from Messages instead. This happens only the first time; running `installTriggers` again leaves those cells alone.
+5. Before it adds any trigger, the script marks everyone already at Onboarding call done as `Already onboarded` in Email Status, and emails none of them. Those volunteers get their link from Messages instead. This happens only the first time; running `installTriggers` again leaves those cells alone.
 6. When it finishes, open **Triggers** (the clock on the left). You should see two: `onEditWelcome` on edit, and `runWelcome` every five minutes.
 
 Run `installTriggers` only once. Running it again is safe: it removes its own two triggers first, and it never touches the workbook's other triggers.
@@ -83,7 +93,7 @@ Run `installTriggers` only once. Running it again is safe: it removes its own tw
 1. On People, add a made-up volunteer, with your own email address in Email.
 2. Wait until the app fills in the Web app link for that row (a few minutes).
 3. Set that row's Status to `Onboarding call done`.
-4. Within a few seconds, Welcome email sent should say `Drafted` with today's date, and the draft should be in your Gmail Drafts. Read it. Check the link opens.
+4. Within a few seconds, Email Status should say `Welcome`, its note should say `Welcome drafted` with today's date, and the draft should be in your Gmail Drafts. Read it. Check the link opens.
 5. Delete the draft and the made-up row.
 
 If nothing happens after ten minutes, open **Executions** (the list on the left in Apps Script) and look at the last run's log. The log shows row numbers and counts, never names or addresses.
@@ -109,7 +119,7 @@ This section is for Dom, to try the script before Dennis installs it.
 1. Make a copy of the workbook from your own account, and fill People with made-up rows only (made-up names, example.com addresses, or your own address). Never test on a copy with real volunteers in it.
 2. Follow steps 1 to 4 above in the copy, signed in as your own account, with `send as` set to your own address and `welcome mode` on `Draft`.
 3. The copy is not connected to the app, so type a made-up link such as `https://example.com/v/test` in Web app link yourself.
-4. Try each case: a row already marked `Already onboarded` (nothing happens), a row with no link (nothing happens, then add the link), a row with no email (`Not sent: no email`), a cleared stamp (drafted again), a template with `{place}` in it (nothing drafted, one email to you), and `send as` set to another address (nothing drafted).
+4. Try each case: a row already marked `Already onboarded` (nothing happens), a row with no link (nothing happens, then add the link), a row with no email (`Not sent: no email`), a cleared Email Status cell (drafted again), a template with `{place}` in it (nothing drafted, one email to you), and `send as` set to another address (nothing drafted).
 5. When done, delete the copy's triggers under **Triggers**, or delete the copy.
 
 The script's rules are also tested in Node, in `../../tests/appsScript/welcome.test.ts`, by `npm test`.

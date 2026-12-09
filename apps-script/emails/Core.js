@@ -1,0 +1,899 @@
+/**
+ * The workbook email sender's plain rules: no Google calls, so Node tests can
+ * run this file. It is installed in the same Apps Script project as the Welcome
+ * script (apps-script/welcome/) and the workbook's own script, which share one
+ * global scope, so every name here starts with `emails` or `EMAILS_`. It uses
+ * the Welcome script's addEmailChip and addEmailNote, and changes neither.
+ *
+ * Spec: docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md
+ * The fill-in, check and [bracketed] line rules match the app's
+ * (src/lib/schedule/templates.ts and src/lib/schedule/messages.ts).
+ */
+
+/** Every fill-in the app knows, as in src/lib/schedule/templates.ts. */
+var EMAILS_FILL_INS = [
+	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
+	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
+	'sheets line', 'with line', 'old shift', 'new shift', 'week',
+	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
+];
+
+/** Several lines, so not for a subject. */
+var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
+
+/** A link the volunteer taps: with no value, the email is held back. */
+var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
+
+/**
+ * The emails this script sends, by their Email templates key. `may` and `must`
+ * are the app's (EMAILS in templates.ts). `record` is the letter of the
+ * no-repeat record (the two reminders share one, so a shift gets one reminder);
+ * null for an email that goes only when an organizer asks from the menu.
+ * `chip` is People's Email Status chip.
+ */
+var EMAILS_KINDS = {
+	booked: {
+		name: "You're booked",
+		may: ['first name', 'shift', 'place', 'date', 'time', 'your link'],
+		must: [],
+		record: 'b',
+		chip: '4 Booked'
+	},
+	reminder: {
+		name: 'Day-before reminder',
+		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link'],
+		must: ['yes or no link'],
+		record: 'r',
+		chip: '6 Reminder'
+	},
+	'reminder-confirmed': {
+		name: 'Day-before reminder, already confirmed',
+		may: ['first name', 'shift', 'place', 'time', 'sheets line', 'with line', 'your link'],
+		must: [],
+		record: 'r',
+		chip: '6 Reminder'
+	},
+	report: {
+		name: 'How did it go?',
+		may: ['first name', 'place', 'when', 'report link'],
+		must: ['report link'],
+		record: 'h',
+		chip: '8 How did it go'
+	},
+	ask: {
+		name: 'A spot opened up',
+		may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'],
+		must: ['yes or no link'],
+		record: null,
+		chip: 'Spot opened'
+	},
+	link: {
+		name: 'Your scheduling link',
+		may: ['first name', 'your link'],
+		must: ['your link'],
+		record: null,
+		chip: 'Scheduling link'
+	}
+};
+
+/** The emails a run sends by itself, in the order a run handles them. */
+var EMAILS_AUTO = ['booked', 'reminder', 'reminder-confirmed', 'report'];
+
+/** How long after a shift How did it go? may still go, in days. */
+var EMAILS_REPORT_DAYS = 5;
+
+/** The reminder time when the `reminder time` row is blank or missing: 5 pm. */
+var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
+
+/**
+ * The report time when the `report time` row is blank or missing: 9 am. How did
+ * it go? goes from this time on the morning after the shift, because the
+ * volunteer's page shows "Tell us how it went" only from the day after.
+ */
+var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
+
+/** No-repeat records for shifts older than this many days are dropped. */
+var EMAILS_KEEP_DAYS = 14;
+
+/** The Script Properties prefix of the no-repeat record, one property per shift date. */
+var EMAILS_DONE_PREFIX = 'emailsDone:';
+
+var EMAILS_HEADERS = {
+	people: { name: 'Name', email: 'Email', link: 'Web app link', stamp: 'Email Status' },
+	peopleStampOld: 'Welcome email sent',
+	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID' },
+	places: { name: 'Name', address: 'Address' },
+	sheetLog: { id: 'ID', sheets: 'Sheets', plan: 'Plan to deliver', who: 'Who delivers', to: 'Deliver to', delivered: 'Delivered on' }
+};
+
+var EMAILS_FILL = /\{([^{}]*)\}/g;
+var EMAILS_BRACKETED = /\[[^\]]*\]/;
+
+function emailsNorm_(c) {
+	return String(c == null ? '' : c).trim().toLowerCase();
+}
+
+/** Trimmed, case ignored, inner spaces made one: how names and places are matched. */
+function emailsKey_(c) {
+	return emailsNorm_(c).replace(/\s+/g, ' ');
+}
+
+function emailsBlank_(c) {
+	return String(c == null ? '' : c).trim() === '';
+}
+
+function emailsTrim_(c) {
+	return String(c == null ? '' : c).trim();
+}
+
+/** A template cell as the app reads it: carriage returns out, each line's end trimmed. */
+function emailsText_(c) {
+	return String(c == null ? '' : c)
+		.replace(/\r/g, '')
+		.split('\n')
+		.map(function (l) { return l.replace(/\s+$/, ''); })
+		.join('\n');
+}
+
+function emailsFillNames_(text) {
+	var out = [];
+	var re = new RegExp(EMAILS_FILL.source, 'g');
+	var m;
+	while ((m = re.exec(text)) !== null) out.push(emailsNorm_(m[1]));
+	return out;
+}
+
+/** 'off', 'draft' or 'send'. Case and spaces ignored; anything else, or nothing, is off. */
+function emailsMode(text) {
+	var t = emailsNorm_(text);
+	return t === 'draft' || t === 'send' ? t : 'off';
+}
+
+/* ---------- Dates and times, as the app words them (src/lib/schedule/dates.ts) ---------- */
+
+var EMAILS_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var EMAILS_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var EMAILS_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function emailsUtc_(iso) {
+	var m = EMAILS_ISO.exec(iso);
+	return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
+function emailsIsIso_(s) {
+	return typeof s === 'string' && EMAILS_ISO.test(s);
+}
+
+function emailsAddDays(iso, n) {
+	return new Date(emailsUtc_(iso).getTime() + n * 86400000).toISOString().slice(0, 10);
+}
+
+function emailsDaysBetween(a, b) {
+	return Math.round((emailsUtc_(b).getTime() - emailsUtc_(a).getTime()) / 86400000);
+}
+
+/** "Thursday". */
+function emailsWeekdayWords(iso) {
+	return EMAILS_WEEKDAYS[emailsUtc_(iso).getUTCDay()];
+}
+
+/** "Thursday, December 4". */
+function emailsDateWords(iso) {
+	var d = emailsUtc_(iso);
+	return EMAILS_WEEKDAYS[d.getUTCDay()] + ', ' + EMAILS_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+
+/** "Dec 4". */
+function emailsShortDateWords(iso) {
+	var d = emailsUtc_(iso);
+	return EMAILS_MONTHS[d.getUTCMonth()].slice(0, 3) + ' ' + d.getUTCDate();
+}
+
+function emailsClockWords_(time) {
+	var parts = time.split(':').map(Number);
+	var h = parts[0];
+	var m = parts[1];
+	if (m === 0 && h === 12) return { words: 'noon', half: null };
+	if (m === 0 && h === 0) return { words: 'midnight', half: null };
+	var hour = h % 12 || 12;
+	return { words: m ? hour + ':' + (m < 10 ? '0' : '') + m : String(hour), half: h < 12 ? 'am' : 'pm' };
+}
+
+/** "10 am to noon", "4 to 6 pm", "9 am to 1 pm"; a start alone is "9:45 am". */
+function emailsTimeWords(start, end) {
+	if (!end) {
+		var only = emailsClockWords_(start);
+		return only.half ? only.words + ' ' + only.half : only.words;
+	}
+	var a = emailsClockWords_(start);
+	var b = emailsClockWords_(end);
+	var tail = b.half ? b.words + ' ' + b.half : b.words;
+	if (!a.half || a.half === b.half) return a.words + ' to ' + tail;
+	return a.words + ' ' + a.half + ' to ' + tail;
+}
+
+/** "today" for today's shift; "on Thursday" within the week past; else "on Dec 4". As the app's report email. */
+function emailsWhenWords(date, today) {
+	var ago = emailsDaysBetween(date, today);
+	if (ago === 0) return 'today';
+	if (ago > 0 && ago < 7) return 'on ' + emailsWeekdayWords(date);
+	return 'on ' + emailsShortDateWords(date);
+}
+
+function emailsHhmm_(minutes) {
+	var h = Math.floor(minutes / 60);
+	var m = minutes % 60;
+	return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+function emailsMinutes_(hhmm) {
+	var p = hhmm.split(':').map(Number);
+	return p[0] * 60 + p[1];
+}
+
+/**
+ * A clock time as a cell shows it, as "HH:MM", or null: "9am", "9:30 pm",
+ * "noon", "14:00", "2:00:00 PM". A bare hour with no am or pm ("9") is read as
+ * daytime, as the app reads "9-5": 7 to 11 morning, 12 and 1 to 6 afternoon.
+ */
+function emailsClock(text) {
+	var t = emailsNorm_(text).replace(/\./g, '');
+	if (!t) return null;
+	if (t === 'noon') return '12:00';
+	if (t === 'midnight') return '00:00';
+	var m = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm|a|p)?$/.exec(t);
+	if (!m) return null;
+	var h = Number(m[1]);
+	var min = Number(m[2] || '0');
+	if (min > 59) return null;
+	var half = m[3] ? m[3].charAt(0) : '';
+	if (half) {
+		if (h < 1 || h > 12) return null;
+		return emailsHhmm_(((h % 12) + (half === 'p' ? 12 : 0)) * 60 + min);
+	}
+	if (h > 23) return null;
+	if (m[2] !== undefined) return emailsHhmm_(h * 60 + min);
+	if (h < 1 || h > 12) return null;
+	var pm = h === 12 || h < 7;
+	return emailsHhmm_(((h % 12) + (pm ? 12 : 0)) * 60 + min);
+}
+
+/**
+ * A Time cell as the Shifts Time formula shows it ("10am–12pm", "4-6pm", or a
+ * start alone, "2pm"): { start, end } or null. End is '' for a start alone.
+ */
+function emailsTimeRange(text) {
+	var t = emailsTrim_(text);
+	if (!t) return null;
+	var parts = t.split(/\s*[-\u2013\u2014]\s*/);
+	if (parts.length === 1) {
+		var only = emailsClock(parts[0]);
+		return only ? { start: only, end: '' } : null;
+	}
+	if (parts.length !== 2) return null;
+	var endHalf = /(am|pm)\s*$/i.exec(parts[1]);
+	var startHasHalf = /(am|pm)\s*$/i.test(parts[0]);
+	var end = emailsClock(parts[1]);
+	var start = emailsClock(startHasHalf || !endHalf ? parts[0] : parts[0] + endHalf[1]);
+	if (!start || !end) return null;
+	if (!startHasHalf && endHalf && emailsMinutes_(start) >= emailsMinutes_(end)) {
+		start = emailsClock(parts[0] + (endHalf[1].toLowerCase() === 'pm' ? 'am' : 'pm'));
+	}
+	if (!start || emailsMinutes_(start) >= emailsMinutes_(end)) return null;
+	return { start: start, end: end };
+}
+
+/* ---------- The Email templates tab ---------- */
+
+/**
+ * The rows this script reads from Email templates' values: a row is found by
+ * its key in column A, its value is in column C, and the first row with a key
+ * wins, as in the app. Returns { sendAs, reminderMinutes, reminderTimeBad,
+ * emails: { <key>: { subject, body, mode, found } } }.
+ */
+function emailsReadTemplates(grid) {
+	var rows = grid || [];
+	function value(key) {
+		for (var i = 0; i < rows.length; i++) {
+			var cells = rows[i] || [];
+			if (emailsNorm_(cells[0]) === key) return cells[2];
+		}
+		return undefined;
+	}
+	var emails = {};
+	Object.keys(EMAILS_KINDS).forEach(function (k) {
+		var s = value(k + ' subject');
+		var b = value(k + ' email');
+		emails[k] = {
+			subject: emailsText_(s),
+			body: emailsText_(b),
+			mode: emailsMode(value(k + ' mode')),
+			found: s !== undefined && b !== undefined
+		};
+	});
+	function time(key, fallback) {
+		var cell = value(key);
+		if (emailsBlank_(cell)) return { minutes: fallback, bad: false };
+		var clock = emailsClock(cell);
+		return clock ? { minutes: emailsMinutes_(clock), bad: false } : { minutes: fallback, bad: true };
+	}
+	var reminder = time('reminder time', EMAILS_DEFAULT_REMINDER_MINUTES);
+	var report = time('report time', EMAILS_DEFAULT_REPORT_MINUTES);
+	return {
+		sendAs: emailsTrim_(value('send as')),
+		reminderMinutes: reminder.minutes,
+		reminderTimeBad: reminder.bad,
+		reportMinutes: report.minutes,
+		reportTimeBad: report.bad,
+		emails: emails
+	};
+}
+
+/**
+ * What is wrong with one email's rows, in the app's order (checkTemplate in
+ * templates.ts): the first problem, or null when the app would use it.
+ * Returns { kind, fillIn?, words }. The words name the email and the fill-in,
+ * never a line of the text.
+ */
+function emailsCheckTemplate(key, t) {
+	var email = EMAILS_KINDS[key];
+	var name = email.name;
+	if (!t || !t.found) return { kind: 'missing', words: name + ': its subject or email row is missing on Email templates.' };
+	if (!t.subject.trim() || !t.body.trim()) return { kind: 'blank', words: name + ': the subject or the email is blank.' };
+	var inSubject = emailsFillNames_(t.subject);
+	var used = inSubject.concat(emailsFillNames_(t.body));
+	var i;
+	for (i = 0; i < used.length; i++) {
+		if (EMAILS_FILL_INS.indexOf(used[i]) < 0) {
+			return { kind: 'unknown', fillIn: used[i], words: name + ' uses a fill-in nobody knows: {' + used[i] + '}.' };
+		}
+	}
+	var left = (t.subject + '\n' + t.body).replace(new RegExp(EMAILS_FILL.source, 'g'), '');
+	if (/[{}]/.test(left)) return { kind: 'unknown', fillIn: '{', words: name + ' has a stray curly bracket.' };
+	for (i = 0; i < used.length; i++) {
+		if (email.may.indexOf(used[i]) < 0) {
+			return { kind: 'unfit', fillIn: used[i], words: name + ' uses {' + used[i] + '}, which does not fit this email.' };
+		}
+	}
+	for (i = 0; i < inSubject.length; i++) {
+		if (EMAILS_MANY_LINE.indexOf(inSubject[i]) >= 0) {
+			return { kind: 'subject-lines', fillIn: inSubject[i], words: name + ' has {' + inSubject[i] + '} in the subject, and it is several lines.' };
+		}
+	}
+	for (i = 0; i < email.must.length; i++) {
+		if (used.indexOf(email.must[i]) < 0) {
+			return { kind: 'needs', fillIn: email.must[i], words: name + ' is missing {' + email.must[i] + '}.' };
+		}
+	}
+	return null;
+}
+
+/**
+ * The email with its fill-ins put in, in one pass, as the app's renderTemplate:
+ * null when a link fill-in it uses has no value, so the email is held back. A
+ * line in [square brackets] is left out, and so is a line whose fill-in has no
+ * value; then no two blank lines in a row and none at either end.
+ */
+function emailsRender(subject, body, values) {
+	function value(n) {
+		return Object.prototype.hasOwnProperty.call(values, n) ? values[n] : undefined;
+	}
+	function has(n) {
+		var v = value(n);
+		return v !== undefined && v !== null && v !== '';
+	}
+	var used = emailsFillNames_(subject).concat(emailsFillNames_(body));
+	for (var i = 0; i < used.length; i++) {
+		if (EMAILS_LINK_FILL_INS.indexOf(used[i]) >= 0 && !has(used[i])) return null;
+	}
+	function fill(text) {
+		return text.replace(new RegExp(EMAILS_FILL.source, 'g'), function (_all, n) {
+			var v = value(emailsNorm_(n));
+			return v === undefined || v === null ? '' : String(v);
+		});
+	}
+	var kept = [];
+	emailsText_(body).split('\n').forEach(function (raw) {
+		if (EMAILS_BRACKETED.test(raw)) return;
+		if (emailsFillNames_(raw).some(function (n) { return !has(n); })) return;
+		fill(raw).split('\n').forEach(function (line) {
+			if (line === '' && (kept.length === 0 || kept[kept.length - 1] === '')) return;
+			kept.push(line);
+		});
+	});
+	while (kept.length && kept[kept.length - 1] === '') kept.pop();
+	return { subject: fill(emailsText_(subject)).replace(/\s+/g, ' ').trim(), body: kept.join('\n') };
+}
+
+/* ---------- Reading the tabs ---------- */
+
+/** 0-based indexes by header text (trimmed, case ignored), -1 when absent. */
+function emailsColumns_(headerRow, wanted) {
+	var heads = (headerRow || []).map(emailsNorm_);
+	var out = {};
+	Object.keys(wanted).forEach(function (k) {
+		out[k] = heads.indexOf(emailsNorm_(wanted[k]));
+	});
+	return out;
+}
+
+/** People's columns. `missing` lists the headers not found; Email Status may also be Welcome email sent. */
+function emailsPeopleColumns(headerRow) {
+	var c = emailsColumns_(headerRow, EMAILS_HEADERS.people);
+	if (c.stamp < 0) c.stamp = (headerRow || []).map(emailsNorm_).indexOf(emailsNorm_(EMAILS_HEADERS.peopleStampOld));
+	c.missing = Object.keys(EMAILS_HEADERS.people)
+		.filter(function (k) { return c[k] < 0; })
+		.map(function (k) { return EMAILS_HEADERS.people[k]; });
+	return c;
+}
+
+/** Shifts' columns. Start, End and Time are optional each, but Start or Time must be there. */
+function emailsShiftColumns(headerRow) {
+	var c = emailsColumns_(headerRow, EMAILS_HEADERS.shifts);
+	c.missing = ['date', 'location', 'volunteer', 'status']
+		.filter(function (k) { return c[k] < 0; })
+		.map(function (k) { return EMAILS_HEADERS.shifts[k]; });
+	if (c.start < 0 && c.time < 0) c.missing.push('Start');
+	return c;
+}
+
+/**
+ * Each Shifts data row as facts. `tab` is { values, display }: values hold each
+ * date cell as "yyyy-MM-dd" (Main.js turns dates into that), display holds what
+ * each cell shows; both include the header row. A row with no date or no
+ * readable start is null. Row numbers are 1-based sheet rows.
+ */
+function emailsReadShifts(tab) {
+	var values = tab.values || [];
+	var display = tab.display || values;
+	var c = emailsShiftColumns(values[0]);
+	var out = [];
+	for (var i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || [];
+		var date = v[c.date];
+		var start = c.start >= 0 ? emailsClock(d[c.start]) : null;
+		var end = c.end >= 0 ? emailsClock(d[c.end]) : null;
+		if (!start && c.time >= 0) {
+			var range = emailsTimeRange(d[c.time]);
+			if (range) {
+				start = range.start;
+				end = end || range.end || null;
+			}
+		}
+		if (start && end && emailsMinutes_(end) <= emailsMinutes_(start)) end = null;
+		if (!emailsIsIso_(date) || !start) {
+			out.push(null);
+			continue;
+		}
+		out.push({
+			row: i + 1,
+			date: date,
+			start: start,
+			end: end || '',
+			location: emailsTrim_(d[c.location]),
+			volunteer: emailsTrim_(d[c.volunteer]),
+			status: emailsKey_(d[c.status]),
+			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : ''
+		});
+	}
+	return out;
+}
+
+/** Tentative or Confirmed: a held spot whose day has not been marked Went or No-show. */
+function emailsHeld_(shift) {
+	return !!shift && shift.volunteer !== '' && (shift.status === 'tentative' || shift.status === 'confirmed');
+}
+
+/**
+ * People by name: { byName: { <name key>: [row indexes] }, rows, columns }.
+ * Names are matched trimmed, case ignored, inner spaces made one.
+ */
+function emailsReadPeople(grid) {
+	var values = grid || [];
+	var columns = emailsPeopleColumns(values[0]);
+	var byName = {};
+	for (var i = 1; i < values.length; i++) {
+		var name = emailsKey_((values[i] || [])[columns.name]);
+		if (!name) continue;
+		(byName[name] = byName[name] || []).push(i);
+	}
+	return { values: values, columns: columns, byName: byName };
+}
+
+/**
+ * The People row for a name: { ok: true, index, row, name, email, link, stamp }
+ * or { ok: false, why: 'no-person' | 'two-people' }. `row` is the 1-based sheet row.
+ */
+function emailsFindPerson(people, name) {
+	var hits = people.byName[emailsKey_(name)] || [];
+	if (!hits.length) return { ok: false, why: 'no-person' };
+	if (hits.length > 1) return { ok: false, why: 'two-people' };
+	var i = hits[0];
+	var cells = people.values[i] || [];
+	var c = people.columns;
+	return {
+		ok: true,
+		index: i,
+		row: i + 1,
+		name: emailsTrim_(cells[c.name]),
+		email: emailsTrim_(cells[c.email]),
+		link: emailsTrim_(cells[c.link]),
+		stamp: c.stamp >= 0 ? cells[c.stamp] : ''
+	};
+}
+
+/** Places' Address by place name; an empty map when the tab or a column is missing. */
+function emailsReadAddresses(grid) {
+	var values = grid || [];
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.places);
+	var out = {};
+	if (c.name < 0 || c.address < 0) return out;
+	for (var i = 1; i < values.length; i++) {
+		var key = emailsKey_((values[i] || [])[c.name]);
+		if (key && !(key in out)) out[key] = emailsTrim_(values[i][c.address]);
+	}
+	return out;
+}
+
+/**
+ * Sheet log rows by ID, for the reminder's sheets line. `tab` is { values,
+ * display } like Shifts: Plan to deliver is read as a date.
+ */
+function emailsReadStacks(tab) {
+	var values = (tab && tab.values) || [];
+	var display = (tab && tab.display) || values;
+	var c = emailsColumns_(values[0], EMAILS_HEADERS.sheetLog);
+	var out = {};
+	if (c.id < 0) return out;
+	for (var i = 1; i < values.length; i++) {
+		var v = values[i] || [];
+		var d = display[i] || [];
+		var id = emailsTrim_(d[c.id]);
+		if (!id || id in out) continue;
+		out[id] = {
+			sheets: c.sheets >= 0 ? emailsTrim_(d[c.sheets]) : '',
+			plan: c.plan >= 0 && emailsIsIso_(v[c.plan]) ? v[c.plan] : '',
+			who: c.who >= 0 ? emailsTrim_(d[c.who]) : '',
+			to: c.to >= 0 ? emailsTrim_(d[c.to]) : '',
+			delivered: c.delivered >= 0 ? emailsTrim_(d[c.delivered]) : ''
+		};
+	}
+	return out;
+}
+
+/* ---------- Fill-in values ---------- */
+
+function emailsFirst_(name) {
+	return emailsTrim_(name).split(/\s+/)[0] || 'there';
+}
+
+function emailsList_(names) {
+	if (names.length <= 1) return names[0] || '';
+	return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+/** The shift on up to four lines: date, time, place, address. As the app's `block`. */
+function emailsBlock_(shift, address) {
+	return [emailsDateWords(shift.date), emailsTimeWords(shift.start, shift.end), shift.location, address]
+		.filter(function (x) { return !!x; })
+		.join('\n');
+}
+
+/**
+ * The reminder's sheets line, from the Sheet log row the shift's Stack ID names:
+ * the drop-off line when someone delivers and it is not delivered yet, as the
+ * app words it. Null otherwise, which leaves the line out.
+ */
+function emailsSheetsLine(shift, stacks) {
+	var s = shift.stackId ? stacks[shift.stackId] : null;
+	if (!s || !s.who || s.delivered) return null;
+	var count = /^\d+$/.test(s.sheets) ? s.sheets + ' ' : '';
+	var at = s.to ? ' at ' + s.to : '';
+	var day = s.plan ? ' on ' + emailsWeekdayWords(s.plan) : '';
+	return emailsFirst_(s.who) + ' drops off ' + count + 'sheets' + at + day + '.';
+}
+
+/** The first names of the others held on the same shift (same date, place, start and end). */
+function emailsPartners_(shift, shifts) {
+	var out = [];
+	shifts.forEach(function (o) {
+		if (!emailsHeld_(o) || o.row === shift.row) return;
+		if (o.date !== shift.date || o.start !== shift.start || o.end !== shift.end) return;
+		if (emailsKey_(o.location) !== emailsKey_(shift.location)) return;
+		if (emailsKey_(o.volunteer) === emailsKey_(shift.volunteer)) return;
+		out.push(emailsFirst_(o.volunteer));
+	});
+	return out;
+}
+
+/** The fill-in values one email can use, for one person and shift. `ctx` holds today, shifts, addresses and stacks. */
+function emailsValues(key, person, shift, ctx) {
+	var link = person.link || null;
+	var v = { 'first name': emailsFirst_(person.name) };
+	if (key === 'link') {
+		v['your link'] = link;
+		return v;
+	}
+	var address = ctx.addresses ? ctx.addresses[emailsKey_(shift.location)] || null : null;
+	v.place = shift.location;
+	v.time = emailsTimeWords(shift.start, shift.end);
+	if (key === 'booked') {
+		v.shift = emailsBlock_(shift, address);
+		v.date = emailsShortDateWords(shift.date);
+		v['your link'] = link;
+	} else if (key === 'reminder' || key === 'reminder-confirmed') {
+		var partners = emailsPartners_(shift, ctx.shifts || []);
+		v.shift = emailsBlock_(shift, address);
+		v['start time'] = emailsTimeWords(shift.start, '');
+		v['sheets line'] = emailsSheetsLine(shift, ctx.stacks || {});
+		v['with line'] = partners.length ? "You'll be with " + emailsList_(partners) + '.' : null;
+		if (key === 'reminder') v['yes or no link'] = link;
+		else v['your link'] = link;
+	} else if (key === 'report') {
+		v.when = emailsWhenWords(shift.date, ctx.today);
+		v['report link'] = link;
+	} else if (key === 'ask') {
+		v.date = emailsShortDateWords(shift.date);
+		v['long date'] = emailsDateWords(shift.date);
+		v['yes or no link'] = link;
+	}
+	return v;
+}
+
+/* ---------- When each email is due ---------- */
+
+/** You're booked: a held spot whose shift has not started. */
+function emailsBookedDue(shift, now) {
+	if (!emailsHeld_(shift)) return false;
+	if (shift.date > now.date) return true;
+	return shift.date === now.date && emailsMinutes_(shift.start) > now.minutes;
+}
+
+/**
+ * The day-before reminder: a held spot, on the day before the shift, from the
+ * reminder time to midnight. 'reminder-confirmed' when Status is Confirmed,
+ * 'reminder' when Tentative, or null when not due.
+ */
+function emailsReminderDue(shift, now, reminderMinutes) {
+	if (!emailsHeld_(shift)) return null;
+	if (emailsAddDays(shift.date, -1) !== now.date || now.minutes < reminderMinutes) return null;
+	return shift.status === 'confirmed' ? 'reminder-confirmed' : 'reminder';
+}
+
+/**
+ * How did it go?: a held spot (not yet Went or No-show), from the report time on
+ * the day after the shift through the 5th day after it.
+ */
+function emailsReportDue(shift, now, reportMinutes) {
+	if (!emailsHeld_(shift)) return false;
+	var ago = emailsDaysBetween(shift.date, now.date);
+	if (ago < 1 || ago > EMAILS_REPORT_DAYS) return false;
+	return ago > 1 || now.minutes >= reportMinutes;
+}
+
+/* ---------- The no-repeat record ---------- */
+
+/** Two 32-bit FNV-1a hashes with different seeds, in base 36: short, and no name in it. */
+function emailsHash(text) {
+	var s = String(text);
+	function fnv(seed) {
+		var h = seed >>> 0;
+		for (var i = 0; i < s.length; i++) {
+			h ^= s.charCodeAt(i);
+			h = Math.imul(h, 16777619) >>> 0;
+		}
+		return h.toString(36);
+	}
+	return fnv(2166136261) + fnv(84696351);
+}
+
+/**
+ * The record token for one email letter and one shift spot: the letter, a dot
+ * and a hash of the shift's date, start, place and volunteer. The same person
+ * on the same shift is the same token, whatever row it sits on; another
+ * volunteer typed into the row is a new token.
+ */
+function emailsToken(letter, shift) {
+	return letter + '.' + emailsHash([shift.date, shift.start, emailsKey_(shift.location), emailsKey_(shift.volunteer)].join('|'));
+}
+
+/** The Script Properties key that holds a shift date's tokens. */
+function emailsBucket(date) {
+	return EMAILS_DONE_PREFIX + date;
+}
+
+/** Every token in the record, from all of Script Properties: { token: true }. */
+function emailsDoneSet(props) {
+	var done = {};
+	Object.keys(props || {}).forEach(function (k) {
+		if (k.indexOf(EMAILS_DONE_PREFIX) !== 0) return;
+		String(props[k] || '').split(',').forEach(function (t) {
+			if (t) done[t] = true;
+		});
+	});
+	return done;
+}
+
+/** A bucket's value with one token added once. */
+function emailsAddToken(value, token) {
+	var tokens = String(value || '').split(',').filter(function (t) { return t !== ''; });
+	if (tokens.indexOf(token) < 0) tokens.push(token);
+	return tokens.join(',');
+}
+
+/** The record's keys for shift dates more than EMAILS_KEEP_DAYS before today: safe to delete. */
+function emailsStaleBuckets(keys, today) {
+	var cutoff = emailsAddDays(today, -EMAILS_KEEP_DAYS);
+	return (keys || []).filter(function (k) {
+		if (k.indexOf(EMAILS_DONE_PREFIX) !== 0) return false;
+		var d = k.slice(EMAILS_DONE_PREFIX.length);
+		return emailsIsIso_(d) && d < cutoff;
+	});
+}
+
+/* ---------- One run ---------- */
+
+/**
+ * What a run does, as a list of steps; Main.js carries them out in order.
+ *
+ * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
+ * people (emailsReadPeople), addresses, stacks, done (emailsDoneSet), now:
+ * { date, minutes }, sendAsOk, baseline }.
+ *
+ * Each step is { key, token, bucket, shiftRow, act, why?, person?, mail? }:
+ * - act 'mark': record it as done and email nobody. The baseline, a mode that
+ *   is Off, and a reminder for a booking that came inside the reminder window
+ *   (You're booked already says it) mark.
+ * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then record it.
+ * - act 'hold': leave it for a later run. `why` is 'template', 'send-as',
+ *   'no-person', 'two-people', 'no-email' or 'no-link'.
+ *
+ * Also returns `problems`: one per email whose mode is not Off and whose rows
+ * the app would not use, so the run can report them.
+ */
+function emailsPlan(input) {
+	var t = input.templates;
+	var done = input.done || {};
+	var now = input.now;
+	var steps = [];
+	var problems = {};
+	EMAILS_AUTO.forEach(function (k) {
+		if (input.baseline || t.emails[k].mode === 'off') return;
+		var p = emailsCheckTemplate(k, t.emails[k]);
+		if (p) problems[k] = p;
+	});
+	var timeProblems = [];
+	if (t.reminderTimeBad && !input.baseline && (t.emails.reminder.mode !== 'off' || t.emails['reminder-confirmed'].mode !== 'off')) {
+		timeProblems.push({ kind: 'reminder-time', words: 'The reminder time on Email templates is not a time, such as 5 pm. No reminder goes until it is.' });
+	}
+	if (t.reportTimeBad && !input.baseline && t.emails.report.mode !== 'off') {
+		timeProblems.push({ kind: 'report-time', words: 'The report time on Email templates is not a time, such as 9 am. No How did it go? goes until it is.' });
+	}
+	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
+
+	function step(key, shift, forceMark) {
+		var letter = EMAILS_KINDS[key].record;
+		var s = { key: key, token: emailsToken(letter, shift), bucket: emailsBucket(shift.date), shiftRow: shift.row };
+		if (input.baseline || forceMark || t.emails[key].mode === 'off') {
+			s.act = 'mark';
+			return s;
+		}
+		if (problems[key]) return hold(s, 'template');
+		if (!input.sendAsOk) return hold(s, 'send-as');
+		var person = emailsFindPerson(input.people, shift.volunteer);
+		if (!person.ok) return hold(s, person.why);
+		s.person = person;
+		if (!person.email) return hold(s, 'no-email');
+		var mail = emailsRender(t.emails[key].subject, t.emails[key].body, emailsValues(key, person, shift, ctx));
+		if (!mail) return hold(s, 'no-link');
+		s.act = 'email';
+		s.mail = { to: person.email, subject: mail.subject, body: mail.body };
+		return s;
+	}
+	function hold(s, why) {
+		s.act = 'hold';
+		s.why = why;
+		return s;
+	}
+
+	ctx.shifts.forEach(function (shift) {
+		if (!emailsHeld_(shift)) return;
+		var bookedNow = false;
+		if (emailsBookedDue(shift, now) && !done[emailsToken('b', shift)]) {
+			steps.push(step('booked', shift, false));
+			bookedNow = true;
+		}
+		var reminder = emailsReminderDue(shift, now, t.reminderMinutes);
+		if (reminder && !t.reminderTimeBad && !done[emailsToken('r', shift)]) {
+			steps.push(step(reminder, shift, bookedNow));
+		}
+		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !done[emailsToken('h', shift)]) {
+			steps.push(step('report', shift, false));
+		}
+	});
+	return {
+		steps: steps,
+		problems: Object.keys(problems)
+			.map(function (k) { return problems[k]; })
+			.concat(timeProblems)
+	};
+}
+
+/* ---------- The menu emails ---------- */
+
+/**
+ * A spot opened up, asked from the menu on one selected Shifts row, to the
+ * People names typed (commas between names). Returns { error } with words for
+ * the organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
+ * The open spot is a row with no Volunteer whose shift has not started.
+ */
+function emailsAskPlan(input) {
+	var t = input.templates.emails.ask;
+	var shift = input.shift;
+	if (t.mode === 'off') return { error: 'A spot opened up is Off on Email templates (ask mode).' };
+	var problem = emailsCheckTemplate('ask', t);
+	if (problem) return { error: problem.words };
+	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
+	if (!shift) return { error: 'Pick one Shifts row with a date and a start time.' };
+	if (shift.volunteer) return { error: 'That Shifts row has a volunteer. Pick an open spot.' };
+	if (!(shift.date > input.now.date || (shift.date === input.now.date && emailsMinutes_(shift.start) > input.now.minutes))) {
+		return { error: 'That shift has already started.' };
+	}
+	var names = String(input.names || '').split(',').map(emailsTrim_).filter(function (n) { return n !== ''; });
+	if (!names.length) return { error: 'Type at least one name, as it is on People.' };
+	return emailsMenuPeople_('ask', names, input, shift);
+}
+
+/**
+ * Your scheduling link, asked from the menu on the selected People rows
+ * (`rows`: 1-based sheet rows). Same result shape as emailsAskPlan.
+ */
+function emailsLinkPlan(input) {
+	var t = input.templates.emails.link;
+	if (t.mode === 'off') return { error: 'Your scheduling link is Off on Email templates (link mode).' };
+	var problem = emailsCheckTemplate('link', t);
+	if (problem) return { error: problem.words };
+	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
+	var names = [];
+	var c = input.people.columns;
+	(input.rows || []).forEach(function (r) {
+		if (r < 2) return;
+		var cells = input.people.values[r - 1] || [];
+		if (!emailsBlank_(cells[c.name])) names.push(cells[c.name]);
+	});
+	if (!names.length) return { error: 'Pick one or more People rows with a name.' };
+	return emailsMenuPeople_('link', names, input, null);
+}
+
+function emailsMenuPeople_(key, names, input, shift) {
+	var t = input.templates.emails[key];
+	var out = { emails: [], skipped: [] };
+	var seen = {};
+	names.forEach(function (name) {
+		if (seen[emailsKey_(name)]) return;
+		seen[emailsKey_(name)] = true;
+		var person = emailsFindPerson(input.people, name);
+		if (!person.ok) return out.skipped.push({ name: emailsTrim_(name), why: person.why });
+		if (!person.email) return out.skipped.push({ name: person.name, why: 'no-email' });
+		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, shift, { today: input.now.date }));
+		if (!mail) return out.skipped.push({ name: person.name, why: 'no-link' });
+		out.emails.push({ person: person, mail: { to: person.email, subject: mail.subject, body: mail.body } });
+	});
+	return out;
+}
+
+/** The words for a hold or skip reason, for logs and dialogs. */
+var EMAILS_WHY_WORDS = {
+	template: 'its rows on Email templates need a look',
+	'send-as': 'the script is not running as send as',
+	'no-person': 'no People row has that name',
+	'two-people': 'two People rows have that name',
+	'no-email': 'no email address on People',
+	'no-link': 'no Web app link on People yet'
+};
+
+/** The cell note line for one email: "4 Booked sent 2026-12-10". */
+function emailsNoteFor(key, outcome, isoDate) {
+	return EMAILS_KINDS[key].chip + ' ' + outcome + ' ' + isoDate;
+}
