@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 // "Their own sheets", "print their own" and the like keep their words.
 
 /** The old phrases: someone's own page or own link. */
-const OLD = /\b(your|their|the|a|an|live|[a-z]+'s)\s+own (page|link)s?\b/gi;
+const OLD = /\b(your|their|the|a|an|live|[a-z]+'s)\s+own\s+(\*\s+)?(page|link)s?\b/gi;
 
 /**
  * Left on purpose: the Pipeline page's words wait for Dom (open question 9 of the

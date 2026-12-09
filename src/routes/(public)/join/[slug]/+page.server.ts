@@ -20,8 +20,8 @@ const setupLink = (group: Group, slug: string) => group.setup_form_url ?? (appEd
 
 /**
  * The sign-up link (spec 5): it only finds the person. It never books and never
- * creates a person, in any mode. A found, reviewed person goes to their own
- * link; a held one sees the pending words; anyone else is sent to the Onboarding form.
+ * creates a person, in any mode. A found, reviewed person goes to their
+ * scheduling link; a held one sees the pending words; anyone else is sent to the Onboarding form.
  */
 export const load: PageServerLoad = async (event) => {
 	const group = await groupForJoin(getDb(), event.params.slug);
