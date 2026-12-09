@@ -377,10 +377,11 @@ that date in `docs/decisions.md`. The volunteer's page is the **Volunteer
 Scheduling Page** and its address the **scheduling link**. Status alone decides
 a booking (Shifts' Confirmed becomes Day-before call, read for nothing).
 Status **Went** and **No-show** read as Confirmed with the after-shift record
-set. The app reads old and new headers (People Phone or Best phone; Shifts
-Day-before call or Confirmed, Caller or Deliverer, Signatures reported or With
-circulator) and treats the columns phase 4 deletes as optional; Availability is
-read only while the tab exists. Anyone on People can book (book-first; the
+set. Since 2026-12-09 the live workbook has all four phases: the app reads the
+new headers only (People Phone; Shifts Day-before call, Caller, Signatures
+reported), never the deleted columns, and Availability only if a workbook still
+has the tab. Email templates Sheets question and The week, for staff are
+optional: a workbook without them shows no problem. Anyone on People can book (book-first; the
 Onboarding form on file gates sheets only). In a synced group the app writes
 Shifts **Buddy** ("Wants one", or the typed name when it equals exactly one
 People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
