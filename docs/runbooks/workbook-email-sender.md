@@ -1,0 +1,109 @@
+# Install the volunteer email script
+
+Status: current
+
+This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends five more volunteer emails from the campaign Gmail, using the words on the Email templates tab. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`.
+
+Install the Welcome email script first (`welcome-email-script.md`). This script uses two of its helpers, and both must be in the same Apps Script project.
+
+## What it does
+
+| Email | When |
+|---|---|
+| You're booked | Within five minutes of a volunteer being put on Shifts with Status Tentative or Confirmed, whether typed in the workbook or booked in the app. |
+| Day-before reminder | The evening before the shift, from the reminder time. Tentative gets the "can you still make it?" email, Confirmed gets "see you tomorrow". |
+| How did it go? | From the report time on the morning after the shift, for 5 days, until Status says Went or No-show. |
+| A spot opened up | Only when you ask, from the Volunteer HQ menu. |
+| Your scheduling link | Only when you ask, from the Volunteer HQ menu. |
+
+After each email it adds a chip to the person's **Email Status** cell on People (`4 Booked`, `6 Reminder`, `8 How did it go`, `Spot opened`, `Scheduling link`) and a line with the date to the cell's note, such as `4 Booked drafted 2026-12-10`. It remembers each shift's email by itself, so nobody gets the same shift's email twice.
+
+Every email starts **Off**. Nothing is drafted or sent until you switch one on.
+
+**Off means skip.** While an email is Off, the script quietly marks each one that comes due as handled. So when you switch it on, it starts from then: it never sends a pile of old emails.
+
+## Who does what
+
+- **Dom does steps 1 to 3**, from Dom's own account: the Email templates rows, the script files, and the menu line.
+- **Dennis does step 4**, signed in as **dennis@jainfordc.com**: running the install once. The script sends as whoever does step 4, and the `send as` row must match.
+- **Step 5**, switching one email to Draft, then Send, is Dennis or Lea.
+
+## Step 1. Add the rows to Email templates (Dom)
+
+The emails' subject and email rows are already on the tab. Add these rows below the others: the name in column A, the value in column C.
+
+| Column A | Column C |
+|---|---|
+| `booked mode` | `Off` |
+| `reminder mode` | `Off` |
+| `reminder-confirmed mode` | `Off` |
+| `report mode` | `Off` |
+| `ask mode` | `Off` |
+| `link mode` | `Off` |
+| `reminder time` | `5 pm` |
+| `report time` | `9 am` |
+
+`send as` is already there from the Welcome script. Both scripts use it.
+
+About the words, the same as for every email on the tab:
+
+- Fill-ins in curly braces are filled in for each volunteer. The ones each email can use are listed beside it on the tab.
+- `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, from the day after a shift, "Tell us how it went".
+- A whole line in [square brackets] is left out of the email.
+- If an email's words have a mistake the app would flag, the script sends none of that email and emails you about it. The other emails go on.
+- If a volunteer has no Web app link yet, an email that uses a link waits until the app fills it in.
+
+## Step 2. Put the script in the workbook (Dom)
+
+1. Open **Extensions**, then **Apps Script**. You will see the workbook's own files and `WelcomeCore` and `WelcomeMain`. Leave them all alone.
+2. Next to **Files**, select the plus sign, then **Script**. Name it `EmailsCore` and paste in all of `apps-script/emails/Core.js`.
+3. Do the same for `EmailsMain`, with all of `apps-script/emails/Main.js`.
+4. Open `appsscript.json` (turn on **Show "appsscript.json" manifest file in editor** under Project Settings if you cannot see it). If it has an `"oauthScopes"` list, add each scope from `apps-script/emails/appsscript.json` that is not there yet; the new one is `https://www.googleapis.com/auth/script.container.ui`, for the menu. If it has no list, leave it.
+5. Save.
+
+## Step 3. Add the two menu items (Dom)
+
+The Volunteer HQ menu is made by `onOpen` in the workbook's own script. A project can have only one `onOpen`, so this script does not make its own.
+
+1. In the workbook's own script file, find `function onOpen`.
+2. Find where it builds the Volunteer HQ menu, ending in `.addToUi()`.
+3. Wrap the menu in `emailsMenuItems_(...)` just before `.addToUi()`. For example, if it reads `ui.createMenu('Volunteer HQ').addItem(...).addItem(...).addToUi();`, make it `emailsMenuItems_(ui.createMenu('Volunteer HQ').addItem(...).addItem(...)).addToUi();`. If the menu is kept in a variable, such as `menu`, add `emailsMenuItems_(menu);` on the line before `menu.addToUi();`.
+4. Save. Back up the workbook's own script first, as for any change to it (`clasp pull`, commit, `clasp version`).
+
+Reload the workbook. The Volunteer HQ menu now ends with a line and **Email: a spot opened up (selected Shifts row)** and **Email: their scheduling link (selected People rows)**.
+
+## Step 4. Turn it on (Dennis)
+
+1. Sign in as dennis@jainfordc.com, open the workbook, then **Extensions**, then **Apps Script**.
+2. Open `EmailsMain`, pick `installEmailTriggers` in the function list, and select **Run**.
+3. Allow the permissions Google asks for (your spreadsheet, making and sending Gmail, running on a schedule, showing a menu and dialogs, your email address).
+4. **The baseline.** Before it adds any trigger, the script marks every email that is already due as handled, and emails nobody: every booking already on Shifts, tonight's reminders if the reminder time has passed, and How did it go? for the last 5 days of shifts. Reminders and How did it go? for shifts that are still ahead will go when they come due. This happens once; running `installEmailTriggers` again skips it.
+5. Open **Triggers** (the clock). You should see `onEditEmails` on edit and `runEmails` every five minutes, beside the Welcome script's two.
+
+## Step 5. Switch one email to Draft first
+
+Start with one email, for example You're booked.
+
+1. On Email templates, set `booked mode` to `Draft`.
+2. On Shifts, put a made-up volunteer whose People row has your own email address on an open shift, Status Tentative. (Or wait for a real booking.)
+3. Within five minutes the draft is in the campaign Gmail's Drafts, and that person's Email Status shows `4 Booked` with a dated note. Read the draft and check the link opens.
+4. Delete the draft and undo the test booking. Its email is remembered, so putting the same person back on the same shift does not draft it again.
+5. When the drafts look right, set `booked mode` to `Send`.
+
+Then do the same for each of the others, one at a time. For A spot opened up, select an open Shifts row, pick **Email: a spot opened up** from the Volunteer HQ menu, and type one or more names as they are on People, with commas between them. For the scheduling link, select one or more People rows and pick **Email: their scheduling link**. Both ask before they draft or send.
+
+## How to stop it
+
+Set that email's mode to `Off`. It stops at once. Remember that Off means skip: what comes due while it is Off is not sent later. To take the whole script out, delete `onEditEmails` and `runEmails` under **Triggers**.
+
+## When something goes wrong
+
+The script emails the running account, at most once a day, when it cannot do something: a missing tab or column, words the app would flag, a reminder or report time that is not a time, the wrong account, or an address Gmail refused. It names the email and the Shifts row numbers, never a name or address. Fix it in the workbook and the next run, within five minutes, picks up from there.
+
+Open **Executions** in Apps Script to see each run's log: how many were sent, drafted, marked without an email, and held, with the Shifts row numbers of any held, and why (no People row with that name, two rows with that name, no email, no Web app link yet).
+
+## Testing on a copy
+
+As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
+
+The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts`, by `npm test`.
