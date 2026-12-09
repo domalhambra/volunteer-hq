@@ -26,7 +26,13 @@ import {
 } from './outbox';
 import { newSheetId, type Cells } from './sheets';
 
-/** The Sheet log columns the app writes (W3). Never ID, Status, Signatures counted, Signatures verified or Notes. */
+/**
+ * The Sheet log columns the app writes (W3). Never ID, Status, Signatures
+ * counted or Signatures verified. Since the pipeline restructure (2026-12-08)
+ * never Signatures reported, Reported on, Petition Keeper or Keeper received on
+ * (the workbook's Reported on shifts sums Shifts Signatures reported by Stack
+ * ID), and Notes only as "Own sheets" on the row a volunteer's own stack claims.
+ */
 export const SHEET_LOG_WRITES = [
 	'Circulator',
 	'Sheets',
@@ -38,15 +44,12 @@ export const SHEET_LOG_WRITES = [
 	'Who picks up',
 	'Pick up at',
 	'Picked up on',
-	'Signatures reported',
-	'Reported on',
-	'Petition Keeper',
-	'Keeper received on'
+	'Notes'
 ] as const;
 export type SheetLogHeader = (typeof SHEET_LOG_WRITES)[number];
 
 /** The "on" columns: facts, written only on a press, never from a plan. */
-export const SHEET_LOG_ON = ['Delivered on', 'Picked up on', 'Keeper received on'] as const;
+export const SHEET_LOG_ON = ['Delivered on', 'Picked up on'] as const;
 type OnHeader = (typeof SHEET_LOG_ON)[number];
 
 /** The "on" column each planned column freezes at once filled; null for a column that never freezes. */
@@ -61,10 +64,7 @@ export const FREEZES: Record<SheetLogHeader, OnHeader | null> = {
 	'Who picks up': 'Picked up on',
 	'Pick up at': 'Picked up on',
 	'Picked up on': null,
-	'Signatures reported': 'Picked up on',
-	'Reported on': 'Picked up on',
-	'Petition Keeper': 'Keeper received on',
-	'Keeper received on': null
+	Notes: null
 };
 
 export type SheetLogSkip = {
@@ -326,7 +326,7 @@ const givesSheets = (p: StackPlan) => p.assignedAt !== null && p.giverKind !== n
 /** The collector cells a report names without a press: a drop spot with a keeper, or a member at a handover (PF6). */
 function reportCollector(r: StackReport): SheetLogCells | null {
 	if (r.returnHow === 'dropoff' && filled(r.keeperName)) {
-		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': r.returnWhere, 'Petition Keeper': r.keeperName });
+		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': r.returnWhere });
 	}
 	if (r.returnHow === 'handover' && filled(r.handoverName)) return clean({ 'Who picks up': r.handoverName });
 	return null;
@@ -335,7 +335,7 @@ function reportCollector(r: StackReport): SheetLogCells | null {
 /** The collector cells a plan names: a drop-off whose place has a keeper or a named collector, else the collector by name. */
 function planCollector(p: StackPlan): SheetLogCells | null {
 	if (p.returnHow === 'dropoff' && (filled(p.keeperName) || filled(p.collectorName))) {
-		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': p.returnWhere, 'Petition Keeper': p.keeperName });
+		return clean({ 'Who picks up': VOLUNTEER_DROPS_OFF, 'Pick up at': p.returnWhere });
 	}
 	if (filled(p.collectorName)) return clean({ 'Who picks up': p.collectorName, 'Pick up at': p.returnWhere });
 	return null;
@@ -386,7 +386,7 @@ function clean(cells: Record<string, string | number | null | undefined>): Sheet
 export function stackCells(s: StackFacts): SheetLogCells | null {
 	const given = s.plans.filter(givesSheets).sort((a, b) => timeOf(b.assignedAt) - timeOf(a.assignedAt));
 	const giver = given[0];
-	if (!giver) return null;
+	if (!giver) return ownStackCells(s);
 	const pickup = giver.has === 'pickup';
 	const out: SheetLogCells = clean({
 		Circulator: s.name,
@@ -405,15 +405,27 @@ export function stackCells(s: StackFacts): SheetLogCells | null {
 	if (collector) Object.assign(out, collector);
 	const due = byPlan.find((p) => filled(p.collectOn));
 	if (due) out['Due back'] = due.collectOn!;
+	return out;
+}
 
-	const counted = s.reports.filter(
-		(r) => r.signatures !== null && !r.w2Skipped && (s.deliveredOn === null || r.shiftDate >= s.deliveredOn)
-	);
-	if (counted.length > 0) {
-		out['Signatures reported'] = String(counted.reduce((sum, r) => sum + (r.signatures ?? 0), 0));
-		const last = counted.map((r) => r.reportDate ?? '').sort().at(-1);
-		if (last) out['Reported on'] = last;
-	}
+/** The words a volunteer's own stack's row carries in Notes (2026-12-08). */
+export const OWN_SHEETS = 'Own sheets';
+
+/**
+ * A stack the volunteer already holds (R2, 2026-12-08): no Sheet log row until
+ * a report on one of its bookings has a count above 0. Then the row is claimed
+ * with Circulator, Notes "Own sheets", and the collector the latest report names.
+ */
+function ownStackCells(s: StackFacts): SheetLogCells | null {
+	const own = s.plans.some((p) => p.has === 'have' || p.giverKind === 'own');
+	const signed = s.reports.filter((r) => (r.signatures ?? 0) > 0);
+	if (!own || signed.length === 0) return null;
+	const out = clean({ Circulator: s.name, Sheets: s.sheets, Notes: OWN_SHEETS });
+	const latest = [...signed].sort(
+		(a, b) => (b.reportDate ?? '').localeCompare(a.reportDate ?? '') || b.shiftDate.localeCompare(a.shiftDate)
+	)[0];
+	const collector = reportCollector(latest);
+	if (collector) Object.assign(out, collector);
 	return out;
 }
 
@@ -585,7 +597,14 @@ export async function syncStack(t: Db, orgId: string, stackId: string): Promise<
 		}
 	}
 	if (Object.keys(cells).length === 0) return null;
-	return queueSheetLog(t, orgId, stackId, cells, clear ? { clear } : {});
+	const out = await queueSheetLog(t, orgId, stackId, cells, clear ? { clear } : {});
+	// Once linked, each booking of the stack carries the row's ID in Shifts Stack ID (R1, 2026-12-08).
+	if (out.sheetId) {
+		for (const p of await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId))) {
+			await queuePlanCells(t, orgId, p.booking_key);
+		}
+	}
+	return out;
 }
 
 /**
@@ -728,7 +747,8 @@ export async function workbookGivers(db: Db, orgId: string, pre?: SheetLogRead):
 	}
 	const out = new Map<string, string>();
 	for (const b of pre ? pre.bookings : await forOrg(db, orgId).select(schema.booking)) {
-		const giver = fromRow.get(b.person_key) ?? (filled(b.deliverer) ? b.deliverer!.trim() : null);
+		// Only the Sheet log names a giver: Shifts Q is Caller now (2026-12-08), not a deliverer.
+		const giver = fromRow.get(b.person_key) ?? null;
 		if (giver) out.set(b.source_key, giver);
 	}
 	return out;
@@ -741,7 +761,7 @@ export async function workbookCollectors(db: Db, orgId: string, pre?: SheetLogRe
 	return out;
 }
 
-const DATE_HEADERS = new Set<string>(['Plan to deliver', 'Due back', 'Reported on']);
+const DATE_HEADERS = new Set<string>(['Plan to deliver', 'Due back']);
 
 /**
  * The Sheet log cells of each linked stack that hold other words than the

@@ -2,11 +2,10 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { planFor, saveReturn, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
-import { answer } from '../../src/lib/server/app/book';
-import { myShifts } from '../../src/lib/server/app/volunteer';
+import { planFor, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { sendReport } from '../../src/lib/server/app/report';
-import { undoWithSheetLog } from '../../src/lib/server/sync/sheetLog';
+import { queuePlanCells } from '../../src/lib/server/sync/planCells';
+import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { rowIdOf } from '../../src/lib/server/sync/shiftCells';
 import { parseReturnPlan, parseSheetsPlan, planCells } from '../../src/lib/schedule/planCells';
@@ -75,82 +74,80 @@ const read = (g: ReturnType<typeof sheetsHolding>) => runRead(db, orgId, new Dat
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('the app writes the plan to Shifts (W14)', () => {
+/** The plan columns plus Stack ID at the right end of Shifts (P2-18). */
+function withStackId(): Workbook {
+	const wb = withPlanColumns();
+	wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, 'Stack ID'] : [...r, null]));
+	// One open Sheet log row (ID only) for a stack to claim.
+	const sh = wb['Sheet log'][0] as string[];
+	wb['Sheet log'].push(sh.map((h) => (h === 'ID' ? 'S0042' : null)));
+	return wb;
+}
+
+/** Links the booking's stack to a made-up Sheet log row ID, as a claim does. */
+async function linkStack(bookingKey: string, sheetId: string) {
+	const plan = await planFor(db, orgId, bookingKey);
+	await forOrg(db, orgId).update(schema.sheet_stack, { sheet_log_id: sheetId }, eq(schema.sheet_stack.id, plan!.stack_id!));
+}
+
+describe('the app writes Stack ID on Shifts, not the plan words (P2-18, 2026-12-08)', () => {
 	let g: ReturnType<typeof sheetsHolding>;
 	beforeEach(async () => {
-		g = await group(withPlanColumns());
+		g = await group(withStackId());
 	});
 
-	test('a sheets answer writes both words on the booking row, and nothing else', async () => {
+	test('a sheets answer writes no Sheets plan or Return plan; a linked stack writes its row ID to Stack ID', async () => {
 		const c = await caseysBooking();
 		expect((await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer })).ok).toBe(true);
-		expect(cell(g, c.id, 'Sheets plan')).toBe('Has sheets');
-		// Casey has an address on People, but the app guesses no pickup from it (Dec 7): the way back waits, and stays in the app.
-		expect((await planFor(db, orgId, c.key))?.return_how).toBe('later');
+		expect(cell(g, c.id, 'Sheets plan') ?? '').toBe('');
 		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
-		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		expect(writes.every((w) => w.written_at)).toBe(true);
-		expect(writes.flatMap((w) => Object.keys(w.cells)).sort()).toEqual(['Sheets plan']);
-		// The read after sees the app's own words: nothing changes.
-		const before = await planFor(db, orgId, c.key);
-		expect((await read(g)).ok).toBe(true);
-		expect(await planFor(db, orgId, c.key)).toEqual(before);
+		// An own stack has no Sheet log row yet: nothing at all is written.
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+		await linkStack(c.key, 'S0077');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual(['Stack ID']);
+		const [w] = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(w.cells).toEqual({ 'Stack ID': 'S0077' });
+		expect(w.expect).toMatchObject({ 'Stack ID': '' });
+		// Already holding the ID: nothing more.
+		await drainWrites(db, orgId, NOW, g.writer, () => NOW);
+		expect(cell(g, c.id, 'Stack ID')).toBe('S0077');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual([]);
 	});
 
-	test('a new way back changes only the Return plan, and Undo puts the old words back', async () => {
+	test('an ID typed by hand in Stack ID is never written over; the app\'s own value is', async () => {
 		const c = await caseysBooking();
 		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
-		const r = await saveReturn(db, orgId, BY, [c.key], { how: 'handover', where: null }, { now: NOW, writer: g.writer });
-		expect(r.ok).toBe(true);
-		expect(cell(g, c.id, 'Return plan')).toBe('Hand to organizer at shift');
-		expect((await planFor(db, orgId, c.key))?.return_answered_at).not.toBeNull();
-		if (!r.ok) return;
-		await undoWithSheetLog(db, orgId, r.change, BY);
-		expect((await planFor(db, orgId, c.key))?.return_how).toBe('later');
-		// The guess is back, unanswered: the app takes its words off the cell.
-		const pending = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => !w.written_at);
-		expect(pending.map((w) => w.cells)).toEqual([{ 'Return plan': '' }]);
+		type(g, c.id, 'Stack ID', 'S0099');
+		await read(g);
+		await linkStack(c.key, 'S0077');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual([]);
+		type(g, c.id, 'Stack ID', '');
+		await read(g);
+		// A read lets go of a link to a row it cannot find, so the made-up link is set again after each read.
+		await linkStack(c.key, 'S0077');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual(['Stack ID']);
+		await drainWrites(db, orgId, NOW, g.writer, () => NOW);
+		await read(g);
+		await linkStack(c.key, 'S0078');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual(['Stack ID']);
 	});
 
-	test('put me back writes the plan on the new row, and the page lists the shift once (eight-volunteer run)', async () => {
-		// Casey's booked (not pencilled) shift, as in book-synced.test.ts.
+	test('"I already have sheets" claims no row until the report has a count; then the row takes Notes "Own sheets" and the shift its Stack ID', async () => {
 		const [lib] = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((b) => b.shift_key === 'shift:place:sample library:2025-12-04:19:30-20:30');
 		const c = { key: lib.source_key, id: rowIdOf(lib)! };
 		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
-		const who = { by: 'volunteer:x', as: 'volunteer' as const };
-		expect((await answer(db, orgId, 'America/New_York', c.key, 'cancel', who, NOW, g.writer)).ok).toBe(true);
-		const back = await answer(db, orgId, 'America/New_York', c.key, 'putback', who, NOW, g.writer);
-		expect(back.ok ? 'ok' : back.why).toBe('ok');
-		if (!back.ok) return;
-		const [nb] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, back.bookingKey));
-		const id = rowIdOf(nb)!;
-		expect(id).not.toBe(c.id);
-		expect(cell(g, id, 'Sheets plan')).toBe('Has sheets');
-		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
-		const mine = (await myShifts(db, org, CASEY, NOW)).filter((m) => m.shift.key === nb.shift_key);
-		expect(mine.map((m) => [m.bookingKey, m.state])).toEqual([[back.bookingKey, 'booked']]);
-	});
-
-	test("the report's \"I'll bring them to you\" is the plan's way back, on Return plan (eight-volunteer run)", async () => {
-		const [lib] = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, CASEY))).filter((b) => b.shift_key === 'shift:place:sample library:2025-12-04:19:30-20:30');
-		const c = { key: lib.source_key, id: rowIdOf(lib)! };
-		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
+		expect((await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log')).toEqual([]);
 		const [org] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
 		const after = new Date('2025-12-05T15:00:00Z');
 		const r = await sendReport(db, org, CASEY, c.key, { went: 'yes', what: null, signatures: 34, back: 'bring', blank: null, place: 'good', time: null, note: null }, after, { writer: g.writer });
 		expect(r).toEqual({ ok: true, next: 'thanks' });
-		expect(await planFor(db, orgId, c.key)).toMatchObject({ return_how: 'handover' });
-		expect((await planFor(db, orgId, c.key))?.return_answered_at).not.toBeNull();
-		expect(cell(g, c.id, 'Return plan')).toBe('Hand to organizer at shift');
-	});
-
-	test('a note typed by hand in the column is never written over', async () => {
-		const c = await caseysBooking();
-		type(g, c.id, 'Return plan', 'ask Dennis');
-		await read(g);
-		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
-		expect(cell(g, c.id, 'Sheets plan')).toBe('Has sheets');
-		expect(cell(g, c.id, 'Return plan')).toBe('ask Dennis');
+		const log = (await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
+		expect(log.length).toBeGreaterThan(0);
+		const claimed = log[0].sheet_id;
+		expect(log.some((w) => w.cells.Notes === 'Own sheets')).toBe(true);
+		expect(log.flatMap((w) => Object.keys(w.cells))).not.toContain('Signatures reported');
+		expect(cell(g, c.id, 'Stack ID')).toBe(claimed);
+		expect(cell(g, c.id, 'Return plan') ?? '').toBe('');
 	});
 });
 
@@ -179,9 +176,9 @@ describe('the app takes in a plan typed on Shifts (W14)', () => {
 		type(g, c.id, 'Return plan', 'They drop them off');
 		await read(g);
 		expect(await planFor(db, orgId, c.key)).toMatchObject({ has: 'pickup', sheets: 20, return_how: 'dropoff', answered_by: 'workbook' });
-		// The next app change goes back out over the typed words.
+		// The app no longer writes the plan words back (2026-12-08): the typed words stay.
 		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
-		expect(cell(g, c.id, 'Sheets plan')).toBe('Has sheets');
+		expect(cell(g, c.id, 'Sheets plan')).toBe('Will pick up');
 	});
 
 	test('a drop-off typed with no address saves with none', async () => {

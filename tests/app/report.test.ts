@@ -395,8 +395,9 @@ describe('saving a report (synced)', () => {
 		expect(cell('id4', CIRC)).toBe(34);
 		// The booking's own Signatures cell is never written; the app's copy of With circulator follows the write.
 		expect(await bookingOf(CASEY_THU)).toMatchObject({ signatures: null, with_circulator: 34 });
+		// The Sheet log row is never given the count since 2026-12-08: the workbook sums Shifts by Stack ID.
 		const log = await writesTo('S0009');
-		expect(log.some((w) => w.cells['Signatures reported'] === '34')).toBe(true);
+		expect(log.some((w) => 'Signatures reported' in w.cells)).toBe(false);
 	});
 
 	test("synced: after a read the Petition figures still count Casey's 34", async () => {
@@ -686,7 +687,8 @@ describe('the way back (synced)', () => {
 		const row = log.find((r) => r[h.indexOf('ID')] === 'S0009')!;
 		expect(row[h.indexOf('Who picks up')]).toBe('Volunteer drops off');
 		expect(row[h.indexOf('Pick up at')]).toBe(SPOT);
-		expect(row[h.indexOf('Petition Keeper')]).toBe(DANA_ORGANIZER);
+		// Petition Keeper is the workbook's now (2026-12-08): the app leaves it.
+		expect(row[h.indexOf('Petition Keeper')] ?? null).toBeNull();
 		// No run in a synced group: the workbook holds the plan.
 		expect(await scoped().select(schema.sheet_run)).toEqual([]);
 	});
