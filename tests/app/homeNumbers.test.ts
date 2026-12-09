@@ -77,22 +77,57 @@ describe("Home's settings", () => {
 });
 
 describe("the signature numbers, Home's way", () => {
-	test('total is the three Shifts stages plus every typed count', async () => {
+	test('total is the three stages, the new rule (2026-12-08), plus every typed count', async () => {
 		await withHome();
+		// The Shifts In field hands and Validated cells no longer count: the Sheet log says those stages.
 		await db
 			.update(schema.booking)
 			.set({ with_circulator: 10, in_field_hands: 5, validated: 1 })
 			.where(and(eq(schema.booking.person_key, AVERY), eq(schema.booking.shift_key, MARKET_THU)));
 		const n = await homeNumbers(db, await group(), NOW);
-		expect(n.stages).toEqual({ withCirculator: 140, inFieldHands: 5, validated: 130 });
-		expect(n.total).toBe(275);
+		// The made-up Sheet log: S0001 has 31 counted, not verified.
+		expect(n.stages).toEqual({ withCirculator: 140, inFieldHands: 31, validated: 129 });
+		expect(n.total).toBe(300);
 		expect(n.bySource).toEqual([
-			{ name: 'Shifts', n: 16 },
+			{ name: 'Shifts', n: 41 },
 			{ name: 'Online', n: 129 },
 			{ name: 'Estimates', n: 130 },
 			{ name: 'Others', n: 0 }
 		]);
-		expect(n.stillNeeded).toBe(5000 - 275);
+		expect(n.stillNeeded).toBe(5000 - 300);
+	});
+
+	test('one stack in each state: with the circulator, counted, verified', async () => {
+		const wb = makeWorkbook();
+		const sh = wb['Shifts'][0] as string[];
+		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, 'Stack ID'] : [...r, null]));
+		const log = wb['Sheet log'];
+		const lh = log[0] as string[];
+		const set = (id: string, header: string, v: number | null) => {
+			log.find((r) => r[lh.indexOf('ID')] === id)![lh.indexOf(header)] = v;
+		};
+		// S0001 counted and verified; S0002 counted only; S0003 not counted.
+		set('S0001', 'Signatures counted', 31);
+		set('S0001', 'Signatures verified', 28);
+		set('S0002', 'Signatures counted', 19);
+		set('S0003', 'Signatures counted', null);
+		const stackCol = (wb['Shifts'][0] as string[]).indexOf('Stack ID');
+		const volCol = sh.indexOf('Volunteer');
+		const rows = wb['Shifts'].slice(1).filter((r) => r[volCol]);
+		// Three filled rows: one per stack, each reporting 10.
+		const circ = sh.indexOf('With circulator');
+		['S0001', 'S0002', 'S0003'].forEach((id, i) => {
+			rows[i][stackCol] = id;
+			rows[i][circ] = 10;
+		});
+		for (const r of rows.slice(3)) r[circ] = null;
+		for (const h of ['In field hands', 'Validated']) for (const r of rows) r[sh.indexOf(h)] = null;
+		const result = readWorkbook(wb);
+		if (!result.ok) throw new Error('no read');
+		await applyRead(db, orgId, result, new Date('2025-12-04T12:00:00Z'));
+		const n = await homeNumbers(db, await group(), NOW);
+		expect(n.stages).toEqual({ withCirculator: 10, inFieldHands: 19, validated: 28 });
+		expect(n.total).toBe(57);
 	});
 
 	test('this week: shifts dated this week plus changes logged this week; a starting point counts in no week', async () => {
