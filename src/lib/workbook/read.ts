@@ -445,6 +445,7 @@ export function readWorkbook(given: Workbook): ReadResult {
 		// Each email the app cannot use as typed: listed on its subject line, row 1 when it is not there. No text is carried.
 		for (const key of Object.keys(EMAILS) as TemplateKey[]) {
 			const found = templates.find((t) => t.key === key);
+			if (!found && EMAILS[key].optional) continue;
 			const check = checkTemplate(key, found ? { subject: found.subject, body: found.body } : null);
 			if (usable(check)) continue;
 			problems.push({ tab: EMAIL_TEMPLATES.name, row: found?.row ?? 1, kind: `template-${check.kind}` as ProblemKind, column: EMAILS[key].name });

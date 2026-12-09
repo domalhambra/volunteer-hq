@@ -56,10 +56,17 @@ describe('the Email templates tab, mirrored', () => {
 	test('an email missing from the tab is listed on row 1 and has no row', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
-		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['week']))), options);
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['report']))), options);
 		const problems = await templateProblems(db, orgId);
-		expect(problems.map((p) => [p.kind, p.row_number, p.column_name])).toEqual([['template-missing', 1, EMAILS.week.name]]);
-		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+		expect(problems.map((p) => [p.kind, p.row_number, p.column_name])).toEqual([['template-missing', 1, EMAILS.report.name]]);
+	});
+
+	test('the emails the restructure deleted from the tab are not listed when absent', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['sheets', 'week']))), options);
+		expect(await templateProblems(db, orgId)).toEqual([]);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(Object.keys(EMAILS).length - 2);
 	});
 
 	test('a read without the tab empties the table and lists no template problem', async () => {

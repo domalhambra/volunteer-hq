@@ -28,11 +28,12 @@ export const MANY_LINE: FillIn[] = ['shift', 'new shift', 'schedule'];
 /** A link the volunteer taps; with no value the email is written in the app's own words. */
 export const LINK_FILL_INS: FillIn[] = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
-type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean };
+/** `optional`: the workbook may leave the email out (the pipeline restructure deleted its rows); the app's own words are used, and no problem is listed. */
+type Email = { name: string; may: FillIn[]; must: FillIn[]; bcc: boolean; optional?: true };
 
 export const EMAILS: Record<TemplateKey, Email> = {
 	setup: { name: 'Onboarding form', may: ['first name', 'form link'], must: ['form link'], bcc: false },
-	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false },
+	sheets: { name: 'Sheets question', may: ['first name', 'day', 'place', 'date', 'sheets link'], must: ['sheets link'], bcc: false, optional: true },
 	booked: { name: "You're booked", may: ['first name', 'shift', 'place', 'date', 'time', 'your link'], must: [], bcc: false },
 	reminder: {
 		name: 'Reminder, not confirmed yet',
@@ -53,7 +54,7 @@ export const EMAILS: Record<TemplateKey, Email> = {
 	// "Who is free next week" was dropped by the pipeline restructure (2026-12-08): usual days live on the Volunteer Scheduling Page.
 	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
 	runner: { name: 'Runner: take sheets to someone', may: ['runner', 'volunteer', 'date', 'long date', 'sheets', 'place', 'runs link'], must: ['runs link'], bcc: false },
-	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false },
+	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false, optional: true },
 	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
 	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
 };
