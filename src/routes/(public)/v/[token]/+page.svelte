@@ -510,16 +510,6 @@
 		</section>
 	{/if}
 
-	{#if data.setupNeeded}
-		<!-- A synced group books no one without the Onboarding form (D12): the gate stands in for the booking area (4.1). -->
-		<section class="paper panel" id="open-spots">
-			<div class="plate"><h2>{data.title}</h2></div>
-			<p class="pad">
-				Fill in the volunteer sign-up form first. Then you can pick a shift here.
-				{#if data.setupUrl}<br /><a href={data.setupUrl}>Open the volunteer sign-up form</a>{/if}
-			</p>
-		</section>
-	{:else}
 		{#each data.buddyAsks as a (a.shiftKey)}
 			<section class="paper panel">
 				<div class="plate"><h2>{a.first} asked to go out with you</h2></div>
@@ -557,7 +547,6 @@
 				<PickTray tray={data.tray} nextHref={data.nextHref} primary={data.spotsPrimary} />
 			</DaySheet>
 		{/if}
-	{/if}
 	{/if}
 </main>
 {/if}

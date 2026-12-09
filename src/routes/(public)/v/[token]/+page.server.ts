@@ -5,7 +5,7 @@ import { HOLDS_SPOT } from '../../../../lib/server/db/schema';
 import { forOrg } from '../../../../lib/server/db/scope';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../lib/server/db/client';
-import { countFull, fromPersonLink, fullSpots, linkProblem, mayBook, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
+import { countFull, fromPersonLink, fullSpots, linkProblem, myShifts, openSpots, type PublicShift } from '../../../../lib/server/app/volunteer';
 import { appEdits, canChange, writesWorkbook } from '../../../../lib/server/app/mode';
 import { answer, JUST_TAKEN, takeNotes, takeSpots } from '../../../../lib/server/app/book';
 import { dismissVolunteerNotice, volunteerNotices } from '../../../../lib/server/sync/outbox';
@@ -66,16 +66,16 @@ export const load: PageServerLoad = async (event) => {
 	const today = todayIn(group.time_zone, now);
 	const mine = await myShifts(getDb(), group, person.source_key, now);
 	const live = mine.filter((m) => m.state !== 'cancelled');
-	// A synced group: Confirmed waits for the check-in (D4), and booking waits for the Onboarding form (D12).
+	// A synced group: Confirmed waits for the check-in (D4). Since book-first
+	// (2026-12-08) anyone on People books; the Onboarding form gates sheets only.
 	const synced = writesWorkbook(group.mode);
 	const moved = appEdits(group.mode);
-	const setupNeeded = !(await mayBook(getDb(), group, person.source_key));
 	// The calendar covers this month and the next (4.2).
 	const thisMonth = today.slice(0, 7);
 	const nextMonth = addDays(`${thisMonth}-01`, 32).slice(0, 7);
 	const span = calendarSpan(today);
-	const open = setupNeeded ? [] : await openSpots(getDb(), group, now, span, person.source_key);
-	const full = setupNeeded ? [] : await fullSpots(getDb(), group, now, span, person.source_key);
+	const open = await openSpots(getDb(), group, now, span, person.source_key);
+	const full = await fullSpots(getDb(), group, now, span, person.source_key);
 	const openByKey = new Map(open.map((s) => [s.key, s]));
 
 	// The picks, from the address (4.3). Bad values are dropped without a word.
@@ -189,7 +189,7 @@ export const load: PageServerLoad = async (event) => {
 	const droppedNotices = synced ? await volunteerNotices(getDb(), group.id, person.source_key) : [];
 	return {
 		droppedNotices,
-		buddyAsks: setupNeeded ? [] : buddyAsks,
+		buddyAsks,
 		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
 		runner,
 		runsView,
@@ -211,8 +211,6 @@ export const load: PageServerLoad = async (event) => {
 		// 4.5: I need more sheets, under Your shifts, with the petition on and a coming booking.
 		moreHref: group.petition_on && canChange(group.mode) && live.length > 0 ? `/v/${token}/more` : null,
 		moved,
-		setupNeeded,
-		setupUrl: setupNeeded ? group.setup_form_url : null,
 		token,
 		first: (person.name ?? '').split(' ')[0] || 'there',
 		/** Arrived from the sign-up link (`?first=1`, spec 5): the first-visit line under the greeting. */

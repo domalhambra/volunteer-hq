@@ -56,7 +56,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 	type P = typeof schema.person.$inferSelect;
 	sheet(book, 'People', [
 		col<P>('Name', (p) => p.name),
-		col<P>('Best phone', (p) => p.phone),
+		col<P>('Phone', (p) => p.phone),
 		col<P>('Email', (p) => p.email),
 		col<P>('Status', (p) => p.status),
 		col<P>('Last contact', (p) => p.last_contact),

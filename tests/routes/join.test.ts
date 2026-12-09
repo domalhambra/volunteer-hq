@@ -247,12 +247,13 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		expect(tok.person_key).toBe(person.source_key);
 	});
 
-	test('a synced group sends a found person without the Onboarding form to their own link, which keeps the Setup-form gate (D12)', async () => {
+	test('book-first: a synced group sends a found person without the Onboarding form to their scheduling link, which shows the calendar', async () => {
 		const r = await find({ who: 'devon@example.org' });
 		const location = (r.thrown as { location: string }).location;
 		const token = location.split('/')[2].split('?')[0];
-		const data = (await own.load((await eventFor(db, orgId, { params: { token }, path: location, signedOut: true })) as never)) as { setupNeeded: boolean };
-		expect(data.setupNeeded).toBe(true);
+		const data = (await own.load((await eventFor(db, orgId, { params: { token }, path: location, signedOut: true })) as never)) as Record<string, unknown>;
+		expect(data).not.toHaveProperty('setupNeeded');
+		expect(data.days).toBeDefined();
 	});
 
 	test('the sign-up link never creates a person or books a spot, in any mode, whatever is posted (spec 5)', async () => {

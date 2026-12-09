@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { HOLDS_SPOT } from '../../src/lib/server/db/schema';
-import { TABS } from '../../src/lib/workbook/shape';
+import { OLD_SHEET_LOG_HEADERS } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { rangeSentence } from '../../src/lib/server/app/schedule';
@@ -192,14 +192,15 @@ describe('placing someone on /book by mode', () => {
 	const place = async () => outcome(async () => book.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } })));
 	const setMode = (mode: 'mirror' | 'synced' | 'moved') => db.update(schema.org).set({ mode }).where(eq(schema.org.id, orgId));
 
-	test('synced opens /book and the place action answers with the Onboarding form note, not a 403', async () => {
+	test('synced opens /book and the place action is not a 403, and book-first: no Onboarding form note', async () => {
 		await setMode('synced');
 		const page = await open();
 		expect(page.thrown).toBeUndefined();
 		const r = await place();
-		// The made-up person has no Onboarding form on file, so the place is refused with that note (D12), not a 403.
+		// The made-up person has no Onboarding form on file; since book-first (2026-12-08) that no longer stops
+		// the booking. The seeded shift has no open Shifts row, so it answers full, not a 403.
 		expect(r.thrown).toBeUndefined();
-		expect(r.returned).toMatchObject({ status: 400, data: { error: 'Fill in the Onboarding form first. Then you can pick a shift.' } });
+		expect(r.returned).toMatchObject({ status: 400, data: { error: 'This shift is full. Every spot is taken.' } });
 	});
 
 	test('a +1 from a synced group is a 403 and writes nothing; moved still takes it', async () => {
@@ -510,7 +511,7 @@ describe('export', () => {
 		expect(book.worksheets.map((w) => w.name)).toEqual(['People', 'Shifts', 'Places', 'Availability', 'Priorities', 'Sheet log', 'Change history']);
 		const log = book.getWorksheet('Sheet log')!;
 		// The Sheet log's columns in its own order: ID, then Status, then the rest.
-		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...TABS.sheetLog.headers.slice(1)]);
+		expect((log.getRow(1).values as unknown[]).slice(1)).toEqual(['ID', 'Status', ...OLD_SHEET_LOG_HEADERS.slice(1)]);
 		const requests = await db.select().from(schema.sheet_request).where(eq(schema.sheet_request.org_id, orgId));
 		expect(log.rowCount).toBe(1 + requests.length);
 		const first = (log.getRow(2).values as unknown[]).slice(1);
@@ -544,6 +545,9 @@ describe('export', () => {
 		await book.xlsx.load(new Uint8Array(await res.arrayBuffer()) as never);
 		const people = book.getWorksheet('People')!;
 		const head = (people.getRow(1).values as unknown[]).slice(1);
+		// The People sheet names the phone column as the workbook does after the rename.
+		expect(head).toContain('Phone');
+		expect(head).not.toContain('Best phone');
 		const row = (people.getRows(2, people.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1)).find((r) => r.includes('Avery Example'))!;
 		expect(String(row[head.indexOf('Notes')])).toContain('2025-12-03: Late note');
 		expect(String(row[head.indexOf('Contact history')])).toContain('2025-12-03 talked');

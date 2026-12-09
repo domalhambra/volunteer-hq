@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { answer, CONFIRM_LATER, JUST_TAKEN, lapsePencils, placePerson, SETUP_FIRST, takeSpots } from '../../src/lib/server/app/book';
+import { answer, CONFIRM_LATER, JUST_TAKEN, lapsePencils, placePerson, takeSpots } from '../../src/lib/server/app/book';
 import { needsFor } from '../../src/lib/server/app/needs';
 import { openSpots } from '../../src/lib/server/app/volunteer';
 import { upkeep } from '../../src/lib/server/app/settings';
@@ -184,10 +184,19 @@ describe('booking in a synced group', () => {
 		expect((await offered())[PLAZA_LATE]).toBe(1);
 	});
 
-	test('a person without the Onboarding form on file is not offered a booking', async () => {
+	test('book-first: a person on People with Onboarding form on file blank books Tentative', async () => {
+		expect((await openSpots(db, await group(), NOW, 14, DEVON)).map((s) => s.key)).toContain(PLAZA_LATE);
+		const w = scripted();
+		const done = await book(DEVON, PLAZA_LATE, w);
+		expect(done).toMatchObject({ ok: true });
+		expect(await bookingOf(DEVON, PLAZA_LATE)).toMatchObject({ state: 'booked' });
+		expect(w.calls[0].args[3]).toEqual({ Volunteer: 'Devon Testwell', Status: 'Tentative' });
+	});
+
+	test('an archived person is still not booked', async () => {
+		await forOrg(db, orgId).update(schema.person, { archived: true }, eq(schema.person.source_key, DEVON));
 		expect(await openSpots(db, await group(), NOW, 14, DEVON)).toEqual([]);
-		expect((await openSpots(db, await group(), NOW, 14, CASEY)).map((s) => s.key)).toContain(PLAZA_LATE);
-		expect(await book(DEVON, PLAZA_LATE)).toEqual({ ok: false, why: SETUP_FIRST });
+		expect(await book(DEVON, PLAZA_LATE)).toEqual({ ok: false, why: 'That person is not on your list.' });
 		expect(await writes()).toHaveLength(0);
 	});
 

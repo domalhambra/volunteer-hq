@@ -50,8 +50,8 @@ export const actions: Actions = {
 		// What was typed comes back only to the person who typed it, never into a log or the address.
 		if (!person) return fail(400, { screen: 'notfound' as const, who, setupUrl: setupLink(group, event.params.slug) });
 		if (isHeld(person)) return { screen: 'pending' as const };
-		// Their existing own link, or one made the way the app makes them (`personToken`, untracked like every link).
-		// A synced group's Setup-form gate (D12) stays on the own link, which shows it in place of the calendar.
+		// Their existing scheduling link, or one made the way the app makes them (`personToken`, untracked like every link).
+		// Book-first (2026-12-08): anyone on People books there; the Onboarding form gates sheets only.
 		// Under the group's lock, so two finds at once make one link.
 		const token = await inGroup(db, group.id, (t) => personToken(t, group.id, person.source_key));
 		redirect(303, `/v/${token}?first=1`);

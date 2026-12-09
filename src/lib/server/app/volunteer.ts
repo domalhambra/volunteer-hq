@@ -79,11 +79,15 @@ export async function findByPhoneOrEmail(db: Db, orgId: string, typed: string, f
 	return { personKey: found[0].source_key };
 }
 
-/** A synced group books no one without the Onboarding form on file (D12). Other groups always can. */
+/**
+ * Book-first (2026-12-08, supersedes the booking half of D12): in a synced group
+ * anyone on People who is not archived may book, whatever Onboarding form on
+ * file says; the form gates sheets only. Other groups always can.
+ */
 export async function mayBook(db: Db, group: Group, personKey: string): Promise<boolean> {
 	if (!writesWorkbook(group.mode)) return true;
 	const [p] = await forOrg(db, group.id).select(schema.person, eq(schema.person.source_key, personKey));
-	return !!p?.setup_on_file;
+	return !!p && !p.archived;
 }
 
 /** What a volunteer may see of a shift: how full it is, never who is on it. */

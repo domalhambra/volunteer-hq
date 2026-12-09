@@ -316,17 +316,18 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(body).toContain(`?pick=${enc(MARKET_NEXT)}&amp;step=check&amp;swap=${enc(key)}`);
 	});
 
-	test('a synced group: no Change to another shift, and the Onboarding form gate replaces the booking area', async () => {
+	test('a synced group: no Change to another shift, and book-first: no Onboarding form gate on the booking area', async () => {
 		db = await testDb();
 		held.db = db;
 		orgId = await seededGroup(db, withSetupForms(makeWorkbook(), ['Blake Sample']));
 		await db.update(schema.org).set({ mode: 'synced', setup_form_url: 'https://forms.example.org/setup' }).where(eq(schema.org.id, orgId));
 		const blake = text((await page(await personToken(db, orgId, BLAKE))).body);
 		expect(blake).not.toContain('Change to another shift');
+		// Devon has no Onboarding form on file and still sees the calendar (2026-12-08).
 		const devon = await page(await personToken(db, orgId, DEVON));
-		expect(text(devon.body)).toContain('Fill in the volunteer sign-up form first.');
-		expect(text(devon.body)).toContain('Open the volunteer sign-up form');
-		expect(devon.body).not.toMatch(/class="cal[ "]/);
+		expect(text(devon.body)).not.toContain('Fill in the volunteer sign-up form first.');
+		expect(devon.body).toContain('id="open-spots"');
+		expect(devon.body).toMatch(/class="cal[ "-]/);
 	});
 
 	test('a buddy invitation adds the shift to the tray instead of booking it', async () => {
