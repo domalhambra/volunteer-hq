@@ -35,6 +35,15 @@ export const WANTS_ONE = 'Wants one';
 export const STACK_ID_HEADER = 'Stack ID';
 
 /**
+ * Shifts' Worth going back (dropdown Yes, Maybe, No) and Report note (free
+ * text): the place answer and the note of the volunteer's after-shift report,
+ * which a synced group writes (2026-12-09). Places' Worth going back? and What
+ * volunteers said read them. Optional; without them the app writes neither.
+ */
+export const WORTH_GOING_BACK_HEADER = 'Worth going back';
+export const REPORT_NOTE_HEADER = 'Report note';
+
+/**
  * Renamed headers, per tab: the new header to its old names. A read or a write
  * accepts either, and the column is known by the new name. Empty since phase 4
  * of the pipeline restructure (2026-12-08) dropped the old names; kept for the
@@ -138,8 +147,9 @@ export const TABS = {
 		// Start is typed text in the live layout (Time is a formula over Start and
 		// End). Located only so a write can check its row is the one the app read.
 		// Buddy is "Wants one" or a People name; Stack ID is the Sheet log ID of
-		// the stack the shift's signatures go on (2026-12-08).
-		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, 'Day-before call', 'Caller']
+		// the stack the shift's signatures go on (2026-12-08). Worth going back and
+		// Report note carry the after-shift report's place answer (2026-12-09).
+		optional: ['Start', ID_HEADER, BUDDY_COLUMN, STACK_ID_HEADER, 'Day-before call', 'Caller', WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER]
 	},
 	// One row per place: a Location or an Event, by Type. When the workbook has
 	// Places, Locations and Events are not read (see `tabsToRead`).

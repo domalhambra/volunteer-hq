@@ -6,7 +6,8 @@ import { forOrg } from '../db/scope';
 import { handoffEffect, ownRows } from '../../schedule/handoffs';
 import { todayIn } from '../../schedule/dates';
 import { isLiveRun, isSignedPickup } from '../../schedule/custody';
-import { clockCell } from '../sync/shiftCells';
+import { clockCell, rowIdOf } from '../sync/shiftCells';
+import { WANTS_ONE } from '../../workbook/shape';
 import { stackCells, stackFacts, type SheetLogHeader, type StackFacts, type StackPlan } from '../sync/sheetLog';
 import { appEdits, writesWorkbook } from './mode';
 
@@ -32,7 +33,7 @@ function sheet(book: ExcelJS.Workbook, name: string, cols: Col[], rows: unknown[
  */
 export async function exportWorkbook(db: Db, orgId: string, zone: string): Promise<Buffer> {
 	const scoped = forOrg(db, orgId);
-	const [people, shifts, bookings, places, events, availability, priorities, requests, handoffs, changes, notes, contacts, stacks, runs] =
+	const [people, shifts, bookings, places, events, availability, priorities, requests, handoffs, changes, notes, contacts, stacks, runs, reports] =
 		await Promise.all([
 			scoped.select(schema.person),
 			scoped.select(schema.shift),
@@ -47,7 +48,8 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 			scoped.select(schema.note),
 			scoped.select(schema.contact),
 			scoped.select(schema.sheet_stack),
-			scoped.select(schema.sheet_run)
+			scoped.select(schema.sheet_run),
+			scoped.select(schema.shift_report)
 		]);
 	const nameOf = new Map(people.map((p) => [p.source_key, p.name ?? p.email ?? '']));
 	const shiftOf = new Map(shifts.map((s) => [s.source_key, s]));
@@ -80,18 +82,28 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<P>('Off the list', (p) => p.archived)
 	], people);
 	type B = typeof schema.booking.$inferSelect;
+	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
+	const clock = (v: string | null | undefined) => (v ? clockCell(v) : null);
+	// Today's Shifts headers (pipeline restructure, section 9). Time and Spots are the workbook's formulas; the
+	// export gives their values. Worth going back and Report note carry the report's place answer (2026-12-09).
 	sheet(book, 'Shifts', [
 		col<B>('Date', (b) => shiftOf.get(b.shift_key)?.date),
-		col<B>('Start', (b) => shiftOf.get(b.shift_key)?.start_time),
-		col<B>('End', (b) => shiftOf.get(b.shift_key)?.end_time),
+		col<B>('Start', (b) => clock(shiftOf.get(b.shift_key)?.start_time)),
+		col<B>('End', (b) => clock(shiftOf.get(b.shift_key)?.end_time)),
+		col<B>('Time', (b) => { const s = shiftOf.get(b.shift_key); return s?.start_time && s.end_time ? `${clockCell(s.start_time)}–${clockCell(s.end_time)}` : null; }),
 		col<B>('Location', (b) => { const s = shiftOf.get(b.shift_key); return placeName.get(s?.place_key ?? s?.event_key ?? ''); }),
 		col<B>('Spots', (b) => shiftOf.get(b.shift_key)?.spots),
 		col<B>('Volunteer', (b) => nameOf.get(b.person_key)),
-		col<B>('Status', (b) => (b.state === 'moved' ? 'Rescheduled' : b.state)),
-		col<B>('Plus one', (b) => b.plus_one),
-		col<B>('Attendance', (b) => b.attendance),
-		col<B>('Signatures', (b) => b.signatures),
-		col<B>('Notes', (b) => b.notes)
+		col<B>('Status', (b) => (b.attendance === 'no-show' ? 'No-show' : b.attendance ? 'Went' : b.state === 'moved' ? 'Rescheduled' : b.state)),
+		col<B>('Day-before call', () => null),
+		col<B>('Notes', (b) => b.notes),
+		col<B>('Caller', (b) => b.deliverer),
+		col<B>('Signatures reported', (b) => b.with_circulator ?? b.signatures),
+		col<B>('ID', (b) => rowIdOf(b)),
+		col<B>('Worth going back', (b) => GO_BACK[reportOf.get(b.source_key)?.go_back ?? ''] ?? null),
+		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
+		col<B>('Buddy', (b) => (b.wants_buddy ? WANTS_ONE : null)),
+		col<B>('Stack ID', (b) => b.stack_sheet_id)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the
 	// trimmed headers (2026-12-07). The workbook's own formula columns are left blank or out; Removed is the app's.
@@ -142,25 +154,24 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 	const fill = !group ? null : appEdits(group.mode) ? 'all' : writesWorkbook(group.mode) ? 'planToDeliver' : null;
 	if (fill) await planLines(lines, stacks, runs, { fill, zone }, (s) => stackFacts(db, orgId, s), (key) => nameOf.get(key) ?? null);
 	type G = SheetLogLine;
+	// Today's Sheet log headers (pipeline restructure, section 9). Status and Reported on shifts are the workbook's
+	// formulas; the export gives the signatures reported for the row.
 	sheet(book, 'Sheet log', [
 		col<G>('ID', (l) => l.id),
-		// Status is the workbook's formula; it fills itself.
 		col<G>('Status', () => null),
 		col<G>('Circulator', (l) => nameOf.get(l.personKey) ?? l.circulator),
 		col<G>('Sheets', (l) => l.sheets),
 		col<G>('Plan to deliver', (l) => l.planToDeliver),
-		col<G>('Delivered on', (l) => l.deliveredOn),
 		col<G>('Who delivers', (l) => l.whoDelivers),
 		col<G>('Deliver to', (l) => l.deliverTo),
+		col<G>('Delivered on', (l) => l.deliveredOn),
 		col<G>('Due back', (l) => l.dueBack),
-		col<G>('Picked up on', (l) => l.pickedUpOn),
+		col<G>('Due for pickup', () => null),
 		col<G>('Who picks up', (l) => l.whoPicksUp),
 		col<G>('Pick up at', (l) => l.pickUpAt),
-		col<G>('Signatures reported', (l) => l.signaturesReported),
-		col<G>('Reported on', (l) => l.reportedOn),
+		col<G>('Picked up on', (l) => l.pickedUpOn),
+		col<G>('Reported on shifts', (l) => l.signaturesReported),
 		col<G>('Signatures counted', (l) => l.signaturesCounted),
-		col<G>('Petition Keeper', (l) => l.petitionKeeper),
-		col<G>('Keeper received on', (l) => l.keeperReceivedOn),
 		col<G>('Signatures verified', (l) => l.signaturesVerified),
 		col<G>('Notes', (l) => l.notes)
 	], lines);
@@ -173,6 +184,9 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 	], [...changes].sort((a, b) => a.at.getTime() - b.at.getTime()));
 	return Buffer.from(await book.xlsx.writeBuffer());
 }
+
+/** The report's place answer in Shifts Worth going back's words. */
+const GO_BACK: Record<string, string> = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
 
 /** One Sheet log row: a stack of sheets, from the request to the Petition Keeper. */
 export type SheetLogLine = {

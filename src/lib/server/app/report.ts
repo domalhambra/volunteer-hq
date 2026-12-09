@@ -655,6 +655,24 @@ const kept = (v: string | null | undefined) => {
 };
 
 /**
+ * The Shifts cells a Send's place answer writes (Dom, 2026-12-09): Worth going
+ * back Yes for "Busy. Worth going back." and "at a different time", No for "Not
+ * worth going back" (the app never writes Maybe), and Report note the
+ * volunteer's "Anything else about the place?", after the "Better time: ..."
+ * words when the answer was a different time. Nothing for a No report, and no
+ * note when both are blank.
+ */
+export function placeCells(r: FollowUp): { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string } {
+	if (r.went === 'no') return {};
+	const out: { 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string } = {};
+	if (r.place === 'good' || r.place === 'time') out['Worth going back'] = 'Yes';
+	else if (r.place === 'no') out['Worth going back'] = 'No';
+	const note = [r.place === 'time' && kept(r.time) ? `Better time: ${kept(r.time)}` : null, kept(r.note)].filter(Boolean).join(' · ');
+	if (note) out['Report note'] = note;
+	return out;
+}
+
+/**
  * The follow-up's Send (spec 6, D1): every answer in one transaction under the
  * group's lock, so nothing is saved before it. Did you go: "changed" is a Yes,
  * with what was different kept in the note; a No saves only that (and takes
@@ -665,7 +683,8 @@ const kept = (v: string | null | undefined) => {
  * to you" today's handover with nobody named; "No, I need more" asks for more
  * sheets (`askMoreIn`) in this same transaction. The place: good is go back
  * yes and busy, a different time is go back yes with "Better time: ..." in the
- * note, not worth it is no. The report then finishes, its line and the ask's
+ * note, not worth it is no; a synced group also queues Shifts Worth going back
+ * and Report note (`placeCells`) with Status and the count. The report then finishes, its line and the ask's
  * lines in one batch, so one Undo takes back the Send. A report already
  * finished (Send pressed twice, or Back then Send) writes nothing and answers
  * thanks. The same refusals as a report step (`opened`), then the answers'
@@ -720,8 +739,9 @@ export async function sendReport(
 		else await scoped.insert(sr, { ...row, booking_key: bookingKey, person_key: booking.person_key, shift_key: booking.shift_key, started_at: now });
 		// An organizer's "late" stands when the volunteer says they went.
 		await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
-		// A synced group: Shifts Status takes Went or No-show (2026-12-08), only over Tentative or Confirmed.
-		if ((await queueOwnRow(t, orgId, bookingKey, { Status: went === 'no' ? 'No-show' : 'Went' })).queued.length > 0) sent.queued = true;
+		// A synced group: Shifts Status takes Went or No-show (2026-12-08), only over Tentative or Confirmed, and with
+		// it Worth going back and Report note (2026-12-09), in the one write the count joins.
+		if ((await queueOwnRow(t, orgId, bookingKey, { Status: went === 'no' ? 'No-show' : 'Went', ...placeCells(r) })).queued.length > 0) sent.queued = true;
 		// A No takes back what an old part-way report's count put on the booking (moved), and nothing typed there since.
 		const old = report?.signatures ?? null;
 		if (went === 'no' && old !== null && appEdits(g.mode) && booking.signatures === old && booking.with_circulator === old) {

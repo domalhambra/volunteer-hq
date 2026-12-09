@@ -6,7 +6,7 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
-import { headerNames, ID_HEADER } from '../../workbook/shape';
+import { headerNames, ID_HEADER, REPORT_NOTE_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
 import { rowIdOf } from './shiftCells';
@@ -279,7 +279,19 @@ export async function replaceUntried(t: Db, orgId: string, w: { tab: string; she
 }
 
 /** Why `queueOwnRow` wrote nothing to a cell. */
-export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cleared' | 'typed-by-hand' | 'retrieved' };
+export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cleared' | 'typed-by-hand' | 'retrieved' | 'no-column' };
+
+/** The report's place cells on Shifts (2026-12-09): optional headers, written only when the latest read saw them. */
+const PLACE_CELLS: readonly string[] = [WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER];
+
+/** Whether the latest good read found a header on Shifts. */
+async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean> {
+	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
+		(a, b) => b.started_at.getTime() - a.started_at.getTime()
+	);
+	const columns = runs[0]?.columns?.['Shifts'];
+	return !!columns && columnOf(columns, header, 'Shifts') !== undefined;
+}
 
 const filled = (v: string | null) => (v ?? '').trim() !== '';
 
@@ -307,16 +319,18 @@ async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferS
  * counted (a later count would be counted twice on Home). Status is written
  * only over Tentative or Confirmed; any other word is left (typed by hand). A
  * count cell is skipped when it holds a value that is not the app's last
- * (Dennis typed it). Each is written expecting the cell as the app last knew
- * it (`knownCell`), replacing an untried write for the row (`replaceUntried`)
- * or queued as a new update. In the caller's transaction; the caller drains
- * after it commits.
+ * (Dennis typed it). Since 2026-12-09 the report's place answer and note go
+ * to Worth going back and Report note, each only when the latest read found
+ * the column and the cell is blank or holds the app's last value. Each is
+ * written expecting the cell as the app last knew it (`knownCell`), replacing
+ * an untried write for the row (`replaceUntried`) or queued as a new update.
+ * In the caller's transaction; the caller drains after it commits.
  */
 export async function queueOwnRow(
 	t: Db,
 	orgId: string,
 	bookingKey: string,
-	cells: { 'Signatures reported'?: string; Status?: 'Went' | 'No-show' }
+	cells: { 'Signatures reported'?: string; Status?: 'Went' | 'No-show'; 'Worth going back'?: 'Yes' | 'No'; 'Report note'?: string }
 ): Promise<{ queued: string[]; skipped: OwnRowSkip[] }> {
 	const headers = Object.keys(cells);
 	const none = (why: OwnRowSkip['why']) => ({ queued: [], skipped: headers.map((header) => ({ header, why })) });
@@ -335,6 +349,17 @@ export async function queueOwnRow(
 		if (header === 'Status') {
 			if (same(known, value)) continue;
 			if (!STATUS_OVER.includes(known.trim().toLowerCase())) {
+				skipped.push({ header, why: 'typed-by-hand' });
+				continue;
+			}
+		} else if (PLACE_CELLS.includes(header)) {
+			if (!(await shiftsHas(t, orgId, header))) {
+				skipped.push({ header, why: 'no-column' });
+				continue;
+			}
+			if (same(known, value)) continue;
+			const last = await lastAppValue(t, orgId, 'Shifts', sheetId, header);
+			if (known.trim() !== '' && (last === null || !same(known, last))) {
 				skipped.push({ header, why: 'typed-by-hand' });
 				continue;
 			}
