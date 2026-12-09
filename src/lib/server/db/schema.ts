@@ -811,7 +811,9 @@ export const shift_report = pgTable(
 		count_final: integer('count_final'),
 		count_from: text('count_from', { enum: ['report', 'run', 'other'] }),
 		// Set when W2 skipped this report's count on With circulator, so Signatures reported leaves it out (W10).
-		w2_skipped: boolean('w2_skipped').notNull().default(false)
+		w2_skipped: boolean('w2_skipped').notNull().default(false),
+		// Shifts cells skipped for no-row-id when the report ran; queued once the booking gets a row ID, then cleared.
+		pending_cells: jsonb('pending_cells').$type<Record<string, string> | null>()
 	},
 	(t) => [uniqueIndex('shift_report_org_booking_idx').on(t.org_id, t.booking_key)]
 );

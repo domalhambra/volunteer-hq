@@ -169,6 +169,7 @@ describe('group scoping', () => {
 		expect(row.w2_skipped).toBe(false);
 		expect(row.count_final).toBeNull();
 		expect(row.count_from).toBeNull();
+		expect(row.pending_cells).toBeNull();
 	});
 
 	test('a handoff can name a runner', async () => {

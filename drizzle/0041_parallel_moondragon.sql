@@ -1,0 +1,1 @@
+ALTER TABLE "shift_report" ADD COLUMN "pending_cells" jsonb;

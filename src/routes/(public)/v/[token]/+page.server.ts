@@ -674,6 +674,7 @@ export const actions: Actions = {
 		const swap = appEdits(group.mode) && picks.swap && mine.some((m) => m.bookingKey === picks.swap) ? picks.swap : null;
 		const counted = picks.sheets && !picks.sheets.have && picks.sheets.count > MAX_SHEETS ? null : picks.sheets;
 		const needsSheets = group.petition_on && !(await holdsSheets(getDb(), group.id, person.source_key));
+		const openAsk = group.petition_on && !needsSheets ? await newestOpenAsk(getDb(), group, person.source_key, now) : null;
 		if (!posted.length) redirect(303, `/v/${token}`);
 		// Each posted shift must still be one this person could take; one they hold already is said so.
 		const heldBefore = posted.filter((k) => mine.some((m) => m.shift.key === k));
@@ -689,7 +690,8 @@ export const actions: Actions = {
 			shiftKeys: asked,
 			swap,
 			// Someone who holds sheets is not asked: the new booking says Has sheets, so Shifts and their card agree (second fifteen-volunteer run, 2026-12-08).
-			sheets: needsSheets ? counted : group.petition_on ? { have: true } : null,
+			// Not while their own ask for more is open: a fresh "have" would answer the ask and turn every booking to in hand (2026-12-09).
+			sheets: needsSheets ? counted : group.petition_on && !openAsk ? { have: true } : null,
 			wantsBuddy,
 			by: `volunteer:${person.source_key}`
 		});
