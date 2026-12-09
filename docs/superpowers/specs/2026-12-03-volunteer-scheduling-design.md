@@ -386,7 +386,10 @@ Onboarding form on file gates sheets only). In a synced group the app writes
 Shifts **Buddy** ("Wants one", or the typed name when it equals exactly one
 People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
 row), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
-**Signatures reported** from the report, and People **Usual days** and **Usual
+**Signatures reported** from the report, Shifts **Worth going back** (Yes or
+No, never Maybe) and **Report note** from the report's place answer and note
+(2026-12-09; in the same write as the count and Status, only over a blank cell
+or the app's last value, and skipped when the workbook has no such column), and People **Usual days** and **Usual
 times** from My usual days (the chip words, comma separated). The app's writes
 to Status after the shift sit beside W2 to W13 of the sheets-at-sign-up spec:
 only over Tentative or Confirmed, never over a word typed by hand. The "when are

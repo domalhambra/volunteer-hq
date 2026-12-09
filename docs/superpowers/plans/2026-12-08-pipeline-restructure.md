@@ -216,8 +216,8 @@ Tests that pin these words and change with them: `tests/schedule/messages.test.t
 
 Found while applying to live (2026-12-09), for a later list:
 
-- The app does not write Shifts **Worth going back** or **Report note** from the after-shift report; the answer stays in the app. Whether it should is undecided.
-- `src/lib/server/app/exportBook.ts` still builds the old Shifts and Sheet log columns.
+- The app now writes Shifts **Worth going back** (Yes or No, never Maybe) and **Report note** from the after-shift report in a synced group (Dom, 2026-12-09), in the same write as the count and Status; see `docs/decisions.md`.
+- `src/lib/server/app/exportBook.ts` now builds the Shifts and Sheet log tabs under today's headers (section 9), 2026-12-09.
 - Stack ID was also checked end to end on 2026-12-09: a made-up booking with I need sheets, then Give it to At the shift, gave a Sheet log row whose ID the app wrote into the booking's Stack ID, and Reported on shifts read it. Test rows removed.
 - P3-20 (Highlights' box column), the cross-tab references flagged by the red-team (M13), open question 1 (the color key) and the script review's low findings stay open.
 
