@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { keepPendingBuddies } from '../app/buddy';
+import { queuePendingReports } from '../app/report';
 import { and, eq, getTableColumns, getTableName, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
@@ -264,6 +265,7 @@ async function store(
 			await markDroppedBookings(t, orgId, stuck, now);
 			await keepPendingBuddies(t, orgId, now);
 			await checkStackLinks(t, orgId, now);
+			await queuePendingReports(t, orgId);
 		}
 		return { runId: run.id };
 	});

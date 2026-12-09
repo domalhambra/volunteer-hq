@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
@@ -9,8 +9,11 @@ import { shortDateWords, shortName, todayIn, weekdayWords, zonedInstant } from '
 import { isLiveRun, LATE, nothingToBring, reportLocked } from '../../schedule/custody';
 import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
+import { rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
 import { queuePlanCells } from '../sync/planCells';
+import { moveBookingKey } from './bookingKey';
+import { followBookingKey } from '../../workbook/keys';
 import { flush } from './book';
 import { inGroup, insertTracked, logChange, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
@@ -160,13 +163,13 @@ async function whereOf(t: Db, orgId: string, s: Shift | undefined): Promise<stri
  * in moved and synced. Called by every step that can end a report. True when
  * it finished it.
  */
-export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey: string, after?: ReportStep, now: Date = new Date()): Promise<boolean> {
+export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey: string, after?: ReportStep, now: Date = new Date(), sent?: { queued: boolean }): Promise<boolean> {
 	const group = await groupOf(t, orgId);
 	const report = await reportFor(t, orgId, bookingKey);
 	if (!group || !report || report.finished_at) return false;
 	const holds = await holdsSheets(t, orgId, report.person_key);
 	if (reportNext(view(report), holds, group.petition_on, after) !== 'thanks') return false;
-	await finishReport(t, orgId, by, report, now);
+	await finishReport(t, orgId, by, report, now, undefined, sent);
 	return true;
 }
 
@@ -176,7 +179,7 @@ export async function finishIfDone(t: Db, orgId: string, by: string, bookingKey:
  * when given, so the follow-up's Send is one Undo, D1), and a stack with
  * nothing to bring back closed.
  */
-async function finishReport(t: Db, orgId: string, by: string, report: Report, now: Date, batch?: string): Promise<void> {
+async function finishReport(t: Db, orgId: string, by: string, report: Report, now: Date, batch?: string, sent?: { queued: boolean }): Promise<void> {
 	const bookingKey = report.booking_key;
 	const scoped = forOrg(t, orgId);
 	const sr = schema.shift_report;
@@ -197,6 +200,10 @@ async function finishReport(t: Db, orgId: string, by: string, report: Report, no
 	await logChange(t, orgId, { by, words, batch, table: 'shift_report', key: done.id, before: null, after: { id: done.id, finished_at: done.finished_at } });
 
 	const [booking] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const group = await groupOf(t, orgId);
+	if (group && writesWorkbook(group.mode) && booking && rowIdOf(booking) && done.pending_cells) {
+		if (await queueReportCells(t, group, booking, done) && sent) sent.queued = true;
+	}
 	const nothing = nothingToBring({
 		attendance: booking?.attendance ?? null,
 		withCirculator: booking?.with_circulator ?? null,
@@ -246,7 +253,7 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string, now:
  * the write is skipped (W10), and the stack's Sheet log row written. True when
  * a workbook write was queued.
  */
-async function putCount(t: Db, group: Group, booking: Booking, signatures: number): Promise<boolean> {
+async function putCount(t: Db, group: Group, booking: Booking, signatures: number, reportId?: string): Promise<boolean> {
 	const orgId = group.id;
 	const bookingKey = booking.source_key;
 	const scoped = forOrg(t, orgId);
@@ -262,12 +269,83 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 		else await setBooking({ with_circulator: booking.with_circulator });
 		// Any skip but not-synced leaves With circulator unwritten, so Signatures reported skips too (W10).
 		const sr = schema.shift_report;
-		await scoped.update(sr, { w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') }, eq(sr.booking_key, bookingKey));
+		const whereReport = reportId ? eq(sr.id, reportId) : eq(sr.booking_key, bookingKey);
+		const update: Partial<typeof sr.$inferInsert> = { w2_skipped: own.skipped.some((s) => s.why !== 'not-synced') };
+		if (own.skipped.some((s) => s.why === 'no-row-id')) {
+			const [current] = await scoped.select(sr, whereReport);
+			update.pending_cells = { ...(current?.pending_cells ?? {}), 'Signatures reported': String(signatures) };
+		}
+		await scoped.update(sr, update, whereReport);
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 		if (plan?.stack_id) {
 			const log = await syncStack(t, orgId, plan.stack_id);
 			if (log && log.queued.length > 0) queued = true;
 		}
+	}
+	return queued;
+}
+
+/**
+ * Queues the Shifts cells of one finished report that were skipped for
+ * `no-row-id`, once its booking has a row ID, and clears `pending_cells` so
+ * each cell is queued at most once. Uses `queueOwnRow` and `putCount`, holding
+ * any cell typed by hand or already retrieved.
+ */
+async function queueReportCells(t: Db, group: Group, booking: Booking, report: Report): Promise<boolean> {
+	const cells = report.pending_cells;
+	const scoped = forOrg(t, group.id);
+	const sr = schema.shift_report;
+	if (!cells || Object.keys(cells).length === 0) {
+		if (cells !== null) await scoped.update(sr, { pending_cells: null }, eq(sr.id, report.id));
+		return false;
+	}
+	let queued = false;
+	const { 'Signatures reported': countText, ...rest } = cells;
+	const ownCells: Parameters<typeof queueOwnRow>[3] = {};
+	if (rest.Status === 'Went' || rest.Status === 'No-show') ownCells.Status = rest.Status;
+	if (rest['Worth going back'] === 'Yes' || rest['Worth going back'] === 'No') ownCells['Worth going back'] = rest['Worth going back'];
+	if (typeof rest['Report note'] === 'string') ownCells['Report note'] = rest['Report note'];
+	if (Object.keys(ownCells).length > 0) {
+		const own = await queueOwnRow(t, group.id, booking.source_key, ownCells);
+		if (own.queued.length > 0) queued = true;
+	}
+	if (countText !== undefined) {
+		const signatures = Number(countText);
+		if (Number.isInteger(signatures) && signatures >= 0) {
+			if (await putCount(t, group, booking, signatures, report.id)) queued = true;
+		}
+	}
+	await scoped.update(sr, { pending_cells: null }, eq(sr.id, report.id));
+	return queued;
+}
+
+/**
+ * In a synced read's transaction, after the bookings and latest read are stored:
+ * any finished report whose Shifts cells were skipped for `no-row-id` gets them
+ * queued once its booking has a row ID, following `booking:` keys to their live
+ * booking after a re-key. Each cell is queued once and `pending_cells` cleared.
+ */
+export async function queuePendingReports(t: Db, orgId: string): Promise<boolean> {
+	const group = await groupOf(t, orgId);
+	if (!group || !writesWorkbook(group.mode)) return false;
+	const scoped = forOrg(t, orgId);
+	const sr = schema.shift_report;
+	const pending = await scoped.select(sr, and(isNotNull(sr.finished_at), isNotNull(sr.pending_cells)));
+	if (pending.length === 0) return false;
+	const bookings = await scoped.select(
+		schema.booking,
+		inArray(schema.booking.person_key, [...new Set(pending.map((r) => r.person_key))])
+	);
+	let queued = false;
+	for (const r of pending) {
+		const mine = bookings
+			.filter((b) => b.person_key === r.person_key)
+			.map((b) => ({ key: b.source_key, shiftKey: b.shift_key, live: HOLDS_SPOT.includes(b.state) }));
+		const bookingKey = followBookingKey(r.booking_key, r.person_key, mine);
+		const booking = bookings.find((b) => b.source_key === bookingKey);
+		if (!booking || !rowIdOf(booking)) continue;
+		if (r.booking_key !== booking.source_key) await moveBookingKey(t, orgId, r.booking_key, booking.source_key);
+		if (await queueReportCells(t, group, booking, r)) queued = true;
 	}
 	return queued;
 }
@@ -352,7 +430,7 @@ export async function saveReport(
 			}
 		}
 
-		await finishIfDone(t, orgId, by, bookingKey, after, now);
+		await finishIfDone(t, orgId, by, bookingKey, after, now, sent);
 		const r = await reportFor(t, orgId, bookingKey);
 		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, after) };
 	});
@@ -572,7 +650,7 @@ export async function saveWayBack(db: Db, orgId: string, by: string, bookingKey:
 		const way = await wayBackRow(t, group, booking, shift, w);
 		if (!way.ok) return way;
 		if (await putWayBack(t, group, by, booking, way.row, now)) sent.queued = true;
-		await finishIfDone(t, orgId, by, bookingKey, 'back', now);
+		await finishIfDone(t, orgId, by, bookingKey, 'back', now, sent);
 		const r = await reportFor(t, orgId, bookingKey);
 		return { ok: true, next: reportNext(view(r), await holdsSheets(t, orgId, booking.person_key), group.petition_on, 'back') };
 	});
@@ -621,7 +699,7 @@ export async function saveBlank(
 		}
 		if (row && (await putWayBack(t, group, by, booking, row, now))) sent.queued = true;
 		// Giving them back with no way back yet is not the last step: the way-back rows follow.
-		await finishIfDone(t, orgId, by, bookingKey, row ? 'blank' : undefined, now);
+		await finishIfDone(t, orgId, by, bookingKey, row ? 'blank' : undefined, now, sent);
 		const v = view(await reportFor(t, orgId, bookingKey));
 		const holds = await holdsSheets(t, orgId, booking.person_key);
 		return { ok: true, next: reportNext(v && { ...v, giveBack: a === 'give-back' }, holds, group.petition_on, 'blank') };
@@ -733,7 +811,8 @@ export async function sendReport(
 			return_where: null,
 			return_who_key: null,
 			return_when: null,
-			answered_by: by
+			answered_by: by,
+			pending_cells: null
 		};
 		if (report) await scoped.update(sr, row, eq(sr.booking_key, bookingKey));
 		else await scoped.insert(sr, { ...row, booking_key: bookingKey, person_key: booking.person_key, shift_key: booking.shift_key, started_at: now });
@@ -741,7 +820,13 @@ export async function sendReport(
 		await setBooking({ attendance: went === 'no' ? 'no-show' : booking.attendance === 'late' ? 'late' : 'showed' });
 		// A synced group: Shifts Status takes Went or No-show (2026-12-08), only over Tentative or Confirmed, and with
 		// it Worth going back and Report note (2026-12-09), in the one write the count joins.
-		if ((await queueOwnRow(t, orgId, bookingKey, { Status: went === 'no' ? 'No-show' : 'Went', ...placeCells(r) })).queued.length > 0) sent.queued = true;
+		const ownCells = { Status: went === 'no' ? ('No-show' as const) : ('Went' as const), ...placeCells(r) };
+		const own = await queueOwnRow(t, orgId, bookingKey, ownCells);
+		if (own.queued.length > 0) sent.queued = true;
+		const skipped = Object.fromEntries(
+			own.skipped.filter((s) => s.why === 'no-row-id').map((s) => [s.header, ownCells[s.header as keyof typeof ownCells]!])
+		);
+		if (Object.keys(skipped).length > 0) await scoped.update(sr, { pending_cells: skipped }, eq(sr.booking_key, bookingKey));
 		// A No takes back what an old part-way report's count put on the booking (moved), and nothing typed there since.
 		const old = report?.signatures ?? null;
 		if (went === 'no' && old !== null && appEdits(g.mode) && booking.signatures === old && booking.with_circulator === old) {

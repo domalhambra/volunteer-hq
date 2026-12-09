@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { placeCells, sendReport } from '../../src/lib/server/app/report';
+import { drainWrites } from '../../src/lib/server/sync/outbox';
 import { exportWorkbook } from '../../src/lib/server/app/exportBook';
 import { runRead } from '../../src/lib/server/mirror/run';
 import type { FollowUp } from '../../src/lib/schedule/followUp';
@@ -159,6 +160,143 @@ describe('the place answer on Shifts (Dom, 2026-12-09)', () => {
 		expect(own[0].written_at).not.toBeNull();
 		expect(cell('id4', 'Status')).toBe('Went');
 		expect(cell('id4', WGB)).toBeUndefined();
+	});
+});
+
+describe('a finished report sent before the booking has a row ID (2026-12-09)', () => {
+	const CASEY_NO_ID = 'booking:email:casey@example.org|shift:place:sample library:2025-12-04:19:30-20:30';
+	const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
+
+	/** Synced group where Casey's Thursday row starts with Status Confirmed and a blank ID. */
+	async function withoutRowId() {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		db = await testDb();
+		const wb = workbook(true);
+		const h = wb['Shifts'][0] as string[];
+		const row = wb['Shifts'].find((r) => r[h.indexOf('ID')] === 'id4')!;
+		row[h.indexOf('ID')] = '';
+		row[h.indexOf('Status')] = 'Confirmed';
+		orgId = await seededGroup(db, shown(wb, syncedCompute));
+		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
+		const g = sheetsHolding(wb, syncedCompute);
+		const cell = (header: string) => row[h.indexOf(header)];
+		const setCell = (header: string, value: Cell) => {
+			row[h.indexOf(header)] = value;
+		};
+		const readAt = (when: Date) => runRead(db, orgId, when, g.fetch, { token });
+		return { g, row, h, cell, setCell, readAt };
+	}
+
+	test('report sent while the booking has no row ID queues nothing, then the next import gives the ID and queues No-show once', async () => {
+		const { g, row, h, cell, readAt } = await withoutRowId();
+		expect(await readAt(FRI)).toMatchObject({ ok: true });
+		const stampedId = String(row[h.indexOf('ID')] ?? '');
+		expect(stampedId).not.toBe('');
+
+		// Between the first read (which stamped the sheet) and the next import, the DB booking has no row ID yet.
+		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, went: 'no' }, secs(1), { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+		expect(cell('Status')).toBe('Confirmed');
+
+		// Next import gives the booking its row:<ID> key and queues Status No-show.
+		expect(await readAt(secs(2))).toMatchObject({ ok: true });
+		const queued = await writesTo(stampedId);
+		expect(queued).toHaveLength(1);
+		expect(queued[0].cells).toEqual({ Status: 'No-show' });
+		expect(queued[0].expect?.Status).toBe('Confirmed');
+		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
+		expect(cell('Status')).toBe('No-show');
+
+		// A second import queues nothing more.
+		expect(await readAt(secs(4))).toMatchObject({ ok: true });
+		expect(await writesTo(stampedId)).toHaveLength(1);
+	});
+
+	test('a hand-typed Status before the import that learns the ID is held and never overwritten', async () => {
+		const { g, row, h, cell, setCell, readAt } = await withoutRowId();
+		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, went: 'no' }, secs(1), { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+
+		// Someone gives the row an ID and types Cancelled on Status before the next import.
+		setCell('ID', 'id4');
+		setCell('Status', 'Cancelled');
+		expect(await readAt(secs(2))).toMatchObject({ ok: true });
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+		expect(cell('Status')).toBe('Cancelled');
+		expect(row[h.indexOf('ID')]).toBe('id4');
+
+		// A second import still queues nothing.
+		expect(await readAt(secs(3))).toMatchObject({ ok: true });
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+	});
+
+	test('a hand-typed Status after the import queues the write is held when draining', async () => {
+		const { g, cell, setCell, readAt } = await withoutRowId();
+		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, went: 'no' }, secs(1), { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
+		setCell('ID', 'id4');
+		expect(await readAt(secs(2))).toMatchObject({ ok: true });
+		expect(await writesTo('id4')).toHaveLength(1);
+
+		setCell('Status', 'Went');
+		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 0, failed: 1 });
+		const [w] = await writesTo('id4');
+		expect(w.held_at).not.toBeNull();
+		expect(w.written_at).toBeNull();
+		expect(cell('Status')).toBe('Went');
+	});
+
+	test('Went with place cells and count queues all cells in one write once the row ID arrives, respecting hand-typed place cells', async () => {
+		const { g, cell, setCell, readAt } = await withoutRowId();
+		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, place: 'time', time: 'Mornings', note: 'Shady corner' }, secs(1), { writer: g.writer })).toEqual({
+			ok: true,
+			next: 'thanks'
+		});
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+		const [before] = await forOrg(db, orgId).select(schema.shift_report, eq(schema.shift_report.booking_key, CASEY_NO_ID));
+		expect(before.w2_skipped).toBe(true);
+
+		setCell('ID', 'id4');
+		setCell(WGB, 'Maybe');
+		expect(await readAt(secs(2))).toMatchObject({ ok: true });
+		const queued = await writesTo('id4');
+		expect(queued).toHaveLength(1);
+		expect(queued[0].cells).toEqual({
+			Status: 'Went',
+			[NOTE]: 'Better time: Mornings · Shady corner',
+			[SR]: '34'
+		});
+		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
+		expect(cell('Status')).toBe('Went');
+		expect(cell(WGB)).toBe('Maybe');
+		expect(cell(NOTE)).toBe('Better time: Mornings · Shady corner');
+		expect(cell(SR)).toBe(34);
+		const [after] = await forOrg(db, orgId).select(schema.shift_report, eq(schema.shift_report.booking_key, 'row:id4'));
+		expect(after.w2_skipped).toBe(false);
+		const [booking] = await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, 'row:id4'));
+		expect(booking.with_circulator).toBe(34);
+
+		// A second import queues nothing more (not even Signatures reported).
+		expect(await readAt(secs(4))).toMatchObject({ ok: true });
+		expect(await writesTo('id4')).toHaveLength(1);
+	});
+
+	test('the report still finds its booking if shift_report.booking_key holds the old key after rekey', async () => {
+		const { g, cell, setCell, readAt } = await withoutRowId();
+		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, went: 'no' }, secs(1), { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
+		// Leave a dummy report at row:id4 temporarily or simulate shift_report.booking_key staying on CASEY_NO_ID while booking is already row:id4.
+		await forOrg(db, orgId).update(schema.booking, { source_key: 'row:id4', sheet_id: 'id4' }, eq(schema.booking.source_key, CASEY_NO_ID));
+		setCell('ID', 'id4');
+
+		expect(await readAt(secs(2))).toMatchObject({ ok: true });
+		const queued = await writesTo('id4');
+		expect(queued).toHaveLength(1);
+		expect(queued[0].cells).toEqual({ Status: 'No-show' });
+		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
+		expect(cell('Status')).toBe('No-show');
+
+		// A second import queues nothing more.
+		expect(await readAt(secs(4))).toMatchObject({ ok: true });
+		expect(await writesTo('id4')).toHaveLength(1);
 	});
 });
 
