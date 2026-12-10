@@ -31,14 +31,37 @@ describe('priority helper', () => {
 		expect(priorityOfSpot(source, 'Other Place', '2025-12-05')).toBeNull();
 	});
 
-	test('★ beats ◆ when both apply to the same place and date', () => {
+	test('the star and the tick on one spot make it a priority twice (C4)', () => {
 		const source = buildPrioritySource(
 			'2025-12-05',
 			[{ place: 'Example Market', date: '2025-12-06' }],
 			['Example Market']
 		);
-		expect(priorityOfSpot(source, 'Example Market', '2025-12-06')).toBe('star');
+		expect(priorityOfSpot(source, 'Example Market', '2025-12-06')).toBe('both');
 		expect(priorityOfSpot(source, 'Example Market', '2025-12-07')).toBe('place');
+	});
+
+	test('a spot that is a priority twice ranks above one with the star or the tick, which ranks above none (C4)', () => {
+		// Made-up places: one for each case on the same day and start.
+		const source = buildPrioritySource(
+			'2025-12-05',
+			[
+				{ place: 'Star Only Plaza', date: '2025-12-06' },
+				{ place: 'Both Market', date: '2025-12-06' }
+			],
+			['Tick Only Library', 'Both Market']
+		);
+		const spot = (place: string) => ({ id: place, priority: priorityOfSpot(source, place, '2025-12-06'), date: '2025-12-06', start: '09:00' });
+		const spots = ['No Priority Corner', 'Tick Only Library', 'Star Only Plaza', 'Both Market'].map(spot);
+		expect(spots.map((s) => s.priority)).toEqual([null, 'place', 'star', 'both']);
+		expect([...spots].sort(comparePrioritySpots).map((s) => s.id)).toEqual(['Both Market', 'Star Only Plaza', 'Tick Only Library', 'No Priority Corner']);
+		expect(priorityRank('both')).toBeLessThan(priorityRank('star'));
+		expect(priorityRank('both')).toBeLessThan(priorityRank('place'));
+		// A priority twice beats a single priority on an earlier date.
+		const early = { id: 'tick-early', priority: 'place' as const, date: '2025-12-05', start: '08:00' };
+		expect([early, spot('Both Market')].sort(comparePrioritySpots).map((s) => s.id)).toEqual(['Both Market', 'tick-early']);
+		expect(prioritySymbol('both')).toBe('★◆');
+		expect(priorityPrefix('both')).toBe('★◆ ');
 	});
 
 	test('ranks ★ before ◆ before earliest date and exposes ★ / ◆ symbols', () => {

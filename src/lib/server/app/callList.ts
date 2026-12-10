@@ -183,7 +183,7 @@ export type BoardCell = {
 	names: string[];
 };
 
-/** Places down the side, days across: the next 14 days' open spots, ★ then ◆ priority places first. */
+/** Places down the side, days across: the next 14 days' open spots, a priority twice (★◆), then ★, then ◆ priority places first. */
 export function openBoard(ctx: Awaited<ReturnType<typeof fitContext>>) {
 	const days = Array.from({ length: AHEAD_DAYS }, (_, i) => addDays(ctx.today, i));
 	const places = new Map<string, { key: string; name: string; star: boolean; priority: PriorityKind; quadrant: string | null; cells: BoardCell[] }>();
