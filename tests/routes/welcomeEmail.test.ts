@@ -79,8 +79,8 @@ describe("People's Welcome email sent column", () => {
 			const data = (await person.load(await eventFor(db, orgId, { path: `/people/${encodeURIComponent(key)}`, params: { key } }) as never)) as Record<string, unknown>;
 			return text(render(PersonPage as never, { props: { data, form: null } as never }).body);
 		};
-		expect(await draw(AVERY)).toContain('Welcome email sent Sent 2026-12-08');
-		expect(await draw(DEVON)).not.toContain('Welcome email sent');
+		expect(await draw(AVERY)).toContain('Email Status Sent 2026-12-08');
+		expect(await draw(DEVON)).not.toContain('Email Status');
 	});
 
 	test('a group migrated to Email Status stores chips and shows them on the person page', async () => {
@@ -89,7 +89,7 @@ describe("People's Welcome email sent column", () => {
 		const rows = await db.select().from(schema.person).where(eq(schema.person.org_id, migratedOrg));
 		expect(rows.find((p) => p.name === 'Avery Example')?.welcome_sent).toBe('4 Booked, Welcome');
 		const data = (await person.load(await eventFor(db, migratedOrg, { path: `/people/${encodeURIComponent(AVERY)}`, params: { key: AVERY } }) as never)) as Record<string, unknown>;
-		expect(text(render(PersonPage as never, { props: { data, form: null } as never }).body)).toContain('Welcome email sent 4 Booked, Welcome');
+		expect(text(render(PersonPage as never, { props: { data, form: null } as never }).body)).toContain('Email Status 4 Booked, Welcome');
 	});
 });
 

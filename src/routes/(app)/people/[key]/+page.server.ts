@@ -244,7 +244,7 @@ export const load: PageServerLoad = async (event) => {
 			value: (found.person as Record<string, unknown>)[k] as string | null
 		})),
 		editing: event.url.searchParams.get('edit') === '1' && moved,
-		// Requested buddy: organizers see the name and who it matches; in a synced group it is changed on People.
+		// Requested buddy: organizers see the name and who it matches; a synced group reads Shifts' Buddy column.
 		buddy: {
 			...(await buddyLine(getDb(), org.id, key)),
 			workbook: moved ? null : workbookLink(org.workbook_id),
