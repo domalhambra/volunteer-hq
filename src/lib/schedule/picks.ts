@@ -1,3 +1,5 @@
+import { narrowParams, narrowsNothing, parseSpotNarrow, type SpotNarrow } from './spotFilter';
+
 /**
  * The volunteer's picks, carried in the address until Book. Pure: the page
  * reads them from the query and writes them back with picksQuery.
@@ -9,6 +11,8 @@ export type Picks = {
 	sheets: SheetsPick | null;
 	swap: string | null;
 	day: string | null;
+	/** The booking area's day, time and ward filters (left out when none is set), kept in every link so they stay on. */
+	filter?: SpotNarrow;
 };
 
 const STEPS = ['pick', 'sheets', 'check'] as const;
@@ -32,7 +36,8 @@ export function readPicks(q: URLSearchParams, open: Set<string>): Picks {
 		const how = HOW.find((h) => h === q.get('how'));
 		if (count > 0 && how) sheets = { have: false, count, how };
 	}
-	return { shifts, step, sheets, swap: q.get('swap') || null, day: q.get('day') || null };
+	const filter = parseSpotNarrow(q);
+	return { shifts, step, sheets, swap: q.get('swap') || null, day: q.get('day') || null, ...(narrowsNothing(filter) ? {} : { filter }) };
 }
 
 /** The query string for picks, without a leading "?". Empty values are left out. */
@@ -49,6 +54,7 @@ export function picksQuery(p: Picks): string {
 	}
 	if (p.swap) q.set('swap', p.swap);
 	if (p.day) q.set('day', p.day);
+	if (p.filter) for (const [k, v] of narrowParams(p.filter)) q.set(k, v);
 	return q.toString();
 }
 
