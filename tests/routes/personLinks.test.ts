@@ -314,6 +314,16 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(body)).toContain("I changed my mind, don't cancel gives you the spot again. See open spots shows other times you could take.");
 		expect(text(body)).not.toContain('Could another time work?');
 	});
+
+	test('a second cancel on an already cancelled booking goes to the done page with no error', async () => {
+		const token = await personToken(db, orgId, BLAKE);
+		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
+		const url = `/v/${token}/cant?booking=${encodeURIComponent(key)}`;
+		await outcome(async () => cant.actions.cancel((await ev(token, url)) as never));
+		const again = await outcome(async () => cant.actions.cancel((await ev(token, url)) as never));
+		expect(JSON.stringify(again)).not.toContain('already said they cannot make it');
+		expect(JSON.stringify(again)).toContain('done=1');
+	});
 });
 
 describe('a volunteer own link in a synced group', () => {

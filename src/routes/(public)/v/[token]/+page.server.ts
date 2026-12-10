@@ -268,7 +268,7 @@ export const load: PageServerLoad = async (event) => {
 		check: picked.map((s) => ({ ...shiftRow(s, 'picked'), day: dayMonthWords(s.date), removeHref: linkTo(token, removePick({ ...picks, day: null }, s.key)) })),
 		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, withBuddy(sheets && !sheets.have ? 'want=need' : '')),
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, needsSheets ? withBuddy(sheets && !sheets.have ? 'want=need' : '') : ''),
-		sheetsWords: sheets ? sheetWords(sheets) : null,
+		sheetsWords: sheets ? sheetWords(sheets, picked.length) : null,
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
 		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
@@ -280,7 +280,7 @@ export const load: PageServerLoad = async (event) => {
 		savedSheets: (() => {
 			const keys = new Set(doneKeys.map((k) => live.find((m) => m.shift.key === k)!.bookingKey));
 			const plan = plans.find((p) => keys.has(p.booking_key) && (p.has === 'pickup' || p.has === 'dropoff') && p.sheets !== null);
-			return plan ? sheetWords({ have: false, count: plan.sheets!, how: plan.has as 'pickup' | 'dropoff' }) : null;
+			return plan ? sheetWords({ have: false, count: plan.sheets!, how: plan.has as 'pickup' | 'dropoff' }, doneKeys.length) : null;
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
@@ -309,15 +309,15 @@ function buddyQuery(b: BuddyAnswer): string {
 
 /** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
-	if (b.answer === 'no') return 'No.';
-	if (b.answer === 'yes') return 'Yes.';
+	if (b.answer === 'no') return 'Alone.';
+	if (b.answer === 'yes') return 'With a buddy, if somebody is available.';
 	return null;
 }
 
 /** The sheets answer in words, on Check and book (4.3). */
-function sheetWords(a: NonNullable<Picks['sheets']>): string {
+function sheetWords(a: NonNullable<Picks['sheets']>, shifts: number): string {
 	if (a.have) return 'You already have sheets.';
-	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? "you can pick them up. You'll hear from us to schedule pickup" : "you will need them dropped off. You'll hear from us to schedule drop-off"}.`;
+	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. ${shifts > 1 ? "Your shifts won't" : "Your shift won't"} be confirmed until someone calls you to schedule the sheet ${a.how === 'pickup' ? 'pickup' : 'drop-off'}.`;
 }
 
 type Group = Awaited<ReturnType<typeof who>>['group'];

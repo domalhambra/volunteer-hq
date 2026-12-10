@@ -11,12 +11,12 @@
 </script>
 
 <fieldset class="q">
-	<legend class="l">Want a buddy?</legend>
+	<legend class="l">If somebody is available, would you prefer to go with a buddy or alone?</legend>
 	<div class="yn">
 		<input type="radio" id="buddy-yes" name="buddy" value="yes" {form} checked={answer === 'yes'} />
-		<label class="choice" for="buddy-yes">Yes</label>
+		<label class="choice" for="buddy-yes">With a buddy</label>
 		<input type="radio" id="buddy-no" name="buddy" value="no" {form} checked={answer === 'no'} />
-		<label class="choice" for="buddy-no">No</label>
+		<label class="choice" for="buddy-no">Alone</label>
 		{#if name}
 			<div class="mate">
 				<label for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>

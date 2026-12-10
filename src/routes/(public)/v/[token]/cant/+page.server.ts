@@ -59,6 +59,9 @@ export const actions: Actions = {
 		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
 		const { key } = found;
+		// A double tap: already off this shift is the same done page, with no error box.
+		const mine = await myShifts(getDb(), found.group, found.person.source_key, new Date());
+		if (mine.find((x) => x.bookingKey === key)?.state === 'cancelled') redirect(303, self(event.params.token, key, true));
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'cancel', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, self(event.params.token, key, true));

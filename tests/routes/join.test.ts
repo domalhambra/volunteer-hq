@@ -667,7 +667,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		for (const table of [schema.sheet_run, schema.sheet_request, schema.person, schema.signup_answer]) {
 			expect(JSON.stringify(await db.select().from(table))).not.toContain('Sample St');
 		}
-		expect(text(html(s.data, null))).toContain("You'll hear from us to schedule drop-off.");
+		expect(text(html(s.data, null))).toContain("You'll hear from us soon to schedule drop-off.");
 		expect(text(html(await loadAt('?when=2w'), null))).toContain('I will need them dropped off');
 	});
 
@@ -734,7 +734,7 @@ describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
 	test('the form shows Want a buddy? with Yes, No and the optional name box, in the sign-up form', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(text(body)).toContain('Want a buddy?');
+		expect(text(body)).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
 		expect(text(body)).toContain('Anyone in mind? (optional)');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
