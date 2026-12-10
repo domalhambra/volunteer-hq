@@ -16,7 +16,7 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 | No | Not volunteering. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None |
 | Blank | No status yet. | Nobody | A row with nothing typed. | None |
 
-- "Not called" and "New Signup" are older words. The plan removes New Signup once no row holds it. To confirm: whether Not called stays.
+- "Not called" and "New Signup" are older words. Not called is gone: a person nobody has called yet has a blank Status (Dom, 2026-12-09). The plan removes New Signup once no row holds it.
 - The Welcome script reads only Onboarding call done. Spaces and case do not matter.
 
 ## 2. Shifts Status (Shifts column H)
@@ -82,7 +82,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 
 ## 6. Columns that send an email
 
-Editing these can send an email. Their headers get the "sends email" fill. To confirm: the fill's color, which is not picked yet.
+Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).
 
 - People B Status: Onboarding call done sends the Welcome email.
 - People AG Web app link: filling it for someone at Onboarding call done sends the Welcome email.
