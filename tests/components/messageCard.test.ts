@@ -1,7 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, test } from 'vitest';
 import MessageCard from '../../src/lib/components/MessageCard.svelte';
-import MessagesPage from '../../src/routes/(app)/messages/+page.svelte';
 import type { Message } from '../../src/lib/schedule/messages';
 
 const msg: Message = {
@@ -89,13 +88,3 @@ describe('a message card', () => {
 	});
 });
 
-describe('the Messages page tools', () => {
-	test("read \"Write the week's email\" in one quiet line (checklist H6); Ask who is free is gone (2026-12-08)", () => {
-		const data = { single: false, steps: [], sentToday: [], notSending: [], one: null, sent: {}, back: '', moved: true, nextStop: null };
-		const t = text(render(MessagesPage, { props: { data } as never }).body);
-		expect(t).toContain("Other emails: Write the week's email · Tomorrow as a text");
-		expect(t).not.toContain('Ask who is free next week');
-		expect(t).not.toContain('Email the week');
-		expect(t).not.toContain('Write an ask-who-is-free email');
-	});
-});

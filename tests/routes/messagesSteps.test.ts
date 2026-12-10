@@ -22,6 +22,8 @@ import * as layout from '../../src/routes/(app)/+layout.server';
 import Layout from '../../src/routes/(app)/+layout.svelte';
 import { params } from '../../src/params';
 import { togetherNames } from '../../src/lib/schedule/steps';
+import { personToken } from '../../src/lib/server/app/tokens';
+import { controls } from '../helpers/html';
 
 // The made-up workbook only. On Wednesday evening, Dec 3, two reminders wait for
 // Thursday: Avery at Example Market (9 am) and Casey at Sample Library (7:30 pm).
@@ -97,8 +99,9 @@ describe('the step home', () => {
 	});
 
 	test('the next one due soon is amber', async () => {
-		const html = await drawHome();
-		expect(html).toMatch(/class="next soon[^"]*"[^>]*>Next: Avery/);
+		const data = (await home.load((await eventFor(db, orgId, { path: '/messages' })) as never)) as { steps: { slug: string; next: { name: string; soon: boolean } | null }[] };
+		expect(data.steps.find((s) => s.slug === 'remind')?.next).toMatchObject({ name: 'Avery', soon: true });
+		expect(text(await drawHome())).toMatch(/Next: Avery\./);
 	});
 
 	test('one quiet line holds the other emails, and the top has no keys', async () => {
@@ -361,16 +364,19 @@ describe('what stays', () => {
 	test('/messages/link still loads', async () => {
 		await db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 		const data = (await link.load((await eventFor(db, orgId, { path: `/messages/link?person=${encodeURIComponent('email:avery@example.org')}` })) as never)) as {
-			message: { subject: string };
+			message: { subject: string; body: string; to: string[] };
 		};
-		expect(data.message.subject).toBeTruthy();
+		const token = await personToken(db, orgId, 'email:avery@example.org');
+		expect(data.message.to).toEqual(['avery@example.org']);
+		expect(data.message.subject).toBe('Your shifts, in one place');
+		expect(data.message.body).toMatch(/^Hi Avery\. This is your scheduling link/);
+		expect(data.message.body).toContain(`\n\nhttp://localhost/v/${token}\n\n`);
 	});
 });
 
 describe('the menu pill', () => {
-	test('the layout carries the waiting count for an organizer, and none for a viewer', async () => {
-		const org = (await layout.load((await eventFor(db, orgId, { path: '/schedule' })) as never)) as { frame: { waiting: number | null } };
-		expect(org.frame.waiting).toBe(2);
+	// The organizer's count is tests/routes/offersOnce.test.ts.
+	test('the layout carries no waiting count for a viewer', async () => {
 		const viewer = (await layout.load((await eventFor(db, orgId, { path: '/schedule', role: 'viewer' })) as never)) as { frame: { waiting: number | null } };
 		expect(viewer.frame.waiting).toBeNull();
 	});
@@ -379,8 +385,9 @@ describe('the menu pill', () => {
 		const frame = { orgName: 'Made-up Group', who: 'a@example.test', role: 'organizer', mode: 'mirror', petitionOn: true, lastMatched: '', readError: null, toFix: null, workbook: null, flash: null };
 		const draw = (waiting: number | null) =>
 			render(Layout, { props: { data: { frame: { ...frame, waiting } }, children: createRawSnippet(() => ({ render: () => '<main>page</main>' })) } as never }).body;
-		expect(text(draw(2))).toContain('Messages 2');
-		expect(draw(2)).toMatch(/href="\/messages"[^>]*>Messages\s*(<!--[^>]*-->)?\s*<span class="tag new"[^>]*>2<\/span>/);
-		expect(draw(0)).not.toContain('class="tag new"');
+		const messagesLink = (waiting: number | null) => controls(draw(waiting)).find((c) => c.attrs.href === '/messages');
+		expect(messagesLink(2)?.text).toBe('Messages 2 waiting');
+		expect(messagesLink(0)?.text).toBe('Messages');
+		expect(messagesLink(null)?.text).toBe('Messages');
 	});
 });

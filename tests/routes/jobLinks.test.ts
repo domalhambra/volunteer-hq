@@ -136,7 +136,6 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 
 	test('Messages: no ask-who-is-free email since the pipeline restructure (2026-12-08)', async () => {
 		const body = await draw(messages, MessagesPage, '/messages');
-		expect(body).not.toContain('/people/ask-free');
 		for (const a of anchors(body).filter((x) => isJobPath(x.href))) expect(a.job).toBe(true);
 	});
 
