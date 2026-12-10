@@ -49,15 +49,16 @@ describe('booking', () => {
 		expect(group.first_change_at).not.toBeNull();
 	});
 
-	test('a full shift refuses, and a pencil-in holds a spot', async () => {
-		expect(await place(DEVON, MARKET_THU)).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
-	});
-
-	test('two people for the last spot at once: one wins', async () => {
+	test('two people for the last spot at once: one wins; a full shift refuses, and a pencil-in holds a spot', async () => {
 		await addShift('shift:last', '2025-12-06', '09:00', '10:00', 1);
 		const results = await Promise.all([place(DEVON, 'shift:last'), place(CASEY, 'shift:last')]);
 		expect(results.filter((r) => r.ok)).toHaveLength(1);
 		expect(results.find((r) => !r.ok)).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
+		// One spot, pencilled in: the spot is held, so a booking is refused.
+		await addShift('shift:pencil', '2025-12-07', '11:00', '12:00', 1);
+		expect(await place(CASEY, 'shift:pencil', true)).toMatchObject({ ok: true });
+		expect((await bookingOf(CASEY, 'shift:pencil')).state).toBe('pencilled');
+		expect(await place(DEVON, 'shift:pencil')).toEqual({ ok: false, why: 'This shift is full. Every spot is taken.' });
 	});
 
 	test('an overlapping shift is refused and named; a pencil-in counts', async () => {
