@@ -1,0 +1,187 @@
+# Shifts Status build: design
+
+Status: draft for Dom's yes (2026-12-09). Nothing here is built.
+
+Source: Dom's walkthrough with Lea on 2026-12-09 and Dom's decisions after it. The meeting notes and the ripple maps live outside the repo, because they quote real volunteers. This spec carries what the build needs. Its plan is `docs/superpowers/plans/2026-12-09-shifts-status-build.md`.
+
+The workbook, its Apps Script and the web app all match status words exactly. So the three ship together, in the order the plan gives.
+
+## 1. The Shifts Status list (Shifts H)
+
+| Value | Meaning | Who sets it | Held? | Email |
+|---|---|---|---|---|
+| Tentative | Not confirmed yet: a phone ask, or an online booking that needs sheets | Lea by hand; the self-scheduler on "I need sheets"; the app's Pencil in | Yes | None at booking |
+| Confirmed, sheets scheduled | Confirmed; a drop-off or pickup has a date | The script, when a date goes into the Sheet log scheduled column (section 3); or Lea by hand | Yes | Confirmation, once |
+| Confirmed with sheets | Confirmed and holding sheets | The self-scheduler on "I already have sheets"; or Lea by hand | Yes | Confirmation, once (none if it already went) |
+| Went | Went | The after-shift report, or Lea | No | None; stops After-shift |
+| No-show | Didn't go | The after-shift report, or Lea | No | None; stops After-shift |
+| Rescheduled | Unchanged | Unchanged | No | None |
+| Cancelled | Unchanged | Unchanged | No | None |
+
+Asked and plain Confirmed leave the dropdown.
+
+- Old rows: the readers still accept "Asked" (as Tentative) and "Confirmed" (as a confirmed value), so a row typed before the change is not dropped. The live migration (plan, step L4) rewrites the old words anyway.
+- Pencil in writes Tentative. The lapse at shift start (`book.ts` `lapsePencils`, which finds rows by the word Asked) goes. Lea calls Tentative people instead. **Dom to confirm.**
+- A rebook after a cancel is like any self-scheduler booking: the sheets answer decides the status.
+- "I need more sheets" on a confirmed shift leaves the status alone. The new Sheet log row tracks the sheets.
+- No sheets column on Shifts. The two confirmed values carry it.
+
+## 2. Shifts I becomes "Emails sent"
+
+Shifts I "Day-before call" (Reached, Left message) becomes **Emails sent**. Day-before calls are gone.
+
+- The cell is a multi-select chip dropdown with three chips: **Confirmation**, **Day-before**, **After-shift**.
+- Each chip the script writes also adds a dated line to the cell's note, like People AD Email Status: "Confirmation sent 2026-12-10" or "Day-before drafted 2026-12-11".
+- The chips are the script's no-repeat record for Shifts emails. They replace the Script Properties record (`emailsDone:` buckets) and `emailsToken`.
+- A chip on the row means that email will not go. Clearing a chip resends it on the next run, if it is still due. Adding a chip by hand blocks it.
+- A mode that is Off writes no chip. The email simply does not go, and a later switch to Draft or Send sends what is due at that moment. Before switching Confirmation on, Lea adds the Confirmation chip to any row that should not get one.
+- The install baseline (`installEmailTriggers`) writes no Shifts chips. Every Shifts email has been Off since the start, so nothing has gone, and nothing should be marked as gone. **Dom to confirm.**
+- A copied row starts blank. `reopenCancelledSpot_` and Repeat last week leave Emails sent empty, and the app clears it when it fills an open row with a person.
+- One edge stays. If Lea types a different volunteer over a row that already has chips, the chips block the new person's emails. The fix is to clear the chips; the I1 note says so.
+- The header gets the "sends email" fill (section 7).
+
+The app reads it as an optional header, as it read Day-before call. Three spots change: `shape.ts` optional list, `tabs/shifts.ts` (`dayBeforeCall` becomes `emailsSent`, still unused), and `exportBook.ts` (exports blank).
+
+## 3. The confirmation trigger
+
+Lea types one date in one place. The Sheet log scheduled column (E, section 4) is that place.
+
+- When a Sheet log row has a date in E, every Shifts row whose Stack ID (Shifts Q) is that row's ID, whose Status is Tentative, and whose shift has not started, moves to "Confirmed, sheets scheduled".
+- The move is a pure function in `EmailsCore.js`, `emailsConfirmMoves(shifts, stacks, now)`, which returns the rows to change. Three callers run it, so it works whether or not the email triggers are installed:
+  - the simple `onEdit` in `Code.js`, when the edit touches Sheet log E (an instant move while Lea watches);
+  - `onEditEmails`, first, before it plans the emails;
+  - `runEmails`, the 5-minute run, first (it catches dates the app writes through the API, which fire no edit trigger).
+- The move is idempotent, so all three running is safe.
+- A shift with no Stack ID is not moved. A phone booking that Lea types by hand gets its status by hand.
+- To undo a move, Lea clears E and sets the status back. If E keeps its date, the next run moves the row again.
+- The app stops writing E (section 4). So a volunteer's answer never confirms a shift. Only Lea's date does.
+
+## 4. Sheet log columns and steps
+
+Dom asked for column names that match the step words one for one. Lea's steps: Need sheets, Drop-off/pickup scheduled, In use, Due for pickup, Collection scheduled, Collected.
+
+**Proposed headers.** Dom settles these before the build.
+
+| Col | Today | Proposed | Step it drives |
+|---|---|---|---|
+| E | Plan to deliver | **Drop-off/pickup scheduled** | Drop-off/pickup scheduled |
+| G | Deliver to | **Handoff location** (decided) | none |
+| H | Delivered on | **In use since** | In use |
+| I | Due back | **Collection scheduled** | Collection scheduled |
+| J | Due for pickup (formula) | unchanged | Due for pickup |
+| M | Picked up on | **Collected on** | Collected |
+| new | none | **Delivery instructions** (decided), inserted after G | none |
+
+- Why I is "Collection scheduled" and not "Pickup scheduled" (Dom's earlier name): "pickup" already means the volunteer picking sheets up, in "Drop-off/pickup scheduled". Two meanings of one word in one tab is the confusion Dom asked to remove.
+- Recommended in the same sitting: K "Who picks up" becomes **Who collects**, and L "Pick up at" becomes **Collect at**. Same reason; with the alias mechanism the cost is two alias lines and two header edits.
+
+**The Status formula (B1), new words, furthest step wins:**
+
+1. P Signatures verified filled: **Verified**
+2. O Signatures counted filled: **Counted**
+3. M Collected on filled: **Collected**
+4. I Collection scheduled filled, and H filled: **Collection scheduled**
+5. H filled and J on or before today: **Due for pickup**
+6. H filled: **In use**
+7. E filled: **Drop-off/pickup scheduled**
+8. otherwise: **Need sheets**
+
+- The steps carry no numbers. Numbering goes to Friday's meeting with Lea, and a number can be added later without breaking any formula that matches by prefix.
+- Counted and Verified replace "4a Needs count", "4b Needs verify" and "Done · Verified". The rule is unchanged; only the words change.
+- Due for pickup covers today's "Pickup due" and "Pickup overdue". Home's sheets lists keep showing "overdue" from J's date.
+- J "Due for pickup" keeps its formula: a date in I wins, otherwise the day after the stack's last held shift. It reads the held words, so the confirmed values count as held there (section 6).
+- What moves a row to In use (typing H today) and to Collection scheduled (typing I) is unchanged. Friday's meeting may change it.
+
+**The app's Sheet log writes** (`src/lib/server/sync/sheetLog.ts`):
+
+- E is never written. `answerCells` and the named-giver path stop filling Plan to deliver.
+- G Handoff location gets the place: the People address, "At the shift, from …" or "From …". The People Drop-off instructions go into Delivery instructions when that column exists, and stay in G when it does not.
+- I is written as today (the organizer's chosen collection day), under its new name.
+- Renames go through `HEADER_ALIASES` in `src/lib/workbook/shape.ts`. The new name is canonical and the old one still reads. So the app can deploy before the sheet is renamed.
+- `src/lib/server/app/stages.ts` `STAGES` and `stageOf` take the same eight words and the same order as B1. Its due day becomes: I if typed, otherwise the day after the stack's last held shift, otherwise In use since plus the overdue days. That matches J.
+
+## 5. Emails
+
+The email kinds after the build (`EMAILS_KINDS` in `EmailsCore.js`):
+
+| Key | Template | Chip on Shifts I | Due when |
+|---|---|---|---|
+| `booked` | You're booked | Confirmation | A confirmed value, on a shift that has not started |
+| `reminder` | Day-before reminder (merged) | Day-before | Any held value, the day before, from the reminder time |
+| `report` | How did it go? | After-shift | Any held value, from the report time the day after, through day 5 |
+| `ask`, `link` | unchanged (menu only) | none | unchanged |
+
+- **Held** (`emailsHeld_`) means a name plus Tentative, "Confirmed, sheets scheduled" or "Confirmed with sheets"; legacy Confirmed reads as confirmed. **Confirmed** (`emailsConfirmed_`, new) means a held row with either confirmed value.
+- Tentative gets no You're booked. It still gets the day-before reminder and How did it go?, because there are no calls the day before any more, and a Tentative person may have gone.
+- The two reminders merge into one, `reminder`. `reminder-confirmed` leaves `EMAILS_KINDS`, `EMAILS_AUTO`, `Code.js` `jumpToEmail_`, and the Email templates tab. The merged template allows the union of the two fill-in lists. "yes or no link" becomes allowed, not required. The Email templates row keeps the "See you tomorrow" text from reminder-confirmed as its starting point; Lea rewrites it later (step 10 of the work plan).
+- People AD Email Status chips stay as they are. They are the per-person history. Shifts I is the per-shift record that decides.
+- `Code.js` `jumpToEmail_` drops reminder-confirmed, reminder-place and runner.
+- App: `src/lib/schedule/templates.ts` makes `reminder-confirmed`, `reminder-place` and `runner` optional. So the template audit (work plan step 9) can delete those rows without the app listing a missing template. Messages offers one reminder (`src/lib/server/app/outbox.ts`, the split on state goes).
+
+## 6. Workbook formulas and look
+
+| Where | Change |
+|---|---|
+| Shifts H2:H validation | The seven values in section 1 |
+| Shifts H colour rules | Tentative keeps the yellow fill; both confirmed values take the old Confirmed look; Asked and Confirmed rules go |
+| Shifts H1 note | The new list and who sets each value; that a Sheet log date confirms |
+| Shifts I | Header "Emails sent"; chip validation (Confirmation, Day-before, After-shift), multi-select; the old Reached and Left message values cleared; I1 note on what a chip means |
+| Home A36 | The "· Call today" mark goes. The keep rule is unchanged |
+| Calendar data A2 | ✓ for either confirmed value or Went; ? for Tentative. Asked leaves the test |
+| Problems H4 | "No status: set Tentative"; "Status still says" matches the three held values |
+| Sheet log B1 | The formula in section 4 |
+| Sheet log B colour rules | Keyed on the new words |
+| Home A156 | Ranks by the new list (Due for pickup, Collection scheduled, Need sheets, Drop-off/pickup scheduled, In use, Collected, Counted, Verified, overdue first through J), and drops the `^(3/4\|2/4)` and `^1/4` prefix tests for exact words |
+| Home 2 D10, E10 | Count the new words |
+| Home B156:B185 colour rules | Keyed on the new words |
+| Sheet log headers and notes | Section 4; the new Delivery instructions column after G, with a note |
+| Developer Decoded | The status list, the confirmation trigger, Emails sent, the Sheet log steps and the sends-email columns |
+| `Code.js` `vhqApplyHighlights_` | Checked against Home's changed sections |
+
+Cells that test "not Cancelled, Rescheduled or No-show" (Home A16, A60, A125, A148, B191, Calendar I4, Sheet log J and N, Places L and N) need no change. They already count every other word as held.
+
+## 7. The "sends email" header fill
+
+The fill is approved. The colour itself is not picked yet. The build picks it from the colour key with the key's own contrast and separation check, per the colour standard. It adds one entry to the key, and shows Dom the value before any live edit.
+
+The fill goes on row 1 of every column whose edit can send an email:
+
+- People B Status and People AG Web app link (Welcome);
+- Shifts H Status (Confirmation, and stops After-shift);
+- Shifts I Emails sent (clearing a chip resends);
+- Sheet log E Drop-off/pickup scheduled (confirms, then Confirmation).
+
+Each gets a note line: "Sends an email: …".
+
+## 8. Places time (L-46)
+
+Free-text Hours gives way to three columns:
+
+- **Start time** and **End time**: dropdowns in half-hour steps, the same list as Shifts B and C.
+- **Hours**: kept under that name, as a grey formula that joins them ("10:00 AM – 2:00 PM"). The app's required header is still there, so an old app keeps reading.
+
+App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the tab has them (optional headers), and falls back to Hours. `exportBook.ts` writes Start time and End time. The live step copies today's typed Hours into Start time and End time row by row, then puts in the formula.
+
+`SetupCopy.js` writes Hours for suggested places, a path that is dormant (L-52). It changes to write Start time and End time. The ward session also edits `SetupCopy.js`, so this edit waits for its push and goes in after a pull.
+
+## 9. The web app, by file
+
+- `src/lib/workbook/cells.ts`: STATUSES map tentative to `booked`; "confirmed, sheets scheduled", "confirmed with sheets" and legacy confirmed to `confirmed`; legacy asked to `booked`.
+- `src/lib/server/app/book.ts`: `placeIn` writes Tentative, or "Confirmed with sheets" when the volunteer has sheets in hand. Pencil in writes Tentative. The ask-link yes and put-back write Tentative. `askedByApp` and `lapsePencils` go (Dom to confirm). `CONFIRM_LATER` words lose the check-in.
+- `src/lib/server/sync/outbox.ts`: `STATUS_OVER` takes the three held words plus legacy Confirmed, so Went and No-show still write over them.
+- `src/lib/server/app/report.ts`, `src/lib/server/app/after.ts`: unchanged words (Went, No-show), checked against the new `STATUS_OVER`.
+- `src/lib/schedule/personWords.ts`: "No reply" and the day-before check-in words go; Tentative reads "Not confirmed yet", the confirmed values read "Confirmed".
+- `src/lib/server/sync/sheetLog.ts`, `src/lib/workbook/tabs/sheetLog.ts`, `src/lib/server/app/stages.ts`: section 4.
+- `src/lib/workbook/shape.ts`: aliases for the renamed Sheet log headers; Delivery instructions, Emails sent, Start time and End time optional.
+- `src/lib/schedule/templates.ts`, `src/lib/server/app/outbox.ts`: section 5.
+- `src/lib/workbook/tabs/places.ts`, `src/lib/server/app/exportBook.ts`: section 8.
+- The volunteer-facing words (`src/lib/schedule/moreWords.ts`, `src/lib/schedule/sheetsTag.ts`, the volunteer page) belong to the self-scheduler session. This build tells it when the values land and does not edit those files.
+- Tests: every test that pins Asked, Tentative, Confirmed, Plan to deliver, Deliver to, Due back, Picked up on, Day-before call, the old stage words or reminder-confirmed, in `tests/` and in the script's tests.
+- Docs: `docs/decisions.md` (new entry; it supersedes the 2026-12-09 entry that kept the no-repeat record off Shifts), `docs/handbook.md`, `docs/runbooks/workbook-email-sender.md`, `docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md`.
+
+## 10. Out of scope
+
+- Volunteer-page wording ("won't be confirmed until …"): the self-scheduler session.
+- Wards: the ward session.
+- Home review, Sheet log numbering, the In use and Collection scheduled triggers: Friday with Lea.
+- Turning any email mode on: after Dennis installs the triggers on Dec 10, and only with Dom's yes.
