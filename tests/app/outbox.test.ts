@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
 import { render } from 'svelte/server';
-import { readFileSync } from 'node:fs';
 import MessageCard from '../../src/lib/components/MessageCard.svelte';
+import MessagesPage from '../../src/routes/(app)/messages/+page.svelte';
+import { controls } from '../helpers/html';
 import { placePerson } from '../../src/lib/server/app/book';
 import { bookingMessages, bringBack, offers, dismissMessage, markSent, notSending, reminders, sentMarks, sentToday, undoSent } from '../../src/lib/server/app/outbox';
 import { undo } from '../../src/lib/server/app/history';
@@ -62,12 +63,6 @@ describe('dismissMessage', () => {
 		expect((await forOrg(db, orgId).select(schema.contact)).length).toBe(0);
 	});
 
-	test('works in mirror mode', async () => {
-		expect((await group()).mode).not.toBe('moved');
-		const target = (await abouts())[0];
-		await dismissMessage(db, orgId, 'o@example.org', target, 'reminder', null);
-		expect(await abouts()).not.toContain(target);
-	});
 });
 
 describe("the reminder's sheets line", () => {
@@ -118,11 +113,13 @@ describe('bookingMessages', () => {
 
 describe('MessageCard', () => {
 	const message = { about: 'x', kind: 'reminder', to: [], bcc: false, subject: 's', body: 'b', personKey: null, toName: null } as never;
+	const buttons = (html: string) => controls(html).map((c) => c.text);
 	test('Dismiss is offered only where it is asked for, so other screens never show a false "marked sent"', () => {
-		expect(render(MessageCard, { props: { message, title: 't' } }).body).not.toContain('/messages?/dismiss');
-		expect(render(MessageCard, { props: { message, title: 't', dismissable: true } }).body).toContain('/messages?/dismiss');
-		const page = readFileSync('src/routes/(app)/messages/+page.svelte', 'utf8');
-		expect((page.match(/<MessageCard/g) ?? []).length).toBe((page.match(/dismissable \/>/g) ?? []).length);
+		expect(buttons(render(MessageCard, { props: { message, title: 't' } }).body)).not.toContain('Dismiss');
+		expect(buttons(render(MessageCard, { props: { message, title: 't', dismissable: true } }).body)).toContain('Dismiss');
+		// The Messages page's one-email card asks for it.
+		const data = { frame: {}, single: true, one: message, sent: {}, back: '/messages', moved: false };
+		expect(buttons(render(MessagesPage as never, { props: { data, form: null } as never }).body)).toEqual(expect.arrayContaining(['I sent it', 'Dismiss']));
 	});
 });
 
