@@ -136,7 +136,7 @@ The email kinds after the build (`EMAILS_KINDS` in `EmailsCore.js`):
 | Home B156:B185 colour rules (P3-30) | Keyed on the new words |
 | Sheet log headers and notes | Section 4; the new Delivery instructions column after G, with a note |
 | Sheet log filter view Needs action (P3-29) | Hides rows whose B is Verified, in place of rows starting "Done" |
-| Shifts Caller note (P3-11) | Drops "the day-before call": Caller owns the call after booking |
+| Shifts Caller (P3-11) | The column is deleted (Dom and Lea, 2026-12-09), found by header, after the app stops reading it. Its dropdown source on Home data stays unless nothing else uses it |
 | Developer Decoded (P3-32) | The status list, the confirmation trigger, Emails sent, the Sheet log steps and the sends-email columns |
 | `Code.js` `vhqApplyHighlights_` | Checked against Home's changed sections |
 
@@ -177,6 +177,7 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 - `src/lib/schedule/personWords.ts`: "No reply" and the day-before check-in words go; Tentative reads "Not confirmed yet", the confirmed values read "Confirmed".
 - `src/lib/server/sync/sheetLog.ts`, `src/lib/workbook/tabs/sheetLog.ts`, `src/lib/server/app/stages.ts`: section 4.
 - `src/lib/workbook/shape.ts`: aliases for the renamed Sheet log headers; Delivery instructions, Emails sent, Start time and End time optional.
+- Caller: `shape.ts` drops it from the Shifts optional list, `tabs/shifts.ts` stops reading it into `deliverer`, and `exportBook.ts` stops writing it.
 - `src/lib/schedule/templates.ts`, `src/lib/server/app/outbox.ts`: section 5.
 - `src/lib/workbook/tabs/places.ts`, `src/lib/server/app/exportBook.ts`: section 8.
 - The volunteer-facing words (`src/lib/schedule/moreWords.ts`, `src/lib/schedule/sheetsTag.ts`, the volunteer page) belong to the self-scheduler session. This build tells it when the values land and does not edit those files.
