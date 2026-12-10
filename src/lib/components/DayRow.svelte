@@ -36,7 +36,7 @@
 	} = $props();
 
 	const first = (short: string) => short.split(' ')[0];
-	const WORD_CLASS = { Confirmed: 'tag ok', Tentative: 'tag', Booked: 'tag', New: 'tag new' } as const;
+	const WORD_CLASS = { Confirmed: 'tag ok', 'Not confirmed yet': 'tag', Tentative: 'tag', Booked: 'tag', New: 'tag new' } as const;
 	/** Whether a person has anything to put in their Change menu in this mode. */
 	const hasMenu = (state: string) => canAnswer && (moved || state === 'pencilled' || state === 'booked' || state === 'confirmed');
 </script>
@@ -74,15 +74,7 @@
 								{#if p.plusOne}<span class="plus" title="Bringing one more person">+1</span>{/if}
 								{#if p.buddy}<span class="quiet">with {p.buddy}</span>{:else if p.wantsBuddy}<span class="quiet">wants a buddy</span>{/if}
 							</span>
-							{#if word === 'No reply' && organizer && showPeople}
-								<a class="key key-action reach" href={withFrom(`/people/${encodeURIComponent(p.personKey)}/call`, from ?? back)} data-job>
-									<span class="lamp" aria-hidden="true"></span><span class="reach-word">No reply</span> · Call{' '}<span class="sr">or text {p.name}</span>
-								</a>
-							{:else if word === 'No reply'}
-								<span class="tag alert">No reply</span>
-							{:else}
-								<span class={WORD_CLASS[word]}>{word}</span>
-							{/if}
+							<span class={WORD_CLASS[word]}>{word}</span>
 							{#if organizer && p.sheet}<SheetTag words={p.sheet.words} tone={p.sheet.tone} />{/if}
 							{#if organizer && hasMenu(p.state)}
 								<details class="menu">
@@ -174,20 +166,6 @@
 	}
 	.menu > summary {
 		min-height: var(--control-min);
-	}
-	.reach {
-		white-space: nowrap;
-	}
-	.lamp {
-		flex: none;
-		width: var(--space-2);
-		height: var(--space-2);
-		border-radius: 50%;
-		background: var(--danger-fill);
-		box-shadow: 0 0 0 var(--space-1) var(--danger-wash);
-	}
-	.reach-word {
-		color: var(--danger);
 	}
 	@media (min-width: 900px) {
 		.people {

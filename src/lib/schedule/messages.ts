@@ -128,7 +128,7 @@ export function reminderSheetsLine(plan: PlanLike | null, run: RunLike | null, l
 	}
 }
 
-/** The day-before reminder to one person. Worded "See you tomorrow" when already confirmed. */
+/** The day-before reminder to one person: one wording for every held booking (2026-12-09). */
 export function reminder(o: {
 	bookingKey: string;
 	personKey: string;
@@ -136,14 +136,13 @@ export function reminder(o: {
 	email: string | null;
 	shift: ShiftFacts;
 	partners: string[];
-	confirmed: boolean;
 	group: string;
 	link?: string | null;
 	/** The sheets line (`reminderSheetsLine`), when the petition is on. */
 	sheets?: string | null;
 	/** Dennis's contact line; held out until Dennis approves it. */
 	contact?: Line | null;
-	/** The group's `reminder` template, or `reminder-confirmed` when confirmed. */
+	/** The group's `reminder` template. */
 	template?: Template | null;
 }): Message {
 	const t = fromTemplate(o.template, {
@@ -154,22 +153,16 @@ export function reminder(o: {
 		time: timeWords(o.shift.start, o.shift.end),
 		'sheets line': o.sheets ?? null,
 		'with line': o.partners.length ? `You'll be with ${list(o.partners)}.` : null,
-		...(o.confirmed ? { 'your link': o.link ?? null } : { 'yes or no link': o.link ?? null })
+		// Both links open the volunteer's page, where they can say they can't make it.
+		'your link': o.link ?? null,
+		'yes or no link': o.link ?? null
 	});
 	if (t) return templated(reminder({ ...o, template: null }), t);
-	const lines: (string | Line)[] = o.confirmed
-		? [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)]
-		: [`Hi ${first(o.name)}. You're signed up for tomorrow.`, '', block(o.shift)];
+	const lines: (string | Line)[] = [`Hi ${first(o.name)}. See you tomorrow.`, '', block(o.shift)];
 	if (o.sheets) lines.push('', o.sheets);
 	if (o.partners.length) lines.push('', `You'll be with ${list(o.partners)}.`);
-	if (!o.confirmed) {
-		lines.push('', 'Can you still make it?');
-		if (o.link) lines.push(`Tap here to say yes or no: ${o.link}`);
-		else lines.push('Reply to this email to say yes or no.');
-		lines.push('Either answer helps. If you cannot come, saying so now gives someone else time to take the spot.');
-	} else if (o.link) {
-		lines.push('', `Plans changed? Tap here: ${o.link}`);
-	}
+	if (o.link) lines.push('', `Plans changed? Tap here: ${o.link}`);
+	else lines.push('', 'Plans changed? Reply to this email.');
 	if (o.contact) lines.push('', o.contact);
 	lines.push('', 'Bringing a friend? Just bring them. No need to sign them up.', '', sign(o.group));
 	const c = compose(lines);
@@ -178,9 +171,7 @@ export function reminder(o: {
 		kind: 'reminder',
 		to: o.email ? [o.email] : [],
 		bcc: false,
-		subject: o.confirmed
-			? `See you tomorrow at ${o.shift.where}`
-			: `Tomorrow at ${startWords(o.shift)}: ${o.shift.where}. Can you still make it?`,
+		subject: `See you tomorrow at ${o.shift.where}`,
 		...c,
 		personKey: o.personKey,
 		toName: first(o.name)
@@ -194,10 +185,7 @@ export function placeReminder(o: {
 	shift: ShiftFacts;
 	group: string;
 	contact?: Line | null;
-	template?: Template | null;
 }): Message {
-	const t = fromTemplate(o.template, { shift: block(o.shift), place: o.shift.where, time: timeWords(o.shift.start, o.shift.end) });
-	if (t) return templated(placeReminder({ ...o, template: null }), t);
 	const c = compose([
 		"Hi all. You're signed up for tomorrow.",
 		'',
@@ -539,22 +527,8 @@ export function runnerRequest(o: {
 	sheets: number | null;
 	group: string;
 	link?: string | null;
-	/** Used for a drop-off only; a pickup request keeps the app's own words. */
-	template?: Template | null;
 }): Message {
-	const t =
-		o.kind === 'delivery'
-			? fromTemplate(o.template, {
-					runner: first(o.runner),
-					volunteer: first(o.volunteer),
-					date: shortDateWords(o.date),
-					'long date': dateWords(o.date),
-					sheets: String(o.sheets ?? 'some'),
-					place: placeLines(o.where, o.address) || 'Ask me for the address.',
-					'runs link': o.link ?? null
-				})
-			: null;
-	if (t) return templated(runnerRequest({ ...o, template: null }), t);
+	// The app's own words: the Runner email template was dropped (2026-12-09).
 	const what = o.kind === 'delivery' ? `drop off ${o.sheets ?? 'some'} petition sheets with` : 'pick up petition sheets from';
 	const lines = [
 		`Hi ${first(o.runner)}. Could you ${what} ${first(o.volunteer)} on ${dateWords(o.date)}?`,

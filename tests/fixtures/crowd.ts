@@ -263,10 +263,10 @@ export function withCrowd(base: Workbook): Workbook {
 			hold(person.name, serial, slot[1], slot[2]);
 			const past = ahead < 0;
 			const status = past
-				? r.pick(['Confirmed', 'Confirmed', 'Confirmed', 'Tentative', 'Cancelled'])
+				? r.pick(['Confirmed with sheets', 'Confirmed with sheets', 'Confirmed with sheets', 'Tentative', 'Cancelled'])
 				: ahead <= 1
-					? r.pick(['Confirmed', 'Tentative', 'Tentative', 'Asked'])
-					: r.pick(['Tentative', 'Tentative', 'Asked', 'Confirmed', 'Cancelled', 'Moved']);
+					? r.pick(['Confirmed with sheets', 'Tentative', 'Tentative', ''])
+					: r.pick(['Tentative', 'Tentative', '', 'Confirmed with sheets', 'Cancelled', 'Moved']);
 			rows.push({
 				Date: serial,
 				Time: slot[0],
@@ -274,9 +274,9 @@ export function withCrowd(base: Workbook): Workbook {
 				Spots: `${n + 1} of ${spots}`,
 				Volunteer: person.name,
 				Status: status,
-				'Signatures reported': past && status === 'Confirmed' ? r.int(0, 45) : null,
+				'Signatures reported': past && status === 'Confirmed with sheets' ? r.int(0, 45) : null,
 				// Drawn and not used, so the rest of the made-up crowd stays the same (Validated left Shifts, 2026-12-08).
-				...(past && status === 'Confirmed' && r.chance(0.4) ? { unused: r.int(0, 30) } : {}),
+				...(past && status === 'Confirmed with sheets' && r.chance(0.4) ? { unused: r.int(0, 30) } : {}),
 				Notes: status === 'Moved' ? 'Moved from another day' : status === 'Cancelled' ? 'Made up: sick' : null
 			});
 		}
@@ -300,15 +300,15 @@ export function withCrowd(base: Workbook): Workbook {
 	// Today's evening shift is booked twice by one person: the reader lists it.
 	const twice = bookable[5].name;
 	shiftRows.push(
-		{ Date: TODAY, Time: '6–8pm', Location: 'Rehearsal Hall', Spots: '1 of 5', Volunteer: twice, Status: 'Confirmed' },
+		{ Date: TODAY, Time: '6–8pm', Location: 'Rehearsal Hall', Spots: '1 of 5', Volunteer: twice, Status: 'Confirmed with sheets' },
 		{ Date: TODAY, Time: '7–9pm', Location: 'Specimen Square', Spots: '1 of 2', Volunteer: twice, Status: 'Tentative' },
 		// Rows the reader lists as problems and does not place.
 		{ Date: 'Dec 5', Time: '10am–12pm', Location: 'Test Grocery', Volunteer: bookable[8].name, Status: 'Tentative' },
 		{ Date: TODAY + 2, Time: 'around noon', Location: 'Test Grocery', Volunteer: bookable[9].name, Status: 'Tentative' },
 		{ Date: TODAY + 3, Time: '10am–12pm', Location: 'Mystery Corner', Volunteer: bookable[10].name, Status: 'Tentative' },
-		{ Date: TODAY + 3, Time: '2–4pm', Location: 'Test Grocery', Volunteer: 'Somebody Not On People', Status: 'Asked' },
+		{ Date: TODAY + 3, Time: '2–4pm', Location: 'Test Grocery', Volunteer: 'Somebody Not On People', Status: '' },
 		{ Date: TODAY + 4, Time: '2–4pm', Location: 'Test Grocery', Volunteer: bookable[11].name, Status: 'Maybe?' },
-		{ Date: TODAY + 5, Time: '2–4pm', Location: 'Specimen Square', Volunteer: 'Jordan Lee', Status: 'Asked' }
+		{ Date: TODAY + 5, Time: '2–4pm', Location: 'Specimen Square', Volunteer: 'Jordan Lee', Status: '' }
 	);
 	append(wb, 'Shifts', shiftRows);
 

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { shiftEnd } from '../../workbook/cells';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
@@ -13,9 +13,9 @@ import { writesWorkbook } from './mode';
 import { saveSheetPlanIn, type SheetAnswer } from './sheetPlan';
 import type { SheetsPick } from '../../schedule/picks';
 import { rowKey } from '../../workbook/keys';
-import { ID_HEADER } from '../../workbook/shape';
+import { EMAILS_SENT_HEADER, ID_HEADER } from '../../workbook/shape';
 import { INTERACTIVE_TIMEOUT_MS, ServiceAccountConfigError } from '../mirror/fetch';
-import { drainWrites, knownCells, queueWrite, type Writer } from '../sync/outbox';
+import { drainWrites, knownCells, queueWrite, shiftsHas, type Writer } from '../sync/outbox';
 import { queuePlanCells } from '../sync/planCells';
 import { queueWantsBuddyCell } from '../sync/buddyCell';
 import { markPending } from '../sync/watch';
@@ -229,7 +229,7 @@ async function fillOpenRow(
 	orgId: string,
 	s: Shift,
 	personKey: string,
-	status: 'Asked' | 'Tentative',
+	status: BookStatus,
 	live?: LiveCheck | null
 ): Promise<{ ok: true; key: string; write: Write } | { ok: false; why: string }> {
 	const scoped = forOrg(t, orgId);
@@ -269,8 +269,12 @@ async function fillOpenRow(
 	const key = rowKey(open);
 	// A plan or report a past volunteer left on this row's key is never the new person's (2026-12-07).
 	await releaseBookingKey(t, orgId, key, personKey);
-	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells: { Volunteer: volunteer, Status: status }, expect: { Volunteer: '' } } };
+	const cells: Cells = { Volunteer: volunteer, Status: status };
+	// Emails sent belongs to the row's last person: cleared, so old chips never block the new person's emails (2026-12-09).
+	if (await shiftsHas(t, orgId, EMAILS_SENT_HEADER)) cells[EMAILS_SENT_HEADER] = '';
+	return { ok: true, key, write: { tab: 'Shifts', sheetId: open, kind: 'update', recordKey: key, cells, expect: { Volunteer: '' } } };
 }
+
 
 /**
  * A cancelled booking's spot, reopened the way the workbook's own script does it
@@ -321,12 +325,18 @@ export type Place = {
 	batch?: string;
 	/** Want a buddy? as the volunteer answered it when booking; null or left out when not asked (2026-12-07 call). */
 	wantsBuddy?: boolean | null;
+	/** The volunteer said they already have sheets: a synced row reads Confirmed with sheets, not Tentative (2026-12-09). */
+	hasSheets?: boolean;
 };
+
+/** The Status words a booking writes to its Shifts row (2026-12-09). */
+export type BookStatus = 'Tentative' | 'Confirmed with sheets';
 
 /**
  * Books or pencils in one person on one shift, under the group's lock (Review
  * Focus 1 and 2). In a synced group the booking is also written to Shifts, as
- * Tentative (Asked for a pencil-in): it fills one of the shift's open rows (one
+ * Tentative (a pencil-in too), or Confirmed with sheets for a self-scheduler
+ * booking whose volunteer has sheets in hand: it fills one of the shift's open rows (one
  * row per spot), taking its ID; with no open row the shift is full. The
  * write is queued in the transaction and sent once it commits. A synced group
  * books no one without the Onboarding form on file (D12).
@@ -365,7 +375,7 @@ async function placeIn(t: Db, orgId: string, zone: string, p: Place, now: Date, 
 	let key = `app:${randomUUID()}`;
 	let write: Write | null = null;
 	if (synced) {
-		const filled = await fillOpenRow(t, orgId, s, p.personKey, p.pencil ? 'Asked' : 'Tentative', live);
+		const filled = await fillOpenRow(t, orgId, s, p.personKey, !p.pencil && p.hasSheets ? 'Confirmed with sheets' : 'Tentative', live);
 		if (!filled.ok) return { ok: false, why: filled.why };
 		({ key, write } = filled);
 	}
@@ -500,7 +510,7 @@ export async function takeSpots(
 						if (clash.kind === 'full') out.full += 1;
 						continue;
 					}
-					const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch, wantsBuddy: p.wantsBuddy ?? null }, now, sent, old?.source_key, live);
+					const placed = await placeIn(t, orgId, zone, { personKey: p.personKey, shiftKey: s.source_key, source: p.source ?? 'volunteer', by: p.by, now, batch, wantsBuddy: p.wantsBuddy ?? null, hasSheets: !!p.sheets?.have }, now, sent, old?.source_key, live);
 					if (placed.ok) {
 						out.booked.push(placed.shiftKey);
 						bookingKeys.push(placed.bookingKey);
@@ -550,8 +560,8 @@ export async function takeSpots(
 
 /**
  * What a synced group writes to a booking's Shifts row when its state changes.
- * Tentative and Cancelled are workbook words; a no, or a pencil-in that ran out,
- * clears the row so its spot reads open again. Null: nothing to write.
+ * Tentative and Cancelled are workbook words; a no clears the row so its spot
+ * reads open again. Null: nothing to write.
  */
 function cellsFor(to: BookingState): Cells | null {
 	switch (to) {
@@ -560,7 +570,6 @@ function cellsFor(to: BookingState): Cells | null {
 		case 'cancelled':
 			return { Status: 'Cancelled' };
 		case 'declined':
-		case 'lapsed':
 			return { Volunteer: '', Status: '' };
 		default:
 			return null;
@@ -602,7 +611,7 @@ export async function answer(
 		const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 		if (!b) return { ok: false, why: 'That booking is not on the schedule.' };
 		const synced = await writes(t, orgId);
-		// Confirmed in the workbook waits for the check-in and sheets in hand (D4).
+		// A confirmed Status in the workbook comes from sheets: in hand, or a drop-off or pickup date (2026-12-09).
 		if (synced && action === 'confirm') return { ok: false, why: CONFIRM_LATER };
 		const [s] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 		if (!s) return { ok: false, why: 'That shift is not on the schedule.' };
@@ -701,8 +710,8 @@ export async function answer(
 	return result;
 }
 
-/** A synced group's answer to "I'm coming": Confirmed is set after the check-in. */
-export const CONFIRM_LATER = 'You are booked. The check-in two days before confirms it.';
+/** A synced group's answer to "I'm coming": a shift is confirmed once the sheets are sorted out. */
+export const CONFIRM_LATER = 'You are booked. The shift is confirmed once your sheets are sorted out.';
 
 function stale(state: BookingState) {
 	switch (state) {
@@ -765,55 +774,4 @@ export async function movePerson(
 		});
 		return { ok: true, words: `Saved. ${words}`, change, bookingKey: key, personKey: b.person_key, shiftKey: to.source_key };
 	});
-}
-
-/**
- * Pencil-ins whose shift has started with no answer become Lapsed. Returns how
- * many. In a synced group the workbook is the record of its own asks: only an
- * ask the app itself made (it wrote Asked on the row, for this same person) is
- * lapsed, and its Volunteer and Status are cleared, sent once the transaction
- * commits. An Asked row or a name with a blank Status typed in the workbook is
- * never touched, and a row the read gave no ID is left as it is.
- */
-export async function lapsePencils(db: Db, orgId: string, zone: string, now: Date = new Date(), writer?: Writer) {
-	let queued = false;
-	const n = await inGroup(db, orgId, async (t) => {
-		const scoped = forOrg(t, orgId);
-		const all = await scoped.select(schema.booking, eq(schema.booking.state, 'pencilled'));
-		if (all.length === 0) return 0;
-		const synced = await writes(t, orgId);
-		const pencils = synced ? await askedByApp(t, orgId, all) : all;
-		if (pencils.length === 0) return 0;
-		const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, [...new Set(pencils.map((p) => p.shift_key))]));
-		let n = 0;
-		for (const b of pencils) {
-			const s = shifts.find((x) => x.source_key === b.shift_key);
-			if (s && zonedInstant(s.date, s.start_time, zone) <= now) {
-				await scoped.update(schema.booking, { state: 'lapsed' }, and(eq(schema.booking.source_key, b.source_key), eq(schema.booking.state, 'pencilled')));
-				const rowId = rowIdOf(b);
-				if (synced && rowId) {
-					await queueWrite(t, orgId, { tab: 'Shifts', sheetId: rowId, kind: 'update', recordKey: b.source_key, cells: cellsFor('lapsed')! });
-					queued = true;
-				}
-				n++;
-			}
-		}
-		return n;
-	});
-	if (queued) await flush(db, orgId, now, writer);
-	return n;
-}
-
-/**
- * The pencil-ins the app asked for itself: made in the app (not read from the
- * workbook), with a write of Asked queued for the booking's key while it named
- * the same person. Anything else the workbook made, or retyped since.
- */
-async function askedByApp(t: Db, orgId: string, pencils: Booking[]): Promise<Booking[]> {
-	const mine = pencils.filter((b) => b.source !== 'workbook');
-	if (mine.length === 0) return [];
-	const asks = await forOrg(t, orgId).select(schema.sheet_write, inArray(schema.sheet_write.record_key, mine.map((b) => b.source_key)));
-	return mine.filter((b) =>
-		asks.some((w) => w.record_key === b.source_key && w.cells.Status === 'Asked' && w.record?.person_key === b.person_key)
-	);
 }

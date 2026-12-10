@@ -175,8 +175,12 @@ export function parseYes(cell: Cell | undefined): boolean | null {
 export type Status = 'pencilled' | 'booked' | 'confirmed' | 'moved' | 'cancelled';
 
 const STATUSES: Record<string, Status> = {
-	asked: 'pencilled',
 	tentative: 'booked',
+	'confirmed, sheets scheduled': 'confirmed',
+	'confirmed with sheets': 'confirmed',
+	// TODO D9-36 (2026-12-09): remove after the live status migration.
+	asked: 'booked',
+	// TODO D9-36 (2026-12-09): remove after the live status migration.
 	confirmed: 'confirmed',
 	// After the shift (2026-12-08): the spot was held, so both read as confirmed;
 	// `parseAttendance` tells them apart.
@@ -189,9 +193,13 @@ const STATUSES: Record<string, Status> = {
 	canceled: 'cancelled'
 };
 
+/** A Status word as matched: lower case, spaces trimmed and squeezed, one space after a comma. */
+export const statusKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ');
+
+/** A Status word, ignoring case and extra spaces: "Confirmed,  sheets scheduled" reads as "Confirmed, sheets scheduled". */
 export function parseStatus(cell: Cell | undefined): Status | null {
 	if (typeof cell !== 'string') return null;
-	return STATUSES[cell.trim().toLowerCase()] ?? null;
+	return STATUSES[statusKey(cell)] ?? null;
 }
 
 /** After-shift Status words: Went is "came", No-show (or "No show") is "no-show"; anything else null. */

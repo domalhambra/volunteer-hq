@@ -1,5 +1,5 @@
 import type { PersonOnShift } from '../server/app/schedule';
-import { addDays, daysBetween, shortDateWords, todayIn, weekdayWords } from './dates';
+import { daysBetween, shortDateWords, todayIn, weekdayWords } from './dates';
 
 /**
  * A person stays New until the first logged contact or the first booking that
@@ -21,15 +21,13 @@ export function clearsNew(
 }
 
 /**
- * The words next to a name on the schedule (audit row 4). "Answered" means
- * confirmed, the same rule People uses for tomorrow's reminder.
+ * The words next to a name on the schedule (audit row 4). A booking held as
+ * Tentative is not confirmed yet; a confirmed Status reads Confirmed (2026-12-09).
  */
 export function personWords(p: PersonOnShift, today: string, zone = 'UTC'): string {
 	if (p.state === 'confirmed') return 'Confirmed';
 	if (p.source === 'signup' && p.isNew) return 'New. Picked this spot online';
-	if (p.state === 'booked') {
-		return p.shiftDate === addDays(today, 1) ? 'Booked. Has not answered the reminder yet' : 'Booked';
-	}
+	if (p.state === 'booked') return 'Not confirmed yet';
 	if (p.state === 'pencilled') {
 		if (!p.askedAt) return 'Tentative';
 		const asked = todayIn(zone, p.askedAt);
@@ -41,19 +39,16 @@ export function personWords(p: PersonOnShift, today: string, zone = 'UTC'): stri
 	return 'Booked';
 }
 
-export type StatusWord = 'Confirmed' | 'No reply' | 'Tentative' | 'Booked' | 'New';
+export type StatusWord = 'Confirmed' | 'Not confirmed yet' | 'Tentative' | 'Booked' | 'New';
 
 /**
- * The one short word beside a name on the schedule day. No reply is a booking in
- * the next 2 days that has not been confirmed (the window of Home's Check in).
- * New follows `isNew`, which `describeShifts` sets from `stillNew`.
+ * The one short word beside a name on the schedule day. A booking held as
+ * Tentative reads Not confirmed yet, whatever its day (2026-12-09: there is no
+ * day-before call). New follows `isNew`, which `describeShifts` sets from `stillNew`.
  */
-export function statusWord(p: PersonOnShift, today: string, _zone = 'UTC'): StatusWord {
+export function statusWord(p: PersonOnShift, _today: string, _zone = 'UTC'): StatusWord {
 	if (p.state === 'confirmed') return 'Confirmed';
-	if (p.state === 'booked') {
-		const ahead = daysBetween(today, p.shiftDate);
-		return ahead >= 0 && ahead <= 2 ? 'No reply' : 'Booked';
-	}
+	if (p.state === 'booked') return 'Not confirmed yet';
 	if (p.source === 'signup' && p.isNew) return 'New';
 	if (p.state === 'pencilled') return 'Tentative';
 	return 'Booked';

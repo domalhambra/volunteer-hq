@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, STACK_ID_HEADER, TABS, WANTS_ONE, type Grid } from '../shape';
+import { BUDDY_COLUMN, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, WANTS_ONE, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -17,13 +17,12 @@ export type ShiftRow = RowBase & {
 	status: Status | null;
 	/** Wants to petition near, Signatures, Campaign contact, Retriever, In field hands and Validated left Shifts in phase 4 (2026-12-08): always null. */
 	wantsToPetitionNear: string | null;
-	/** Day-before call as typed: Reached, Left message, or null. Never decides the status. */
-	dayBeforeCall: string | null;
+	/** Emails sent as typed: the script's chips (Confirmation, Day-before, After-shift), or null. Unused: never decides anything (2026-12-09). */
+	emailsSent: string | null;
 	signatures: number | null;
 	notes: string | null;
 	campaignContact: string | null;
 	retriever: string | null;
-	deliverer: string | null;
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
@@ -46,8 +45,8 @@ function buddyOf(r: { text(h: string): string | null }) {
 
 /**
  * A row with a text or blank date, an unreadable time or an unknown status is listed as a
- * problem and not placed. Status alone decides (2026-12-08): the Day-before call
- * column never turns Tentative into confirmed.
+ * problem and not placed. Status alone decides (2026-12-08): the Emails sent
+ * column never changes it.
  */
 export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
@@ -77,13 +76,11 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			volunteer,
 			status,
 			wantsToPetitionNear: null,
-			dayBeforeCall: r.text('Day-before call'),
+			emailsSent: r.text(EMAILS_SENT_HEADER),
 			signatures: null,
 			notes: r.text('Notes'),
 			campaignContact: null,
 			retriever: null,
-			// Caller: kept as read; no rule uses it as the sheets giver.
-			deliverer: r.text('Caller'),
 			withCirculator: r.number('Signatures reported'),
 			inFieldHands: null,
 			validated: null,

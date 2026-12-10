@@ -27,12 +27,12 @@ const templateProblems = async (db: Awaited<ReturnType<typeof testDb>>, orgId: s
 	(await forOrg(db, orgId).select(schema.problem)).filter((p) => p.tab === TAB);
 
 describe('the Email templates tab, mirrored', () => {
-	test('a read with the tab fills the table with 13 rows and lists no problem', async () => {
+	test('a read with the tab fills the table with 10 rows and lists no problem', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		expect(await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options)).toEqual({ ok: true });
 		const rows = await forOrg(db, orgId).select(schema.email_template);
-		expect(rows).toHaveLength(13);
+		expect(rows).toHaveLength(10);
 		expect(rows.every((r) => r.tone === 'green' && r.check === 'ok' && r.sheet_id === null)).toBe(true);
 		expect(await templateProblems(db, orgId)).toEqual([]);
 	});
@@ -69,11 +69,27 @@ describe('the Email templates tab, mirrored', () => {
 		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(Object.keys(EMAILS).length - 2);
 	});
 
+	test('a tab without the Runner and the two other reminder rows lists no problem; a leftover row is ignored (2026-12-09)', async () => {
+		const { db, orgId } = await linkedOrg();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const leftover = [
+			['reminder-confirmed subject', '', 'Made-up subject'],
+			['reminder-confirmed email', '', 'Made-up words {your link}'],
+			['runner subject', '', 'Made-up subject'],
+			['runner email', '', 'Made-up words {runs link}']
+		];
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options);
+		expect(await templateProblems(db, orgId)).toEqual([]);
+		await runRead(db, orgId, NOW, fakeGoogle(withTemplates([...templatesGrid(), ...leftover])), options);
+		expect(await templateProblems(db, orgId)).toEqual([]);
+		expect((await forOrg(db, orgId).select(schema.email_template)).map((r) => r.source_key).sort()).toEqual(Object.keys(EMAILS).sort());
+	});
+
 	test('a read without the tab empties the table and lists no template problem', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['week']))), options);
-		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(12);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(9);
 		await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
 		expect(await forOrg(db, orgId).select(schema.email_template)).toEqual([]);
 		expect(await templateProblems(db, orgId)).toEqual([]);

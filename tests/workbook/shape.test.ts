@@ -24,7 +24,7 @@ describe('workbook shape', () => {
 			// The made-up workbook is the live layout after the pipeline restructure
 			// (2026-12-08). Locations' Address is not in it.
 			const optional: Record<string, string[]> = {
-				shifts: ['Day-before call', 'Caller'],
+				shifts: ['Emails sent'],
 				sheetLog: ['Status', 'Reported on shifts']
 			};
 			expect(Object.keys(result.columns[key as keyof typeof TABS]!)).toEqual([...tab.headers, ...(optional[key] ?? [])]);
@@ -168,9 +168,7 @@ describe('workbook shape', () => {
 		/** The phase 3 renames: tab, old, new. */
 		const RENAMES: [string, string, string][] = [
 			['People', 'Best phone', 'Phone'],
-			['Shifts', 'With circulator', 'Signatures reported'],
-			['Shifts', 'Confirmed', 'Day-before call'],
-			['Shifts', 'Deliverer', 'Caller']
+			['Shifts', 'With circulator', 'Signatures reported']
 		];
 
 		test('no old name is left in HEADER_ALIASES', () => {
@@ -192,19 +190,17 @@ describe('workbook shape', () => {
 			});
 		});
 
-		test('an old name is not found for an optional header', () => {
-			let wb = withRenamedHeader(makeWorkbook(), 'Shifts', 'Day-before call', 'Confirmed');
-			wb = withRenamedHeader(wb, 'Shifts', 'Caller', 'Deliverer');
-			const result = locate(wb);
+		test('an old name is not found for an optional header: Day-before call is not Emails sent (2026-12-09)', () => {
+			const result = locate(withRenamedHeader(makeWorkbook(), 'Shifts', 'Emails sent', 'Day-before call'));
 			if (!result.ok) throw new Error('locate');
+			expect(result.columns.shifts['Emails sent']).toBeUndefined();
 			expect(result.columns.shifts['Day-before call']).toBeUndefined();
-			expect(result.columns.shifts['Caller']).toBeUndefined();
 		});
 
 		test('the deleted columns are not optional headers any more, and a workbook that still has them locates', () => {
 			const deleted: Record<string, string[]> = {
 				People: ['Requested buddy', 'Onboarded'],
-				Shifts: ['Wants to petition near', 'Signatures', 'Campaign contact', 'Retriever', 'In field hands', 'Validated', 'Wants a buddy', 'Sheets plan', 'Return plan'],
+				Shifts: ['Wants to petition near', 'Signatures', 'Campaign contact', 'Retriever', 'In field hands', 'Validated', 'Wants a buddy', 'Sheets plan', 'Return plan', 'Day-before call', 'Caller'],
 				'Sheet log': ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
 			};
 			const optional: Record<string, readonly string[]> = { People: TABS.people.optional, Shifts: TABS.shifts.optional, 'Sheet log': TABS.sheetLog.optional };
@@ -220,6 +216,7 @@ describe('workbook shape', () => {
 			if (!result.ok) return;
 			expect(result.columns.people['Onboarded']).toBeUndefined();
 			expect(result.columns.shifts['Retriever']).toBeUndefined();
+			expect(result.columns.shifts['Caller']).toBeUndefined();
 			expect(result.columns.sheetLog['Petition Keeper']).toBeUndefined();
 		});
 

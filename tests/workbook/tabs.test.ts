@@ -214,7 +214,7 @@ describe('Shifts', () => {
 			spots: 2,
 			volunteer: 'Avery Example',
 			status: 'confirmed',
-			dayBeforeCall: null,
+			emailsSent: null,
 			signatures: null,
 			sourceRow: 2
 		});
@@ -269,22 +269,29 @@ describe('Shifts', () => {
 		expect(result.rows).toHaveLength(6);
 	});
 
-	test('Status alone decides: Tentative with Day-before call Reached stays booked', () => {
-		const reached = edited((rows) => {
+	test('Status alone decides: Tentative with Emails sent Confirmation stays booked', () => {
+		const sent = edited((rows) => {
 			rows[2][5] = 'Tentative';
-			rows[2][6] = 'Reached';
+			rows[2][6] = 'Confirmation, Day-before';
 		});
-		expect(reached.rows[2].status).toBe('booked');
-		expect(reached.rows[2].dayBeforeCall).toBe('Reached');
+		expect(sent.rows[2].status).toBe('booked');
+		expect(sent.rows[2].emailsSent).toBe('Confirmation, Day-before');
 	});
 
-	test('Tentative without a call stays booked, and Asked with a call Reached stays pencilled', () => {
+	test('the new Status list reads; legacy Asked reads as Tentative and is not dropped (2026-12-09)', () => {
 		const result = edited((rows) => {
+			rows[0][5] = 'Confirmed, sheets scheduled';
 			rows[1][5] = 'Asked';
-			rows[1][6] = 'Reached';
+			rows[5][5] = 'Confirmed with sheets';
+			rows[6][5] = 'Confirmed';
 		});
-		expect(result.rows[1].status).toBe('pencilled');
-		expect(result.rows[2].status).toBe('booked');
+		expect(result.problems).toEqual([]);
+		expect(result.rows.map((r) => r.status)).toEqual(['confirmed', 'booked', 'booked', 'moved', 'cancelled', 'confirmed', 'confirmed']);
+	});
+
+	test('a Shifts Caller column is not read (2026-12-09)', () => {
+		const result = edited(() => {});
+		expect(result.rows[0]).not.toHaveProperty('deliverer');
 	});
 
 	test('a row with several problems lists each once', () => {
@@ -380,7 +387,7 @@ describe('ruling fixes', () => {
 
 	test('Signatures reported is a number; the columns phase 4 deleted read as null', () => {
 		const result = shiftsWith((rows) => {
-			rows[0][9] = '5';
+			rows[0][SHIFTS_HEADERS.indexOf('Signatures reported')] = '5';
 		});
 		expect(result.rows[0]).toMatchObject({
 			signatures: null,

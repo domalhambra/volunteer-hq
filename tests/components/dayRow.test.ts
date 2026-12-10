@@ -95,16 +95,16 @@ describe('a place on the day', () => {
 		expect(body).toContain('Confirmed');
 	});
 
-	test('No reply is a key reading No reply · Call that opens the call page', () => {
+	test('a Tentative booking reads Not confirmed yet as a word, with no No reply · Call key (2026-12-09)', () => {
 		const body = card([shift('s1', '10:00', 6, [person({ state: 'booked' })])]);
-		expect(body).toMatch(/<a class="key key-action reach[ "][^>]*href="\/people\/email%3Aavery%40example\.org\/call\?from=[^"]*" data-job[^>]*>/);
-		expect(keysOf(body)).toContain('No reply · Call or text Avery Example');
-		expect(body).not.toContain('Check in');
+		expect(body).toMatch(/class="tag[ "][^>]*>Not confirmed yet/);
+		expect(body).not.toContain('No reply');
+		expect(keysOf(body).join(' ')).not.toMatch(/Call or text/);
 	});
 
 	test('the other status words are words, not keys', () => {
 		const body = card([shift('s1', '10:00', 6, [person({ state: 'booked', shiftDate: '2025-12-20' }), person({ bookingKey: 'b2', personKey: 'p2', state: 'pencilled' }), person({ bookingKey: 'b3', personKey: 'p3', state: 'pencilled', source: 'signup', isNew: true })])]);
-		expect(body).toMatch(/class="tag[ "][^>]*>Booked/);
+		expect(body).toMatch(/class="tag[ "][^>]*>Not confirmed yet/);
 		expect(body).toMatch(/class="tag[ "][^>]*>Tentative/);
 		expect(body).toMatch(/class="tag new[ "][^>]*>New/);
 		expect(body).not.toContain('Pencilled');

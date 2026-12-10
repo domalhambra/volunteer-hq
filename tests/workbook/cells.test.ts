@@ -132,9 +132,17 @@ describe('parseYes', () => {
 
 describe('parseStatus', () => {
 	table(parseStatus, [
-		['Asked', 'pencilled'],
+		['Tentative', 'booked'],
 		['tentative', 'booked'],
+		['Confirmed, sheets scheduled', 'confirmed'],
+		[' confirmed,  SHEETS scheduled ', 'confirmed'],
+		['Confirmed with sheets', 'confirmed'],
+		['confirmed  with sheets', 'confirmed'],
+		// Legacy words from before 2026-12-09 still read, so old rows are not dropped.
+		['Asked', 'booked'],
 		['CONFIRMED', 'confirmed'],
+		// The comma is part of the word.
+		['Confirmed sheets scheduled', null],
 		['Rescheduled', 'moved'],
 		[' Moved ', 'moved'],
 		['Cancelled', 'cancelled'],
