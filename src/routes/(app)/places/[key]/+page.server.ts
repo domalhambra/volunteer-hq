@@ -15,6 +15,8 @@ import { timeField, timesFrom } from '../../../../lib/server/app/forms';
 import { timeWords, shortDateWords, todayIn } from '../../../../lib/schedule/dates';
 import { safeBack } from '../../../../lib/server/safeBack';
 import { appEdits, canChange } from '../../../../lib/server/app/mode';
+import { partOfTown } from '../../../../lib/server/app/volunteer';
+import { wardOf } from '../../../../lib/schedule/wards';
 
 export const load: PageServerLoad = async (event) => {
 	const { org } = organizer(event);
@@ -35,7 +37,8 @@ export const load: PageServerLoad = async (event) => {
 			? {
 					name: found.place.name,
 					address: found.place.address,
-					area: found.place.quadrant,
+					quadrant: partOfTown(found.place.quadrant) ?? found.place.quadrant,
+					ward: wardOf(found.place.area),
 					days: [...new Set(found.rules.map((r) => r.weekday))],
 					times,
 					// The repeating shifts' spots, else the next Shifts row's, else 2.
@@ -68,7 +71,9 @@ export const actions: Actions = {
 			spots,
 			name: String(form.get('name') ?? ''),
 			address: String(form.get('address') ?? '').trim() || null,
-			area: String(form.get('area') ?? '').trim() || null
+			quadrant: String(form.get('quadrant') ?? '').trim() || null,
+			// Ward: one of the eight, or none; a form without the field leaves the Area as it is.
+			ward: form.has('ward') ? wardOf(String(form.get('ward'))) : undefined
 		}, todayIn(org.time_zone));
 		if (!done) return fail(404, { error: 'That place is not on your list.' });
 		flash(event.cookies, done.words, done.change);

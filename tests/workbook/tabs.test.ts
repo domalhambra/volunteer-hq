@@ -544,7 +544,7 @@ describe('Locations', () => {
 		const { rows } = parseLocations(w['Locations'], columnsOf(w).locations);
 		expect(rows[0]).toMatchObject({
 			name: 'Example Market',
-			area: 'Market district',
+			area: 'Ward 6',
 			quadrant: 'NW',
 			days: 'Thu, Fri',
 			peopleWanted: 2

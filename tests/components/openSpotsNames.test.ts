@@ -10,7 +10,7 @@ const body = render(OpenSpots as never, {
 		spots: [spot('s1', '10:00', '12:00', 'Example Market'), spot('s2', '14:00', '16:00', 'Test Plaza')],
 		total: 2,
 		held: [{ start: new Date('2026-12-10T14:00:00Z'), end: new Date('2026-12-10T23:00:00Z') }],
-		query: { when: '2w', tod: 'any', part: null },
+		query: { when: '2w', tod: 'any', ward: null },
 		action: '?/take'
 	} as never
 }).body;

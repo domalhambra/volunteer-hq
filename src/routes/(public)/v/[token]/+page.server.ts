@@ -21,7 +21,7 @@ import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
+import { DAY_WORDS, floating, narrowsNothing, overlapsHeld, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
@@ -91,7 +91,11 @@ export const load: PageServerLoad = async (event) => {
 	let step = asked.step;
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
-	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day };
+	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
+	// The day, time and ward filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
+	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null };
+	const shown = open.filter((s) => spotMatches(s, filter));
+	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	// A count or a way sent with no usable answer: say what is missing.
 	// Only an answer that cannot be used (the fallback from Check and book) is an error; a valid one carried back by Back or Change is not.
@@ -115,7 +119,7 @@ export const load: PageServerLoad = async (event) => {
 	const months = [thisMonth, nextMonth];
 	const bookedDates = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift.date);
 	const pickedDates = picked.map((s) => s.date);
-	const daysOf = (m: string) => monthDays(m, today, open, bookedDates, pickedDates);
+	const daysOf = (m: string) => monthDays(m, today, shown, bookedDates, pickedDates);
 	const firstOpen = (m: string) => daysOf(m).find((d) => d.state === 'open' && d.open > 0)?.date ?? null;
 	const askedMonth = q.get('month');
 	const month = askedMonth && months.includes(askedMonth) ? askedMonth : day && months.includes(day.slice(0, 7)) ? day.slice(0, 7) : (firstOpen(thisMonth) ?? firstOpen(nextMonth) ?? thisMonth).slice(0, 7);
@@ -123,7 +127,7 @@ export const load: PageServerLoad = async (event) => {
 	// Desktop shows a day from the start: the chosen one, else the first bookable day of the month.
 	const selected = day ?? firstOpen(month);
 	const held = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift);
-	const rows = selected ? dayRows(selected, open, full, live.map((m) => m.shift), held, picked) : [];
+	const rows = selected ? dayRows(selected, shown, shownFull, live.map((m) => m.shift), held, picked) : [];
 	const base = { ...picks, step: 'pick' as const };
 	const at = { ...base, day: selected };
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
@@ -249,6 +253,11 @@ export const load: PageServerLoad = async (event) => {
 		none: open.length === 0,
 		selected,
 		selectedWords: selected ? dayMonthWords(selected, true) : null,
+		/** The filters at the top of the booking area, in the order day, time, ward: links read here, so they work without script. */
+		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
+		/** A filter is on and leaves no open shift in either month. */
+		filteredOut: open.length > 0 && shown.length === 0,
+		filtering: !narrowsNothing(filter),
 		/** The query of the calendar's links: the picks, with no day. */
 		calQuery: picksQuery({ ...base, day: null }),
 		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
@@ -287,6 +296,22 @@ export const load: PageServerLoad = async (event) => {
 		done: doneKeys.length ? null : q.get('done')
 	};
 };
+
+type FilterKey = { label: string; href: string; current: boolean };
+
+/**
+ * The booking area's filter keys: Day, Time of day, Ward. Each key keeps the picks, the day and the other filters.
+ * Ward offers All and each ward with an open spot among those the day and time filters leave (Ward 1 to 8 order).
+ */
+function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[] } {
+	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
+	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
+	return {
+		days: DAY_WORDS.map(([v, label]) => ({ label, href: href({ ...now, days: v }), current: now.days === v })),
+		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
+		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
+	};
+}
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null };
 

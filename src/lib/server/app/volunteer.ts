@@ -14,6 +14,7 @@ import { flush, freeRows } from './book';
 import { inGroup, updateTracked } from './history';
 import { knownCells, queueWrite, replaceUntried, type Writer } from '../sync/outbox';
 import { usualDaysCell, usualTimesCell } from '../../schedule/usualDays';
+import type { Ward } from '../../schedule/wards';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -103,6 +104,8 @@ export type PublicShift = {
 	address: string | null;
 	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
 	part: string | null;
+	/** The place's ward, from its Area ("Ward 6"); null for an event or an Area that names none. */
+	ward: Ward | null;
 	/** People holding a spot, and the spots it has. No names. */
 	filled: number;
 	spots: number;
@@ -134,6 +137,7 @@ export function publicShift(s: ShiftView, priority: PriorityKind = null, placePr
 		where: s.where.name,
 		address: s.where.address,
 		part: partOfTown(s.where.quadrant),
+		ward: s.where.ward ?? null,
 		filled: s.people.length,
 		spots: s.spots,
 		open: s.open,

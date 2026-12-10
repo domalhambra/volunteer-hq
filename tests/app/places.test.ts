@@ -25,7 +25,7 @@ const shiftsAt = async (key: string) =>
 
 describe('places', () => {
 	test('a new regular place has its shifts for the next 4 weeks', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Takoma Example', address: null, area: 'Northwest', once: false, days: [1, 3], date: null, times: [{ start: '17:00', end: '19:00' }], spots: 2, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Takoma Example', address: null, quadrant: 'Northwest', ward: null, once: false, days: [1, 3], date: null, times: [{ start: '17:00', end: '19:00' }], spots: 2, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const shifts = await shiftsAt(done.key);
 		expect(shifts.length).toBe(9);
@@ -34,7 +34,7 @@ describe('places', () => {
 	});
 
 	test("an event's page opens and lists its shifts", async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, area: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }], spots: 3, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, quadrant: null, ward: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }], spots: 3, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
 		expect(detail?.event?.source_key).toBe(done.key);
@@ -42,7 +42,7 @@ describe('places', () => {
 	});
 
 	test('a one-time event can be cut into shifts', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, area: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }, { start: '10:00', end: '12:00' }], spots: 3, private: true }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Example Fair', address: null, quadrant: null, ward: null, once: true, days: [], date: '2025-12-10', times: [{ start: '08:00', end: '10:00' }, { start: '10:00', end: '12:00' }], spots: 3, private: true }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const shifts = await db.select().from(schema.shift).where(eq(schema.shift.event_key, done.key));
 		expect(shifts.map((s) => s.start_time).sort()).toEqual(['08:00', '10:00']);
@@ -51,7 +51,7 @@ describe('places', () => {
 	});
 
 	test('changing days moves empty shifts and keeps a shift with someone on it', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Rule Place', address: null, area: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Rule Place', address: null, quadrant: null, ward: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const [first] = await shiftsAt(done.key);
 		const booked = await placePerson(db, orgId, 'America/New_York', { personKey: 'email:devon@example.org', shiftKey: first.source_key, source: 'organizer', by: 'o', now: new Date('2025-12-01T12:00:00Z') });
@@ -64,7 +64,7 @@ describe('places', () => {
 	});
 
 	test('removing a place keeps only the shifts with people on them', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Gone Place', address: null, area: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Gone Place', address: null, quadrant: null, ward: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const [first] = await shiftsAt(done.key);
 		await placePerson(db, orgId, 'America/New_York', { personKey: 'email:devon@example.org', shiftKey: first.source_key, source: 'organizer', by: 'o', now: new Date('2025-12-01T12:00:00Z') });
@@ -96,7 +96,7 @@ describe('places', () => {
 	});
 
 	test('spots never go below the booked count', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Spot Place', address: null, area: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 3, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Spot Place', address: null, quadrant: null, ward: null, once: false, days: [2], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 3, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const [first] = await shiftsAt(done.key);
 		for (const who of ['devon', 'casey']) {
@@ -205,7 +205,7 @@ describe('what volunteers said about a place', () => {
 		});
 
 	test('a place page lists the last five reports about it', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Said Place', address: null, area: null, once: false, days: [1, 2, 3], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, '2025-11-01');
+		const done = await addPlace(db, orgId, 'o', { name: 'Said Place', address: null, quadrant: null, ward: null, once: false, days: [1, 2, 3], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, '2025-11-01');
 		if ('error' in done) throw new Error(done.error);
 		const shifts = await shiftsAt(done.key);
 		for (let i = 0; i < 7; i++) await said(shifts[i].source_key, i, { busy: 'busy', go_back: 'yes', note: `Note ${i}` });
@@ -223,7 +223,7 @@ describe('what volunteers said about a place', () => {
 	});
 
 	test('a place with nothing said shows no such section', async () => {
-		const done = await addPlace(db, orgId, 'o', { name: 'Quiet Place', address: null, area: null, once: false, days: [1], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
+		const done = await addPlace(db, orgId, 'o', { name: 'Quiet Place', address: null, quadrant: null, ward: null, once: false, days: [1], date: null, times: [{ start: '09:00', end: '10:00' }], spots: 2, private: false }, TODAY);
 		if ('error' in done) throw new Error(done.error);
 		const detail = await placeDetail(db, orgId, done.key, TODAY, 'America/New_York');
 		expect(detail?.said).toEqual([]);

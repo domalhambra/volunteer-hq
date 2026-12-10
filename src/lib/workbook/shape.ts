@@ -50,7 +50,10 @@ export const REPORT_NOTE_HEADER = 'Report note';
  * of the pipeline restructure (2026-12-08) dropped the old names; kept for the
  * next rename.
  */
-export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {};
+export const HEADER_ALIASES: Record<string, Record<string, readonly string[]>> = {
+	// TODO D9-36 (2026-12-09): remove after the live People J rename.
+	People: { 'Preferred areas to volunteer': ['Wants to petition near'] }
+};
 
 /**
  * Every name a header goes by on a tab, the given one first: a new header and
@@ -114,7 +117,7 @@ export const TABS = {
 			'Next step',
 			"Ankit's category",
 			'Volunteer prospect',
-			'Wants to petition near',
+			'Preferred areas to volunteer',
 			'Home quadrant',
 			'Home address',
 			'ZIP',

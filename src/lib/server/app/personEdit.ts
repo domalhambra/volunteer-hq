@@ -29,7 +29,7 @@ export const PERSON_FIELDS = {
 	zip: 'ZIP',
 	usual_days: 'Usual days',
 	usual_times: 'Usual times',
-	wants_to_petition_near: 'Wants to petition near',
+	wants_to_petition_near: 'Preferred areas to volunteer',
 	drop_off_instructions: 'Drop-off instructions',
 	van_id: 'VAN ID',
 	notes: 'Notes from the workbook'

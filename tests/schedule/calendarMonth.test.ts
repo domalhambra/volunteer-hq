@@ -3,7 +3,7 @@ import { firstOpenDay, monthDays, placeLine, runDays } from '../../src/lib/sched
 import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 
 const spot = (date: string, key = `s:${date}`): OpenSpot => ({
-	key, date, start: '10:00', end: '12:00', where: 'Sample Corner', address: null, part: 'Northwest',
+	key, date, start: '10:00', end: '12:00', where: 'Sample Corner', address: null, part: 'Northwest', ward: null,
 	filled: 0, spots: 2, open: 2, toConfirm: false
 });
 

@@ -916,7 +916,15 @@ Source: "Signature Collection Pipeline: clarify draft", revision 40 (Dom, Dec 8)
 
 | Decision | Why | Cost if wrong |
 |---|---|---|
-| 2026-12-09: People are matched to places by neighborhood region (Places Area vs People Wants to petition near) first; quadrant is the fallback. Dom's call. | The Onboarding form asks for neighborhood regions and the Area column holds the same names. Names are compared as text, so shorter labels keep working. | A place with no Area, or a person with no regions, still matches by quadrant. |
+| 2026-12-09: People are matched to places by neighborhood region (Places Area vs People Wants to petition near) first; quadrant is the fallback. Dom's call. Superseded the same day by wards (below). | The Onboarding form asks for neighborhood regions and the Area column holds the same names. Names are compared as text, so shorter labels keep working. | A place with no Area, or a person with no regions, still matches by quadrant. |
+
+## 2026-12-09, wards replace neighborhoods
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| Places **Area** (D) is a dropdown of exactly Ward 1 to Ward 8, and People J becomes **Preferred areas to volunteer**, holding the wards a volunteer picked on the Onboarding form ("Ward 2, Ward 6"). A person fits a place by ward when both sides name one: the place's ward must be among the person's, and the quadrant is not looked at. When either side names no ward (a blank Area, or an older row that still holds neighborhood names), Home quadrant decides as before. Wards are read from text with `wardsIn` and `wardOf` (`src/lib/schedule/wards.ts`), so the separator and letter case do not matter. Dom's call after the Dec 9 walkthrough with Lea; supersedes the region entry above. | Dennis wants wards, with two shifts per ward, now that places are on a map. Lea changed the form's area answers to wards on Dec 9, and Places must use the same words. Ward and quadrant stay separate: there are 8 wards and 4 quadrants, and people petition away from home. | A place with no ward, or a person whose J has no ward, still matches by quadrant, so an unfinished move degrades to the old rule rather than to no match. |
+| The app writes People J as **Preferred areas to volunteer** and, until the live rename, also reads the old name **Wants to petition near** (alias with TODO D9-36). The workbook script writes only the new name and is pushed after the rename. | Dom, 2026-12-09: ship the app first so the merge never stops the People read, rename J live right after, then remove the alias. | The alias outlives its use if D9-36 is skipped; the TODO and the change list row hold it. |
+| Volunteers filter open spots by ward: on the Volunteer Scheduling Page the filters sit at the top in the order day, time, ward, and on the join page a Ward filter replaces Part of town. The organizer's place form has a Ward choice that saves Area; Part of town still saves Quadrant. | Volunteers asked to sort by ward; Lea asked for the filters at the top (Dec 9). | None beyond the filter: matching does not depend on it. |
 
 ## 2026-12-09, a changed email keeps the person
 
