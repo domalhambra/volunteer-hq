@@ -278,13 +278,6 @@
 							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 						</div>
 					{/if}
-					{#if data.buddy.answer === 'yes'}
-						<!-- The name is asked here, in the POST form, never on the Sheets step's GET form. -->
-						<div class="q">
-							<label class="l" for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
-							<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" />
-						</div>
-					{/if}
 				{:else}
 					<BuddyQuestion />
 				{/if}
