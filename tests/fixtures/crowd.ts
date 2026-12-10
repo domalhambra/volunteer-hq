@@ -141,7 +141,7 @@ export function crowdPeople(): CrowdPerson[] {
 const NEW_PLACES = [
 	{ Location: 'Example Metro Station North Entrance by the Bike Racks and the Coffee Cart', Area: 'Transit', Quadrant: 'NW', Days: 'Mon, Tue, Wed, Thu, Fri', 'People wanted per shift': 2 },
 	{ Location: 'Sample Farmers Market', Area: 'Ward 6', Quadrant: 'SE', Days: 'Sat, Sun', 'People wanted per shift': 4 },
-	{ Location: 'Mock Community Center', Area: 'Neighborhood', Quadrant: 'NE', Days: 'Tue, Thu, Sat', 'People wanted per shift': 3 },
+	{ Location: 'Mock Community Center', Area: 'Ward 5', Quadrant: 'NE', Days: 'Tue, Thu, Sat', 'People wanted per shift': 3 },
 	{ Location: 'Fixture Park', Quadrant: 'SW', Days: 'Sat, Sun', 'People wanted per shift': 6 },
 	{ Location: 'Test Grocery', Area: 'Shops', Quadrant: 'NW', Days: 'Mon, Wed, Fri', 'People wanted per shift': 1 },
 	{ Location: 'Placeholder Pool', Area: 'Recreation', Days: 'Sun', 'People wanted per shift': 2 },
