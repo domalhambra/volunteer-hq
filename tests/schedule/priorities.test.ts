@@ -2,6 +2,10 @@ import { describe, expect, test } from 'vitest';
 import {
 	buildPrioritySource,
 	comparePrioritySpots,
+	compareVolunteerSpots,
+	isPriorityPlace,
+	PRIORITY_LABEL,
+	PRIORITY_LEGEND,
 	priorityOfSpot,
 	priorityPrefix,
 	priorityRank,
@@ -61,5 +65,33 @@ describe('priority helper', () => {
 		]);
 		expect(priorityRank('star')).toBeLessThan(priorityRank('place'));
 		expect(priorityRank('place')).toBeLessThan(priorityRank(null));
+	});
+});
+
+describe('volunteer priority', () => {
+	test('isPriorityPlace reads the Places tick only, by normalized name', () => {
+		const source = buildPrioritySource('2025-12-05', [{ place: 'Test Plaza', date: '2025-12-06' }], ['Example Market']);
+		expect(isPriorityPlace(source, '  example   MARKET ')).toBe(true);
+		expect(isPriorityPlace(source, 'Test Plaza')).toBe(false);
+		expect(isPriorityPlace(source, null)).toBe(false);
+		expect(isPriorityPlace(source, '')).toBe(false);
+	});
+	test('compareVolunteerSpots: priority first, then start, then place', () => {
+		const spots = [
+			{ priority: false, start: '09:00', place: 'Example Market' },
+			{ priority: true, start: '14:00', place: 'Test Plaza' },
+			{ priority: true, start: '14:00', place: 'Sample Library' },
+			{ priority: false, start: '09:00', place: 'Another Place' }
+		];
+		expect([...spots].sort(compareVolunteerSpots).map((s) => s.place)).toEqual([
+			'Sample Library',
+			'Test Plaza',
+			'Another Place',
+			'Example Market'
+		]);
+	});
+	test('the legend and label words', () => {
+		expect(PRIORITY_LEGEND).toBe('★ Priority shift: please consider these first.');
+		expect(PRIORITY_LABEL).toBe('Priority');
 	});
 });
