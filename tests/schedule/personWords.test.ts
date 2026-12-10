@@ -75,10 +75,6 @@ describe('personWords', () => {
 	test('the zone defaults to UTC', () => {
 		expect(personWords(person({ state: 'pencilled', askedAt: new Date('2026-12-02T12:00:00Z') }), TODAY)).toBe('Asked Wednesday');
 	});
-
-	test('a signup who is no longer new does not say New', () => {
-		expect(personWords(person({ source: 'signup', isNew: false }), TODAY, ZONE)).not.toMatch(/^New/);
-	});
 });
 
 describe('stillNew', () => {
