@@ -11,7 +11,7 @@ import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
-import { queuePlanCells } from '../sync/planCells';
+import { linkToOpenStack, queuePlanCells } from '../sync/planCells';
 import { moveBookingKey } from './bookingKey';
 import { followBookingKey } from '../../workbook/keys';
 import { flush } from './book';
@@ -250,8 +250,10 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string, now:
  * it goes on the booking at once (signatures, With circulator); in a synced
  * group it is queued for With circulator on the booking's own row (W2), the
  * app's copy set with it only when the write is queued, `w2_skipped` set when
- * the write is skipped (W10), and the stack's Sheet log row written. True when
- * a workbook write was queued.
+ * the write is skipped (W10), and the stack's Sheet log row written. A count
+ * above 0 on a booking of no stack, not a No, first links it to the person's
+ * one open stack (`linkToOpenStack`, 2026-12-09). True when a workbook write
+ * was queued.
  */
 async function putCount(t: Db, group: Group, booking: Booking, signatures: number, reportId?: string): Promise<boolean> {
 	const orgId = group.id;
@@ -277,8 +279,17 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 		}
 		await scoped.update(sr, update, whereReport);
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
-		if (plan?.stack_id) {
-			const log = await syncStack(t, orgId, plan.stack_id);
+		let stackId = plan?.stack_id ?? null;
+		// A count on a booking of no stack joins the person's one open stack (2026-12-09), so Home counts it once.
+		if (!stackId && signatures > 0) {
+			const [report] = await scoped.select(sr, whereReport);
+			if (report && report.went !== 'no') {
+				stackId = await linkToOpenStack(t, orgId, bookingKey);
+				if (stackId) queued = true;
+			}
+		}
+		if (stackId) {
+			const log = await syncStack(t, orgId, stackId);
 			if (log && log.queued.length > 0) queued = true;
 		}
 	}
@@ -577,9 +588,25 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 		else await scoped.update(schema.sheet_plan, set, eq(schema.sheet_plan.id, plan.id));
 		if ((await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
 	}
-	if (!plan?.stack_id) return queued;
-	const log = await syncStack(t, group.id, plan.stack_id);
+	const stackId = plan?.stack_id ?? (await linkedStackOf(t, group.id, booking.source_key));
+	if (!stackId) return queued;
+	const log = await syncStack(t, group.id, stackId);
 	return (!!log && log.queued.length > 0) || queued;
+}
+
+/**
+ * The stack a booking with no plan on a stack belongs to through its Stack ID
+ * (a report linked to the person's open stack, 2026-12-09, or an ID typed in
+ * the workbook): the linked stack whose Sheet log row it names, or null.
+ */
+async function linkedStackOf(t: Db, orgId: string, bookingKey: string): Promise<string | null> {
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const id = b?.stack_sheet_id?.trim();
+	if (!id) return null;
+	const st = schema.sheet_stack;
+	const [stack] = await scoped.select(st, and(eq(st.sheet_log_id, id), isNull(st.unlinked_at)));
+	return stack?.id ?? null;
 }
 
 /** A report's way back as a plan's (W14): pickup, dropoff or handover; keep, none and unsure leave the plan as it is. */

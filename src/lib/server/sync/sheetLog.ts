@@ -628,7 +628,13 @@ export async function stackFacts(t: Db, orgId: string, stack: typeof schema.shee
 	}
 
 	const sr = schema.shift_report;
-	const found = rows.length ? await scoped.select(sr, inArray(sr.booking_key, rows.map((p) => p.booking_key))) : [];
+	// The stack's bookings: each plan's, and each booking whose Stack ID names the stack's row (a report linked to
+	// the person's open stack, 2026-12-09, or an ID typed in the workbook).
+	const linked = stack.sheet_log_id?.trim()
+		? (await scoped.select(schema.booking, eq(schema.booking.stack_sheet_id, stack.sheet_log_id.trim()))).map((b) => b.source_key)
+		: [];
+	const keys = [...new Set([...rows.map((p) => p.booking_key), ...linked])];
+	const found = keys.length ? await scoped.select(sr, inArray(sr.booking_key, keys)) : [];
 	const reports: StackReport[] = [];
 	for (const r of found) {
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, r.shift_key));
