@@ -259,6 +259,24 @@ describe('linking and claiming a Sheet log row', () => {
 		expect(await all()).toEqual([]);
 	});
 
+	test('a sheets answer never joins an unlinked stack: it opens a new stack that writes its row (2026-12-09)', async () => {
+		const { db, orgId, scoped, keyOf, stack, stackRow, all } = await logGroup();
+		const rowan = await keyOf('Rowan Example');
+		const gone = await stack('Rowan Example');
+		await scoped.update(schema.sheet_stack, { unlinked_at: new Date() }, eq(schema.sheet_stack.id, gone));
+		await scoped.insert(schema.shift, { source_key: 'shift:made-up-unlinked', source_row: 0, place_key: 'place:test plaza', date: '2025-12-12', start_time: '11:00', end_time: '14:00', spots: 3 });
+		await scoped.insert(schema.booking, { source_key: 'row:made-up-unlinked', source_row: 0, person_key: rowan, shift_key: 'shift:made-up-unlinked', state: 'booked', source: 'organizer' });
+		const saved = await saveSheetPlan(db, orgId, 'lea@example.org', ['row:made-up-unlinked'], { has: 'pickup', sheets: 5, deliverTo: null, wantBy: null, pickupAt: 'Campaign office' }, { now: secs(10) });
+		expect(saved.ok).toBe(true);
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, 'row:made-up-unlinked'));
+		expect(plan.stack_id).not.toBeNull();
+		expect(plan.stack_id).not.toBe(gone);
+		expect((await stackRow(plan.stack_id!)).unlinked_at).toBeNull();
+		expect((await all()).some((w) => w.tab === LOG && w.record_key === `stack:${plan.stack_id}`)).toBe(true);
+		// The unlinked stack is left as it was, for an organizer to link again.
+		expect((await stackRow(gone)).unlinked_at).not.toBeNull();
+	});
+
 	test('moved and mirror groups queue nothing', async () => {
 		for (const mode of ['moved', 'mirror'] as const) {
 			const { stack, stackRow, queue, all } = await logGroup(mode);

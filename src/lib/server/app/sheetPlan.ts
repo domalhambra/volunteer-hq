@@ -77,11 +77,14 @@ async function bookingsFor(
  * several. A stack an "I need more sheets" ask made is the ask's alone: no
  * plan joins it, so the ask's count never surfaces under a later booking and
  * an Undo of the ask never removes a stack a plan points to (C1, B1 M6).
+ * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
+ * organizer links it again, so no new answer joins it: the answer opens a new
+ * stack that claims its own row (2026-12-09).
  */
 async function openStack(t: Db, orgId: string, personKey: string): Promise<StackRow | null> {
 	const st = schema.sheet_stack;
 	const scoped = forOrg(t, orgId);
-	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
+	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at), isNull(st.unlinked_at)));
 	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
 	return open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
 }

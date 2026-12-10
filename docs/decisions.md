@@ -946,3 +946,10 @@ Spec: `superpowers/specs/2026-12-09-workbook-email-sender-design.md`. Install gu
 | An unassigned ask is read as a plan of its stack (`stackFacts`), and `askMore` writes its stack after saving the ask. An ask's stack never links the person's open row once that row shows Delivered on: that row is the older lot, so the ask claims an open row or adds one. | An ask is a new lot of paper (C1); linking a delivered row froze every cell and the ask never showed. | A delivered row that is really the same lot gets a second row for the ask. |
 | An Undo that removes a stack holding a row (the first answer, or an ask) blanks the cells the app wrote there, with the same guards (`undoWithSheetLog`). | The answer's row is written in the same batch that makes the stack, so the Undo must take it back too. | None known. |
 | `stacksWaitingForRow` is unchanged: only a stack with a giver waits for a read to write it. An answer given before this change, or one with no count, reaches the Sheet log on its next save. | A backfill of older answers is a separate decision for the owner. | Answers saved before the change stay off the Sheet log until changed or given. |
+
+## 2026-12-09, a new sheets answer never joins an unlinked stack
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| A sheets answer joins the person's open stack only when that stack is linked. A stack unlinked because its Sheet log row went away (W5) stays as it is, for **Link again**, and the answer opens a new stack that claims or adds its own row. | On Dec 9 test rows were cleared from the Sheet log; each stack lost its link, and the next booking by the same person joined the unlinked stack and wrote nothing, with no notice anywhere. | A person can hold two open stacks for a while: the unlinked one and the new one. Updates still lists the unlinked one until an organizer links it again or it is closed. |
+
