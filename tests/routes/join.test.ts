@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
-import { needsFor } from '../../src/lib/server/app/needs';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, jar, outcome } from '../helpers/event';
@@ -322,6 +321,17 @@ describe('the sign-up link finds the person, then sends them to their own link (
 describe('the sign-up page says who it is for, lists spots, and says what happens next', () => {
 	const loadAt = async (query = '') => signup.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new${query}`, signedOut: true }));
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
+
+	test('a ticked place is starred and the legend shows; an evening filter leaves no priority spot and no legend', async () => {
+		await move();
+		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const all = text(html(await loadAt('?when=2w'), null));
+		expect(html(await loadAt('?when=2w'), null)).toMatch(/aria-label="Priority"[^>]*>★/);
+		expect(all).toContain('★ Priority shift: please consider these first.');
+		const eve = html(await loadAt('?when=2w&tod=eve'), null);
+		expect(eve).not.toContain('aria-label="Priority"');
+		expect(text(eve)).not.toContain('Priority shift');
+	});
 
 	test('the sign-up page lists spots with the same filters and count', async () => {
 		await move();
@@ -695,7 +705,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		for (const table of [schema.sheet_run, schema.sheet_request, schema.person, schema.signup_answer]) {
 			expect(JSON.stringify(await db.select().from(table))).not.toContain('Sample St');
 		}
-		expect(text(html(s.data, null))).toContain("You'll hear from us to schedule drop-off.");
+		expect(text(html(s.data, null))).toContain("You'll hear from us soon to schedule drop-off.");
 		expect(text(html(await loadAt('?when=2w'), null))).toContain('I will need them dropped off');
 	});
 
@@ -737,7 +747,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 
 });
 
-describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
+describe('the sign-up form asks the buddy question (Dec 8)', () => {
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 	const loadAt = async (query = '') => signup.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new${query}`, signedOut: true }));
 	const signUp = async (form: Record<string, string | string[]>) => {
@@ -751,53 +761,22 @@ describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
 	const personOf = async (email: string) => (await db.select().from(schema.person).where(eq(schema.person.email, email)))[0];
 	const bookingOf = async (key: string) =>
 		(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, key), eq(schema.booking.shift_key, PLAZA_FRI))))[0];
-	const asksOn = async (key: string) => {
-		const { personToken } = await import('../../src/lib/server/app/tokens');
-		const token = await personToken(db, orgId, key);
-		return (await own.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true })) as never)) as { buddyAsks: { first: string; shiftKey: string }[] };
-	};
-	const devonName = async () => (await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].name!;
-	const groupRow = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
 
-	test('the form shows Want a buddy? with Yes, No and the optional name box, in the sign-up form', async () => {
+	test('the form shows the buddy question with no name box (Dom, 2026-12-09), in the sign-up form', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(text(body)).toContain('Want a buddy?');
-		expect(text(body)).toContain('Anyone in mind? (optional)');
+		expect(text(body)).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
+		expect(text(body)).not.toContain('Anyone in mind?');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
-		expect(body).toMatch(/<input[^>]*name="mate"[^>]*form="join-form"/);
+		expect(body).not.toMatch(/name="mate"/);
 		expect(body).not.toMatch(/name="buddy"[^>]*checked/);
 		expect(primaries(body)).toBe(1);
 	});
 
-	test('Yes with a name saves the answer and Requested buddy; the match shows only on the buddy\'s own link', async () => {
+	test('Yes, No, and no answer; a posted name is ignored', async () => {
 		await move();
-		const devon = await devonName();
-		const data = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: ` ${devon} ` });
-		const rowan = await personOf('rowan@example.org');
-		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
-		expect(rowan.requested_buddy).toBe(devon);
-		// The same thanks matched or not, and no name on the page.
-		expect(data.buddy).toBe("Thanks. We'll try to put you on the same shift.");
-		const body = text(html(data, null));
-		expect(body).toContain("Thanks. We'll try to put you on the same shift.");
-		expect(body).not.toContain(devon.split(' ')[0]);
-		expect((await asksOn(DEVON)).buddyAsks).toMatchObject([{ first: 'Rowan', shiftKey: PLAZA_FRI }]);
-		expect(JSON.stringify(await asksOn(rowan.source_key))).not.toContain(devon);
-	});
-
-	test('a name that matches no one goes to Updates, never to a volunteer, with the same thanks', async () => {
-		await move();
-		const data = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' });
-		expect(data.buddy).toBe("Thanks. We'll try to put you on the same shift.");
-		expect((await needsFor(db, await groupRow(), new Date())).items.filter((i) => i.kind === 'buddy')).toHaveLength(1);
-		for (const key of [DEVON, AVERY]) expect((await asksOn(key)).buddyAsks).toEqual([]);
-	});
-
-	test('Yes with no name, No, and no answer', async () => {
-		await move();
-		const yes = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: '  ' });
+		const yes = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' });
 		const rowan = await personOf('rowan@example.org');
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
@@ -820,15 +799,14 @@ describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
 		expect(data.buddy).toBeNull();
 	});
 
-	test('an error or a filter keeps the buddy answer and the name', async () => {
+	test('an error or a filter keeps the buddy answer', async () => {
 		await move();
-		const failed = returned<{ error: string; buddy: string; mate: string }>(await post({ name: '', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' }));
-		expect(failed).toMatchObject({ error: 'Write your name.', buddy: 'yes', mate: 'Sammy S.' });
+		const failed = returned<{ error: string; buddy: string }>(await post({ name: '', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes' }));
+		expect(failed).toMatchObject({ error: 'Write your name.', buddy: 'yes' });
 		const body = html(await loadAt('?when=2w'), failed);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*checked/);
-		expect(body).toMatch(/<input[^>]*name="mate"[^>]*value="Sammy S\."/);
-		const filtered = returned<{ buddy: string; mate: string }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', buddy: 'no', when: '2w', tod: 'any', ward: '', filter: 'tod:am' }));
-		expect(filtered).toMatchObject({ buddy: 'no', mate: '' });
+		const filtered = returned<{ buddy: string }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', buddy: 'no', when: '2w', tod: 'any', ward: '', filter: 'tod:am' }));
+		expect(filtered).toMatchObject({ buddy: 'no' });
 		expect(html(await loadAt('?when=2w'), { ...filtered, filtered: true })).toMatch(/<input[^>]*name="buddy" value="no"[^>]*checked/);
 		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
 	});

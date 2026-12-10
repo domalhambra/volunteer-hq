@@ -65,6 +65,8 @@ Start with `CLAUDE.md`. It routes to the document for the change at hand.
 | `superpowers/plans/2026-12-06-requested-buddy.md` | You are changing Requested buddy: the volunteer's typed name, the buddy's link, the organizer's lines. |
 | `superpowers/plans/2026-12-08-pipeline-restructure.md` | You are changing the workbook, its script or the app for the Dec 8 pipeline decisions: every change in four phases (add, code, rename and re-point, delete), with its check, the "own" wording list and the open questions. |
 | `superpowers/specs/2026-12-09-keep-person-on-email-change-design.md` | You are changing how a read treats a People row whose email changed: the person, their link and the app's records keyed by `person_key` move to the new key when the row has an ID. |
+| `superpowers/specs/2026-12-09-volunteer-priority-star-design.md` | You are changing how volunteers see priority spots on the sign-up page or their scheduling page: the ★, priority-first order, the calendar star and the legend, from Places' Priority tick only. Approved. |
+| `superpowers/plans/2026-12-09-volunteer-priority-star.md` | You are building the priority star on the volunteer pages: six tasks, their tests, and what to check in review. |
 | `superpowers/specs/2026-12-07-settings-questions-redesign-design.md` | You are changing Settings: plain questions with live previews and hideable pages. Approved. |
 | `superpowers/mockups/settings-questions/RATIONALE.md` | You want the rationale and old-to-new map for the Settings questions mockup in `superpowers/mockups/settings-questions/index.html`. |
 

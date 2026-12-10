@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstOpenDay, monthDays, placeLine } from '../../src/lib/schedule/calendarMonth';
+import { firstOpenDay, monthDays, placeLine, runDays } from '../../src/lib/schedule/calendarMonth';
 import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 
 const spot = (date: string, key = `s:${date}`): OpenSpot => ({
@@ -94,5 +94,16 @@ describe('runDays (spec 7: a runner\'s Sheet runs calendar)', () => {
 		expect(on('2026-12-14')).toMatchObject({ state: 'open', open: 0, asked: 1 });
 		expect(on('2026-12-15')).toMatchObject({ state: 'none' });
 		expect(on('2026-12-10').today).toBe(true);
+	});
+});
+
+describe('priority days', () => {
+	it('flags a day with an open spot at a ticked place, not a Priority data star alone', () => {
+		const days = monthDays('2026-12', '2026-12-07', [{ ...spot('2026-12-10'), placePriority: true }, { ...spot('2026-12-11'), priority: 'star' }], [], []);
+		expect(days.find((d) => d.date === '2026-12-10')!.priority).toBe(true);
+		expect(days.find((d) => d.date === '2026-12-11')!.priority).toBe(false);
+	});
+	it('a runner calendar day is never a priority day', () => {
+		expect(runDays('2026-12', '2026-12-07', ['2026-12-10'], []).every((d) => d.priority === false)).toBe(true);
 	});
 });

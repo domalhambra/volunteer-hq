@@ -86,7 +86,7 @@
 		<OpenSpots {spots} total={back?.total ?? data.total} held={[]} query={{ ...(back?.query ?? data.query), swap: null }} wards={back?.wards ?? data.wards} picked={typed?.picked ?? []} action="" formId="join-form" title="Pick spots" hint="You can skip this" />
 		<section class="paper panel buddy">
 			<div class="plate"><h2>A buddy (if you picked a spot)</h2><span class="label">You can skip this</span></div>
-			<BuddyQuestion form="join-form" answer={typed?.buddy ?? null} mate={typed?.mate ?? ''} />
+			<BuddyQuestion form="join-form" answer={typed?.buddy ?? null} />
 		</section>
 		{#if data.petition}
 			<section class="paper panel">

@@ -5,6 +5,8 @@
 	import { bookingStateWord } from '../../../../lib/schedule/personWords';
 	import SheetBadge from '../../../../lib/components/SheetBadge.svelte';
 	import ShiftCalendar from '../../../../lib/components/ShiftCalendar.svelte';
+	import PriorityStar from '../../../../lib/components/PriorityStar.svelte';
+	import PriorityLegend from '../../../../lib/components/PriorityLegend.svelte';
 	import Marks from '../../../../lib/components/Marks.svelte';
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
@@ -52,11 +54,11 @@
 	<div class="t">{top}{#if under}<small>{under}</small>{/if}</div>
 {/snippet}
 
-{#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null }, maps = true)}
+{#snippet where(r: { place: { title: string; note: string; confirm: boolean }; address: string | null; priority?: boolean }, maps = true)}
 	{#if r.place.confirm}
-		<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
+		{#if r.priority}<PriorityStar />{/if}<span class="tag tbc">{r.place.title}</span><span class="quiet">{r.place.note}</span>
 	{:else}
-		<strong>{r.place.title}</strong>
+		<strong>{#if r.priority}<PriorityStar />{/if}{r.place.title}</strong>
 		{#if r.place.note || r.address}<span class="quiet">{r.place.note}{#if maps && r.address}{' · '}<a href={mapsUrl(r.address)}>Open in maps</a>{/if}</span>{/if}
 	{/if}
 {/snippet}
@@ -69,6 +71,7 @@
 		<section class="paper panel day" aria-label={`Shifts on ${data.selectedWords}`} data-sveltekit-noscroll>
 			<div class="plate"><h2>{data.selectedWords}</h2></div>
 			{#if data.rows.length}
+				{#if data.rows.some((r) => r.priority)}<div class="pri-legend"><PriorityLegend /></div>{/if}
 				<p class="legend"><span><Marks booked={1} pencilled={0} open={0} sm /> taken</span><span><Marks booked={0} pencilled={0} open={1} sm /> open, yours to pick</span></p>
 				<ul class="shift-rows">
 					{#each data.rows as r (r.key)}
@@ -271,16 +274,9 @@
 					{#if data.buddy.answer}<input type="hidden" name="buddy" value={data.buddy.answer} />{/if}
 					{#if data.buddy.words}
 						<div class="q">
-							<p class="l">Want a buddy?</p>
+							<p class="l">Buddy or alone</p>
 							<p>{data.buddy.words}</p>
 							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
-						</div>
-					{/if}
-					{#if data.buddy.answer === 'yes'}
-						<!-- The name is asked here, in the POST form, never on the Sheets step's GET form. -->
-						<div class="q">
-							<label class="l" for="mate">Anyone in mind? <span class="quiet">(optional)</span></label>
-							<input id="mate" name="mate" type="text" maxlength="80" autocomplete="off" />
 						</div>
 					{/if}
 				{:else}
@@ -482,8 +478,8 @@
 									{/if}
 									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
 									<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
-									<!-- Kept until a later task: the old sheets page for this booking's answer. -->
-									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
+									<!-- The booking's sheets answer, on the booking sheets screen (Change uses the booking sheets screen, 2026-12-09). -->
+									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
 								</div>
 							{/if}
 						</div>
@@ -541,6 +537,7 @@
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
 				<div class="cal-col" class:auto={!data.picks.day} data-sveltekit-noscroll>
+					{#if data.days.some((d) => d.priority)}<PriorityLegend />{/if}
 					<ShiftCalendar days={data.days} month={data.month} today={data.today} selected={data.selected} none={data.none} href={(d) => calLink(`day=${d}`)} monthHref={(m) => calLink(`month=${m}`)} />
 				</div>
 				<!-- Under an open day sheet on a phone the sheet holds the tray, so this copy is hidden, from screen readers too (final review M7). -->
@@ -853,6 +850,9 @@
 		.day-side {
 			display: block;
 		}
+	}
+	.pri-legend {
+		padding: var(--space-2) var(--pad-card) 0;
 	}
 	.legend {
 		display: flex;

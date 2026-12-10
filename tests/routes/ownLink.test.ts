@@ -9,6 +9,8 @@ import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
+import { dayRows } from '../../src/lib/schedule/ownLink';
+import type { PublicShift } from '../../src/lib/server/app/volunteer';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -49,7 +51,7 @@ type Data = {
 	picks: { shifts: string[]; step: string; sheets: unknown; swap: string | null; day: string | null };
 	steps: string[];
 	tray: { key: string }[];
-	rows: { key: string; kind: string }[];
+	rows: { key: string; kind: string; priority: boolean }[];
 	booked: { key: string }[];
 };
 const load = async (token: string, query = '') => (await own.load((await ev(token, `/v/${token}${query}`)) as never)) as unknown as Data;
@@ -162,7 +164,7 @@ describe('the own link: steps', () => {
 		expect(t).not.toContain('Each sheet has 10 signature rows');
 	});
 
-	test('I need sheets asks the count and how, with no number filled in', async () => {
+	test('I need sheets asks the count and how, with 5 filled in', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		const t = text(body);
@@ -170,8 +172,8 @@ describe('the own link: steps', () => {
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
-		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
-		expect(body).toMatch(/<input[^>]*name="n"[^>]*value=""/);
+		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*value="5"/);
 		expect(body).toContain('method="GET"');
 		expect(primaries(body)).toBe(1);
 	});
@@ -456,17 +458,18 @@ describe('fix round 1: sheets answers carried back, double press on a swap, a sw
 		const token = await personToken(db, orgId, DEVON);
 		const sheets = await page(token, `?${q(PLAZA_FRI)}&step=sheets&want=need`);
 		expect(text(sheets.body)).toContain('Not sure? Most people take 5.');
-		expect(sheets.body).toMatch(/placeholder="5"/);
+		expect(sheets.body).toMatch(/value="5"/);
+		expect(sheets.body).not.toContain('placeholder');
 		await db.update(schema.person).set({ home_address: null, unit: null, drop_off_instructions: null }).where(eq(schema.person.source_key, DEVON));
 		const none = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(none.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(none.body)).not.toContain("We don't have your address yet.");
 		await db.update(schema.person).set({ home_address: '12 Sample St NE', unit: 'Apt 2', drop_off_instructions: 'Ring twice' }).where(eq(schema.person.source_key, DEVON));
 		const withAddress = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=dropoff`);
-		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. You'll hear from us to schedule drop-off.");
+		expect(text(withAddress.body)).toContain("3 sheets, you will need them dropped off. Your shift won't be confirmed until someone calls you to schedule the sheet drop-off.");
 		expect(text(withAddress.body)).not.toContain('We drop them at');
 		const pickup = await page(token, `?${q(PLAZA_FRI)}&step=check&n=3&how=pickup`);
-		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
+		expect(text(pickup.body)).toContain("3 sheets, you can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 	});
 
 	test('a swap for a person with no sheets on record goes to the Sheets step and books with the plan', async () => {
@@ -573,7 +576,7 @@ describe('Add to my calendar and Before your shift dropped (B2, S1-30/31)', () =
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
 		const t = text((await page(token, `?done=${enc(PLAZA_FRI)}`)).body);
 		expect(t).toContain('Petition sheets');
-		expect(t).toContain("3 sheets, you can pick them up. You'll hear from us to schedule pickup.");
+		expect(t).toContain("3 sheets, you can pick them up. Your shift won't be confirmed until someone calls you to schedule the sheet pickup.");
 		expect(t.indexOf('Petition sheets')).toBeGreaterThan(t.indexOf('Test Plaza'));
 		const other = await personToken(db, orgId, BLAKE);
 		await book(other, { pick: [MARKET_NEXT], have: '1' });
@@ -617,6 +620,63 @@ describe('My usual days (2026-12-08)', () => {
 	test('a link that is off saves nothing', async () => {
 		const r = await outcome(async () => own.actions.usualdays((await ev('x'.repeat(43), '/v/x', { day: 'Mon' })) as never));
 		expect(r.thrown?.status).toBe(404);
+	});
+});
+
+describe('day rows: priority first (2026-12-09)', () => {
+	const shift = (key: string, start: string, end: string, where: string, extra: Partial<PublicShift> = {}): PublicShift => ({
+		key, date: '2025-12-05', start, end, where, address: null, part: null, ward: null, filled: 0, spots: 2, open: 2, toConfirm: false, ...extra
+	});
+	const o1 = shift('o1', '09:00', '10:00', 'Example Market');
+	const o2 = shift('o2', '14:00', '15:00', 'Test Plaza', { placePriority: true });
+	const f1 = shift('f1', '08:00', '09:00', 'Sample Library', { placePriority: true, open: 0 });
+	const m1 = shift('m1', '07:00', '08:00', 'Another Place', { placePriority: true });
+
+	test('only open-spot rows are priority rows', () => {
+		const rows = dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []);
+		expect(Object.fromEntries(rows.map((r) => [r.key, r.priority]))).toEqual({ o1: false, o2: true, f1: false, m1: false });
+	});
+	test('a priority row leads the day; the rest keep start, then place', () => {
+		expect(dayRows('2025-12-05', [o1, o2], [f1], [m1], [m1], []).map((r) => r.key)).toEqual(['o2', 'm1', 'f1', 'o1']);
+	});
+	test('a picked priority spot keeps its star and place', () => {
+		expect(dayRows('2025-12-05', [o1, o2], [], [], [], [o2]).find((r) => r.key === 'o2')).toMatchObject({ kind: 'picked', priority: true });
+	});
+});
+
+describe('the priority star on the own link (2026-12-09)', () => {
+	const LEGEND = '★ Priority shift: please consider these first.';
+	const legends = (body: string) => text(body).split(LEGEND).length - 1;
+	const tick = (key: string) =>
+		db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, key)));
+
+	test('a ticked place: first in its day, starred, legend above the calendar and the day', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		const { data, body } = await page(token, '?day=2025-12-05');
+		expect(data.rows[0].key).toBe(PLAZA_FRI);
+		expect(body).toMatch(/role="img" aria-label="Priority"[^>]*>★/);
+		expect(body).toMatch(/aria-label="Fri 5 December, \d+ shifts? open, Priority"/);
+		// Above the calendar, above the day beside it, and above the day in the phone sheet.
+		expect(legends(body)).toBe(3);
+	});
+	test('a day with no priority spot has the calendar legend only', async () => {
+		await tick('place:test plaza');
+		const token = await personToken(db, orgId, DEVON);
+		expect(legends((await page(token, '?day=2025-12-04')).body)).toBe(1);
+	});
+	test('a Priority data star alone shows nothing to the volunteer', async () => {
+		const token = await personToken(db, orgId, DEVON);
+		const { body } = await page(token, '?day=2025-12-05');
+		expect(text(body)).not.toContain('Priority shift');
+		expect(body).not.toContain('aria-label="Priority"');
+		expect(body).not.toContain('◆');
+	});
+	test('a place to be confirmed at a ticked place is starred before its tag', async () => {
+		await tick('place:test plaza');
+		await db.update(schema.place).set({ to_confirm: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const token = await personToken(db, orgId, DEVON);
+		expect(text((await page(token, '?day=2025-12-05')).body)).toMatch(/★ Place to be confirmed/);
 	});
 });
 

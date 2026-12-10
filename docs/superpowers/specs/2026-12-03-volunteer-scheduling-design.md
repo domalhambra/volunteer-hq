@@ -435,6 +435,7 @@ stored nowhere. This is the one exception to rule 1.
 - A pickup is tied, when it is made, to the drop-off that brought the sheets, and to the shift whose report asked for it (or, with no drop-off, that shift alone), so it never attaches to the wrong shift by its date (Dom, 2026-12-06). Pickups made before this keep the old date rule until a one-time backfill links them.
 - "Left at a drop spot" asks which spot, where exactly, and when.
 - DC resident (Y, N, ?) is a field on the person, shown when the add-on is on.
+- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "With a buddy" and "Alone". Check and book reads "With a buddy, if somebody is available." or "Alone." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box holds a real 5 until the volunteer types another number. A second cancel of an already cancelled booking goes to the done page with no error box.
 
 ## 12. History and Undo
 

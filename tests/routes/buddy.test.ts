@@ -167,36 +167,32 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 	const bookingOf = async (key: string) =>
 		(await db.select().from(schema.booking).where(eq(schema.booking.person_key, key))).find((b) => b.shift_key === PLAZA_FRI);
 
-	test('Check and book asks it, with the optional name box after Yes', async () => {
+	test('Check and book asks it, with no name box (Dom, 2026-12-09: a typed buddy name is dropped)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const data = await mine.load(await eventFor(db, orgId, { params: { token }, path: `/v/${token}?pick=${encodeURIComponent(PLAZA_FRI)}&step=check` }));
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(body).toContain('Want a buddy?');
+		expect(body).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
+		expect(body).toContain('With a buddy<');
+		expect(body).toContain('Alone<');
 		expect(body).toMatch(/name="buddy" value="yes"/);
 		expect(body).toMatch(/name="buddy" value="no"/);
-		expect(body).toContain('Anyone in mind?');
-		expect(body).toContain('(optional)');
-		expect(body).toMatch(/id="mate" name="mate"/);
+		expect(body).not.toContain('Anyone in mind?');
+		expect(body).not.toMatch(/name="mate"/);
 	});
 
-	test('Yes with a name books, saves the answer and the Requested buddy, and thanks the same way matched or not', async () => {
+	test('Yes books and saves the answer, thanks with the pair line, and a posted name is ignored', async () => {
+		await save(BLAKE, { buddy: 'Sammy S.' });
 		const devon = (await nameOf(DEVON)).name!;
 		const r = await book(BLAKE, { pick: [PLAZA_FRI], buddy: 'yes', mate: ` ${devon} ` });
 		expect(r.thrown).toMatchObject({ status: 303 });
-		expect(noteOf(r)).toBe(BUDDY_THANKS);
-		expect((await bookingOf(BLAKE))?.wants_buddy).toBe(true);
-		expect((await nameOf(BLAKE)).requested_buddy).toBe(devon);
-		// The match still shows only on the buddy's scheduling link, by the asker's first name.
-		expect((await page(DEVON)).buddyAsks.map((a) => a.shiftKey)).toEqual([PLAZA_FRI]);
-		expect(JSON.stringify(await page(BLAKE))).not.toContain(devon);
-	});
-
-	test('Yes with no name keeps any earlier request; No saves No and leaves the name alone', async () => {
-		await save(BLAKE, { buddy: 'Sammy S.' });
-		const r = await book(BLAKE, { pick: [PLAZA_FRI], buddy: 'yes', mate: '  ' });
 		expect(noteOf(r)).toBe(BUDDY_PAIR);
 		expect((await bookingOf(BLAKE))?.wants_buddy).toBe(true);
+		// The request typed under Your shifts ("Going with a friend?") stays; a name posted at booking never replaces it.
 		expect((await nameOf(BLAKE)).requested_buddy).toBe('Sammy S.');
+		expect((await page(DEVON)).buddyAsks).toEqual([]);
+	});
+
+	test('No saves No and leaves any name alone', async () => {
 		await book(DEVON, { pick: [PLAZA_FRI], buddy: 'no', mate: 'Ignored Name' });
 		expect((await bookingOf(DEVON))?.wants_buddy).toBe(false);
 		expect((await nameOf(DEVON)).requested_buddy).toBeNull();
@@ -206,14 +202,6 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		const r = await book(DEVON, { pick: [PLAZA_FRI] });
 		expect(noteOf(r)).toBe('');
 		expect((await bookingOf(DEVON))?.wants_buddy).toBeNull();
-	});
-
-	test('a name that matches no one goes to organizers, never to a volunteer', async () => {
-		const { needsFor } = await import('../../src/lib/server/app/needs');
-		await book(BLAKE, { pick: [PLAZA_FRI], buddy: 'yes', mate: 'Sammy S.' });
-		const group = (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
-		expect((await needsFor(db, group, new Date())).items.filter((i) => i.kind === 'buddy')).toHaveLength(1);
-		for (const key of [DEVON, 'email:avery@example.org', 'email:casey@example.org']) expect((await page(key)).buddyAsks).toEqual([]);
 	});
 
 	test('organizers see Wants a buddy on the schedule row and the person page', async () => {
