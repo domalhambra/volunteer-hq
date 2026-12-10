@@ -94,8 +94,7 @@ export const actions: Actions = {
 			...(how === 'dropoff' ? { addressLater: true as const } : {})
 		});
 		if (!done.ok) return fail(400, { error: done.why, typed });
-		// The count of coming shifts as I need more sheets reads it (`askMore`).
-		const coming = (await myShifts(getDb(), link.group, link.person.source_key, new Date())).filter((m) => m.state !== 'cancelled').length;
-		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, coming))}`);
+		// The thanks speaks only for the bookings this answer covers, never the person's other shifts (audit A2, 2026-12-09).
+		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
 	}
 };

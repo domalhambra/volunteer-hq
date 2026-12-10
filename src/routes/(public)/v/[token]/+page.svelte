@@ -484,8 +484,8 @@
 									{/if}
 									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
 									<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
-									<!-- Kept until a later task: the old sheets page for this booking's answer. -->
-									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}&step=has`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
+									<!-- The booking's sheets answer, on the booking sheets screen (Change uses the booking sheets screen, 2026-12-09). -->
+									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}`}>{m.sheetsAnswered ? 'Change' : 'Do you have sheets for this shift?'}</Button>{/if}
 								</div>
 							{/if}
 						</div>
