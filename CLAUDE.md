@@ -16,7 +16,7 @@ This file routes. It does not restate. The index of every document is `docs/READ
 | Any task: which file, which test, which check | `docs/changing-things.md` |
 | A screen that has a mockup: its layout, clicks, comments or review | `docs/mockup-parity.md` |
 | A choice that looks odd, or recording a new one | `docs/decisions.md` |
-| Running workers from this session, or answering one | `docs/runbooks/pi-workers.md` |
+| Running background workers (`~/.agent-workers`), or answering one | `docs/runbooks/pi-workers.md` |
 | Any doc | `docs/README.md` |
 
 ## Rules that will bite you
@@ -32,14 +32,14 @@ This file routes. It does not restate. The index of every document is `docs/READ
 - The app sends no email and no text.
 - No model identifier in any commit, pull request or file.
 - A mockup is the authority for layout and clicks, the spec for rules and words. When they disagree, stop and ask Dom. Never resolve a mockup comment thread before a parity check (`docs/mockup-parity.md`).
-- Work on a `claude/*` branch. Never commit to `main`.
+- Work on a feature branch (never commit to `main`).
 - Dom has no login to Dennis's campaign Google account. Any step that must run as that account waits for a call with Dennis.
 - Quote only paths that exist. The docs check fails on a dead path.
 - When the app drops something Dennis and Lea don't want, its code, tests, fixtures, types and doc mentions go too. Ask Dom before keeping any of it for a changeover; anything he keeps gets a dated TODO naming the step that removes it.
 
 ## Working here
 
-- Before building, say who does each step: new app code (a screen, a module, a migration with its tests) goes to a worker on Gemini 4 Hydrogen per `docs/runbooks/pi-workers.md`, and to pi only when Dom asks; live workbook, Chrome, secrets and connector work stays in this session.
+- Before building, say who does each step: new app code (a screen, a module, a migration with its tests) can go to an Antigravity subagent (or a background worker per `docs/runbooks/pi-workers.md` when using `~/.agent-workers`); live workbook, Chrome, secrets and connector work stays in this session.
 - `npm test` runs Vitest once, including the docs check.
 - `npm run check` and `npm run build` must also pass before a commit.
 - The docs check is `scripts/docs_check.py`, vendored unchanged from Plateworks OS. Do not edit it here.
