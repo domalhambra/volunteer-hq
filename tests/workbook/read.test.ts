@@ -50,6 +50,8 @@ function withAdded(tab: string, records: Record<string, Cell>[], base = makeWork
 function withCell(tab: string, row: number, header: string, value: Cell, base = makeWorkbook()) {
 	const grid = base[tab].map((r) => r.slice());
 	const col = grid[headerRowOf(tab) - 1].indexOf(header);
+	// A header the fixture lacks would change nothing, and a test on it could never fail.
+	if (col < 0) throw new Error(`No ${header} on ${tab}`);
 	grid[row - 1][col] = value;
 	return { ...base, [tab]: grid };
 }
@@ -540,7 +542,7 @@ describe('readWorkbook', () => {
 			Shifts: ['Date'],
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
-			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on', 'Reported on', 'Keeper received on']
+			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on']
 		};
 		const VALUES: Cell[] = [
 			3000000,
