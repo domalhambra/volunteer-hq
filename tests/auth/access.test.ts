@@ -129,12 +129,14 @@ describe('googleClient', () => {
 		}
 	);
 
-	test('with every setting it builds', () => {
+	test('with every setting it builds, and Google sends the person back to ORIGIN', () => {
 		vi.stubEnv('GOOGLE_CLIENT_ID', 'made-up-client-id');
 		vi.stubEnv('GOOGLE_CLIENT_SECRET', 'made-up-secret-value');
 		vi.stubEnv('ORIGIN', 'https://made-up.example');
 		try {
-			expect(googleClient()).toBeDefined();
+			const url = googleClient().createAuthorizationURL('made-up-state', 'made-up-verifier', ['openid', 'email']);
+			expect(url.searchParams.get('redirect_uri')).toBe('https://made-up.example/sign-in/callback');
+			expect(url.searchParams.get('client_id')).toBe('made-up-client-id');
 		} finally {
 			vi.unstubAllEnvs();
 		}
