@@ -895,7 +895,7 @@ async function assignedRows(db: Db, orgId: string, pre?: SheetLogRead): Promise<
 
 /**
  * The giver the workbook names for each booking (S14): Who delivers on the
- * person's open Sheet log row, else the booking's Shifts Deliverer. A Who
+ * person's open Sheet log row. A Who
  * delivers still holding the app's last value for a row whose stack has no plan
  * naming a giver is not a giver (W11): a reverse still waiting to go out does
  * not put the person back at stop 3.
@@ -917,7 +917,7 @@ export async function workbookGivers(db: Db, orgId: string, pre?: SheetLogRead):
 	}
 	const out = new Map<string, string>();
 	for (const b of pre ? pre.bookings : await forOrg(db, orgId).select(schema.booking)) {
-		// Only the Sheet log names a giver: Shifts Q is Caller now (2026-12-08), not a deliverer.
+		// Only the Sheet log names a giver.
 		const giver = fromRow.get(b.person_key) ?? null;
 		if (giver) out.set(b.source_key, giver);
 	}
