@@ -699,7 +699,7 @@ describe('the volunteer sheets screens after sign-up', () => {
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
 		expect(text(body)).toContain('Needs a drop-off');
 		expect(body).toContain(`/v/${token}/sheets?booking=${encodeURIComponent(key)}`);
-		expect(text(body)).toContain('Change');
+		expect(text(body)).toContain('Change sheets');
 	});
 
 	test('a booking with no plan asks Do you have sheets for this shift?', async () => {

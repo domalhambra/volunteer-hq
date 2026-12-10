@@ -63,7 +63,7 @@
 {#snippet choices(key: string, list: readonly (readonly [string, string])[], now: string | null, labelledBy: string)}
 	<div class="choose" role="group" aria-labelledby={labelledBy}>
 		{#each list as [value, words] (value)}
-			<button class="key key-action big" name="set" value={`${key}:${value}`} aria-pressed={now === value}>{words}</button>
+			<button class="key key-action big" name="set" value={`${key}:${value}`} formnovalidate aria-pressed={now === value}>{words}</button>
 		{/each}
 	</div>
 {/snippet}
