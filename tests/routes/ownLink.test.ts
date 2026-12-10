@@ -87,7 +87,9 @@ describe('the own link: the calendar first', () => {
 		expect(t).not.toContain('Nothing is booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked']) expect(t).not.toContain(gone);
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town']) expect(t).not.toContain(gone);
+		expect(body).not.toContain('/free/');
+		expect(t).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
@@ -302,16 +304,7 @@ describe('the own link: Book', () => {
 		expect(t).toContain('That shift is already booked.');
 		expect(t).not.toContain('not open any more');
 	});
-
-	test('a pick that filled up is named and books nothing', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		// Library next week has one spot: someone else takes it first.
-		await db.update(schema.shift).set({ spots: 1 }).where(eq(schema.shift.source_key, LIBRARY_NEXT));
-		await placePerson(db, orgId, ZONE, { personKey: 'email:casey@example.org', shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await book(token, { pick: [LIBRARY_NEXT] });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
-		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
-	});
+	// A pick that filled up: tests/routes/personLinks.test.ts.
 });
 
 describe('the own link: Your shifts and what is kept', () => {

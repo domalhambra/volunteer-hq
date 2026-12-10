@@ -167,14 +167,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(await page(token))).toContain("You're the first one here");
 	});
 
-	test('Change to another shift links to the calendar with swap set', async () => {
-		const token = await personToken(db, orgId, BLAKE);
-		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
-		const body = await page(token);
-		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
-		expect(text(body)).toContain('Change to another shift');
-	});
-
 	test('a swapped spot is left out of the list; a real cancel still shows as Can\'t make it', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const fair = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
@@ -187,16 +179,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(keys).not.toContain(fair);
 		expect(keys).toContain(real);
 		expect(text(await page(token))).toContain("Can't make it");
-	});
-
-	test('Book books one shift at a time across repeated bookings', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		for (const k of [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT]) {
-			const r = await book(token, { pick: [k] });
-			expect(r.thrown).toMatchObject({ status: 303 });
-			expect(where(r).getAll('done')).toEqual([k]);
-			expect((await bookingOf(DEVON, k)).state).toBe('booked');
-		}
 	});
 
 	test('a pick that filled up is named and extra picks are ignored (one shift per booking)', async () => {
@@ -284,14 +266,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test('the page has no Tell us when you are free and no checkbox list (4.1); its filters are day, time and ward (2026-12-09)', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		const body = await page(token);
-		expect(body).not.toContain(`/free/${slug}`);
-		for (const gone of ['None of these work?', 'Show more days', 'Sign me up for the spots I checked', 'Part of town']) expect(text(body)).not.toContain(gone);
-		expect(text(body)).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
-	});
-
 	test("Can't make it offers I want another spot instead", async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
@@ -348,7 +322,7 @@ describe('a volunteer own link in a synced group', () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const ev = (path: string, form?: Record<string, string>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
 		const body = render(minePage as never, { props: { data: await mine.load((await ev(`/v/${token}`)) as never), form: null } as never }).body;
-		expect(text(body)).not.toContain('Change to another shift');
+		// No Change to another shift: tests/routes/ownLink.test.ts. Here, no swap link and a swap posted is ignored.
 		expect(body).not.toContain('swap=');
 		// Can't make it stays, and the cant page offers no swap either.
 		expect(text(body)).toContain("I can't make it");
