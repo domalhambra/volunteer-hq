@@ -130,3 +130,34 @@ async function stackIdColumn(t: Db, orgId: string): Promise<boolean> {
 	const columns = runs[0]?.columns?.['Shifts'];
 	return !!columns && columnOf(columns, STACK_ID) !== undefined && columnOf(columns, ID_HEADER) !== undefined;
 }
+
+/**
+ * Keeps Shifts Status aligned when a volunteer changes their sheets answer on
+ * an existing synced booking (V4/V5, 2026-12-10): Confirmed with sheets ->
+ * Tentative when switching to pickup/dropoff, and Tentative -> Confirmed with
+ * sheets when switching to have. Leaves Confirmed, sheets scheduled and any
+ * other status untouched. Answers whether a write was queued.
+ */
+export async function queueSheetsStatus(t: Db, orgId: string, bookingKey: string, has: schema.SheetHas): Promise<boolean> {
+	const [group] = await t.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	if (!group || !writesWorkbook(group.mode)) return false;
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const sheetId = b ? rowIdOf(b) : null;
+	if (!b || !sheetId || !schema.HOLDS_SPOT.includes(b.state)) return false;
+	const known = await knownCell(t, orgId, 'Shifts', sheetId, 'Status');
+	const next =
+		(has === 'pickup' || has === 'dropoff') && same(known, 'Confirmed with sheets')
+			? ({ status: 'Tentative', state: 'booked' } as const)
+			: has === 'have' && same(known, 'Tentative')
+				? ({ status: 'Confirmed with sheets', state: 'confirmed' } as const)
+				: null;
+	if (!next) return false;
+	await scoped.update(schema.booking, { state: next.state }, eq(schema.booking.source_key, bookingKey));
+	const send: Cells = { Status: next.status };
+	const expect: Cells = { Status: known };
+	if (!(await replaceUntried(t, orgId, { tab: 'Shifts', sheetId, cells: send, expect }))) {
+		await queueWrite(t, orgId, { tab: 'Shifts', sheetId, kind: 'update', cells: send, expect, recordKey: bookingKey });
+	}
+	return true;
+}

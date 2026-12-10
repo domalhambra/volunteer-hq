@@ -8,7 +8,7 @@ import { shortDateWords, shortName, todayIn } from '../../schedule/dates';
 import { returnDefault, returnLine, sheetLine } from '../../schedule/sheets';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
-import { queuePlanCells } from '../sync/planCells';
+import { queuePlanCells, queueSheetsStatus } from '../sync/planCells';
 import type { Writer } from '../sync/outbox';
 import { flush } from './book';
 import { releaseBookingKey } from './bookingKey';
@@ -472,7 +472,10 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	}
 
 	if (await syncStacks(t, orgId, group.mode, [stack.id, ...left])) sent.queued = true;
-	for (const b of bookings) if ((await queuePlanCells(t, orgId, b.source_key)).length > 0) sent.queued = true;
+	for (const b of bookings) {
+		if ((await queuePlanCells(t, orgId, b.source_key)).length > 0) sent.queued = true;
+		if (await queueSheetsStatus(t, orgId, b.source_key, a.has)) sent.queued = true;
+	}
 	// Every save writes at least one plan line (an identical save too), so Undo always has a line.
 	if (!first) throw new Error('a sheets answer wrote no history line');
 	return { ok: true, words: `Saved. ${words}`, change: first };
