@@ -1,6 +1,6 @@
 # Status definitions
 
-One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md` and the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`. Where those are silent or disagree, the line says "To confirm".
+One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md` and the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`. People Status meanings: Dom, 2026-12-09; Lea may reword them.
 
 The Shifts and Sheet log words below are the build's words (approved 2026-12-09). The workbook shows them once the live steps in `superpowers/plans/2026-12-09-shifts-status-build.md` are done.
 
@@ -9,11 +9,11 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 | Value | Meaning | Who sets it | What moves a row there | Email |
 |---|---|---|---|---|
 | New Onboarding Signup | Came in on the Onboarding Form. Not called yet. | The Onboarding Form copy script | A new person arrives on the form. | None |
-| Left message | Tried to call and left a message. | Lea or Dennis, by hand | To confirm: the specs do not say when to pick it. | None |
-| Onboarding call done | The onboarding call happened. | Lea or Dennis, by hand | To confirm: the specs do not say what else counts. | The Welcome email, once Web app link is filled |
-| Onboarded already, no Welcome email | Already onboarded. Skip the Welcome email. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None. The Welcome script skips every Status except Onboarding call done. |
-| Maybe | Undecided. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None |
-| No | Not volunteering. | Lea or Dennis, by hand | To confirm: the specs do not describe this value. | None |
+| Left message | Called, no answer; left a voicemail or text. Call again. | Lea or Dennis, by hand | A call that reached no one. | None |
+| Onboarding call done | Talked with them and set them up. | Lea or Dennis, by hand | The onboarding call happened. | The Welcome email, once Web app link is filled |
+| Onboarded already, no Welcome email | Already set up, for example a volunteer from before. Skip the Welcome email. | Lea or Dennis, by hand | The person needs no onboarding. | None. The Welcome script skips every Status except Onboarding call done. |
+| Maybe | Talked, not ready to commit. Follow up later. | Lea or Dennis, by hand | A call that ended undecided. | None |
+| No | Does not want to volunteer. Do not call again. | Lea or Dennis, by hand | The person said no. | None |
 | Blank | No status yet. | Nobody | A row with nothing typed. | None |
 
 - "Not called" and "New Signup" are older words. Not called is gone: a person nobody has called yet has a blank Status (Dom, 2026-12-09). The plan removes New Signup once no row holds it.
