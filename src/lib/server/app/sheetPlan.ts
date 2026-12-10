@@ -77,16 +77,19 @@ async function bookingsFor(
  * several. A stack an "I need more sheets" ask made is the ask's alone: no
  * plan joins it, so the ask's count never surfaces under a later booking and
  * an Undo of the ask never removes a stack a plan points to (C1, B1 M6).
+ * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
+ * organizer links it again, so no new answer joins it: the answer opens a new
+ * stack that claims its own row (2026-12-09).
  */
 async function openStack(t: Db, orgId: string, personKey: string): Promise<StackRow | null> {
 	const st = schema.sheet_stack;
 	const scoped = forOrg(t, orgId);
-	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
+	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at), isNull(st.unlinked_at)));
 	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
 	return open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
 }
 
-/** Writes each stack's Sheet log cells in a synced group (PF5: nothing until a giver is named). Answers whether anything was queued. */
+/** Writes each stack's Sheet log cells in a synced group (a pickup or drop-off answer at once, 2026-12-09). Answers whether anything was queued. */
 async function syncStacks(t: Db, orgId: string, mode: Mode, stackIds: (string | null)[]): Promise<boolean> {
 	if (!writesWorkbook(mode)) return false;
 	let queued = false;
@@ -127,7 +130,7 @@ async function landedOnSheetLog(db: Db, orgId: string, stackIds: (string | null)
  * undelivered request, else a new `app:plan:` one), and a drop-off makes an
  * open delivery run with no runner for the day wanted when the person has none
  * (C4). In a synced group each save writes its stack through `syncStack`,
- * which writes nothing until a giver is named (PF5). Every tracked write
+ * which writes a pickup or drop-off request at once (2026-12-09). Every tracked write
  * shares one batch, so one Undo reverses the whole answer (PF9). No handoff is
  * ever written here (P1).
  */
@@ -166,11 +169,13 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		});
 		stack = made.row as StackRow;
 		note(made.change);
-	} else if (stack.sheets !== a.sheets && !stack.sheet_log_id) {
-		// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4).
+	} else if (stack.sheets !== a.sheets) {
+		// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4). Since
+		// an answer reaches the Sheet log at once (2026-12-09), a linked stack still takes a new count until a giver is named.
 		const onStack = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
 		const keys = new Set(bookings.map((b) => b.source_key));
-		if (onStack.length > 0 && onStack.every((p) => keys.has(p.booking_key))) {
+		const assigned = onStack.some((p) => p.assigned_at !== null);
+		if ((!stack.sheet_log_id || !assigned) && onStack.length > 0 && onStack.every((p) => keys.has(p.booking_key))) {
 			const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
 				sheets: a.sheets
 			});
@@ -324,7 +329,7 @@ export type ReturnAnswer = { how: ReturnHow; where: string | null; addressLater?
  * Saves the way back on each booking's plan (S3). A pickup with no address
  * given takes the one on People, and refuses when there is none, unless
  * `addressLater`: the volunteer's Volunteer Scheduling Page, where the organizer calls to set it up (Dec 7). One batch per
- * save (PF9); in a synced group each plan's stack is written (PF5).
+ * save (PF9); in a synced group each plan's stack is written (`syncStack`).
  */
 export async function saveReturn(db: Db, orgId: string, by: string, bookingKeys: string[], r: ReturnAnswer, opts: Options = {}): Promise<PlanResult> {
 	const now = opts.now ?? new Date();

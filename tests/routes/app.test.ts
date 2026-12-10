@@ -1393,6 +1393,10 @@ describe('sheets to distribute on Who has sheets and Updates (8.3, 8.4)', () => 
 		await robinOnThursday('synced');
 		expect(await answer('dropoff')).toMatchObject({ ok: true });
 		const [stack] = await forOrg(db, orgId).select(schema.sheet_stack, eq(schema.sheet_stack.person_key, ROBIN));
+		// The answer reaches the Sheet log at once (2026-12-09); this test pins the words to a write of its own, dated Dec 1.
+		const answered = await forOrg(db, orgId).select(schema.sheet_write, eq(schema.sheet_write.record_key, `stack:${stack.id}`));
+		expect(answered.map((w) => w.cells.Circulator)).toContain('Robin Example');
+		await forOrg(db, orgId).delete(schema.sheet_write, eq(schema.sheet_write.record_key, `stack:${stack.id}`));
 		await forOrg(db, orgId).update(schema.sheet_stack, { sheet_log_id: 'S0009' }, eq(schema.sheet_stack.id, stack.id));
 		const at = new Date('2025-12-01T15:00:00Z');
 		await forOrg(db, orgId).insert(schema.sheet_write, {

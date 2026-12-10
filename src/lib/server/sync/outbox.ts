@@ -429,8 +429,9 @@ const isClaim = (tab: string, cells: Cells, expect: Cells | null) =>
 /**
  * Stacks that wait for an open Sheet log row (W6): in a synced group, not
  * closed, not unlinked, with no row yet, and a plan of the stack (or the ask
- * that made it) assigned to a giver other than the person's own sheets (the
- * rule of `stackCells`, PF5).
+ * that made it) assigned to a giver other than the person's own sheets. A
+ * stack with only an answer, no giver yet, is written when it is answered
+ * (`stackCells`, 2026-12-09) and is not listed here: it waits only for a count.
  */
 export async function stacksWaitingForRow(db: Db, orgId: string): Promise<(typeof schema.sheet_stack.$inferSelect)[]> {
 	const group = await groupOf(db, orgId);

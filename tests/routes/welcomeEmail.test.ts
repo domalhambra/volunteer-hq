@@ -7,7 +7,7 @@ import { seededGroup } from '../helpers/seed';
 import { eventFor } from '../helpers/event';
 import { makeWorkbook, withWelcomeStamps } from '../fixtures/workbook';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
-import { TABS, WELCOME_HEADER } from '../../src/lib/workbook/shape';
+import { EMAIL_STATUS_HEADER, TABS, WELCOME_HEADER } from '../../src/lib/workbook/shape';
 import { checkTemplate, defaultTemplates, EMAILS } from '../../src/lib/schedule/templates';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -45,17 +45,24 @@ afterEach(() => {
 });
 
 describe("People's Welcome email sent column", () => {
-	test('is an optional header', () => {
+	test('is an optional header under both names', () => {
 		expect(TABS.people.optional).toContain(WELCOME_HEADER);
+		expect(TABS.people.optional).toContain(EMAIL_STATUS_HEADER);
 		expect(WELCOME_HEADER).toBe('Welcome email sent');
+		expect(EMAIL_STATUS_HEADER).toBe('Email Status');
 	});
 
-	test('the reader picks it up, as typed; null when blank or missing', () => {
+	test('the reader picks up either Welcome email sent or Email Status, as typed; null when blank or missing', () => {
 		const base = makeWorkbook()['People'];
 		expect(parsePeople(base, cols(base)).rows.every((p) => p.welcomeSent === null)).toBe(true);
 		const grid = withWelcomeStamps(makeWorkbook(), STAMPS)['People'];
 		const read = Object.fromEntries(parsePeople(grid, cols(grid)).rows.map((p) => [p.name, p.welcomeSent]));
 		expect(read).toMatchObject({ ...STAMPS, 'Devon Testwell': null });
+
+		const chips = { 'Avery Example': '4 Booked, Welcome', 'Blake Sample': 'Already onboarded' };
+		const statusGrid = withWelcomeStamps(makeWorkbook(), chips, EMAIL_STATUS_HEADER)['People'];
+		const readStatus = Object.fromEntries(parsePeople(statusGrid, cols(statusGrid)).rows.map((p) => [p.name, p.welcomeSent]));
+		expect(readStatus).toMatchObject({ ...chips, 'Casey Placeholder': null });
 	});
 
 	test('a read stores it on the person', async () => {
@@ -81,6 +88,15 @@ describe("People's Welcome email sent column", () => {
 		};
 		expect(await draw(AVERY)).toContain('Welcome email sent Sent 2026-12-08');
 		expect(await draw(DEVON)).not.toContain('Welcome email sent');
+	});
+
+	test('a group migrated to Email Status stores chips and shows them on the person page', async () => {
+		const chips = { 'Avery Example': '4 Booked, Welcome' };
+		const migratedOrg = await seededGroup(db, withWelcomeStamps(makeWorkbook(), chips, EMAIL_STATUS_HEADER));
+		const rows = await db.select().from(schema.person).where(eq(schema.person.org_id, migratedOrg));
+		expect(rows.find((p) => p.name === 'Avery Example')?.welcome_sent).toBe('4 Booked, Welcome');
+		const data = (await person.load(await eventFor(db, migratedOrg, { path: `/people/${encodeURIComponent(AVERY)}`, params: { key: AVERY } }) as never)) as Record<string, unknown>;
+		expect(text(render(PersonPage as never, { props: { data, form: null } as never }).body)).toContain('Welcome email sent 4 Booked, Welcome');
 	});
 });
 
