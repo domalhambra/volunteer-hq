@@ -140,7 +140,7 @@ export function crowdPeople(): CrowdPerson[] {
 
 const NEW_PLACES = [
 	{ Location: 'Example Metro Station North Entrance by the Bike Racks and the Coffee Cart', Area: 'Transit', Quadrant: 'NW', Days: 'Mon, Tue, Wed, Thu, Fri', 'People wanted per shift': 2 },
-	{ Location: 'Sample Farmers Market', Area: 'Market district', Quadrant: 'SE', Days: 'Sat, Sun', 'People wanted per shift': 4 },
+	{ Location: 'Sample Farmers Market', Area: 'Ward 6', Quadrant: 'SE', Days: 'Sat, Sun', 'People wanted per shift': 4 },
 	{ Location: 'Mock Community Center', Area: 'Neighborhood', Quadrant: 'NE', Days: 'Tue, Thu, Sat', 'People wanted per shift': 3 },
 	{ Location: 'Fixture Park', Quadrant: 'SW', Days: 'Sat, Sun', 'People wanted per shift': 6 },
 	{ Location: 'Test Grocery', Area: 'Shops', Quadrant: 'NW', Days: 'Mon, Wed, Fri', 'People wanted per shift': 1 },
@@ -193,7 +193,7 @@ export function withCrowd(base: Workbook): Workbook {
 			'Next step': r.chance(0.35) ? r.pick(STEPS) : null,
 			"Ankit's category": r.pick(['A', 'B', 'C', null]),
 			'Volunteer prospect': r.chance(0.6),
-			'Wants to petition near': r.chance(0.5) ? r.pick(NEW_PLACES).Location : null,
+			'Preferred areas to volunteer': r.chance(0.5) ? `Ward ${r.int(1, 8)}` : null,
 			'Home quadrant': p.quadrant,
 			'Home address': r.chance(0.7) ? `${r.int(100, 4999)} Example ${r.pick(['St', 'Ave', 'Pl', 'Ct'])} ${p.quadrant ?? 'NW'}` : null,
 			ZIP: r.pick(['20001', '20002', '20003', '20009', '20010', '20019', '20024', '20032', null]),

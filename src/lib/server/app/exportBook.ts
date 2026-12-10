@@ -65,7 +65,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<P>('Next step', (p) => p.next_step),
 		col<P>("Ankit's category", (p) => p.ankits_category),
 		col<P>('Volunteer prospect', (p) => p.volunteer_prospect),
-		col<P>('Wants to petition near', (p) => p.wants_to_petition_near),
+		col<P>('Preferred areas to volunteer', (p) => p.wants_to_petition_near),
 		col<P>('Home quadrant', (p) => p.home_quadrant),
 		col<P>('Home address', (p) => p.home_address),
 		col<P>('ZIP', (p) => p.zip),

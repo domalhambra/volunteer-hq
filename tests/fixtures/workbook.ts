@@ -30,7 +30,7 @@ export const PEOPLE_HEADERS = [
 	'Next step',
 	"Ankit's category",
 	'Volunteer prospect',
-	'Wants to petition near',
+	'Preferred areas to volunteer',
 	'Home quadrant',
 	'Home address',
 	'ZIP',
@@ -87,7 +87,7 @@ const people = [
 		'Next step': 'Ask for Thursday',
 		"Ankit's category": 'A',
 		'Volunteer prospect': true,
-		'Wants to petition near': 'Market district',
+		'Preferred areas to volunteer': 'Ward 2, Ward 6',
 		'Home quadrant': 'NW',
 		'Home address': '100 Example St NW',
 		ZIP: '20001',
@@ -111,7 +111,7 @@ const people = [
 		'Next step': 'Confirm Saturday',
 		"Ankit's category": 'B',
 		'Volunteer prospect': false,
-		'Wants to petition near': 'Sample Library',
+		'Preferred areas to volunteer': 'Ward 1',
 		'Home quadrant': 'SE',
 		'Home address': '200 Example St SE',
 		ZIP: '20003',
@@ -127,7 +127,7 @@ const people = [
 		Phone: '202-555-0103',
 		Email: 'casey@example.org',
 		Status: 'New',
-		'Wants to petition near': 'Test Plaza',
+		'Preferred areas to volunteer': 'Ward 8',
 		'Home quadrant': 'NE',
 		'Home address': '300 Example St NE',
 		ZIP: '20002',
@@ -165,7 +165,7 @@ const shifts = [
 
 const locationHeaders = [...TABS.locations.headers, '', 'Sign-up form settings', 'Change the yellow cells'];
 const locations = [
-	{ Location: 'Example Market', Area: 'Market district', Quadrant: 'NW', Days: 'Thu, Fri', 'People wanted per shift': 2 },
+	{ Location: 'Example Market', Area: 'Ward 6', Quadrant: 'NW', Days: 'Thu, Fri', 'People wanted per shift': 2 },
 	{ Location: 'Sample Library', Area: 'Library row', Quadrant: 'SE', Days: 'Thu, Sat', 'People wanted per shift': 1 },
 	{ Location: 'Test Plaza', Area: 'Plaza', Quadrant: 'NE', Days: 'Fri', 'People wanted per shift': 3 }
 ];

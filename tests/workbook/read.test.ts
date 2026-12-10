@@ -138,7 +138,7 @@ describe('readWorkbook', () => {
 			key: MARKET,
 			sourceRow: 2,
 			name: 'Example Market',
-			area: 'Market district',
+			area: 'Ward 6',
 			quadrant: 'NW',
 			days: 'Thu, Fri',
 			peopleWanted: 2,
@@ -883,5 +883,23 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		wb = withCell('Sheet log', 2, 'Signatures verified', 29, wb);
 		const keeper = read(wb).handoffs.find((h) => h.whatHappened === 'Turned in to campaign');
 		expect(keeper).toMatchObject({ key: 'sheetlog:S0001:keeper', date: '2025-12-05', signatures: 29 });
+	});
+});
+
+describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
+	test('the new header reads', () => {
+		const r = read(makeWorkbook());
+		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
+	});
+
+	test('the old header "Wants to petition near" still reads', () => {
+		const wb = makeWorkbook();
+		const grid = wb['People'].map((row) => row.slice());
+		const col = grid[0].indexOf('Preferred areas to volunteer');
+		expect(col).toBeGreaterThanOrEqual(0);
+		grid[0][col] = 'Wants to petition near';
+		const r = read({ ...wb, People: grid });
+		expect(r.problems).toEqual([]);
+		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
 	});
 });
