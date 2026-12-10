@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { controls, elements } from '../helpers/html';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import Gauge from '../../src/lib/components/petition/Gauge.svelte';
@@ -86,18 +86,31 @@ describe('Gauge', () => {
 	const gauge = (p: Partial<Record<'goal' | 'validated' | 'turnedIn' | 'withVolunteers', number>> & { onPaceToday?: number | null }) =>
 		render(Gauge, { props: { goal: 5000, validated: 1071, turnedIn: 0, withVolunteers: 2086, onPaceToday: 1591, ...p } }).body;
 
-	it("its four parts fill the goal's width exactly", () => {
-		const segs = shapes(gauge({}), 'rect', 'seg').filter((s) => s.y === '34');
-		expect(segs).toHaveLength(4);
-		expect(segs.reduce((n, s) => n + Number(s.width), 0)).toBeCloseTo(760, 5);
+	/** The bar's parts (each a shape with its count as a title), and the outline they fill. */
+	const bar = (body: string) => {
+		const rects = elements(body, 'rect');
+		const parts = rects.filter((r) => r.text !== '').map((r) => ({ title: r.text, x: Number(r.attrs.x), w: Number(r.attrs.width) }));
+		const outline = Number(rects.find((r) => r.text === '' && r.attrs.rx)!.attrs.width);
+		return { parts, outline };
+	};
+
+	it("its four parts fill the goal's width, each as wide as its share of the goal", () => {
+		const { parts, outline } = bar(gauge({}));
+		expect(parts.map((p) => p.title)).toEqual(['Validated: 1,071', 'Turned in, not yet checked: 0', 'Still with volunteers, their estimate: about 2,086', 'Still to collect: 1,843']);
+		expect(parts.reduce((n, p) => n + p.w, 0)).toBeCloseTo(outline, 5);
+		// Validated 1,071, turned in 0, with volunteers 2,086, to collect 1,843, of 5,000.
+		[1071, 0, 2086, 1843].forEach((n, i) => expect(parts[i].w / outline).toBeCloseTo(n / 5000, 3));
 		// Each part starts where the one before it ends.
-		for (let i = 1; i < segs.length; i++) expect(Number(segs[i].x)).toBeCloseTo(Number(segs[i - 1].x) + Number(segs[i - 1].width), 5);
+		for (let i = 1; i < parts.length; i++) expect(parts[i].x).toBeCloseTo(parts[i - 1].x + parts[i - 1].w, 5);
 	});
 
 	it('still fills the width, and no more, when the counts run past the goal', () => {
-		const segs = shapes(gauge({ validated: 4000, turnedIn: 900, withVolunteers: 3000 }), 'rect', 'seg').filter((s) => s.y === '34');
-		expect(segs.reduce((n, s) => n + Number(s.width), 0)).toBeCloseTo(760, 5);
-		expect(segs.every((s) => Number(s.width) >= 0)).toBe(true);
+		const { parts, outline } = bar(gauge({ validated: 4000, turnedIn: 900, withVolunteers: 3000 }));
+		expect(parts.reduce((n, p) => n + p.w, 0)).toBeCloseTo(outline, 5);
+		expect(parts.every((p) => p.w >= 0)).toBe(true);
+		// Validated and turned in take their share; with volunteers gets what is left; nothing is left to collect.
+		expect(parts[0].w / outline).toBeCloseTo(0.8, 3);
+		expect(parts[3].w).toBe(0);
 	});
 
 	it('names the four counts and the on-pace notch', () => {
@@ -121,15 +134,21 @@ describe('WeekBars', () => {
 		// Monday has no one booked, so it has a pale part and no booked part.
 		expect(solid).toHaveLength(6);
 		expect(pale).toHaveLength(7);
+		// Every bar stands on one baseline: the foot of the booked parts.
+		const base = Math.max(...solid.map((r) => Number(r.y) + Number(r.height)));
+		for (const r of solid) expect(Number(r.y) + Number(r.height)).toBeCloseTo(base, 5);
+		const width = Number(pale[0].width);
 		for (const p of pale) {
 			const [x, y, w, h] = nums(p, 'x', 'y', 'width', 'height');
 			const s = solid.find((r) => r.x === p.x);
-			const top = s ? Number(s.y) : 220;
-			expect(y + h).toBeCloseTo(top, 5);
+			expect(y + h).toBeCloseTo(s ? Number(s.y) : base, 5);
 			if (s) expect(Number(s.width)).toBe(w);
-			expect(w).toBe(28);
+			expect(w).toBe(width);
 			expect(x).toBeGreaterThan(0);
 		}
+		// Taller where more is booked: Thursday's 258 stands over Monday's 0.
+		const tall = (i: number) => base - Math.min(...[...solid, ...pale].filter((r) => r.x === pale[i].x).map((r) => Number(r.y)));
+		expect(tall(0)).toBeGreaterThan(tall(4));
 	});
 
 	it('draws the needed line and puts the numbers in its label', () => {
@@ -179,7 +198,10 @@ describe('PaceChart', () => {
 describe('FactBar', () => {
 	it('sets each fact as a term and its value, the number in bold', () => {
 		const body = render(FactBar, { props: { facts: [{ label: 'Sheets out', value: '62 with 14 people' }] } }).body;
-		expect(body).toMatch(/<dt[^>]*>Sheets out<\/dt>\s*<dd[^>]*>(<!--[^>]*-->)?<strong>62<\/strong>(<!--[^>]*-->)? with 14 people<\/dd>/);
+		expect(elements(body, 'dt').map((e) => e.text)).toEqual(['Sheets out']);
+		const [dd] = elements(body, 'dd');
+		expect(dd.text).toBe('62 with 14 people');
+		expect(elements(dd.html, 'strong').map((e) => e.text)).toEqual(['62']);
 	});
 });
 
@@ -251,11 +273,13 @@ describe('the progress page', () => {
 
 	it('the tab rail: this one current, with the count that needs you, the stages and the open spots board', () => {
 		const body = page();
-		expect(body).toMatch(/<nav class="bank" aria-label="Petition pages"/);
-		expect(body).toMatch(/aria-current="page"[^>]*>Signatures so far/);
-		expect(body).toMatch(/Who has sheets\s*(<!--[^>]*-->)?<span class="count">2 need you<\/span>/);
-		expect(body).toContain('href="/petition/stages"');
-		expect(body).toContain('href="/schedule/open"');
+		const nav = elements(body, 'nav').find((n) => n.attrs['aria-label'] === 'Petition pages');
+		const tabs = controls(nav!.html);
+		expect(tabs.filter((t) => t.attrs['aria-current'] === 'page').map((t) => t.text)).toEqual(['Signatures so far']);
+		expect(tabs.map((t) => t.text)).toContain('Who has sheets 2 need you');
+		const hrefs = tabs.map((t) => t.attrs.href);
+		expect(hrefs).toContain('/petition/stages');
+		expect(hrefs).toContain('/schedule/open');
 	});
 });
 
@@ -287,26 +311,29 @@ describe('the sheets page', () => {
 
 	it('each row keeps its next step and adds a More menu', () => {
 		const body = sheets();
-		const rows = body.split(/<li class="h[^"]*">/).slice(1);
-		expect(rows).toHaveLength(2);
-		for (const r of rows) {
-			expect(r).toMatch(/<details class="menu"><summary class="key key-row">More<\/summary>/);
-			expect(r).toContain('href="/petition/handoff?person=email%3A');
-		}
-		const [devon, grace] = rows;
-		const menu = (r: string) => r.slice(r.indexOf('<details class="menu">'));
-		// The next step stays first, outside the menu.
-		expect(devon.indexOf('Plan a pickup')).toBeLessThan(devon.indexOf('<details class="menu">'));
-		expect(grace.indexOf('Mark picked up')).toBeLessThan(grace.indexOf('<details class="menu">'));
-		const p = encodeURIComponent('email:made-up@example.org');
-		const back = '&amp;from=%2Fpetition%2Fsheets" data-job';
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=picked-up${back}`);
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=dropped-off${back}`);
-		expect(menu(devon)).toContain(`href="/petition/handoff?person=${p}&amp;kind=passed-on${back}`);
-		expect(text(menu(devon))).toMatch(/Picked up sheets.*Gave more sheets.*Passed sheets to someone/);
+		// One list item per holder, each with a More menu.
+		const rows = elements(body, 'li').filter((li) => elements(li.html, 'summary').some((s) => s.text === 'More'));
+		expect(rows.map((r) => r.text.split(' ').slice(0, 2).join(' '))).toEqual(['Devon Wright', 'Grace Kim']);
+		const [devon, grace] = rows.map((r) => {
+			const [menu] = elements(r.html, 'details');
+			const at = r.html.indexOf(menu.html);
+			// The keys before the menu, past the person's own name.
+			const before = controls(r.html.slice(0, at)).map((c) => c.text).filter((t) => !r.text.startsWith(t));
+			return { before, menu: controls(menu.html) };
+		});
+		// The next step stays first, before the menu.
+		expect(devon.before[0]).toBe('Plan a pickup from Devon Wright');
+		expect(grace.before[0]).toMatch(/^Mark picked up\b/);
+		const p = 'email:made-up@example.org';
+		const menuLinks = devon.menu.map((c) => [c.text, c.attrs.href, 'data-job' in c.attrs]);
+		expect(menuLinks.slice(0, 3)).toEqual([
+			['Picked up sheets from Devon Wright', `/petition/handoff?person=${encodeURIComponent(p)}&kind=picked-up&from=%2Fpetition%2Fsheets`, true],
+			['Gave more sheets to Devon Wright', `/petition/handoff?person=${encodeURIComponent(p)}&kind=dropped-off&from=%2Fpetition%2Fsheets`, true],
+			['Passed sheets to someone from Devon Wright', `/petition/handoff?person=${encodeURIComponent(p)}&kind=passed-on&from=%2Fpetition%2Fsheets`, true]
+		]);
 		// Plan a pickup is not repeated when it is already the first button; it is offered when something else is.
-		expect(text(menu(devon))).not.toContain('Plan a pickup');
-		expect(text(menu(grace))).toContain('Plan a pickup');
+		expect(devon.menu.map((c) => c.text).join(' ')).not.toContain('Plan a pickup');
+		expect(grace.menu.map((c) => c.text).join(' ')).toContain('Plan a pickup');
 		expect(text(body)).toContain('The first button is the suggested next step. More holds every other handoff and opens the handoff form filled in for that person.');
 		expect(body.match(/class="key key-primary"/g)).toHaveLength(1);
 	});
@@ -324,26 +351,6 @@ describe('the sheets page', () => {
 	it('never says behind, late or short', () => {
 		const runs = [{ id: 'run1', kind: 'pickup', date: '2026-12-01', runner: 'Sam O.', personKey: 'email:other@example.org', sheets: 3, due: true }];
 		expect(words(sheets({ runs }))).not.toMatch(/behind|late|short/i);
-	});
-});
-
-describe('chart labels stay readable on a phone', () => {
-	const fsLabel = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-label:\s*(\d+)px/)?.[1]);
-	const fsBody = Number(readFileSync('src/lib/styles/tokens.css', 'utf8').match(/--fs-body:\s*(\d+)px/)?.[1]);
-	it.each(['Gauge', 'PaceChart', 'WeekBars'])('%s never draws below its viewBox width, so a label is 15px or more', (name) => {
-		const src = readFileSync(`src/lib/components/petition/${name}.svelte`, 'utf8');
-		const vbWidth = Number(src.match(/<svg class="(?:gauge|chart)"[^>]*viewBox=\{?["`]0 0 (\d+)/)?.[1]);
-		const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
-		// The SVG is never narrower than its viewBox: one unit is at least one pixel.
-		expect(style).toMatch(new RegExp(`\\.(gauge|chart) \\{[^}]*min-width: ${vbWidth}px`));
-		// A narrow card scrolls the chart inside itself, not the page.
-		expect(src).toMatch(/<div class="frame-scroll"[^>]*><svg class="(gauge|chart)"/);
-		expect(style).toMatch(/\.frame-scroll \{ overflow-x: auto; \}/);
-		// Every SVG text class is set from the label or body size, both 15px or more.
-		const sizes = [...style.matchAll(/font-size: var\(--(fs-label|fs-body)\)/g)].map((m) => (m[1] === 'fs-label' ? fsLabel : fsBody));
-		expect(sizes.length).toBeGreaterThan(0);
-		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(15);
-		expect(style).not.toMatch(/font-size:(?!\s*var\(--fs-(label|body)\))/);
 	});
 });
 

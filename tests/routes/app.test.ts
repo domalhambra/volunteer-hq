@@ -1315,13 +1315,7 @@ describe('petition places (change 35)', () => {
 		expect(list).toContain('1 shift<');
 		expect(body).not.toMatch(/<svg class="chart"[^>]*aria-label="Signatures per volunteer/);
 	});
-
-	test('a zero largest count gives empty bars, never NaN', async () => {
-		const body = await draw(PLACES.map((p) => ({ ...p, average: 0 })));
-		const list = body.match(/<ul class="bars[^"]*"[\s\S]*?<\/ul>/)?.[0] ?? '';
-		expect([...list.matchAll(/style="width:([^"]*)"/g)].map((m) => m[1])).toEqual(['0%', '0%', '0%']);
-		expect(body).not.toMatch(/NaN|Infinity/);
-	});
+	// A zero largest count: tests/components/petition.test.ts (PlaceBars).
 });
 
 describe('sheets to distribute on Who has sheets and Updates (8.3, 8.4)', () => {
