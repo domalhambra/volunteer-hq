@@ -8,6 +8,7 @@
 	import Marks from '../../../../lib/components/Marks.svelte';
 	import PickTray from '../../../../lib/components/PickTray.svelte';
 	import DaySheet from '../../../../lib/components/DaySheet.svelte';
+	import SwitchBank from '../../../../lib/components/SwitchBank.svelte';
 	import SheetsStep from '../../../../lib/components/SheetsStep.svelte';
 	import BuddyQuestion from '../../../../lib/components/BuddyQuestion.svelte';
 	import { mapsUrl } from '../../../../lib/schedule/maps';
@@ -92,7 +93,7 @@
 					{/each}
 				</ul>
 			{:else}
-				<p class="pad quiet">No shifts this day. Pick another day.</p>
+				<p class="pad quiet">{data.filtering ? 'No shifts this day match the filters. Pick another day or change a filter.' : 'No shifts this day. Pick another day.'}</p>
 			{/if}
 		</section>
 	{/snippet}
@@ -527,6 +528,15 @@
 		<!-- The booking area (4.1): its own solid band, so it reads as a separate job from Your shifts. -->
 		<section class="book-area" id="open-spots" aria-label={data.title}>
 			<div class="book-h"><h2>{data.title}</h2></div>
+			<!-- Filters at the top, in the order day, time, ward (2026-12-09). Links read on the server, so they work without script. -->
+			<div class="filters" data-sveltekit-noscroll>
+				<div class="filter"><span class="label">Day</span><SwitchBank label="Day" items={data.filters.days} /></div>
+				<div class="filter"><span class="label">Time of day</span><SwitchBank label="Time of day" items={data.filters.tod} /></div>
+				{#if data.filters.ward.length > 1 || !data.filters.ward[0]?.current}
+					<div class="filter"><span class="label">Ward</span><SwitchBank label="Ward" items={data.filters.ward} /></div>
+				{/if}
+			</div>
+			{#if data.filteredOut}<p class="quiet" role="status">No open shifts match these filters. Change a filter to see more.</p>{/if}
 			<p>Pick a day you're available on the calendar to see shifts.</p>
 			{@render stepBar('pick', data.steps)}
 			<div class="two">
@@ -783,6 +793,21 @@
 	.book-h h2 {
 		margin: 0;
 		color: var(--on-fill);
+	}
+	/* The same filter rows as the join page's open spots. */
+	.filters {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.filter {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--gap-item);
+	}
+	.filter > .label {
+		flex: 0 0 6rem;
 	}
 	.two {
 		display: flex;

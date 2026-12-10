@@ -11,7 +11,7 @@ import type { Db } from '../../../../../lib/server/db/client';
 import type * as schema from '../../../../../lib/server/db/schema';
 import { dateWords, timeWords, todayIn } from '../../../../../lib/schedule/dates';
 import { bookingStateWord } from '../../../../../lib/schedule/personWords';
-import { parseSpotQuery, spotFilter } from '../../../../../lib/schedule/spotFilter';
+import { parseSpotQuery, spotFilter, wardChoices } from '../../../../../lib/schedule/spotFilter';
 import { describeShifts } from '../../../../../lib/server/app/schedule';
 import { forOrg } from '../../../../../lib/server/db/scope';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -78,6 +78,7 @@ export const load: PageServerLoad = async (event) => {
 	const open = await openSpots(db, group, now, 14);
 	const query = parseSpotQuery(event.url.searchParams);
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
+	const wards = wardChoices(spotFilter(open, { ...query, ward: null }, todayIn(group.time_zone, now)).shown, query.ward);
 	const done = event.url.searchParams.get('done');
 	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
 	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false, buddy: null };
@@ -87,6 +88,7 @@ export const load: PageServerLoad = async (event) => {
 		spots: shown,
 		total,
 		query,
+		wards,
 		done,
 		notes: said.notes,
 		first: said.first,
@@ -196,12 +198,14 @@ export const actions: Actions = {
  * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
  */
 async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; buddy: 'yes' | 'no' | null; mate: string }) {
-	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
+	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), ward: String(form.get('ward') ?? '') });
 	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
-	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
+	if (key === 'when' || key === 'tod' || key === 'ward') current.set(key, rest.join(':'));
 	const query = parseSpotQuery(current);
 	const now = new Date();
-	const { shown, total } = spotFilter(await openSpots(db, group, now, 14), query, todayIn(group.time_zone, now));
+	const open = await openSpots(db, group, now, 14);
+	const today = todayIn(group.time_zone, now);
+	const { shown, total } = spotFilter(open, query, today);
 	return {
 		filtered: true as const,
 		name: typed.name,
@@ -216,6 +220,7 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 		query,
 		spots: shown,
 		total,
+		wards: wardChoices(spotFilter(open, { ...query, ward: null }, today).shown, query.ward),
 		picked: form.getAll('shift').map(String).slice(0, 10)
 	};
 }

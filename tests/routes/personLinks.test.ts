@@ -285,11 +285,12 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test('the page has no filters and no Tell us when you are free (4.1)', async () => {
+	test('the page has no Tell us when you are free and no checkbox list (4.1); its filters are day, time and ward (2026-12-09)', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const body = await page(token);
 		expect(body).not.toContain(`/free/${slug}`);
-		for (const gone of ['None of these work?', 'Mornings', 'Show more days', 'Sign me up for the spots I checked']) expect(text(body)).not.toContain(gone);
+		for (const gone of ['None of these work?', 'Show more days', 'Sign me up for the spots I checked', 'Part of town']) expect(text(body)).not.toContain(gone);
+		expect(text(body)).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
 	});
 
 	test("Can't make it offers I want another spot instead", async () => {
