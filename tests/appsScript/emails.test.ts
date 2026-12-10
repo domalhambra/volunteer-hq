@@ -217,19 +217,19 @@ describe('the template rows', () => {
 });
 
 describe('status words', () => {
-	test('held: a name plus Tentative, either confirmed value, or legacy Confirmed', () => {
-		for (const status of ['tentative', 'confirmed, sheets scheduled', 'confirmed with sheets', 'confirmed']) {
+	test('held: a name plus Tentative or either confirmed value; plain Confirmed is not held (D9-36)', () => {
+		for (const status of ['tentative', 'confirmed, sheets scheduled', 'confirmed with sheets']) {
 			expect(core.emailsHeld_(shift({ status }))).toBe(true);
 		}
-		for (const status of ['asked', 'went', 'no-show', 'cancelled', 'rescheduled', ''])
+		for (const status of ['confirmed', 'asked', 'went', 'no-show', 'cancelled', 'rescheduled', ''])
 			expect(core.emailsHeld_(shift({ status }))).toBe(false);
 		expect(core.emailsHeld_(shift({ volunteer: '' }))).toBe(false);
 	});
 
-	test('confirmed: held and one of the confirmed values, legacy Confirmed included', () => {
-		for (const status of ['confirmed, sheets scheduled', 'confirmed with sheets', 'confirmed'])
+	test('confirmed: held and one of the two confirmed values (D9-36)', () => {
+		for (const status of ['confirmed, sheets scheduled', 'confirmed with sheets'])
 			expect(core.emailsConfirmed_(shift({ status }))).toBe(true);
-		for (const status of ['tentative', 'went', 'asked']) expect(core.emailsConfirmed_(shift({ status }))).toBe(false);
+		for (const status of ['confirmed', 'tentative', 'went', 'asked']) expect(core.emailsConfirmed_(shift({ status }))).toBe(false);
 		expect(core.emailsConfirmed_(shift({ status: 'confirmed with sheets', volunteer: '' }))).toBe(false);
 	});
 
@@ -246,7 +246,7 @@ describe('when each email is due', () => {
 		const c = { status: 'confirmed with sheets' };
 		expect(core.emailsBookedDue(shift(c), n)).toBe(true);
 		expect(core.emailsBookedDue(shift({ status: 'confirmed, sheets scheduled' }), n)).toBe(true);
-		expect(core.emailsBookedDue(shift({ status: 'confirmed' }), n)).toBe(true);
+		expect(core.emailsBookedDue(shift({ status: 'confirmed' }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ ...c, date: TODAY, start: '10:00' }), n)).toBe(true);
 		expect(core.emailsBookedDue(shift({ ...c, date: TODAY, start: '08:00' }), n)).toBe(false);
 		expect(core.emailsBookedDue(shift({ ...c, date: '2026-12-09' }), n)).toBe(false);
@@ -260,7 +260,7 @@ describe('when each email is due', () => {
 		expect(core.emailsReminderDue(s, now(TODAY, '16:59'), 17 * 60)).toBe(false);
 		expect(core.emailsReminderDue(s, now(TODAY, '17:00'), 17 * 60)).toBe(true);
 		expect(core.emailsReminderDue(s, now(TODAY, '23:59'), 17 * 60)).toBe(true);
-		for (const status of ['confirmed, sheets scheduled', 'confirmed with sheets', 'confirmed'])
+		for (const status of ['confirmed, sheets scheduled', 'confirmed with sheets'])
 			expect(core.emailsReminderDue({ ...s, status }, now(TODAY, '18:00'), 17 * 60)).toBe(true);
 		expect(core.emailsReminderDue(s, now('2026-12-11', '08:00'), 17 * 60)).toBe(false);
 		expect(core.emailsReminderDue(shift({ date: '2026-12-12' }), now(TODAY, '18:00'), 17 * 60)).toBe(false);
@@ -409,10 +409,10 @@ describe('the confirmation move', () => {
 		expect(core.emailsConfirmMoves(read(rows), stacks(), now(TODAY, '09:00'))).toEqual([]);
 	});
 
-	test('reads the old header Plan to deliver too', () => {
+	test('the old header Plan to deliver no longer reads (changeover over, D9-36)', () => {
 		const old = core.emailsReadStacks({ values: [['ID', 'Plan to deliver'], ['S-1', '2026-12-11']] });
 		const rows = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Tentative', 'S-1')];
-		expect(core.emailsConfirmMoves(read(rows), old, now(TODAY, '09:00'))).toEqual([2]);
+		expect(core.emailsConfirmMoves(read(rows), old, now(TODAY, '09:00'))).toEqual([]);
 	});
 });
 
@@ -529,8 +529,7 @@ describe('emailsPlan', () => {
 	});
 
 	test.each([
-		['the new headers', ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on']],
-		['the old headers', ['ID', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Delivered on']]
+		['the new headers', ['ID', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivered on']]
 	])('the sheets line comes from the Sheet log row the Stack ID names, under %s', (_name, header) => {
 		const r = [shiftRow('2026-12-11', '10am', '12pm', 'Made-up Market', 'Max Ortiz', 'Tentative', 'S-7')];
 		const stacks = core.emailsReadStacks({ values: [header, ['S-7', '20', '2026-12-10', 'Kit Runner', 'the market gate', '']] });
@@ -756,7 +755,7 @@ describe('Main.js', () => {
 	test('the Shifts chip keeps other chips and the note keeps earlier lines; People Email Status keeps Welcome only (2026-12-10)', () => {
 		const people = peopleGrid();
 		people[1][4] = 'Welcome';
-		const r = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Confirmed', '', 'After-shift')];
+		const r = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Confirmed with sheets', '', 'After-shift')];
 		const f = fakes({ templates: templateGrid({ booked: 'Send' }), shifts: r, people });
 		f.tabs.People.notes = people.map(() => ['', '', '', '', '']);
 		f.tabs.People.notes[1][4] = 'Welcome sent 2026-12-01';
@@ -1054,3 +1053,4 @@ describe('one Apps Script project', () => {
 		expect(m.oauthScopes).not.toContain('https://www.googleapis.com/auth/spreadsheets');
 	});
 });
+

@@ -90,9 +90,7 @@ var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
 var EMAILS_TENTATIVE = 'tentative';
 var EMAILS_CONFIRMED_WORDS = [
 	'confirmed, sheets scheduled',
-	'confirmed with sheets',
-	// TODO(2026-12-09): remove legacy "Confirmed" at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
-	'confirmed'
+	'confirmed with sheets'
 ];
 
 /** The Status the confirmation move writes. */
@@ -106,13 +104,12 @@ var EMAILS_HEADERS = {
 	people: { name: 'Name', email: 'Email', link: 'Web app link' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
-	// TODO(2026-12-09): drop the old names Plan to deliver and Deliver to at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
 	sheetLog: {
 		id: 'ID',
 		sheets: 'Sheets',
-		plan: ['Drop-off/pickup scheduled', 'Plan to deliver'],
+		plan: 'Drop-off/pickup scheduled',
 		who: 'Who delivers',
-		to: ['Handoff location', 'Deliver to'],
+		to: 'Handoff location',
 		delivered: 'Delivered on'
 	}
 };
@@ -523,7 +520,7 @@ function emailsHeld_(shift) {
 	return !!shift && shift.volunteer !== '' && (shift.status === EMAILS_TENTATIVE || EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0);
 }
 
-/** Confirmed: held, with Status "Confirmed, sheets scheduled", "Confirmed with sheets" or legacy "Confirmed". */
+/** Confirmed: held, with Status "Confirmed, sheets scheduled", or "Confirmed with sheets". */
 function emailsConfirmed_(shift) {
 	return emailsHeld_(shift) && EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0;
 }
@@ -606,8 +603,7 @@ function emailsReadAddresses(grid) {
 /**
  * Sheet log rows by ID, for the reminder's sheets line and the confirmation
  * move. `tab` is { values, display } like Shifts: Drop-off/pickup scheduled
- * (once Plan to deliver) is read as a date into `plan`; Handoff location (once
- * Deliver to) is `to`.
+ * is read as a date into `plan`; Handoff location is `to`.
  */
 function emailsReadStacks(tab) {
 	var values = (tab && tab.values) || [];

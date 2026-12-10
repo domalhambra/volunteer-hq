@@ -21,11 +21,11 @@ const group = async () => (await db.select().from(schema.org).where(eq(schema.or
 
 // Serial 45995 is Thursday 2025-12-04; 45992 Monday 2025-12-01; 45985 the Monday before.
 const homeData = () => [
-	['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of'],
-	[45985.4, 'Online', null, null, 100, 100, null, 'Starting point, Nov 24: counts in the total, not in any week.', '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994],
-	[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993],
-	[45995.2, 'Paid (estimate)', 130, null, null, 130, 130, null, '', 'Weekly goal', 500],
-	[null, null, null, null, null, null, null, null, '', 'Days out before a pickup is overdue', 7]
+	['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of', 'Setting key'],
+	[45985.4, 'Online', null, null, 100, 100, null, 'Starting point, Nov 24: counts in the total, not in any week.', '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994, 'goal'],
+	[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993, 'deadline'],
+	[45995.2, 'Paid (estimate)', 130, null, null, 130, 130, null, '', 'Weekly goal', 500, null, null, null, null, null, null, 'weekly'],
+	[null, null, null, null, null, null, null, null, '', 'Days out before a pickup is overdue', 7, null, null, null, null, null, null, 'overdue']
 ];
 
 const withHome = async () => {

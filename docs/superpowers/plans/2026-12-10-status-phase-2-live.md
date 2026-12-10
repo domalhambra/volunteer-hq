@@ -1,10 +1,10 @@
 # Status phase 2: the live workbook steps
 
-The changes the second status pull request needs on the live Volunteer HQ workbook. The code is on the app branch `claude/p2-markers` and the workbook script branch `claude/p2-script`. A session with workbook access runs these steps; the code workers did not. Each step has a read-back: read the cell, note or range after the write and compare. Logs and notes carry tab names, row numbers and counts only, never a cell value.
+The changes the second status pull request needs on the live Volunteer HQ workbook. The app code is on `claude/status-phase2`; the workbook script code is on the script folder's branch `claude/p2-script`. A session with workbook access runs these steps; the code workers did not. Each step has a read-back: read the cell, note or range after the write and compare. Logs and notes carry tab names, row numbers and counts only, never a cell value.
 
 ## B. Home text
 
-Why: Lea can retype Home's headings and Settings labels without breaking the script or the app (decision 2026-12-10, "Home text Lea can edit"). The script finds things by the keys below and has no fallback to the old words, so do steps 1 to 4 before pushing the script. The app reads the old Settings labels until step 4's column exists (TODO D9-57), so the app can deploy before or after.
+Why: Lea can retype Home's headings and Settings labels without breaking the script or the app (decision 2026-12-10, "Home text Lea can edit"). The script finds things by the keys below and has no fallback to the old words, so do steps 1 to 4 before pushing the script. The app reads Settings only by step 4's key column, with no fallback, so **step 4 comes before the app deploys** too. Without it, Home's goal, deadline, weekly goal and overdue days read as unset and the app uses its own settings until the column exists.
 
 1. **Named range VHQ_Section4.** Create the named range `VHQ_Section4` on Home over section 4's header row (the open spots table: When, Time, ... ★ ..., the hidden Place and Date columns), from column A to that row's last used column.
    - Read-back: the named ranges list shows `VHQ_Section4` on Home, one row tall, and the row is the header row (the row above the first open spot). Insert a row above section 4 on a copy, or check after any later insert, that the range moved with it.

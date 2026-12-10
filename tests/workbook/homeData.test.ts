@@ -5,14 +5,14 @@ const HEAD = ['When', 'Source', 'With circulator', 'In field hands', 'Validated'
 const row = (o: Record<number, string | number | boolean | null>) => HEAD.map((_, i) => o[i] ?? null);
 
 describe('the Home data tab', () => {
-	test('history, current counts and settings (old labels, no key column), each found by header', () => {
+	test('history, current counts and settings, each found by header', () => {
 		const grid = [
-			HEAD,
-			row({ 0: 46000.34, 1: 'Online', 4: 129, 5: 129, 7: 'Starting point, Dec 4: counts typed before this.', 9: 'Avery', 12: 'Signature goal', 13: 5000, 15: 'Online', 18: 129, 19: 46000 }),
-			row({ 0: 46001.5, 1: 'Online', 4: 140, 5: 140, 6: 11, 12: 'Goal deadline', 13: 46030, 15: 'Paid (estimate)', 16: 130 }),
-			row({ 12: 'Weekly goal', 13: 500 }),
-			row({ 12: 'Days out before a pickup is overdue', 13: 7 }),
-			row({ 12: 'Campaign start', 13: 45990 })
+			[...HEAD, 'Setting key'],
+			[...row({ 0: 46000.34, 1: 'Online', 4: 129, 5: 129, 7: 'Starting point, Dec 4: counts typed before this.', 9: 'Avery', 12: 'Signature goal', 13: 5000, 15: 'Online', 18: 129, 19: 46000 }), 'goal'],
+			[...row({ 0: 46001.5, 1: 'Online', 4: 140, 5: 140, 6: 11, 12: 'Goal deadline', 13: 46030, 15: 'Paid (estimate)', 16: 130 }), 'deadline'],
+			[...row({ 12: 'Weekly goal', 13: 500 }), 'weekly'],
+			[...row({ 12: 'Days out before a pickup is overdue', 13: 7 }), 'overdue'],
+			[...row({ 12: 'Campaign start', 13: 45990 }), 'start']
 		];
 		const d = readHomeData(grid)!;
 		expect(d.changes).toEqual([
@@ -80,17 +80,8 @@ describe('the Home data tab', () => {
 		expect(readHomeData(grid)!.settings).toEqual({ goal: null, deadline: null, weeklyGoal: null, campaignStart: null, campaignEnd: null, overdueDays: null });
 	});
 
-	test('without a key column, the old labels still read (one-deploy fallback, D9-57)', () => {
-		const grid = [
-			HEAD,
-			row({ 12: 'Signature goal', 13: 5000 }),
-			row({ 12: 'Campaign end', 13: 46100 }),
-			row({ 12: 'Days out before a pickup is overdue', 13: 7 })
-		];
-		const d = readHomeData(grid)!.settings;
-		expect(d.goal).toBe(5000);
-		expect(d.campaignEnd).toBe('2026-03-19');
-		expect(d.overdueDays).toBe(7);
-		expect(readHomeData([HEAD, row({ 12: 'How many we need', 13: 6000 })])!.settings.goal).toBeNull();
+	test('without a key column, the old labels read nothing (the fallback is gone, D9-57)', () => {
+		const grid = [HEAD, row({ 12: 'Signature goal', 13: 5000 }), row({ 12: 'Days out before a pickup is overdue', 13: 7 })];
+		expect(readHomeData(grid)!.settings).toEqual({ goal: null, deadline: null, weeklyGoal: null, campaignStart: null, campaignEnd: null, overdueDays: null });
 	});
 });

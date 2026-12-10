@@ -75,9 +75,9 @@ describe('the Today panel and the Pipeline (PF24)', () => {
 describe('the signature total on the Today panel (Dom, 2026-12-06)', () => {
 	// Made-up Home data: a goal of 5000, Online 129 and Paid (estimate) 130 now.
 	const homeData = () => [
-		['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of'],
-		[45985.4, 'Online', null, null, 100, 100, null, null, '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994],
-		[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993]
+		['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of', 'Setting key'],
+		[45985.4, 'Online', null, null, 100, 100, null, null, '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994, 'goal'],
+		[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993, 'deadline']
 	];
 
 	test('with the petition off there is no line', async () => {

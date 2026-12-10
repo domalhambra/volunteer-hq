@@ -48,16 +48,6 @@ const SETTING_KEYS = new Map<string, keyof HomeSettings>([
 	['end', 'campaignEnd'],
 	['overdue', 'overdueDays']
 ]);
-// TODO D9-57 (2026-12-10): remove after the live key column. Read only when the tab has no Setting key column.
-/** The Setting words Home uses, to the field each fills. Matched by how a label starts. */
-const SETTING_WORDS: [RegExp, keyof HomeSettings][] = [
-	[/^signature goal/, 'goal'],
-	[/^goal deadline/, 'deadline'],
-	[/^weekly goal/, 'weeklyGoal'],
-	[/^campaign start/, 'campaignStart'],
-	[/^campaign end/, 'campaignEnd'],
-	[/overdue/, 'overdueDays']
-];
 const DATES: (keyof HomeSettings)[] = ['deadline', 'campaignStart', 'campaignEnd'];
 
 export function readHomeData(grid: Grid | undefined): HomeData | null {
@@ -101,8 +91,6 @@ export function readHomeData(grid: Grid | undefined): HomeData | null {
 		if (s) {
 			let field: keyof HomeSettings | undefined;
 			if (keyAt >= 0) field = SETTING_KEYS.get(norm(cells[keyAt]));
-			// TODO D9-57 (2026-12-10): remove after the live key column (the label fallback below).
-			else field = SETTING_WORDS.find(([re]) => re.test(norm(cells[s[0]])))?.[1];
 			if (field) (settings as Record<string, string | number | null>)[field] = DATES.includes(field) ? date(cells[s[1]]) : parseNumber(cells[s[1]]);
 		}
 	});
