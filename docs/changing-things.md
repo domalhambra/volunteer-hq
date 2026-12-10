@@ -112,7 +112,7 @@ Each section names the file to edit, the test that judges it, and the check that
 ## Change Home's signature numbers, the stages or the Home data tab
 
 - The numbers are `src/lib/server/app/homeNumbers.ts`; the stages `src/lib/server/app/stages.ts`; the tab's parser `src/lib/workbook/tabs/homeData.ts`.
-- The total must equal the Home tab's: the three stages on every Shifts row plus the counts typed on Home. A starting point counts in no week.
+- The total must equal the Home tab's: each stack counted once (Signatures verified, else Signatures counted, else reported on its shifts), leaving out No-show, Cancelled and Rescheduled shifts, plus the counts typed on Home. Home's settings are found by typed keys in Home data column O. A starting point counts in no week.
 - The Petition page's headline and the Today panel's signature line share one rule, `headlineOf` in `src/lib/server/app/homeNumbers.ts`: Home's total whenever Home has a count, else the handoffs (decision 5.1). The line is `signatureLine` in `src/lib/server/app/today.ts`.
 - The Home data tab is optional. A workbook without it reads as before; a block whose headers are missing reads empty.
 - The tests are `tests/app/homeNumbers.test.ts` and `tests/workbook/homeData.test.ts`.
