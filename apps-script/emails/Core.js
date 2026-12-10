@@ -26,58 +26,50 @@ var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets 
 
 /**
  * The emails this script sends, by their Email templates key. `may` and `must`
- * are the app's (EMAILS in templates.ts). `record` is the letter of the
- * no-repeat record (the two reminders share one, so a shift gets one reminder);
- * null for an email that goes only when an organizer asks from the menu.
- * `chip` is People's Email Status chip.
+ * are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the Shifts
+ * row's Emails sent cell, the no-repeat record; null for an email that goes only
+ * when an organizer asks from the menu. `chip` is People's Email Status chip.
  */
 var EMAILS_KINDS = {
 	booked: {
 		name: "You're booked",
 		may: ['first name', 'shift', 'place', 'date', 'time', 'your link'],
 		must: [],
-		record: 'b',
+		shiftChip: 'Confirmation',
 		chip: '4 Booked'
 	},
 	reminder: {
 		name: 'Day-before reminder',
-		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link'],
-		must: ['yes or no link'],
-		record: 'r',
-		chip: '6 Reminder'
-	},
-	'reminder-confirmed': {
-		name: 'Day-before reminder, already confirmed',
-		may: ['first name', 'shift', 'place', 'time', 'sheets line', 'with line', 'your link'],
+		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
 		must: [],
-		record: 'r',
+		shiftChip: 'Day-before',
 		chip: '6 Reminder'
 	},
 	report: {
 		name: 'How did it go?',
 		may: ['first name', 'place', 'when', 'report link'],
 		must: ['report link'],
-		record: 'h',
+		shiftChip: 'After-shift',
 		chip: '8 How did it go'
 	},
 	ask: {
 		name: 'A spot opened up',
 		may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'],
 		must: ['yes or no link'],
-		record: null,
+		shiftChip: null,
 		chip: 'Spot opened'
 	},
 	link: {
 		name: 'Your scheduling link',
 		may: ['first name', 'your link'],
 		must: ['your link'],
-		record: null,
+		shiftChip: null,
 		chip: 'Scheduling link'
 	}
 };
 
 /** The emails a run sends by itself, in the order a run handles them. */
-var EMAILS_AUTO = ['booked', 'reminder', 'reminder-confirmed', 'report'];
+var EMAILS_AUTO = ['booked', 'reminder', 'report'];
 
 /** How long after a shift How did it go? may still go, in days. */
 var EMAILS_REPORT_DAYS = 5;
@@ -92,18 +84,40 @@ var EMAILS_DEFAULT_REMINDER_MINUTES = 17 * 60;
  */
 var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
 
-/** No-repeat records for shifts older than this many days are dropped. */
-var EMAILS_KEEP_DAYS = 14;
+/**
+ * The Shifts Status words, as read (trimmed, case ignored, inner spaces made
+ * one). Held: the spot is someone's and its day is not marked Went or No-show.
+ * Confirmed: held and confirmed, which You're booked needs.
+ */
+var EMAILS_TENTATIVE = 'tentative';
+var EMAILS_CONFIRMED_WORDS = [
+	'confirmed, sheets scheduled',
+	'confirmed with sheets',
+	// TODO(2026-12-09): remove legacy "Confirmed" at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
+	'confirmed'
+];
 
-/** The Script Properties prefix of the no-repeat record, one property per shift date. */
-var EMAILS_DONE_PREFIX = 'emailsDone:';
+/** The Status the confirmation move writes. */
+var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
 
+/**
+ * Headers, found trimmed and case ignored. A list holds the new name first and
+ * the old names after it.
+ */
 var EMAILS_HEADERS = {
 	people: { name: 'Name', email: 'Email', link: 'Web app link', stamp: 'Email Status' },
 	peopleStampOld: 'Welcome email sent',
-	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID' },
+	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
-	sheetLog: { id: 'ID', sheets: 'Sheets', plan: 'Plan to deliver', who: 'Who delivers', to: 'Deliver to', delivered: 'Delivered on' }
+	// TODO(2026-12-09): drop the old names Plan to deliver and Deliver to at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
+	sheetLog: {
+		id: 'ID',
+		sheets: 'Sheets',
+		plan: ['Drop-off/pickup scheduled', 'Plan to deliver'],
+		who: 'Who delivers',
+		to: ['Handoff location', 'Deliver to'],
+		delivered: 'Delivered on'
+	}
 };
 
 var EMAILS_FILL = /\{([^{}]*)\}/g;
@@ -407,12 +421,17 @@ function emailsRender(subject, body, values) {
 
 /* ---------- Reading the tabs ---------- */
 
-/** 0-based indexes by header text (trimmed, case ignored), -1 when absent. */
+/**
+ * 0-based indexes by header text (trimmed, case ignored), -1 when absent. A
+ * wanted list of names takes the first one found, in the list's order.
+ */
 function emailsColumns_(headerRow, wanted) {
 	var heads = (headerRow || []).map(emailsNorm_);
 	var out = {};
 	Object.keys(wanted).forEach(function (k) {
-		out[k] = heads.indexOf(emailsNorm_(wanted[k]));
+		var names = [].concat(wanted[k]);
+		out[k] = -1;
+		for (var i = 0; i < names.length && out[k] < 0; i++) out[k] = heads.indexOf(emailsNorm_(names[i]));
 	});
 	return out;
 }
@@ -427,7 +446,11 @@ function emailsPeopleColumns(headerRow) {
 	return c;
 }
 
-/** Shifts' columns. Start, End and Time are optional each, but Start or Time must be there. */
+/**
+ * Shifts' columns. Start, End and Time are optional each, but Start or Time must
+ * be there. Stack ID and Emails sent are optional; without Emails sent no Shifts
+ * email goes (emailsPlan holds them).
+ */
 function emailsShiftColumns(headerRow) {
 	var c = emailsColumns_(headerRow, EMAILS_HEADERS.shifts);
 	c.missing = ['date', 'location', 'volunteer', 'status']
@@ -441,7 +464,9 @@ function emailsShiftColumns(headerRow) {
  * Each Shifts data row as facts. `tab` is { values, display }: values hold each
  * date cell as "yyyy-MM-dd" (Main.js turns dates into that), display holds what
  * each cell shows; both include the header row. A row with no date or no
- * readable start is null. Row numbers are 1-based sheet rows.
+ * readable start is null. Row numbers are 1-based sheet rows. `sent` lists the
+ * chips in Emails sent, read as emailsKey_ reads them, or is null when Shifts
+ * has no Emails sent column.
  */
 function emailsReadShifts(tab) {
 	var values = tab.values || [];
@@ -474,15 +499,62 @@ function emailsReadShifts(tab) {
 			location: emailsTrim_(d[c.location]),
 			volunteer: emailsTrim_(d[c.volunteer]),
 			status: emailsKey_(d[c.status]),
-			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : ''
+			stackId: c.stackId >= 0 ? emailsTrim_(d[c.stackId]) : '',
+			sent: c.sent >= 0 ? emailsChips_(d[c.sent]) : null
 		});
 	}
 	return out;
 }
 
-/** Tentative or Confirmed: a held spot whose day has not been marked Went or No-show. */
+/** The chips in a chip cell ("Confirmation, Day-before"), each read as emailsKey_ reads it. */
+function emailsChips_(cell) {
+	return String(cell == null ? '' : cell)
+		.split(',')
+		.map(emailsKey_)
+		.filter(function (c) { return c !== ''; });
+}
+
+/** True when the shift's Emails sent cell holds this email's chip. */
+function emailsChipOn_(shift, key) {
+	return !!shift.sent && shift.sent.indexOf(emailsKey_(EMAILS_KINDS[key].shiftChip)) >= 0;
+}
+
+/**
+ * Held: a name, and Status Tentative or a confirmed value. A held spot's day has
+ * not been marked Went or No-show.
+ */
 function emailsHeld_(shift) {
-	return !!shift && shift.volunteer !== '' && (shift.status === 'tentative' || shift.status === 'confirmed');
+	return !!shift && shift.volunteer !== '' && (shift.status === EMAILS_TENTATIVE || EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0);
+}
+
+/** Confirmed: held, with Status "Confirmed, sheets scheduled", "Confirmed with sheets" or legacy "Confirmed". */
+function emailsConfirmed_(shift) {
+	return emailsHeld_(shift) && EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0;
+}
+
+/** True when the shift starts after now. */
+function emailsNotStarted_(shift, now) {
+	if (shift.date > now.date) return true;
+	return shift.date === now.date && emailsMinutes_(shift.start) > now.minutes;
+}
+
+/**
+ * The confirmation move: the Shifts rows (1-based sheet row numbers) to set to
+ * "Confirmed, sheets scheduled". A row moves when its Stack ID names a Sheet log
+ * row with a date in Drop-off/pickup scheduled, its Status is Tentative, and its
+ * shift has not started. A row with no Stack ID never moves. Once moved, a row
+ * is no longer Tentative, so a second call returns nothing for it.
+ * `shifts` is emailsReadShifts, `stacks` emailsReadStacks, `now` { date, minutes }.
+ */
+function emailsConfirmMoves(shifts, stacks, now) {
+	var out = [];
+	(shifts || []).forEach(function (shift) {
+		if (!shift || !shift.stackId || shift.status !== EMAILS_TENTATIVE) return;
+		var stack = (stacks || {})[shift.stackId];
+		if (!stack || !stack.plan) return;
+		if (emailsNotStarted_(shift, now)) out.push(shift.row);
+	});
+	return out;
 }
 
 /**
@@ -537,8 +609,10 @@ function emailsReadAddresses(grid) {
 }
 
 /**
- * Sheet log rows by ID, for the reminder's sheets line. `tab` is { values,
- * display } like Shifts: Plan to deliver is read as a date.
+ * Sheet log rows by ID, for the reminder's sheets line and the confirmation
+ * move. `tab` is { values, display } like Shifts: Drop-off/pickup scheduled
+ * (once Plan to deliver) is read as a date into `plan`; Handoff location (once
+ * Deliver to) is `to`.
  */
 function emailsReadStacks(tab) {
 	var values = (tab && tab.values) || [];
@@ -622,14 +696,14 @@ function emailsValues(key, person, shift, ctx) {
 		v.shift = emailsBlock_(shift, address);
 		v.date = emailsShortDateWords(shift.date);
 		v['your link'] = link;
-	} else if (key === 'reminder' || key === 'reminder-confirmed') {
+	} else if (key === 'reminder') {
 		var partners = emailsPartners_(shift, ctx.shifts || []);
 		v.shift = emailsBlock_(shift, address);
 		v['start time'] = emailsTimeWords(shift.start, '');
 		v['sheets line'] = emailsSheetsLine(shift, ctx.stacks || {});
 		v['with line'] = partners.length ? "You'll be with " + emailsList_(partners) + '.' : null;
-		if (key === 'reminder') v['yes or no link'] = link;
-		else v['your link'] = link;
+		v['yes or no link'] = link;
+		v['your link'] = link;
 	} else if (key === 'report') {
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
@@ -643,22 +717,18 @@ function emailsValues(key, person, shift, ctx) {
 
 /* ---------- When each email is due ---------- */
 
-/** You're booked: a held spot whose shift has not started. */
+/** You're booked: a confirmed spot whose shift has not started. Tentative gets none. */
 function emailsBookedDue(shift, now) {
-	if (!emailsHeld_(shift)) return false;
-	if (shift.date > now.date) return true;
-	return shift.date === now.date && emailsMinutes_(shift.start) > now.minutes;
+	return emailsConfirmed_(shift) && emailsNotStarted_(shift, now);
 }
 
 /**
- * The day-before reminder: a held spot, on the day before the shift, from the
- * reminder time to midnight. 'reminder-confirmed' when Status is Confirmed,
- * 'reminder' when Tentative, or null when not due.
+ * The day-before reminder: any held spot, Tentative or confirmed, on the day
+ * before the shift, from the reminder time to midnight.
  */
 function emailsReminderDue(shift, now, reminderMinutes) {
-	if (!emailsHeld_(shift)) return null;
-	if (emailsAddDays(shift.date, -1) !== now.date || now.minutes < reminderMinutes) return null;
-	return shift.status === 'confirmed' ? 'reminder-confirmed' : 'reminder';
+	if (!emailsHeld_(shift)) return false;
+	return emailsAddDays(shift.date, -1) === now.date && now.minutes >= reminderMinutes;
 }
 
 /**
@@ -672,89 +742,35 @@ function emailsReportDue(shift, now, reportMinutes) {
 	return ago > 1 || now.minutes >= reportMinutes;
 }
 
-/* ---------- The no-repeat record ---------- */
-
-/** Two 32-bit FNV-1a hashes with different seeds, in base 36: short, and no name in it. */
-function emailsHash(text) {
-	var s = String(text);
-	function fnv(seed) {
-		var h = seed >>> 0;
-		for (var i = 0; i < s.length; i++) {
-			h ^= s.charCodeAt(i);
-			h = Math.imul(h, 16777619) >>> 0;
-		}
-		return h.toString(36);
-	}
-	return fnv(2166136261) + fnv(84696351);
-}
-
-/**
- * The record token for one email letter and one shift spot: the letter, a dot
- * and a hash of the shift's date, start, place and volunteer. The same person
- * on the same shift is the same token, whatever row it sits on; another
- * volunteer typed into the row is a new token.
- */
-function emailsToken(letter, shift) {
-	return letter + '.' + emailsHash([shift.date, shift.start, emailsKey_(shift.location), emailsKey_(shift.volunteer)].join('|'));
-}
-
-/** The Script Properties key that holds a shift date's tokens. */
-function emailsBucket(date) {
-	return EMAILS_DONE_PREFIX + date;
-}
-
-/** Every token in the record, from all of Script Properties: { token: true }. */
-function emailsDoneSet(props) {
-	var done = {};
-	Object.keys(props || {}).forEach(function (k) {
-		if (k.indexOf(EMAILS_DONE_PREFIX) !== 0) return;
-		String(props[k] || '').split(',').forEach(function (t) {
-			if (t) done[t] = true;
-		});
-	});
-	return done;
-}
-
-/** A bucket's value with one token added once. */
-function emailsAddToken(value, token) {
-	var tokens = String(value || '').split(',').filter(function (t) { return t !== ''; });
-	if (tokens.indexOf(token) < 0) tokens.push(token);
-	return tokens.join(',');
-}
-
-/** The record's keys for shift dates more than EMAILS_KEEP_DAYS before today: safe to delete. */
-function emailsStaleBuckets(keys, today) {
-	var cutoff = emailsAddDays(today, -EMAILS_KEEP_DAYS);
-	return (keys || []).filter(function (k) {
-		if (k.indexOf(EMAILS_DONE_PREFIX) !== 0) return false;
-		var d = k.slice(EMAILS_DONE_PREFIX.length);
-		return emailsIsIso_(d) && d < cutoff;
-	});
-}
-
 /* ---------- One run ---------- */
 
 /**
  * What a run does, as a list of steps; Main.js carries them out in order.
  *
  * `input`: { templates (emailsReadTemplates), shifts (emailsReadShifts),
- * people (emailsReadPeople), addresses, stacks, done (emailsDoneSet), now:
- * { date, minutes }, sendAsOk, baseline }.
+ * people (emailsReadPeople), addresses, stacks, now: { date, minutes },
+ * sendAsOk, baseline }.
  *
- * Each step is { key, token, bucket, shiftRow, act, why?, person?, mail? }:
- * - act 'mark': record it as done and email nobody. The baseline, a mode that
- *   is Off, and a reminder for a booking that came inside the reminder window
- *   (You're booked already says it) mark.
- * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then record it.
- * - act 'hold': leave it for a later run. `why` is 'template', 'send-as',
- *   'no-person', 'two-people', 'no-email' or 'no-link'.
+ * The record is the Shifts row's Emails sent cell: an email whose chip is
+ * there is not due. Each step is { key, chip, shiftRow, act, why?, outcome?,
+ * person?, mail? }:
+ * - act 'mark': add the chip with the note line "<chip> <outcome> <date>" and
+ *   email nobody. `outcome` is 'not sent, baseline' for the install baseline,
+ *   'not sent, Off' for a mode that is Off, and 'not sent, booked' for a
+ *   reminder of a booking whose You're booked goes in the same run, inside the
+ *   reminder window (You're booked already says it).
+ * - act 'email': draft or send `mail` ({ to, subject, body }) to `person`, then
+ *   add the chip with "sent" or "drafted".
+ * - act 'hold': leave it for a later run. `why` is 'no-record' (Shifts has no
+ *   Emails sent column), 'template', 'send-as', 'no-person', 'two-people',
+ *   'no-email' or 'no-link'.
  *
  * Also returns `problems`: one per email whose mode is not Off and whose rows
- * the app would not use, so the run can report them.
+ * the app would not use, and one when Shifts has no Emails sent column, so the
+ * run can report them.
  */
 function emailsPlan(input) {
 	var t = input.templates;
-	var done = input.done || {};
 	var now = input.now;
 	var steps = [];
 	var problems = {};
@@ -764,7 +780,7 @@ function emailsPlan(input) {
 		if (p) problems[k] = p;
 	});
 	var timeProblems = [];
-	if (t.reminderTimeBad && !input.baseline && (t.emails.reminder.mode !== 'off' || t.emails['reminder-confirmed'].mode !== 'off')) {
+	if (t.reminderTimeBad && !input.baseline && t.emails.reminder.mode !== 'off') {
 		timeProblems.push({ kind: 'reminder-time', words: 'The reminder time on Email templates is not a time, such as 5 pm. No reminder goes until it is.' });
 	}
 	if (t.reportTimeBad && !input.baseline && t.emails.report.mode !== 'off') {
@@ -772,11 +788,16 @@ function emailsPlan(input) {
 	}
 	var ctx = { today: now.date, shifts: input.shifts.filter(Boolean), addresses: input.addresses || {}, stacks: input.stacks || {} };
 
+	var noRecord = false;
 	function step(key, shift, forceMark) {
-		var letter = EMAILS_KINDS[key].record;
-		var s = { key: key, token: emailsToken(letter, shift), bucket: emailsBucket(shift.date), shiftRow: shift.row };
+		var s = { key: key, chip: EMAILS_KINDS[key].shiftChip, shiftRow: shift.row };
+		if (shift.sent === null) {
+			noRecord = true;
+			return hold(s, 'no-record');
+		}
 		if (input.baseline || forceMark || t.emails[key].mode === 'off') {
 			s.act = 'mark';
+			s.outcome = input.baseline ? 'not sent, baseline' : forceMark ? 'not sent, booked' : 'not sent, Off';
 			return s;
 		}
 		if (problems[key]) return hold(s, 'template');
@@ -800,23 +821,27 @@ function emailsPlan(input) {
 	ctx.shifts.forEach(function (shift) {
 		if (!emailsHeld_(shift)) return;
 		var bookedNow = false;
-		if (emailsBookedDue(shift, now) && !done[emailsToken('b', shift)]) {
-			steps.push(step('booked', shift, false));
-			bookedNow = true;
+		if (emailsBookedDue(shift, now) && !emailsChipOn_(shift, 'booked')) {
+			var b = step('booked', shift, false);
+			steps.push(b);
+			bookedNow = b.act === 'email';
 		}
-		var reminder = emailsReminderDue(shift, now, t.reminderMinutes);
-		if (reminder && !t.reminderTimeBad && !done[emailsToken('r', shift)]) {
-			steps.push(step(reminder, shift, bookedNow));
+		if (emailsReminderDue(shift, now, t.reminderMinutes) && !t.reminderTimeBad && !emailsChipOn_(shift, 'reminder')) {
+			steps.push(step('reminder', shift, bookedNow));
 		}
-		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !done[emailsToken('h', shift)]) {
+		if (emailsReportDue(shift, now, t.reportMinutes) && !t.reportTimeBad && !emailsChipOn_(shift, 'report')) {
 			steps.push(step('report', shift, false));
 		}
 	});
+	var recordProblems = noRecord
+		? [{ kind: 'no-record', words: 'Shifts has no Emails sent column, so no Shifts email goes and none is recorded until it has one.' }]
+		: [];
 	return {
 		steps: steps,
 		problems: Object.keys(problems)
 			.map(function (k) { return problems[k]; })
 			.concat(timeProblems)
+			.concat(recordProblems)
 	};
 }
 
@@ -837,7 +862,7 @@ function emailsAskPlan(input) {
 	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
 	if (!shift) return { error: 'Pick one Shifts row with a date and a start time.' };
 	if (shift.volunteer) return { error: 'That Shifts row has a volunteer. Pick an open spot.' };
-	if (!(shift.date > input.now.date || (shift.date === input.now.date && emailsMinutes_(shift.start) > input.now.minutes))) {
+	if (!emailsNotStarted_(shift, input.now)) {
 		return { error: 'That shift has already started.' };
 	}
 	var names = String(input.names || '').split(',').map(emailsTrim_).filter(function (n) { return n !== ''; });
@@ -885,6 +910,8 @@ function emailsMenuPeople_(key, names, input, shift) {
 
 /** The words for a hold or skip reason, for logs and dialogs. */
 var EMAILS_WHY_WORDS = {
+	'no-record': 'Shifts has no Emails sent column to record it in, or the cell holds a formula',
+	'booked-failed': "You're booked did not go, so the reminder waits for a later run",
 	template: 'its rows on Email templates need a look',
 	'send-as': 'the script is not running as send as',
 	'no-person': 'no People row has that name',
@@ -893,7 +920,15 @@ var EMAILS_WHY_WORDS = {
 	'no-link': 'no Web app link on People yet'
 };
 
-/** The cell note line for one email: "4 Booked sent 2026-12-10". */
+/** The People Email Status note line for one email: "4 Booked sent 2026-12-10". */
 function emailsNoteFor(key, outcome, isoDate) {
 	return EMAILS_KINDS[key].chip + ' ' + outcome + ' ' + isoDate;
+}
+
+/**
+ * The Shifts Emails sent note line for one email: "Confirmation sent 2026-12-10",
+ * "Day-before drafted 2026-12-11", "After-shift not sent, Off 2026-12-12".
+ */
+function emailsShiftNoteFor(key, outcome, isoDate) {
+	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
 }
