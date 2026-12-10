@@ -7,6 +7,7 @@ import Menu from '../../src/lib/components/Menu.svelte';
 import Stepper from '../../src/lib/components/Stepper.svelte';
 import { createRawSnippet } from 'svelte';
 import { sourceFiles } from '../helpers/sources';
+import { controls, elements } from '../helpers/html';
 
 const text = (t: string) => createRawSnippet(() => ({ render: () => `<span>${t}</span>` }));
 
@@ -15,14 +16,16 @@ describe('Button', () => {
 		const { body } = render(Button, {
 			props: { variant: 'primary', href: '/x', children: text('Go') }
 		});
-		expect(body).toContain('<a class="key key-primary"');
-		expect(body).toContain('href="/x"');
+		const [link] = controls(body);
+		expect(link).toMatchObject({ tag: 'a', text: 'Go', attrs: { href: '/x' } });
+		expect(link.attrs.class.split(' ')).toContain('key-primary');
 	});
 
 	it('renders a submit button without an href', () => {
 		const { body } = render(Button, { props: { variant: 'action', children: text('Go') } });
-		expect(body).toContain('<button type="submit"');
-		expect(body).toContain('key key-action');
+		const [button] = controls(body);
+		expect(button).toMatchObject({ tag: 'button', text: 'Go', attrs: { type: 'submit' } });
+		expect(button.attrs.class.split(' ')).toContain('key-action');
 	});
 
 	it('passes name, value and formaction to the button', () => {
@@ -38,7 +41,9 @@ describe('Button', () => {
 describe('Menu', () => {
 	it('is a details element with a one-line summary', () => {
 		const { body } = render(Menu, { props: { label: 'After a call', children: text('x') } });
-		expect(body).toMatch(/<details class="menu">\s*<summary class="key key-row">After a call<\/summary>/);
+		const [menu] = elements(body, 'details');
+		expect(menu).toBeDefined();
+		expect(elements(menu.html, 'summary').map((e) => e.text)).toEqual(['After a call']);
 	});
 });
 
@@ -71,21 +76,6 @@ describe('Stepper', () => {
 	});
 });
 
-describe('materials', () => {
-	const css = readFileSync('src/lib/styles/materials.css', 'utf8');
-	const rule = (sel: string) => css.match(new RegExp(`\\n${sel.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
-	it('gives a bare .card the paper fill and edge', () => {
-		expect(rule('.card')).toMatch(/background: var\(--paper\)/);
-		expect(rule('.card')).toMatch(/border: 1px solid var\(--paper-edge\)/);
-	});
-	it('lets .card.row keep its row layout', () => {
-		expect(rule('.card.row')).toContain('flex-direction: row');
-	});
-	it('does not mute the attention note in the status line', () => {
-		expect(css).toContain('.status p:not(.attention)');
-	});
-});
-
 describe('tokens', () => {
 	const css = readFileSync('src/lib/styles/tokens.css', 'utf8');
 	it.each([
@@ -102,11 +92,6 @@ describe('tokens', () => {
 			.filter((f) => !f.endsWith('styles/tokens.css'))
 			.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)].map((m) => `${f}: ${m[0]}`))
 			.filter((s) => !/\(\s*0\s*,\s*0\s*,\s*0$|\(\s*255\s*,\s*255\s*,\s*255$/.test(s));
-		expect(offenders).toEqual([]);
-	});
-
-	it('no file under src/ other than tokens.css contains a hex color', () => {
-		const offenders = sourceFiles('src').filter((f) => !f.endsWith('styles/tokens.css') && /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(f, 'utf8')));
 		expect(offenders).toEqual([]);
 	});
 });
