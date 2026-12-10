@@ -2,7 +2,7 @@
 
 One page, by status. For each value: what it means, who or what sets it, what moves a row there, and whether it sends an email. Gathered from the design in `superpowers/specs/2026-12-09-shifts-status-build-design.md` and the restructure plan in `superpowers/plans/2026-12-08-pipeline-restructure.md`. People Status meanings: Dom, 2026-12-09; Lea may reword them.
 
-The Shifts and Sheet log words below are the build's words (approved 2026-12-09). The workbook shows them once the live steps in `superpowers/plans/2026-12-09-shifts-status-build.md` are done.
+The Shifts and Sheet log words below are the build's words (approved 2026-12-09). They are live in the workbook as of 2026-12-10.
 
 ## 1. People Status (People column B)
 
@@ -18,6 +18,8 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 
 - "Not called" and "New Signup" are older words. Not called is gone: a person nobody has called yet has a blank Status (Dom, 2026-12-09). The plan removes New Signup once no row holds it.
 - The Welcome script reads only Onboarding call done. Spaces and case do not matter.
+- People **Email Status** (AB) records the Welcome email: Welcome, Already onboarded, or Not sent: no email, skip.
+- People **Volunteer prospect** (T, hidden): N marks staff or someone out of town, left off the call lists.
 
 ## 2. Shifts Status (Shifts column H)
 
@@ -41,18 +43,18 @@ The Shifts and Sheet log words below are the build's words (approved 2026-12-09)
 
 The formula picks the furthest step reached. Listed here from the furthest back.
 
-- **Verified**: Signatures verified (P) is filled.
-- **Counted**: Signatures counted (O) is filled.
-- **Collected**: Collected on (M) is filled.
-- **Collection scheduled**: Collection scheduled (I) is filled, and Delivered on (H) is filled.
-- **Due for pickup**: Delivered on is filled, and Due for pickup (J) is on or before today. Covers what was Pickup due and Pickup overdue.
-- **In use**: Delivered on (H) is filled. Typing it is the only thing that moves a row here.
+- **Verified**: Signatures verified (Q) is filled.
+- **Counted**: Signatures counted (P) is filled.
+- **Collected**: Collected on (N) is filled. It alone moves a row here.
+- **Collection scheduled**: Collection scheduled (J) is filled, and Delivered on (I) is filled.
+- **Due for pickup**: Delivered on is filled, and Due for pickup (K) is on or before today. Covers what was Pickup due and Pickup overdue.
+- **In use**: Delivered on (I) is filled. Typing it is the only thing that moves a row here.
 - **Drop-off/pickup scheduled**: Drop-off/pickup scheduled (E) is filled.
 - **Need sheets**: none of the above.
 
 Email: none of these steps sends one by itself. Column E sends one indirectly, through the confirmation (section 2).
 
-- **Delivery instructions** (the column after G Handoff location) comes from People: the volunteer's Drop-off instructions. The app copies them in when it writes the row (spec section 4).
+- **Delivery instructions** (column H, after G Handoff location) comes from People: the volunteer's Drop-off instructions. The app copies them in when it writes the row (spec section 4).
 
 ## 4. Emails sent chips (Shifts column I)
 
@@ -71,7 +73,7 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 - A copied row starts blank. The app clears the cell when it fills an open row with a person.
 - If Lea types a different volunteer over a row with chips, the chips block the new person's emails. Clear them.
 
-## 5. Buddy (Shifts column O, after Caller was deleted)
+## 5. Buddy (Shifts column O)
 
 | Value | Meaning | Who sets it | Email |
 |---|---|---|---|
@@ -88,12 +90,12 @@ The chips are the script's no-repeat record. A chip on the row means that email 
 Editing these can send an email. Their headers get the "sends email" fill. The fill is the "sends email" color in the workbook's color key (Dom approved it, 2026-12-09).
 
 - People B Status: Onboarding call done sends the Welcome email.
-- People AG Web app link: filling it for someone at Onboarding call done sends the Welcome email.
+- People AA Web app link: filling it for someone at Onboarding call done sends the Welcome email. A volunteer's scheduling link usually reaches the sheet within a minute or two; about 15 minutes is the worst case.
 - Shifts H Status: a confirmed value sends Confirmation. Went or No-show stops After-shift.
 - Shifts I Emails sent: clearing a chip resends that email.
 - Sheet log E Drop-off/pickup scheduled: a date confirms the shift, then Confirmation goes.
 
-Every email mode is Off until Dom says to turn one on.
+Only the Welcome email's mode is Send (2026-12-10); every other mode is Off until Dom says to turn one on.
 
 ## 7. Email fill-ins
 
@@ -109,7 +111,7 @@ The words in curly brackets that an email template on the Email templates tab ma
 - `{start time}`: the shift's start time only.
 - `{when}`: the shift's day, said from today, such as yesterday.
 - `{your link}`: the volunteer's scheduling link (their Volunteer Scheduling Page). It stays in the day-before reminder.
-- `{yes or no link}`: the link to answer yes or no. It is leaving the day-before reminder; A spot opened up still needs it.
+- `{yes or no link}`: the link to answer yes or no. Allowed, not required, in the day-before reminder; no email needs it since A spot opened up was dropped (2026-12-10).
 - `{form link}`: the Onboarding form.
 - `{sheets link}`: the petition sheets question.
 - `{report link}`: the after-shift check-in (How did it go?).

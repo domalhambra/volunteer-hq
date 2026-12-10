@@ -711,7 +711,8 @@ export async function syncStack(t: Db, orgId: string, stackId: string): Promise<
 	}
 	if (Object.keys(cells).length === 0) return null;
 	const out = await queueSheetLog(t, orgId, stackId, cells, clear ? { clear } : {});
-	// Once linked, each booking of the stack carries the row's ID in Shifts Stack ID (R1, 2026-12-08).
+	// Once linked, each booking of the stack carries the row's ID in Shifts Stack ID (R1, 2026-12-08); a booking
+	// that no longer holds its spot keeps the ID it had (`queuePlanCells`, 2026-12-10).
 	if (out.sheetId) {
 		for (const p of await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId))) {
 			await queuePlanCells(t, orgId, p.booking_key);
@@ -763,11 +764,12 @@ export async function repairDroppedStacks(db: Db, orgId: string, at: Date): Prom
 				const bookings = keys.length > 0 ? await scoped.select(schema.booking, inArray(schema.booking.source_key, keys)) : [];
 				const live = bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state));
 				const asks = await scoped.select(schema.sheet_ask, and(eq(schema.sheet_ask.stack_id, s.id), isNull(schema.sheet_ask.closed_at)));
-				// Bookings a report linked to the stack's last row (no plan, `stack_sheet_id`) belong to it too.
+				// Bookings a report linked to the stack's last row (no plan, `stack_sheet_id`) belong to it too, while they
+				// hold their spot: a cancelled row only names the stack it had, and never keeps it open (2026-12-10).
 				const oldId = await lastRowOf(t, orgId, s.id);
 				const reported = oldId
 					? (await scoped.select(schema.booking, and(eq(schema.booking.person_key, s.person_key), eq(schema.booking.stack_sheet_id, oldId)))).filter(
-							(b) => !keys.includes(b.source_key) && !schema.CLEARED.includes(b.state)
+							(b) => !keys.includes(b.source_key) && schema.HOLDS_SPOT.includes(b.state)
 						)
 					: [];
 				if (live.length === 0 && asks.length === 0 && reported.length === 0) {
@@ -895,7 +897,7 @@ async function assignedRows(db: Db, orgId: string, pre?: SheetLogRead): Promise<
 
 /**
  * The giver the workbook names for each booking (S14): Who delivers on the
- * person's open Sheet log row, else the booking's Shifts Deliverer. A Who
+ * person's open Sheet log row. A Who
  * delivers still holding the app's last value for a row whose stack has no plan
  * naming a giver is not a giver (W11): a reverse still waiting to go out does
  * not put the person back at stop 3.
@@ -917,7 +919,7 @@ export async function workbookGivers(db: Db, orgId: string, pre?: SheetLogRead):
 	}
 	const out = new Map<string, string>();
 	for (const b of pre ? pre.bookings : await forOrg(db, orgId).select(schema.booking)) {
-		// Only the Sheet log names a giver: Shifts Q is Caller now (2026-12-08), not a deliverer.
+		// Only the Sheet log names a giver.
 		const giver = fromRow.get(b.person_key) ?? null;
 		if (giver) out.set(b.source_key, giver);
 	}

@@ -17,6 +17,7 @@ import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from '
 import { replaceFlagged } from './runFlags';
 import { appEdits, writesWorkbook, type Mode } from './mode';
 import { isCount } from '../../schedule/counts';
+import { SCHEDULED_HEADER } from '../../workbook/shape';
 import { reached } from './moreSheets';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
@@ -85,13 +86,59 @@ async function bookingsFor(
  * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
  * organizer links it again, so no new answer joins it: the answer opens a new
  * stack that claims its own row (2026-12-09).
+ * With an answer in a synced group (a save, 2026-12-10): a pickup or drop-off joins the newest
+ * stack that carries a request before one of only the person's own sheets; any
+ * other answer skips a stack with a delivery planned for another booking
+ * (`plannedForOthers`) and, with none left, opens a stack of its own.
  */
-async function openStack(t: Db, orgId: string, personKey: string): Promise<StackRow | null> {
+async function openStack(t: Db, orgId: string, personKey: string, answer?: { has: SheetHas; bookingKeys: string[]; mode: Mode }): Promise<StackRow | null> {
 	const st = schema.sheet_stack;
 	const scoped = forOrg(t, orgId);
 	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at), isNull(st.unlinked_at)));
 	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
-	return open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
+	const newest = open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime());
+	// Only a group that writes its workbook has a Sheet log row to keep; a moved group joins the newest (W4).
+	if (!answer || !writesWorkbook(answer.mode)) return newest[0] ?? null;
+	if (needsSheets(answer.has)) {
+		// A request joins the stack that carries one, before a stack of the person's own sheets (2026-12-10).
+		for (const s of newest) if (!(await ownOnly(t, orgId, s))) return s;
+		return newest[0] ?? null;
+	}
+	// "I already have sheets" (or prints, or is unsure) never takes over a stack with a delivery planned for
+	// another booking: it would blank that request's cells on the Sheet log. It opens a stack of its own (2026-12-10).
+	for (const s of newest) if (!(await plannedForOthers(t, orgId, s, answer.bookingKeys))) return s;
+	return null;
+}
+
+const needsSheets = (has: SheetHas | null) => has === 'pickup' || has === 'dropoff';
+
+/** Whether every plan on a stack is the person's own sheets (have, print or unsure), with at least one plan. */
+async function ownOnly(t: Db, orgId: string, stack: StackRow): Promise<boolean> {
+	const plans = await forOrg(t, orgId).select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+	return plans.length > 0 && plans.every((p) => !needsSheets(p.has));
+}
+
+/**
+ * Whether a stack carries a delivery planned for bookings other than `bookingKeys`
+ * (2026-12-10): none of those bookings is on it, and either a pickup or drop-off
+ * plan on it belongs to a booking that holds its spot, or its Sheet log row is not
+ * delivered yet (Delivered on blank) and shows a count or a Drop-off/pickup
+ * scheduled date. A booking's own stack is never planned for others, so a
+ * re-answer stays on it.
+ */
+async function plannedForOthers(t: Db, orgId: string, stack: StackRow, bookingKeys: string[]): Promise<boolean> {
+	const scoped = forOrg(t, orgId);
+	const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+	if (plans.some((p) => bookingKeys.includes(p.booking_key))) return false;
+	const need = plans.filter((p) => needsSheets(p.has));
+	if (need.length > 0) {
+		const live = await scoped.select(schema.booking, inArray(schema.booking.source_key, need.map((p) => p.booking_key)));
+		if (live.some((b) => HOLDS_SPOT.includes(b.state))) return true;
+	}
+	const id = stack.sheet_log_id;
+	if (!id) return false;
+	if (!blank(await knownCell(t, orgId, SHEET_LOG_TAB, id, 'Delivered on'))) return false;
+	return !blank(await knownCell(t, orgId, SHEET_LOG_TAB, id, 'Sheets')) || !blank(await knownCell(t, orgId, SHEET_LOG_TAB, id, SCHEDULED_HEADER));
 }
 
 /**
@@ -213,7 +260,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	let first: string | null = null;
 	const note = (change: string) => (first ??= change);
 
-	let stack = await openStack(t, orgId, person.source_key);
+	let stack = await openStack(t, orgId, person.source_key, { has: a.has, bookingKeys: bookings.map((b) => b.source_key), mode: group.mode });
 	// One request (2026-12-09): a pickup or drop-off answer that would start a Sheet log row of its own joins the
 	// person's open "I need more sheets" ask instead, so the Sheet log keeps one row for the one request. The answer's
 	// count adds to the ask's (ask 5, a booking needs 3: 8), and the plan keeps its own count so it can come out again
@@ -247,15 +294,18 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4). Since
 		// an answer reaches the Sheet log at once (2026-12-09), a linked stack still takes a new count until a giver is named.
 		// A plan left by a booking that no longer holds a spot (cancelled, then booked again: L-69) is no other booking's
-		// count, so it does not hold the stack's count against the new answer.
+		// count, so it does not hold the stack's count against the new answer, nor does a giver named for it. A pickup or
+		// drop-off answer on a stack no plan is left on (the organizer kept or cleared it after a cancel) sets the count
+		// too, so the new request reaches the Sheet log (2026-12-10).
 		const onStack = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
 		const keys = new Set(bookings.map((b) => b.source_key));
 		const others = onStack.filter((p) => !keys.has(p.booking_key));
 		const holding = new Set(
 			(await scoped.select(schema.booking, inArray(schema.booking.source_key, others.length ? others.map((p) => p.booking_key) : ['']))).filter((b) => HOLDS_SPOT.includes(b.state)).map((b) => b.source_key)
 		);
-		const assigned = onStack.some((p) => p.assigned_at !== null);
-		if ((!stack.sheet_log_id || !assigned) && onStack.length > 0 && others.every((p) => !holding.has(p.booking_key))) {
+		const assigned = onStack.some((p) => p.assigned_at !== null && (keys.has(p.booking_key) || holding.has(p.booking_key)));
+		const needs = a.has === 'pickup' || a.has === 'dropoff';
+		if ((!stack.sheet_log_id || !assigned) && (onStack.length > 0 || needs) && others.every((p) => !holding.has(p.booking_key))) {
 			const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
 				sheets: a.sheets
 			});

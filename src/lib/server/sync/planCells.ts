@@ -17,8 +17,9 @@ export const STACK_ID = STACK_ID_HEADER;
  * restructure the app no longer writes Sheets plan or Return plan; the Sheet
  * log carries the plan, and the workbook sums Signatures reported by Stack ID.
  * Nothing for a group that does not write its workbook, a workbook without
- * Stack ID, a booking with no row ID or one the app cleared, or a booking whose
- * stack is not linked. The cell is written only when it is blank or holds the
+ * Stack ID, a booking with no row ID, a booking that no longer holds its spot
+ * (cancelled, moved or a no: its row keeps the Stack ID it had, 2026-12-10),
+ * or a booking whose stack is not linked. The cell is written only when it is blank or holds the
  * app's last value, so an ID typed by hand stays. Each write expects the cell
  * as the app last knew it. In the caller's transaction; the caller drains after
  * it commits. Answers the headers queued.
@@ -30,7 +31,8 @@ export async function queuePlanCells(t: Db, orgId: string, bookingKey: string): 
 	const scoped = forOrg(t, orgId);
 	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	const sheetId = b ? rowIdOf(b) : null;
-	if (!b || !sheetId || schema.CLEARED.includes(b.state)) return [];
+	// A booking that no longer holds its spot (cancelled, moved, a no) keeps the Stack ID it had (2026-12-10).
+	if (!b || !sheetId || !schema.HOLDS_SPOT.includes(b.state)) return [];
 	const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
 	if (!plan?.stack_id) return [];
 	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id));
@@ -99,9 +101,10 @@ export async function linkToOpenStack(t: Db, orgId: string, bookingKey: string):
 /**
  * Moves a report-linked booking (no plan; `stack_sheet_id` set by
  * `linkToOpenStack`) from its stack's old Sheet log row to the new one, after
- * a dropped stack is linked again (2026-12-09). Only where the Stack ID cell
- * still holds the old ID and that is the value the app last wrote there: an ID
- * someone typed is never written over. Answers whether it moved the booking.
+ * a dropped stack is linked again (2026-12-09). Only for a booking that still
+ * holds its spot (a cancelled row is never repointed, 2026-12-10), and only
+ * where the Stack ID cell still holds the old ID and that is the value the app
+ * last wrote there: an ID someone typed is never written over. Answers whether it moved the booking.
  */
 export async function repointStackId(t: Db, orgId: string, bookingKey: string, oldId: string, newId: string): Promise<boolean> {
 	if (same(oldId, newId)) return false;
@@ -109,7 +112,7 @@ export async function repointStackId(t: Db, orgId: string, bookingKey: string, o
 	const scoped = forOrg(t, orgId);
 	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
 	const sheetId = b ? rowIdOf(b) : null;
-	if (!b || !sheetId || !same(b.stack_sheet_id ?? '', oldId)) return false;
+	if (!b || !sheetId || !schema.HOLDS_SPOT.includes(b.state) || !same(b.stack_sheet_id ?? '', oldId)) return false;
 	const known = await knownCell(t, orgId, 'Shifts', sheetId, STACK_ID);
 	if (!same(known, oldId)) return false;
 	const last = await lastAppValue(t, orgId, 'Shifts', sheetId, STACK_ID);

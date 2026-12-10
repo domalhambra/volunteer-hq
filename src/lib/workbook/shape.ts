@@ -86,9 +86,6 @@ export function headerNames(tab: string, header: string): string[] {
 	return [header];
 }
 
-/** People's column for a runner: Yes means the person delivers and picks up sheets. Blank or a missing column means not. */
-export const RUNNER_HEADER = 'Runner';
-
 /**
  * Places' on/off switch (decided 2026-12-07): ticked, the place or event is
  * offered for booking; unticked, it is offered nowhere. Required.
@@ -153,7 +150,7 @@ export const TABS = {
 			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
-		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, RUNNER_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER]
+		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER]
 	},
 	shifts: {
 		name: 'Shifts',

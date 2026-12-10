@@ -553,20 +553,6 @@ export function withBuddies(workbook: Workbook, asked: Record<string, string>): 
 }
 
 /**
- * A copy with People's "Runner" column at the end, Yes for each made-up name
- * listed and blank for the rest.
- */
-export function withRunners(workbook: Workbook, runners: string[]): Workbook {
-	const at = workbook['People'][0].length;
-	const people = withExtraColumn(workbook, 'People', 'Runner', at)['People'];
-	const name = people[0].indexOf('Name');
-	return {
-		...workbook,
-		People: people.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: runners.includes(String(row[name])) ? 'Yes' : null })))
-	};
-}
-
-/**
  * A copy that still has the four retired workbook tabs (Priorities, Signups,
  * Phone & text signups, Form responses (raw)) with made-up rows.
  */

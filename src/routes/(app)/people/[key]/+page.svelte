@@ -441,7 +441,7 @@
 								</form>
 							{/each}
 						</div>
-						<!-- Moved groups only: a synced group's read writes People over, runner tick included. -->
+						<!-- Moved groups only: the runner tick stays off synced and mirror groups. -->
 						{#if data.petitionOn && data.moved}
 							<form method="POST" action="?/runner" class="row">
 								<input type="hidden" name="on" value={p.can_run_sheets ? '0' : '1'} />
@@ -480,17 +480,8 @@
 					</div>
 				</section>
 			{/if}
-			{#if data.petitionOn && !data.moved}
-				<!-- Spec 7, 13.1: outside a moved group the Runner column on People sets the mark; a tick here would be undone by the next read. -->
-				<section class="paper">
-					<div class="plate"><h2>Sheet runs</h2></div>
-					<div class="card">
-						<p>{p.can_run_sheets ? `${first} delivers and picks up petition sheets.` : `${first} is not marked as a runner.`} The Runner column on the workbook's People tab sets this.</p>
-					</div>
-				</section>
-			{/if}
 
-			<!-- Requested buddy (Dennis, Dec 6, item 4): saved to People's Requested buddy column. -->
+			<!-- Requested buddy (Dennis, Dec 6, item 4): a named buddy in moved groups; synced groups read Shifts' Buddy. -->
 			<section class="paper" id="buddy">
 				<div class="plate"><h2>Requested buddy</h2></div>
 				<div class="card">
@@ -524,7 +515,7 @@
 							<p><Button variant="action">Save</Button></p>
 						</form>
 					{:else if data.buddy.workbook}
-						<p class="quiet">Change it in the workbook, People column Requested buddy. <a href={data.buddy.workbook}>Open the workbook</a></p>
+						<p class="quiet">A volunteer asks for a buddy on the Volunteer Scheduling Page; the answer lands in the workbook's Shifts tab, column Buddy. <a href={data.buddy.workbook}>Open the workbook</a></p>
 					{/if}
 				</div>
 			</section>
@@ -553,8 +544,8 @@
 							{/if}
 							{#if p.ankits_category}<div><dt>Category</dt><dd>{p.ankits_category}</dd></div>{/if}
 							{#if p.list_year !== null}<div><dt>List year</dt><dd>{p.list_year}</dd></div>{/if}
-							<!-- People's Welcome email sent, as the workbook's script stamped it. The app never writes it. -->
-							{#if p.welcome_sent}<div><dt>Welcome email sent</dt><dd>{p.welcome_sent}</dd></div>{/if}
+							<!-- People's Email Status, as the workbook's script stamped it. The app never writes it. -->
+							{#if p.welcome_sent}<div><dt>Email Status</dt><dd>{p.welcome_sent}</dd></div>{/if}
 						</dl>
 					{/if}
 				</div>
