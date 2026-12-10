@@ -259,7 +259,7 @@ describe('the group list and the flag', () => {
 });
 
 describe('blobKeep with no Blobs environment', () => {
-	test('building it does not throw; each call rejects, and markPending still resolves', async () => {
+	test('building it does not throw; each call rejects, and the check finds nothing', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { blobKeep } = await import('../../src/lib/server/sync/watch');
 		const keep = blobKeep();

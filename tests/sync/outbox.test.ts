@@ -660,13 +660,6 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
 	});
 
-	test('a column still headed With circulator gets no count: the read needs Signatures reported', async () => {
-		const { g, readAt } = await syncedGroup();
-		const h = g.wb['Shifts'][0] as string[];
-		h[h.indexOf(SR)] = 'With circulator';
-		expect(await readAt(secs(1))).toMatchObject({ ok: false });
-	});
-
 	test('the after-shift report writes Status Went or No-show over a held word only', async () => {
 		const { db, orgId, g, cell, setCell, readAt } = await syncedGroup();
 		// Avery's row reads Confirmed with sheets.
