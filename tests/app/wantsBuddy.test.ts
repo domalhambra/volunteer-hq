@@ -5,7 +5,7 @@ import { forOrg } from '../../src/lib/server/db/scope';
 import { answer, takeSpots } from '../../src/lib/server/app/book';
 import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { runRead } from '../../src/lib/server/mirror/run';
-import { BUDDY_COLUMN, TABS, WANTS_ONE, type Workbook } from '../../src/lib/workbook/shape';
+import { BUDDY_COLUMN, TABS, BUDDY_YES, type Workbook } from '../../src/lib/workbook/shape';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -69,20 +69,21 @@ const take = (g: ReturnType<typeof sheetsHolding>, shiftKey: string, wantsBuddy:
 afterEach(() => vi.restoreAllMocks());
 
 describe('reading Buddy', () => {
-	test('"Wants one" and a name read as wanting a buddy; blank as not asked; the old Wants a buddy is not read', () => {
+	test('Yes, legacy "Wants one" and a legacy name read as wanting a buddy; No as not; blank as not asked; the old Wants a buddy is not read', () => {
 		const grid = [
 			['Date', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Day-before call', 'Notes', 'Caller', 'Signatures reported', OLD_WANTS, BUDDY_COLUMN],
-			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, 'No', 'Wants one'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, 'No', 'Yes'],
 			[46000, '9am-12pm', 'Example Market', 2, 'Blake Sample', 'Tentative', null, null, null, null, null, 'Avery Example'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Casey Placeholder', 'Tentative', null, null, null, null, 'Yes', null]
+			[46000, '9am-12pm', 'Example Market', 2, 'Casey Placeholder', 'Tentative', null, null, null, null, 'Yes', null],
+			[46000, '9am-12pm', 'Example Market', 2, 'Drew Sample', 'Tentative', null, null, null, null, null, 'Wants one'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Eli Sample', 'Tentative', null, null, null, null, null, 'No'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Finn Sample', 'Tentative', null, null, null, null, null, 'yes ']
 		];
 		const cols = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
 		const parsed = parseShifts(grid, cols);
-		expect(parsed.rows.map((r) => [r.wantsBuddy, r.buddyName])).toEqual([
-			[true, null],
-			[true, 'Avery Example'],
-			[null, null]
-		]);
+		expect(parsed.rows.map((r) => r.wantsBuddy)).toEqual([true, true, null, true, false, true]);
+		// A name is never read as a pairing: the row carries no buddy name.
+		expect(parsed.rows.every((r) => !('buddyName' in r))).toBe(true);
 		expect(parsed.problems).toEqual([]);
 	});
 
@@ -104,7 +105,7 @@ describe('booking with Want a buddy? in a synced group', () => {
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(b.wants_buddy).toBe(true);
 		expect(cellOf(g, b.sheet_id!, 'Volunteer')).toBe('Casey Placeholder');
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
 		expect(buddy).toHaveLength(1);
@@ -166,7 +167,7 @@ describe('booking with Want a buddy? in a synced group', () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		setCell(g, b.sheet_id!, BUDDY_COLUMN, WANTS_ONE);
+		setCell(g, b.sheet_id!, BUDDY_COLUMN, BUDDY_YES);
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
 		const view = await describeShiftByKey(db, orgId, PLAZA_EARLY, ZONE);
@@ -185,7 +186,7 @@ describe('booking with Want a buddy? in a synced group', () => {
 		if (!back.ok) return;
 		const now = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.source_key, back.bookingKey)))[0];
 		expect(now.wants_buddy).toBe(true);
-		expect(cellOf(g, now.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
+		expect(cellOf(g, now.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 	});
 });
 
@@ -196,10 +197,10 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		const g = await group(true);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 		const writes = await forOrg(db, orgId).select(schema.sheet_write);
 		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
-		expect(buddy.map((w) => w.cells)).toEqual([{ [BUDDY_COLUMN]: WANTS_ONE }]);
+		expect(buddy.map((w) => w.cells)).toEqual([{ [BUDDY_COLUMN]: BUDDY_YES }]);
 		// The next read takes "Wants one" back as wanting a buddy, with no name.
 		expect((await read(g)).ok).toBe(true);
 		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
@@ -208,27 +209,43 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN) ?? null).toBeNull();
 	});
 
-	test('a typed buddy name that equals one People name is written; any other name writes "Wants one"', async () => {
+	test('a typed buddy name, matched or not, writes Yes and never the name; the name stays in the app', async () => {
 		const g = await group(true);
 		await setBuddy('Blake Sample');
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Blake Sample');
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 		await setBuddy('Sammy S.');
 		await take(g, PLAZA_LATE, true);
 		const late = await bookingOf(CASEY, PLAZA_LATE);
-		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN)).toBe(WANTS_ONE);
-		// The typed words stay in the app, for Updates; no volunteer sees a name.
+		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
+		const writes = await forOrg(db, orgId).select(schema.sheet_write);
+		expect(JSON.stringify(writes.map((w) => w.cells))).not.toMatch(/Blake|Sammy/);
 		expect((await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, CASEY)))[0].requested_buddy).toBe('Sammy S.');
 	});
 
-	test('a name already in Buddy is never replaced by "Wants one"', async () => {
+	test('a value already in Buddy (a name, legacy "Wants one", No) is left alone; the read takes names and legacy words as wanting one', async () => {
+		for (const [word, wants] of [['Avery Example', true], ['Wants one', true], ['No', false]] as const) {
+			const g = await group(true);
+			const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
+			setCell(g, open, BUDDY_COLUMN, word);
+			expect((await read(g)).ok).toBe(true);
+			await take(g, PLAZA_EARLY, true);
+			const b = await bookingOf(CASEY, PLAZA_EARLY);
+			expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(word);
+			// The next read takes the cell's word over the app's.
+			expect((await read(g)).ok).toBe(true);
+			expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(wants);
+		}
+	});
+
+	test('a Yes already in Buddy is never written over, and an answer of No clears only a Yes the app wrote', async () => {
 		const g = await group(true);
-		const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
-		setCell(g, open, BUDDY_COLUMN, 'Avery Example');
-		expect((await read(g)).ok).toBe(true);
 		await take(g, PLAZA_EARLY, true);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Avery Example');
+		await setBuddy('Sammy S.');
+		await take(g, PLAZA_EARLY, true);
+		expect((await forOrg(db, orgId).select(schema.sheet_write)).filter((w) => BUDDY_COLUMN in w.cells)).toHaveLength(1);
+		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
 	});
 });

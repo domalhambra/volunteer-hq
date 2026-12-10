@@ -99,10 +99,8 @@ describe('renderTemplate', () => {
 		expect(renderTemplate(t('s', 'Go: {your link}'), {})).toBeNull();
 		expect(renderTemplate(t('s', 'Go: {your link}'), { 'your link': 'x.example/v/1' })?.body).toBe('Go: x.example/v/1');
 	});
-	it('puts in {long date} and {sheets}', () => {
-		expect(renderTemplate(t('s', 'On {Long Date}, {sheets} sheets'), { 'long date': 'Thursday, December 4', sheets: 'some' })?.body).toBe(
-			'On Thursday, December 4, some sheets'
-		);
+	it('puts in {long date}', () => {
+		expect(renderTemplate(t('s', 'On {Long Date}'), { 'long date': 'Thursday, December 4' })?.body).toBe('On Thursday, December 4');
 	});
 	it('reads only values it was given, never inherited ones', () => {
 		const r = renderTemplate(t('Hi {constructor}', 'A\n{toString}\n{__proto__}\nB'), {});

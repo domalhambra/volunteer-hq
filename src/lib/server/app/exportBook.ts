@@ -15,7 +15,7 @@ import {
 	HANDOFF_HEADER,
 	ID_HEADER,
 	SCHEDULED_HEADER,
-	WANTS_ONE,
+	BUDDY_YES,
 	WHO_COLLECTS_HEADER
 } from '../../workbook/shape';
 import { parseDate, parseText } from '../../workbook/cells';
@@ -113,7 +113,7 @@ export async function exportWorkbook(db: Db, orgId: string, zone: string): Promi
 		col<B>('ID', (b) => rowIdOf(b)),
 		col<B>('Worth going back', (b) => GO_BACK[reportOf.get(b.source_key)?.go_back ?? ''] ?? null),
 		col<B>('Report note', (b) => reportOf.get(b.source_key)?.note),
-		col<B>('Buddy', (b) => (b.wants_buddy ? WANTS_ONE : null)),
+		col<B>('Buddy', (b) => (b.wants_buddy ? BUDDY_YES : null)),
 		col<B>('Stack ID', (b) => b.stack_sheet_id)
 	], bookings);
 	// Locations and Events, as the workbook keeps them now: one Places tab, a row per place by Type, under the

@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, WANTS_ONE, type Grid } from '../shape';
+import { BUDDY_COLUMN, BUDDY_NO, EMAILS_SENT_HEADER, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -26,10 +26,8 @@ export type ShiftRow = RowBase & {
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
-	/** Buddy (2026-12-08): "Wants one" or a name is true; blank or no column is null. */
+	/** Buddy (2026-12-09): Yes, legacy "Wants one" or a legacy name is true; No is false; blank or no column is null. */
 	wantsBuddy: boolean | null;
-	/** The buddy named in Buddy, as typed; null for "Wants one", blank or no column. */
-	buddyName: string | null;
 	/** Stack ID: the Sheet log ID of the stack this shift's signatures go on; null when blank or no column. */
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
@@ -39,8 +37,8 @@ export type ShiftRow = RowBase & {
 /** The Buddy cell: blank or no column is nobody asked. */
 function buddyOf(r: { text(h: string): string | null }) {
 	const cell = r.text(BUDDY_COLUMN);
-	if (!cell) return { wantsBuddy: null, buddyName: null };
-	return { wantsBuddy: true, buddyName: norm(cell) === norm(WANTS_ONE) ? null : cell };
+	if (!cell) return { wantsBuddy: null };
+	return { wantsBuddy: norm(cell) !== norm(BUDDY_NO) };
 }
 
 /**
