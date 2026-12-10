@@ -776,6 +776,10 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		expect(text(body)).not.toContain('Anyone in mind?');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
+		expect(body).toMatch(/for="buddy-yes">Yes<\/label>/);
+		expect(body).toMatch(/for="buddy-no">No<\/label>/);
+		expect(body).not.toContain('Wants Buddy');
+		expect(body).not.toContain('No Buddy Wanted');
 		expect(body).not.toMatch(/name="mate"/);
 		expect(body).not.toMatch(/name="buddy"[^>]*checked/);
 		expect(primaries(body)).toBe(1);
