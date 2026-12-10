@@ -80,8 +80,8 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(t).toContain('I will need them dropped off');
 		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
 		expect(t).not.toMatch(/\btext\b/i);
-		expect(body).toMatch(/name="n"[^>]*value="5"/);
-		expect(body).not.toContain('placeholder');
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="5"[^>]*required/);
+		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="5"/);
 		expect(primaries(body)).toBe(1);
 		expect(t).toContain('Send');
 	});

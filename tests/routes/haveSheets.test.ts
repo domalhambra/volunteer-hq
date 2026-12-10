@@ -188,8 +188,8 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=no&n=3&how=pickup&step=check`);
 		expect(check.data.screen).toBe('check');
 		const t = text(check.body);
-		expect(t).toContain('Alone.');
-		expect(t).not.toContain('With a buddy');
+		expect(t).toContain('No Buddy Wanted.');
+		expect(t).not.toContain('Wants Buddy');
 		expect(check.body).not.toContain('id="buddy-yes"');
 		expect(check.body).toContain('<input type="hidden" name="buddy" value="no"/>');
 		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup', buddy: 'no' });
@@ -202,7 +202,7 @@ describe('Want a buddy? on the Sheets step (S2-9)', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const check = await page(token, `?${q(PLAZA_FRI)}&want=need&buddy=yes&mate=Sammy+S.&n=3&how=pickup&step=check`);
 		const t = text(check.body);
-		expect(t).toContain('With a buddy, if somebody is available.');
+		expect(t).toContain('Wants Buddy, if another volunteer is free.');
 		expect(t).not.toContain('Anyone in mind?');
 		expect(check.body).not.toContain('Sammy');
 		expect(check.body).not.toMatch(/name="mate"/);

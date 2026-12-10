@@ -232,7 +232,8 @@ export const load: PageServerLoad = async (event) => {
 			place: placeLine(m.shift),
 			sheets: cardLine(m.bookingKey),
 			...tagOf(m.bookingKey),
-			sheetsAnswered: plans.some((p) => p.booking_key === m.bookingKey && p.has && p.has !== 'unsure'),
+			// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
+			sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
 			// Change to another shift: moved groups only (13.4).
 			changeHref: moved ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null
 		})),
@@ -313,6 +314,13 @@ function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, 
 	};
 }
 
+/** A booking's sheets answer as its button reads it: sheets in hand (have or print), sheets needed, or none yet. */
+function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
+	if (has === 'have' || has === 'print') return 'have';
+	if (has === 'pickup' || has === 'dropoff') return 'need';
+	return null;
+}
+
 type BuddyAnswer = { answer: 'yes' | 'no' | null };
 
 /** The buddy answer from the address: Yes, No or no answer. No name is asked (Dom, 2026-12-09). */
@@ -330,8 +338,8 @@ function buddyQuery(b: BuddyAnswer): string {
 
 /** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
-	if (b.answer === 'no') return 'Alone.';
-	if (b.answer === 'yes') return 'With a buddy, if somebody is available.';
+	if (b.answer === 'no') return 'No Buddy Wanted.';
+	if (b.answer === 'yes') return 'Wants Buddy, if another volunteer is free.';
 	return null;
 }
 
