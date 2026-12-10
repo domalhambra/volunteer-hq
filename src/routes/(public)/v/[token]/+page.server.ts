@@ -487,6 +487,16 @@ async function volunteerPost(event: Parameters<Actions[string]>[0]) {
 	return { group, person, run: String(form.get('run') ?? '') };
 }
 
+/** A run of this runner's that is already done (a second press of Done), as the Done words need it, or null. */
+async function finishedRun(orgId: string, runnerKey: string, runId: string): Promise<{ kind: 'delivery' | 'pickup'; first: string; blank: boolean } | null> {
+	if (!/^[0-9a-f-]{36}$/.test(runId)) return null;
+	const scoped = forOrg(getDb(), orgId);
+	const [r] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	if (!r || r.runner_key !== runnerKey || !r.done_at) return null;
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
+	return { kind: r.kind, first: (p?.name ?? '').split(' ')[0] || 'Someone', blank: r.blank };
+}
+
 /** A count field, by the shared rule: blank is null, a whole number 0 to 10,000 its number, else undefined. */
 const countOf = (v: FormDataEntryValue | null): number | null | undefined => parseCount(v);
 
@@ -561,19 +571,24 @@ export const actions: Actions = {
 	rundone: async (event) => {
 		const { group, person, form, run } = await runnerPost(event);
 		const mine = (await myRuns(getDb(), group.id, person.source_key)).find((r) => r.id === run);
-		if (!mine) return fail(400, { error: RUN_GONE });
+		// A second press (A7): this runner's own run is already done, so it lands where the first press did.
+		const doneBefore = mine ? null : await finishedRun(group.id, person.source_key, run);
+		if (!mine && !doneBefore) return fail(400, { error: RUN_GONE });
+		const done = mine ?? doneBefore!;
 		// The runner gives a sheet count only (Dom, 2026-12-06): signatures come from the volunteer's report and the keeper's count.
 		const sheets = countOf(form.get('sheets'));
 		// The mockup refuses an empty count too.
 		if (sheets === undefined || sheets === null) return fail(400, { error: 'Type a number. A guess is fine.' });
-		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
-		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
-		if (!done) return fail(400, { error: RUN_GONE });
+		if (mine) {
+			// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
+			const finished = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
+			if (!finished) return fail(400, { error: RUN_GONE });
+		}
 		// The mockup's words: what the volunteer has now, or what the runner carries now.
-		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets)}.`, true));
+		if (done.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${done.first} has ${sheetsWord(sheets)}.`, true));
 		const now = await carrying(getDb(), group.id, person.source_key);
 		// Blank sheets back join the runner's stock (spec 8.2, C3).
-		if (mine.blank) redirect(303, backToRuns(event, `Saved. You have ${sheetsWord(now.blank ?? sheets, 'blank ')}.`, true));
+		if (done.blank) redirect(303, backToRuns(event, `Saved. You have ${sheetsWord(now.blank ?? sheets, 'blank ')}.`, true));
 		redirect(303, backToRuns(event, `Saved. You're carrying ${sheetsWord(now.signedTotal, 'signed ')}.`, true));
 	},
 	/** Use sheets from my stock (C3), on Sheet runs (spec 4.1, 7). */
@@ -612,7 +627,10 @@ export const actions: Actions = {
 		// A page opened before the app stamped the Shifts row's ID still works (followBookingKey).
 		const known = mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: m.state !== 'cancelled' }));
 		const key = followBookingKey(String((await event.request.formData()).get('booking') ?? ''), person.source_key, known);
-		if (!mine.some((m) => m.bookingKey === key)) return fail(404, { error: 'That shift is not yours.' });
+		const own = mine.find((m) => m.bookingKey === key);
+		if (!own) return fail(404, { error: 'That shift is not yours.' });
+		// A second press (A7): already down as coming.
+		if (own.state === 'confirmed') redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));

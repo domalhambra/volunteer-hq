@@ -95,6 +95,12 @@ export async function askMoreIn(
 	// ask has no row and no runner, so rewriting it is what the volunteer said last. Otherwise it is a new ask (N6).
 	const same = open && todayIn(group.time_zone, open.asked_at) === today && !open.assigned_at && (await unanswered(t, group, open, now)) ? open : null;
 
+	// A second press of Send (A7): the same count and way as the open ask, for the same shift, changes nothing and
+	// keeps its time. A different answer is a real change and goes on below.
+	if (same && same.count === a.count && same.how === a.how && same.booking_key === (next?.bookingKey ?? null)) {
+		return { ...(await needSheetsOf(t, orgId, group, personKey, coming, today)), id: same.id, comingShifts: coming.length, queued: false };
+	}
+
 	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
 	let runId = same?.run_id ?? null;
 	if (appEdits(group.mode)) {
@@ -151,7 +157,12 @@ export async function askMoreIn(
 		const r = await syncStack(t, orgId, stackId);
 		if (r && r.queued.length > 0) queued = true;
 	}
-	// The coming shifts with no sheets in hand: the ones the thanks says are not confirmed. Read as the tag reads, without this ask.
+	const { needSheets } = await needSheetsOf(t, orgId, group, personKey, coming, today);
+	return { id, comingShifts: coming.length, needSheets, queued };
+}
+
+/** The coming shifts with no sheets in hand: the ones the thanks says are not confirmed. Read as the tag reads, without this ask. */
+async function needSheetsOf(t: Db, orgId: string, group: Group, personKey: string, coming: { bookingKey: string }[], today: string): Promise<{ needSheets: number }> {
 	const { runs, handoffs } = await rowsOf(t, orgId, personKey);
 	const plans = await plansFor(t, orgId, personKey);
 	const delivered = runs.some((r) => r.kind === 'delivery' && !!r.done_at);
@@ -161,7 +172,7 @@ export async function askMoreIn(
 		const gotBlank = !!plan && sheetsOutFrom(handoffs) > 0 && droppedSince(dropped, todayIn(group.time_zone, plan.answered_at));
 		return !sheetsInHand({ petitionOn: true, has: plan?.has ?? null, delivered, gotBlank });
 	}).length;
-	return { id, comingShifts: coming.length, needSheets, queued };
+	return { needSheets };
 }
 
 /** The person's runs and handoffs, for the two ask rules. */

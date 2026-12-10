@@ -1286,9 +1286,9 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(decodeURIComponent((done.thrown as { location: string }).location)).toContain('cal=runs&done=Saved. Avery has 40 sheets.');
 		expect((await runOf(averyRun)).done_at).not.toBeNull();
 		expect((await runsPage(CASEY)).body).toMatch(/id="carry-blank"[^>]*value="20"/);
-		// Pressed again: refused, and said so.
+		// Pressed again (A7): the same done page, nothing saved twice.
 		const again = await post(CASEY, 'rundone', { run: averyRun, sheets: '40' });
-		expect(again.returned).toMatchObject({ status: 400, data: { error: 'That run is not yours any more, or it is already done. Nothing was saved.' } });
+		expect(decodeURIComponent((again.thrown as { location: string }).location)).toContain('cal=runs&done=Saved. Avery has 40 sheets.');
 	});
 
 	test('Done on a run given to someone else is refused and saves nothing', async () => {

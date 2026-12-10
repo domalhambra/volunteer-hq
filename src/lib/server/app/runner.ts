@@ -2,7 +2,7 @@
  * A runner's scheduling link (9.2, G6, G11, G12, C3, C4): what they carry, their runs,
  * and the runs near them waiting for someone. Moved groups only.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
@@ -173,6 +173,13 @@ const runWords = (run: Run, p: Person | undefined) =>
 
 export type Saved = { ok: true; words: string; change: string } | { ok: false; why: string };
 
+/** The newest history line on a record that is still standing, or null. */
+async function lastLine(t: Db, orgId: string, table: string, key: string) {
+	const c = schema.change;
+	const rows = await forOrg(t, orgId).select(c, and(eq(c.table_name, table), eq(c.record_key, key), isNull(c.undone_at)));
+	return rows.sort((a, b) => b.at.getTime() - a.at.getTime())[0] ?? null;
+}
+
 /**
  * "I'll call them" (spec 7; was "I'll take it", G6): the person becomes the run's runner, once, in one
  * transaction under the group's lock, so a second taker is told someone took
@@ -192,11 +199,14 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		const scoped = forOrg(t, orgId);
 		const [run] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
 		if (!run) return null;
+		const name = person.name ?? 'A runner';
+		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
+		const yours = `It's yours. ${firstName(p?.name)}'s number and address are on the run now. Your organizers see that you have it.`;
+		// A second press (A7): the run is already this runner's, so say the same thing and write nothing.
+		if (run.runner_key === personKey && openRun(run)) return { ok: true as const, words: yours, change: (await lastLine(t, orgId, 'sheet_run', run.id))?.id ?? '' };
 		if (run.runner || !openRun(run) || run.person_key === personKey) return { ok: false as const, why: TAKEN_FIRST };
 		// Spec 7: only a run asked of the runners, with the pool on, is anyone's to take.
 		if (!found.group.runner_pool || !run.asked) return { ok: false as const, why: NOT_ASKED };
-		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
-		const name = person.name ?? 'A runner';
 		const words = `${name} took ${runWords(run, p)}.`;
 		const who = { by: `volunteer:${personKey}`, batch: newBatch() };
 		await revokeRunnerTokens(t, orgId, run.id);
@@ -205,7 +215,7 @@ export async function takeRun(db: Db, orgId: string, personKey: string, runId: s
 		// A pickup collects; only a delivery makes its runner the plan's giver (G8).
 		if (p && run.kind === 'delivery') await nameRunnerGiver(t, orgId, who, p, { runner: name, runnerKey: personKey, date: run.date });
 		// The mockup's words: the volunteer's number and address are on the run now.
-		return { ok: true as const, words: `It's yours. ${firstName(p?.name)}'s number and address are on the run now. Your organizers see that you have it.`, change: upd!.change };
+		return { ok: true as const, words: yours, change: upd!.change };
 	});
 }
 
@@ -269,7 +279,17 @@ export async function cantDo(db: Db, orgId: string, personKey: string, runId: st
 		const found = await runnerIn(t, orgId, personKey);
 		if (!found) return null;
 		const run = await myRun(t, orgId, personKey, runId);
-		if (!run) return { ok: false as const, why: NOT_YOURS };
+		if (!run) {
+			// A second press (A7): the run went back and nobody has touched it since, so say the same thing and write nothing.
+			const [gone] = isRunId(runId) ? await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId)) : [];
+			const line = gone && !gone.runner_key && !gone.runner && openRun(gone) ? await lastLine(t, orgId, 'sheet_run', gone.id) : null;
+			if (gone && line?.by === `volunteer:${personKey}`) {
+				const [q] = await forOrg(t, orgId).select(schema.person, eq(schema.person.source_key, gone.person_key));
+				const back = (await giverFirst(t, orgId, gone.assigned_by)) ?? 'Your organizer';
+				return { ok: true as const, words: `Done. ${back} gets ${runDayWords(gone.date)}'s run for ${firstName(q?.name)} back to give to someone else.`, change: line.id };
+			}
+			return { ok: false as const, why: NOT_YOURS };
+		}
 		const scoped = forOrg(t, orgId);
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
 		const giver = (await giverFirst(t, orgId, run.assigned_by)) ?? 'Your organizer';
@@ -438,6 +458,10 @@ export async function fromStock(db: Db, orgId: string, runnerKey: string, bookin
 		const [shift] = await scoped.select(schema.shift, eq(schema.shift.source_key, b.shift_key));
 		const n = `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`;
 		const words = `${shortName(person.name)} took ${n} from stock for their shift${shift ? ` on ${shortDateWords(shift.date)}` : ''}.`;
+		// A second press (A7): the same words by the same runner in the last few minutes are the same press.
+		const c = schema.change;
+		const recent = (await scoped.select(c, and(eq(c.table_name, 'handoff'), eq(c.by, `volunteer:${runnerKey}`), eq(c.words, words), isNull(c.undone_at), gte(c.at, new Date(Date.now() - 5 * 60_000))))).sort((x, y) => y.at.getTime() - x.at.getTime())[0];
+		if (recent) return { ok: true as const, words: `Saved. ${n} from your stock for your shift.`, change: recent.id };
 		const { change } = await insertTracked(t, orgId, { by: `volunteer:${runnerKey}`, words }, 'handoff', {
 			source_key: `app:${randomUUID()}`,
 			source_row: 0,
@@ -485,15 +509,19 @@ export async function setWhenWhere(db: Db, orgId: string, by: string, runId: str
 		if (!line) return { ok: false as const, why: "Type when and where, for example Mon 9 am, at Sam's door." };
 		if (line.length > WHEN_WHERE_MAX) return { ok: false as const, why: `Keep it to one line, ${WHEN_WHERE_MAX} letters or fewer.` };
 		const [p] = await scoped.select(schema.person, eq(schema.person.source_key, run.person_key));
-		const upd = await updateTracked(t, orgId, { by, words: `When and where for ${runWords(run, p)}: ${line}` }, 'sheet_run', run.id, {
+		// The same line again from the same person (A7) saves nothing new: the stamp stays as it was.
+		const same = run.when_where === line && run.when_where_by === by && (runner === null || run.runner_knows);
+		const upd = same
+			? { change: (await lastLine(t, orgId, 'sheet_run', run.id))?.id ?? '' }
+			: await updateTracked(t, orgId, { by, words: `When and where for ${runWords(run, p)}: ${line}` }, 'sheet_run', run.id, {
 			when_where: line,
 			when_where_by: by,
 			when_where_at: new Date(),
 			...(runner !== null ? { runner_knows: true } : {})
-		});
+		}).then((u) => u!);
 		const giver = runner !== null ? await giverFirst(t, orgId, run.assigned_by) : null;
 		const sees = runner === null ? (run.runner ? `${firstName(run.runner)} sees it on the run too.` : '') : `${giver ?? 'Your organizer'} sees when and where.`;
-		return { ok: true as const, words: `Saved.${sees ? ` ${sees}` : ''}`, change: upd!.change };
+		return { ok: true as const, words: `Saved.${sees ? ` ${sees}` : ''}`, change: upd.change };
 	});
 }
 
@@ -712,7 +740,12 @@ export async function gotBlank(db: Db, orgId: string, personKey: string, runId: 
 	return inGroup(db, orgId, async (t) => {
 		if (!(await volunteerIn(t, orgId, personKey))) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
-		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
+		if (!run) {
+			// A second press (A7): this volunteer's own delivery is already on the record, so say the same thing and write nothing.
+			const [done] = isRunId(runId) ? await forOrg(t, orgId).select(schema.sheet_run, eq(schema.sheet_run.id, runId)) : [];
+			if (done && done.person_key === personKey && done.kind === 'delivery' && done.done_at && done.runner) return { ok: true as const, words: 'Thank you. Your sheets are on the record.', change: (await lastLine(t, orgId, 'sheet_run', done.id))?.id ?? '' };
+			return { ok: false as const, why: NOT_YOUR_SHEETS };
+		}
 		const batch = newBatch();
 		// The volunteer has them: a "haven't come" they said earlier is settled by them (G14).
 		if (run.flag === 'not_come') await updateTracked(t, orgId, { by: `volunteer:${personKey}`, batch, words: `${run.runner ? `${shortName(run.runner)}'s sheets` : 'The sheets'} came after all.` }, 'sheet_run', run.id, { flag: null });
@@ -731,7 +764,9 @@ export async function notCome(db: Db, orgId: string, personKey: string, runId: s
 		const found = await volunteerIn(t, orgId, personKey);
 		if (!found) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
-		if (!run || run.flag === 'not_come') return { ok: false as const, why: NOT_YOUR_SHEETS };
+		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
+		// A second press (A7): already said, so say the same thank-you and write nothing.
+		if (run.flag === 'not_come') return { ok: true as const, words: notComeThanks(run), change: (await lastLine(t, orgId, 'sheet_run', run.id))?.id ?? '' };
 		if (run.date > today) return { ok: false as const, why: `The sheets are due ${formatDay(run.date)}. Tell us then if they have not come.` };
 		const words = `${shortName(found.person.name)} says the ${sheetsWord(run.sheets)} from ${run.runner} haven't come.`;
 		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: 'not_come' });
@@ -751,10 +786,13 @@ export async function cameAfterAll(db: Db, orgId: string, personKey: string, run
 		const found = await volunteerIn(t, orgId, personKey);
 		if (!found) return null;
 		const run = await myDelivery(t, orgId, personKey, runId);
-		if (!run || run.flag !== 'not_come') return { ok: false as const, why: NOT_YOUR_SHEETS };
+		if (!run) return { ok: false as const, why: NOT_YOUR_SHEETS };
+		const again = 'Good. Press I got them when you have them in hand.';
+		// A second press (A7): the flag is already clear, so say the same thing and write nothing.
+		if (run.flag !== 'not_come') return { ok: true as const, words: again, change: (await lastLine(t, orgId, 'sheet_run', run.id))?.id ?? '' };
 		const words = `${shortName(found.person.name)} says the sheets${run.runner ? ` from ${run.runner}` : ''} came after all.`;
 		const upd = await updateTracked(t, orgId, { by: `volunteer:${personKey}`, words }, 'sheet_run', run.id, { flag: null });
-		return { ok: true as const, words: 'Good. Press I got them when you have them in hand.', change: upd!.change };
+		return { ok: true as const, words: again, change: upd!.change };
 	});
 }
 

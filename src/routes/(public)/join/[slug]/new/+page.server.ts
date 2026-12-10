@@ -146,7 +146,11 @@ export const actions: Actions = {
 			return { person, isNew };
 		});
 		// One transaction under the group's lock, the scheduling link's way: overlaps skip, full spots lose, the rest are gone.
-		const wanted = [...new Set(picked)];
+		// A second press (A7): a spot this person already holds is not asked for again; it is listed as booked, as the first press did.
+		const holds = (
+			await forOrg(db, group.id).select(tables.booking, and(eq(tables.booking.person_key, person.source_key), eq(tables.booking.source, 'signup'), inArray(tables.booking.shift_key, [...new Set(picked)].length ? [...new Set(picked)] : [''])))
+		).filter((b) => tables.HOLDS_SPOT.includes(b.state)).map((b) => b.shift_key);
+		const wanted = [...new Set(picked)].filter((k) => !holds.includes(k));
 		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
 		const offered = wanted.filter((k) => open.has(k));
 		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, wantsBuddy, by: `volunteer:${person.source_key}`, source: 'signup' });
@@ -154,8 +158,9 @@ export const actions: Actions = {
 		const full = (await countFull(db, group, wanted.filter((k) => !open.has(k)), person.source_key)) + done.full;
 		const other = wanted.length - offered.length + done.gone - full;
 		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
-		const back = new URLSearchParams({ done: String(done.booked.length) });
-		for (const key of done.booked) back.append('s', key);
+		const shown = [...new Set(picked)].filter((k) => holds.includes(k) || done.booked.includes(k));
+		const back = new URLSearchParams({ done: String(shown.length) });
+		for (const key of shown) back.append('s', key);
 		const notes = takeNotes(done.skipped, full, other);
 		// One answer for every spot just taken. A drop-off is saved with no address (Dec 8): the organizer sets it by phone.
 		// A matched person reads that the organizer will confirm where (S18); a new one reads the drop-off words.
