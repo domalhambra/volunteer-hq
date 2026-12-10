@@ -10,7 +10,7 @@ import { spotsFor } from '../../../lib/server/app/refill';
 import { answer, movePerson, placePerson, type Answer } from '../../../lib/server/app/book';
 import { appEdits } from '../../../lib/server/app/mode';
 import { addDays, todayIn, zonedInstant } from '../../../lib/schedule/dates';
-import { priorityOfSpot, priorityRank } from '../../../lib/schedule/priorities';
+import { priorityOfSpot, priorityRank, type PriorityKind } from '../../../lib/schedule/priorities';
 import { loadPrioritySource } from '../../../lib/server/app/priorities';
 import { safeBack } from '../../../lib/server/safeBack';
 import { stopMove, stopNow } from '../../../lib/server/app/pipeline';
@@ -52,7 +52,7 @@ export const load: PageServerLoad = async (event) => {
 	const fits = person && !fixedShift ? await spotsFor(db, org.id, personKey, today, org.time_zone, { days: 28, limit: 1000 }) : [];
 	const fitOf = new Map(fits.map((f) => [f.shiftKey, f]));
 	const prioritySource = person && placeKey && !fixedShift ? await loadPrioritySource(db, org.id, today) : null;
-	let shifts: (Awaited<ReturnType<typeof shiftsBetween>>[number] & { priority?: 'star' | 'place' | null })[] = [];
+	let shifts: (Awaited<ReturnType<typeof shiftsBetween>>[number] & { priority?: PriorityKind })[] = [];
 	if (person && placeKey && !fixedShift) {
 		const now = new Date();
 		shifts = (await shiftsBetween(db, org.id, today, addDays(today, 28), { seesPrivate: true }, org.time_zone, now))
