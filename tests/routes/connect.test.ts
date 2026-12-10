@@ -350,23 +350,23 @@ describe('the Email templates line', () => {
 	const draw = async () =>
 		render(connectPage as never, { props: { data: await connectLoad(event('organizer')), form: null } as never }).body.replace(/<!--[^>]*-->/g, '');
 
-	test('13 rows with one red: the count says one needs a look and links to Problems', async () => {
+	test('every row with one red: the count says one needs a look and links to Problems', async () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, [keys[0]]);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 13, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: keys.length, needLook: 1 });
 		const body = await draw();
-		expect(body.replace(/<[^>]*>/g, '')).toContain('Email templates: 13 emails read, 1 needs a look.');
+		expect(body.replace(/<[^>]*>/g, '')).toContain(`Email templates: ${keys.length} emails read, 1 needs a look.`);
 		expect(body).toContain('href="/home/problems"');
 	});
 
 	test('a key with no row counts as needing a look while any row exists', async () => {
 		await connected();
 		await db.delete(schema.email_template);
-		await addRows(keys.slice(0, 12), []);
+		await addRows(keys.filter((k) => k !== 'booked'), []);
 		const data = (await connectLoad(event('organizer'))) as never as { emailTemplates: { read: number; needLook: number } };
-		expect(data.emailTemplates).toEqual({ read: 12, needLook: 1 });
+		expect(data.emailTemplates).toEqual({ read: keys.length - 1, needLook: 1 });
 	});
 
 	test('the optional emails the workbook deleted (Sheets question, The week) do not count as needing a look', async () => {
@@ -381,7 +381,8 @@ describe('the Email templates line', () => {
 		await connected();
 		await db.delete(schema.email_template);
 		await addRows(keys, []);
-		expect(await draw()).toContain('Email templates: 13 emails read, all ready.');
+		expect(await draw()).toContain(`Email templates: ${keys.length} emails read, all ready.`);
+		expect(keys).toHaveLength(10); // reminder-confirmed, reminder-place and runner went on 2026-12-09
 	});
 
 	test('no rows at all: the app uses its own words', async () => {
