@@ -175,14 +175,15 @@ describe('the runner message (G22)', () => {
 });
 
 describe("Dennis's lines in the emails", () => {
-	test('words without brackets and a contact are in the body, with no held lines', () => {
+	test('words without brackets are in the body, with no held lines; the contact line stays out of the booked email', () => {
 		const words = {
 			before: beforeShiftLines('Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\nA black pen.'),
 			contact: dayContactLine('Sam Example, 555-0100')
 		};
 		const m = booked({ ...base, words });
-		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.');
-		expect(m.body).toContain('Questions on the day: Sam Example, 555-0100');
+		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.');
+		// "Questions on the day" goes only in the day-before reminder.
+		expect(m.body).not.toContain('Questions on the day');
 		expect(m.lines).toBeUndefined();
 	});
 

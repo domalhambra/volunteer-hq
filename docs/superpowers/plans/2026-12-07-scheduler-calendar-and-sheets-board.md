@@ -157,13 +157,13 @@ Mockup views: "Own link, first visit" and "Own link, coming back", phone and des
 ### Task B2: Add to my calendar and Before your shift
 
 **Files:**
-- Create: src/lib/schedule/beforeShift.ts (new: the one list, `BEFORE_SHIFT: { text: string; dennis: boolean }[]`, `shownBefore()` returns only `dennis: false` lines until Dennis approves), src/lib/schedule/ics.ts (new), src/routes/(public)/v/[token]/calendar.ics/+server.ts (new)
+- Create: a Before your shift list in code (new: the one list, with only the lines Dennis does not still have to write shown until he approves; removed 2026-12-10, the Email templates list is the only one, see `docs/decisions.md`), src/lib/schedule/ics.ts (new), src/routes/(public)/v/[token]/calendar.ics/+server.ts (new)
 - Test: tests/schedule/ics.test.ts (new)
 
 **Interfaces:**
 - Produces: `icsFor(events: { uid: string; start: Date; end: Date; title: string; where: string; notes: string[] }[], now: Date): string`.
 
-- [ ] **Step 1: Failing tests:** the output starts `BEGIN:VCALENDAR` and has one `VEVENT` per event; lines are CRLF and folded at 75 octets; commas, semicolons and newlines are escaped; times are UTC with `Z`; the description holds the `shownBefore()` lines.
+- [ ] **Step 1: Failing tests:** the output starts `BEGIN:VCALENDAR` and has one `VEVENT` per event; lines are CRLF and folded at 75 octets; commas, semicolons and newlines are escaped; times are UTC with `Z`; the description holds the shown Before your shift lines.
 - [ ] **Step 2: Run** `npx vitest run tests/schedule/ics.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement**; the endpoint returns `text/calendar` with every coming booking, or one when `?b=<bookingKey>`. The Booked screen shows "Add it to my calendar" as its primary key and the Before your shift list labelled "Draft for Dennis to approve".
 - [ ] **Step 4: Run** the test. Expected: PASS.
