@@ -353,7 +353,7 @@ describe('the no-repeat record: chips in Shifts Emails sent', () => {
 	test('without an Emails sent column every Shifts email is held and a problem is listed, even when Off', () => {
 		const header = SHIFTS_HEADER.filter((h) => h !== 'Emails sent');
 		const row = ['2026-12-11', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Alex Kim', WITH_SHEETS, '', ''];
-		for (const modes of [ALL_DRAFT, {}]) {
+		for (const modes of [ALL_DRAFT, {}] as Record<string, string>[]) {
 			const p = plan({ shifts: [row], now: now(TODAY, '18:00'), header, modes });
 			expect(p.steps.map((s: any) => [s.key, s.act, s.why])).toEqual([
 				['booked', 'hold', 'no-record'],
@@ -794,7 +794,7 @@ describe('Main.js', () => {
 	test('without an Emails sent column nothing is sent or recorded, and it is reported', () => {
 		const header = SHIFTS_HEADER.filter((h) => h !== 'Emails sent');
 		const row = ['2026-12-12', '10am', '12pm', '', 'Made-up Market', '1 of 1', 'Alex Kim', WITH_SHEETS, '', ''];
-		for (const modes of [{ booked: 'Send' }, {}]) {
+		for (const modes of [{ booked: 'Send' }, {}] as Record<string, string>[]) {
 			const f = fakes({ templates: templateGrid(modes), shifts: [row], shiftsHeader: header });
 			f.ctx.runEmails();
 			expect([f.gmail, f.writes]).toEqual([[], []]);
