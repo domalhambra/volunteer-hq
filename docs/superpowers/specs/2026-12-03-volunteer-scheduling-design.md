@@ -385,7 +385,8 @@ optional: a workbook without them shows no problem. Anyone on People can book (b
 Onboarding form on file gates sheets only). In a synced group the app writes
 Shifts **Buddy** ("Wants one", or the typed name when it equals exactly one
 People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
-row), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
+row; since 2026-12-09 also a reported booking of no stack, to the person's one
+open stack), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
 **Signatures reported** from the report, Shifts **Worth going back** (Yes or
 No, never Maybe) and **Report note** from the report's place answer and note
 (2026-12-09; in the same write as the count and Status, only over a blank cell
