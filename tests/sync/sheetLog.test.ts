@@ -1680,3 +1680,123 @@ describe('an "I need more sheets" ask in a synced group (final review C1, B1 M6)
 		expect(cell('S0004', 'Sheets')).toBe('');
 	});
 });
+
+describe('Change on a booking while an "I need more sheets" ask is open: one request (2026-12-09)', () => {
+	const SHIFT = 'shift:made-up-change';
+	const BOOKING = 'row:made-up-change';
+	/** Rowan books with "I already have sheets", then asks for 5 more to be dropped off; the ask's row is read back. */
+	async function called() {
+		const h = await logGroup();
+		const { db, orgId, scoped, keyOf, readAt } = h;
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const rowan = await keyOf('Rowan Example');
+		// The made-up shift and booking are not on the workbook's Shifts tab, so each read takes them away: put them back.
+		const ensure = async () => {
+			if ((await scoped.select(schema.shift, eq(schema.shift.source_key, SHIFT))).length === 0) {
+				await scoped.insert(schema.shift, { source_key: SHIFT, source_row: 0, place_key: 'place:test plaza', date: '2099-01-15', start_time: '11:00', end_time: '14:00', spots: 3 });
+			}
+			if ((await scoped.select(schema.booking, eq(schema.booking.source_key, BOOKING))).length === 0) {
+				await scoped.insert(schema.booking, { source_key: BOOKING, source_row: 0, person_key: rowan, shift_key: SHIFT, state: 'booked', source: 'organizer' });
+			}
+		};
+		const read = async (at: Date) => {
+			const r = await readAt(at);
+			await ensure();
+			return r;
+		};
+		await ensure();
+		const have = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: secs(1), writer: h.g.writer });
+		expect(have.ok).toBe(true);
+		const [group] = await db.select().from(schema.org).where(eq(schema.org.id, orgId));
+		const made = await askMore(db, group, rowan, { count: 5, how: 'dropoff' }, secs(2), h.g.writer);
+		const [ask] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, made.id));
+		expect(await read(secs(3))).toEqual({ ok: true });
+		const rows = () => {
+			const grid = h.g.wb[LOG];
+			const hd = grid[0] as string[];
+			return grid.slice(1).filter((r) => r[hd.indexOf('Circulator')] === 'Rowan Example').map((r) => String(r[hd.indexOf('ID')]));
+		};
+		expect(rows()).toHaveLength(1);
+		expect(String(h.cell(rows()[0], 'Sheets'))).toBe('5');
+		return { ...h, rowan, ask, rows, read };
+	}
+	const pickup3 = { has: 'pickup' as const, sheets: 3, deliverTo: null, wantBy: null, pickupAt: null };
+
+	test('book with have, ask for 5 dropped off, Change to pick up 3: one Sheet log row, reading pickup and 3', async () => {
+		const { db, orgId, g, scoped, rowan, ask, rows, cell, drain, read } = await called();
+		const saved = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], pickup3, { now: secs(4), writer: g.writer });
+		expect(saved.ok).toBe(true);
+		await drain(secs(5));
+		expect(await read(secs(6))).toEqual({ ok: true });
+		expect(rows()).toHaveLength(1);
+		const [id] = rows();
+		expect(String(cell(id, 'Sheets'))).toBe('3');
+		expect(cell(id, 'Who delivers')).toBe('Volunteer picks up');
+		// The booking's plan is on the ask's stack, and the ask reads the latest answer.
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		expect(plan).toMatchObject({ has: 'pickup', sheets: 3, stack_id: ask.stack_id });
+		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toMatchObject({ count: 3, how: 'pickup', assigned_at: null });
+		expect((await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id!)))[0]).toMatchObject({ sheets: 3, sheet_log_id: id });
+	});
+
+	test('an Undo of the ask is refused once the answer joined it, so no plan loses its stack (B1 M6); Undo of the Change puts the ask back', async () => {
+		const { db, orgId, g, scoped, rowan, ask, rows, cell, drain } = await called();
+		const saved = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], { has: 'dropoff', sheets: 5, deliverTo: null, wantBy: null, pickupAt: null, addressLater: true }, { now: secs(4), writer: g.writer });
+		if (!saved.ok) throw new Error(saved.why);
+		// The same count and way as the ask: the ask still reads as asked again, so its own Undo is refused.
+		const [line] = (await scoped.select(schema.change, eq(schema.change.record_key, ask.id))).sort((a, b) => a.at.getTime() - b.at.getTime());
+		expect(await undoWithSheetLog(db, orgId, line.id, 'lea@example.org')).toMatchObject({ ok: false });
+		expect(await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id!))).toHaveLength(1);
+		// Undo of the Change: the plan goes back to have on its own stack, and the ask's row reads the ask alone.
+		expect(await undoWithSheetLog(db, orgId, saved.change, 'lea@example.org')).toMatchObject({ ok: true });
+		await drain(secs(6));
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		expect(plan.has).toBe('have');
+		expect(plan.stack_id).not.toBe(ask.stack_id);
+		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toMatchObject({ count: 5, how: 'dropoff', asked_at: ask.asked_at });
+		expect(rows()).toHaveLength(1);
+		expect(String(cell(rows()[0], 'Sheets'))).toBe('5');
+	});
+
+	test('an ask already given is never rewritten: the answer keeps a lot of its own', async () => {
+		const { db, orgId, g, scoped, rowan, ask } = await called();
+		await scoped.update(schema.sheet_ask, { assigned_at: secs(4), assigned_by: 'lea@example.org', giver_kind: 'spot', giver: 'Office' }, eq(schema.sheet_ask.id, ask.id));
+		const saved = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], pickup3, { now: secs(5), writer: g.writer });
+		expect(saved.ok).toBe(true);
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		expect(plan.stack_id).not.toBe(ask.stack_id);
+		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toMatchObject({ count: 5, how: 'dropoff' });
+	});
+
+	test('a row already delivered is never rewritten: the answer keeps a lot of its own', async () => {
+		const { db, orgId, g, scoped, rowan, ask, rows, setCell, read } = await called();
+		setCell(rows()[0], 'Delivered on', 46000);
+		expect(await read(secs(4))).toEqual({ ok: true });
+		const saved = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], pickup3, { now: secs(5), writer: g.writer });
+		expect(saved.ok).toBe(true);
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		expect(plan.stack_id).not.toBe(ask.stack_id);
+		expect((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.id, ask.id)))[0]).toMatchObject({ count: 5, how: 'dropoff' });
+	});
+
+	test('a booking whose person has no open ask saves on its own stack as before', async () => {
+		const h = await logGroup();
+		const { db, orgId, g, scoped, keyOf, drain, cell } = h;
+		const rowan = await keyOf('Rowan Example');
+		await scoped.insert(schema.shift, { source_key: SHIFT, source_row: 0, place_key: 'place:test plaza', date: '2099-01-15', start_time: '11:00', end_time: '14:00', spots: 3 });
+		await scoped.insert(schema.booking, { source_key: BOOKING, source_row: 0, person_key: rowan, shift_key: SHIFT, state: 'booked', source: 'organizer' });
+		await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null }, { now: secs(1), writer: g.writer });
+		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		const saved = await saveSheetPlan(db, orgId, `volunteer:${rowan}`, [BOOKING], pickup3, { now: secs(2), writer: g.writer });
+		expect(saved.ok).toBe(true);
+		await drain(secs(3));
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, BOOKING));
+		expect(plan.stack_id).toBe(had.stack_id);
+		const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id!));
+		expect(stack.sheets).toBe(3);
+		expect(stack.sheet_log_id).toBe('S0003');
+		expect(String(cell('S0003', 'Sheets'))).toBe('3');
+		expect(cell('S0003', 'Who delivers')).toBe('Volunteer picks up');
+		expect(await scoped.select(schema.sheet_ask)).toEqual([]);
+	});
+});
