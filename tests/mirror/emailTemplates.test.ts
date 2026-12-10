@@ -7,7 +7,7 @@ import { EMAILS } from '../../src/lib/schedule/templates';
 import { makeWorkbook } from '../fixtures/workbook';
 import { makeOrg, testDb } from '../helpers/db';
 import { failingGoogle, fakeGoogle, SHEET_ID, token } from './google';
-import { templatesGrid } from '../fixtures/emailTemplates';
+import { KEYS, templatesGrid } from '../fixtures/emailTemplates';
 
 const NOW = new Date('2025-12-07T12:00:00Z');
 const LATER = new Date('2025-12-07T12:05:00Z');
@@ -27,12 +27,12 @@ const templateProblems = async (db: Awaited<ReturnType<typeof testDb>>, orgId: s
 	(await forOrg(db, orgId).select(schema.problem)).filter((p) => p.tab === TAB);
 
 describe('the Email templates tab, mirrored', () => {
-	test('a read with the tab fills the table with 10 rows and lists no problem', async () => {
+	test('a read with the tab fills the table with a row per email and lists no problem', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		expect(await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options)).toEqual({ ok: true });
 		const rows = await forOrg(db, orgId).select(schema.email_template);
-		expect(rows).toHaveLength(10);
+		expect(rows).toHaveLength(KEYS.length);
 		expect(rows.every((r) => r.tone === 'green' && r.check === 'ok' && r.sheet_id === null)).toBe(true);
 		expect(await templateProblems(db, orgId)).toEqual([]);
 	});
@@ -91,7 +91,7 @@ describe('the Email templates tab, mirrored', () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid(['week']))), options);
-		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(9);
+		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(KEYS.length - 1);
 		await runRead(db, orgId, LATER, fakeGoogle(makeWorkbook()), options);
 		expect(await forOrg(db, orgId).select(schema.email_template)).toEqual([]);
 		expect(await templateProblems(db, orgId)).toEqual([]);

@@ -4,7 +4,9 @@ import {
 	booked,
 	changed,
 	howDidItGo,
+	placeReminder,
 	reminder,
+	runnerRequest,
 	setupFormAsk,
 	theWeek,
 	smsLink,
@@ -91,6 +93,19 @@ describe('defaultTemplates', () => {
 	});
 });
 
+describe('no email has an em dash', () => {
+	// Every builder, with a link and without, in its own words and in the default template's.
+	test('every case, live and mirror, own words and template', () => {
+		const built: Message[] = [];
+		for (const [key, , build] of CASES) for (const link of [LINK, null]) built.push(build(link), build(link, D[key]));
+		built.push(placeReminder({ shiftKey: 's1', emails: ['a@example.org'], shift: SHIFT, group: GROUP }));
+		for (const kind of ['delivery', 'pickup'] as const) {
+			built.push(runnerRequest({ runId: 'r1', kind, runner: 'Alex Sample', email: null, volunteer: 'Avery Example', address: '12 Sample St NE', where: 'Front desk', date: '2025-12-04', sheets: 40, group: GROUP, link: LINK }));
+		}
+		for (const m of built) expect(`${m.subject}\n${m.body}\n${m.text ?? ''}`, m.about).not.toContain('\u2014');
+	});
+});
+
 describe("a default template writes today's words exactly", () => {
 	for (const [key, what, build] of CASES) {
 		for (const [mode, link] of [
@@ -114,11 +129,6 @@ describe('where the default cannot be today\'s words', () => {
 			expect(key in D).toBe(false);
 			expect(key in EMAILS).toBe(false);
 		}
-	});
-
-	test('Who is free next week is gone (pipeline restructure, 2026-12-08)', () => {
-		expect('free' in D).toBe(false);
-		expect('free' in EMAILS).toBe(false);
 	});
 });
 

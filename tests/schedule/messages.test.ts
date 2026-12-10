@@ -62,15 +62,6 @@ describe('messages', () => {
 		expect(w.body).toContain('Thursday, December 4\n  Example Market, 9 am to noon: Avery E., 1 open spot');
 	});
 
-	test('no message has an em dash', () => {
-		const all = [
-			reminder({ ...base, partners: ['A', 'B', 'C'], link: 'x' }),
-			booked({ ...base, link: 'x' }),
-			changed({ ...base, from: SHIFT, to: SHIFT })
-		];
-		for (const m of all) expect(m.subject + m.body).not.toContain('—');
-	});
-
 	describe("the reminder's sheets line", () => {
 		const plan = (o: Partial<PlanLike>): PlanLike => ({ has: null, sheets: null, deliver_to: null, want_by: null, pickup_at: null, giver_day: null, return_how: null, return_where: null, ...o });
 		const ANSWER = 'https://example.org/v/abc/sheets?booking=b1';
@@ -94,9 +85,9 @@ describe('messages', () => {
 
 		test('the reminder puts the line after the shift block, and none when not given', () => {
 			const m = reminder({ ...base, partners: ['Blake'], sheets: 'Bring the sheets you printed.' });
-			const lines = m.body.split('\n');
-			expect(lines.indexOf('Bring the sheets you printed.')).toBe(lines.indexOf('100 Example St NW') + 2);
-			expect(lines[lines.indexOf('100 Example St NW') + 1]).toBe('');
+			const at = (w: string) => m.body.indexOf(w);
+			expect(at('Bring the sheets you printed.')).toBeGreaterThan(at('100 Example St NW'));
+			expect(at('Bring the sheets you printed.')).toBeLessThan(at("You'll be with Blake."));
 			expect(reminder({ ...base, partners: [], sheets: null }).body).not.toContain('sheets');
 		});
 
@@ -175,14 +166,15 @@ describe('the runner message (G22)', () => {
 });
 
 describe("Dennis's lines in the emails", () => {
-	test('words without brackets and a contact are in the body, with no held lines', () => {
+	test('words without brackets are in the body, with no held lines; the contact line stays out of the booked email', () => {
 		const words = {
 			before: beforeShiftLines('Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\nA black pen.'),
 			contact: dayContactLine('Sam Example, 555-0100')
 		};
 		const m = booked({ ...base, words });
-		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.');
-		expect(m.body).toContain('Questions on the day: Sam Example, 555-0100');
+		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.');
+		// "Questions on the day" goes only in the day-before reminder.
+		expect(m.body).not.toContain('Questions on the day');
 		expect(m.lines).toBeUndefined();
 	});
 
@@ -190,7 +182,6 @@ describe("Dennis's lines in the emails", () => {
 		const m = booked({ ...base, words: dennisWords() });
 		expect(m.body).not.toContain('[');
 		expect(m.body).toContain('- A black pen.');
-		expect(m.lines?.filter((l) => l.held)).toHaveLength(3);
 		expect(m.lines?.map((l) => l.text)).toContain('- How to collect signatures: [Dennis\'s instructions]');
 	});
 

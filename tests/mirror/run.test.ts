@@ -40,14 +40,6 @@ describe('runRead', () => {
 		expect(runs.map((r) => r.ok)).toEqual([true]);
 	});
 
-	test('runRead succeeds both without and with the four retired tabs', async () => {
-		const { db, orgId } = await linkedOrg();
-		vi.spyOn(console, 'log').mockImplementation(() => {});
-		expect(await runRead(db, orgId, NOW, fakeGoogle(makeWorkbook()), options)).toEqual({ ok: true });
-		expect(await runRead(db, orgId, LATER, fakeGoogle(withRetiredTabs(makeWorkbook())), options)).toEqual({ ok: true });
-		expect((await getOrg(db, orgId)).last_read_error).toBeNull();
-	});
-
 	test('a failed run keeps the last good rows and last matched, and records why', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});

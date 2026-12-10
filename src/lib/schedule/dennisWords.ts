@@ -1,8 +1,10 @@
 /**
  * The lines only Dennis can supply: the "Before your shift" list in the You're
- * booked email and the campaign contact line in the reminder. The Email templates
- * tab holds the words now; a line is held out of the email while a [bracketed]
- * placeholder is left in it.
+ * booked email and the campaign contact line in the day-before reminder. The
+ * Email templates tab holds the words and is the only list: `DEFAULT_BEFORE_SHIFT`
+ * is its default (the booked template in `templates.ts`). Neither the Booked
+ * screen nor the calendar file shows the list. A line is held out of the email
+ * while a [bracketed] placeholder is left in it.
  */
 export type Line = { text: string; held: boolean };
 

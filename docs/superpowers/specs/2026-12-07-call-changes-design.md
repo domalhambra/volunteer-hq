@@ -12,7 +12,7 @@ Why: S1-29 took Add another shift off Check and book; Dom carried it through to 
 
 ## 2. No Before your shift list on Booked or in the calendar file (S1-30, S1-31)
 
-What: the Booked screen drops the list ("8½ × 14 paper" and the rest). The calendar file's description says "See your confirmation email for what to bring." (`src/lib/schedule/ics.ts`). `src/lib/schedule/beforeShift.ts` stays for the emails' defaults.
+What: the Booked screen drops the list ("8½ × 14 paper" and the rest). The calendar file's description says "See your confirmation email for what to bring." (`src/lib/schedule/ics.ts`). The list in code stayed for the emails' defaults until 2026-12-10, when the Email templates list became the only one (`docs/decisions.md`).
 
 Why: the draft list had a wrong line (printed on 8½ × 14 paper, S1-30), and Lea's final list goes in the confirmation email (S1-31). A second list in the app could disagree with it.
 

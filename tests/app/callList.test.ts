@@ -108,9 +108,15 @@ describe('the open spots board', () => {
 	});
 
 	test('a shift nobody can take counts toward "nobody free"', async () => {
-		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
-		const none = board.rows.flatMap((r) => r.cells).filter((c) => c.ticked + c.usual === 0);
-		expect(board.nobodyFree).toBe(none.reduce((n, c) => n + c.open, 0));
+		// The seeded board has one open cell, Test Plaza on Friday: 3 open spots, one person ticked free.
+		const before = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(before.nobodyFree).toBe(0);
+		// With no one's availability or usual days on file, all 3 spots count.
+		await db.delete(schema.availability);
+		await db.update(schema.person).set({ usual_days: null, usual_times: null });
+		const after = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(after.rows.flatMap((r) => r.cells).filter((c) => c.open).map((c) => [c.date, c.open, c.ticked, c.usual])).toEqual([['2025-12-05', 3, 0, 0]]);
+		expect(after.nobodyFree).toBe(3);
 	});
 
 	test('ranks ★ spots before ◆ Places before unstarred dates, and ignores passed ★ dates', async () => {

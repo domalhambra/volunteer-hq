@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { checkTemplate, defaultTemplates, renderTemplate, usable, EMAILS, MANY_LINE, LINK_FILL_INS } from '../../src/lib/schedule/templates';
+import { checkTemplate, defaultTemplates, renderTemplate, usable, EMAILS, FILL_INS, MANY_LINE, LINK_FILL_INS } from '../../src/lib/schedule/templates';
 
 const t = (subject: string, body: string) => ({ subject, body });
 
 describe('EMAILS', () => {
-	it('lists the 10 emails', () => {
-		expect(Object.keys(EMAILS)).toHaveLength(10);
+	it('every email has a name and its rules: each must fill-in is one it may use, each a known fill-in', () => {
+		for (const [key, e] of Object.entries(EMAILS)) {
+			expect(e.name.trim(), key).not.toBe('');
+			expect(e.may.length, key).toBeGreaterThan(0);
+			for (const f of e.may) expect(FILL_INS, `${key} may ${f}`).toContain(f);
+			for (const f of e.must) expect(e.may, `${key} must ${f}`).toContain(f);
+			expect(typeof e.bcc, key).toBe('boolean');
+		}
+		expect(new Set(Object.values(EMAILS).map((e) => e.name)).size).toBe(Object.keys(EMAILS).length);
 		// A spot opened up went 2026-12-10; the lost-link email took its place.
 		expect('ask' in EMAILS).toBe(false);
 		expect(EMAILS['lost-link']).toEqual({ name: 'Lost link', may: ['first name', 'your link'], must: ['your link'], bcc: false });
@@ -14,7 +21,7 @@ describe('EMAILS', () => {
 		expect('free' in EMAILS).toBe(false);
 		expect(EMAILS.link.name).toBe('Your scheduling link');
 		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule']);
-		expect(LINK_FILL_INS).toHaveLength(5);
+		for (const f of LINK_FILL_INS) expect(FILL_INS).toContain(f);
 	});
 });
 

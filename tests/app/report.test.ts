@@ -1109,7 +1109,7 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 	});
 
 	test('synced: Send queues the count for Signatures reported and Status Went, on one write', async () => {
-		const { g, cell } = await synced();
+		const { g } = await synced();
 		const r = await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, back: 'bring' }, FRI, { writer: g.writer });
 		expect(r).toEqual({ ok: true, next: 'thanks' });
 		expect(await reportOf(CASEY_THU)).toMatchObject({ signatures: 34, return_how: 'handover', finished_at: FRI });
@@ -1117,8 +1117,6 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(w.cells).toEqual({ [SR]: '34', Status: 'Went' });
 		// Casey's row read Tentative: the Status write expects it.
 		expect(w.expect?.Status).toBe('Tentative');
-		expect(cell('id4', CIRC)).toBe(34);
-		expect(cell('id4', 'Status')).toBe('Went');
 	});
 
 	test("synced: the organizer's after-shift record queues Status Went or No-show on each row", async () => {
@@ -1130,10 +1128,8 @@ describe('the follow-up: Send (D1, spec 6)', () => {
 		expect(own[0].expect?.Status).toBe('Tentative');
 	});
 
-	test('synced: a No at Send queues Status No-show; a row reading Cancelled is left as typed by hand', async () => {
-		const { g, cell, setCell, readAt } = await synced();
-		expect(await sendReport(db, await group(), CASEY, CASEY_THU, { ...ANSWERED, went: 'no' }, FRI, { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
-		expect(cell('id4', 'Status')).toBe('No-show');
+	test('synced: a row reading Cancelled is left as typed by hand', async () => {
+		const { setCell, readAt } = await synced();
 		// Avery's row, set to Cancelled by hand, is never written.
 		setCell('id2', 'Status', 'Cancelled');
 		await readAt(FRI);

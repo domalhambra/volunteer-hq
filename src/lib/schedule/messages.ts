@@ -216,7 +216,7 @@ export function booked(o: {
 	shift: ShiftFacts;
 	group: string;
 	link?: string | null;
-	/** Dennis's Before your shift list and contact line, for the app's own words. */
+	/** The Before your shift list, for the app's own words. The contact line goes only in the day-before reminder. */
 	words?: DennisWords | null;
 	template?: Template | null;
 }): Message {
@@ -233,7 +233,6 @@ export function booked(o: {
 	let shown = true;
 	if (o.words) {
 		const items: Line[] = o.words.before.map((l) => ({ ...l, text: `- ${l.text}` }));
-		if (o.words.contact) items.push({ ...o.words.contact, text: `- ${o.words.contact.text}` });
 		if (items.length) {
 			// The heading shows in the email only when a line under it does.
 			shown = items.some((l) => !l.held);

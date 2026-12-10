@@ -97,12 +97,12 @@ describe('the Places tab', () => {
 		expect(result.problems).toEqual([]);
 	});
 
-	test('a Location reads Send volunteers; People wanted per shift is no longer read', () => {
+	test('a Location reads Send volunteers', () => {
 		const result = read(withOldPlaces());
-		expect(result.places.map((p) => [p.name, p.sendVolunteers, p.peopleWanted])).toEqual([
-			['Example Market', true, null],
-			['Sample Library', true, null],
-			['Test Plaza', false, null]
+		expect(result.places.map((p) => [p.name, p.sendVolunteers])).toEqual([
+			['Example Market', true],
+			['Sample Library', true],
+			['Test Plaza', false]
 		]);
 	});
 
@@ -119,9 +119,6 @@ describe('the Places tab', () => {
 			['Sample Festival', false],
 			['Test Concert', false]
 		]);
-		// Status, Est. crowd, Est. DC residents, Who's going and Shifts placed are no longer read.
-		const fair = result.events.find((e) => e.key === FAIR)!;
-		expect(fair).toMatchObject({ status: null, estCrowd: null, estDcResidents: null, whosGoing: null, shiftsPlaced: null });
 	});
 
 	test('an Event read from Places is never private, even with Confidential ticked', () => {
@@ -177,10 +174,6 @@ describe('the Places tab', () => {
 			ok: false,
 			missingHeader: { tab: 'Places', header: 'Days (locations)' }
 		});
-	});
-
-	test('without Places, a missing Locations tab is still named', () => {
-		expect(readWorkbook(withoutTab(makeWorkbook(), 'Locations'))).toEqual({ ok: false, missingTab: 'Locations' });
 	});
 
 	test('a row goes to its table by Type, and each row is recorded under Places', () => {

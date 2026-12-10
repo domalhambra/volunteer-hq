@@ -137,7 +137,13 @@ describe('the sheet tag on the schedule day', () => {
 	test('the day shows the sheet tag after the status word', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		expect((await blakeOn()).sheet).toEqual({ words: 'No sheets assigned', tone: 'ask' });
-		expect(await page()).toMatch(/Blake Sample Tentative No sheets assigned/);
+		// The page shows the tag, after Blake's status word.
+		const t = await page();
+		const blake = t.indexOf('Blake Sample');
+		const status = t.indexOf('Tentative', blake);
+		expect(blake).toBeGreaterThan(-1);
+		expect(status).toBeGreaterThan(blake);
+		expect(t.indexOf('No sheets assigned', blake)).toBeGreaterThan(status);
 	});
 
 	test('a shift within 3 days with no answer reads Shift soon, no sheets', async () => {

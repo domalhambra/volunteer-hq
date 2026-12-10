@@ -9,6 +9,7 @@ import {
 	signaturesBack,
 	signaturesOf
 } from '../../src/lib/schedule/custody';
+import { runnerStock, sheetsOutFrom } from '../../src/lib/schedule/handoffs';
 
 const none = { giverKind: null, assignedAt: null, runPlanned: false, workbookGiver: null, sheetsOut: 0 } as const;
 const when = new Date('2026-12-01T10:00:00Z');
@@ -26,8 +27,17 @@ describe('sheetsAssigned', () => {
 		expect(sheetsAssigned({ ...none, giverKind: 'spot' })).toBe(false);
 		expect(sheetsAssigned({ ...none, workbookGiver: '  ' })).toBe(false);
 	});
-	test('runner stock is not sheets out', () => {
-		expect(sheetsAssigned({ ...none, sheetsOut: 0 })).toBe(false);
+	test('runner stock is not sheets out (C3)', () => {
+		// A runner's own stock: 40 blank sheets into the runner's car, logged on the runner with the runner's key.
+		const R = 'email:runner@example.org';
+		const stock = [{ what_happened: 'Blank sheets delivered', sheets: 40, person_key: R, runner_key: R }];
+		expect(runnerStock(stock, R)).toBe(40);
+		expect(sheetsOutFrom(stock)).toBe(0);
+		expect(sheetsAssigned({ ...none, sheetsOut: sheetsOutFrom(stock) })).toBe(false);
+		// Taking 5 from that stock for the runner's own shift puts those 5 out on the runner.
+		const own = [...stock, { what_happened: 'Own shift, from stock', sheets: 5, person_key: R, runner_key: R }];
+		expect(sheetsOutFrom(own)).toBe(5);
+		expect(sheetsAssigned({ ...none, sheetsOut: sheetsOutFrom(own) })).toBe(true);
 	});
 });
 
@@ -127,8 +137,5 @@ test('the Petition figures read the report when the booking cell is blank', () =
 
 test('LATE holds the spec numbers', () => {
 	// Dom, 2026-12-06 (B12, M6): the mockup's 14 days at stop 7.
-	expect(LATE.STOP7_DAYS).toBe(14);
-	expect(LATE.noReportDays).toBe(2);
-	expect(LATE.deliveredLateDays).toBe(1);
 	expect(LATE).toEqual({ notCalledDays: 3, sheetsSoonDays: 3, noReportDays: 2, noTimeDays: 1, noCollectorDays: 1, returnOverdueDays: 1, reportOfferDays: 14, reportAskDays: 5, arrangeDays: 7, signupWindowDays: 30, deliveredLateDays: 1, STOP7_DAYS: 14 });
 });

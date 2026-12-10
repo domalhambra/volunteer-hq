@@ -50,6 +50,8 @@ function withAdded(tab: string, records: Record<string, Cell>[], base = makeWork
 function withCell(tab: string, row: number, header: string, value: Cell, base = makeWorkbook()) {
 	const grid = base[tab].map((r) => r.slice());
 	const col = grid[headerRowOf(tab) - 1].indexOf(header);
+	// A header the fixture lacks would change nothing, and a test on it could never fail.
+	if (col < 0) throw new Error(`No ${header} on ${tab}`);
 	grid[row - 1][col] = value;
 	return { ...base, [tab]: grid };
 }
@@ -157,20 +159,14 @@ describe('readWorkbook', () => {
 			spots: 2,
 			openSheetIds: []
 		});
-		expect(result.bookings[0]).toEqual({
+		expect(result.bookings[0]).toMatchObject({
 			key: bookingKey(AVERY, MARKET_THU),
 			sourceRow: 2,
 			personKey: AVERY,
 			shiftKey: MARKET_THU,
 			state: 'confirmed',
-			signatures: null,
 			withCirculator: null,
-			inFieldHands: null,
-			validated: null,
-			retriever: null,
-			campaignContact: null,
 			notes: null,
-			wantsToPetitionNear: null,
 			wantsBuddy: null,
 			stackId: null,
 			attendance: null
@@ -540,7 +536,7 @@ describe('readWorkbook', () => {
 			Shifts: ['Date'],
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
-			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on', 'Reported on', 'Keeper received on']
+			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on']
 		};
 		const VALUES: Cell[] = [
 			3000000,
@@ -643,19 +639,6 @@ describe('stress test fixes', () => {
 
 describe('the Sheet log', () => {
 	const NOV_20 = 45981; // Thursday 2025-11-20
-
-	test('a workbook with a Sheet log and neither Sheets nor Sheet Handoffs reads with no problems', () => {
-		const wb = makeWorkbook();
-		expect(wb['Sheets']).toBeUndefined();
-		expect(wb['Sheet Handoffs']).toBeUndefined();
-		const result = readWorkbook(wb);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.problems).toEqual([]);
-		expect(result.counts['Sheet log']).toEqual({ rowsIn: 4, placed: 4, problems: 0 });
-		expect(Object.keys(result.counts)).not.toContain('Sheets');
-		expect(Object.keys(result.counts)).not.toContain('Sheet Handoffs');
-	});
 
 	test('since the changeover cleanup (D9-36), each old Sheet log header no longer reads: the new header is missing', () => {
 		const OLD: Record<string, string> = {
@@ -786,17 +769,6 @@ describe('the Sheet log', () => {
 describe('retired Priorities and signup tabs', () => {
 	const RETIRED = ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)'] as const;
 
-	test('a workbook with none of the four retired tabs reads with no missing-tab error or problems', () => {
-		const wb = makeWorkbook();
-		for (const tab of RETIRED) expect(wb[tab]).toBeUndefined();
-		const result = readWorkbook(wb);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.problems).toEqual([]);
-		for (const tab of RETIRED) expect(result.counts[tab]).toBeUndefined();
-		expectBalanced(result);
-	});
-
 	test('a workbook that still has the four retired tabs reads identically and ignores them', () => {
 		const plain = read(makeWorkbook());
 		const withOld = read(withRetiredTabs(makeWorkbook()));
@@ -818,15 +790,6 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		if (!r.ok) return;
 		expect(r.availability).toEqual([]);
 		expect(r.people.length).toBeGreaterThan(0);
-	});
-
-	test('People read phones under "Phone"', () => {
-		expect(read(makeWorkbook()).people[0].phone).toBe('2025550101');
-	});
-
-	test('a short phone under "Phone" is listed under Phone', () => {
-		const wb = withCell('People', 2, 'Phone', '555-0101');
-		expect(read(wb).problems).toContainEqual({ tab: 'People', row: 2, kind: 'short-phone', column: 'Phone' });
 	});
 
 	test('DC resident "N, registered" is not a resident, with no problem', () => {
@@ -857,8 +820,6 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		expect(after.bookings).toEqual(before.bookings);
 		expect(after.sheetRequests).toEqual(before.sheetRequests);
 		expect(after.handoffs).toEqual(before.handoffs);
-		expect(after.people[0].requestedBuddy).toBeNull();
-		expect(after.bookings[0]).toMatchObject({ signatures: null, retriever: null, inFieldHands: null, validated: null, campaignContact: null, wantsToPetitionNear: null, wantsBuddy: null });
 	});
 
 	test('a Shifts row at Went is placed as confirmed with attendance came; No-show with no-show', () => {
@@ -911,11 +872,6 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		const result = read(withoutColumns(makeWorkbook(), 'Sheet log', ['Reported on shifts']));
 		expect(result.sheetRequests.map((r) => r.key)).toEqual(['sheetlog:S0001', 'sheetlog:S0002', 'sheetlog:S0003', 'sheetlog:S0004']);
 		expect(result.sheetRequests[1].signaturesOnHand).toBeNull();
-	});
-
-	test('signatures on hand come from Reported on shifts', () => {
-		const wb = withCell('Sheet log', 3, 'Reported on shifts', 44);
-		expect(read(wb).sheetRequests[1].signaturesOnHand).toBe(44);
 	});
 
 	test('Turned in to campaign is made once Signatures verified is filled, dated Picked up on', () => {

@@ -4,7 +4,7 @@ import { render } from 'svelte/server';
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline'), state: {} } }));
 
 import { afterSave, focusTarget, getFormUrl, holdTitle, isJobLink, isJobPath, jobClick, listenForJobs, loadOrGo, pageFileFor, staysInDialog, submitKind } from '../../src/lib/components/jobLink';
-import { readFileSync } from 'node:fs';
+import { controls, elements } from '../helpers/html';
 import NextStop from '../../src/lib/components/NextStop.svelte';
 import JobDialog from '../../src/lib/components/JobDialog.svelte';
 import NewPerson from '../../src/routes/(app)/people/new/+page.svelte';
@@ -41,11 +41,15 @@ describe('the job dialog', () => {
 		const body = render(JobDialog as never, {
 			props: { open: { title: 'Add a person', href: '/people/new?from=%2Fpeople', component: NewPerson, data: {} } } as never
 		}).body;
-		expect(body).toMatch(/<dialog[^>]*class="job/);
-		expect(body).toMatch(/id="job-title"[^>]*>Add a person<\/h2>/);
-		expect(body).toMatch(/<button[^>]*>Close<\/button>/);
-		expect(body).toMatch(/<form method="POST"/);
-		expect(body).toContain('name="name"');
+		const [dialog] = elements(body, 'dialog');
+		expect(dialog).toBeDefined();
+		// The dialog is named by its title.
+		const title = elements(dialog.html, 'h2').find((h) => h.text === 'Add a person');
+		expect(dialog.attrs['aria-labelledby']).toBe(title?.attrs.id);
+		expect(controls(dialog.html).filter((c) => c.tag === 'button').map((c) => c.text)).toContain('Close');
+		const [form] = elements(dialog.html, 'form');
+		expect(form.attrs.method).toBe('POST');
+		expect(elements(form.html, 'input').map((i) => i.attrs.name)).toContain('name');
 	});
 
 	test('closed, it draws an empty dialog and no job', () => {
@@ -108,17 +112,38 @@ describe('a press inside an open job is never swallowed (re-check 1)', () => {
 		await loadOrGo(async () => true, () => went.push('never'));
 		expect(went).toEqual(['/book?person=p1']);
 	});
-	test('job clicks are heard in the capture phase, before the router navigates (D7)', () => {
-		const calls: [string, unknown, unknown][] = [];
+	test('a job link click opens the job before the router navigates (D7)', () => {
+		// A document that runs capture listeners before bubble ones, as a browser does for a click on a link.
+		type L = { fn: (e: MouseEvent) => void; capture: boolean };
+		const ls: L[] = [];
+		const capture = (o: unknown) => o === true || !!(o as { capture?: boolean } | undefined)?.capture;
 		const doc = {
-			addEventListener: (t: string, f: unknown, o: unknown) => calls.push([`add ${t}`, f, o]),
-			removeEventListener: (t: string, f: unknown, o: unknown) => calls.push([`remove ${t}`, f, o])
-		} as unknown as Document;
-		const handler = () => {};
-		const stop = listenForJobs(doc, handler);
-		expect(calls).toEqual([['add click', handler, true]]);
+			addEventListener: (_t: string, fn: (e: MouseEvent) => void, o?: unknown) => ls.push({ fn, capture: capture(o) }),
+			removeEventListener: (_t: string, fn: (e: MouseEvent) => void, o?: unknown) => {
+				const i = ls.findIndex((l) => l.fn === fn && l.capture === capture(o));
+				if (i >= 0) ls.splice(i, 1);
+			}
+		};
+		const click = (a: ReturnType<typeof link>) => {
+			let prevented = false;
+			const e = { get defaultPrevented() { return prevented; }, preventDefault: () => (prevented = true), target: a } as unknown as MouseEvent;
+			for (const l of [...ls.filter((x) => x.capture), ...ls.filter((x) => !x.capture)]) l.fn(e);
+		};
+		const seen: string[] = [];
+		// The router listens first, in the bubble phase, and leaves a click someone already handled.
+		doc.addEventListener('click', (e: MouseEvent) => !e.defaultPrevented && seen.push(`router ${(e.target as unknown as { href: string }).href}`));
+		const stop = listenForJobs(doc as never, (e) => {
+			const a = e.target as unknown as ReturnType<typeof link>;
+			if (jobClick(a, ORIGIN, false) !== 'open') return;
+			e.preventDefault();
+			seen.push(`job ${a.href}`);
+		});
+		click(link('/book?person=p1'));
+		click(link('/people/p1', { job: false }));
+		expect(seen).toEqual(['job /book?person=p1', 'router /people/p1']);
 		stop();
-		expect(calls[1]).toEqual(['remove click', handler, true]);
+		click(link('/book?person=p1'));
+		expect(seen.at(-1)).toBe('router /book?person=p1');
 	});
 
 	test('the report ask and the check-in message open as jobs (G15, G23)', () => {
@@ -155,17 +180,12 @@ describe('the tab title after a job (B11)', () => {
 	});
 });
 
-describe('the pop-up chrome (W13)', () => {
-	test("inside the pop-up, the page's own Back link and heading are hidden: the pop-up has Close and its title", () => {
-		const src = readFileSync('src/lib/components/JobDialog.svelte', 'utf8');
-		expect(src).toMatch(/\.job-body :global\(main p:has\(> a\.back\)\)/);
-		expect(src).toMatch(/\.job-body :global\(main h1\)/);
-	});
-});
-
 describe('Next in the pipeline (390px)', () => {
 	test('the count stays with its link, so ", 1 person there." never wraps alone', () => {
 		const body = render(NextStop as never, { props: { n: 3, name: 'Sheets assigned', count: 1, href: '/pipeline?stop=3' } as never }).body;
-		expect(body).toMatch(/<span class="tail"><a href="\/pipeline\?stop=3">Sheets assigned<\/a>, 1\u00a0person there\.<\/span>/);
+		// The link and its count sit in one element, joined by a no-break space.
+		const tail = elements(body, 'span').find((e) => controls(e.html).some((c) => c.text === 'Sheets assigned'));
+		expect(controls(tail!.html)[0].attrs.href).toBe('/pipeline?stop=3');
+		expect(tail!.html.replace(/<!--[\s\S]*?-->/g, '')).toMatch(/<\/a>, 1\u00a0person there\.$/);
 	});
 });

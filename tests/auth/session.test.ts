@@ -87,9 +87,6 @@ describe('operator sessions', () => {
 		expect(await readOperatorSession(db, token)).toBe('op@example.org');
 		await deleteOperatorSession(db, token);
 		expect(await readOperatorSession(db, token)).toBeNull();
-		expect(await db.select().from(operator_session).where(eq(operator_session.email, 'x'))).toEqual(
-			[]
-		);
 	});
 });
 
@@ -113,8 +110,13 @@ describe('clearSignIn', () => {
 		expect(deleted.sort()).toEqual(['vhq_operator', 'vhq_session']);
 	});
 
-	test('works when no cookies are present', async () => {
-		const { db } = await setup();
+	test('works when no cookies are present, and deletes no one else\'s sign-in', async () => {
+		const { db, m } = await setup();
+		// Someone else's sign-in stays: with no cookie, no row is deleted.
+		const other = await createSession(db, m.id);
+		const op = await createOperatorSession(db, 'op@example.org');
 		await clearSignIn(db, { get: () => undefined, delete: () => {} });
+		expect(await readSession(db, other.token)).not.toBeNull();
+		expect(await readOperatorSession(db, op.token)).toBe('op@example.org');
 	});
 });

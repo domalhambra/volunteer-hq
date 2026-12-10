@@ -169,7 +169,8 @@ describe("the signature numbers, Home's way", () => {
 		const n = await homeNumbers(db, await group(), NOW);
 		expect(n.thisWeek).toBe(10 + 29 + 130);
 		expect(n.weeks.find((w) => w.monday === '2025-11-24')?.fromTyped).toBe(0);
-		expect(n.neededThisWeek).toBe(Math.ceil(n.stillNeeded! / (n.daysLeft! / 7)));
+		// 4,700 still needed over 35 days left, five weeks: 940 a week.
+		expect([n.stillNeeded, n.daysLeft, n.neededThisWeek]).toEqual([4700, 35, 940]);
 	});
 });
 
@@ -327,11 +328,13 @@ describe('the Sheet log stages', () => {
 
 	test('every stack is a card; a next step with nobody set to go is Not assigned', async () => {
 		const cards = await stackCards(db, orgId, THU, 7);
-		expect(cards.length).toBeGreaterThan(0);
-		for (const c of cards) {
-			const step = ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled'].includes(c.stage);
-			expect(c.notAssigned).toBe(step && !c.runner);
-		}
+		// Only the stack in use with nobody set to collect is Not assigned; a counted stack has no next step.
+		expect(cards.map((c) => [c.stage, c.runner, c.notAssigned])).toEqual([
+			['Counted', null, false],
+			['Collection scheduled', 'Blake Sample', false],
+			['In use', null, true],
+			['Drop-off/pickup scheduled', 'Volunteer picks up', false]
+		]);
 		const runs = runsAhead(cards, THU);
 		expect(runs.every((c) => c.stage !== 'Collected' && c.stage !== 'Counted' && c.stage !== 'Verified')).toBe(true);
 	});

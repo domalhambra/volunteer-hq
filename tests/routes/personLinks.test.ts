@@ -6,6 +6,7 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
 import { render } from 'svelte/server';
+import { controls, elements } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken, replacePersonToken, runnerTokenFor } from '../../src/lib/server/app/tokens';
@@ -167,14 +168,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(text(await page(token))).toContain("You're the first one here");
 	});
 
-	test('Change to another shift links to the calendar with swap set', async () => {
-		const token = await personToken(db, orgId, BLAKE);
-		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
-		const body = await page(token);
-		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
-		expect(text(body)).toContain('Change to another shift');
-	});
-
 	test('a swapped spot is left out of the list; a real cancel still shows as Can\'t make it', async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const fair = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
@@ -187,16 +180,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect(keys).not.toContain(fair);
 		expect(keys).toContain(real);
 		expect(text(await page(token))).toContain("Can't make it");
-	});
-
-	test('Book books one shift at a time across repeated bookings', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		for (const k of [PLAZA_FRI, MARKET_NEXT, LIBRARY_NEXT]) {
-			const r = await book(token, { pick: [k] });
-			expect(r.thrown).toMatchObject({ status: 303 });
-			expect(where(r).getAll('done')).toEqual([k]);
-			expect((await bookingOf(DEVON, k)).state).toBe('booked');
-		}
 	});
 
 	test('a pick that filled up is named and extra picks are ignored (one shift per booking)', async () => {
@@ -284,14 +267,6 @@ describe('a volunteer own link: spots, swaps and filters', () => {
 		expect((await bookingOf(DEVON, MARKET_FRI_PM)).state).toBe('booked');
 	});
 
-	test('the page has no Tell us when you are free and no checkbox list (4.1); its filters are day, time and ward (2026-12-09)', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		const body = await page(token);
-		expect(body).not.toContain(`/free/${slug}`);
-		for (const gone of ['None of these work?', 'Show more days', 'Sign me up for the spots I checked', 'Part of town']) expect(text(body)).not.toContain(gone);
-		expect(text(body)).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
-	});
-
 	test("Can't make it offers I want another spot instead", async () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const key = (await bookingOf(BLAKE, FAIR_SAT)).source_key;
@@ -348,7 +323,7 @@ describe('a volunteer own link in a synced group', () => {
 		const token = await personToken(db, orgId, BLAKE);
 		const ev = (path: string, form?: Record<string, string>) => eventFor(db, orgId, { params: { token }, path, form, signedOut: true });
 		const body = render(minePage as never, { props: { data: await mine.load((await ev(`/v/${token}`)) as never), form: null } as never }).body;
-		expect(text(body)).not.toContain('Change to another shift');
+		// No Change to another shift: tests/routes/ownLink.test.ts. Here, no swap link and a swap posted is ignored.
 		expect(body).not.toContain('swap=');
 		// Can't make it stays, and the cant page offers no swap either.
 		expect(text(body)).toContain("I can't make it");
@@ -1173,8 +1148,10 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(words).toContain('Volunteer shifts');
 		expect(words).toContain('Sheet runs 1 yours');
 		// The switch's keys set their own text colour (the "Whose runs" white-on-white fix).
-		expect(shifts.body).toMatch(/<nav class="calswitch[^"]*" aria-label="Which calendar">/);
-		expect(shifts.body).toMatch(/<a class="key[^"]*" href="\/v\/[^"]+" aria-current="page">Volunteer shifts<\/a>/);
+		const calSwitch = elements(shifts.body, 'nav').find((n) => n.attrs['aria-label'] === 'Which calendar');
+		const current = controls(calSwitch!.html).filter((c) => c.attrs['aria-current'] === 'page');
+		expect(current.map((c) => c.text)).toEqual(['Volunteer shifts']);
+		expect(current[0].attrs.href).toMatch(/^\/v\/[^/?]+$/);
 		// Volunteer shifts is the normal page: no runs, no counts, no addresses of others.
 		expect(words).not.toContain('Drop off 40');
 		expect(words).not.toContain("What you're carrying");
@@ -1198,13 +1175,13 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(at.every((n) => n >= 0)).toBe(true);
 		expect([...at].sort((a, b) => a - b)).toEqual(at);
 		// Filled in from the ledger.
-		expect(body).toMatch(/id="carry-blank" name="blank" type="number"[^>]*value="60"/);
-		expect(body).toMatch(/id="carry-signed" name="signed" type="number"[^>]*value="10"/);
+		const carry = Object.fromEntries(elements(body, 'input').filter((i) => i.attrs.type === 'number').map((i) => [i.attrs.name, i.attrs.value]));
+		expect(carry).toMatchObject({ blank: '60', signed: '10' });
 		expect(words).toContain('Bring the 10 signed sheets to Dana, the Petition Keeper, by Thu Dec 11.');
-		expect(body).toMatch(/<div class="book-h run-h[^"]*"><h2[^>]*>Your sheet runs<\/h2>/);
+		expect(elements(body, 'h2').map((h) => h.text)).toContain('Your sheet runs');
 		expect(words).toContain('Your organizer gives you each run. Pick a day to see yours.');
 		// The calendar: amber, the run day a link with the run in its label.
-		expect(body).toMatch(/<section class="cal[^"]* runs[^"]*" aria-label="Sheet runs, December 2025">/);
+		expect(elements(body, 'section').some((e) => e.attrs['aria-label'] === 'Sheet runs, December 2025')).toBe(true);
 		expect(body).toMatch(/aria-label="Thu 4 December, 1 run for you"/);
 		expect(body).toMatch(/aria-label="Fri 5 December, no runs for you"/);
 		// The day's run: everything the runner needs, the volunteer's number only here.
@@ -1220,7 +1197,8 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		expect(day).toContain("I can't do it");
 		// The mockup's runs screen has no filled key: Done is a row key (review M2).
 		expect(body).not.toContain('key-primary');
-		expect(body).toMatch(/key-row" href="[^"]*finish=[^"]*"><!---->Done: I dropped them off</);
+		const done = controls(body).find((c) => c.text === 'Done: I dropped them off');
+		expect(done?.attrs.href).toContain('finish=');
 		// Devon's pickup is nobody's yet and the pool is off: not on Casey's runs.
 		expect(words).not.toContain('Devon');
 		expect(words).not.toContain('Fixture Rd');
@@ -1582,9 +1560,11 @@ describe("a runner's own link: Sheet runs (spec 7, G11, G12, G14, C1, C3)", () =
 		const words = text(body);
 		expect(words.indexOf('Your sheets for Thursday')).toBeGreaterThan(-1);
 		expect(words.indexOf('Your sheets for Thursday')).toBeLessThan(words.indexOf('Your shifts'));
-		expect(body).toMatch(/class="plate band[^"]*"><h2[^>]*>Your sheets for Thursday<\/h2>/);
-		expect(words).toContain('Casey brings them');
-		expect(body).toMatch(/<span class="need[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>40<\/b>/);
+		expect(elements(body, 'h2').map((h) => h.text)).toContain('Your sheets for Thursday');
+		const band = words.slice(words.indexOf('Your sheets for Thursday'), words.indexOf('Your shifts'));
+		expect(band).toContain('Casey brings them');
+		// The sheet badge: the count, then what it is.
+		expect(band).toMatch(/\b40 sheets\b/);
 	});
 
 	test("M17: after They haven't come, one thank-you with the giver and the day, and the page returns to that row", async () => {

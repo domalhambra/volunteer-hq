@@ -14,6 +14,7 @@ import { makeWorkbook } from '../fixtures/workbook';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, outcome } from '../helpers/event';
+import { elements } from '../helpers/html';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -213,10 +214,19 @@ describe('the After a shift page', () => {
 			{ bookingKey: a.source_key, attendance: 'showed', plusOne: false, signatures: 12, sheets: 'dropped', dropWhere: 'Front desk' },
 			{ bookingKey: b.source_key, attendance: 'showed', plusOne: false, signatures: null, sheets: 'handed', dropWhere: null }
 		], null);
-		const body = await page(MARKET_THU);
-		expect(body).toMatch(new RegExp(`name="sheets:${a.source_key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" value="dropped" checked`));
-		expect(body).toMatch(new RegExp(`name="sheets:${b.source_key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" value="handed" checked`));
-		expect(body).toMatch(/name="where:[^"]*" value="Front desk"/);
+		const data = (await load(MARKET_THU)) as { people: { key: string; sheets: string | null; dropWhere: string }[] };
+		expect(data.people.filter((p) => p.sheets).map((p) => [p.key, p.sheets, p.dropWhere])).toEqual([
+			[a.source_key, 'dropped', 'Front desk'],
+			[b.source_key, 'handed', '']
+		]);
+		// The form shows them: each answer's radio is the one checked, and the drop spot is filled in.
+		const inputs = elements(render(afterPage as never, { props: { data, form: null } as never }).body, 'input');
+		const checked = inputs.filter((i) => i.attrs.type === 'radio' && i.attrs.name.startsWith('sheets:') && 'checked' in i.attrs).map((i) => [i.attrs.name, i.attrs.value]);
+		expect(checked).toEqual([
+			[`sheets:${a.source_key}`, 'dropped'],
+			[`sheets:${b.source_key}`, 'handed']
+		]);
+		expect(inputs.find((i) => i.attrs.name === `where:${a.source_key}`)?.attrs.value).toBe('Front desk');
 	});
 
 	test('the last shift in the queue saves with plain Save', async () => {

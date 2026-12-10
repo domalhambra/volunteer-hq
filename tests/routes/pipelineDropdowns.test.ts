@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { makeOrg, testDb } from '../helpers/db';
 import { eventFor } from '../helpers/event';
+import { controls, elements, textOf } from '../helpers/html';
 import { addDays, dayWords, shortDateWords, todayIn } from '../../src/lib/schedule/dates';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -94,30 +94,15 @@ describe('the stop key dropdowns', () => {
 		}
 	});
 
-	test('an open key is raised with an azurite ring; only the current stop is sunk (W2)', () => {
-		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
-		const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[[\]().]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-		const open = rule('.drop[open] > .station');
-		expect(open).toMatch(/border-color:\s*var\(--accent-fill\)/);
-		expect(open).toMatch(/box-shadow:[^;]*var\(--accent-fill\)[^;]*var\(--bevel-hi-control\)/);
-		expect(open).toMatch(/background-image:\s*var\(--metal\)/);
-		expect(open).not.toContain('--inset-key');
-		expect(rule('.drop[open] > .station[aria-current]')).toMatch(/var\(--inset-key\)/);
-	});
-
-	test('a late reason in a dropdown is red, not the grey of a wait (M2)', () => {
-		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
-		expect(css).toMatch(/\.wait\.late\s*\{[^}]*color:\s*var\(--danger\)/);
-	});
-
 	test('the To fix box: a bold heading, the reasons, and Show the N, each on its own line (M1)', async () => {
 		await newSignup('p1', 'Rowan Example', 9, { phone: null, email: null });
 		await newSignup('p2', 'Finley Mock', 7, { home_quadrant: null });
 		await newSignup('p3', 'Avery Sample', 1);
 		const panel = panelOf(await page('/pipeline?stop=1'), 1);
-		expect(panel).toMatch(
-			/<p class="fix[^"]*">\s*<strong[^>]*>To fix before you call: 2 records<\/strong>\s*<span[^>]*>1 has no phone or email\. 1 has no part of town\.<\/span>\s*<a [^>]*href="\/pipeline\?stop=1&amp;fix=1"[^>]*>Show the 2<\/a>\s*<\/p>/
-		);
+		expect(textOf(panel)).toContain('To fix before you call: 2 records 1 has no phone or email. 1 has no part of town. Show the 2');
+		expect(controls(panel).find((c) => c.text === 'Show the 2')?.attrs.href).toBe('/pipeline?stop=1&fix=1');
+		// The heading is bold.
+		expect(elements(panel, 'strong').map((e) => e.text)).toContain('To fix before you call: 2 records');
 	});
 
 	test('stop 1 rows: the sign-up date and a red reason, not a grey wait (M2)', async () => {

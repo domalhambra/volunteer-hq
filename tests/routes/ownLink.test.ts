@@ -5,6 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -86,7 +87,9 @@ describe('the own link: the calendar first', () => {
 		expect(t).not.toContain('Nothing is booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked']) expect(t).not.toContain(gone);
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town']) expect(t).not.toContain(gone);
+		expect(body).not.toContain('/free/');
+		expect(t).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
@@ -96,9 +99,9 @@ describe('the own link: the calendar first', () => {
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
 		expect(t).toContain('1 shift picked. Nothing is booked yet.');
-		expect(t).toContain('Never mind, remove this shift');
-		expect(body).toContain(`href="/v/${token}"`);
-		expect(t).toContain('Next');
+		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
+		expect(remove?.attrs.href).toBe(`/v/${token}`);
+		expect(controls(body).some((c) => c.text === 'Next')).toBe(true);
 		expect(primaries(body)).toBe(1);
 	});
 
@@ -190,7 +193,9 @@ describe('the own link: steps', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		expect(body).not.toContain('have=1');
-		expect(body).toMatch(/<button[^>]*formmethod="POST"[^>]*formaction="\?\/book"[^>]*name="have"[^>]*value="1"[^>]*>I already have sheets<\/button>/);
+		const have = controls(body).find((c) => c.text === 'I already have sheets');
+		expect(have?.tag).toBe('button');
+		expect(have?.attrs).toMatchObject({ formmethod: 'POST', formaction: '?/book', name: 'have', value: '1' });
 		// An old Check and book address with have=1 still shows Check and book, and books nothing on its own.
 		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&have=1`);
 		expect(check.data.screen).toBe('check');
@@ -299,16 +304,7 @@ describe('the own link: Book', () => {
 		expect(t).toContain('That shift is already booked.');
 		expect(t).not.toContain('not open any more');
 	});
-
-	test('a pick that filled up is named and books nothing', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		// Library next week has one spot: someone else takes it first.
-		await db.update(schema.shift).set({ spots: 1 }).where(eq(schema.shift.source_key, LIBRARY_NEXT));
-		await placePerson(db, orgId, ZONE, { personKey: 'email:casey@example.org', shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await book(token, { pick: [LIBRARY_NEXT] });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
-		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
-	});
+	// A pick that filled up: tests/routes/personLinks.test.ts.
 });
 
 describe('the own link: Your shifts and what is kept', () => {

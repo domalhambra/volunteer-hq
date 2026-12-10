@@ -14,14 +14,11 @@ import { addDays, weekdayWords, zonedInstant } from '../../src/lib/schedule/date
 import {
 	checkStackLinks,
 	clearStackCells,
-	FREEZES,
 	keepStack,
 	KEPT_WORDS,
 	linkAgain,
 	undoWithSheetLog,
 	queueSheetLog,
-	SHEET_LOG_ON,
-	SHEET_LOG_WRITES,
 	sheetLogDiffers,
 	stackCells,
 	syncStack,
@@ -131,22 +128,6 @@ async function assigned(db: Db, orgId: string, stackId: string, personKey: strin
 	} as never);
 }
 
-describe('the Sheet log headers', () => {
-	test('the app writes only its own columns, and each planned column freezes at its on column', () => {
-		expect(SHEET_LOG_WRITES).not.toContain('ID');
-		expect(SHEET_LOG_WRITES).not.toContain('Status');
-		// Since the restructure (2026-12-08) the workbook sums the count; the app writes Notes only as Own sheets.
-		for (const h of ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']) expect(SHEET_LOG_WRITES).not.toContain(h);
-		expect(SHEET_LOG_WRITES).toContain('Notes');
-		expect([...SHEET_LOG_ON]).toEqual(['Delivered on', 'Collected on']);
-		expect(FREEZES['Who delivers']).toBe('Delivered on');
-		expect(FREEZES['Collection scheduled']).toBe('Collected on');
-		expect(FREEZES.Notes).toBeNull();
-		expect(FREEZES.Circulator).toBeNull();
-		expect(FREEZES['Collected on']).toBeNull();
-	});
-});
-
 describe('linking and claiming a Sheet log row', () => {
 	test('a new stack links the person\'s open Sheet log row before claiming one', async () => {
 		const { stack, stackRow, queue, all } = await logGroup();
@@ -157,13 +138,6 @@ describe('linking and claiming a Sheet log row', () => {
 		const [w] = await all();
 		expect(w).toMatchObject({ tab: LOG, sheet_id: 'S0002', kind: 'update', record_key: `stack:${morgan}`, cells: { 'Handoff location': '12 Sample St NE' } });
 		expect(w.about).toBe("Morgan's stack, 30 sheets");
-	});
-
-	test('a row picked up is not linked again', async () => {
-		const { stack, queue } = await logGroup();
-		const avery = await stack('Avery Example');
-		const r = await queue(avery, { Circulator: 'Avery Example', Sheets: '40' });
-		expect(r.sheetId).toBe('S0003');
 	});
 
 	test('with no open stack row, the lowest open row is claimed with Circulator and Sheets together', async () => {
@@ -1086,7 +1060,7 @@ describe('the link check on a synced read (W5)', () => {
 		const s = await stackRow(morgan);
 		expect(s.closed_at).not.toBeNull();
 		expect(s.unlinked_at).toBeNull();
-		// The next booking's stack starts on a new row.
+		// The next booking's stack starts on a new row: a row picked up is not linked again.
 		const next = await stack('Morgan Fixture', 30);
 		expect((await queue(next, { Circulator: 'Morgan Fixture', Sheets: '30' })).sheetId).toBe('S0003');
 	});

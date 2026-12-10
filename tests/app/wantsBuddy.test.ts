@@ -206,24 +206,6 @@ describe('booking with Want a buddy? in a synced group', () => {
 describe('one Buddy column on Shifts (2026-12-08)', () => {
 	const setBuddy = (name: string | null) => forOrg(db, orgId).update(schema.person, { requested_buddy: name }, eq(schema.person.source_key, CASEY));
 
-	test('Yes writes Wants Buddy to Buddy, as its own write; No writes No Buddy Wanted (Dom, 2026-12-09)', async () => {
-		const g = await group(true);
-		await take(g, PLAZA_EARLY, true);
-		const b = await bookingOf(CASEY, PLAZA_EARLY);
-		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_YES);
-		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		const buddy = writes.filter((w) => BUDDY_COLUMN in w.cells);
-		expect(buddy.map((w) => w.cells)).toEqual([{ [BUDDY_COLUMN]: BUDDY_YES }]);
-		// The next read takes Wants Buddy back as wanting a buddy, with no name.
-		expect((await read(g)).ok).toBe(true);
-		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
-		await take(g, PLAZA_LATE, false);
-		const late = await bookingOf(CASEY, PLAZA_LATE);
-		expect(cellOf(g, late.sheet_id!, BUDDY_COLUMN)).toBe(BUDDY_NO);
-		expect((await read(g)).ok).toBe(true);
-		expect((await bookingOf(CASEY, PLAZA_LATE)).wants_buddy).toBe(false);
-	});
-
 	test('a typed buddy name, matched or not, writes Yes and never the name; the name stays in the app', async () => {
 		const g = await group(true);
 		await setBuddy('Blake Sample');

@@ -7,7 +7,7 @@ import { seededGroup } from '../helpers/seed';
 import { eventFor } from '../helpers/event';
 import { makeWorkbook, withWelcomeStamps } from '../fixtures/workbook';
 import { parsePeople } from '../../src/lib/workbook/tabs/people';
-import { EMAIL_STATUS_HEADER, TABS, WELCOME_HEADER } from '../../src/lib/workbook/shape';
+import { EMAIL_STATUS_HEADER } from '../../src/lib/workbook/shape';
 import { checkTemplate, defaultTemplates, EMAILS } from '../../src/lib/schedule/templates';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -45,13 +45,6 @@ afterEach(() => {
 });
 
 describe("People's Welcome email sent column", () => {
-	test('is an optional header under both names', () => {
-		expect(TABS.people.optional).toContain(WELCOME_HEADER);
-		expect(TABS.people.optional).toContain(EMAIL_STATUS_HEADER);
-		expect(WELCOME_HEADER).toBe('Welcome email sent');
-		expect(EMAIL_STATUS_HEADER).toBe('Email Status');
-	});
-
 	test('the reader picks up either Welcome email sent or Email Status, as typed; null when blank or missing', () => {
 		const base = makeWorkbook()['People'];
 		expect(parsePeople(base, cols(base)).rows.every((p) => p.welcomeSent === null)).toBe(true);

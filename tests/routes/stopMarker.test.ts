@@ -6,6 +6,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, outcome } from '../helpers/event';
+import { controls, elements } from '../helpers/html';
 import { personStops, stopMove, stopNow } from '../../src/lib/server/app/pipeline';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -60,13 +61,17 @@ const text = (html: string) => html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+
 describe('the stop marker', () => {
 	test('People shows the disc and tag, and keeps its own keys plus Plan it (P8)', async () => {
 		const body = await draw(people, PeoplePage, '/people?show=all');
-		const rows = body.split('<li>').slice(1);
-		const rowan = rows.find((r) => r.includes('Rowan Example'))!;
-		expect(rowan).toContain('aria-label="Stop 1, Volunteer signed up"');
-		expect(rowan.indexOf('Stop 1,')).toBeLessThan(rowan.indexOf('Rowan Example'));
-		expect(rowan).toMatch(/<span class="tag [a-z]+[^"]*">/);
+		const rows = elements(body, 'li').filter((li) => elements(li.html, 'span').some((e) => e.attrs.role === 'img' && e.attrs['aria-label']?.startsWith('Stop ')));
+		const rowan = rows.find((r) => r.text.includes('Rowan Example'))!;
+		const disc = elements(rowan.html, 'span').find((e) => e.attrs.role === 'img')!;
+		expect(disc.attrs['aria-label']).toBe('Stop 1, Volunteer signed up');
+		// The disc, the name, then the stop's tag.
+		expect(rowan.text).toMatch(/^1 Rowan Example Signed up\b/);
+		expect(rows.length).toBeGreaterThan(1);
 		for (const r of rows) {
-			const keys = [...r.matchAll(/class="key key-[a-z]+[^"]*"[^>]*>([\s\S]*?)<\/(a|button|summary)>/g)].map((m) => text(m[1]));
+			// Every key but the person's own name link.
+			const keys = [...controls(r.html).filter((c) => !/^\/people\/[^/?#]+$/.test(c.attrs.href ?? '')), ...elements(r.html, 'summary')].map((c) => c.text);
+			expect(keys.length).toBeGreaterThan(0);
 			for (const k of keys) expect(k, k).toMatch(/^(Call|Text|Email|Place \S+|After a call|Left a message|No answer|Can't help now|Plan it)$/);
 		}
 	});
@@ -181,6 +186,8 @@ describe('the stop marker', () => {
 
 	test('a single message does not say how many are waiting (D8)', async () => {
 		const body = text(await draw(messages, MessagesPage, '/messages?only=report%3Aany'));
+		expect(body).toContain('There is nothing to send for that now.');
+		expect(body).toContain('Next in the pipeline: 6 Sheet return planned');
 		expect(body).not.toContain('Nothing waiting to send');
 	});
 
