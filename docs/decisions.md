@@ -1133,3 +1133,10 @@ L-80, plus the Onboarding copy cleanups D1 and D2. Live steps: `superpowers/plan
 | Decision | Why | Cost if wrong |
 |---|---|---|
 | The Email templates list Lea edits (the booked template, whose default is `DEFAULT_BEFORE_SHIFT` in `src/lib/schedule/dennisWords.ts`) is the only Before your shift list. The second list, `BEFORE_SHIFT` with its `shownBefore()`, is gone with its file and tests. Neither the Booked screen nor the calendar file shows a list (S1-30/31), so nothing else reads one. Its extra line, "Questions on the day: campaign contact name and number", goes only in the day-before reminder (`dayContactLine`); the You're booked email no longer adds the contact line under its list. | Dom, 2026-12-10: "The email template's list." The test audit found the two lists disagreed (eight lines and four held against seven and three). | A Booked screen or calendar file that wants the list later reads the group's booked template, not a list in code. |
+
+## 2026-12-10, People headers and the form questions (A4)
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| The four People columns the onboarding form fills under another name (Home address, Home quadrant, Unit, ZIP) keep their headers. Each header note names the form question: "Filled from the form question: <title>". No rename, no alias. (Dom, 2026-12-10.) | The cells hold the copied answer reshaped (the address gains its quadrant; the quadrant is uppercased and blank outside DC), so the question's words would misname the column. The app, the onboarding copy, the address check and the email script find these headers by name, and the form is about to change. | Lea reads the question in a note, not the header. |
+
