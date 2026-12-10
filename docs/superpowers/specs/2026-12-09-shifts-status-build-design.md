@@ -1,6 +1,6 @@
 # Shifts Status build: design
 
-Status: draft for Dom's yes (2026-12-09). Nothing here is built.
+Status: approved by Dom (2026-12-09), with K and L renamed. Building.
 
 Source: Dom's walkthrough with Lea on 2026-12-09 and Dom's decisions after it. The meeting notes and the ripple maps live outside the repo, because they quote real volunteers. This spec carries what the build needs. Its plan is `docs/superpowers/plans/2026-12-09-shifts-status-build.md`.
 
@@ -60,7 +60,7 @@ Lea types one date in one place. The Sheet log scheduled column (E, section 4) i
 
 Dom asked for column names that match the step words one for one. Lea's steps: Need sheets, Drop-off/pickup scheduled, In use, Due for pickup, Collection scheduled, Collected.
 
-**Proposed headers.** Dom settles these before the build.
+**Headers** (Dom, 2026-12-09).
 
 | Col | Today | Proposed | Step it drives |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Dom asked for column names that match the step words one for one. Lea's steps: N
 | new | none | **Delivery instructions** (decided), inserted after G | none |
 
 - Why I is "Collection scheduled" and not "Pickup scheduled" (Dom's earlier name): "pickup" already means the volunteer picking sheets up, in "Drop-off/pickup scheduled". Two meanings of one word in one tab is the confusion Dom asked to remove.
-- Recommended in the same sitting: K "Who picks up" becomes **Who collects**, and L "Pick up at" becomes **Collect at**. Same reason; with the alias mechanism the cost is two alias lines and two header edits.
+- K "Who picks up" becomes **Who collects**, and L "Pick up at" becomes **Collect at** (Dom, 2026-12-09). Same reason.
 
 **The Status formula (B1), new words, furthest step wins:**
 

@@ -2,17 +2,17 @@
 
 Spec: `docs/superpowers/specs/2026-12-09-shifts-status-build-design.md`. Branch: `claude/status-build-563e18`, based on PR #85's branch `claude/pi-vhqgran-areafirst`. The Apps Script is a separate project, pushed with clasp; its repo is outside this one.
 
-**Gate:** nothing below starts until Dom says yes to the spec, including the Sheet log header names (spec section 4) and Dom's answers of 2026-12-09 (the Pencil-in lapse goes; Off still marks as done).
+**Gate:** passed. Dom approved the spec on 2026-12-09, with K and L renamed.
 
 ## Who does what
 
 | Step | Owner |
 |---|---|
-| B0. Edit `shape.ts` (aliases, optional headers) by hand, so no two workers touch it | this session |
-| B1. App: status words, Emails sent, `STATUS_OVER`, Pencil in, the person words, one reminder in Messages, optional templates | pi worker `status-app` |
-| B2. App: Sheet log renames, no write to E, Delivery instructions, `stages.ts`; Places Start time and End time | pi worker `status-sheetlog` |
-| B3. Script: held and confirmed rules, Emails sent as the record, `emailsConfirmMoves` and its three callers, merged reminder, `jumpToEmail_`, `reopenCancelledSpot_` | pi worker `status-script` |
-| B4. Script: `SetupCopy.js` writes Start time and End time | `status-script`, after the ward session's clasp push and a pull |
+| B1. App: status words, Emails sent, Caller gone, `STATUS_OVER`, Pencil in, the person words, one reminder in Messages, optional templates | pi worker `status-app` (deep) |
+| B2. App: Sheet log renames, no write to E, Delivery instructions, `stages.ts`; Places Start time and End time | pi worker `status-sheetlog` (deep) |
+| B3. Email script in this repo (`apps-script/emails/Core.js`, `Main.js`, `tests/appsScript/`): held and confirmed rules, Emails sent as the record, `emailsConfirmMoves`, the merged reminder, renamed Sheet log headers | pi worker `status-emails` (deep) |
+| B3b. Workbook script project (`Code.js`): `onEdit` runs the confirmation move, `reopenCancelledSpot_` and Repeat last week blank Emails sent, `jumpToEmail_` | pi worker `status-code` (standard), in the script repo |
+| B4. Script: `SetupCopy.js` writes Start time and End time | this session, after the ward session's clasp push and a pull |
 | B5. Review each diff; merge B1 and B2 (the test fixtures overlap); `npm test`, `npm run check`, `npm run build`; the script's tests; log the output | this session |
 | B6. Docs: `docs/decisions.md`, `docs/handbook.md`, the email-sender runbook and spec, `docs/README.md` | this session |
 | B7. Tell the self-scheduler session the values have landed | this session |
