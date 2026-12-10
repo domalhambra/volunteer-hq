@@ -26,3 +26,41 @@ export function sumKnown(ns: readonly (number | null | undefined)[]): number | n
 	const known = ns.filter((n): n is number => typeof n === 'number');
 	return known.length ? known.reduce((a, b) => a + b, 0) : null;
 }
+
+/**
+ * What the shifts on each stack reported, by Sheet log ID: Shifts Signatures
+ * reported summed over the bookings whose Stack ID names it, as the Sheet log's
+ * Reported on shifts formula sums them.
+ */
+export function reportedByStack(bookings: readonly { stack_sheet_id: string | null; with_circulator: number | null }[]): Map<string, number | null> {
+	const by = new Map<string, (number | null)[]>();
+	for (const b of bookings) {
+		const id = b.stack_sheet_id?.trim();
+		if (id) by.set(id, [...(by.get(id) ?? []), b.with_circulator]);
+	}
+	return new Map([...by].map(([id, ns]) => [id, sumKnown(ns)]));
+}
+
+/**
+ * The handoffs with each Sheet log stack's pickup (its `:back` step) carrying
+ * the stack's most validated count, so a sum of what came back counts each
+ * stack once, as `bestCount` says. The `:keeper` step holds Signatures
+ * verified; the `:back` step Signatures counted; Reported on shifts is the
+ * request's, else the stack's shifts. Any other handoff is unchanged.
+ */
+export function bestHandoffs<H extends { source_key: string; signatures: number | null }>(
+	handoffs: readonly H[],
+	requests: readonly { source_key: string; sheet_id: string | null; signatures_on_hand: number | null }[],
+	reported: ReadonlyMap<string, number | null> = new Map()
+): H[] {
+	const byKey = new Map(handoffs.map((h) => [h.source_key, h]));
+	const best = new Map<string, number | null>();
+	for (const r of requests) {
+		const back = byKey.get(`${r.source_key}:back`);
+		if (!back) continue;
+		const keeper = byKey.get(`${r.source_key}:keeper`);
+		const fromShifts = r.sheet_id ? (reported.get(r.sheet_id) ?? null) : null;
+		best.set(back.source_key, bestCount({ verified: keeper?.signatures ?? null, counted: back.signatures, reported: r.signatures_on_hand ?? fromShifts })?.n ?? null);
+	}
+	return handoffs.map((h) => (best.has(h.source_key) ? { ...h, signatures: best.get(h.source_key)! } : h));
+}

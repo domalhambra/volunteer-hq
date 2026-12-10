@@ -13,7 +13,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline')
 
 import * as pipelineRoute from '../../src/routes/(app)/pipeline/+page.server';
 import PipelinePage from '../../src/routes/(app)/pipeline/+page.svelte';
-import { bookingSignatures } from '../../src/lib/server/app/pipeline';
+import { bookingSignatures, stackSignatures } from '../../src/lib/server/app/pipeline';
 import { LATE } from '../../src/lib/schedule/custody';
 
 // The stop key dropdowns, to the mockup (parity.md M1 to M6, W1, W2, B8). Made-up people only.
@@ -221,6 +221,32 @@ describe('the stop key dropdowns', () => {
 		const panel = words(panelOf(await page('/pipeline?stop=all'), 7));
 		expect(panel).toContain('5 sheets back, 88 signatures in.');
 		expect(panel).not.toContain('0 sheets back');
+	});
+
+	test('stop 7 counts a stack once, at its verified count over its counted and reported ones (L-18)', async () => {
+		await person('pv', 'Avery Sample');
+		await booked('pv', day(-6), { state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', with_circulator: 50, stack_sheet_id: 'S9001' });
+		await db.insert(schema.sheet_request).values({ ...mirrored('sheetlog:S9001'), sheet_id: 'S9001', person_key: 'pv', sheets_needed: 4 });
+		const step = (suffix: string, what: string, signatures: number) =>
+			db.insert(schema.handoff).values({ ...mirrored(`sheetlog:S9001:${suffix}`), person_key: 'pv', date: day(-5), what_happened: what, sheets: 4, signatures });
+		await step('out', 'Blank sheets delivered', 0);
+		// Reported only: the 50 the shift reported.
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/50 signatures in\./);
+		await step('back', 'Filled sheets picked up', 46);
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/46 signatures in\./);
+		await step('keeper', 'Turned in to campaign', 44);
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/44 signatures in\./);
+	});
+
+	test('stackSignatures: each stack once, at verified, else counted, else reported; a booking on no stack counts its own', () => {
+		const none = { withCirculator: null, inFieldHands: null, validated: null, report: null };
+		const on = (counted: number | null, verified: number | null, reported: number) => ({ ...none, withCirculator: reported, stack: { key: 'S1', counted, verified } });
+		expect(stackSignatures([on(null, null, 10), on(null, null, 12)])).toBe(22);
+		expect(stackSignatures([on(30, null, 10), on(30, null, 12)])).toBe(30);
+		expect(stackSignatures([on(30, 28, 10), on(30, 28, 12)])).toBe(28);
+		expect(stackSignatures([on(null, 28, 10)])).toBe(28);
+		expect(stackSignatures([on(30, null, 10), { ...none, withCirculator: 7 }, undefined])).toBe(37);
+		expect(stackSignatures([])).toBe(0);
 	});
 
 	test('a booking with no stage typed counts its report; staged counts add all three', () => {

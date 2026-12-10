@@ -18,7 +18,8 @@ import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import { inGroup, insertTracked, newBatch, updateTracked } from './history';
 import { revokeRunnerTokens } from './tokens';
 import { appEdits, canChange, keepsReading, writesWorkbook, type Mode } from './mode';
-import { groupSettings } from './homeNumbers';
+import { groupSettings, sheetLogCounts } from './homeNumbers';
+import { bestHandoffs, reportedByStack } from '../../schedule/signatureCount';
 import { bookingsWithDays, notComeDue, replaceFlagged } from './runFlags';
 import { sheetsBack } from './sheetCounts';
 import { pickupLink } from './pickupLink';
@@ -287,7 +288,7 @@ export async function appWroteAll(db: Db, group: Group, stackIds: string[]): Pro
 export async function petitionState(db: Db, group: Group, now: Date) {
 	const today = todayIn(group.time_zone, now);
 	const scoped = forOrg(db, group.id);
-	const [goalRows, batches, handoffs, requests, runs, bookingRows, people, reports, plans] = await Promise.all([
+	const [goalRows, batches, loggedHandoffs, requests, runs, bookingRows, people, reports, plans] = await Promise.all([
 		scoped.select(schema.goal),
 		scoped.select(schema.signature_batch),
 		scoped.select(schema.handoff),
@@ -298,6 +299,11 @@ export async function petitionState(db: Db, group: Group, now: Date) {
 		scoped.select(schema.shift_report),
 		scoped.select(schema.sheet_plan)
 	]);
+	// Each stack's pickup carries its most validated count (L-18): verified, else counted, else reported,
+	// so what came back counts each stack once. Reported is the read's Reported on shifts, else the stack's shifts.
+	const reported = reportedByStack(bookingRows);
+	for (const [id, c] of (keepsReading(group.mode) ? await sheetLogCounts(db, group.id) : null) ?? []) if (c.reported !== null) reported.set(id, c.reported);
+	const handoffs = bestHandoffs(loggedHandoffs, requests, reported);
 	// R7: a booking's count is its own cell, else its report's (a synced read blanks the booking's).
 	const reportOf = new Map(reports.map((r) => [r.booking_key, r]));
 	const bookings = bookingRows.map((b) => ({ ...b, signatures: signaturesOf(b, reportOf.get(b.source_key) ?? null) }));
