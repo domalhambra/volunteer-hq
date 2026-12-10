@@ -7,7 +7,7 @@
 <style>
 	.priority-legend {
 		margin: 0;
-		font-size: 1.125rem;
+		font-size: var(--fs-body);
 		color: var(--limonite-ink);
 	}
 </style>
