@@ -122,27 +122,31 @@ The email kinds after the build (`EMAILS_KINDS` in `EmailsCore.js`):
 
 | Where | Change |
 |---|---|
-| Shifts H2:H validation | The seven values in section 1 |
-| Shifts H colour rules | Tentative keeps the yellow fill; both confirmed values take the old Confirmed look; Asked and Confirmed rules go |
+| Shifts H2:H validation (P1-07, P1-08) | The seven values in section 1 |
+| Shifts H colour rules (P3-21) | Tentative keeps the yellow fill; both confirmed values take the old Confirmed look; Asked and Confirmed rules go |
 | Shifts H1 note | The new list and who sets each value; that a Sheet log date confirms |
-| Shifts I | Header "Emails sent"; chip validation (Confirmation, Day-before, After-shift), multi-select; the old Reached and Left message values cleared; I1 note on what a chip means |
-| Home A36 | The "· Call today" mark goes. The keep rule is unchanged |
-| Calendar data A2 | ✓ for either confirmed value or Went; ? for Tentative. Asked leaves the test |
-| Problems H4 | "No status: set Tentative"; "Status still says" matches the three held values |
-| Sheet log B1 | The formula in section 4 |
-| Sheet log B colour rules | Keyed on the new words |
-| Home A156 | Ranks by the new list (Due for pickup, Collection scheduled, Need sheets, Drop-off/pickup scheduled, In use, Collected, Counted, Verified, overdue first through J), and drops the `^(3/4\|2/4)` and `^1/4` prefix tests for exact words |
-| Home 2 D10, E10 | Count the new words |
-| Home B156:B185 colour rules | Keyed on the new words |
+| Shifts I (P3-10 made it Day-before call, as L before phase 4) | Header "Emails sent"; chip validation (Confirmation, Day-before, After-shift), multi-select; the old Reached and Left message values cleared; I1 note on what a chip means |
+| Home A36 (P3-13) | The "· Call today" mark goes. The keep rule is unchanged |
+| Calendar data A2 (P3-24) | ✓ for either confirmed value or Went; ? for Tentative. Asked leaves the test |
+| Problems H4 (P3-26) | "No status: set Tentative"; "Status still says" matches the three held values |
+| Sheet log B1 (P3-25) | The formula in section 4 |
+| Sheet log B colour rules (P3-28) | Keyed on the new words |
+| Home A156 (P3-16) | Ranks by the new list (Due for pickup, Collection scheduled, Need sheets, Drop-off/pickup scheduled, In use, Collected, Counted, Verified, overdue first through J), and drops the `^(3/4\|2/4)` and `^1/4` prefix tests for exact words |
+| Home 2 D10, E10 (P3-18) | Count the new words |
+| Home B156:B185 colour rules (P3-30) | Keyed on the new words |
 | Sheet log headers and notes | Section 4; the new Delivery instructions column after G, with a note |
-| Developer Decoded | The status list, the confirmation trigger, Emails sent, the Sheet log steps and the sends-email columns |
+| Sheet log filter view Needs action (P3-29) | Hides rows whose B is Verified, in place of rows starting "Done" |
+| Shifts Caller note (P3-11) | Drops "the day-before call": Caller owns the call after booking |
+| Developer Decoded (P3-32) | The status list, the confirmation trigger, Emails sent, the Sheet log steps and the sends-email columns |
 | `Code.js` `vhqApplyHighlights_` | Checked against Home's changed sections |
+
+The rows in brackets are the Dec 8 pipeline restructure's (`docs/superpowers/plans/2026-12-08-pipeline-restructure.md`), which set these cells on Dec 9. Its letters predate phase 4's deletes; the letters here are the live ones. Each rename above is paired with its re-pointed formulas, as that plan requires. Once this spec is approved, these changes go into that plan as rows D9-20 and up under "Dec 9 walkthrough", and A9 is marked approved.
 
 Cells that test "not Cancelled, Rescheduled or No-show" (Home A16, A60, A125, A148, B191, Calendar I4, Sheet log J and N, Places L and N) need no change. They already count every other word as held.
 
 ## 7. The "sends email" header fill
 
-The fill is approved. The colour itself is not picked yet. The build picks it from the colour key with the key's own contrast and separation check, per the colour standard. It adds one entry to the key, and shows Dom the value before any live edit.
+The fill is approved (restructure open item A9; P3-07 placed only the notes). The colour itself is not picked yet. The build picks it from the colour key with the key's own contrast and separation check, per the colour standard. It adds one entry to the key, and shows Dom the value before any live edit.
 
 The fill goes on row 1 of every column whose edit can send an email:
 
