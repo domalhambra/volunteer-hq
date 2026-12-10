@@ -247,15 +247,18 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4). Since
 		// an answer reaches the Sheet log at once (2026-12-09), a linked stack still takes a new count until a giver is named.
 		// A plan left by a booking that no longer holds a spot (cancelled, then booked again: L-69) is no other booking's
-		// count, so it does not hold the stack's count against the new answer.
+		// count, so it does not hold the stack's count against the new answer, nor does a giver named for it. A pickup or
+		// drop-off answer on a stack no plan is left on (the organizer kept or cleared it after a cancel) sets the count
+		// too, so the new request reaches the Sheet log (2026-12-10).
 		const onStack = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
 		const keys = new Set(bookings.map((b) => b.source_key));
 		const others = onStack.filter((p) => !keys.has(p.booking_key));
 		const holding = new Set(
 			(await scoped.select(schema.booking, inArray(schema.booking.source_key, others.length ? others.map((p) => p.booking_key) : ['']))).filter((b) => HOLDS_SPOT.includes(b.state)).map((b) => b.source_key)
 		);
-		const assigned = onStack.some((p) => p.assigned_at !== null);
-		if ((!stack.sheet_log_id || !assigned) && onStack.length > 0 && others.every((p) => !holding.has(p.booking_key))) {
+		const assigned = onStack.some((p) => p.assigned_at !== null && (keys.has(p.booking_key) || holding.has(p.booking_key)));
+		const needs = a.has === 'pickup' || a.has === 'dropoff';
+		if ((!stack.sheet_log_id || !assigned) && (onStack.length > 0 || needs) && others.every((p) => !holding.has(p.booking_key))) {
 			const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
 				sheets: a.sheets
 			});

@@ -1,10 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { answer, takeSpots } from '../../src/lib/server/app/book';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { drainWrites } from '../../src/lib/server/sync/outbox';
+import { clearStackCells, keepStack } from '../../src/lib/server/sync/sheetLog';
 import type { Workbook } from '../../src/lib/workbook/shape';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -20,6 +21,7 @@ const ZONE = 'America/New_York';
 const NOW = new Date('2025-12-02T12:00:00Z');
 const CASEY = 'email:casey@example.org';
 const BY = `volunteer:${CASEY}`;
+const ORGANIZER = 'organizer@example.org';
 /** Friday 4 to 6 pm at Test Plaza: two open rows. */
 const PLAZA_LATE = 'shift:place:test plaza:2025-12-05:16:00-18:00';
 const LOG = 'Sheet log';
@@ -83,7 +85,11 @@ async function scheduledThenCancelled() {
 	orgId = await seededGroup(db, shown(wb, syncedCompute));
 	await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
 	const g = sheetsHolding(wb, syncedCompute);
-	const read = async (n: number) => expect((await runRead(db, orgId, at(n), g.fetch, { token })).ok).toBe(true);
+	const read = async (n: number) => {
+		// The drains inside a booking date their writes by the wall clock, after these made-up times: date them before the read.
+		await forOrg(db, orgId).update(schema.sheet_write, { written_at: at(n - 1) }, gt(schema.sheet_write.written_at, at(n)));
+		expect((await runRead(db, orgId, at(n), g.fetch, { token })).ok).toBe(true);
+	};
 	const drain = (n: number) => drainWrites(db, orgId, at(n), g.writer, () => at(n));
 
 	const took = await takeSpots(db, orgId, ZONE, { personKey: CASEY, shiftKeys: [PLAZA_LATE], sheets: { have: false, how: 'pickup', count: 3 }, wantsBuddy: null, by: BY, now: NOW, writer: g.writer });
@@ -134,8 +140,6 @@ describe('a cancelled Shifts row keeps its Stack ID (2026-12-10)', () => {
 		const { g, read, drain, rowA, cancelled } = await scheduledThenCancelled();
 		await rebook(g, read, drain, 7);
 		// Row A goes from the Sheet log (deleted by hand); the next read drops the link and links the stack again.
-		// The drains inside a booking date their writes by the wall clock, after these made-up reads: date them before.
-		await forOrg(db, orgId).update(schema.sheet_write, { written_at: at(9) }, eq(schema.sheet_write.tab, LOG));
 		const h = g.wb[LOG][0] as string[];
 		g.wb[LOG] = g.wb[LOG].filter((r) => r[h.indexOf('ID')] !== rowA);
 		await read(10);
@@ -144,5 +148,33 @@ describe('a cancelled Shifts row keeps its Stack ID (2026-12-10)', () => {
 		const stack = await oneRowShowing(g, 4);
 		expect(stack.sheet_log_id).not.toBe(rowA);
 		expect(cellOf(g, 'Shifts', cancelled.sheet_id!, 'Stack ID')).toBe(rowA);
+	});
+});
+
+describe('cancel, then the same shift again needing sheets: the request reaches the Sheet log (2026-12-10)', () => {
+	test('with no step between: one row, showing the new count; the cancelled row keeps its ID', async () => {
+		const { g, read, drain, rowA, cancelled } = await scheduledThenCancelled();
+		await rebook(g, read, drain, 7);
+		await oneRowShowing(g, 4);
+		expect(cellOf(g, 'Shifts', cancelled.sheet_id!, 'Stack ID')).toBe(rowA);
+	});
+
+	test('after the organizer kept the stack as it is: the stack takes the new count and its row shows it', async () => {
+		const { g, read, drain } = await scheduledThenCancelled();
+		const cancelled = await bookingOn(PLAZA_LATE, false);
+		expect((await keepStack(db, orgId, ORGANIZER, cancelled.source_key)).ok).toBe(true);
+		await rebook(g, read, drain, 7);
+		await oneRowShowing(g, 4);
+	});
+
+	test('after the organizer cleared the app\'s cells: one open stack, with a row showing the new count', async () => {
+		const { g, read, drain } = await scheduledThenCancelled();
+		const cancelled = await bookingOn(PLAZA_LATE, false);
+		expect((await clearStackCells(db, orgId, ORGANIZER, cancelled.source_key)).ok).toBe(true);
+		await drain(7);
+		await read(8);
+		await rebook(g, read, drain, 9);
+		await read(12);
+		await oneRowShowing(g, 4);
 	});
 });
