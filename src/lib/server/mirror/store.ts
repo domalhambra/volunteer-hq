@@ -687,7 +687,6 @@ function mirrorBatches(r: ReadOk, now: Date = new Date()): Batch[] {
 				setup_on_file: p.setupOnFile,
 				requested_buddy: null,
 				welcome_sent: p.welcomeSent,
-				can_run_sheets: p.runner,
 				source_tab: p.sourceTab,
 				is_new: p.isNew
 			}))
