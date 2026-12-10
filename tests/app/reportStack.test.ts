@@ -102,17 +102,13 @@ const caseyStep = (s: Parameters<typeof saveReport>[4], values: Parameters<typeo
 	saveReport(db, orgId, BY, key, s, values, { now: at, writer: g.writer });
 
 describe('a count on a booking of no stack joins the open stack (2026-12-09)', () => {
-	test('setup: the Saturday stack holds S0009, and the Thursday booking has no plan and no Stack ID', async () => {
-		const { cell } = await synced();
-		const stack = await stackOf();
-		expect(stack).toMatchObject({ sheet_log_id: 'S0009', closed_at: null, unlinked_at: null });
+	test("one open stack: the count queues that stack's ID into the booking's Stack ID with the count, and the app keeps the link", async () => {
+		const { g, cell, readAt } = await synced();
+		// Before: the Saturday stack holds S0009, and the Thursday booking has no plan and no Stack ID.
+		expect(await stackOf()).toMatchObject({ sheet_log_id: 'S0009', closed_at: null, unlinked_at: null });
 		expect(cell('id8', STACK)).toBe('S0009');
 		expect(cell('id4', STACK)).toBeNull();
 		expect((await bookingOf(CASEY_THU)).stack_sheet_id).toBeNull();
-	});
-
-	test("one open stack: the count queues that stack's ID into the booking's Stack ID with the count, and the app keeps the link", async () => {
-		const { g, cell, readAt } = await synced();
 		await caseyStep('went', { went: 'yes' }, g);
 		expect(await caseyStep('count', { signatures: 3 }, g)).toMatchObject({ ok: true });
 		const own = await writesTo('id4');
