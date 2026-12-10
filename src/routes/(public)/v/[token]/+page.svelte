@@ -270,7 +270,7 @@
 					{#if data.buddy.answer}<input type="hidden" name="buddy" value={data.buddy.answer} />{/if}
 					{#if data.buddy.words}
 						<div class="q">
-							<p class="l">Want a buddy?</p>
+							<p class="l">Buddy or alone</p>
 							<p>{data.buddy.words}</p>
 							<p><a class="textlink" href={data.changeSheetsHref}>Change</a></p>
 						</div>
