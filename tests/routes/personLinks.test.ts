@@ -691,15 +691,35 @@ describe('the volunteer sheets screens after sign-up', () => {
 		expect((await plan(key2)).has).toBe('have');
 	});
 
-	test('the scheduling page shows the answer and the Change key to this screen', async () => {
+	test('the scheduling page names the switch: need sheets shows I actually don\'t need sheets, which saves sheets in hand (Dom, 2026-12-09)', async () => {
 		await setup();
 		const { token, key } = await devon();
 		await post(token, [key], 'has', 'need', { n: '30', how: 'dropoff' });
 		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
 		const body = render(minePage as never, { props: { data, form: null } as never }).body;
-		expect(text(body)).toContain('Needs a drop-off');
-		expect(body).toContain(`/v/${token}/sheets?booking=${encodeURIComponent(key)}`);
-		expect(text(body)).toContain('Change sheets');
+		const t = text(body);
+		expect(t).toContain('Needs a drop-off');
+		expect(t).toContain("I actually don't need sheets");
+		expect(t).not.toContain('I actually need sheets');
+		expect(t).not.toContain('Change sheets');
+		// Its own POST form to the booking's have action: no JavaScript needed.
+		expect(body).toContain(`action="/v/${token}/sheets?/have&amp;booking=${encodeURIComponent(key)}"`);
+		expect(doneOf(await post(token, [key], 'has', 'have', {}))).toBe('Thanks. Your shift shows sheets in hand.');
+		expect((await plan(key)).has).toBe('have');
+	});
+
+	test('have sheets shows I actually need sheets, a link that opens the count and the way', async () => {
+		await setup();
+		const { token, key } = await devon();
+		await post(token, [key], 'has', 'have', {});
+		const data = await mine.load((await ev(token, `/v/${token}`)) as never);
+		const body = render(minePage as never, { props: { data, form: null } as never }).body;
+		const t = text(body);
+		expect(t).toContain('I actually need sheets');
+		expect(t).not.toContain("I actually don't need sheets");
+		expect(body).toContain(`href="/v/${token}/sheets?booking=${encodeURIComponent(key)}&amp;want=need"`);
+		const { data: d } = await view(token, [key], 'has', '&want=need');
+		expect(d.want).toBe('need');
 	});
 
 	test('a booking with no plan asks Do you have sheets for this shift?', async () => {

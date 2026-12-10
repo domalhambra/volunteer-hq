@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The buddy question (2026-12-07 call, S3-24/25; reworded 2026-12-09): with a
 	// buddy or alone, if somebody is available. Choices Wants Buddy / No Buddy Wanted
-	// with Lea's explanation under the question (Dom, 2026-12-09). No name is asked: Shifts Buddy
+	// with one line of help under the question (Dom, 2026-12-09). No name is asked: Shifts Buddy
 	// holds only Yes or No (Dom, 2026-12-09). Asked on the Sheets step (S2-9), or on
 	// Check and book when there is no Sheets step; `answer` fills it in again when
 	// the volunteer comes back. Also on the moved group's sign-up form (Dec 8),
@@ -11,7 +11,7 @@
 
 <fieldset class="q" aria-describedby="buddy-help">
 	<legend class="l">If somebody is available, would you prefer to go with a buddy or alone?</legend>
-	<p class="help" id="buddy-help">Petitioning alone can feel intimidating, especially the first time. If another volunteer is free for the same shift, we'll try to pair you up. We can't promise a buddy.</p>
+	<p class="help" id="buddy-help">If another volunteer is free for the same shift, we'll try to pair you up.</p>
 	<div class="yn">
 		<input type="radio" id="buddy-yes" name="buddy" value="yes" {form} checked={answer === 'yes'} />
 		<label class="choice" for="buddy-yes">Wants Buddy</label>

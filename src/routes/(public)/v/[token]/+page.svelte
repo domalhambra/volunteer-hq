@@ -478,8 +478,19 @@
 									{/if}
 									{#if m.changeHref}<Button variant="row" href={m.changeHref}>Change to another shift</Button>{/if}
 									<Button variant="row" href={`/v/${data.token}/cant?booking=${encodeURIComponent(m.bookingKey)}`}>I can't make it</Button>
-									<!-- The booking's sheets answer, on the booking sheets screen (Change uses the booking sheets screen, 2026-12-09). -->
-									{#if data.petitionOn}<Button variant="row" href={`/v/${data.token}/sheets?booking=${encodeURIComponent(m.bookingKey)}`}>{m.sheetsAnswered ? 'Change sheets' : 'Do you have sheets for this shift?'}</Button>{/if}
+									<!-- The sheets button names the switch from the booking's answer (Dom, 2026-12-09): have opens the count and the way; need saves sheets in hand at once. -->
+									{#if data.petitionOn}
+										{@const sheetsQs = `booking=${encodeURIComponent(m.bookingKey)}`}
+										{#if m.sheetsAnswer === 'have'}
+											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}&want=need`}>I actually need sheets</Button>
+										{:else if m.sheetsAnswer === 'need'}
+											<form method="POST" action={`/v/${data.token}/sheets?/have&${sheetsQs}`}>
+												<Button variant="row">I actually don't need sheets</Button>
+											</form>
+										{:else}
+											<Button variant="row" href={`/v/${data.token}/sheets?${sheetsQs}`}>Do you have sheets for this shift?</Button>
+										{/if}
+									{/if}
 								</div>
 							{/if}
 						</div>

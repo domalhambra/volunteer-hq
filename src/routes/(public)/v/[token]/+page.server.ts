@@ -232,7 +232,8 @@ export const load: PageServerLoad = async (event) => {
 			place: placeLine(m.shift),
 			sheets: cardLine(m.bookingKey),
 			...tagOf(m.bookingKey),
-			sheetsAnswered: plans.some((p) => p.booking_key === m.bookingKey && p.has && p.has !== 'unsure'),
+			// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
+			sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
 			// Change to another shift: moved groups only (13.4).
 			changeHref: moved ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null
 		})),
@@ -311,6 +312,13 @@ function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, 
 		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
 		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
 	};
+}
+
+/** A booking's sheets answer as its button reads it: sheets in hand (have or print), sheets needed, or none yet. */
+function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
+	if (has === 'have' || has === 'print') return 'have';
+	if (has === 'pickup' || has === 'dropoff') return 'need';
+	return null;
 }
 
 type BuddyAnswer = { answer: 'yes' | 'no' | null };

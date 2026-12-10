@@ -174,8 +174,7 @@ describe('Want a buddy? when booking (2026-12-07 call)', () => {
 		expect(body).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
 		expect(body).toContain('Wants Buddy<');
 		expect(body).toContain('No Buddy Wanted<');
-		expect(body).toContain('Petitioning alone can feel intimidating, especially the first time. If another volunteer is free for the same shift, we');
-		expect(body).toContain('promise a buddy.');
+		expect(body).toMatch(/id="buddy-help">If another volunteer is free for the same shift, we(&#39;|')ll try to pair you up\.<\/p>/);
 		expect(body).toMatch(/aria-describedby="buddy-help"/);
 		expect(body).toMatch(/name="buddy" value="yes"/);
 		expect(body).toMatch(/name="buddy" value="no"/);
