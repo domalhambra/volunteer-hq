@@ -7,9 +7,11 @@
  * Install guide: docs/runbooks/workbook-email-sender.md
  *
  * It reads People, Shifts, Places, Sheet log and Email templates. It writes only
- * People's Email Status column (a chip and a dated note line, after an email)
- * and its own Script Properties (the no-repeat record). Logs carry row numbers
- * and counts, never a name, an email or a link.
+ * Shifts' Emails sent cells (the no-repeat record: a chip and a dated note line
+ * per email, sent or not), Shifts' Status cells moved by the confirmation move,
+ * and People's Email Status column (a chip and a dated note line, after an
+ * email). Script Properties hold only the baseline date and the failure email's
+ * date. Logs carry row numbers and counts, never a name, an email or a link.
  */
 
 var EMAILS_TABS = {
@@ -30,6 +32,7 @@ function runEmails() {
 		return;
 	}
 	try {
+		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
 		emailsRun_(false);
 	} catch (err) {
 		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
@@ -38,17 +41,55 @@ function runEmails() {
 	}
 }
 
-/** The edit trigger: acts only on edits to Shifts. Bookings the app writes come by the timed trigger. */
+/**
+ * The edit trigger: acts only on edits to Shifts and the Sheet log. Through
+ * runEmails it runs the confirmation move first, then the emails, so a date
+ * typed in Drop-off/pickup scheduled sends the confirmation in the same run.
+ * Bookings and dates the app writes come by the timed trigger.
+ */
 function onEditEmails(e) {
 	var sheet = e && e.range && e.range.getSheet();
-	if (!sheet || sheet.getName() !== EMAILS_TABS.shifts) return;
+	var name = sheet && sheet.getName();
+	if (name !== EMAILS_TABS.shifts && name !== EMAILS_TABS.sheetLog) return;
 	runEmails();
 }
 
 /**
- * Run once by the installer. First, once only, the baseline: everything already
- * due is recorded as done and nobody is emailed. Then it removes this script's
- * own old triggers (only those calling runEmails or onEditEmails) and adds two.
+ * The confirmation move (emailsConfirmMoves): writes "Confirmed, sheets
+ * scheduled" to the Status of each Tentative Shifts row, not yet started, whose
+ * Stack ID names a Sheet log row with a date in Drop-off/pickup scheduled. Never
+ * over a formula. Returns how many rows it moved. Safe to run again: a moved row
+ * is no longer Tentative.
+ */
+function emailsApplyConfirmMoves_(ss) {
+	var shiftsGrid = emailsGrid_(ss, EMAILS_TABS.shifts);
+	var sheetLog = emailsGrid_(ss, EMAILS_TABS.sheetLog);
+	if (!shiftsGrid || !sheetLog) return 0;
+	var c = emailsShiftColumns(shiftsGrid.values[0]);
+	if (c.missing.length || c.stackId < 0) return 0;
+	var rows = emailsConfirmMoves(emailsReadShifts(shiftsGrid), emailsReadStacks(sheetLog), emailsNow_());
+	var moved = [];
+	rows.forEach(function (row) {
+		var cell = shiftsGrid.sheet.getRange(row, c.status + 1);
+		if (String(cell.getFormula() || '').trim() !== '') {
+			console.log('Volunteer emails: Shifts row ' + row + ' Status holds a formula; not moved.');
+			return;
+		}
+		cell.setValue(EMAILS_CONFIRMED_SCHEDULED);
+		moved.push(row);
+	});
+	if (moved.length) {
+		SpreadsheetApp.flush();
+		console.log('Volunteer emails: moved to Confirmed, sheets scheduled: Shifts rows ' + moved.join(', ') + '.');
+	}
+	return moved.length;
+}
+
+/**
+ * Run once by the installer. First, once only, the confirmation move and then
+ * the baseline: everything already due gets its Emails sent chip with the note
+ * "not sent, baseline", and nobody is emailed. Then it removes this script's own
+ * old triggers (only those calling runEmails or onEditEmails) and adds two.
  */
 function installEmailTriggers() {
 	var lock = LockService.getScriptLock();
@@ -58,6 +99,7 @@ function installEmailTriggers() {
 		if (props.getProperty(EMAILS_BASELINE_KEY)) {
 			console.log('Volunteer emails: the baseline was already done; skipped.');
 		} else {
+			emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
 			emailsRun_(true);
 			props.setProperty(EMAILS_BASELINE_KEY, emailsNow_().date);
 		}
@@ -135,6 +177,7 @@ function emailsLoad_(ss) {
 		people: people,
 		peopleSheet: peopleSheet,
 		shiftsGrid: shiftsGrid,
+		shiftColumns: shiftColumns,
 		shifts: emailsReadShifts(shiftsGrid),
 		addresses: places ? emailsReadAddresses(places.values) : {},
 		stacks: sheetLog ? emailsReadStacks(sheetLog) : {}
@@ -143,12 +186,14 @@ function emailsLoad_(ss) {
 
 /**
  * One run. With `baseline`, every due email is recorded as done and nobody is
- * emailed, whatever the modes say; it throws when a tab cannot be read, so the
- * triggers are not installed before the baseline is done.
+ * emailed, whatever the modes say; it throws when a tab cannot be read or
+ * Shifts has no Emails sent column, so the triggers are not installed before
+ * the baseline is done.
  */
 function emailsRun_(baseline) {
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var data = emailsLoad_(ss);
+	if (!data.error && baseline && data.shiftColumns.sent < 0) data.error = 'Shifts is missing the Emails sent column.';
 	if (data.error) {
 		if (baseline) throw new Error(data.error);
 		emailsFail_(data.error);
@@ -161,7 +206,6 @@ function emailsRun_(baseline) {
 		return;
 	}
 	var sendAsOk = !baseline && anyOn ? emailsSendAsOk_(t) : true;
-	var props = PropertiesService.getScriptProperties();
 	var now = emailsNow_();
 	var plan = emailsPlan({
 		templates: t,
@@ -169,7 +213,6 @@ function emailsRun_(baseline) {
 		people: data.people,
 		addresses: data.addresses,
 		stacks: data.stacks,
-		done: emailsDoneSet(props.getProperties()),
 		now: now,
 		sendAsOk: sendAsOk,
 		baseline: baseline
@@ -178,18 +221,34 @@ function emailsRun_(baseline) {
 	var counts = { sent: 0, drafted: 0, marked: 0, held: 0, failed: 0 };
 	var held = {};
 	var failedRows = [];
-	var marks = {};
+	var unrecordedRows = [];
 	var quotaOut = false;
+	var bookedRows = {};
+	var sentCol = data.shiftColumns.sent + 1;
+	function holdStep(s, why) {
+		(held[why] = held[why] || []).push(s.shiftRow);
+		counts.held++;
+	}
 	for (var i = 0; i < plan.steps.length; i++) {
 		var s = plan.steps[i];
-		if (s.act === 'mark') {
-			marks[s.bucket] = emailsAddToken(marks[s.bucket] || props.getProperty(s.bucket), s.token);
-			counts.marked++;
+		if (s.act === 'hold') {
+			holdStep(s, s.why);
 			continue;
 		}
-		if (s.act === 'hold') {
-			(held[s.why] = held[s.why] || []).push(s.shiftRow);
-			counts.held++;
+		var record = data.shiftsGrid.sheet.getRange(s.shiftRow, sentCol);
+		if (String(record.getFormula() || '').trim() !== '') {
+			console.log('Volunteer emails: Shifts row ' + s.shiftRow + ' Emails sent holds a formula; held.');
+			holdStep(s, 'no-record');
+			continue;
+		}
+		if (s.act === 'mark') {
+			// A reminder is left out only once You're booked really went for that row in this run.
+			if (s.outcome === 'not sent, booked' && !bookedRows[s.shiftRow]) {
+				holdStep(s, 'booked-failed');
+				continue;
+			}
+			emailsRecord_(record, s.key, s.outcome, now.date);
+			counts.marked++;
 			continue;
 		}
 		if (quotaOut) continue;
@@ -199,27 +258,29 @@ function emailsRun_(baseline) {
 			quotaOut = true;
 			continue;
 		}
+		var outcome;
 		try {
-			var outcome = emailsDeliver_(mode, s.mail);
-			counts[outcome]++;
-			// The record first, straight after the email, so a run that stops never sends twice.
-			props.setProperty(s.bucket, emailsAddToken(marks[s.bucket] || props.getProperty(s.bucket), s.token));
-			delete marks[s.bucket];
-			emailsChip_(data.peopleSheet, data.people.columns, s.person.row, s.key, outcome, now.date);
-			SpreadsheetApp.flush();
-			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
+			outcome = emailsDeliver_(mode, s.mail);
 		} catch (err) {
 			counts.failed++;
 			failedRows.push(s.shiftRow);
 			console.log('Volunteer emails: ' + s.key + ' for Shifts row ' + s.shiftRow + ' failed: ' + emailsErrorKind_(err) + '.');
+			continue;
+		}
+		counts[outcome]++;
+		if (s.key === 'booked') bookedRows[s.shiftRow] = true;
+		try {
+			// The record first, straight after the email, so a run that stops never sends twice.
+			emailsRecord_(record, s.key, outcome, now.date);
+			SpreadsheetApp.flush();
+			emailsChip_(data.peopleSheet, data.people.columns, s.person.row, s.key, outcome, now.date);
+			SpreadsheetApp.flush();
+			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
+		} catch (err) {
+			unrecordedRows.push(s.shiftRow);
+			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + ', but the record failed: ' + emailsErrorKind_(err) + '.');
 		}
 	}
-	Object.keys(marks).forEach(function (bucket) {
-		props.setProperty(bucket, marks[bucket]);
-	});
-	emailsStaleBuckets(props.getKeys(), now.date).forEach(function (k) {
-		props.deleteProperty(k);
-	});
 
 	console.log(
 		'Volunteer emails' + (baseline ? ' baseline' : '') + ': ' + counts.sent + ' sent, ' + counts.drafted + ' drafted, ' +
@@ -231,6 +292,7 @@ function emailsRun_(baseline) {
 	var report = plan.problems.map(function (p) { return p.words; });
 	if (held['send-as']) report.push('The script is not running as the send as address on Email templates, so nothing was drafted or sent.');
 	if (failedRows.length) report.push('Gmail refused emails for Shifts rows ' + failedRows.join(', ') + '. Check the email address of the volunteer on those rows.');
+	if (unrecordedRows.length) report.push('Emails went for Shifts rows ' + unrecordedRows.join(', ') + ', but their Emails sent cells could not be written. Add the chip by hand, or the email goes again.');
 	if (report.length) emailsFail_(report.join('\n'));
 }
 
@@ -242,6 +304,15 @@ function emailsDeliver_(mode, mail) {
 	}
 	GmailApp.createDraft(mail.to, mail.subject, mail.body);
 	return 'drafted';
+}
+
+/**
+ * The no-repeat record: adds the email's chip to a Shifts row's Emails sent
+ * cell, keeping its other chips, and the note line "<chip> <outcome> <date>".
+ */
+function emailsRecord_(cell, key, outcome, today) {
+	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].shiftChip));
+	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today)));
 }
 
 /** Adds the email's chip and a dated note line to the person's Email Status cell, unless it holds a formula. */
