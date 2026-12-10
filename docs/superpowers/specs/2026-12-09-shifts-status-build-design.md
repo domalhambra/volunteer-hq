@@ -31,11 +31,11 @@ Asked and plain Confirmed leave the dropdown.
 Shifts I "Day-before call" (Reached, Left message) becomes **Emails sent**. Day-before calls are gone.
 
 - The cell is a multi-select chip dropdown with three chips: **Confirmation**, **Day-before**, **After-shift**.
-- Each chip the script writes also adds a dated line to the cell's note, like People AD Email Status: "Confirmation sent 2026-12-10" or "Day-before drafted 2026-12-11".
+- Each chip the script writes also adds a dated line to the cell's note, like People AD Email Status: "Confirmation sent 2026-12-10", "Day-before drafted 2026-12-11" or "After-shift not sent, Off 2026-12-12".
 - The chips are the script's no-repeat record for Shifts emails. They replace the Script Properties record (`emailsDone:` buckets) and `emailsToken`.
 - A chip on the row means that email will not go. Clearing a chip resends it on the next run, if it is still due. Adding a chip by hand blocks it.
-- A mode that is Off writes no chip. The email simply does not go, and a later switch to Draft or Send sends what is due at that moment. Before switching Confirmation on, Lea adds the Confirmation chip to any row that should not get one.
-- The install baseline (`installEmailTriggers`) writes no Shifts chips. Every Shifts email has been Off since the start, so nothing has gone, and nothing should be marked as gone. Dom confirmed, with "Off writes nothing" (2026-12-09).
+- A mode that is Off still marks the email as done, as today (Dom, 2026-12-09: keep the old rule). The script adds the chip, and the note line says "not sent, Off" with the date. So an email that came due while its mode was Off never goes later. To send one anyway, Lea clears that chip after switching the mode on.
+- The install baseline (`installEmailTriggers`) works as today: everything already due gets its chip, with the note "not sent, baseline".
 - A copied row starts blank. `reopenCancelledSpot_` and Repeat last week leave Emails sent empty, and the app clears it when it fills an open row with a person.
 - One edge stays. If Lea types a different volunteer over a row that already has chips, the chips block the new person's emails. The fix is to clear the chips; the I1 note says so.
 - The header gets the "sends email" fill (section 7).

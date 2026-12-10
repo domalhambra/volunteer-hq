@@ -2,7 +2,7 @@
 
 Spec: `docs/superpowers/specs/2026-12-09-shifts-status-build-design.md`. Branch: `claude/status-build-563e18`, based on PR #85's branch `claude/pi-vhqgran-areafirst`. The Apps Script is a separate project, pushed with clasp; its repo is outside this one.
 
-**Gate:** nothing below starts until Dom says yes to the spec, including the Sheet log header names (spec section 4) and the two "Dom to confirm" items (the Pencil-in lapse, and the baseline writing no chips).
+**Gate:** nothing below starts until Dom says yes to the spec, including the Sheet log header names (spec section 4) and Dom's answers of 2026-12-09 (the Pencil-in lapse goes; Off still marks as done).
 
 ## Who does what
 
@@ -21,7 +21,7 @@ Workers run with `WORKER_ENGINE=pi`, parent name `status`, per `docs/runbooks/pi
 
 ## Done for the build
 
-- B1 to B4 merged on this branch and in the script repo, with tests for: every status word read and written; the confirmation move (stack match, Tentative only, future only, no Stack ID left alone); chips as the record (a chip blocks, a cleared chip resends, Off writes nothing, the baseline writes nothing for Shifts); the merged reminder to all held; no You're booked for Tentative; E never written; the new stage words.
+- B1 to B4 merged on this branch and in the script repo, with tests for: every status word read and written; the confirmation move (stack match, Tentative only, future only, no Stack ID left alone); chips as the record (a chip blocks, a cleared chip resends, Off writes a "not sent" chip, the baseline writes chips); the merged reminder to all held; no You're booked for Tentative; E never written; the new stage words.
 - `npm test`, `npm run check` and `npm run build` pass, and the output is in the session log.
 - Nothing pushed, merged or clasp-pushed without Dom's yes.
 
@@ -42,6 +42,6 @@ Rule: a renamed or removed header goes into the sheet only after the app that re
 11. **Email templates**: merge the two reminder rows into one (reminder-confirmed's text under the reminder key); the rest of the template audit is work plan step 9.
 12. **The "sends email" fill** on the five header cells, and its colour key entry.
 13. **Developer Decoded** text.
-14. **Verify**: read the workbook with the app (no problems listed for unknown status or missing header); run the script's run once by hand with every mode Off and check that it writes no chips and moves only what it should.
+14. **Verify**: read the workbook with the app (no problems listed for unknown status or missing header); run the script's run once by hand with every mode Off and check that it writes only "not sent, Off" chips and moves only what it should.
 
 Steps 5 to 13 run in one sitting, after step 3 and step 7 are both live. Turning any email mode on is not in this plan.
