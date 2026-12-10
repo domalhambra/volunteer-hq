@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
-import { needsFor } from '../../src/lib/server/app/needs';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor, jar, outcome } from '../helpers/event';
@@ -323,13 +322,26 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 	const loadAt = async (query = '') => signup.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new${query}`, signedOut: true }));
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 
+	test('a ticked place is starred and the legend shows; an evening filter leaves no priority spot and no legend', async () => {
+		await move();
+		await db.update(schema.place).set({ priority: true }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.source_key, 'place:test plaza')));
+		const all = text(html(await loadAt('?when=2w'), null));
+		expect(html(await loadAt('?when=2w'), null)).toMatch(/aria-label="Priority"[^>]*>★/);
+		expect(all).toContain('★ Priority shift: please consider these first.');
+		const eve = html(await loadAt('?when=2w&tod=eve'), null);
+		expect(eve).not.toContain('aria-label="Priority"');
+		expect(text(eve)).not.toContain('Priority shift');
+	});
+
 	test('the sign-up page lists spots with the same filters and count', async () => {
 		await move();
 		const data = (await loadAt('?when=2w')) as { spots: { key: string }[]; total: number };
 		const body = html(data, null);
 		expect(text(body)).toContain('Pick spots');
 		expect(text(body)).toContain('You can skip this');
-		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Mornings', 'Afternoons', 'Evenings', 'Part of town']) expect(text(body)).toContain(w);
+		for (const w of ['Next 3 days', 'This week', 'Next 2 weeks', 'Mornings', 'Afternoons', 'Evenings']) expect(text(body)).toContain(w);
+		// Part of town gave way to Ward (2026-12-09); with no place in a ward, there is no Ward filter.
+		expect(text(body)).not.toContain('Part of town');
 		expect(text(body)).toContain(`Showing ${data.spots.length} of ${data.total} open spots`);
 		expect(data.spots.map((s) => s.key)).toContain(PLAZA_FRI);
 		// One form carries the About you fields and the spots, with one primary key.
@@ -345,13 +357,36 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 		noKeys(body);
 	});
 
+	test('the Ward filter offers All and each ward with an open spot, and narrows the spots', async () => {
+		await move();
+		// Made-up: Test Plaza's Area is a ward; the other places name none.
+		await db.update(schema.place).set({ area: 'Ward 6' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, 'Test Plaza')));
+		const data = (await loadAt('?when=2w')) as { spots: { key: string; ward: string | null }[]; wards: string[] };
+		expect(data.wards).toEqual(['Ward 6']);
+		expect(data.spots.find((s) => s.key === PLAZA_FRI)?.ward).toBe('Ward 6');
+		const body = html(data, null);
+		expect(body).toMatch(/<button[^>]*value="ward:6"[^>]*>Ward 6<\/button>/);
+		expect(body).toMatch(/<button[^>]*value="ward:"[^>]*>All<\/button>/);
+		const six = (await loadAt('?when=2w&ward=6')) as { spots: { key: string }[]; query: { ward: string | null } };
+		expect(six.query.ward).toBe('Ward 6');
+		expect(six.spots.map((s) => s.key)).toEqual([PLAZA_FRI]);
+		const two = (await loadAt('?when=2w&ward=2')) as { spots: unknown[]; wards: string[] };
+		expect(two.spots).toEqual([]);
+		// The chosen ward stays a key even with nothing in it, so it reads as chosen.
+		expect(two.wards).toEqual(['Ward 2', 'Ward 6']);
+		// The form's filter key does the same, with the other filters kept.
+		const posted = returned<{ spots: { key: string }[]; query: object }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'am', ward: '', filter: 'ward:6' }));
+		expect(posted.query).toEqual({ when: '2w', tod: 'am', ward: 'Ward 6' });
+		expect(posted.spots.map((s) => s.key)).toEqual([PLAZA_FRI]);
+	});
+
 	test('a filter key submits the form: what was typed stays, the filter applies, and nothing typed goes in the address', async () => {
 		await move();
-		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest', 'Southeast'], when: '2w', tod: 'any', part: '' };
+		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest', 'Southeast'], when: '2w', tod: 'any', ward: '' };
 		const r = await post({ ...typed, filter: 'tod:pm' });
 		expect(r.thrown).toBeUndefined();
-		const got = returned<{ name: string; email: string; phone: string; note: string; areas: string[]; query: { when: string; tod: string; part: string | null }; spots: { start: string }[]; total: number }>(r);
-		expect(got).toMatchObject({ name: typed.name, email: typed.email, phone: typed.phone, note: typed.note, areas: typed.area, query: { when: '2w', tod: 'pm', part: null } });
+		const got = returned<{ name: string; email: string; phone: string; note: string; areas: string[]; query: { when: string; tod: string; ward: string | null }; spots: { start: string }[]; total: number }>(r);
+		expect(got).toMatchObject({ name: typed.name, email: typed.email, phone: typed.phone, note: typed.note, areas: typed.area, query: { when: '2w', tod: 'pm', ward: null } });
 		const all = (await loadAt('?when=2w')) as { spots: unknown[]; total: number };
 		// The one open spot is a morning one: Afternoons shows none of it, and Mornings shows it.
 		expect(all.spots.length).toBeGreaterThan(0);
@@ -376,7 +411,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 	test('the filter keys are buttons in the sign-up form, not links, and Enter in a field still signs up', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(body.match(/<button[^>]*name="filter"/g)!.length).toBeGreaterThanOrEqual(11);
+		expect(body.match(/<button[^>]*name="filter"/g)!.length).toBeGreaterThanOrEqual(7);
 		expect(body).not.toMatch(/<a[^>]*href="\?when=/);
 		expect(body).not.toMatch(/<a[^>]*href="\?[^"]*tod=/);
 		expect(body.match(/<form /g)).toHaveLength(1);
@@ -387,7 +422,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 
 	test('a filter that matches nothing still leaves one Sign me up key', async () => {
 		await move();
-		const r = returned<{ spots: unknown[]; total: number; query: object }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', part: '', filter: 'tod:pm' }));
+		const r = returned<{ spots: unknown[]; total: number; query: object }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', ward: '', filter: 'tod:pm' }));
 		expect(r.spots).toEqual([]);
 		const body = html(await loadAt('?when=2w'), r);
 		expect(text(body)).toContain('No open spots match');
@@ -408,7 +443,7 @@ describe('the sign-up page says who it is for, lists spots, and says what happen
 
 	test('a filter keeps a checked spot it hides, as a hidden field', async () => {
 		await move();
-		const r = returned<{ spots: unknown[]; picked: string[] }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', part: '', shift: PLAZA_FRI, filter: 'tod:pm' }));
+		const r = returned<{ spots: unknown[]; picked: string[] }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', when: '2w', tod: 'any', ward: '', shift: PLAZA_FRI, filter: 'tod:pm' }));
 		expect(r.spots).toEqual([]);
 		expect(r.picked).toEqual([PLAZA_FRI]);
 		const body = html(await loadAt('?when=2w'), r);
@@ -505,15 +540,18 @@ describe('the sign-up page: filters without a name, more days, overlaps and the 
 
 	test('every filter key skips the browser checks, so a filter works before a name is typed', async () => {
 		await move();
-		const body = html(await loadAt('?when=3d'), null);
+		await db.update(schema.place).set({ area: 'Ward 6' }).where(and(eq(schema.place.org_id, orgId), eq(schema.place.name, 'Test Plaza')));
+		const body = html(await loadAt('?when=2w'), null);
 		const keys = body.match(/<button[^>]*name="filter"[^>]*>/g)!;
-		expect(keys.length).toBeGreaterThanOrEqual(11);
+		// When 3, Time of day 4, Ward 2 (All, Ward 6).
+		expect(keys.length).toBeGreaterThanOrEqual(9);
+		expect(keys.some((k) => k.includes('value="ward:6"'))).toBe(true);
 		for (const k of keys) expect(k, k).toContain('formnovalidate');
 	});
 
 	test('a filter post with no name and half an email is handled as a filter', async () => {
 		await move();
-		const r = await post({ name: '', email: 'half@', when: '2w', tod: 'any', part: '', filter: 'tod:am' });
+		const r = await post({ name: '', email: 'half@', when: '2w', tod: 'any', ward: '', filter: 'tod:am' });
 		expect(r.thrown).toBeUndefined();
 		expect(returned<{ filtered: boolean; query: { tod: string } }>(r)).toMatchObject({ filtered: true, query: { tod: 'am' } });
 		expect((await db.select().from(schema.person)).find((p) => p.email === 'half@')).toBeUndefined();
@@ -528,7 +566,7 @@ describe('the sign-up page: filters without a name, more days, overlaps and the 
 		expect(more).toContain('value="when:week"');
 		expect(more).toContain('formnovalidate');
 		expect(more).toContain('form="join-form"');
-		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest'], when: '3d', tod: 'any', part: '' };
+		const typed = { name: 'Rowan Placeholder', email: 'rowan@example.org', phone: '2025550142', note: 'Weekends are best', area: ['Northwest'], when: '3d', tod: 'any', ward: '' };
 		const r = returned<{ name: string; email: string; query: { when: string }; picked: string[]; areas: string[] }>(await post({ ...typed, shift: PLAZA_FRI, filter: 'when:week' }));
 		expect(r).toMatchObject({ name: typed.name, email: typed.email, query: { when: 'week' }, picked: [PLAZA_FRI], areas: ['Northwest'] });
 		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
@@ -667,7 +705,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 		for (const table of [schema.sheet_run, schema.sheet_request, schema.person, schema.signup_answer]) {
 			expect(JSON.stringify(await db.select().from(table))).not.toContain('Sample St');
 		}
-		expect(text(html(s.data, null))).toContain("You'll hear from us to schedule drop-off.");
+		expect(text(html(s.data, null))).toContain("You'll hear from us soon to schedule drop-off.");
 		expect(text(html(await loadAt('?when=2w'), null))).toContain('I will need them dropped off');
 	});
 
@@ -709,7 +747,7 @@ describe('the sign-up page asks about petition sheets (S18, S1)', () => {
 
 });
 
-describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
+describe('the sign-up form asks the buddy question (Dec 8)', () => {
 	const move = () => db.update(schema.org).set({ mode: 'moved' }).where(eq(schema.org.id, orgId));
 	const loadAt = async (query = '') => signup.load(await eventFor(db, orgId, { params: { slug: SLUG }, path: `/join/${SLUG}/new${query}`, signedOut: true }));
 	const signUp = async (form: Record<string, string | string[]>) => {
@@ -723,53 +761,22 @@ describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
 	const personOf = async (email: string) => (await db.select().from(schema.person).where(eq(schema.person.email, email)))[0];
 	const bookingOf = async (key: string) =>
 		(await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, key), eq(schema.booking.shift_key, PLAZA_FRI))))[0];
-	const asksOn = async (key: string) => {
-		const { personToken } = await import('../../src/lib/server/app/tokens');
-		const token = await personToken(db, orgId, key);
-		return (await own.load((await eventFor(db, orgId, { params: { token }, path: `/v/${token}`, signedOut: true })) as never)) as { buddyAsks: { first: string; shiftKey: string }[] };
-	};
-	const devonName = async () => (await db.select().from(schema.person).where(eq(schema.person.source_key, DEVON)))[0].name!;
-	const groupRow = async () => (await db.select().from(schema.org).where(eq(schema.org.id, orgId)))[0];
 
-	test('the form shows Want a buddy? with Yes, No and the optional name box, in the sign-up form', async () => {
+	test('the form shows the buddy question with no name box (Dom, 2026-12-09), in the sign-up form', async () => {
 		await move();
 		const body = html(await loadAt('?when=2w'), null);
-		expect(text(body)).toContain('Want a buddy?');
-		expect(text(body)).toContain('Anyone in mind? (optional)');
+		expect(text(body)).toContain('If somebody is available, would you prefer to go with a buddy or alone?');
+		expect(text(body)).not.toContain('Anyone in mind?');
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*form="join-form"/);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="no"[^>]*form="join-form"/);
-		expect(body).toMatch(/<input[^>]*name="mate"[^>]*form="join-form"/);
+		expect(body).not.toMatch(/name="mate"/);
 		expect(body).not.toMatch(/name="buddy"[^>]*checked/);
 		expect(primaries(body)).toBe(1);
 	});
 
-	test('Yes with a name saves the answer and Requested buddy; the match shows only on the buddy\'s own link', async () => {
+	test('Yes, No, and no answer; a posted name is ignored', async () => {
 		await move();
-		const devon = await devonName();
-		const data = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: ` ${devon} ` });
-		const rowan = await personOf('rowan@example.org');
-		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
-		expect(rowan.requested_buddy).toBe(devon);
-		// The same thanks matched or not, and no name on the page.
-		expect(data.buddy).toBe("Thanks. We'll try to put you on the same shift.");
-		const body = text(html(data, null));
-		expect(body).toContain("Thanks. We'll try to put you on the same shift.");
-		expect(body).not.toContain(devon.split(' ')[0]);
-		expect((await asksOn(DEVON)).buddyAsks).toMatchObject([{ first: 'Rowan', shiftKey: PLAZA_FRI }]);
-		expect(JSON.stringify(await asksOn(rowan.source_key))).not.toContain(devon);
-	});
-
-	test('a name that matches no one goes to Updates, never to a volunteer, with the same thanks', async () => {
-		await move();
-		const data = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' });
-		expect(data.buddy).toBe("Thanks. We'll try to put you on the same shift.");
-		expect((await needsFor(db, await groupRow(), new Date())).items.filter((i) => i.kind === 'buddy')).toHaveLength(1);
-		for (const key of [DEVON, AVERY]) expect((await asksOn(key)).buddyAsks).toEqual([]);
-	});
-
-	test('Yes with no name, No, and no answer', async () => {
-		await move();
-		const yes = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: '  ' });
+		const yes = await signUp({ name: 'Rowan Placeholder', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' });
 		const rowan = await personOf('rowan@example.org');
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
@@ -792,15 +799,14 @@ describe('the sign-up form asks Want a buddy? (Dec 8)', () => {
 		expect(data.buddy).toBeNull();
 	});
 
-	test('an error or a filter keeps the buddy answer and the name', async () => {
+	test('an error or a filter keeps the buddy answer', async () => {
 		await move();
-		const failed = returned<{ error: string; buddy: string; mate: string }>(await post({ name: '', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes', mate: 'Sammy S.' }));
-		expect(failed).toMatchObject({ error: 'Write your name.', buddy: 'yes', mate: 'Sammy S.' });
+		const failed = returned<{ error: string; buddy: string }>(await post({ name: '', email: 'rowan@example.org', shift: PLAZA_FRI, buddy: 'yes' }));
+		expect(failed).toMatchObject({ error: 'Write your name.', buddy: 'yes' });
 		const body = html(await loadAt('?when=2w'), failed);
 		expect(body).toMatch(/<input[^>]*name="buddy" value="yes"[^>]*checked/);
-		expect(body).toMatch(/<input[^>]*name="mate"[^>]*value="Sammy S\."/);
-		const filtered = returned<{ buddy: string; mate: string }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', buddy: 'no', when: '2w', tod: 'any', part: '', filter: 'tod:am' }));
-		expect(filtered).toMatchObject({ buddy: 'no', mate: '' });
+		const filtered = returned<{ buddy: string }>(await post({ name: 'Rowan Placeholder', email: 'rowan@example.org', buddy: 'no', when: '2w', tod: 'any', ward: '', filter: 'tod:am' }));
+		expect(filtered).toMatchObject({ buddy: 'no' });
 		expect(html(await loadAt('?when=2w'), { ...filtered, filtered: true })).toMatch(/<input[^>]*name="buddy" value="no"[^>]*checked/);
 		expect((await db.select().from(schema.booking).where(eq(schema.booking.source, 'signup'))).length).toBe(0);
 	});

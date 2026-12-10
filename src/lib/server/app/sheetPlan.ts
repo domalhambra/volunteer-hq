@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { SHEET_LOG_TAB } from '../sync/outbox';
+import { knownCell, SHEET_LOG_TAB } from '../sync/outbox';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type GiverKind, type ReturnHow, type SheetHas } from '../db/schema';
@@ -17,6 +17,7 @@ import { deleteTracked, inGroup, insertTracked, newBatch, updateTracked } from '
 import { replaceFlagged } from './runFlags';
 import { appEdits, writesWorkbook, type Mode } from './mode';
 import { isCount } from '../../schedule/counts';
+import { reached } from './moreSheets';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
 type StackRow = typeof schema.sheet_stack.$inferSelect;
@@ -77,13 +78,40 @@ async function bookingsFor(
  * several. A stack an "I need more sheets" ask made is the ask's alone: no
  * plan joins it, so the ask's count never surfaces under a later booking and
  * an Undo of the ask never removes a stack a plan points to (C1, B1 M6).
+ * A pickup or drop-off answer that would otherwise start a new Sheet log row
+ * joins the open ask instead and rewrites it (`askToJoin`, 2026-12-09).
+ * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
+ * organizer links it again, so no new answer joins it: the answer opens a new
+ * stack that claims its own row (2026-12-09).
  */
 async function openStack(t: Db, orgId: string, personKey: string): Promise<StackRow | null> {
 	const st = schema.sheet_stack;
 	const scoped = forOrg(t, orgId);
-	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at)));
+	const open = await scoped.select(st, and(eq(st.person_key, personKey), isNull(st.closed_at), isNull(st.unlinked_at)));
 	const asked = new Set((await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.person_key, personKey))).map((a) => a.stack_id));
 	return open.filter((s) => !asked.has(s.id)).sort((a, b) => b.opened_at.getTime() - a.opened_at.getTime())[0] ?? null;
+}
+
+/**
+ * The person's newest open "I need more sheets" ask that a need answer on a
+ * booking joins, with its stack, or null (Change uses the booking sheets
+ * screen, 2026-12-09). Synced groups only: the ask has a stack there. The ask
+ * has no giver named, no blank sheets have reached the person since it
+ * (`reached`, the tag's rule), and its stack is open and linked to a Sheet log
+ * row that shows no Delivered on, so a given ask or a delivered lot is never
+ * rewritten.
+ */
+async function askToJoin(t: Db, group: typeof schema.org.$inferSelect, personKey: string, now: Date): Promise<{ ask: typeof schema.sheet_ask.$inferSelect; stack: StackRow } | null> {
+	if (!writesWorkbook(group.mode)) return null;
+	const scoped = forOrg(t, group.id);
+	const sa = schema.sheet_ask;
+	const ask = (await scoped.select(sa, and(eq(sa.person_key, personKey), isNull(sa.closed_at)))).sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0];
+	if (!ask?.stack_id || ask.assigned_at) return null;
+	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id));
+	if (!stack || stack.closed_at || stack.unlinked_at || !stack.sheet_log_id) return null;
+	if (!blank(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on'))) return null;
+	if (await reached(t, group, ask, now)) return null;
+	return { ask, stack };
 }
 
 /** Writes each stack's Sheet log cells in a synced group (a pickup or drop-off answer at once, 2026-12-09). Answers whether anything was queued. */
@@ -158,7 +186,28 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	const note = (change: string) => (first ??= change);
 
 	let stack = await openStack(t, orgId, person.source_key);
-	if (!stack) {
+	// One request (2026-12-09): a pickup or drop-off answer that would start a Sheet log row of its own joins the
+	// person's open "I need more sheets" ask instead, and the ask takes the answer's count and way, so the Sheet log
+	// keeps one row for the one request. The ask reads as asked now, which also keeps an Undo of the ask from
+	// removing the stack this plan now points to (B1 M6): the ask has changed since, so that Undo is refused.
+	const joined = (a.has === 'pickup' || a.has === 'dropoff') && !stack?.sheet_log_id ? await askToJoin(t, group, person.source_key, now) : null;
+	if (joined) {
+		stack = joined.stack;
+		const count = a.sheets ?? joined.ask.count;
+		const upd = await updateTracked(
+			t,
+			orgId,
+			{ ...who, words: `${short} asks for ${count} ${count === 1 ? 'sheet' : 'sheets'} more, ${a.has === 'pickup' ? 'to pick up' : 'to be dropped off'}.` },
+			'sheet_ask',
+			joined.ask.id,
+			{ count, how: a.has, asked_at: now }
+		);
+		if (upd) note(upd.change);
+		if (stack.sheets !== count) {
+			const st = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${count}.` }, 'sheet_stack', stack.id, { sheets: count });
+			if (st) note(st.change);
+		}
+	} else if (!stack) {
 		const made = await insertTracked(t, orgId, { ...who, words: `A stack of sheets for ${short}.` }, 'sheet_stack', {
 			person_key: person.source_key,
 			sheets: a.sheets,
@@ -182,6 +231,8 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 
 	const shifts = await scoped.select(schema.shift, inArray(schema.shift.source_key, bookings.map((b) => b.shift_key)));
 	const wanted: string[] = [];
+	// A plan leaving an ask's stack: that stack is written again, so its row reads the ask alone.
+	const left = new Set<string>();
 	let words = '';
 	for (const b of bookings) {
 		const shiftDate = shifts.find((s) => s.source_key === b.shift_key)?.date ?? null;
@@ -200,6 +251,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		// A plan left on this key by someone the row held before is never written over (2026-12-07).
 		await releaseBookingKey(t, orgId, b.source_key, person.source_key);
 		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
+		if (had?.stack_id && had.stack_id !== stack.id && (await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.stack_id, had.stack_id))).length > 0) left.add(had.stack_id);
 		// The way back already chosen stays; otherwise it follows how the sheets come (P3).
 		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt });
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
@@ -312,7 +364,7 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		}
 	}
 
-	if (await syncStacks(t, orgId, group.mode, [stack.id])) sent.queued = true;
+	if (await syncStacks(t, orgId, group.mode, [stack.id, ...left])) sent.queued = true;
 	for (const b of bookings) if ((await queuePlanCells(t, orgId, b.source_key)).length > 0) sent.queued = true;
 	// Every save writes at least one plan line (an identical save too), so Undo always has a line.
 	if (!first) throw new Error('a sheets answer wrote no history line');

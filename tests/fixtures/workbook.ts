@@ -30,7 +30,7 @@ export const PEOPLE_HEADERS = [
 	'Next step',
 	"Ankit's category",
 	'Volunteer prospect',
-	'Wants to petition near',
+	'Preferred areas to volunteer',
 	'Home quadrant',
 	'Home address',
 	'ZIP',
@@ -52,9 +52,8 @@ export const SHIFTS_HEADERS = [
 	'Spots',
 	'Volunteer',
 	'Status',
-	'Day-before call',
+	'Emails sent',
 	'Notes',
-	'Caller',
 	'Signatures reported'
 ] as const;
 export const SHEET_LOG_HEADERS = [
@@ -62,14 +61,14 @@ export const SHEET_LOG_HEADERS = [
 	'Status',
 	'Circulator',
 	'Sheets',
-	'Plan to deliver',
+	'Drop-off/pickup scheduled',
 	'Delivered on',
 	'Who delivers',
-	'Deliver to',
-	'Due back',
-	'Picked up on',
-	'Who picks up',
-	'Pick up at',
+	'Handoff location',
+	'Collection scheduled',
+	'Collected on',
+	'Who collects',
+	'Collect at',
 	'Reported on shifts',
 	'Signatures counted',
 	'Signatures verified',
@@ -87,7 +86,7 @@ const people = [
 		'Next step': 'Ask for Thursday',
 		"Ankit's category": 'A',
 		'Volunteer prospect': true,
-		'Wants to petition near': 'Example Market',
+		'Preferred areas to volunteer': 'Ward 2, Ward 6',
 		'Home quadrant': 'NW',
 		'Home address': '100 Example St NW',
 		ZIP: '20001',
@@ -111,7 +110,7 @@ const people = [
 		'Next step': 'Confirm Saturday',
 		"Ankit's category": 'B',
 		'Volunteer prospect': false,
-		'Wants to petition near': 'Sample Library',
+		'Preferred areas to volunteer': 'Ward 1',
 		'Home quadrant': 'SE',
 		'Home address': '200 Example St SE',
 		ZIP: '20003',
@@ -127,7 +126,7 @@ const people = [
 		Phone: '202-555-0103',
 		Email: 'casey@example.org',
 		Status: 'New',
-		'Wants to petition near': 'Test Plaza',
+		'Preferred areas to volunteer': 'Ward 8',
 		'Home quadrant': 'NE',
 		'Home address': '300 Example St NE',
 		ZIP: '20002',
@@ -154,18 +153,18 @@ const people = [
 
 const shiftHeaders = SHIFTS_HEADERS;
 const shifts = [
-	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed' },
-	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Asked' },
+	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Avery Example', Status: 'Confirmed with sheets' },
+	{ Date: THU, Time: '9am–12pm', Location: 'Example Market', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: '' },
 	{ Date: THU, Time: '7:30–8:30pm', Location: 'Sample Library', Spots: '1 of 1', Volunteer: 'Casey Placeholder', Status: 'Tentative' },
 	{ Date: FRI, Time: '11am–2pm', Location: 'Test Plaza', Spots: '1 of 3', Volunteer: 'Avery Example', Status: 'Moved', Notes: 'Moved from Thursday' },
 	{ Date: SAT, Time: '7–8pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Devon Testwell', Status: 'Cancelled' },
-	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Confirmed' },
-	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '2 of 2', Volunteer: 'Casey Placeholder', Status: 'Asked' }
+	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '1 of 2', Volunteer: 'Blake Sample', Status: 'Confirmed, sheets scheduled' },
+	{ Date: SAT, Time: '10am–1pm', Location: 'Example Street Fair', Spots: '2 of 2', Volunteer: 'Casey Placeholder', Status: '' }
 ];
 
 const locationHeaders = [...TABS.locations.headers, '', 'Sign-up form settings', 'Change the yellow cells'];
 const locations = [
-	{ Location: 'Example Market', Area: 'Market district', Quadrant: 'NW', Days: 'Thu, Fri', 'People wanted per shift': 2 },
+	{ Location: 'Example Market', Area: 'Ward 6', Quadrant: 'NW', Days: 'Thu, Fri', 'People wanted per shift': 2 },
 	{ Location: 'Sample Library', Area: 'Library row', Quadrant: 'SE', Days: 'Thu, Sat', 'People wanted per shift': 1 },
 	{ Location: 'Test Plaza', Area: 'Plaza', Quadrant: 'NE', Days: 'Fri', 'People wanted per shift': 3 }
 ];
@@ -200,10 +199,10 @@ const priorities = [
  */
 const sheetLogHeaders: string[] = [...SHEET_LOG_HEADERS];
 const sheetLog = [
-	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Pick up at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 31 },
-	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Due back': NEXT_MON, 'Who picks up': 'Blake Sample', 'Reported on shifts': 20, Notes: 'Made up' },
-	{ ID: 'S0003', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': SAT, 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' },
-	{ ID: 'S0004', Status: 'Waiting to go out', Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': NEXT_MON, 'Who delivers': 'Volunteer picks up' }
+	{ ID: 'S0001', Status: 'Back', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Collected on': FRI, 'Who collects': 'Blake Sample', 'Collect at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 31 },
+	{ ID: 'S0002', Status: 'Out', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Collection scheduled': NEXT_MON, 'Who collects': 'Blake Sample', 'Reported on shifts': 20, Notes: 'Made up' },
+	{ ID: 'S0003', Status: 'Out', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': SAT, 'Who delivers': 'Avery Example', 'Handoff location': 'Sample Library' },
+	{ ID: 'S0004', Status: 'Waiting to go out', Circulator: 'Blake Sample', Sheets: 8, 'Drop-off/pickup scheduled': NEXT_MON, 'Who delivers': 'Volunteer picks up' }
 ];
 
 const signupQuestions = [

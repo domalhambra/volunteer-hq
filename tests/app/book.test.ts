@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/lib/server/db/schema';
-import { answer, lapsePencils, movePerson, placePerson, takeSpots } from '../../src/lib/server/app/book';
+import { answer, movePerson, placePerson, takeSpots } from '../../src/lib/server/app/book';
 import { inGroup, insertTracked, newBatch, undo, updateTracked } from '../../src/lib/server/app/history';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
@@ -130,10 +130,6 @@ describe('answers', () => {
 		expect((await bookingOf(CASEY, PLAZA_FRI)).state).toBe('booked');
 	});
 
-	test('a pencil-in lapses when its shift starts', async () => {
-		expect(await lapsePencils(db, orgId, ZONE, new Date('2025-12-04T15:00:00Z'))).toBe(1);
-		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('lapsed');
-	});
 });
 
 describe('undo', () => {

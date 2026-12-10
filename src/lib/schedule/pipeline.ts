@@ -142,7 +142,7 @@ export type PersonLine = {
 	canDo: string | null;
 	/** Sheets out on the volunteer ledger; runner stock never counts (C3). */
 	sheetsOut: number;
-	/** Who picks up on the person's open Sheet log row (`workbookCollectors`). */
+	/** Who collects on the person's open Sheet log row (`workbookCollectors`). */
 	workbookCollector: string | null;
 	/** The group's overdue days setting (the built still-out rule). */
 	overdueDays: number;

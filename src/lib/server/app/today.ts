@@ -54,11 +54,11 @@ export async function todayBoard(db: Db, group: Group, now: Date = new Date()): 
 		const cards = await stackCards(db, group.id, today, settings.overdueDays);
 		const runs = runsAhead(cards, today);
 		const unassigned = runs.filter((c) => c.notAssigned).length;
-		const overdue = cards.filter((c) => c.stage === 'Pickup overdue').length;
+		const overdue = cards.filter((c) => c.overdue).length;
 		const out = await stillOut(db, group.id, today, settings.overdueDays);
 		tiles.push(
 			{ key: 'runs', n: runs.length, words: 'deliveries and pickups, 7 days', sub: unassigned ? `${unassigned} not assigned` : 'each has someone set to go', href: '/petition/stages', state: unassigned ? 'act' : quiet(runs.length, 'ready') },
-			{ key: 'overdue', n: overdue, words: 'pickups overdue', sub: `due after ${settings.overdueDays} days out`, href: '/petition/stages#pickup-overdue', state: quiet(overdue, 'act') },
+			{ key: 'overdue', n: overdue, words: 'pickups overdue', sub: `due after ${settings.overdueDays} days out`, href: '/petition/stages#due-for-pickup', state: quiet(overdue, 'act') },
 			{ key: 'still-out', n: out.signatures, words: 'signatures still with shift volunteers', sub: out.late ? `${out.late} shifts past ${settings.overdueDays} days` : `from ${out.shifts.length} shifts`, href: '/petition/sheets#still-out', state: out.late ? 'act' : quiet(out.signatures, 'ask') }
 		);
 	}

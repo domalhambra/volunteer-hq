@@ -69,7 +69,7 @@ describe('I need more sheets: the link under Your shifts (4.1 item 4)', () => {
 });
 
 describe('I need more sheets: the page (4.5)', () => {
-	test('the count and how questions in the spec 11 words, nothing filled in, Send the one primary key', async () => {
+	test('the count and how questions in the spec 11 words, 5 filled in, Send the one primary key', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const body = await moreBody(token);
 		const t = text(body);
@@ -78,9 +78,10 @@ describe('I need more sheets: the page (4.5)', () => {
 		expect(t).toContain('I can pick them up');
 		expect(t).toContain("We'll figure out who you can get them from.");
 		expect(t).toContain('I will need them dropped off');
-		expect(t).toContain("You'll hear from us to schedule pickup or drop-off.");
+		expect(t).toContain("You'll hear from us soon to schedule pickup or drop-off.");
 		expect(t).not.toMatch(/\btext\b/i);
-		expect(body).toMatch(/name="n"[^>]*value=""/);
+		expect(body).toMatch(/<input[^>]*name="n"[^>]*placeholder="5"[^>]*required/);
+		expect(body).not.toMatch(/<input[^>]*name="n"[^>]*value="5"/);
 		expect(primaries(body)).toBe(1);
 		expect(t).toContain('Send');
 	});
@@ -112,7 +113,7 @@ describe('I need more sheets: the page (4.5)', () => {
 		const r = await send(token, { n: '5', how: 'dropoff' });
 		const to = locationOf(r);
 		expect(to.pathname).toBe(`/v/${token}`);
-		expect(to.searchParams.get('done')).toBe('Thanks. We get 5 sheets to you. You will need them dropped off. You\'ll hear from us to schedule drop-off. Your shifts show "sheets on the way" until they reach you.');
+		expect(to.searchParams.get('done')).toBe('Thanks. We\'ll get 5 sheets to you. You will need them dropped off. Your shifts won\'t be confirmed until someone calls you to schedule the sheet drop-off.');
 		const [row] = await db.select().from(schema.sheet_ask);
 		expect(row).toMatchObject({ person_key: DEVON, count: 5, how: 'dropoff' });
 		const t = text(await ownBody(token));
@@ -189,6 +190,6 @@ describe('I need more sheets: the page (4.5)', () => {
 	test('with no coming shift the thanks leaves out the line about shifts', async () => {
 		const token = await personToken(db, orgId, DEVON);
 		const r = await send(token, { n: '1', how: 'pickup' });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We get 1 sheet to you. You can pick them up. You\'ll hear from us to schedule pickup.');
+		expect(locationOf(r).searchParams.get('done')).toBe('Thanks. We\'ll get 1 sheet to you. You can pick them up. You\'ll hear from us soon to schedule pickup.');
 	});
 });

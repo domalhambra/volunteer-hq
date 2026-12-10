@@ -1,14 +1,10 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
-import { flush } from './book';
+import { eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { askersOf, buddyPairs, cleanBuddy, matchBuddy, unmatchedBuddies } from '../../schedule/buddy';
-import { BUDDY_COLUMN } from '../../workbook/shape';
-import { buddyColumn, queueWantsBuddyCell } from '../sync/buddyCell';
-import { rowIdOf } from '../sync/shiftCells';
 import { inGroup, updateTracked } from './history';
-import { appEdits, writesWorkbook, type Mode } from './mode';
+import { appEdits, type Mode } from './mode';
 import { HOLDS_SPOT } from '../db/schema';
 import { describeShiftByKey } from './schedule';
 import { dateWords, timeWords } from '../../schedule/dates';
@@ -29,18 +25,15 @@ export async function buddyPeople(db: Db, orgId: string) {
 }
 
 /**
- * Saves the name a person typed, or clears it (blank). A synced group writes it
- * to Shifts "Buddy" on the person's next booking (2026-12-08): the People name
- * when it equals exactly one, else "Wants one", the typed words staying in the
- * app for Updates. A workbook without Buddy takes nothing: People's Requested
- * buddy was deleted in phase 4, so the request lives in the app. Until the
- * workbook shows it, the app holds it, so a read never loses it. The answer
- * never says whether it matched.
+ * Saves the name a person typed, or clears it (blank). The name stays in the
+ * app, where Updates lists one that matches nobody. It never writes Shifts
+ * "Buddy": going with a friend is not asking for a buddy, and that column holds
+ * only the booking question's Yes or No (Dom, 2026-12-09). The answer never
+ * says whether it matched.
  */
-export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, now: Date = new Date()) {
+export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, _now: Date = new Date()) {
 	const text = cleanBuddy(typed);
-	let queued = false;
-	const result = await inGroup(db, group.id, async (t) => {
+	return await inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 		if (!p) return null;
 		const first = (p.name ?? '').split(' ')[0] || 'Someone';
@@ -53,83 +46,25 @@ export async function saveBuddyRequest(db: Db, group: Group, personKey: string, 
 				: `${first} removed their buddy request.`;
 		if ((p.requested_buddy ?? null) !== text) {
 			await updateTracked(t, group.id, { by, words }, 'person', personKey, { requested_buddy: text });
-			if (writesWorkbook(group.mode)) {
-				// Held in the app until the workbook shows it, so a read never loses it (2026-12-07).
-				await forOrg(t, group.id).update(schema.person, { buddy_pending: text, buddy_pending_at: now }, eq(schema.person.source_key, personKey));
-				if (await queueBuddy(t, group.id, { ...p, requested_buddy: text }, now)) queued = true;
-			}
 		}
 		if (organizer) return { words: `Saved. ${words}` };
 		return { words: text ? BUDDY_THANKS : BUDDY_CLEARED };
 	});
-	// Sent at once, as a booking is, not left for the minute check.
-	if (queued) await flush(db, group.id, now);
-	return result;
-}
-
-/** The person's next booking that holds a spot and has a Shifts row ID, by shift date from today; null when none. */
-async function nextBooking(t: Db, orgId: string, personKey: string, now: Date) {
-	const scoped = forOrg(t, orgId);
-	const today = now.toISOString().slice(0, 10);
-	const dates = new Map((await scoped.select(schema.shift)).map((s) => [s.source_key, s.date]));
-	const held = (await scoped.select(schema.booking, eq(schema.booking.person_key, personKey)))
-		.filter((b) => HOLDS_SPOT.includes(b.state) && rowIdOf(b) && (dates.get(b.shift_key) ?? '') >= today)
-		.sort((a, b) => (dates.get(a.shift_key) ?? '').localeCompare(dates.get(b.shift_key) ?? ''));
-	return held[0] ?? null;
-}
-
-/** Queues a buddy request to Shifts Buddy on the next booking, when the workbook has Buddy (2026-12-08). Answers whether it queued. */
-async function queueBuddy(t: Db, orgId: string, p: { source_key: string; requested_buddy: string | null }, now: Date): Promise<boolean> {
-	if ((await buddyColumn(t, orgId)) !== BUDDY_COLUMN) return false;
-	const next = await nextBooking(t, orgId, p.source_key, now);
-	return next ? queueWantsBuddyCell(t, orgId, next.source_key, p.requested_buddy) : false;
 }
 
 /**
- * In a synced read's transaction, after People is stored: each buddy request
- * the workbook does not show yet goes back over the Shifts Buddy cell just read,
- * and is queued once the next booking's row has an ID. A cell that says the
- * same lets it go. Without Buddy the request is let go into the app. Answers
- * whether anything was queued; the caller drains after it commits.
+ * In a synced read's transaction, after People is stored: lets go any buddy
+ * request still held from before 2026-12-09, when Shifts Buddy could carry a
+ * name back. The cell holds Yes or No now, so a read never loses the request
+ * and nothing is held. Answers whether anything was queued (never).
  */
-export async function keepPendingBuddies(t: Db, orgId: string, now: Date = new Date()): Promise<boolean> {
+export async function keepPendingBuddies(t: Db, orgId: string, _now: Date = new Date()): Promise<boolean> {
 	const scoped = forOrg(t, orgId);
 	const people = await scoped.select(schema.person, isNotNull(schema.person.buddy_pending_at));
-	let queued = false;
-	const shiftsBuddy = (await buddyColumn(t, orgId)) === BUDDY_COLUMN;
 	for (const p of people) {
-		if (shiftsBuddy) {
-			if (await keepOnShifts(t, orgId, p, now)) queued = true;
-			continue;
-		}
-		// No Buddy column: the request is the app's alone, and the read keeps it.
-		await scoped.update(schema.person, { requested_buddy: p.buddy_pending, buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
+		await scoped.update(schema.person, { requested_buddy: cleanBuddy(p.buddy_pending), buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
 	}
-	return queued;
-}
-
-/**
- * One held request, in a workbook with Shifts Buddy (2026-12-08). The cell on
- * the next booking shows it once it reads the matched name, "Wants one" for a
- * name that matches nobody, or no name for a cleared request; a matched name
- * read back lets the hold go. Otherwise the app's words go back over the read
- * and the cell is queued again unless a write is already on its way.
- */
-async function keepOnShifts(t: Db, orgId: string, p: typeof schema.person.$inferSelect, now: Date): Promise<boolean> {
-	const scoped = forOrg(t, orgId);
-	const pending = cleanBuddy(p.buddy_pending);
-	if ((cleanBuddy(p.requested_buddy) ?? null) === (pending ?? null)) {
-		await scoped.update(schema.person, { buddy_pending: null, buddy_pending_at: null }, eq(schema.person.source_key, p.source_key));
-		return false;
-	}
-	await scoped.update(schema.person, { requested_buddy: pending }, eq(schema.person.source_key, p.source_key));
-	const next = await nextBooking(t, orgId, p.source_key, now);
-	if (!next) return false;
-	const id = rowIdOf(next)!;
-	const sw = schema.sheet_write;
-	const waiting = await scoped.select(sw, and(eq(sw.tab, 'Shifts'), eq(sw.sheet_id, id), isNull(sw.written_at), isNull(sw.given_up_at), isNull(sw.held_at)));
-	if (waiting.some((w) => BUDDY_COLUMN in w.cells)) return false;
-	return queueWantsBuddyCell(t, orgId, next.source_key, pending);
+	return false;
 }
 
 /** Whether this person has a buddy request on file. Their Volunteer Scheduling Page says only that, never the name. */

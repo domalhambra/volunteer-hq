@@ -125,14 +125,29 @@ export type FitPerson = {
 	freeTimes: string;
 	/** Parts of town they will go to, as typed. */
 	areas: string[];
+	/** Wards from "Preferred areas to volunteer" (`wardsIn`). Empty when none. */
+	wards?: string[];
 	/** Usual days as typed ("Sat, Sun"): the text, or an empty list. */
 	usualDays: string[];
 	/** When the latest "Can't help now" was logged. */
 	cantHelpSince: Date | null;
 };
 
-/** One shift to score: its place's part of town as typed, or null. */
-export type FitShift = { key: string; date: string; start: string; end: string; area: string | null };
+/** One shift to score: its place's part of town as typed, or null, and its place's ward (`wardOf`), or null. */
+export type FitShift = { key: string; date: string; start: string; end: string; area: string | null; ward?: string | null };
+
+/**
+ * Part of town match, one rule. When the place has a ward and the person
+ * named at least one ward, they match when their wards include it, and the
+ * quadrant is not looked at. Otherwise the home-quadrant comparison decides.
+ * Returns the text to show as the reason, or null for no match.
+ */
+export function areaMatch(p: Pick<FitPerson, 'areas' | 'wards'>, s: Pick<FitShift, 'area' | 'ward'>): string | null {
+	const wards = p.wards ?? [];
+	if (s.ward && wards.length) return wards.includes(s.ward) ? s.ward : null;
+	const here = normArea(s.area);
+	return here && p.areas.map(normArea).includes(here) ? (s.area ?? here) : null;
+}
 
 export type FitResult = {
 	score: number;
@@ -165,9 +180,9 @@ export function fitScore(p: FitPerson, s: FitShift, now: Date = new Date()): Fit
 		reasons.push(`Usually does ${usual}`);
 		score += 3;
 	}
-	const here = normArea(s.area);
-	if (here && p.areas.map(normArea).includes(here)) {
-		reasons.push(s.area ?? here);
+	const where = areaMatch(p, s);
+	if (where) {
+		reasons.push(where);
 		score += 2;
 	}
 	if (p.isNew) {

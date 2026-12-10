@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { COLLECTED_HEADER } from '../../workbook/shape';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { HOLDS_SPOT, type ReportReturn, type ReturnHow } from '../db/schema';
@@ -11,7 +12,7 @@ import { reportNext, returnLine, type ReportStep } from '../../schedule/sheets';
 import { knownCell, queueOwnRow, SHEET_LOG_TAB, type Writer } from '../sync/outbox';
 import { rowIdOf } from '../sync/shiftCells';
 import { syncStack } from '../sync/sheetLog';
-import { queuePlanCells } from '../sync/planCells';
+import { linkToOpenStack, queuePlanCells } from '../sync/planCells';
 import { moveBookingKey } from './bookingKey';
 import { followBookingKey } from '../../workbook/keys';
 import { flush } from './book';
@@ -105,7 +106,7 @@ export async function lockedWords(t: Db, group: Group, b: Booking, shift: Shift 
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
 		const [stack] = plan?.stack_id ? await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, plan.stack_id)) : [];
 		if (stack?.sheet_log_id) {
-			pickedUpOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Picked up on'));
+			pickedUpOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, COLLECTED_HEADER));
 			keeperReceivedOn = text(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Keeper received on'));
 		}
 	}
@@ -250,8 +251,10 @@ async function opened(t: Db, orgId: string, by: string, bookingKey: string, now:
  * it goes on the booking at once (signatures, With circulator); in a synced
  * group it is queued for With circulator on the booking's own row (W2), the
  * app's copy set with it only when the write is queued, `w2_skipped` set when
- * the write is skipped (W10), and the stack's Sheet log row written. True when
- * a workbook write was queued.
+ * the write is skipped (W10), and the stack's Sheet log row written. A count
+ * above 0 on a booking of no stack, not a No, first links it to the person's
+ * one open stack (`linkToOpenStack`, 2026-12-09). True when a workbook write
+ * was queued.
  */
 async function putCount(t: Db, group: Group, booking: Booking, signatures: number, reportId?: string): Promise<boolean> {
 	const orgId = group.id;
@@ -277,8 +280,17 @@ async function putCount(t: Db, group: Group, booking: Booking, signatures: numbe
 		}
 		await scoped.update(sr, update, whereReport);
 		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, bookingKey));
-		if (plan?.stack_id) {
-			const log = await syncStack(t, orgId, plan.stack_id);
+		let stackId = plan?.stack_id ?? null;
+		// A count on a booking of no stack joins the person's one open stack (2026-12-09), so Home counts it once.
+		if (!stackId && signatures > 0) {
+			const [report] = await scoped.select(sr, whereReport);
+			if (report && report.went !== 'no') {
+				stackId = await linkToOpenStack(t, orgId, bookingKey);
+				if (stackId) queued = true;
+			}
+		}
+		if (stackId) {
+			const log = await syncStack(t, orgId, stackId);
 			if (log && log.queued.length > 0) queued = true;
 		}
 	}
@@ -577,9 +589,25 @@ async function putWayBack(t: Db, group: Group, by: string, booking: Booking, row
 		else await scoped.update(schema.sheet_plan, set, eq(schema.sheet_plan.id, plan.id));
 		if ((await queuePlanCells(t, group.id, booking.source_key)).length > 0) queued = true;
 	}
-	if (!plan?.stack_id) return queued;
-	const log = await syncStack(t, group.id, plan.stack_id);
+	const stackId = plan?.stack_id ?? (await linkedStackOf(t, group.id, booking.source_key));
+	if (!stackId) return queued;
+	const log = await syncStack(t, group.id, stackId);
 	return (!!log && log.queued.length > 0) || queued;
+}
+
+/**
+ * The stack a booking with no plan on a stack belongs to through its Stack ID
+ * (a report linked to the person's open stack, 2026-12-09, or an ID typed in
+ * the workbook): the linked stack whose Sheet log row it names, or null.
+ */
+async function linkedStackOf(t: Db, orgId: string, bookingKey: string): Promise<string | null> {
+	const scoped = forOrg(t, orgId);
+	const [b] = await scoped.select(schema.booking, eq(schema.booking.source_key, bookingKey));
+	const id = b?.stack_sheet_id?.trim();
+	if (!id) return null;
+	const st = schema.sheet_stack;
+	const [stack] = await scoped.select(st, and(eq(st.sheet_log_id, id), isNull(st.unlinked_at)));
+	return stack?.id ?? null;
 }
 
 /** A report's way back as a plan's (W14): pickup, dropoff or handover; keep, none and unsure leave the plan as it is. */
@@ -879,14 +907,14 @@ const WHO_KINDS: readonly Collector['whoKind'][] = ['member', 'runner', 'name'];
  * team, a person marked "Can deliver and pick up petition sheets", or a typed
  * name) and set as `collector` and `collect_on` (the day) on every plan of the
  * booking's stack, as `markAssigned` sets a giver, because the stack's one
- * Sheet log row has one Who picks up (PF30). The plans' way back follows the
- * report's, with `where` as its place (Pick up at). In a moved group a runner
+ * Sheet log row has one Who collects (PF30). The plans' way back follows the
+ * report's, with `where` as its place (Collect at). In a moved group a runner
  * fills the person's open pickup run instead (a new one when none is open).
- * `when` is the report's `return_when` ("Add the time"), never Due back; a
+ * `when` is the report's `return_when` ("Add the time"), never Collection scheduled; a
  * blank `who` with a `when` adds the time alone. Every tracked write shares one
  * batch, so one Undo reverses the whole save (PF9). In a synced group the
- * stack's Sheet log row is written (`syncStack`): Who picks up, Pick up at and
- * Due back (only from `day`). Refused in mirror and once custody moved (R6).
+ * stack's Sheet log row is written (`syncStack`): Who collects, Collect at and
+ * Collection scheduled (only from `day`). Refused in mirror and once custody moved (R6).
  * Never a handoff, a Retriever or a receipt (P1).
  */
 export async function nameCollector(db: Db, orgId: string, by: string, bookingKey: string, c: Collector, opts: Options = {}): Promise<CollectorResult> {
@@ -975,7 +1003,7 @@ export async function nameCollector(db: Db, orgId: string, by: string, bookingKe
 			}
 		} else if (who) {
 			// The named booking's plan last: lines of one batch get increasing times, so its collector is the
-			// stack's newest and its way back names Who picks up (PF30).
+			// stack's newest and its way back names Who collects (PF30).
 			const ordered = [...plans.filter((p) => p.booking_key !== bookingKey), ...plans.filter((p) => p.booking_key === bookingKey)];
 			for (const p of ordered) {
 				const set: Partial<typeof schema.sheet_plan.$inferInsert> = { collector: who, collect_on: day };

@@ -5,7 +5,7 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays, mondayOf, todayIn, zonedInstant } from '../../schedule/dates';
-import { priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
+import { isPriorityPlace, priorityOfSpot, type PriorityKind } from '../../schedule/priorities';
 import { loadPrioritySource } from './priorities';
 import { describeShifts, type ShiftView } from './schedule';
 import { findToken, turnedOff } from './tokens';
@@ -14,6 +14,7 @@ import { flush, freeRows } from './book';
 import { inGroup, updateTracked } from './history';
 import { knownCells, queueWrite, replaceUntried, type Writer } from '../sync/outbox';
 import { usualDaysCell, usualTimesCell } from '../../schedule/usualDays';
+import type { Ward } from '../../schedule/wards';
 
 type Group = typeof schema.org.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
@@ -103,6 +104,8 @@ export type PublicShift = {
 	address: string | null;
 	/** The part of town (Northwest, ...), from the place's Quadrant; null when not known. */
 	part: string | null;
+	/** The place's ward, from its Area ("Ward 6"); null for an event or an Area that names none. */
+	ward: Ward | null;
 	/** People holding a spot, and the spots it has. No names. */
 	filled: number;
 	spots: number;
@@ -111,6 +114,8 @@ export type PublicShift = {
 	toConfirm: boolean;
 	/** Priority kind (`'star'` for Priority data ★, `'place'` for Places.Priority ◆, or null). */
 	priority?: PriorityKind;
+	/** Places.Priority is ticked for this place: the only priority volunteers see. */
+	placePriority?: boolean;
 };
 
 const PARTS: Record<string, string> = { nw: 'Northwest', ne: 'Northeast', se: 'Southeast', sw: 'Southwest' };
@@ -123,7 +128,7 @@ export function partOfTown(quadrant: string | null | undefined): string | null {
 	return PARTS[short] ?? null;
 }
 
-export function publicShift(s: ShiftView, priority: PriorityKind = null): PublicShift {
+export function publicShift(s: ShiftView, priority: PriorityKind = null, placePriority = false): PublicShift {
 	return {
 		key: s.key,
 		date: s.date,
@@ -132,11 +137,13 @@ export function publicShift(s: ShiftView, priority: PriorityKind = null): Public
 		where: s.where.name,
 		address: s.where.address,
 		part: partOfTown(s.where.quadrant),
+		ward: s.where.ward ?? null,
 		filled: s.people.length,
 		spots: s.spots,
 		open: s.open,
 		toConfirm: !!s.where.toConfirm,
-		priority
+		priority,
+		placePriority
 	};
 }
 
@@ -182,7 +189,7 @@ async function bookable(db: Db, group: Group, now: Date, days: number, self?: st
 		// Send volunteers unticked (a place) or not bookable (an event): offered nowhere.
 		.filter((s) => s.where.offered)
 		.filter((s) => !self || !s.people.some((p) => p.personKey === self))
-		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.date)));
+		.map((s) => publicShift(s, priorityOfSpot(prioritySource, s.where.name, s.date), isPriorityPlace(prioritySource, s.where.name)));
 }
 
 /** How many of these shifts have no open spot, for the words "taken by someone else first". Private shifts are not counted. */

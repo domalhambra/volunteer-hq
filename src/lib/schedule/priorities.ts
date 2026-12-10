@@ -64,3 +64,24 @@ export function comparePrioritySpots(
 		(a.start ?? '').localeCompare(b.start ?? '')
 	);
 }
+
+/** Legend line shown on the volunteer pages when a priority spot is open. */
+export const PRIORITY_LEGEND = '★ Priority shift: please consider these first.';
+/** Accessible name of the star on a priority spot. */
+export const PRIORITY_LABEL = 'Priority';
+
+/** Volunteer pages: a place is a priority only when Places.Priority is ticked. */
+export function isPriorityPlace(source: PrioritySource, placeName: string | null | undefined): boolean {
+	return !!placeName && source.places.has(norm(placeName));
+}
+
+export type VolunteerOrder = { priority: boolean; start: string; place: string };
+
+/** Volunteer order: priority places first, then earliest start, then place name. */
+export function compareVolunteerSpots(a: VolunteerOrder, b: VolunteerOrder): number {
+	return (
+		Number(b.priority) - Number(a.priority) ||
+		a.start.localeCompare(b.start) ||
+		a.place.localeCompare(b.place)
+	);
+}

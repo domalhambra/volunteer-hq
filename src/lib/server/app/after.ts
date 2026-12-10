@@ -93,7 +93,7 @@ export async function saveAfter(
 			const saved = await updateTracked(t, orgId, { ...who, words }, 'booking', b.source_key, set);
 			last = saved?.change ?? last;
 			const booking = (saved?.after ?? b) as Booking;
-			// A synced group: the check-in writes Shifts Status (2026-12-08), only over Tentative or Confirmed.
+			// A synced group: the after-shift report writes Shifts Status (2026-12-08), only over a held word (STATUS_OVER, 2026-12-09).
 			if (e?.attendance) {
 				const own = await queueOwnRow(t, orgId, b.source_key, { Status: e.attendance === 'no-show' ? 'No-show' : 'Went' });
 				if (own.queued.length > 0) queued = true;

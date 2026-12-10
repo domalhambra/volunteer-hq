@@ -132,6 +132,7 @@ const STATUS = [
 	'moved',
 	'cancelled',
 	'declined',
+	// TODO (2026-12-09): unused since the Pencil-in lapse went; the second PR's migration drops it.
 	'lapsed'
 ] as const;
 export type BookingState = (typeof STATUS)[number];
@@ -286,6 +287,7 @@ export const booking = pgTable(
 		in_field_hands: doublePrecision('in_field_hands'),
 		validated: doublePrecision('validated'),
 		retriever: text('retriever'),
+		// TODO (2026-12-09): unused since Shifts Caller went (always blank); the second PR's migration drops it.
 		deliverer: text('deliverer'),
 		campaign_contact: text('campaign_contact'),
 		notes: text('notes'),

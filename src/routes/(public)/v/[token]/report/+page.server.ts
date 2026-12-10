@@ -136,16 +136,17 @@ export const load: PageServerLoad = async (event) => {
 		const ask = (await scoped.select(sa, and(eq(sa.person_key, person.source_key), eq(sa.asked_at, report.finished_at))))[0] ?? null;
 		const askedFor = ask?.booking_key ? ahead.find((m) => m.bookingKey === ask.booking_key) : undefined;
 		const sig = report.went === 'yes' && group.petition_on ? report.signatures : null;
-		const shows = ahead.length > 1 ? 'Your shifts show' : 'Your shift shows';
+		const shows = ahead.length > 1 ? "Your shifts won't" : "Your shift won't";
+		const way = ask ? (ask.how === 'pickup' ? 'pickup' : 'drop-off') : 'pickup or drop-off';
 		const lines =
 			report.went === 'no'
 				? ['Thanks for telling us.', group.petition_on ? 'Keep any blank sheets for your next shift.' : null]
 				: [
 						// The mockup's count line; a count of 0 leaves it out (D1 fix round 1).
 						sig !== null && sig > 0 ? `We have your ${plural(sig, 'signature', 'signatures')} from ${where}.` : null,
-						sig !== null && sig > 0 ? "You'll hear from us to schedule getting the signed sheets back." : null,
+						sig !== null && sig > 0 ? "You'll hear from us soon to schedule getting the signed sheets back." : null,
 						ask
-							? `We get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : ". You'll hear from us to schedule pickup or drop-off."}${ahead.length ? ` ${shows} "sheets on the way" until they reach you.` : ''}`
+							? `We'll get ${ask.count} blank ${ask.count === 1 ? 'sheet' : 'sheets'} to you${askedFor ? ` before ${dayMonthWords(askedFor.shift.date, true)}` : ''}${sig !== null && sig > 0 ? ' too.' : '.'}${ahead.length ? ` ${shows} be confirmed until someone calls you to schedule the sheet ${way}.` : sig !== null && sig > 0 ? '' : ` You'll hear from us soon to schedule ${way}.`}`
 							: null,
 						report.go_back ? `Your answer about ${where} helps us time the next shift there.` : null
 					];

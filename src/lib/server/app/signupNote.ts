@@ -12,8 +12,8 @@ export type SignupNote = {
 	has?: SheetHas | null;
 	/** A matched person's drop-off was saved with no address (S18). */
 	confirmAddress?: boolean;
-	/** Want a buddy? said Yes with a spot booked: 'thanks' with a name typed, 'pair' without (Dec 8). Never the name. */
-	buddy?: 'thanks' | 'pair' | null;
+	/** The buddy answer said Yes with a spot booked (Dec 8). No name is asked (Dom, 2026-12-09). */
+	buddy?: 'pair' | null;
 };
 
 const HAS: readonly SheetHas[] = ['have', 'print', 'pickup', 'dropoff', 'unsure'];
@@ -38,7 +38,7 @@ export function takeSignup(cookies: Cookies): Required<SignupNote> {
 			notes: Array.isArray(parsed.notes) ? parsed.notes.filter((n): n is string => typeof n === 'string').slice(0, 12) : [],
 			has: HAS.find((h) => h === parsed.has) ?? null,
 			confirmAddress: parsed.confirmAddress === true,
-			buddy: parsed.buddy === 'thanks' || parsed.buddy === 'pair' ? parsed.buddy : null
+			buddy: parsed.buddy === 'pair' ? parsed.buddy : null
 		};
 	} catch {
 		return none;

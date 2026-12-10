@@ -293,8 +293,22 @@ describe("You're booked wins over the reminder", () => {
 	});
 
 	test('a confirmed person is noted Confirmed', async () => {
-		const confirmed = kinds(await list(WED_6PM), 'reminder').find((o) => o.message.body.includes('See you tomorrow'));
+		const confirmed = kinds(await list(WED_6PM), 'reminder').find((o) => o.message.personKey === 'email:avery@example.org');
 		expect(confirmed?.note).toBe('Confirmed');
+	});
+
+	test('one reminder for every held booking: Tentative and confirmed both use the reminder template (2026-12-09)', async () => {
+		await forOrg(db, orgId).insert(schema.email_template, {
+			source_key: 'reminder',
+			source_row: 2,
+			subject: 'Made-up reminder for {place}',
+			body: 'Made-up words, {first name}. {your link}',
+			tone: 'green',
+			check: 'ok'
+		});
+		const thu = kinds(await list(WED_6PM), 'reminder').filter((o) => o.shiftDate === '2025-12-04' && !o.message.about.startsWith('reminder-place'));
+		expect(thu.map((o) => o.note).sort()).toEqual(['Confirmed', 'Not confirmed yet']);
+		for (const o of thu) expect(o.message.subject).toMatch(/^Made-up reminder for /);
 	});
 });
 

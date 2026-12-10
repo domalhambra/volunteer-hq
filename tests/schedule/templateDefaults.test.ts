@@ -5,9 +5,7 @@ import {
 	booked,
 	changed,
 	howDidItGo,
-	placeReminder,
 	reminder,
-	runnerRequest,
 	setupFormAsk,
 	theWeek,
 	smsLink,
@@ -41,39 +39,15 @@ const CASES: [TemplateKey, string, Build][] = [
 		'reminder',
 		'sheets line and partners',
 		(link, template) =>
-			reminder({ ...base, partners: ['Blake', 'Casey'], confirmed: false, link, sheets: 'Bring your petition sheets and a pen.', template })
+			reminder({ ...base, partners: ['Blake', 'Casey'], link, sheets: 'Bring your petition sheets and a pen.', template })
 	],
-	['reminder', 'no sheets line, nobody else', (link, template) => reminder({ ...base, partners: [], confirmed: false, link, template })],
-	[
-		'reminder-confirmed',
-		'sheets line and partners',
-		(link, template) => reminder({ ...base, partners: ['Blake'], confirmed: true, link, sheets: 'Pick up your sheets: front desk, Friday.', template })
-	],
-	['reminder-confirmed', 'nothing extra', (link, template) => reminder({ ...base, shift: NO_ADDRESS, partners: [], confirmed: true, link, template })],
-	['reminder-place', 'everyone in Bcc', (_l, template) => placeReminder({ shiftKey: 's1', emails: ['a@example.org', 'b@example.org'], shift: SHIFT, group: GROUP, template })],
+	['reminder', 'no sheets line, nobody else', (link, template) => reminder({ ...base, partners: [], link, template })],
+	['reminder', 'nothing extra, no address', (link, template) => reminder({ ...base, shift: NO_ADDRESS, partners: [], link, template })],
 	['report', 'the same day', (link, template) => howDidItGo({ ...base, link, today: SHIFT.date, template })],
 	['report', 'days later', (link, template) => howDidItGo({ ...base, link, today: '2025-12-07', template })],
 	['report', 'weeks later', (link, template) => howDidItGo({ ...base, link, today: '2025-12-29', template })],
 	['changed', 'moved', (link, template) => changed({ ...base, from: SHIFT, to: NO_ADDRESS, link, template })],
 	['changed', 'called off', (link, template) => changed({ ...base, from: SHIFT, to: null, link, template })],
-	[
-		'runner',
-		'a count, a home address',
-		(link, template) =>
-			runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin Sample', email: 'robin@example.org', volunteer: 'Sky Example', address: '1 Sample Ct', where: null, date: SHIFT.date, sheets: 20, group: GROUP, link, template })
-	],
-	[
-		'runner',
-		'no count, no place',
-		(link, template) =>
-			runnerRequest({ runId: 'r2', kind: 'delivery', runner: 'Robin', email: null, volunteer: 'Sky', address: null, where: null, date: NO_ADDRESS.date, sheets: null, group: GROUP, link, template })
-	],
-	[
-		'runner',
-		'a place and an address',
-		(link, template) =>
-			runnerRequest({ runId: 'r3', kind: 'delivery', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: '1 Sample Ct, Unit 2', where: 'Example Market', date: SHIFT.date, sheets: 1, group: GROUP, link, template })
-	],
 	['ask', 'nobody else on', (link, template) => ask({ ...base, about: 'ask:b1', partners: [], link, template })],
 	['link', 'scheduling link', (_l, template) => yourLink({ personKey: 'p1', name: 'Avery Example', email: 'avery@example.org', link: LINK, group: GROUP, template })],
 	[
@@ -130,12 +104,6 @@ describe("a default template writes today's words exactly", () => {
 			});
 		}
 	}
-
-	test('a pickup request keeps the app\'s own words, whatever the template', () => {
-		const pickup = (template?: Template | null) =>
-			runnerRequest({ runId: 'r1', kind: 'pickup', runner: 'Robin Sample', email: null, volunteer: 'Sky Example', address: '1 Sample Ct', where: null, date: SHIFT.date, sheets: null, group: GROUP, link: LINK, template });
-		expect(parts(pickup({ subject: 'Made-up', body: 'Made-up {runs link}' }))).toEqual(parts(pickup()));
-	});
 });
 
 /**
@@ -151,6 +119,13 @@ describe('where the default cannot be today\'s words', () => {
 		expect(today.body).toContain(', with Blake and Casey.');
 		expect(t.body).toBe(today.body.replace(', with Blake and Casey.', '.'));
 		expect(parts(build(D.ask, null))).toEqual(parts(build(null, null)));
+	});
+
+	test('the Runner and the two other reminder templates are gone (2026-12-09)', () => {
+		for (const key of ['runner', 'reminder-confirmed', 'reminder-place']) {
+			expect(key in D).toBe(false);
+			expect(key in EMAILS).toBe(false);
+		}
 	});
 
 	test('Who is free next week is gone (pipeline restructure, 2026-12-08)', () => {
@@ -213,12 +188,7 @@ describe('fill-in values', () => {
 		expect(howDidItGo({ ...base, link: LINK, today: '2025-12-05', template: t }).body).toBe(`on Thursday ${LINK}/report?booking=b1`);
 	});
 
-	test('{long date} is the date as a body writes it; {sheets} the count or "some"', () => {
-		const t = { subject: '{date}', body: '{long date}; {sheets}; {place} {runs link}' };
-		const run = (sheets: number | null, address: string | null) =>
-			runnerRequest({ runId: 'r1', kind: 'delivery', runner: 'Robin', email: null, volunteer: 'Sky', address, where: null, date: SHIFT.date, sheets, group: GROUP, link: LINK, template: t });
-		expect(run(40, '1 Sample Ct')).toMatchObject({ subject: 'Dec 4', body: `Thursday, December 4; 40; 1 Sample Ct ${LINK}` });
-		expect(run(null, null).body).toBe(`Thursday, December 4; some; Ask me for the address. ${LINK}`);
+	test('{long date} is the date as a body writes it', () => {
 		expect(ask({ ...base, about: 'ask:b1', partners: [], link: LINK, template: { subject: 's', body: '{long date} {yes or no link}' } }).body).toBe(
 			`Thursday, December 4 ${LINK}`
 		);

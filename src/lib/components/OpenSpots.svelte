@@ -1,9 +1,12 @@
 <script lang="ts">
 	import type { OpenSpot } from '../server/app/volunteer';
-	import { overlapsHeld, widerWhen, type SpotQuery } from '../schedule/spotFilter';
-	import { priorityRank } from '../schedule/priorities';
+	import { overlapsHeld, TIME_WORDS, wardParam, widerWhen, type SpotQuery } from '../schedule/spotFilter';
+	import type { Ward } from '../schedule/wards';
+	import { compareVolunteerSpots } from '../schedule/priorities';
 	import { dateWords, timeWords } from '../schedule/dates';
 	import Button from './Button.svelte';
+	import PriorityStar from './PriorityStar.svelte';
+	import PriorityLegend from './PriorityLegend.svelte';
 	import SwitchBank from './SwitchBank.svelte';
 
 	// The open spots as a volunteer sees them: filters as links, a count, and one
@@ -16,6 +19,7 @@
 		total,
 		held,
 		query,
+		wards = [],
 		action,
 		formId,
 		picked = [],
@@ -27,6 +31,8 @@
 		total: number;
 		held: { start: Date; end: Date }[];
 		query: SpotQuery & { swap?: string | null };
+		/** The wards offered as Ward filter keys: those with an open spot, in Ward 1 to 8 order. */
+		wards?: Ward[];
 		action: string;
 		/** Gives the form an id, so fields elsewhere on the page can join it with their `form` attribute (the sign-up page). */
 		formId?: string;
@@ -39,36 +45,30 @@
 	} = $props();
 
 	const SHOWN_DAYS = 4;
-	const PARTS = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
 	const WHENS = [
 		['3d', 'Next 3 days'],
 		['week', 'This week'],
 		['2w', 'Next 2 weeks']
 	] as const;
-	const TIMES = [
-		['any', 'Any'],
-		['am', 'Mornings'],
-		['pm', 'Afternoons'],
-		['eve', 'Evenings']
-	] as const;
+	const TIMES = TIME_WORDS;
 
 	const link = (over: Partial<SpotQuery>) => {
 		const q = { ...query, ...over };
 		const p = new URLSearchParams({ when: q.when, tod: q.tod });
-		if (q.part) p.set('part', q.part);
+		if (q.ward) p.set('ward', wardParam(q.ward));
 		if (query.swap) p.set('swap', query.swap);
 		return `?${p}#open-spots`;
 	};
 
 	// A filter as the value its submit key posts: the one setting it changes.
-	const setting = (over: Partial<SpotQuery>) => Object.entries(over).map(([k, v]) => `${k}:${v ?? ''}`)[0];
+	const setting = (over: Partial<SpotQuery>) => Object.entries(over).map(([k, v]) => `${k}:${k === 'ward' && v ? wardParam(v as Ward) : (v ?? '')}`)[0];
 	const bank = (items: { label: string; over: Partial<SpotQuery>; current: boolean }[]) =>
 		items.map((i) => ({ href: link(i.over), value: setting(i.over), label: i.label, current: i.current }));
 
 	const days = $derived(
 		[...new Set(spots.map((s) => s.date))].sort().map((date) => ({
 			date,
-			list: spots.filter((s) => s.date === date).sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.start.localeCompare(b.start) || a.where.localeCompare(b.where))
+			list: spots.filter((s) => s.date === date).sort((a, b) => compareVolunteerSpots({ priority: !!a.placePriority, start: a.start, place: a.where }, { priority: !!b.placePriority, start: b.start, place: b.where }))
 		}))
 	);
 	const first = $derived(days.slice(0, SHOWN_DAYS));
@@ -85,8 +85,8 @@
 	{@const clash = clashes(s)}
 	<li class:clash>
 		<label for={`spot-${index(s)}`} class="what">
-			<strong>{s.where}</strong>
-			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.part ? ` · ${s.part}` : ''}</span>
+			<strong>{#if s.placePriority}<PriorityStar />{/if}{s.where}</strong>
+			<span class="quiet">{timeWords(s.start, s.end)} · {spotWords(s.open)}{s.ward ? ` · ${s.ward}` : ''}{s.part ? ` · ${s.part}` : ''}</span>
 			{#if s.address}<span class="quiet">{s.address}</span>{/if}
 			{#if clash}<span class="why">A spot at the same time as one of yours can't be checked.</span>{/if}
 		</label>
@@ -113,14 +113,16 @@
 				<span class="label">Time of day</span>
 				<SwitchBank label="Time of day" form={formId} items={bank(TIMES.map(([v, label]) => ({ label, over: { tod: v }, current: query.tod === v })))} />
 			</div>
-			<div class="filter">
-				<span class="label">Part of town</span>
-				<SwitchBank
-					label="Part of town"
-					form={formId}
-					items={bank([{ label: 'All', over: { part: null }, current: !query.part }, ...PARTS.map((p) => ({ label: p, over: { part: p }, current: query.part === p }))])}
-				/>
-			</div>
+			{#if wards.length}
+				<div class="filter">
+					<span class="label">Ward</span>
+					<SwitchBank
+						label="Ward"
+						form={formId}
+						items={bank([{ label: 'All', over: { ward: null }, current: !query.ward }, ...wards.map((w) => ({ label: w, over: { ward: w }, current: query.ward === w }))])}
+					/>
+				</div>
+			{/if}
 		</div>
 		<p class="quiet count">
 			Showing {spots.length} of {total} open spots.
@@ -137,13 +139,14 @@
 			{#if formId}
 				<input type="hidden" name="when" value={query.when} />
 				<input type="hidden" name="tod" value={query.tod} />
-				<input type="hidden" name="part" value={query.part ?? ''} />
+				<input type="hidden" name="ward" value={query.ward ? wardParam(query.ward) : ''} />
 			{/if}
 			{#each picked.filter((k) => !spots.some((s) => s.key === k)) as k (k)}<input type="hidden" name="shift" value={k} />{/each}
 			{#if query.swap}<input type="hidden" name="swap" value={query.swap} />{/if}
 			{#if spots.length === 0}
 				<p class="quiet">No open spots match. Try another filter{wider ? ' or show more days' : ''}.</p>
 			{:else}
+				{#if spots.some((s) => s.placePriority)}<PriorityLegend />{/if}
 				<ul class="spots">
 					{#each first as d (d.date)}
 						<li class="dayhead">{dateWords(d.date)}</li>

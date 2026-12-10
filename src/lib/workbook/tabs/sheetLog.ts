@@ -1,26 +1,44 @@
-import { TABS, type Grid } from '../shape';
+import {
+	COLLECT_AT_HEADER,
+	COLLECTED_HEADER,
+	COLLECTION_HEADER,
+	DELIVERY_INSTRUCTIONS_HEADER,
+	HANDOFF_HEADER,
+	SCHEDULED_HEADER,
+	TABS,
+	WHO_COLLECTS_HEADER,
+	type Grid
+} from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 /**
  * One Sheet log row: one stack of petition sheets, from the request to the
  * count and the check. A row with no Delivered on is a request waiting to go out.
- * Blank Deliver to and Pick up at mean the circulator's home address.
+ * Blank Handoff location and Collect at mean the circulator's home address.
+ * The headers took Lea's step words on 2026-12-09; the old names still read
+ * (`HEADER_ALIASES`).
  */
 export type SheetLogRow = RowBase & {
 	/** The stamped ID (S0001 and on), trimmed; null when the cell is blank. */
 	id: string | null;
 	circulator: string | null;
 	sheets: number | null;
+	/** Drop-off/pickup scheduled (was Plan to deliver): typed by the organizer only, never written by the app (2026-12-09). */
 	planToDeliver: string | null;
 	deliveredOn: string | null;
 	/** Text as typed; may be "Volunteer picks up". */
 	whoDelivers: string | null;
+	/** Handoff location (was Deliver to). */
 	deliverTo: string | null;
-	/** As typed. Blank means Delivered on plus the overdue days; see `dueBack`. */
+	/** Delivery instructions (2026-12-09); null when blank or the tab has no such column. */
+	deliveryInstructions: string | null;
+	/** Collection scheduled (was Due back), as typed. Blank means Delivered on plus the overdue days; see `dueBack`. */
 	dueBack: string | null;
+	/** Collected on (was Picked up on). */
 	pickedUpOn: string | null;
-	/** Text as typed; may be "Volunteer drops off". */
+	/** Who collects (was Who picks up): text as typed; may be "Volunteer drops off". */
 	whoPicksUp: string | null;
+	/** Collect at (was Pick up at). */
 	pickUpAt: string | null;
 	/** Signatures reported, Reported on, Petition Keeper and Keeper received on left the Sheet log in phase 4 (2026-12-08): always null. */
 	signaturesReported: number | null;
@@ -37,7 +55,7 @@ export type SheetLogRow = RowBase & {
 /** Days a stack can be out before its pickup is overdue: the workbook's overdue setting. */
 export const OVERDUE_DAYS = 7;
 
-/** The day a stack is due back: Due back as typed, else Delivered on plus `OVERDUE_DAYS`, else null. */
+/** The day a stack is due back: Collection scheduled as typed, else Delivered on plus `OVERDUE_DAYS`, else null. */
 export function dueBack(row: Pick<SheetLogRow, 'dueBack' | 'deliveredOn'>): string | null {
 	if (row.dueBack) return row.dueBack;
 	if (!row.deliveredOn) return null;
@@ -56,14 +74,15 @@ export function parseSheetLog(grid: Grid, columns: Columns) {
 		id: r.text('ID'),
 		circulator: r.text('Circulator'),
 		sheets: r.number('Sheets'),
-		planToDeliver: r.softDate('Plan to deliver'),
+		planToDeliver: r.softDate(SCHEDULED_HEADER),
 		deliveredOn: r.softDate('Delivered on'),
 		whoDelivers: r.text('Who delivers'),
-		deliverTo: r.text('Deliver to'),
-		dueBack: r.softDate('Due back'),
-		pickedUpOn: r.softDate('Picked up on'),
-		whoPicksUp: r.text('Who picks up'),
-		pickUpAt: r.text('Pick up at'),
+		deliverTo: r.text(HANDOFF_HEADER),
+		deliveryInstructions: r.has(DELIVERY_INSTRUCTIONS_HEADER) ? r.text(DELIVERY_INSTRUCTIONS_HEADER) : null,
+		dueBack: r.softDate(COLLECTION_HEADER),
+		pickedUpOn: r.softDate(COLLECTED_HEADER),
+		whoPicksUp: r.text(WHO_COLLECTS_HEADER),
+		pickUpAt: r.text(COLLECT_AT_HEADER),
 		signaturesReported: null,
 		reportedOnShifts: r.number('Reported on shifts'),
 		reportedOn: null,

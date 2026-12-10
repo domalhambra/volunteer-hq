@@ -138,7 +138,7 @@ describe('readWorkbook', () => {
 			key: MARKET,
 			sourceRow: 2,
 			name: 'Example Market',
-			area: 'Market district',
+			area: 'Ward 6',
 			quadrant: 'NW',
 			days: 'Thu, Fri',
 			peopleWanted: 2,
@@ -168,12 +168,10 @@ describe('readWorkbook', () => {
 			inFieldHands: null,
 			validated: null,
 			retriever: null,
-			deliverer: null,
 			campaignContact: null,
 			notes: null,
 			wantsToPetitionNear: null,
 			wantsBuddy: null,
-			buddyName: null,
 			stackId: null,
 			attendance: null
 		});
@@ -333,7 +331,7 @@ describe('readWorkbook', () => {
 				Time: '10–11am',
 				Location: 'Sample Library',
 				Volunteer: 'Avery Example',
-				Status: 'Asked'
+				Status: 'Tentative'
 			},
 			{
 				Date: THU,
@@ -382,7 +380,7 @@ describe('readWorkbook', () => {
 				Time: '7:30–8:30pm',
 				Location: 'Sample Library',
 				Volunteer: 'Blake Sample',
-				Status: 'Asked'
+				Status: 'Tentative'
 			},
 			{
 				Date: THU,
@@ -407,7 +405,7 @@ describe('readWorkbook', () => {
 		expect(result.counts['Shifts'].problems).toBe(0);
 	});
 
-	test('Asked, Tentative, Confirmed map to pencilled, booked, confirmed', () => {
+	test('a blank Status is pencilled; Tentative, Confirmed with sheets and Confirmed, sheets scheduled map to booked and confirmed', () => {
 		const result = read(makeWorkbook());
 		const state = (row: number) => result.bookings.find((b) => b.sourceRow === row)?.state;
 		expect(state(2)).toBe('confirmed');
@@ -542,7 +540,7 @@ describe('readWorkbook', () => {
 			Shifts: ['Date'],
 			Events: ['Date'],
 			Availability: ['Week of (Monday)', 'Asked on'],
-			'Sheet log': ['Plan to deliver', 'Delivered on', 'Due back', 'Picked up on', 'Reported on', 'Keeper received on']
+			'Sheet log': ['Drop-off/pickup scheduled', 'Delivered on', 'Collection scheduled', 'Collected on', 'Reported on', 'Keeper received on']
 		};
 		const VALUES: Cell[] = [
 			3000000,
@@ -628,7 +626,7 @@ describe('stress test fixes', () => {
 	});
 
 	test('a shift at an event on another day is listed as event-other-day, not unknown-place', () => {
-		const r = read(withAdded('Shifts', [{ Date: THU, Time: '10am–12pm', Location: 'Example Street Fair', Volunteer: 'Avery Example', Status: 'Asked' }]));
+		const r = read(withAdded('Shifts', [{ Date: THU, Time: '10am–12pm', Location: 'Example Street Fair', Volunteer: 'Avery Example', Status: 'Tentative' }]));
 		const row = r.originals.filter((o) => o.tab === 'Shifts').at(-1)!.row;
 		expect(problemsOf(r, 'event-other-day')).toEqual([{ tab: 'Shifts', row, column: 'Location' }]);
 		expect(problemsOf(r, 'unknown-place').filter((p) => p.row === row)).toEqual([]);
@@ -657,6 +655,33 @@ describe('the Sheet log', () => {
 		expect(result.counts['Sheet log']).toEqual({ rowsIn: 4, placed: 4, problems: 0 });
 		expect(Object.keys(result.counts)).not.toContain('Sheets');
 		expect(Object.keys(result.counts)).not.toContain('Sheet Handoffs');
+	});
+
+	test('a Sheet log under its old header names reads the same as under the new ones (2026-12-09)', () => {
+		const OLD: Record<string, string> = {
+			'Drop-off/pickup scheduled': 'Plan to deliver',
+			'Handoff location': 'Deliver to',
+			'Collection scheduled': 'Due back',
+			'Collected on': 'Picked up on',
+			'Who collects': 'Who picks up',
+			'Collect at': 'Pick up at'
+		};
+		const old = Object.entries(OLD).reduce((w, [now, was]) => withRenamedHeader(w, 'Sheet log', now, was), makeWorkbook());
+		for (const was of Object.values(OLD)) expect(old['Sheet log'][0]).toContain(was);
+		const a = read(old);
+		const b = read(makeWorkbook());
+		expect(a.problems).toEqual([]);
+		expect(a.sheetRequests).toEqual(b.sheetRequests);
+		expect(a.handoffs).toEqual(b.handoffs);
+		expect(a.counts['Sheet log']).toEqual(b.counts['Sheet log']);
+	});
+
+	test('Delivery instructions is optional on the Sheet log (2026-12-09)', () => {
+		const without = read(makeWorkbook());
+		expect(without.problems).toEqual([]);
+		const withIt = read(withExtraColumn(makeWorkbook(), 'Sheet log', 'Delivery instructions', 7));
+		expect(withIt.problems).toEqual([]);
+		expect(withIt.sheetRequests).toEqual(without.sheetRequests);
 	});
 
 	test('old Sheets and Sheet handoffs tabs, still in a workbook, are ignored', () => {
@@ -723,10 +748,10 @@ describe('the Sheet log', () => {
 	test('a request, an out stack, an overdue stack and a stack that is back each land as the screens read them', () => {
 		const result = read(
 			withOnly('Sheet log', [
-				{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up', 'Plan to deliver': NOV_20 + 18 },
-				{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Deliver to': 'Example Market', 'Reported on shifts': 20 },
-				{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': NOV_20, 'Who delivers': 'Avery Example', 'Who picks up': 'Blake Sample' },
-				{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': NOV_20, 'Picked up on': SAT, 'Who picks up': 'Volunteer drops off', 'Pick up at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 25 }
+				{ ID: 'S0010', Circulator: 'Blake Sample', Sheets: 8, 'Who delivers': 'Volunteer picks up', 'Drop-off/pickup scheduled': NOV_20 + 18 },
+				{ ID: 'S0011', Circulator: 'Avery Example', Sheets: 6, 'Delivered on': THU, 'Who delivers': 'Blake Sample', 'Handoff location': 'Example Market', 'Reported on shifts': 20 },
+				{ ID: 'S0012', Circulator: 'Casey Placeholder', Sheets: 5, 'Delivered on': NOV_20, 'Who delivers': 'Avery Example', 'Who collects': 'Blake Sample' },
+				{ ID: 'S0013', Circulator: 'Avery Example', Sheets: 4, 'Delivered on': NOV_20, 'Collected on': SAT, 'Who collects': 'Volunteer drops off', 'Collect at': 'Test Plaza', 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 25 }
 			])
 		);
 		expect(result.problems).toEqual([]);
@@ -757,7 +782,7 @@ describe('the Sheet log', () => {
 	});
 
 	test('a pickup with no count carries no count, even when the old Signatures reported is still there', () => {
-		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Picked up on': FRI, 'Who picks up': 'Blake Sample', 'Signatures reported': 17 }], withExtraColumn(makeWorkbook(), 'Sheet log', 'Signatures reported', 99)));
+		const result = read(withOnly('Sheet log', [{ ID: 'S0020', Circulator: 'Avery Example', Sheets: 3, 'Delivered on': THU, 'Collected on': FRI, 'Who collects': 'Blake Sample', 'Signatures reported': 17 }], withExtraColumn(makeWorkbook(), 'Sheet log', 'Signatures reported', 99)));
 		expect(result.handoffs.find((h) => h.key === 'sheetlog:S0020:back')).toMatchObject({ whatHappened: 'Filled sheets picked up', signatures: null });
 	});
 });
@@ -857,13 +882,32 @@ describe('the pipeline restructure (2026-12-08)', () => {
 	test('Buddy and Stack ID are read onto the booking', () => {
 		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
 		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', 17);
-		wb = withCell('Shifts', 2, 'Buddy', 'Wants one', wb);
+		wb = withCell('Shifts', 2, 'Buddy', 'Yes', wb);
 		wb = withCell('Shifts', 3, 'Buddy', 'Casey Placeholder', wb);
 		wb = withCell('Shifts', 2, 'Stack ID', 'S0002', wb);
 		const result = read(wb);
-		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, buddyName: null, stackId: 'S0002' });
-		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, buddyName: 'Casey Placeholder', stackId: null });
-		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null, buddyName: null });
+		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true, stackId: 'S0002' });
+		expect(result.bookings[1]).toMatchObject({ wantsBuddy: true, stackId: null });
+		expect(result.bookings[1]).not.toHaveProperty('buddyName');
+		expect(result.bookings[2]).toMatchObject({ wantsBuddy: null });
+	});
+
+	test('Buddy reads the button words: Wants Buddy wants one, No Buddy Wanted does not (Dom, 2026-12-09)', () => {
+		let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
+		wb = withCell('Shifts', 2, 'Buddy', 'Wants Buddy', wb);
+		wb = withCell('Shifts', 3, 'Buddy', 'No Buddy Wanted', wb);
+		const result = read(wb);
+		expect(result.bookings[0]).toMatchObject({ wantsBuddy: true });
+		expect(result.bookings[1]).toMatchObject({ wantsBuddy: false });
+	});
+
+	test('Buddy still reads the old words until D9-36: Yes and "Wants one" want one, No does not', () => {
+		// TODO D9-36 (2026-12-09): remove with LEGACY_BUDDY_YES and LEGACY_BUDDY_NO.
+		for (const [word, wants] of [['Yes', true], ['Wants one', true], ['No', false], ['no', false]] as const) {
+			let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', 16);
+			wb = withCell('Shifts', 2, 'Buddy', word, wb);
+			expect(read(wb).bookings[0]).toMatchObject({ wantsBuddy: wants });
+		}
 	});
 
 	test('a Sheet log without Reported on shifts reads, with no signatures on hand', () => {
@@ -883,5 +927,23 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		wb = withCell('Sheet log', 2, 'Signatures verified', 29, wb);
 		const keeper = read(wb).handoffs.find((h) => h.whatHappened === 'Turned in to campaign');
 		expect(keeper).toMatchObject({ key: 'sheetlog:S0001:keeper', date: '2025-12-05', signatures: 29 });
+	});
+});
+
+describe('People "Preferred areas to volunteer" (renamed 2026-12-09)', () => {
+	test('the new header reads', () => {
+		const r = read(makeWorkbook());
+		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
+	});
+
+	test('the old header "Wants to petition near" still reads', () => {
+		const wb = makeWorkbook();
+		const grid = wb['People'].map((row) => row.slice());
+		const col = grid[0].indexOf('Preferred areas to volunteer');
+		expect(col).toBeGreaterThanOrEqual(0);
+		grid[0][col] = 'Wants to petition near';
+		const r = read({ ...wb, People: grid });
+		expect(r.problems).toEqual([]);
+		expect(r.people[0].wantsToPetitionNear).toBe('Ward 2, Ward 6');
 	});
 });

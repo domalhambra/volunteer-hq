@@ -1,6 +1,6 @@
 import { parseAttendance, parseSpots, parseStartOnly, parseStatus, type Status } from '../cells';
 import { norm } from '../keys';
-import { BUDDY_COLUMN, STACK_ID_HEADER, TABS, WANTS_ONE, type Grid } from '../shape';
+import { BUDDY_COLUMN, BUDDY_NO, EMAILS_SENT_HEADER, LEGACY_BUDDY_NO, STACK_ID_HEADER, TABS, type Grid } from '../shape';
 import { readTab, type Columns, type RowBase } from './common';
 
 export type ShiftRow = RowBase & {
@@ -17,20 +17,17 @@ export type ShiftRow = RowBase & {
 	status: Status | null;
 	/** Wants to petition near, Signatures, Campaign contact, Retriever, In field hands and Validated left Shifts in phase 4 (2026-12-08): always null. */
 	wantsToPetitionNear: string | null;
-	/** Day-before call as typed: Reached, Left message, or null. Never decides the status. */
-	dayBeforeCall: string | null;
+	/** Emails sent as typed: the script's chips (Confirmation, Day-before, After-shift), or null. Unused: never decides anything (2026-12-09). */
+	emailsSent: string | null;
 	signatures: number | null;
 	notes: string | null;
 	campaignContact: string | null;
 	retriever: string | null;
-	deliverer: string | null;
 	withCirculator: number | null;
 	inFieldHands: number | null;
 	validated: number | null;
-	/** Buddy (2026-12-08): "Wants one" or a name is true; blank or no column is null. */
+	/** Buddy (2026-12-09): Wants Buddy (and, until D9-36, Yes, "Wants one" or a name) is true; No Buddy Wanted (and legacy No) is false; blank or no column is null. */
 	wantsBuddy: boolean | null;
-	/** The buddy named in Buddy, as typed; null for "Wants one", blank or no column. */
-	buddyName: string | null;
 	/** Stack ID: the Sheet log ID of the stack this shift's signatures go on; null when blank or no column. */
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
@@ -40,14 +37,15 @@ export type ShiftRow = RowBase & {
 /** The Buddy cell: blank or no column is nobody asked. */
 function buddyOf(r: { text(h: string): string | null }) {
 	const cell = r.text(BUDDY_COLUMN);
-	if (!cell) return { wantsBuddy: null, buddyName: null };
-	return { wantsBuddy: true, buddyName: norm(cell) === norm(WANTS_ONE) ? null : cell };
+	if (!cell) return { wantsBuddy: null };
+	// TODO D9-36 (2026-12-09): drop LEGACY_BUDDY_NO after the live Buddy migration.
+	return { wantsBuddy: norm(cell) !== norm(BUDDY_NO) && norm(cell) !== norm(LEGACY_BUDDY_NO) };
 }
 
 /**
  * A row with a text or blank date, an unreadable time or an unknown status is listed as a
- * problem and not placed. Status alone decides (2026-12-08): the Day-before call
- * column never turns Tentative into confirmed.
+ * problem and not placed. Status alone decides (2026-12-08): the Emails sent
+ * column never changes it.
  */
 export function parseShifts(grid: Grid, columns: Columns) {
 	const tab = TABS.shifts;
@@ -77,13 +75,11 @@ export function parseShifts(grid: Grid, columns: Columns) {
 			volunteer,
 			status,
 			wantsToPetitionNear: null,
-			dayBeforeCall: r.text('Day-before call'),
+			emailsSent: r.text(EMAILS_SENT_HEADER),
 			signatures: null,
 			notes: r.text('Notes'),
 			campaignContact: null,
 			retriever: null,
-			// Caller: kept as read; no rule uses it as the sheets giver.
-			deliverer: r.text('Caller'),
 			withCirculator: r.number('Signatures reported'),
 			inFieldHands: null,
 			validated: null,

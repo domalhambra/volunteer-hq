@@ -385,7 +385,8 @@ optional: a workbook without them shows no problem. Anyone on People can book (b
 Onboarding form on file gates sheets only). In a synced group the app writes
 Shifts **Buddy** ("Wants one", or the typed name when it equals exactly one
 People name), Shifts **Stack ID** (the ID of the booking's stack's Sheet log
-row), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
+row; since 2026-12-09 also a reported booking of no stack, to the person's one
+open stack), Shifts **Status** Went or No-show from the after-shift check-in, Shifts
 **Signatures reported** from the report, Shifts **Worth going back** (Yes or
 No, never Maybe) and **Report note** from the report's place answer and note
 (2026-12-09; in the same write as the count and Status, only over a blank cell
@@ -434,6 +435,7 @@ stored nowhere. This is the one exception to rule 1.
 - A pickup is tied, when it is made, to the drop-off that brought the sheets, and to the shift whose report asked for it (or, with no drop-off, that shift alone), so it never attaches to the wrong shift by its date (Dom, 2026-12-06). Pickups made before this keep the old date rule until a one-time backfill links them.
 - "Left at a drop spot" asks which spot, where exactly, and when.
 - DC resident (Y, N, ?) is a field on the person, shown when the add-on is on.
+- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "Wants Buddy" and "No Buddy Wanted" (Dom, later on 2026-12-09), with help text under the legend: "If another volunteer is free for the same shift, we'll try to pair you up." Check and book reads "Buddy" with "Wants Buddy, if another volunteer is free." or "No Buddy Wanted." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box starts empty with a grey 5 and is required; an empty count is refused on the server with "Type how many sheets you would like." (Dom, later on 2026-12-09). A booked shift's sheets button names the switch: **I actually need sheets** (answered I already have sheets; opens the count and the way) or **I actually don't need sheets** (answered I need sheets; saves sheets in hand at once). A second cancel of an already cancelled booking goes to the done page with no error box.
 
 ## 12. History and Undo
 

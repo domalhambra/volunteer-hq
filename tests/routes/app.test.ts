@@ -90,7 +90,7 @@ import { placePerson } from '../../src/lib/server/app/book';
 
 /** The export book's Sheet log columns: the layout before the pipeline restructure (2026-12-08). */
 // Today's Sheet log headers (pipeline restructure, section 9).
-const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Delivered on', 'Due back', 'Due for pickup', 'Who picks up', 'Pick up at', 'Picked up on', 'Reported on shifts', 'Signatures counted', 'Signatures verified', 'Notes'];
+const EXPORT_SHEET_LOG_HEADERS = ['ID', 'Status', 'Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Delivery instructions', 'Delivered on', 'Collection scheduled', 'Due for pickup', 'Who collects', 'Collect at', 'Collected on', 'Reported on shifts', 'Signatures counted', 'Signatures verified', 'Notes'];
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -519,14 +519,14 @@ describe('export', () => {
 		expect(log.rowCount).toBe(1 + requests.length);
 		const first = (log.getRow(2).values as unknown[]).slice(1);
 		expect(first.slice(0, 4)).toEqual(['S0001', '', 'Avery Example', 4]);
-		expect(first[12]).toBe('2025-12-05'); // Picked up on
-		expect(first[14]).toBe(31); // Signatures counted
+		expect(first[EXPORT_SHEET_LOG_HEADERS.indexOf('Collected on')]).toBe('2025-12-05');
+		expect(first[EXPORT_SHEET_LOG_HEADERS.indexOf('Signatures counted')]).toBe(31);
 		expect(book.getWorksheet('People')!.rowCount).toBe(1 + (await db.select().from(schema.person).where(eq(schema.person.org_id, orgId))).length);
 		// Places under the trimmed headers (2026-12-07), Send volunteers and Priority as TRUE or FALSE.
 		const placesSheet = book.getWorksheet('Places')!;
 		const placeHead = (placesSheet.getRow(1).values as unknown[]).slice(1);
 		expect(placeHead).toEqual([
-			'Name', 'Type', 'Area', 'Quadrant', 'Address', 'Days (locations)', 'Date (events)', 'Hours', 'Notes',
+			'Name', 'Type', 'Area', 'Quadrant', 'Address', 'Days (locations)', 'Date (events)', 'Start time', 'End time', 'Hours', 'Notes',
 			'Send volunteers', 'Priority', 'Signatures collected', 'Worth going back?', 'What volunteers said', 'Removed'
 		]);
 		const placeRows = (placesSheet.getRows(2, placesSheet.rowCount - 1) ?? []).map((r) => (r.values as unknown[]).slice(1));
@@ -534,6 +534,8 @@ describe('export', () => {
 		expect([market[placeHead.indexOf('Send volunteers')], market[placeHead.indexOf('Priority')]]).toEqual([true, false]);
 		const fair = placeRows.find((r) => r[0] === 'Example Street Fair')!;
 		expect(fair[placeHead.indexOf('Hours')]).toBe('10am–4pm');
+		// Start time and End time come with Hours (2026-12-09).
+		expect([fair[placeHead.indexOf('Start time')], fair[placeHead.indexOf('End time')]]).toEqual(['10am', '4pm']);
 		expect(typeof fair[placeHead.indexOf('Send volunteers')]).toBe('boolean');
 	});
 
@@ -601,28 +603,28 @@ describe('export', () => {
 		const log = book.getWorksheet('Sheet log')!;
 		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
 		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
-		const cells = ['Circulator', 'Sheets', 'Plan to deliver', 'Who delivers', 'Deliver to', 'Who picks up', 'Pick up at', 'Reported on shifts'];
+		const cells = ['Circulator', 'Sheets', 'Drop-off/pickup scheduled', 'Who delivers', 'Handoff location', 'Who collects', 'Collect at', 'Reported on shifts'];
 		const pick = (r: Record<string, unknown>) => Object.fromEntries(cells.map((h) => [h, r[h]]));
 		// Blake's stack is the folded S0004 row: the plan and the report replace what the workbook read.
 		expect(pick(rows.find((r) => r.ID === 'S0004')!)).toEqual({
 			Circulator: 'Blake Sample',
 			Sheets: 8,
-			'Plan to deliver': '2026-12-10',
+			'Drop-off/pickup scheduled': '2026-12-10',
 			'Who delivers': 'Volunteer picks up',
-			'Deliver to': SPOT,
-			'Who picks up': 'Volunteer drops off',
-			'Pick up at': SPOT,
+			'Handoff location': SPOT,
+			'Who collects': 'Volunteer drops off',
+			'Collect at': SPOT,
 			// The count stays on Shifts since 2026-12-08: the workbook sums it by Stack ID.
 			'Reported on shifts': ''
 		});
 		const [devon] = await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, DEVON));
 		const devonRows = rows.filter((r) => r.Circulator === devon.name);
 		expect(devonRows.map(pick)).toEqual([
-			{ Circulator: devon.name, Sheets: 5, 'Plan to deliver': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Deliver to': '1 Sample Ave NE', 'Who picks up': '', 'Pick up at': '', 'Reported on shifts': '' }
+			{ Circulator: devon.name, Sheets: 5, 'Drop-off/pickup scheduled': '2025-12-09', 'Who delivers': 'Made-up Runner', 'Handoff location': '1 Sample Ave NE', 'Who collects': '', 'Collect at': '', 'Reported on shifts': '' }
 		]);
 		// Rows read from the workbook with no stack keep what was read.
-		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Deliver to': 'Sample Library' });
-		// A synced group: the read cells lead (S14), Plan to deliver comes from the stack, and no row is added.
+		expect(pick(rows.find((r) => r.ID === 'S0003')!)).toMatchObject({ Circulator: 'Casey Placeholder', 'Who delivers': 'Avery Example', 'Handoff location': 'Sample Library' });
+		// A synced group: the read cells lead (S14), Drop-off/pickup scheduled is what the workbook read, never the app's day (2026-12-09), and no row is added.
 		const exportRows = async () => {
 			const again = new ExcelJS.Workbook();
 			await again.xlsx.load(new Uint8Array(await (await exportFile(await eventFor(db, orgId, { path: '/export/file' }))).arrayBuffer()) as never);
@@ -633,12 +635,12 @@ describe('export', () => {
 		const synced = await exportRows();
 		expect(synced).toHaveLength(rows.length - 1);
 		expect(pick(synced.find((r) => r.ID === 'S0004')!)).toEqual({
-			Circulator: 'Blake Sample', Sheets: 8, 'Plan to deliver': '2026-12-10', 'Who delivers': 'Volunteer picks up', 'Deliver to': '',
-			'Who picks up': '', 'Pick up at': '', 'Reported on shifts': ''
+			Circulator: 'Blake Sample', Sheets: 8, 'Drop-off/pickup scheduled': '2025-12-08', 'Who delivers': 'Volunteer picks up', 'Handoff location': '',
+			'Who collects': '', 'Collect at': '', 'Reported on shifts': ''
 		});
-		// A mirror group's Sheet log is what the workbook read.
+		// A mirror group's Sheet log is what the workbook read, the scheduled day too.
 		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
-		expect((await exportRows()).find((r) => r.ID === 'S0004')!['Plan to deliver']).toBe('');
+		expect((await exportRows()).find((r) => r.ID === 'S0004')!['Drop-off/pickup scheduled']).toBe('2025-12-08');
 	});
 
 	test('the export puts an old pickup on the stack it collected, never on a returning volunteer\'s new stack', async () => {
@@ -660,10 +662,10 @@ describe('export', () => {
 		const log = book.getWorksheet('Sheet log')!;
 		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
 		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
-		expect(rows.find((r) => r.ID === 'S0001')).toMatchObject({ 'Who picks up': 'Old Runner', 'Pick up at': 'Old Corner' });
+		expect(rows.find((r) => r.ID === 'S0001')).toMatchObject({ 'Who collects': 'Old Runner', 'Collect at': 'Old Corner' });
 		const fresh = rows.filter((r) => r.ID === '' && r.Circulator === 'Avery Example');
 		expect(fresh).toHaveLength(1);
-		expect(fresh[0]).toMatchObject({ 'Plan to deliver': '2025-12-09', 'Who delivers': 'New Runner', 'Deliver to': '2 Sample Ct NW', 'Who picks up': '', 'Pick up at': '' });
+		expect(fresh[0]).toMatchObject({ 'Drop-off/pickup scheduled': '2025-12-09', 'Who delivers': 'New Runner', 'Handoff location': '2 Sample Ct NW', 'Who collects': '', 'Collect at': '' });
 	});
 
 	test('the export never names a blank pick-up as a stack\'s Who picks up (F1 fix round 2)', async () => {
@@ -677,7 +679,7 @@ describe('export', () => {
 		const log = book.getWorksheet('Sheet log')!;
 		const head = (log.getRow(1).values as unknown[]).slice(1) as string[];
 		const rows = (log.getRows(2, log.rowCount - 1) ?? []).map((r) => Object.fromEntries(head.map((h, i) => [h, (r.values as unknown[])[i + 1] ?? ''])));
-		expect(rows.some((r) => r['Who picks up'] === 'Blank Runner' || r['Pick up at'] === 'Blank Corner')).toBe(false);
+		expect(rows.some((r) => r['Who collects'] === 'Blank Runner' || r['Collect at'] === 'Blank Corner')).toBe(false);
 	});
 
 	test('a viewer cannot take the export', async () => {
@@ -1783,7 +1785,7 @@ describe('Enter <first>\'s report (8.2)', () => {
 		expect(data.collect.every((e: { keys: unknown[]; type: string | null }) => e.keys.length === 0 && e.type === null)).toBe(true);
 		const body = render(sheetsPage as never, { props: { data, form: null } as never }).body;
 		expect(body).toMatch(/After shifts: signatures to collect · \d+/);
-		expect(body).toContain('Type who picks them up in Who picks up on the Sheet log.');
+		expect(body).toContain('Type who collects them in Who collects on the Sheet log.');
 		for (const key of ['Call or text', 'Choose who picks up', 'Got them', '/petition/plan?kind=pickup']) expect(body).not.toContain(key);
 	});
 });
@@ -1847,7 +1849,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Named: the item leaves Updates; the row now carries the words to type.
 		const after = await finleyRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When someone has them, type Picked up on on Finley's Sheet log row.");
+		expect(after.type).toBe("When someone has them, type Collected on on Finley's Sheet log row.");
 		// A typed name works without script too.
 		expect((await save({ who: 'name:', typed: 'Morgan Fixture' })).thrown).toMatchObject({ status: 303 });
 		expect((await planOf()).collector).toBe('Morgan Fixture');
@@ -1879,7 +1881,7 @@ describe('naming who picks up (9, S10, G24)', () => {
 			tab: 'Sheet log',
 			sheet_id: 'S0009',
 			kind: 'update',
-			cells: { Circulator: 'Finley Mock', 'Who picks up': 'Dana Organizer', 'Pick up at': '12 Sample St NE' },
+			cells: { Circulator: 'Finley Mock', 'Who collects': 'Dana Organizer', 'Collect at': '12 Sample St NE' },
 			record_key: `stack:${plan.stack_id}`,
 			created_at: at,
 			written_at: at
@@ -1890,9 +1892,9 @@ describe('naming who picks up (9, S10, G24)', () => {
 		expect(mine.keys).toEqual([]);
 		const body = render(sheetsPage as never, { props: { data: data2, form: null } as never }).body;
 		expect(body).toContain('The app wrote this on the Sheet log: Finley Mock, Dec 6');
-		expect(body).toMatch(/When someone has them, type Picked up on on Finley(&#39;|')s Sheet log row\./);
+		expect(body).toMatch(/When someone has them, type Collected on on Finley(&#39;|')s Sheet log row\./);
 		// Never words to type for a cell the app writes, and no moved keys.
-		for (const gone of ['type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
+		for (const gone of ['type Who collects', 'type Collect at', 'type Collection scheduled', 'type Who picks up', 'type Pick up at', 'type Due back', 'Got them', 'Plan the pickup', 'Choose who picks up']) expect(body).not.toContain(gone);
 	});
 
 	test('moved: Choose who picks up opens the collector page and a runner fills the pickup run', async () => {
@@ -1929,6 +1931,6 @@ describe('naming who picks up (9, S10, G24)', () => {
 		// Someone takes them now: the words to type for the cells the app never writes, and no key.
 		const after = await dropRow();
 		expect(after.keys).toEqual([]);
-		expect(after.type).toBe("When they arrive, type Picked up on on Finley's Sheet log row.");
+		expect(after.type).toBe("When they arrive, type Collected on on Finley's Sheet log row.");
 	});
 });

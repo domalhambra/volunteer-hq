@@ -21,11 +21,11 @@ import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { floating, overlapsHeld } from '../../../../lib/schedule/spotFilter';
+import { DAY_WORDS, floating, narrowsNothing, overlapsHeld, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
-import { askersOf, BUDDY_PAIR, BUDDY_THANKS, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
+import { askersOf, BUDDY_PAIR, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
@@ -91,7 +91,11 @@ export const load: PageServerLoad = async (event) => {
 	let step = asked.step;
 	if (step === 'sheets' && !needsSheets) step = 'check';
 	if (step === 'check' && needsSheets && !sheets) step = 'sheets';
-	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day };
+	const picks: Picks = { shifts: asked.shifts, step, sheets, swap, day, ...(asked.filter ? { filter: asked.filter } : {}) };
+	// The day, time and ward filters at the top of the booking area narrow the calendar and the day's shifts; your own stay.
+	const filter: SpotNarrow = asked.filter ?? { days: 'all', tod: 'any', ward: null };
+	const shown = open.filter((s) => spotMatches(s, filter));
+	const shownFull = full.filter((s) => spotMatches(s, filter));
 	const picked = picks.shifts.map((k) => openByKey.get(k)!).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 	// A count or a way sent with no usable answer: say what is missing.
 	// Only an answer that cannot be used (the fallback from Check and book) is an error; a valid one carried back by Back or Change is not.
@@ -115,7 +119,7 @@ export const load: PageServerLoad = async (event) => {
 	const months = [thisMonth, nextMonth];
 	const bookedDates = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift.date);
 	const pickedDates = picked.map((s) => s.date);
-	const daysOf = (m: string) => monthDays(m, today, open, bookedDates, pickedDates);
+	const daysOf = (m: string) => monthDays(m, today, shown, bookedDates, pickedDates);
 	const firstOpen = (m: string) => daysOf(m).find((d) => d.state === 'open' && d.open > 0)?.date ?? null;
 	const askedMonth = q.get('month');
 	const month = askedMonth && months.includes(askedMonth) ? askedMonth : day && months.includes(day.slice(0, 7)) ? day.slice(0, 7) : (firstOpen(thisMonth) ?? firstOpen(nextMonth) ?? thisMonth).slice(0, 7);
@@ -123,7 +127,7 @@ export const load: PageServerLoad = async (event) => {
 	// Desktop shows a day from the start: the chosen one, else the first bookable day of the month.
 	const selected = day ?? firstOpen(month);
 	const held = live.filter((m) => m.bookingKey !== swap).map((m) => m.shift);
-	const rows = selected ? dayRows(selected, open, full, live.map((m) => m.shift), held, picked) : [];
+	const rows = selected ? dayRows(selected, shown, shownFull, live.map((m) => m.shift), held, picked) : [];
 	const base = { ...picks, step: 'pick' as const };
 	const at = { ...base, day: selected };
 	const swapping = swap ? live.find((m) => m.bookingKey === swap)! : null;
@@ -228,7 +232,8 @@ export const load: PageServerLoad = async (event) => {
 			place: placeLine(m.shift),
 			sheets: cardLine(m.bookingKey),
 			...tagOf(m.bookingKey),
-			sheetsAnswered: plans.some((p) => p.booking_key === m.bookingKey && p.has && p.has !== 'unsure'),
+			// The booking's sheets answer, so its button names the switch (Dom, 2026-12-09): have (or print) or need.
+			sheetsAnswer: sheetsAnswerOf(plans.find((p) => p.booking_key === m.bookingKey)?.has ?? null),
 			// Change to another shift: moved groups only (13.4).
 			changeHref: moved ? `/v/${token}?${new URLSearchParams({ swap: m.bookingKey })}` : null
 		})),
@@ -249,6 +254,11 @@ export const load: PageServerLoad = async (event) => {
 		none: open.length === 0,
 		selected,
 		selectedWords: selected ? dayMonthWords(selected, true) : null,
+		/** The filters at the top of the booking area, in the order day, time, ward: links read here, so they work without script. */
+		filters: filterKeys(token, base, filter, day ? '' : `month=${month}`, open),
+		/** A filter is on and leaves no open shift in either month. */
+		filteredOut: open.length > 0 && shown.length === 0,
+		filtering: !narrowsNothing(filter),
 		/** The query of the calendar's links: the picks, with no day. */
 		calQuery: picksQuery({ ...base, day: null }),
 		/** Phone: the chosen day opens over the calendar; Close goes back to it. */
@@ -268,7 +278,7 @@ export const load: PageServerLoad = async (event) => {
 		check: picked.map((s) => ({ ...shiftRow(s, 'picked'), day: dayMonthWords(s.date), removeHref: linkTo(token, removePick({ ...picks, day: null }, s.key)) })),
 		changeSheetsHref: linkTo(token, { ...picks, step: 'sheets', day: null }, withBuddy(sheets && !sheets.have ? 'want=need' : '')),
 		checkBackHref: linkTo(token, { ...picks, step: needsSheets ? 'sheets' : 'pick', day: null }, needsSheets ? withBuddy(sheets && !sheets.have ? 'want=need' : '') : ''),
-		sheetsWords: sheets ? sheetWords(sheets) : null,
+		sheetsWords: sheets ? sheetWords(sheets, picked.length) : null,
 		// Booked.
 		booked: doneKeys.map((k) => live.find((m) => m.shift.key === k)!).map((m) => ({ ...shiftRow(m.shift, 'mine'), day: dayMonthWords(m.shift.date), ...tagOf(m.bookingKey) })),
 		// B2: the calendar file for the shifts just booked. The key's link comes back to this screen with `got=1`, which
@@ -280,7 +290,7 @@ export const load: PageServerLoad = async (event) => {
 		savedSheets: (() => {
 			const keys = new Set(doneKeys.map((k) => live.find((m) => m.shift.key === k)!.bookingKey));
 			const plan = plans.find((p) => keys.has(p.booking_key) && (p.has === 'pickup' || p.has === 'dropoff') && p.sheets !== null);
-			return plan ? sheetWords({ have: false, count: plan.sheets!, how: plan.has as 'pickup' | 'dropoff' }) : null;
+			return plan ? sheetWords({ have: false, count: plan.sheets!, how: plan.has as 'pickup' | 'dropoff' }, doneKeys.length) : null;
 		})(),
 		movedFrom: doneKeys.length ? q.get('moved') : null,
 		note: doneKeys.length ? q.get('note') : null,
@@ -288,17 +298,36 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
-type BuddyAnswer = { answer: 'yes' | 'no' | null; mate: string };
+type FilterKey = { label: string; href: string; current: boolean };
 
 /**
- * Want a buddy? from the address: Yes, No or no answer. Never a name: a typed
- * name is personal and only ever posted (Check and book asks it), so a `mate`
- * in the address is ignored.
+ * The booking area's filter keys: Day, Time of day, Ward. Each key keeps the picks, the day and the other filters.
+ * Ward offers All and each ward with an open spot among those the day and time filters leave (Ward 1 to 8 order).
  */
+function filterKeys(token: string, base: Picks, now: SpotNarrow, extra: string, open: PublicShift[]): { days: FilterKey[]; tod: FilterKey[]; ward: FilterKey[] } {
+	const href = (n: SpotNarrow) => linkTo(token, { ...base, filter: narrowsNothing(n) ? undefined : n }, extra);
+	const wards = wardChoices(open.filter((s) => spotMatches(s, { ...now, ward: null })), now.ward);
+	return {
+		days: DAY_WORDS.map(([v, label]) => ({ label, href: href({ ...now, days: v }), current: now.days === v })),
+		tod: TIME_WORDS.map(([v, label]) => ({ label, href: href({ ...now, tod: v }), current: now.tod === v })),
+		ward: [{ label: 'All', href: href({ ...now, ward: null }), current: !now.ward }, ...wards.map((w) => ({ label: w, href: href({ ...now, ward: w }), current: now.ward === w }))]
+	};
+}
+
+/** A booking's sheets answer as its button reads it: sheets in hand (have or print), sheets needed, or none yet. */
+function sheetsAnswerOf(has: string | null): 'have' | 'need' | null {
+	if (has === 'have' || has === 'print') return 'have';
+	if (has === 'pickup' || has === 'dropoff') return 'need';
+	return null;
+}
+
+type BuddyAnswer = { answer: 'yes' | 'no' | null };
+
+/** The buddy answer from the address: Yes, No or no answer. No name is asked (Dom, 2026-12-09). */
 function buddyFrom(q: URLSearchParams): BuddyAnswer {
 	const a = q.get('buddy');
 	const answer = a === 'yes' ? 'yes' : a === 'no' ? 'no' : null;
-	return { answer, mate: '' };
+	return { answer };
 }
 
 /** The answer as a query, without a leading "?"; empty with no answer. */
@@ -309,15 +338,15 @@ function buddyQuery(b: BuddyAnswer): string {
 
 /** The answer in words, on Check and book. Never the name typed (spec section 9). */
 function buddyWords(b: BuddyAnswer): string | null {
-	if (b.answer === 'no') return 'No.';
-	if (b.answer === 'yes') return 'Yes.';
+	if (b.answer === 'no') return 'No Buddy Wanted.';
+	if (b.answer === 'yes') return 'Wants Buddy, if another volunteer is free.';
 	return null;
 }
 
 /** The sheets answer in words, on Check and book (4.3). */
-function sheetWords(a: NonNullable<Picks['sheets']>): string {
+function sheetWords(a: NonNullable<Picks['sheets']>, shifts: number): string {
 	if (a.have) return 'You already have sheets.';
-	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? "you can pick them up. You'll hear from us to schedule pickup" : "you will need them dropped off. You'll hear from us to schedule drop-off"}.`;
+	return `${a.count} ${a.count === 1 ? 'sheet' : 'sheets'}, ${a.how === 'pickup' ? 'you can pick them up' : 'you will need them dropped off'}. ${shifts > 1 ? "Your shifts won't" : "Your shift won't"} be confirmed until someone calls you to schedule the sheet ${a.how === 'pickup' ? 'pickup' : 'drop-off'}.`;
 }
 
 type Group = Awaited<ReturnType<typeof who>>['group'];
@@ -681,10 +710,9 @@ export const actions: Actions = {
 		// The sheets question is unanswered: back to it, nothing booked. A double press (every pick held already) goes on to say so.
 		if (needsSheets && !counted && heldBefore.length < posted.length) redirect(303, linkTo(token, { shifts: posted, step: 'sheets', sheets: null, swap, day: null }));
 		const asked = posted.filter((k) => openByKey.has(k));
-		// Want a buddy? Yes, No, or not answered (2026-12-07 call). A name only with Yes.
+		// The buddy answer: Yes, No, or not answered (2026-12-07 call). No name is asked (Dom, 2026-12-09).
 		const buddy = form.get('buddy');
 		const wantsBuddy = buddy === 'yes' ? true : buddy === 'no' ? false : null;
-		const mate = wantsBuddy ? cleanBuddy(String(form.get('mate') ?? '')) : null;
 		const done = await takeSpots(getDb(), group.id, group.time_zone, {
 			personKey: person.source_key,
 			shiftKeys: asked,
@@ -695,9 +723,6 @@ export const actions: Actions = {
 			wantsBuddy,
 			by: `volunteer:${person.source_key}`
 		});
-		// A name typed goes to Requested buddy, by the same rules as the box under Your shifts:
-		// matched or not, the volunteer reads the same thanks and never another person's name.
-		if (done.booked.length > 0 && mate) await saveBuddyRequest(getDb(), group, person.source_key, mate, `volunteer:${person.source_key}`);
 		const already = [...new Set([...heldBefore, ...done.already])];
 		if (done.booked.length > 0 && writesWorkbook(group.mode)) {
 			await dismissVolunteerNotice(getDb(), group.id, person.source_key, undefined, now);
@@ -725,7 +750,7 @@ export const actions: Actions = {
 			already.length && done.booked.length ? `${already.length} of them ${already.length === 1 ? 'was' : 'were'} already booked.` : '',
 			already.length && !done.booked.length ? `${already.length === 1 ? 'That shift is' : 'Those shifts are'} already booked.` : '',
 			done.planError ? `${done.planError} Your shifts are booked; the sheets answer was not saved.` : '',
-			done.booked.length && wantsBuddy ? (mate ? BUDDY_THANKS : BUDDY_PAIR) : ''
+			done.booked.length && wantsBuddy ? BUDDY_PAIR : ''
 		].filter(Boolean);
 		const shown = [...done.booked, ...already];
 		if (!shown.length) redirect(303, back(token, notes.join(' ') || 'Those shifts are not open any more.'));

@@ -63,7 +63,7 @@
 {#snippet choices(key: string, list: readonly (readonly [string, string])[], now: string | null, labelledBy: string)}
 	<div class="choose" role="group" aria-labelledby={labelledBy}>
 		{#each list as [value, words] (value)}
-			<button class="key key-action big" name="set" value={`${key}:${value}`} aria-pressed={now === value}>{words}</button>
+			<button class="key key-action big" name="set" value={`${key}:${value}`} formnovalidate aria-pressed={now === value}>{words}</button>
 		{/each}
 	</div>
 {/snippet}
@@ -142,7 +142,7 @@
 						<legend><strong>Signed sheets are precious. How should they get back to us?</strong></legend>
 						<label class="choice"><input type="radio" name="back" value="pickup" checked={data.draft.back === 'pickup'} />Please pick them up from me</label>
 						<label class="choice"><input type="radio" name="back" value="bring" checked={data.draft.back === 'bring'} />I'll bring them to you</label>
-						<p class="quiet">You'll hear from us to schedule pickup or drop-off. Only an organizer collects signed sheets.</p>
+						<p class="quiet">You'll hear from us soon to schedule pickup or drop-off. Only an organizer collects signed sheets.</p>
 					</fieldset>
 					{#if data.nextDay}
 						<div class="field">

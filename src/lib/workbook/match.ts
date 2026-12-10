@@ -37,14 +37,11 @@ export type BookingRecord = {
 	inFieldHands: number | null;
 	validated: number | null;
 	retriever: string | null;
-	deliverer: string | null;
 	campaignContact: string | null;
 	notes: string | null;
 	wantsToPetitionNear: string | null;
-	/** Shifts' Buddy (else Wants a buddy): true, false, or null when blank or the column is missing. */
+	/** Shifts' Buddy: true for Yes (or a legacy word), false for No, null when blank or the column is missing. */
 	wantsBuddy: boolean | null;
-	/** The buddy named in Shifts' Buddy, as typed; null for "Wants one" or blank. */
-	buddyName: string | null;
 	/** Shifts' Stack ID: the Sheet log ID of the stack the shift's signatures go on. */
 	stackId: string | null;
 	/** Status Went is "came", No-show "no-show"; else null. */
@@ -140,12 +137,10 @@ export function placeShifts(rows: ShiftRow[], ctx: ShiftContext) {
 			inFieldHands: row.inFieldHands,
 			validated: row.validated,
 			retriever: row.retriever,
-			deliverer: row.deliverer,
 			campaignContact: row.campaignContact,
 			notes: row.notes,
 			wantsToPetitionNear: row.wantsToPetitionNear,
 			wantsBuddy: row.wantsBuddy,
-			buddyName: row.buddyName,
 			stackId: row.stackId,
 			attendance: row.attendance,
 			...(row.sheetId ? { sheetId: row.sheetId } : {})

@@ -703,7 +703,7 @@ function keyFor(
 	}
 	if (id === 'return') {
 		if (moved) return { key: press('Got them', '/petition/sheets?/received', { bookings: JSON.stringify([b.key]) }, from), peek: false, note: null };
-		return { key: null, peek: false, note: `When the signatures reach the campaign, type Picked up on on ${first}'s Sheet log row.` };
+		return { key: null, peek: false, note: `When the signatures reach the campaign, type Collected on on ${first}'s Sheet log row.` };
 	}
 	return { key: null, peek: false, note: null };
 }

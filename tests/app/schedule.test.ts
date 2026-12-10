@@ -150,19 +150,6 @@ describe('the sheet tag on the schedule day', () => {
 		expect(await page()).not.toMatch(/No sheets assigned|Shift soon, no sheets/);
 	});
 
-	test('Shifts Deliverer (Caller since 2026-12-08) no longer names a giver: the tag stays', async () => {
-		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
-		// A person the made-up workbook's Sheet log does not name.
-		const ROWAN = 'email:rowan@example.org';
-		const market = (await shiftsBetween(db, orgId, THU, THU, { seesPrivate: true }, 'America/New_York', FAR))[0];
-		await db.insert(schema.person).values({ org_id: orgId, source_key: ROWAN, source_row: 0, name: 'Rowan Example' });
-		const [b] = await db.insert(schema.booking).values({ org_id: orgId, source_key: 'b:rowan', source_row: 0, person_key: ROWAN, shift_key: market.key, state: 'booked', source: 'organizer' }).returning();
-		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: b.source_key, person_key: ROWAN, shift_key: b.shift_key, answered_at: FAR, answered_by: 'dana@example.org', has: 'have' });
-		expect((await on(ROWAN)).sheet).toEqual({ words: 'Says they have sheets', tone: 'ask' });
-		await db.update(schema.booking).set({ deliverer: 'Alex Sample' }).where(eq(schema.booking.id, b.id));
-		expect((await on(ROWAN)).sheet).toEqual({ words: 'Says they have sheets', tone: 'ask' });
-	});
-
 	test('a drop-off reads Sheets assigned once a runner is named, as stop 3 does (B2)', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const ROWAN = 'email:rowan@example.org';

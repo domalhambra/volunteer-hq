@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { overlapsHeld, parseSpotQuery, spotFilter } from '../../src/lib/schedule/spotFilter';
+import { narrowParams, overlapsHeld, parseSpotNarrow, parseSpotQuery, parseWard, spotFilter, spotMatches, wardChoices } from '../../src/lib/schedule/spotFilter';
+import type { Ward } from '../../src/lib/schedule/wards';
 import type { OpenSpot } from '../../src/lib/server/app/volunteer';
 
 const TODAY = '2025-12-02';
-const spot = (key: string, date: string, start: string, end: string, part: string | null = null): OpenSpot => ({
+const spot = (key: string, date: string, start: string, end: string, ward: Ward | null = null): OpenSpot => ({
 	key,
 	toConfirm: false,
 	date,
@@ -11,13 +12,14 @@ const spot = (key: string, date: string, start: string, end: string, part: strin
 	end,
 	where: `Place ${key}`,
 	address: null,
-	part,
+	part: null,
+	ward,
 	open: 1,
 	filled: 0,
 	spots: 1
 });
 const keys = (r: { shown: OpenSpot[] }) => r.shown.map((s) => s.key);
-const ANY = { when: '2w', tod: 'any', part: null } as const;
+const ANY = { when: '2w', tod: 'any', ward: null } as const;
 
 describe('spotFilter', () => {
 	test('time of day splits at noon and 5 pm', () => {
@@ -37,19 +39,65 @@ describe('spotFilter', () => {
 		expect(keys(spotFilter(spots, { ...ANY, when: '2w' }, TODAY))).toHaveLength(5);
 	});
 
-	test('the part of town narrows, and null means all', () => {
-		const spots = [spot('a', TODAY, '09:00', '10:00', 'Northwest'), spot('b', TODAY, '09:00', '10:00', 'Southeast'), spot('c', TODAY, '09:00', '10:00')];
-		expect(keys(spotFilter(spots, { ...ANY, part: 'Southeast' }, TODAY))).toEqual(['b']);
+	test('the ward narrows, null means all, and a spot with no ward shows under All only', () => {
+		const spots = [spot('a', TODAY, '09:00', '10:00', 'Ward 1'), spot('b', TODAY, '09:00', '10:00', 'Ward 6'), spot('c', TODAY, '09:00', '10:00')];
+		expect(keys(spotFilter(spots, { ...ANY, ward: 'Ward 6' }, TODAY))).toEqual(['b']);
+		expect(keys(spotFilter(spots, { ...ANY, ward: 'Ward 3' }, TODAY))).toEqual([]);
 		expect(keys(spotFilter(spots, ANY, TODAY))).toEqual(['a', 'b', 'c']);
+	});
+
+	test('the ward combines with when and time of day', () => {
+		const spots = [spot('w6am', TODAY, '09:00', '10:00', 'Ward 6'), spot('w6pm', TODAY, '13:00', '14:00', 'Ward 6'), spot('w6later', '2025-12-10', '09:00', '10:00', 'Ward 6'), spot('w2am', TODAY, '09:00', '10:00', 'Ward 2')];
+		expect(keys(spotFilter(spots, { when: '3d', tod: 'am', ward: 'Ward 6' }, TODAY))).toEqual(['w6am']);
+		expect(keys(spotFilter(spots, { when: '2w', tod: 'am', ward: 'Ward 6' }, TODAY))).toEqual(['w6am', 'w6later']);
 	});
 
 	test('an unknown when or tod falls back to the default', () => {
 		const params = (q: string) => parseSpotQuery(new URLSearchParams(q));
-		expect(params('when=zzz&tod=zzz')).toEqual({ when: '3d', tod: 'any', part: null });
-		expect(params('')).toEqual({ when: '3d', tod: 'any', part: null });
-		expect(params('when=week&tod=eve&part=Northeast')).toEqual({ when: 'week', tod: 'eve', part: 'Northeast' });
+		expect(params('when=zzz&tod=zzz')).toEqual({ when: '3d', tod: 'any', ward: null });
+		expect(params('')).toEqual({ when: '3d', tod: 'any', ward: null });
+		expect(params('when=week&tod=eve&ward=6')).toEqual({ when: 'week', tod: 'eve', ward: 'Ward 6' });
+		// The old part= is no filter now.
+		expect(params('part=Northeast')).toEqual({ when: '3d', tod: 'any', ward: null });
 		const spots = [spot('d0', TODAY, '09:00', '10:00'), spot('d5', '2025-12-07', '09:00', '10:00')];
-		expect(keys(spotFilter(spots, { when: 'zzz', tod: 'zzz', part: null } as never, TODAY))).toEqual(['d0']);
+		expect(keys(spotFilter(spots, { when: 'zzz', tod: 'zzz', ward: null } as never, TODAY))).toEqual(['d0']);
+	});
+});
+
+describe('the ward in the address', () => {
+	test('reads 6 or "Ward 6"; anything else is All', () => {
+		expect(['6', 'Ward 6', ' ward 6 ', '1', '8'].map(parseWard)).toEqual(['Ward 6', 'Ward 6', 'Ward 6', 'Ward 1', 'Ward 8']);
+		expect(['', '0', '9', '66', 'Northeast', null].map(parseWard)).toEqual([null, null, null, null, null, null]);
+	});
+});
+
+describe('the volunteer page filters: day, time, ward', () => {
+	// 2025-12-02 is a Tuesday; 2025-12-06 a Saturday; 2025-12-07 a Sunday.
+	const spots = [spot('tue-am-6', '2025-12-02', '09:00', '10:00', 'Ward 6'), spot('sat-pm-6', '2025-12-06', '13:00', '14:00', 'Ward 6'), spot('sun-eve-2', '2025-12-07', '18:00', '19:00', 'Ward 2'), spot('tue-pm-none', '2025-12-02', '14:00', '15:00')];
+	const pass = (q: string) => spots.filter((s) => spotMatches(s, parseSpotNarrow(new URLSearchParams(q)))).map((s) => s.key);
+
+	test('each filter narrows, and they combine', () => {
+		expect(pass('')).toEqual(['tue-am-6', 'sat-pm-6', 'sun-eve-2', 'tue-pm-none']);
+		expect(pass('days=we')).toEqual(['sat-pm-6', 'sun-eve-2']);
+		expect(pass('days=wk')).toEqual(['tue-am-6', 'tue-pm-none']);
+		expect(pass('tod=pm')).toEqual(['sat-pm-6', 'tue-pm-none']);
+		expect(pass('ward=6')).toEqual(['tue-am-6', 'sat-pm-6']);
+		expect(pass('days=we&ward=6')).toEqual(['sat-pm-6']);
+		expect(pass('days=we&tod=pm&ward=2')).toEqual([]);
+		expect(pass('days=wk&tod=pm')).toEqual(['tue-pm-none']);
+	});
+
+	test('unknown values are no filter, and the defaults stay out of the address', () => {
+		expect(parseSpotNarrow(new URLSearchParams('days=zzz&tod=zzz&ward=zzz'))).toEqual({ days: 'all', tod: 'any', ward: null });
+		expect(narrowParams({ days: 'all', tod: 'any', ward: null })).toEqual([]);
+		expect(narrowParams({ days: 'we', tod: 'eve', ward: 'Ward 7' })).toEqual([['days', 'we'], ['tod', 'eve'], ['ward', '7']]);
+	});
+
+	test('the Ward keys are the wards with an open spot, in Ward 1 to 8 order, plus the chosen one', () => {
+		const list = [{ ward: 'Ward 8' as Ward, open: 1 }, { ward: 'Ward 2' as Ward, open: 2 }, { ward: 'Ward 5' as Ward, open: 0 }, { ward: null, open: 3 }, { ward: 'Ward 2' as Ward, open: 1 }];
+		expect(wardChoices(list)).toEqual(['Ward 2', 'Ward 8']);
+		expect(wardChoices(list, 'Ward 5')).toEqual(['Ward 2', 'Ward 5', 'Ward 8']);
+		expect(wardChoices([])).toEqual([]);
 	});
 });
 

@@ -1,27 +1,52 @@
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { addDays } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
-import { sheetLogLines, type SheetLogLine } from './exportBook';
+import { sheetLogLines, sheetLogReadCells, type SheetLogLine } from './exportBook';
+import { appEdits } from './mode';
 
 /**
- * A stack's stage, in the Sheet log's own words and order. The same rule as the
- * workbook's Status formula: Verified, With the Petition Keeper, Back, then
- * Pickup overdue, Pickup due today or Out by the day it is due back, then
- * Needs a sheet count or Waiting to go out.
+ * A stack's stage, in the Sheet log's own words and order (2026-12-09): the
+ * workbook's Status formula (B1), furthest step first. Verified, Counted,
+ * Collected, Collection scheduled (with Delivered on), Due for pickup (out and
+ * its due day on or before today), In use, Drop-off/pickup scheduled, then
+ * Need sheets.
  */
-export const STAGES = ['Needs a sheet count', 'Waiting to go out', 'Out', 'Pickup due today', 'Pickup overdue', 'Back', 'With the Petition Keeper', 'Verified'] as const;
+export const STAGES = [
+	'Verified',
+	'Counted',
+	'Collected',
+	'Collection scheduled',
+	'Due for pickup',
+	'In use',
+	'Drop-off/pickup scheduled',
+	'Need sheets'
+] as const;
 export type Stage = (typeof STAGES)[number];
 
-export function stageOf(l: Pick<SheetLogLine, 'sheets' | 'deliveredOn' | 'dueBack' | 'pickedUpOn' | 'keeperReceivedOn' | 'signaturesVerified'>, today: string, overdueDays: number) {
-	const due = l.dueBack ?? (l.deliveredOn ? addDays(l.deliveredOn, overdueDays) : null);
+/** What `stageOf` reads of a stack: `dueBack` is Collection scheduled as typed, never a worked-out day. */
+export type StageLine = Pick<SheetLogLine, 'planToDeliver' | 'deliveredOn' | 'dueBack' | 'pickedUpOn' | 'signaturesCounted' | 'signaturesVerified'>;
+
+/**
+ * The stage and the due day of one stack, as the workbook's Status (B1) and
+ * Due for pickup (J) formulas work them out. Once Delivered on is filled, the
+ * due day is Collection scheduled if typed, else the day after the last held
+ * shift on the stack (`lastHeld`), else Delivered on plus the overdue days.
+ * Before it, the due day is only a typed Collection scheduled.
+ */
+export function stageOf(l: StageLine, today: string, overdueDays: number, lastHeld: string | null = null) {
+	const due = l.deliveredOn ? (l.dueBack ?? (lastHeld ? addDays(lastHeld, 1) : addDays(l.deliveredOn, overdueDays))) : l.dueBack;
 	let stage: Stage;
 	if (l.signaturesVerified !== null) stage = 'Verified';
-	else if (l.keeperReceivedOn) stage = 'With the Petition Keeper';
-	else if (l.pickedUpOn) stage = 'Back';
-	else if (l.deliveredOn) stage = due! < today ? 'Pickup overdue' : due === today ? 'Pickup due today' : 'Out';
-	else stage = l.sheets === null ? 'Needs a sheet count' : 'Waiting to go out';
+	else if (l.signaturesCounted !== null) stage = 'Counted';
+	else if (l.pickedUpOn) stage = 'Collected';
+	else if (l.dueBack && l.deliveredOn) stage = 'Collection scheduled';
+	else if (l.deliveredOn && due !== null && due <= today) stage = 'Due for pickup';
+	else if (l.deliveredOn) stage = 'In use';
+	else if (l.planToDeliver) stage = 'Drop-off/pickup scheduled';
+	else stage = 'Need sheets';
 	return { stage, due };
 }
 
@@ -32,8 +57,10 @@ export type StackCard = {
 	sheets: number | null;
 	stage: Stage;
 	due: string | null;
+	/** Due for pickup with its due day before today: Home's "overdue". */
+	overdue: boolean;
 	deliveredOn: string | null;
-	/** Who takes it the next step: Who delivers before it goes out, Who picks up while it is out. */
+	/** Who takes it the next step: Who delivers before it goes out, Who collects while it is out. */
 	runner: string | null;
 	/** The next step has nobody set to go. */
 	notAssigned: boolean;
@@ -44,18 +71,49 @@ export type StackCard = {
 	address: string | null;
 };
 
-const DELIVER: readonly Stage[] = ['Needs a sheet count', 'Waiting to go out'];
-const PICKUP: readonly Stage[] = ['Out', 'Pickup due today', 'Pickup overdue'];
+/** Stages before the sheets go out: the next step is the drop-off or pickup. */
+export const DELIVER_STAGES: readonly Stage[] = ['Need sheets', 'Drop-off/pickup scheduled'];
+/** Stages while the sheets are out: the next step is the collection. */
+export const COLLECT_STAGES: readonly Stage[] = ['In use', 'Due for pickup', 'Collection scheduled'];
 
-/** Every stack (Sheet log row) as a card on the stage board. */
+/** Held on Shifts: not Cancelled, Rescheduled or No-show, as the workbook's J formula reads it. */
+const held = (b: typeof schema.booking.$inferSelect) => b.state !== 'cancelled' && b.state !== 'moved' && b.attendance !== 'no-show';
+
+/**
+ * Every stack (Sheet log row) as a card on the stage board. A synced or mirror
+ * group's Drop-off/pickup scheduled and Collection scheduled come from the
+ * last good read, as typed; a moved group's from its records. A stack's last
+ * held shift is the latest held shift whose Stack ID names the row.
+ */
 export async function stackCards(db: Db, orgId: string, today: string, overdueDays: number): Promise<StackCard[]> {
 	const scoped = forOrg(db, orgId);
-	const [requests, handoffs, people] = await Promise.all([scoped.select(schema.sheet_request), scoped.select(schema.handoff), scoped.select(schema.person)]);
+	const [requests, handoffs, people, bookings, shifts] = await Promise.all([
+		scoped.select(schema.sheet_request),
+		scoped.select(schema.handoff),
+		scoped.select(schema.person),
+		scoped.select(schema.booking),
+		scoped.select(schema.shift)
+	]);
+	// `org` has no org_id, so it is read by its id.
+	const [group] = await db.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
+	const read = group && !appEdits(group.mode) ? await sheetLogReadCells(db, orgId) : null;
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
+	const dayOf = new Map(shifts.map((s) => [s.source_key, s.date]));
+	const lastHeld = new Map<string, string>();
+	for (const b of bookings) {
+		const row = b.stack_sheet_id?.trim();
+		const day = dayOf.get(b.shift_key);
+		if (!row || !day || !held(b)) continue;
+		if ((lastHeld.get(row) ?? '') < day) lastHeld.set(row, day);
+	}
 	return sheetLogLines(requests, handoffs).map((l, i) => {
-		const { stage, due } = stageOf(l, today, overdueDays);
+		const cells = read && l.id ? read.get(l.id) : undefined;
+		const line: StageLine = read ? { ...l, planToDeliver: cells?.scheduled ?? null, dueBack: cells?.collection ?? null } : l;
+		const { stage, due } = stageOf(line, today, overdueDays, l.id ? (lastHeld.get(l.id) ?? null) : null);
 		const p = personOf.get(l.personKey);
-		const runner = DELIVER.includes(stage) ? l.whoDelivers : PICKUP.includes(stage) ? l.whoPicksUp : null;
+		const deliver = DELIVER_STAGES.includes(stage);
+		const collect = COLLECT_STAGES.includes(stage);
+		const runner = deliver ? l.whoDelivers : collect ? l.whoPicksUp : null;
 		return {
 			key: l.id ?? `${l.personKey}#${i}`,
 			personKey: l.personKey,
@@ -63,25 +121,27 @@ export async function stackCards(db: Db, orgId: string, today: string, overdueDa
 			sheets: l.sheets,
 			stage,
 			due,
+			overdue: stage === 'Due for pickup' && due !== null && due < today,
 			deliveredOn: l.deliveredOn,
 			runner: runner?.trim() || null,
-			notAssigned: (DELIVER.includes(stage) || PICKUP.includes(stage)) && !runner?.trim(),
+			notAssigned: (deliver || collect) && !runner?.trim(),
 			signatures: l.signaturesVerified ?? l.signaturesCounted ?? l.signaturesReported,
 			phone: p?.phone ?? null,
 			email: p?.email ?? null,
 			flags: contactFlags(p?.phone, p?.email),
-			address: (DELIVER.includes(stage) ? l.deliverTo : l.pickUpAt) ?? ([p?.home_address, p?.unit].filter(Boolean).join(', ') || null)
+			address: (deliver ? l.deliverTo : l.pickUpAt) ?? ([p?.home_address, p?.unit].filter(Boolean).join(', ') || null)
 		};
 	});
 }
 
 /**
- * Deliveries and pickups in the next 7 days, as the Home tab's section 6a: a
- * delivery not yet out, a pickup due within 7 days or overdue. Overdue first.
+ * Drop-offs and collections in the next 7 days, as the Home tab's section 6a:
+ * sheets not yet out, and a collection due within 7 days or overdue. Overdue
+ * first.
  */
 export function runsAhead(cards: StackCard[], today: string) {
 	const week = addDays(today, 7);
 	return cards
-		.filter((c) => DELIVER.includes(c.stage) || (PICKUP.includes(c.stage) && c.due !== null && c.due <= week))
-		.sort((a, b) => Number(b.stage === 'Pickup overdue') - Number(a.stage === 'Pickup overdue') || (a.due ?? '9').localeCompare(b.due ?? '9'));
+		.filter((c) => DELIVER_STAGES.includes(c.stage) || (COLLECT_STAGES.includes(c.stage) && c.due !== null && c.due <= week))
+		.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due ?? '9').localeCompare(b.due ?? '9'));
 }

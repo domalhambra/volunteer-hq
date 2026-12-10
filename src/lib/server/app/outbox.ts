@@ -145,17 +145,16 @@ export async function reminders(
 						email: emailOf.get(p.personKey) ?? null,
 						shift: facts(v),
 						partners: v.people.filter((x) => x.personKey !== p.personKey).map((x) => x.short.split(' ')[0]),
-						confirmed: p.state === 'confirmed',
 						group: group.name,
 						link,
 						sheets: sheetsLine(p.personKey, p.bookingKey, link),
 						contact: opts.contact,
-						template: templates[p.state === 'confirmed' ? 'reminder-confirmed' : 'reminder']
+						template: templates.reminder
 					})
 				);
 			}
 			const emails = v.people.filter((x) => x.state !== 'pencilled').map((x) => emailOf.get(x.personKey)).filter((e): e is string => !!e);
-			const together = emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name, contact: opts.contact, template: templates['reminder-place'] }) : null;
+			const together = emails.length > 1 ? placeReminder({ shiftKey: v.key, emails, shift: facts(v), group: group.name, contact: opts.contact }) : null;
 			const left = each.filter((m) => !dismissed.has(m.about));
 			const togetherLeft = together && !dismissed.has(together.about) ? together : null;
 			if ((each.length || together) && !left.length && !togetherLeft) continue;
@@ -484,7 +483,7 @@ async function reminderOffers(
 			const emails = each.flatMap((m) => m.to);
 			const together =
 				emails.length > 1 && g.together && !handled.has(g.together.about)
-					? placeReminder({ shiftKey: g.shift.key, emails, shift: facts(g.shift), group: group.name, contact, template: templates['reminder-place'] })
+					? placeReminder({ shiftKey: g.shift.key, emails, shift: facts(g.shift), group: group.name, contact })
 					: null;
 			for (const m of each) {
 				const p = kept.find((x) => m.about === `reminder:${x.bookingKey}`)!;

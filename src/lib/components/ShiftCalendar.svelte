@@ -46,7 +46,7 @@
 		return `${f({ weekday: 'short' })} ${Number(iso.slice(8, 10))} ${f({ month: 'long' })}`;
 	};
 	const shiftLabel = (d: CalDay) =>
-		`${words(d.date)}${d.state === 'open' ? `, ${d.open} ${d.open === 1 ? 'shift' : 'shifts'} open` : ', no open shifts'}${d.booked ? ', you are booked' : ''}${d.picked ? ', picked, not booked yet' : ''}`;
+		`${words(d.date)}${d.state === 'open' ? `, ${d.open} ${d.open === 1 ? 'shift' : 'shifts'} open${d.priority ? ', Priority' : ''}` : ', no open shifts'}${d.booked ? ', you are booked' : ''}${d.picked ? ', picked, not booked yet' : ''}`;
 	/** The mockup's run labels: "Mon 14 December, 2 runs for you, 1 asked of the runners". */
 	const runLabel = (d: CalDay) =>
 		`${words(d.date)}${d.open ? `, ${d.open} ${d.open === 1 ? 'run' : 'runs'} for you` : ''}${d.asked ? `, ${d.asked} asked of the runners` : ''}${d.state === 'open' ? '' : ', no runs for you'}`;
@@ -84,6 +84,7 @@
 					aria-current={selected === d.date ? 'date' : undefined}
 				>
 					<span class="n">{num}</span>
+					{#if d.priority}<span class="pri" aria-hidden="true">★</span>{/if}
 					{#if mark === 'booked'}<span class="b">✓<span class="w"> Booked</span></span>
 					{:else if mark === 'picked'}<span class="b p">●<span class="w"> Picked</span></span>
 					{:else if d.asked}<span class="b p">●<span class="w"> Asked</span></span>{/if}
@@ -210,6 +211,11 @@
 	.runs .d.asked .n {
 		background: var(--surface-raised);
 		border: 2px dashed var(--limonite-fill);
+	}
+	.pri {
+		font-size: var(--fs-label);
+		line-height: 1;
+		color: var(--limonite-ink);
 	}
 	.b {
 		font-size: var(--fs-label);

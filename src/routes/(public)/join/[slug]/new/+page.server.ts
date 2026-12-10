@@ -11,15 +11,14 @@ import type { Db } from '../../../../../lib/server/db/client';
 import type * as schema from '../../../../../lib/server/db/schema';
 import { dateWords, timeWords, todayIn } from '../../../../../lib/schedule/dates';
 import { bookingStateWord } from '../../../../../lib/schedule/personWords';
-import { parseSpotQuery, spotFilter } from '../../../../../lib/schedule/spotFilter';
+import { parseSpotQuery, spotFilter, wardChoices } from '../../../../../lib/schedule/spotFilter';
 import { describeShifts } from '../../../../../lib/server/app/schedule';
 import { forOrg } from '../../../../../lib/server/db/scope';
 import { and, eq, inArray } from 'drizzle-orm';
 import * as tables from '../../../../../lib/server/db/schema';
 import { parseCount } from '../../../../../lib/schedule/counts';
 import { isCount } from '../../../../../lib/schedule/counts';
-import { cleanBuddy } from '../../../../../lib/schedule/buddy';
-import { BUDDY_PAIR, BUDDY_THANKS, saveBuddyRequest } from '../../../../../lib/server/app/buddy';
+import { BUDDY_PAIR } from '../../../../../lib/server/app/buddy';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -78,6 +77,7 @@ export const load: PageServerLoad = async (event) => {
 	const open = await openSpots(db, group, now, 14);
 	const query = parseSpotQuery(event.url.searchParams);
 	const { shown, total } = spotFilter(open, query, todayIn(group.time_zone, now));
+	const wards = wardChoices(spotFilter(open, { ...query, ward: null }, todayIn(group.time_zone, now)).shown, query.ward);
 	const done = event.url.searchParams.get('done');
 	// The first name and what could not be booked ride in a one-shot cookie, never in the address.
 	const said = done !== null ? takeSignup(event.cookies) : { first: '', notes: [], has: null, confirmAddress: false, buddy: null };
@@ -87,6 +87,7 @@ export const load: PageServerLoad = async (event) => {
 		spots: shown,
 		total,
 		query,
+		wards,
 		done,
 		notes: said.notes,
 		first: said.first,
@@ -95,7 +96,7 @@ export const load: PageServerLoad = async (event) => {
 		has: said.has,
 		confirmAddress: said.confirmAddress,
 		// The thanks after Want a buddy? Yes: the same words matched or not, never a name.
-		buddy: said.buddy === 'thanks' ? BUDDY_THANKS : said.buddy === 'pair' ? BUDDY_PAIR : null,
+		buddy: said.buddy === 'pair' ? BUDDY_PAIR : null,
 		took: done !== null ? await tookSpots(db, group, event.url.searchParams.getAll('s').slice(0, 10)) : []
 	};
 };
@@ -122,16 +123,14 @@ export const actions: Actions = {
 		const parsed = has ? parseCount(countText) : null;
 		const sheets = parsed === undefined ? NaN : parsed;
 		// No address is asked here (Dec 8): drop-offs are set by phone, so a posted `address` is never read.
-		// Want a buddy? Yes, No, or not answered, as on the scheduling link (Dec 8). A name only with Yes.
+		// The buddy answer: Yes, No, or not answered, as on the scheduling link (Dec 8). No name is asked (Dom, 2026-12-09).
 		const buddyAsked = String(form.get('buddy') ?? '');
 		const buddy: 'yes' | 'no' | null = buddyAsked === 'yes' ? 'yes' : buddyAsked === 'no' ? 'no' : null;
-		const mateText = buddy === 'yes' ? String(form.get('mate') ?? '').slice(0, 80) : '';
-		const typedSheets = { has, sheetsText: countText, buddy, mate: mateText };
+		const typedSheets = { has, sheetsText: countText, buddy };
 		if (form.has('filter')) return filtered(db, group, form, { name, email, phone, areas, note, ...typedSheets });
 		const picked = form.getAll('shift').map(String).slice(0, 10);
 		const typed = { name, email, phone, areas, note, picked, ...typedSheets };
 		const wantsBuddy = buddy === 'yes' ? true : buddy === 'no' ? false : null;
-		const mate = wantsBuddy ? cleanBuddy(mateText) : null;
 		if (!name) return fail(400, { error: 'Write your name.', ...typed });
 		if (!email && !phone) return fail(400, { error: 'Write an email address or a phone number, so the organizer can reach you.', ...typed });
 		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, { error: 'That email address does not look right.', ...typed });
@@ -151,10 +150,7 @@ export const actions: Actions = {
 		const open = new Set((await openSpots(db, group, new Date(), 14, person.source_key)).map((s) => s.key));
 		const offered = wanted.filter((k) => open.has(k));
 		const done = await takeSpots(db, group.id, group.time_zone, { personKey: person.source_key, shiftKeys: offered, wantsBuddy, by: `volunteer:${person.source_key}`, source: 'signup' });
-		// A name typed goes to Requested buddy by the scheduling link's rules: only with a booking, the same thanks matched or
-		// not, and never anyone's name on this page. A match shows only on the buddy's scheduling link; a miss goes to Updates.
-		if (done.booked.length > 0 && mate) await saveBuddyRequest(db, group, person.source_key, mate, `volunteer:${person.source_key}`);
-		const buddySaid = done.booked.length > 0 && wantsBuddy ? (mate ? ('thanks' as const) : ('pair' as const)) : null;
+		const buddySaid = done.booked.length > 0 && wantsBuddy ? ('pair' as const) : null;
 		const full = (await countFull(db, group, wanted.filter((k) => !open.has(k)), person.source_key)) + done.full;
 		const other = wanted.length - offered.length + done.gone - full;
 		// Only the shifts they took go in the address, so the next page can list them. What they typed rides in a cookie.
@@ -195,13 +191,15 @@ export const actions: Actions = {
  * A filter key on the sign-up page: the typed details come back as they were, with the chosen filter applied to the
  * open spots. Every spot already checked comes back checked, even one the filter now hides. Nothing is stored and nothing goes in the address.
  */
-async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; buddy: 'yes' | 'no' | null; mate: string }) {
-	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), part: String(form.get('part') ?? '') });
+async function filtered(db: Db, group: Group, form: FormData, typed: { name: string; email: string | null; phone: string | null; areas: string[]; note: string; has: SheetHas | null; sheetsText: string; buddy: 'yes' | 'no' | null }) {
+	const current = new URLSearchParams({ when: String(form.get('when') ?? ''), tod: String(form.get('tod') ?? ''), ward: String(form.get('ward') ?? '') });
 	const [key, ...rest] = String(form.get('filter') ?? '').split(':');
-	if (key === 'when' || key === 'tod' || key === 'part') current.set(key, rest.join(':'));
+	if (key === 'when' || key === 'tod' || key === 'ward') current.set(key, rest.join(':'));
 	const query = parseSpotQuery(current);
 	const now = new Date();
-	const { shown, total } = spotFilter(await openSpots(db, group, now, 14), query, todayIn(group.time_zone, now));
+	const open = await openSpots(db, group, now, 14);
+	const today = todayIn(group.time_zone, now);
+	const { shown, total } = spotFilter(open, query, today);
 	return {
 		filtered: true as const,
 		name: typed.name,
@@ -212,10 +210,10 @@ async function filtered(db: Db, group: Group, form: FormData, typed: { name: str
 		has: typed.has,
 		sheetsText: typed.sheetsText,
 		buddy: typed.buddy,
-		mate: typed.mate,
 		query,
 		spots: shown,
 		total,
+		wards: wardChoices(spotFilter(open, { ...query, ward: null }, today).shown, query.ward),
 		picked: form.getAll('shift').map(String).slice(0, 10)
 	};
 }

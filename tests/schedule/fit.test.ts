@@ -1,5 +1,6 @@
+import { wardsIn } from '../../src/lib/schedule/wards';
 import { describe, expect, test } from 'vitest';
-import { bestSpot, callTier, contactFlags, fitScore, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
+import { bestSpot, callTier, contactFlags, areaMatch, fitScore, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
 
 describe('usual days', () => {
 	test('a weekday named in Usual days matches, in any case', () => {
@@ -119,5 +120,36 @@ describe('fit tiers', () => {
 		expect(recent).toMatchObject({ tier: 'other', recentNo: true });
 		const old = fitScore(person({ freeTimes: '', cantHelpSince: new Date('2025-11-19T15:00:00Z') }), shift('08:00'), NOW);
 		expect(old).toMatchObject({ tier: 'strong', recentNo: false });
+	});
+});
+
+describe('part of town: ward first, quadrant fallback', () => {
+	const person = (text: string, areas: string[] = []) => ({ areas, wards: wardsIn(text) });
+	test('ward match wins over a quadrant mismatch', () => {
+		expect(areaMatch(person('Ward 6', ['NW']), { area: 'SE', ward: 'Ward 6' })).toBe('Ward 6');
+	});
+	test('ward miss is no match even when quadrants agree', () => {
+		expect(areaMatch(person('Ward 2', ['NW']), { area: 'NW', ward: 'Ward 6' })).toBeNull();
+	});
+	test('a place with a blank Area falls back to quadrant', () => {
+		expect(areaMatch(person('Ward 2', ['NW']), { area: 'Northwest', ward: null })).toBe('Northwest');
+		expect(areaMatch(person('Ward 2', ['NE']), { area: 'NW', ward: null })).toBeNull();
+	});
+	test('a person with only neighborhood text falls back to quadrant', () => {
+		expect(areaMatch(person('Downtown & Core; Southwest Waterfront', ['nw']), { area: 'NW', ward: 'Ward 6' })).toBe('NW');
+		expect(areaMatch(person('Downtown & Core', ['SE']), { area: 'NW', ward: 'Ward 6' })).toBeNull();
+	});
+	test('"Ward 2; Ward 6" and "Ward 2, Ward 6" both work', () => {
+		for (const t of ['Ward 2; Ward 6', 'Ward 2, Ward 6']) {
+			expect(areaMatch(person(t), { area: null, ward: 'Ward 6' })).toBe('Ward 6');
+			expect(areaMatch(person(t), { area: null, ward: 'Ward 2' })).toBe('Ward 2');
+			expect(areaMatch(person(t), { area: null, ward: 'Ward 3' })).toBeNull();
+		}
+	});
+	test('fitScore adds 2 for a ward match', () => {
+		const p: FitPerson = { key: 'p', isNew: false, freeDays: [], freeTimes: '', areas: [], wards: ['Ward 6'], usualDays: [], cantHelpSince: null };
+		const r = fitScore(p, { key: 's', date: '2026-12-12', start: '10:00', end: '12:00', area: null, ward: 'Ward 6' });
+		expect(r.score).toBe(2);
+		expect(r.reasons).toEqual(['Ward 6']);
 	});
 });

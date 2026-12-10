@@ -482,7 +482,7 @@ describe('the person page', () => {
 			await setMode('synced');
 			const e = await eventFor(db, orgId, { form: { booking: 'b:book', back: `/people/${AVERY}` } });
 			expect((await outcome(async () => bookRoute.actions.confirm(e))).thrown?.status).toBe(303);
-			expect(JSON.parse((e as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toBe('You are booked. The check-in two days before confirms it.');
+			expect(JSON.parse((e as { cookies: { get: (k: string) => string } }).cookies.get('vhq_flash')).words).toBe('You are booked. The shift is confirmed once your sheets are sorted out.');
 			expect(await stateOf('b:book')).toBe('booked');
 		});
 
@@ -574,7 +574,7 @@ describe('spots that fit', () => {
 	test('spots that fit list up to 5 open spots, best fit first', async () => {
 		await db.update(schema.place).set({ priority: false }).where(eq(schema.place.org_id, orgId));
 		await db.delete(schema.priority_star).where(eq(schema.priority_star.org_id, orgId));
-		// Avery: usual Thu, Fri; will go to NW (Example Market); free Thu and Fri the week of Dec 1.
+		// Avery: usual Thu, Fri; will go to Ward 6 (Example Market); free Thu and Fri the week of Dec 1.
 		for (let i = 0; i < 7; i++) await shiftOn(`s:fri${i}`, '2025-12-05', `${String(8 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:00`);
 		await db.insert(schema.shift).values({ org_id: orgId, source_key: 's:market', source_row: 0, place_key: 'place:example market', date: NEXT_FRI, start_time: '09:00', end_time: '10:00', spots: 2 });
 		await shiftOn('s:sun', '2025-12-07', '09:00', '10:00');
@@ -584,7 +584,7 @@ describe('spots that fit', () => {
 		expect(spots[0].reasons.join(' ')).toContain('Free Fri mornings');
 		const market = await spotsFor(db, orgId, AVERY, TODAY, 'America/New_York', { limit: 100 });
 		const m = market.find((s) => s.shiftKey === 's:market')!;
-		expect(m.reasons).toEqual(['Usually does Thu, Fri', 'NW']);
+		expect(m.reasons).toEqual(['Usually does Thu, Fri', 'Ward 6']);
 		expect(market.findIndex((s) => s.shiftKey === 's:market')).toBeGreaterThan(0);
 		expect(market.every((s, i) => i === 0 || market[i - 1].score >= s.score)).toBe(true);
 	});

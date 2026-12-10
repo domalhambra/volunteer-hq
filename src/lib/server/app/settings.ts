@@ -7,7 +7,6 @@ import { PAGE_LABELS, STORED_HIDEABLE_PAGES, type HideablePage } from '../../pag
 import { todayIn } from '../../schedule/dates';
 import { extendShifts, rulesFromWorkbook } from './places';
 import { inGroup, lockGroup, logChange } from './history';
-import { lapsePencils } from './book';
 import { rememberSyncedGroups } from '../sync/watch';
 import { hasPendingWrites } from '../sync/outbox';
 
@@ -303,23 +302,20 @@ export async function moveBack(db: Db, orgId: string) {
 }
 
 /**
- * The upkeep each group that changes in the app needs: pencil-ins that ran out
- * (in a synced group, only the asks the app made, whose Shifts rows it also
- * clears; the workbook's own asks are left alone), and, for a moved group only,
- * shifts 28 days ahead. A synced group's shifts come from the workbook.
+ * The upkeep a moved group needs: shifts 28 days ahead. A synced group's shifts
+ * come from the workbook. A pencil-in never lapses (2026-12-09): it is
+ * Tentative, and the organizer calls.
  */
 export async function upkeep(db: Db, now: Date = new Date()) {
-	const groups = await db.select().from(schema.org).where(inArray(schema.org.mode, ['moved', 'synced']));
+	const groups = await db.select().from(schema.org).where(eq(schema.org.mode, 'moved'));
 	for (const g of groups) {
 		try {
 			const today = todayIn(g.time_zone, now);
-			if (g.mode === 'moved')
-				await db.transaction(async (tx) => {
-					const t = tx as unknown as Db;
-					await lockGroup(t, g.id);
-					await extendShifts(t, g.id, today);
-				});
-			await lapsePencils(db, g.id, g.time_zone, now);
+			await db.transaction(async (tx) => {
+				const t = tx as unknown as Db;
+				await lockGroup(t, g.id);
+				await extendShifts(t, g.id, today);
+			});
 		} catch {
 			console.error(`upkeep failed: group ${g.id}`);
 		}

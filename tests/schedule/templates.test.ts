@@ -4,14 +4,15 @@ import { checkTemplate, renderTemplate, usable, EMAILS, MANY_LINE, LINK_FILL_INS
 const t = (subject: string, body: string) => ({ subject, body });
 
 describe('EMAILS', () => {
-	it('lists the 13 emails', () => {
-		expect(Object.keys(EMAILS)).toHaveLength(13);
+	it('lists the 10 emails', () => {
+		expect(Object.keys(EMAILS)).toHaveLength(10);
 		expect(EMAILS.ask.may).not.toContain('with line');
-		expect(EMAILS['reminder-place'].bcc).toBe(true);
+		// Dropped 2026-12-09: one reminder for every held booking, and no Runner email.
+		for (const key of ['reminder-confirmed', 'reminder-place', 'runner']) expect(key in EMAILS).toBe(false);
 		expect('free' in EMAILS).toBe(false);
 		expect(EMAILS.link.name).toBe('Your scheduling link');
 		expect(MANY_LINE).toEqual(['shift', 'new shift', 'schedule']);
-		expect(LINK_FILL_INS).toHaveLength(6);
+		expect(LINK_FILL_INS).toHaveLength(5);
 	});
 });
 
@@ -31,14 +32,19 @@ describe('checkTemplate', () => {
 	});
 	it('finds a fill-in that does not fit', () => {
 		expect(checkTemplate('week', t('Hi', '{schedule} {your link}'))).toMatchObject({ kind: 'unfit', fillIn: 'your link' });
-		expect(checkTemplate('reminder-place', t('Hi {first name}', 'x'))).toMatchObject({ kind: 'unfit', fillIn: 'first name' });
+		expect(checkTemplate('week', t('Hi {first name}', '{schedule}'))).toMatchObject({ kind: 'unfit', fillIn: 'first name' });
 		expect(checkTemplate('ask', t('Hi', '{with line} {yes or no link}')).kind).toBe('unfit');
 	});
 	it('refuses a many-line fill-in in a subject', () => {
 		expect(checkTemplate('booked', t('At {shift}', 'x'))).toMatchObject({ kind: 'subject-lines', fillIn: 'shift', tone: 'red' });
 	});
 	it('needs the link', () => {
-		expect(checkTemplate('reminder', t('Hi', 'Hi {first name}'))).toMatchObject({ kind: 'needs', fillIn: 'yes or no link', tone: 'red' });
+		expect(checkTemplate('ask', t('Hi', 'Hi {first name}'))).toMatchObject({ kind: 'needs', fillIn: 'yes or no link', tone: 'red' });
+	});
+	it('the merged reminder may use either link, and needs neither (2026-12-09)', () => {
+		expect(checkTemplate('reminder', t('Hi', 'Hi {first name}')).tone).toBe('green');
+		expect(checkTemplate('reminder', t('See you tomorrow at {place}', 'Hi {first name}\n{shift}\nPlans changed? {your link}')).tone).toBe('green');
+		expect(checkTemplate('reminder', t('Tomorrow at {start time}', 'Yes or no: {yes or no link}\n{your link}')).tone).toBe('green');
 	});
 	it('holds bracketed lines, amber', () => {
 		const c = checkTemplate('booked', t('Hi', 'Hi {first name}\n[one]\n[two] more'));
@@ -54,10 +60,9 @@ describe('checkTemplate', () => {
 	it('follows the order of precedence', () => {
 		expect(checkTemplate('week', t('{shift}', '{frist}')).kind).toBe('unknown');
 	});
-	it('lets ask and runner use {long date}, and runner alone {sheets}', () => {
+	it('lets ask use {long date}; the Runner fill-ins are gone', () => {
 		expect(checkTemplate('ask', t('s', '{long date} {yes or no link}')).tone).toBe('green');
-		expect(checkTemplate('runner', t('s', '{long date} {sheets} {runs link}')).tone).toBe('green');
-		expect(checkTemplate('ask', t('s', '{sheets} {yes or no link}'))).toMatchObject({ kind: 'unfit', fillIn: 'sheets' });
+		expect(checkTemplate('ask', t('s', '{sheets} {yes or no link}'))).toMatchObject({ kind: 'unknown', fillIn: 'sheets' });
 		expect(checkTemplate('booked', t('s', '{long date}'))).toMatchObject({ kind: 'unfit', fillIn: 'long date' });
 	});
 	it('ignores case and end spaces', () => {
@@ -94,10 +99,8 @@ describe('renderTemplate', () => {
 		expect(renderTemplate(t('s', 'Go: {your link}'), {})).toBeNull();
 		expect(renderTemplate(t('s', 'Go: {your link}'), { 'your link': 'x.example/v/1' })?.body).toBe('Go: x.example/v/1');
 	});
-	it('puts in {long date} and {sheets}', () => {
-		expect(renderTemplate(t('s', 'On {Long Date}, {sheets} sheets'), { 'long date': 'Thursday, December 4', sheets: 'some' })?.body).toBe(
-			'On Thursday, December 4, some sheets'
-		);
+	it('puts in {long date}', () => {
+		expect(renderTemplate(t('s', 'On {Long Date}'), { 'long date': 'Thursday, December 4' })?.body).toBe('On Thursday, December 4');
 	});
 	it('reads only values it was given, never inherited ones', () => {
 		const r = renderTemplate(t('Hi {constructor}', 'A\n{toString}\n{__proto__}\nB'), {});

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { Ward } from '../schedule/wards';
 	/** An open spot as the picker shows it. Never who else is on the shift. */
 	export type PickerSpot = {
 		key: string;
@@ -8,6 +9,7 @@
 		where: string;
 		address: string | null;
 		part: string | null;
+		ward: Ward | null;
 		open: number;
 	};
 </script>
@@ -15,18 +17,17 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { dateWords, timeWords } from '../schedule/dates';
+	import { wardChoices, wardParam } from '../schedule/spotFilter';
 
 	// The volunteer's open-spot picker, two ways to look at the same spots:
-	// a list under day headings, with a part-of-town filter, and a strip of the
+	// a list under day headings, with a ward filter, and a strip of the
 	// days that have open spots, where a day shows its spots by place. Both work
 	// without JavaScript: the switches are radio buttons, and CSS shows the
-	// chosen view, day and part of town. `take` renders the control for one spot.
+	// chosen view, day and ward. `take` renders the control for one spot.
 	let { spots, name = 'spots', take }: { spots: PickerSpot[]; name?: string; take: Snippet<[PickerSpot]> } = $props();
 
-	const PART_ORDER = ['Northwest', 'Northeast', 'Southeast', 'Southwest'];
-	// The CSS below has rules for this many days and parts of town.
+	// The CSS below has rules for this many days, and for each of the eight wards.
 	const MAX_DAYS = 16;
-	const MAX_PARTS = 6;
 
 	const byTime = (a: PickerSpot, b: PickerSpot) => a.start.localeCompare(b.start) || a.where.localeCompare(b.where);
 	const days = $derived(
@@ -43,13 +44,9 @@
 				return { date, list, places, open: list.reduce((n, s) => n + s.open, 0) };
 			})
 	);
-	const parts = $derived(
-		[...new Set(spots.map((s) => s.part).filter((p): p is string => !!p))]
-			.sort((a, b) => PART_ORDER.indexOf(a) - PART_ORDER.indexOf(b))
-			.slice(0, MAX_PARTS)
-	);
-	const partClass = (s: PickerSpot) => (s.part && parts.includes(s.part) ? `part-${parts.indexOf(s.part)}` : 'part-none');
-	const daysOf = (d: { list: PickerSpot[] }) => [...new Set(d.list.map(partClass))].join(' ');
+	const wards = $derived(wardChoices(spots));
+	const wardClass = (s: PickerSpot) => (s.ward ? `ward-${wardParam(s.ward)}` : 'ward-none');
+	const daysOf = (d: { list: PickerSpot[] }) => [...new Set(d.list.map(wardClass))].join(' ');
 
 	const asUtc = (date: string) => new Date(`${date}T12:00:00Z`);
 	const weekday = (date: string) => asUtc(date).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
@@ -67,11 +64,11 @@
 		</div>
 
 		<div class="list-view">
-			{#if parts.length > 1}
-				<div class="bank parts" role="radiogroup" aria-label="Part of town">
-					<label><input type="radio" class="part-all" name={`${name}-part`} value="" checked />All</label>
-					{#each parts as p, i (p)}
-						<label><input type="radio" class={`pick-part-${i}`} name={`${name}-part`} value={p} />{p}</label>
+			{#if wards.length > 1}
+				<div class="bank parts" role="radiogroup" aria-label="Ward">
+					<label><input type="radio" class="ward-all" name={`${name}-ward`} value="" checked />All</label>
+					{#each wards as w (w)}
+						<label><input type="radio" class={`pick-ward-${wardParam(w)}`} name={`${name}-ward`} value={wardParam(w)} />{w}</label>
 					{/each}
 				</div>
 			{/if}
@@ -80,10 +77,10 @@
 					<h3>{dateWords(d.date)}</h3>
 					<ul class="slots">
 						{#each d.list as s (s.key)}
-							<li class={`slot paper ${partClass(s)}`}>
+							<li class={`slot paper ${wardClass(s)}`}>
 								<div class="what">
 									<strong>{s.where}</strong>
-									<span>{timeWords(s.start, s.end)} <span class="quiet">· {spotWords(s.open)}{s.part ? ` · ${s.part}` : ''}</span></span>
+									<span>{timeWords(s.start, s.end)} <span class="quiet">· {spotWords(s.open)}{s.ward ? ` · ${s.ward}` : ''}</span></span>
 									{#if s.address}<span class="quiet">{s.address}</span>{/if}
 								</div>
 								<div class="take">{@render take(s)}</div>
@@ -238,7 +235,7 @@
 		outline-offset: 2px;
 	}
 
-	/* Which view, which day and which part of town: chosen by the radios, no script needed. */
+	/* Which view, which day and which ward: chosen by the radios, no script needed. */
 	.picker:has(.view-list:checked) .day-view,
 	.picker:has(.view-days:checked) .list-view {
 		display: none;
@@ -264,12 +261,14 @@
 	.picker:has(.pick-day-15:checked) .day-15 {
 		display: flex;
 	}
-	.picker:has(.pick-part-0:checked) :is(.slot, .day):not(.part-0),
-	.picker:has(.pick-part-1:checked) :is(.slot, .day):not(.part-1),
-	.picker:has(.pick-part-2:checked) :is(.slot, .day):not(.part-2),
-	.picker:has(.pick-part-3:checked) :is(.slot, .day):not(.part-3),
-	.picker:has(.pick-part-4:checked) :is(.slot, .day):not(.part-4),
-	.picker:has(.pick-part-5:checked) :is(.slot, .day):not(.part-5) {
+	.picker:has(.pick-ward-1:checked) :is(.slot, .day):not(.ward-1),
+	.picker:has(.pick-ward-2:checked) :is(.slot, .day):not(.ward-2),
+	.picker:has(.pick-ward-3:checked) :is(.slot, .day):not(.ward-3),
+	.picker:has(.pick-ward-4:checked) :is(.slot, .day):not(.ward-4),
+	.picker:has(.pick-ward-5:checked) :is(.slot, .day):not(.ward-5),
+	.picker:has(.pick-ward-6:checked) :is(.slot, .day):not(.ward-6),
+	.picker:has(.pick-ward-7:checked) :is(.slot, .day):not(.ward-7),
+	.picker:has(.pick-ward-8:checked) :is(.slot, .day):not(.ward-8) {
 		display: none;
 	}
 </style>

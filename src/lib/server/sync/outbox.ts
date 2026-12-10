@@ -6,6 +6,7 @@ import { forOrg } from '../db/scope';
 import { writesWorkbook } from '../app/mode';
 import { ServiceAccountConfigError } from '../mirror/fetch';
 import { norm } from '../../workbook/keys';
+import { statusKey } from '../../workbook/cells';
 import { headerNames, ID_HEADER, REPORT_NOTE_HEADER, WORTH_GOING_BACK_HEADER } from '../../workbook/shape';
 import { dateWords, dayMonthWords, timeWords } from '../../schedule/dates';
 import { appendRow, checkRow, same, writeRow, type Cells, type SheetOptions, type WriteResult } from './sheets';
@@ -80,6 +81,15 @@ const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v)
  * landed or pending, oldest first. Held and given-up writes never landed, so
  * they are left out. A cell known from neither is left out too.
  */
+/**
+ * The key a write's cells hold a header under: the header, else one of its
+ * other names on the tab (`headerNames`), so a write queued before a rename
+ * still counts as the app's (2026-12-09). Undefined when the write has none.
+ */
+function keyIn(cells: Cells, tab: string, header: string): string | undefined {
+	return headerNames(tab, header).find((h) => h in cells);
+}
+
 export async function knownCells(t: Db, orgId: string, tab: string, sheetId: string, headers: readonly string[]): Promise<Cells> {
 	const scoped = forOrg(t, orgId);
 	const out: Cells = {};
@@ -111,7 +121,11 @@ export async function knownCells(t: Db, orgId: string, tab: string, sheetId: str
 		)
 	);
 	later.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
-	for (const w of later) for (const h of headers) if (h in w.cells) out[h] = w.cells[h];
+	for (const w of later)
+		for (const h of headers) {
+			const k = keyIn(w.cells, tab, h);
+			if (k !== undefined) out[h] = w.cells[k];
+		}
 	return out;
 }
 
@@ -149,8 +163,8 @@ export async function lastAppValue(t: Db, orgId: string, tab: string, sheetId: s
 			group?.syncSince ? gte(sw.created_at, group.syncSince) : undefined
 		)
 	);
-	const newest = mine.filter((w) => header in w.cells).sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
-	return newest ? newest.cells[header] : null;
+	const newest = mine.filter((w) => keyIn(w.cells, tab, header) !== undefined).sort((a, b) => b.created_at.getTime() - a.created_at.getTime())[0];
+	return newest ? newest.cells[keyIn(newest.cells, tab, header)!] : null;
 }
 
 /**
@@ -167,10 +181,11 @@ export async function lastAppValues(t: Db, orgId: string, tab: string, header: s
 	);
 	const newest = new Map<string, { at: number; value: string }>();
 	for (const w of mine) {
-		if (!(header in w.cells)) continue;
+		const k = keyIn(w.cells, tab, header);
+		if (k === undefined) continue;
 		const at = w.created_at.getTime();
 		const had = newest.get(w.sheet_id);
-		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[header] });
+		if (!had || at > had.at) newest.set(w.sheet_id, { at, value: w.cells[k] });
 	}
 	return new Map([...newest].map(([id, v]) => [id, v.value]));
 }
@@ -285,7 +300,7 @@ export type OwnRowSkip = { header: string; why: 'not-synced' | 'no-row-id' | 'cl
 const PLACE_CELLS: readonly string[] = [WORTH_GOING_BACK_HEADER, REPORT_NOTE_HEADER];
 
 /** Whether the latest good read found a header on Shifts. */
-async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean> {
+export async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean> {
 	const runs = (await forOrg(t, orgId).select(schema.import_run, eq(schema.import_run.ok, true))).sort(
 		(a, b) => b.started_at.getTime() - a.started_at.getTime()
 	);
@@ -295,8 +310,17 @@ async function shiftsHas(t: Db, orgId: string, header: string): Promise<boolean>
 
 const filled = (v: string | null) => (v ?? '').trim() !== '';
 
-/** The Status words the after-shift check-in may write over (2026-12-08): a booking still held, not a word typed after. */
-const STATUS_OVER = ['tentative', 'confirmed'];
+/**
+ * The Status words the after-shift report may write Went or No-show over: a
+ * booking still held (2026-12-09), not a word typed after.
+ */
+export const STATUS_OVER = [
+	'tentative',
+	'confirmed, sheets scheduled',
+	'confirmed with sheets',
+	// TODO D9-36 (2026-12-09): remove after the live status migration.
+	'confirmed'
+];
 
 /** The Sheet log ID of a booking's stack: its Stack ID, else the stack its sheets plan names. */
 async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferSelect): Promise<string | null> {
@@ -317,7 +341,7 @@ async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferS
  * lapse: its row reads open again and may be another person's next). The count
  * is skipped once the booking's stack row on the Sheet log has Signatures
  * counted (a later count would be counted twice on Home). Status is written
- * only over Tentative or Confirmed; any other word is left (typed by hand). A
+ * only over a held word (`STATUS_OVER`); any other word is left (typed by hand). A
  * count cell is skipped when it holds a value that is not the app's last
  * (Dennis typed it). Since 2026-12-09 the report's place answer and note go
  * to Worth going back and Report note, each only when the latest read found
@@ -348,7 +372,7 @@ export async function queueOwnRow(
 		const known = await knownCell(t, orgId, 'Shifts', sheetId, header);
 		if (header === 'Status') {
 			if (same(known, value)) continue;
-			if (!STATUS_OVER.includes(known.trim().toLowerCase())) {
+			if (!STATUS_OVER.includes(statusKey(known))) {
 				skipped.push({ header, why: 'typed-by-hand' });
 				continue;
 			}
