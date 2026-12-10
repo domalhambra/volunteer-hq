@@ -1,14 +1,10 @@
 import { eq, isNotNull } from 'drizzle-orm';
-import { flush } from './book';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { askersOf, buddyPairs, cleanBuddy, matchBuddy, unmatchedBuddies } from '../../schedule/buddy';
-import { BUDDY_COLUMN } from '../../workbook/shape';
-import { buddyColumn, queueWantsBuddyCell } from '../sync/buddyCell';
-import { rowIdOf } from '../sync/shiftCells';
 import { inGroup, updateTracked } from './history';
-import { appEdits, writesWorkbook, type Mode } from './mode';
+import { appEdits, type Mode } from './mode';
 import { HOLDS_SPOT } from '../db/schema';
 import { describeShiftByKey } from './schedule';
 import { dateWords, timeWords } from '../../schedule/dates';
@@ -30,15 +26,14 @@ export async function buddyPeople(db: Db, orgId: string) {
 
 /**
  * Saves the name a person typed, or clears it (blank). The name stays in the
- * app, where Updates lists one that matches nobody. A synced group writes only
- * "Yes" to Shifts "Buddy" on the person's next booking (2026-12-09), never the
- * name, and never over a value already there. A workbook without Buddy takes
- * nothing. The answer never says whether it matched.
+ * app, where Updates lists one that matches nobody. It never writes Shifts
+ * "Buddy": going with a friend is not asking for a buddy, and that column holds
+ * only the booking question's Yes or No (Dom, 2026-12-09). The answer never
+ * says whether it matched.
  */
-export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, now: Date = new Date()) {
+export async function saveBuddyRequest(db: Db, group: Group, personKey: string, typed: string | null, by: string, organizer = false, _now: Date = new Date()) {
 	const text = cleanBuddy(typed);
-	let queued = false;
-	const result = await inGroup(db, group.id, async (t) => {
+	return await inGroup(db, group.id, async (t) => {
 		const [p] = await forOrg(t, group.id).select(schema.person, eq(schema.person.source_key, personKey));
 		if (!p) return null;
 		const first = (p.name ?? '').split(' ')[0] || 'Someone';
@@ -51,34 +46,10 @@ export async function saveBuddyRequest(db: Db, group: Group, personKey: string, 
 				: `${first} removed their buddy request.`;
 		if ((p.requested_buddy ?? null) !== text) {
 			await updateTracked(t, group.id, { by, words }, 'person', personKey, { requested_buddy: text });
-			if (writesWorkbook(group.mode)) {
-				if (await queueBuddy(t, group.id, { ...p, requested_buddy: text }, now)) queued = true;
-			}
 		}
 		if (organizer) return { words: `Saved. ${words}` };
 		return { words: text ? BUDDY_THANKS : BUDDY_CLEARED };
 	});
-	// Sent at once, as a booking is, not left for the minute check.
-	if (queued) await flush(db, group.id, now);
-	return result;
-}
-
-/** The person's next booking that holds a spot and has a Shifts row ID, by shift date from today; null when none. */
-async function nextBooking(t: Db, orgId: string, personKey: string, now: Date) {
-	const scoped = forOrg(t, orgId);
-	const today = now.toISOString().slice(0, 10);
-	const dates = new Map((await scoped.select(schema.shift)).map((s) => [s.source_key, s.date]));
-	const held = (await scoped.select(schema.booking, eq(schema.booking.person_key, personKey)))
-		.filter((b) => HOLDS_SPOT.includes(b.state) && rowIdOf(b) && (dates.get(b.shift_key) ?? '') >= today)
-		.sort((a, b) => (dates.get(a.shift_key) ?? '').localeCompare(dates.get(b.shift_key) ?? ''));
-	return held[0] ?? null;
-}
-
-/** Queues Yes to Shifts Buddy on the next booking for a buddy request, when the workbook has Buddy (2026-12-09). Answers whether it queued. */
-async function queueBuddy(t: Db, orgId: string, p: { source_key: string; requested_buddy: string | null }, now: Date): Promise<boolean> {
-	if ((await buddyColumn(t, orgId)) !== BUDDY_COLUMN) return false;
-	const next = await nextBooking(t, orgId, p.source_key, now);
-	return next ? queueWantsBuddyCell(t, orgId, next.source_key, p.requested_buddy) : false;
 }
 
 /**

@@ -84,24 +84,18 @@ describe('a buddy request with Shifts Buddy (2026-12-08)', () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 	}
 
-	test('a request queues Yes on the next booking, never the name, and no People write', async () => {
+	test('going with a friend writes nothing to the workbook; the name stays in the app (Dom, 2026-12-09)', async () => {
 		await withBuddyColumn();
 		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Avery Example', `volunteer:${BLAKE}`, false, NOW);
-		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		expect(writes.filter((w) => w.tab === 'People')).toEqual([]);
-		expect(writes.map((w) => [w.tab, w.cells])).toEqual([['Shifts', { Buddy: 'Yes' }]]);
-		const [next] = writes;
-		const blakes = (await forOrg(db, orgId).select(schema.booking, eq(schema.booking.person_key, BLAKE))).filter((b) => b.sheet_id === next.sheet_id);
-		expect(blakes).toHaveLength(1);
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		expect((await person()).requested_buddy).toBe('Avery Example');
 	});
 
-	test('a name that matches nobody writes Yes too and stays in the app', async () => {
+	test('a friend name that matches nobody writes nothing either, and stays in the app', async () => {
 		await withBuddyColumn();
-		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Sammy S.', `volunteer:${BLAKE}`, false, NOW);
-		const writes = await forOrg(db, orgId).select(schema.sheet_write);
-		expect(writes.map((w) => w.cells)).toEqual([{ Buddy: 'Yes' }]);
-		expect((await person()).requested_buddy).toBe('Sammy S.');
+		await saveBuddyRequest(db, { id: orgId, mode: 'synced' }, BLAKE, 'Nobody Known', `volunteer:${BLAKE}`, false, NOW);
+		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
+		expect((await person()).requested_buddy).toBe('Nobody Known');
 	});
 
 	test('clearing a request writes nothing to Buddy', async () => {
