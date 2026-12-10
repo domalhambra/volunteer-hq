@@ -150,8 +150,7 @@ export const TABS = {
 			'Unit',
 			'Drop-off instructions',
 			'Usual days',
-			'Usual times',
-			'Collect next'
+			'Usual times'
 		],
 		// Onboarding form on file (column V; "Setup form on file" before 2026-12-07) is read when the workbook has it. Without it no one is on file, so a synced group books no one.
 		optional: [SETUP_HEADER, SETUP_HEADER_OLD, LINK_HEADER, ID_HEADER, RUNNER_HEADER, EMAIL_STATUS_HEADER, WELCOME_HEADER]

@@ -67,9 +67,9 @@ Each decision names what it changes. Section 6 lists the changes by tab, in buil
 | Cleared to collect | Setup form on file, Onboarded, Registered to vote in DC, DC resident, Runner | Form, copy, Lea, Dennis |
 | Notes | Notes | Everyone, plus the copy's line |
 | (visible, parked) | Literature | Not decided (section 9) |
-| Hidden | ID, Ankit's category, Ward, List year, VAN ID, Collect next | App, or nobody |
+| Hidden | ID, Ankit's category, Ward, List year, VAN ID | App, or nobody |
 
-The six hidden columns are hidden, not deleted: the app requires some of their headers (Collect next among them). A form-filled column's header carries the note "Filled by the Setup form. A newer form answer replaces what you type here."
+The six hidden columns are hidden, not deleted: the app requires some of their headers. (Collect next was one until 2026-12-10, when Dom dropped it as unused.) A form-filled column's header carries the note "Filled by the Setup form. A newer form answer replaces what you type here."
 
 **D4. Position lookups are rewritten before any People column moves.** Today: Home 6a and 6c look up `People!A2:S` by column number (11 Home address, 18 Unit, 19 Drop-off instructions); Problems looks up `People!A1:D` column 4 (Status) and `People!A1:V` column 22 (Setup form on file). Each becomes a lookup of that one column (for example `XLOOKUP(name, People!A:A, People!D:D)`), which follows the column when it moves. Shifts' `INDEX(People!$I...)` and `INDEX(People!$Z...)` and Problems' direct `People!L` and `People!M` references follow moves already. Columns are moved with Sheets' own move, never cut and paste.
 

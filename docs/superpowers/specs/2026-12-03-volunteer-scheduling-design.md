@@ -355,7 +355,7 @@ find, and tries again at the next read.
 
 | Workbook tab | Goes to |
 |---|---|
-| People | People. The 21 original columns are placed (screen 20); Onboarded and Collect next must be present but are not stored yet. |
+| People | People. The 21 original columns are placed (screen 20); Onboarded must be present but is not stored yet. Collect next is no longer required and leaves the workbook (Dom, 2026-12-10). |
 | Shifts | Bookings on shifts, with status and after-shift counts. |
 | Places | Places and events, one row each, by Type (it replaced Locations and Events). Send volunteers is the on/off switch: ticked, the place or event is offered for booking; unticked, its open spots are offered nowhere, though shifts already booked there still show to the people on them and to organizers. Priority marks a standing priority (◆). Status Suggested marks a place suggested on the Onboarding form and not checked yet: it is not offered, whatever Send volunteers says (Dom, 2026-12-08). An event from Places is never private. Spots come from Shifts, else 2. Dom, 2026-12-07. |
 | Locations | Places. Read only when the workbook has no Places tab. |

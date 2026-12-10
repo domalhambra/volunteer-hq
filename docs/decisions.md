@@ -1140,3 +1140,9 @@ L-80, plus the Onboarding copy cleanups D1 and D2. Live steps: `superpowers/plan
 |---|---|---|
 | The four People columns the onboarding form fills under another name (Home address, Home quadrant, Unit, ZIP) keep their headers. Each header note names the form question: "Filled from the form question: <title>". No rename, no alias. (Dom, 2026-12-10.) | The cells hold the copied answer reshaped (the address gains its quadrant; the quadrant is uppercased and blank outside DC), so the question's words would misname the column. The app, the onboarding copy, the address check and the email script find these headers by name, and the form is about to change. | Lea reads the question in a note, not the header. |
 
+## 2026-12-10, People Collect next goes
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| People "Collect next" is no longer a required header, and the column is deleted from the workbook after the deploy (Dom, 2026-12-10). | Only the required-headers list named it; no screen, script or formula read it, and its dropdown and its note disagreed about what it held. | Lea loses a column nobody used; anyone who wants it back adds a header and a reader. |
+
