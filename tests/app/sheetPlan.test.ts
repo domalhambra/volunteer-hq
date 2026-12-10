@@ -353,7 +353,7 @@ describe('modes', () => {
 		expect(await scoped().select(schema.sheet_plan)).toEqual([]);
 	});
 
-	test('synced: the answer alone writes nothing to the workbook', async () => {
+	test('synced: the answer alone writes the request to the Sheet log, with no Who delivers (2026-12-09)', async () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const wb = syncedWorkbook();
 		const sh = wb['Sheet log'][0] as string[];
@@ -365,13 +365,17 @@ describe('modes', () => {
 		const [a] = await bookingsOf(CASEY);
 		const r = await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
 		expect(r).toMatchObject({ ok: true });
-		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		// The answer reaches the Sheet log at once: the organizers work in the workbook (2026-12-09).
+		const first = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
+		expect(first.map((w) => w.sheet_id)).toEqual(['S0009']);
+		expect(first[0].cells).toEqual({ Circulator: 'Casey Placeholder', Sheets: '40', 'Plan to deliver': '2025-12-03', 'Deliver to': '12 Sample St NE' });
 		// No request and no run: a synced group's waiting list is the Sheet log.
 		expect((await requestsOf(CASEY)).filter((x) => x.source_key.startsWith('app:'))).toEqual([]);
 		expect(await runsOf(CASEY)).toEqual([]);
 		// A re-answer on the same booking changes the count before a giver is named.
 		await saveSheetPlan(db, orgId, BY, [a.key], { ...DROP, sheets: 45 }, { now: NOW, writer: g.writer });
-		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		const counted = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
+		expect(counted.at(-1)!.cells).toEqual({ Sheets: '45' });
 		// Once a giver is named, the next save writes the stack: syncStack runs on every save.
 		const plan = (await planFor(db, orgId, a.key))!;
 		await scoped().update(
@@ -380,9 +384,16 @@ describe('modes', () => {
 			eq(schema.sheet_plan.id, plan.id)
 		);
 		await saveSheetPlan(db, orgId, BY, [a.key], { ...DROP, sheets: 45 }, { now: NOW, writer: g.writer });
-		const writes = await scoped().select(schema.sheet_write);
-		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009']);
-		expect(writes[0].cells).toMatchObject({ Circulator: 'Casey Placeholder', Sheets: '45', 'Who delivers': 'Alex Sample', 'Deliver to': '12 Sample St NE' });
+		const writes = (await scoped().select(schema.sheet_write)).filter((w) => w.tab === 'Sheet log');
+		expect(new Set(writes.map((w) => w.sheet_id))).toEqual(new Set(['S0009']));
+		const log = g.wb['Sheet log'];
+		const h = log[0] as string[];
+		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
+		expect({ sheets: String(row[h.indexOf('Sheets')]), who: row[h.indexOf('Who delivers')], to: row[h.indexOf('Deliver to')] }).toEqual({
+			sheets: '45',
+			who: 'Alex Sample',
+			to: '12 Sample St NE'
+		});
 	});
 });
 
@@ -478,21 +489,25 @@ describe('naming the giver (G8)', () => {
 		const g = await syncedCasey();
 		const [a] = await bookingsOf(CASEY);
 		await saveSheetPlan(db, orgId, BY, [a.key], DROP, { now: NOW, writer: g.writer });
-		expect(await scoped().select(schema.sheet_write)).toEqual([]);
+		// The answer took the row already (2026-12-09), with no Who delivers.
+		const answered = await scoped().select(schema.sheet_write);
+		expect(answered.map((w) => w.sheet_id)).toEqual(['S0009']);
+		expect(answered[0].cells).not.toHaveProperty('Who delivers');
 		const r = await assign(a.key, { kind: 'spot', who: SPOT, day: DAY }, g);
 		expect(r).toMatchObject({ ok: true });
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'spot', giver: SPOT, giver_day: DAY, assigned_by: BY });
 		const lines = await scoped().select(schema.change);
 		expect(lines.some((l) => l.words === 'Sample Tenants Union hands Casey the sheets.')).toBe(true);
 		const writes = await scoped().select(schema.sheet_write);
-		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009']);
-		expect(writes[0].cells).toMatchObject({
-			Circulator: 'Casey Placeholder',
-			Sheets: '40',
-			'Plan to deliver': DAY,
-			'Who delivers': SPOT,
-			'Deliver to': '12 Sample St NE'
-		});
+		expect(writes.map((w) => w.sheet_id)).toEqual(['S0009', 'S0009']);
+		// Naming the giver writes today's cells over the answer's: the giver's day and name.
+		expect(writes.find((w) => w.id !== answered[0].id)!.cells).toEqual({ 'Plan to deliver': DAY, 'Who delivers': SPOT });
+		const log = g.wb['Sheet log'];
+		const h = log[0] as string[];
+		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
+		expect(row[h.indexOf('Circulator')]).toBe('Casey Placeholder');
+		expect(String(row[h.indexOf('Sheets')])).toBe('40');
+		expect(row[h.indexOf('Deliver to')]).toBe('12 Sample St NE');
 	});
 
 	test("synced: a runner's person key is a giver with no run", async () => {
@@ -503,7 +518,7 @@ describe('naming the giver (G8)', () => {
 		expect(await assign(a.key, { kind: 'runner', who: BLAKE, day: DAY }, g)).toEqual({ ok: false, why: 'That person is not marked "Can deliver and pick up petition sheets".' });
 		expect(await assign(a.key, { kind: 'runner', who: ALEX, day: DAY }, g)).toMatchObject({ ok: true });
 		expect(await planFor(db, orgId, a.key)).toMatchObject({ giver_kind: 'runner', giver: ALEX });
-		const [w] = await scoped().select(schema.sheet_write);
+		const w = (await scoped().select(schema.sheet_write)).at(-1)!;
 		expect(w.cells).toMatchObject({ 'Who delivers': 'Alex Sample' });
 		expect(await scoped().select(schema.sheet_run)).toEqual([]);
 	});
@@ -561,10 +576,17 @@ describe('naming the giver (G8)', () => {
 		await flush(db, orgId, NOW, g.writer);
 		// Dennis typed Circulator, so the cleared row stays linked.
 		expect((await stacks())[0].sheet_log_id).toBe('S0009');
+		// The giver's Undo leaves the answer's own cells (2026-12-09) and clears the app's Who delivers.
+		const log0 = g.wb['Sheet log'];
+		const h0 = log0[0] as string[];
+		const row0 = log0.find((x) => x[h0.indexOf('ID')] === 'S0009')!;
+		expect(String(row0[h0.indexOf('Sheets')])).toBe('40');
+		expect(row0[h0.indexOf('Who delivers')] ?? '').toBe('');
 		expect(await undoWithSheetLog(db, orgId, saved.change, BY)).toMatchObject({ ok: true });
+		await flush(db, orgId, NOW, g.writer);
 		expect(await stacks()).toEqual([]);
 		expect(await plansFor(db, orgId, CASEY)).toEqual([]);
-		// The giver's Undo already blanked the app's cells, so no Sheet log cell is left behind.
+		// The answer's Undo removes its stack and blanks the app's cells on the row it held, so no Sheet log cell is left behind.
 		const log = g.wb['Sheet log'];
 		const h = log[0] as string[];
 		const row = log.find((x) => x[h.indexOf('ID')] === 'S0009')!;
