@@ -748,10 +748,8 @@ describe('keeping a person when their email changes on People', () => {
 			answers: [{ question: 'Area', answer: 'NW' }]
 		});
 		const personTokenStr = 'a'.repeat(43);
-		const askTokenStr = 'b'.repeat(43);
 		const runnerTokenStr = 'c'.repeat(43);
 		await scopedA.insert(schema.token, { token: personTokenStr, kind: 'person', person_key: AVERY, created_at: NOW });
-		await scopedA.insert(schema.token, { token: askTokenStr, kind: 'ask', person_key: AVERY, booking_key: oldBookingKey, created_at: NOW });
 		await scopedA.insert(schema.token, { token: runnerTokenStr, kind: 'runner', person_key: AVERY, created_at: NOW });
 		const [stack] = await scopedA.insert(schema.sheet_stack, { person_key: AVERY, sheets: 10, opened_at: NOW });
 		await scopedA.insert(schema.sheet_plan, {
@@ -863,7 +861,6 @@ describe('keeping a person when their email changes on People', () => {
 
 		const tokens = await scopedA.select(schema.token);
 		expect(tokens.map((t) => [t.kind, t.token, t.person_key, t.booking_key]).sort()).toEqual([
-			['ask', askTokenStr, NEW_KEY, newBookingKey],
 			['person', personTokenStr, NEW_KEY, null],
 			['runner', runnerTokenStr, NEW_KEY, null]
 		]);

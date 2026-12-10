@@ -52,14 +52,14 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 	const rows: Record<string, string> = {
 		'booked subject': "You're booked: {place}, {date}",
 		'booked email': "Hi {first name}. You're booked.\n\n{shift}\n\n[Lea: the before-your-shift list goes here]\n\nYour shifts, any time: {your link}",
-		'reminder subject': 'Tomorrow at {start time}: {place}. Can you still make it?',
-		'reminder email': "Hi {first name}. You're signed up for tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nTap here to say yes or no: {yes or no link}",
+		'reminder subject': 'See you tomorrow at {place}',
+		'reminder email': 'Hi {first name}. See you tomorrow.\n\n{shift}\n\n{sheets line}\n\n{with line}\n\nPlans changed? Tap here: {your link}',
 		'report subject': 'How did it go at {place}?',
 		'report email': 'Hi {first name}. Thank you for going to {place} {when}.\n\nHow did it go? {report link}',
-		'ask subject': 'Can you take a spot at {place}?',
-		'ask email': 'Hi {first name}. A spot opened up at {place}, {long date}, {time}. Yes or no: {yes or no link}',
 		'link subject': 'Your shifts, in one place',
 		'link email': 'Hi {first name}. Your page: {your link}\n[Lea: a line about keeping it private]',
+		'lost-link subject': 'Your scheduling link',
+		'lost-link email': 'Hi {first name}. Here is your link again: {your link}\n[Lea: a line about keeping it private]',
 		'welcome subject': 'Welcome, {first name}',
 		'welcome email': 'Hi. {your link}',
 		'welcome mode': 'Off',
@@ -70,7 +70,7 @@ function templateGrid(modes: Record<string, string> = {}, over: Record<string, s
 	return [['', 'Email templates', ''], ...Object.entries(rows).map(([k, v]) => [k, '', v])];
 }
 
-const ALL_DRAFT = { booked: 'Draft', reminder: 'Draft', report: 'Draft', ask: 'Draft', link: 'Draft' };
+const ALL_DRAFT = { booked: 'Draft', reminder: 'Draft', report: 'Draft', link: 'Draft' };
 
 const peopleGrid = () => [
 	PEOPLE_HEADER,
@@ -172,8 +172,11 @@ describe('the template rows', () => {
 		['reminder', 'Tomorrow', 'Hi {first name} {report link}'],
 		['report', '', 'Hi'],
 		['report', 'How', 'Hi {report link}'],
-		['ask', 'Spot', 'Hi {with line} {yes or no link}'],
-		['link', 'Link', 'Hi {your link}\n[a note]']
+		['link', 'Link', 'Hi {your link}\n[a note]'],
+		['lost-link', 'Link', 'Hi {first name} {your link}'],
+		['lost-link', 'Link', 'Hi {first name}'],
+		['lost-link', 'Link {shift}', 'Hi {your link}'],
+		['booked', 'Booked', 'On {long date}']
 	];
 	test.each(cases)('%s check matches the app: %s / %s', (key, subject, body) => {
 		const app = checkTemplate(key, { subject, body });
@@ -189,7 +192,7 @@ describe('the template rows', () => {
 
 	test('rendering matches the app, [bracketed] lines left out, a line with no value dropped', () => {
 		const subject = 'Tomorrow at {start time}: {place}';
-		const body = 'Hi {first name}.\n\n[Lea: a note]\n\n{shift}\n\n{with line}\n\n{sheets line}\n\nTap: {yes or no link}';
+		const body = 'Hi {first name}.\n\n[Lea: a note]\n\n{shift}\n\n{with line}\n\n{sheets line}\n\nPlans changed? {your link}';
 		const values: Partial<Record<FillIn, string | null>> = {
 			'first name': 'Sam',
 			'start time': '10 am',
@@ -197,7 +200,7 @@ describe('the template rows', () => {
 			shift: 'Saturday, December 12\n10 am to noon\nMade-up Market',
 			'with line': null,
 			'sheets line': 'Kit drops off sheets.',
-			'yes or no link': LINK
+			'your link': LINK
 		};
 		const app = renderTemplate({ subject, body }, values)!;
 		const ours = core.emailsRender(subject, body, values);
@@ -449,10 +452,11 @@ describe('emailsPlan', () => {
 		expect(Object.keys(byKey)).toEqual(['reminder:3', 'reminder:4', 'report:5']);
 		expect(byKey['reminder:3'].mail).toEqual({
 			to: 'alex@example.com',
-			subject: 'Tomorrow at 10 am: Made-up Market. Can you still make it?',
-			body: `Hi Alex. You're signed up for tomorrow.\n\nFriday, December 11\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nTap here to say yes or no: ${LINK}-2`
+			subject: 'See you tomorrow at Made-up Market',
+			body: `Hi Alex. See you tomorrow.\n\nFriday, December 11\n10 am to noon\nMade-up Market\n1 Made-up St NW\n\nYou'll be with Max.\n\nPlans changed? Tap here: ${LINK}-2`
 		});
-		expect(byKey['reminder:4'].mail.body).toContain(`Tap here to say yes or no: ${LINK}-5`);
+		expect(byKey['reminder:4'].mail.body).toContain(`Plans changed? Tap here: ${LINK}-5`);
+		expect(byKey['reminder:4'].mail.body).not.toContain('Can you still make it');
 		expect(byKey['reminder:4'].mail.body).toContain("You'll be with Alex.");
 		expect(byKey['report:5'].mail).toEqual({
 			to: 'sam@example.com',
@@ -547,26 +551,39 @@ describe('the menu emails', () => {
 		...over
 	});
 
-	test('A spot opened up goes to each typed name, for an open spot', () => {
-		const p = core.emailsAskPlan(input({ shift: shift({ volunteer: '', status: '' }), names: 'alex kim, Jo Park, Nobody' }));
-		expect(p.emails.map((e: any) => e.mail)).toEqual([
-			{
-				to: 'alex@example.com',
-				subject: 'Can you take a spot at Made-up Market?',
-				body: `Hi Alex. A spot opened up at Made-up Market, Saturday, December 12, 10 am to noon. Yes or no: ${LINK}-2`
-			}
-		]);
-		expect(p.skipped).toEqual([
-			{ name: 'Jo Park', why: 'no-email' },
-			{ name: 'Nobody', why: 'no-person' }
-		]);
+	test('A spot opened up is gone (2026-12-10)', () => {
+		expect(Object.keys(core.EMAILS_KINDS)).not.toContain('ask');
+		expect(core.emailsAskPlan).toBeUndefined();
+		expect(core.EMAILS_FILL_INS).not.toContain('long date');
 	});
 
-	test('A spot opened up refuses a booked row, a started shift and mode Off', () => {
-		expect(core.emailsAskPlan(input({ shift: shift(), names: 'Alex Kim' })).error).toContain('has a volunteer');
-		expect(core.emailsAskPlan(input({ shift: shift({ volunteer: '', date: '2026-12-09' }), names: 'Alex Kim' })).error).toContain('started');
-		const off = input({ templates: core.emailsReadTemplates(templateGrid({})), shift: shift({ volunteer: '' }), names: 'Alex Kim' });
-		expect(core.emailsAskPlan(off).error).toContain('Off');
+	test('the lost-link email is filled for the selected People row, brackets left out, whatever its mode', () => {
+		for (const modes of [{}, { 'lost-link': 'Send' }, { 'lost-link': 'Draft' }]) {
+			const p = core.emailsLostLinkPlan(input({ templates: core.emailsReadTemplates(templateGrid(modes)), row: 3 }));
+			expect(p).toEqual({ mail: { to: 'alex@example.com', subject: 'Your scheduling link', body: `Hi Alex. Here is your link again: ${LINK}-2` } });
+		}
+		// No email address: still filled, with no To.
+		expect(core.emailsLostLinkPlan(input({ row: 4 })).mail.to).toBe('');
+	});
+
+	test('the lost-link email needs a Web app link, a row with a name, and usable rows on Email templates', () => {
+		expect(core.emailsLostLinkPlan(input({ row: 5 })).error).toContain('no Web app link');
+		expect(core.emailsLostLinkPlan(input({ row: 1 })).error).toContain('Select one People row');
+		expect(core.emailsLostLinkPlan(input({ row: 40 })).error).toContain('Select one People row');
+		const broken = core.emailsReadTemplates(templateGrid({}, { 'lost-link email': 'Hi {first name}' }));
+		expect(core.emailsLostLinkPlan(input({ templates: broken, row: 3 })).error).toBe('Lost link is missing {your link}.');
+		const missing = core.emailsReadTemplates(templateGrid({}).filter((r) => !String(r[0]).startsWith('lost-link')));
+		expect(core.emailsLostLinkPlan(input({ templates: missing, row: 3 })).error).toContain('missing on Email templates');
+	});
+
+	test('the lost-link dialog escapes every value and says nothing was sent', () => {
+		const html = core.emailsLostLinkHtml({ to: 'a@example.com', subject: 'Hi <b>"x"</b>', body: 'Line & <script>alert(1)</script>' });
+		expect(html).toContain('Nothing was sent.');
+		expect(html).toContain('value="a@example.com"');
+		expect(html).toContain('value="Hi &lt;b&gt;&quot;x&quot;&lt;/b&gt;"');
+		expect(html).toContain('Line &amp; &lt;script&gt;alert(1)&lt;/script&gt;</textarea>');
+		expect(html).not.toContain('<b>');
+		expect(core.emailsLostLinkHtml({ to: '', subject: 's', body: 'b' })).toContain('People has no email address for this person.');
 	});
 
 	test('Your scheduling link goes to each selected People row with a link, brackets left out', () => {
@@ -611,6 +628,7 @@ describe('Main.js', () => {
 		const mailed: { to: string; subject: string; body: string }[] = [];
 		const logs: string[] = [];
 		const alerts: string[] = [];
+		const dialogs: { title: string; html: string }[] = [];
 		const events: string[] = [];
 		const props: Record<string, string> = { ...(o.props ?? {}) };
 		const notesOf = (t: Tab) => (t.notes ??= t.values.map((r) => r.map(() => '')));
@@ -660,13 +678,20 @@ describe('Main.js', () => {
 				alerts.push(words);
 				return set === 'yn' ? (o.yes === false ? 'NO' : 'YES') : 'OK';
 			},
-			prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => o.prompt ?? '' })
+			prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => o.prompt ?? '' }),
+			showModalDialog: (out: { html: string }, title: string) => dialogs.push({ title, html: out.html })
 		};
 		const trigger = (fn: string) => ({ getHandlerFunction: () => fn });
 		const globals = {
 			console: { log: (s: string) => logs.push(s) },
 			LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
 			SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => {}, getUi: () => ui },
+			HtmlService: {
+				createHtmlOutput: (html: string) => {
+					const out = { html, setWidth: () => out, setHeight: () => out };
+					return out;
+				}
+			},
 			Session: {
 				getEffectiveUser: () => ({ getEmail: () => o.me ?? 'Organizer@Example.com' }),
 				getScriptTimeZone: () => 'America/New_York'
@@ -707,34 +732,28 @@ describe('Main.js', () => {
 		const ctx = load(globals, true);
 		const sentCell = (row: number) => tabs.Shifts.values[row - 1][SENT_COL - 1];
 		const sentNote = (row: number) => notesOf(tabs.Shifts)[row - 1][SENT_COL - 1];
-		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, events, props, sentCell, sentNote };
+		return { ctx, tabs, writes, noteWrites, gmail, mailed, logs, alerts, dialogs, events, props, sentCell, sentNote };
 	}
 
 	const booked = (status = WITH_SHEETS) => [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Alex Kim', status)];
 	const SECRETS = ['Alex', 'Kim', 'Sam', 'Rivera', 'example.com', LINK, 'Made-up Market'];
 
-	test('Draft drafts once, adds the Confirmation chip and note on Shifts and the People chip, and logs no cell value', () => {
+	test('Draft drafts once, adds the Confirmation chip and note on Shifts, writes nothing to People, and logs no cell value', () => {
 		const f = fakes({ templates: templateGrid({ booked: 'Draft' }), shifts: booked() });
 		f.ctx.runEmails();
 		f.ctx.runEmails();
 		expect(f.gmail).toHaveLength(1);
 		expect(f.gmail[0]).toMatchObject({ kind: 'draft', to: 'alex@example.com', subject: "You're booked: Made-up Market, Dec 12" });
 		expect(f.gmail[0].body).not.toContain('[');
-		expect(f.writes).toEqual([
-			{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' },
-			{ tab: 'People', row: 3, col: 5, value: '4 Booked' }
-		]);
-		expect(f.noteWrites).toEqual([
-			{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' },
-			{ tab: 'People', row: 3, col: 5, note: '4 Booked drafted 2026-12-10' }
-		]);
+		expect(f.writes).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, value: 'Confirmation' }]);
+		expect(f.noteWrites).toEqual([{ tab: 'Shifts', row: 2, col: SENT_COL, note: 'Confirmation drafted 2026-12-10' }]);
 		expect(f.props).toEqual({});
 		const log = f.logs.join('\n');
 		for (const s of SECRETS) expect(log).not.toContain(s);
 		expect(f.mailed).toEqual([]);
 	});
 
-	test('the Shifts chip keeps other chips and the note keeps earlier lines; the People chip keeps Welcome', () => {
+	test('the Shifts chip keeps other chips and the note keeps earlier lines; People Email Status keeps Welcome only (2026-12-10)', () => {
 		const people = peopleGrid();
 		people[1][4] = 'Welcome';
 		const r = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', 'Sam Rivera', 'Confirmed', '', 'After-shift')];
@@ -747,8 +766,19 @@ describe('Main.js', () => {
 		expect(f.gmail.map((g) => g.kind)).toEqual(['sent']);
 		expect(f.sentCell(2)).toBe('After-shift, Confirmation');
 		expect(f.sentNote(2)).toBe('After-shift not sent, Off 2026-12-01\nConfirmation sent 2026-12-10');
-		expect(f.tabs.People.values[1][4]).toBe('Welcome, 4 Booked');
-		expect(f.tabs.People.notes[1][4]).toBe('Welcome sent 2026-12-01\n4 Booked sent 2026-12-10');
+		expect(f.tabs.People.values[1][4]).toBe('Welcome');
+		expect(f.tabs.People.notes[1][4]).toBe('Welcome sent 2026-12-01');
+		expect(f.writes.filter((w) => w.tab === 'People')).toEqual([]);
+		expect(f.noteWrites.filter((w) => w.tab === 'People')).toEqual([]);
+	});
+
+	test('People needs no Email Status column: the shift emails never read or write it (2026-12-10)', () => {
+		const people = peopleGrid().map((r) => r.slice(0, 4));
+		expect(core.emailsPeopleColumns(people[0]).missing).toEqual([]);
+		const f = fakes({ templates: templateGrid({ booked: 'Draft' }), shifts: booked(), people });
+		f.ctx.runEmails();
+		expect(f.gmail).toHaveLength(1);
+		expect(f.writes.map((w) => w.tab)).toEqual(['Shifts']);
 	});
 
 	test('a cleared chip sends again on the next run; a chip added by hand blocks', () => {
@@ -936,32 +966,6 @@ describe('Main.js', () => {
 		expect(f.events).toEqual([]);
 	});
 
-	test('the menu: A spot opened up on a selected open Shifts row', () => {
-		const r = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', '', '')];
-		const f = fakes({ templates: templateGrid({ ask: 'Draft' }), shifts: r, active: { tab: 'Shifts', row: 2 }, prompt: 'Alex Kim, Max Ortiz' });
-		f.ctx.emailsAskSelected();
-		expect(f.gmail.map((g) => [g.kind, g.to])).toEqual([
-			['draft', 'alex@example.com'],
-			['draft', 'max@example.com']
-		]);
-		expect(f.tabs.People.values[2][4]).toBe('Spot opened');
-		expect(f.tabs.People.values[5][4]).toBe('Spot opened');
-		expect(f.writes.filter((w) => w.tab === 'Shifts')).toEqual([]);
-		for (const s of SECRETS) expect(f.logs.join('\n')).not.toContain(s);
-	});
-
-	test('the menu: nothing goes when the organizer says no, or the mode is Off, or the selection is on another tab', () => {
-		const r = [shiftRow('2026-12-12', '10am', '12pm', 'Made-up Market', '', '')];
-		const no = fakes({ templates: templateGrid({ ask: 'Draft' }), shifts: r, active: { tab: 'Shifts', row: 2 }, prompt: 'Alex Kim', yes: false });
-		no.ctx.emailsAskSelected();
-		const off = fakes({ templates: templateGrid({}), shifts: r, active: { tab: 'Shifts', row: 2 }, prompt: 'Alex Kim' });
-		off.ctx.emailsAskSelected();
-		const wrong = fakes({ templates: templateGrid({ ask: 'Draft' }), shifts: r, active: { tab: 'People', row: 2 }, prompt: 'Alex Kim' });
-		wrong.ctx.emailsAskSelected();
-		for (const f of [no, off, wrong]) expect([f.gmail, f.writes]).toEqual([[], []]);
-		expect(off.alerts[0]).toContain('Off');
-	});
-
 	test('the menu: Your scheduling link on selected People rows', () => {
 		const f = fakes({ templates: templateGrid({ link: 'Send' }), shifts: [], active: { tab: 'People', row: 2, rows: 3 } });
 		f.ctx.emailsLinkSelected();
@@ -970,18 +974,59 @@ describe('Main.js', () => {
 			['sent', 'alex@example.com']
 		]);
 		expect(f.gmail[0].body).toBe(`Hi Sam. Your page: ${LINK}`);
-		expect(f.tabs.People.values[1][4]).toBe('Welcome, Scheduling link');
+		// People Email Status records Welcome only (2026-12-10): the menu email writes nothing there.
+		expect(f.tabs.People.values[1][4]).toBe('Welcome');
+		expect([f.writes, f.noteWrites]).toEqual([[], []]);
 		expect(f.alerts.join('\n')).toContain('Jo Park: no email address on People');
 	});
 
-	test('emailsMenuItems_ adds a separator and the two items', () => {
+	test('the menu: the scheduling link needs a People selection', () => {
+		const f = fakes({ templates: templateGrid({ link: 'Send' }), shifts: [], active: { tab: 'Shifts', row: 2 } });
+		f.ctx.emailsLinkSelected();
+		expect([f.gmail, f.writes]).toEqual([[], []]);
+		expect(f.alerts[0]).toContain('People');
+	});
+
+	test('the menu: Copy lost-link email shows it to copy, and sends, drafts and writes nothing, whatever its mode', () => {
+		for (const modes of [{}, { 'lost-link': 'Send' }]) {
+			const f = fakes({ templates: templateGrid(modes), shifts: [], active: { tab: 'People', row: 3 } });
+			f.ctx.emailsLostLinkSelected();
+			expect([f.gmail, f.mailed, f.writes, f.noteWrites]).toEqual([[], [], [], []]);
+			expect(f.dialogs).toHaveLength(1);
+			expect(f.dialogs[0].title).toBe('Lost link email');
+			expect(f.dialogs[0].html).toContain('value="alex@example.com"');
+			expect(f.dialogs[0].html).toContain('value="Your scheduling link"');
+			expect(f.dialogs[0].html).toContain(`Hi Alex. Here is your link again: ${LINK}-2</textarea>`);
+			for (const x of SECRETS) expect(f.logs.join('\n')).not.toContain(x);
+		}
+	});
+
+	test('the menu: Copy lost-link email wants one People row, and says why when it cannot fill it', () => {
+		const shiftsTab = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'Shifts', row: 3 } });
+		shiftsTab.ctx.emailsLostLinkSelected();
+		const two = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'People', row: 2, rows: 2 } });
+		two.ctx.emailsLostLinkSelected();
+		const noLink = fakes({ templates: templateGrid({}), shifts: [], active: { tab: 'People', row: 5 } });
+		noLink.ctx.emailsLostLinkSelected();
+		for (const f of [shiftsTab, two, noLink]) {
+			expect([f.dialogs, f.gmail, f.writes]).toEqual([[], [], []]);
+			expect(f.alerts).toHaveLength(1);
+		}
+		expect(shiftsTab.alerts[0]).toBe('First select one row on People.');
+		expect(two.alerts[0]).toBe('First select one row on People.');
+		expect(noLink.alerts[0]).toContain('no Web app link');
+	});
+
+	test('emailsMenuItems_ adds a separator, the scheduling link and Copy lost-link email; no A spot opened up', () => {
 		const calls: string[] = [];
+		const labels: string[] = [];
 		const menu: any = {
 			addSeparator: () => (calls.push('---'), menu),
-			addItem: (_label: string, fn: string) => (calls.push(fn), menu)
+			addItem: (label: string, fn: string) => (calls.push(fn), labels.push(label), menu)
 		};
 		f0().ctx.emailsMenuItems_(menu);
-		expect(calls).toEqual(['---', 'emailsAskSelected', 'emailsLinkSelected']);
+		expect(calls).toEqual(['---', 'emailsLinkSelected', 'emailsLostLinkSelected']);
+		expect(labels[1]).toBe('Copy lost-link email for this person');
 		function f0() {
 			return fakes({ templates: templateGrid({}), shifts: [] });
 		}

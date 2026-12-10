@@ -26,7 +26,6 @@ describe('steps', () => {
 		expect(stepOf('changed')).toBe('confirm');
 		expect(stepOf('reminder')).toBe('remind');
 		expect(stepOf('report')).toBe('after');
-		expect(stepOf('ask')).toBeNull();
 		expect(stepOf('week')).toBeNull();
 	});
 

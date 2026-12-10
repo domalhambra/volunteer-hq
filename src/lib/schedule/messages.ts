@@ -12,7 +12,7 @@ import { renderTemplate, type FillIn, type Template } from './templates';
 export type Message = {
 	/** Identifies the message for "I sent it". */
 	about: string;
-	kind: 'reminder' | 'booked' | 'changed' | 'ask' | 'week' | 'link' | 'runner' | 'report' | 'sheets' | 'setup';
+	kind: 'reminder' | 'booked' | 'changed' | 'week' | 'link' | 'runner' | 'report' | 'sheets' | 'setup';
 	to: string[];
 	bcc: boolean;
 	subject: string;
@@ -191,7 +191,7 @@ export function placeReminder(o: {
 		'',
 		block(o.shift),
 		'',
-		'Can you still make it? Reply to this email to say yes or no.',
+		'Plans changed? Reply to this email.',
 		...(o.contact ? ['', o.contact] : []),
 		'',
 		'Bringing a friend? Just bring them.',
@@ -290,42 +290,6 @@ export function changed(o: {
 		bcc: false,
 		subject: `Your shift changed: ${o.from.where}, ${shortDateWords(o.from.date)}`,
 		body: lines.join('\n'),
-		personKey: o.personKey,
-		toName: first(o.name)
-	};
-}
-
-/** "Can you take this spot". With a link after the move; a reply before it. */
-export function ask(o: {
-	about: string;
-	personKey: string;
-	name: string;
-	email: string | null;
-	shift: ShiftFacts;
-	partners: string[];
-	group: string;
-	link?: string | null;
-	/** Its words have no `{with line}`: the one-line email has no line to give it. */
-	template?: Template | null;
-}): Message {
-	const t = fromTemplate(o.template, {
-		'first name': first(o.name),
-		place: o.shift.where,
-		date: shortDateWords(o.shift.date),
-		'long date': dateWords(o.shift.date),
-		time: timeWords(o.shift.start, o.shift.end),
-		'yes or no link': o.link ?? null
-	});
-	if (t) return templated(ask({ ...o, template: null }), t);
-	const with_ = o.partners.length ? `, with ${list(o.partners)}` : '';
-	const tail = o.link ? `Yes or no, tap here: ${o.link}` : 'Yes or no? Just reply.';
-	return {
-		about: o.about,
-		kind: 'ask',
-		to: o.email ? [o.email] : [],
-		bcc: false,
-		subject: `Can you take a spot at ${o.shift.where}?`,
-		body: `Hi ${first(o.name)}. A spot opened up at ${o.shift.where}, ${dateWords(o.shift.date)}, ${timeWords(o.shift.start, o.shift.end)}${with_}. Could you take it? ${tail}\n\n${sign(o.group)}`,
 		personKey: o.personKey,
 		toName: first(o.name)
 	};

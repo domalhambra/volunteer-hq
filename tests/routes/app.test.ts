@@ -25,7 +25,6 @@ import * as week from '../../src/routes/(app)/week/+page.server';
 import * as priorities from '../../src/routes/(app)/week/priorities/+page.server';
 import * as book from '../../src/routes/(app)/book/+page.server';
 import * as refill from '../../src/routes/(app)/refill/+page.server';
-import * as refillAsk from '../../src/routes/(app)/refill/ask/+page.server';
 import * as after from '../../src/routes/(app)/after/+page.server';
 import * as petition from '../../src/routes/(app)/petition/+page.server';
 import * as sheets from '../../src/routes/(app)/petition/sheets/+page.server';
@@ -48,7 +47,6 @@ import * as changes from '../../src/routes/(app)/changes/+page.server';
 import * as updates from '../../src/routes/(app)/updates/+page.server';
 import * as join from '../../src/routes/(public)/join/[slug]/+page.server';
 import * as signupForm from '../../src/routes/(public)/join/[slug]/new/+page.server';
-import * as askLink from '../../src/routes/(public)/a/[token]/+page.server';
 import * as mine from '../../src/routes/(public)/v/[token]/+page.server';
 import * as cant from '../../src/routes/(public)/v/[token]/cant/+page.server';
 import { GET as exportFile } from '../../src/routes/(app)/export/file/+server';
@@ -68,7 +66,6 @@ import placePage from '../../src/routes/(app)/places/[key]/+page.svelte';
 import newPlacePage from '../../src/routes/(app)/places/new/+page.svelte';
 import bookPage from '../../src/routes/(app)/book/+page.svelte';
 import refillPage from '../../src/routes/(app)/refill/+page.svelte';
-import refillAskPage from '../../src/routes/(app)/refill/ask/+page.svelte';
 import afterPage from '../../src/routes/(app)/after/+page.svelte';
 import weekPage from '../../src/routes/(app)/week/+page.svelte';
 import prioritiesPage from '../../src/routes/(app)/week/priorities/+page.svelte';
@@ -82,10 +79,9 @@ import handoffPage from '../../src/routes/(app)/petition/handoff/+page.svelte';
 import planPage from '../../src/routes/(app)/petition/plan/+page.svelte';
 import joinPage from '../../src/routes/(public)/join/[slug]/+page.svelte';
 import signupFormPage from '../../src/routes/(public)/join/[slug]/new/+page.svelte';
-import askLinkPage from '../../src/routes/(public)/a/[token]/+page.svelte';
 import minePage from '../../src/routes/(public)/v/[token]/+page.svelte';
 import cantPage from '../../src/routes/(public)/v/[token]/cant/+page.svelte';
-import { personToken, answerToken } from '../../src/lib/server/app/tokens';
+import { personToken } from '../../src/lib/server/app/tokens';
 import { placePerson } from '../../src/lib/server/app/book';
 
 /** The export book's Sheet log columns: the layout before the pipeline restructure (2026-12-08). */
@@ -138,7 +134,6 @@ const CHANGES: [string, () => Promise<unknown>][] = [
 	['cancel', async () => book.actions.cancel(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
 	['refill book', async () => refill.actions.book(await eventFor(db, orgId, { form: { person: DEVON, shift: PLAZA_FRI } }))],
 	['confirm', async () => book.actions.confirm(await eventFor(db, orgId, { form: { booking: (await bookingOf(BLAKE, MARKET_THU)).source_key } }))],
-	['refill ask pencil', async () => refillAsk.actions.pencil(await eventFor(db, orgId, { path: `/refill/ask?shift=${encodeURIComponent(PLAZA_FRI)}&person=${encodeURIComponent(DEVON)}` }))],
 	['after', async () => after.actions.save(await eventFor(db, orgId, { form: { shift: MARKET_THU } }))],
 	['record a check', async () => petition.actions.check(await eventFor(db, orgId, { form: { date: '2025-12-01', checked: '10', good: '9' } }))],
 	['plan a run', async () => plan.actions.default(await eventFor(db, orgId, { form: { kind: 'pickup', person: BLAKE, other: 'Runner', date: '2025-12-03' } }))],
@@ -466,15 +461,6 @@ describe('volunteer links (Review Focus 4)', () => {
 			for (const s of spots) expect(s).not.toHaveProperty('partners');
 			expect(JSON.stringify(spots)).not.toContain('Blake');
 		}
-	});
-
-	test('the ask link: opening changes nothing; yes books', async () => {
-		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
-		const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: key });
-		await askLink.load(await eventFor(db, orgId, { params: { token }, path: `/a/${token}` }));
-		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('pencilled');
-		await outcome(async () => askLink.actions.yes(await eventFor(db, orgId, { params: { token }, path: `/a/${token}` })));
-		expect((await bookingOf(BLAKE, MARKET_THU)).state).toBe('booked');
 	});
 
 	test('a link from a group in mirror mode does not work', async () => {
@@ -1102,7 +1088,6 @@ describe('the organizer pages use the three controls', () => {
 		['book, where', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}`)))],
 		['book, when', () => html(bookPage, async () => book.load(await ev(`/book?person=${q(DEVON)}&shift=${q(PLAZA_FRI)}`)))],
 		['refill', () => html(refillPage, async () => refill.load(await ev(`/refill?shift=${q(PLAZA_FRI)}`)))],
-		['refill ask', () => html(refillAskPage, async () => refillAsk.load(await ev(`/refill/ask?shift=${q(PLAZA_FRI)}&person=${q(DEVON)}`)))],
 		['after', () => html(afterPage, async () => after.load(await ev(`/after?shift=${q(MARKET_THU)}`)))]
 	];
 
@@ -1239,7 +1224,7 @@ describe('the organizer pages use the three controls', () => {
 			'src/lib/components/Marks.svelte', 'src/routes/(app)/people/+page.svelte', 'src/routes/(app)/people/[key]/+page.svelte',
 			'src/routes/(app)/people/new/+page.svelte', 'src/routes/(app)/places/+page.svelte', 'src/routes/(app)/places/[key]/+page.svelte',
 			'src/routes/(app)/places/new/+page.svelte', 'src/lib/components/PlaceForm.svelte', 'src/routes/(app)/book/+page.svelte',
-			'src/routes/(app)/refill/+page.svelte', 'src/routes/(app)/refill/ask/+page.svelte', 'src/routes/(app)/after/+page.svelte'
+			'src/routes/(app)/refill/+page.svelte', 'src/routes/(app)/after/+page.svelte'
 		];
 		for (const f of files) {
 			const style = (readFileSync(f, 'utf8').match(/<style>[\s\S]*?<\/style>/g) ?? []).join('');
@@ -1275,10 +1260,6 @@ describe('the remaining pages use the controls too', () => {
 		['handoff', () => html(handoffPage, async () => handoff.load(await ev('/petition/handoff')))],
 		['join', async () => html(joinPage, async () => join.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
 		['sign-up form', async () => html(signupFormPage, async () => signupForm.load(await eventFor(db, orgId, { params: { slug: (await db.select().from(schema.org))[0].slug! } })))],
-		['ask link', async () => {
-			const token = await answerToken(db, orgId, 'ask', { personKey: BLAKE, bookingKey: (await bookingOf(BLAKE, MARKET_THU)).source_key });
-			return html(askLinkPage, async () => askLink.load(await ev(`/a/${token}`, { token })));
-		}],
 		['my shifts', async () => {
 			const token = await personToken(db, orgId, BLAKE);
 			return html(minePage, async () => mine.load(await ev(`/v/${token}`, { token })));

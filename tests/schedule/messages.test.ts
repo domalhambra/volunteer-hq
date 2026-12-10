@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, yourLink } from '../../src/lib/schedule/messages';
+import { askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, yourLink } from '../../src/lib/schedule/messages';
 import { beforeShiftLines, dayContactLine, dennisWords } from '../../src/lib/schedule/dennisWords';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
@@ -36,13 +36,14 @@ describe('messages', () => {
 		expect(m.bcc).toBe(true);
 		expect(gmailLink(m)).toContain('bcc=a%40example.org%2Cb%40example.org');
 		expect(gmailLink(m)).not.toContain('to=');
+		// A Sheet log date confirms a shift now, so the place reminder asks nothing (2026-12-10).
+		expect(m.body).toContain('Plans changed? Reply to this email.');
+		expect(m.body).not.toContain('Can you still make it?');
 	});
 
-	test('booked, changed, ask and your link', () => {
+	test('booked, changed and your link', () => {
 		expect(booked({ ...base }).subject).toBe("You're booked: Example Market, Dec 4");
 		expect(changed({ ...base, from: SHIFT, to: null }).body).toContain('That shift is off for you now.');
-		const a = ask({ ...base, about: 'ask:x', partners: ['Blake'], link: 'https://example.org/a/xyz' });
-		expect(a.body).toContain('A spot opened up at Example Market, Thursday, December 4, 9 am to noon, with Blake. Could you take it? Yes or no, tap here: https://example.org/a/xyz');
 		expect(yourLink({ personKey: 'p1', name: 'Avery', email: null, link: 'https://example.org/v/abcdefgh', group: 'G' }).to).toEqual([]);
 	});
 

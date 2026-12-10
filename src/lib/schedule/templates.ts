@@ -9,17 +9,17 @@ export type FillIn =
 	| 'first name' | 'shift' | 'place' | 'date' | 'day' | 'time' | 'start time' | 'when'
 	| 'your link' | 'yes or no link' | 'form link' | 'sheets link' | 'report link'
 	| 'sheets line' | 'with line' | 'old shift' | 'new shift' | 'week'
-	| 'schedule' | 'long date';
+	| 'schedule';
 
 export type TemplateKey =
 	| 'setup' | 'sheets' | 'booked' | 'reminder' | 'report'
-	| 'changed' | 'ask' | 'link' | 'week' | 'welcome';
+	| 'changed' | 'link' | 'lost-link' | 'week' | 'welcome';
 
 export const FILL_INS: FillIn[] = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'schedule', 'long date'
+	'schedule'
 ];
 
 /** Several lines, so not for a subject. */
@@ -47,9 +47,13 @@ export const EMAILS: Record<TemplateKey, Email> = {
 		name: 'Shift changed',
 		may: ['first name', 'place', 'date', 'old shift', 'new shift', 'your link'], must: ['new shift'], bcc: false
 	},
-	ask: { name: 'A spot opened up', may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'], must: ['yes or no link'], bcc: false },
 	// "Who is free next week" was dropped by the pipeline restructure (2026-12-08): usual days live on the Volunteer Scheduling Page.
 	link: { name: 'Your scheduling link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
+	/**
+	 * For a volunteer who lost their link (2026-12-10). Nothing sends it: Lea copies it from the
+	 * workbook script's People menu, "Copy lost-link email for this person". It replaced A spot opened up.
+	 */
+	'lost-link': { name: 'Lost link', may: ['first name', 'your link'], must: ['your link'], bcc: false },
 	week: { name: 'The week, for staff', may: ['week', 'schedule'], must: ['schedule'], bcc: false, optional: true },
 	/** Sent by the workbook's Welcome email script after the call, never offered in Messages (2026-12-07). */
 	welcome: { name: 'Welcome email', may: ['first name', 'your link'], must: ['your link'], bcc: false }
@@ -162,14 +166,16 @@ export function defaultTemplates(group: string): Record<TemplateKey, Template> {
 			subject: 'Your shift changed: {place}, {date}',
 			body: `Hi {first name}. Your shift changed.\n\nYou were down for {old shift}.\n{new shift}\n\nYour shifts, any time: {your link}\n\nQuestions? Reply to this email.\n\n${sign}`
 		},
-		ask: {
-			subject: 'Can you take a spot at {place}?',
-			body: `Hi {first name}. A spot opened up at {place}, {long date}, {time}. Could you take it? Yes or no, tap here: {yes or no link}\n\n${sign}`
-		},
 		link: {
 			subject: 'Your shifts, in one place',
 			body:
 				`Hi {first name}. This is your scheduling link for volunteering with ${group}. It opens your Volunteer Scheduling Page. You can see your shifts, say if you can make it, and pick open spots:\n\n{your link}\n\n` +
+				`Keep this link to yourself. No password needed.\n\n${sign}`
+		},
+		'lost-link': {
+			subject: 'Your scheduling link',
+			body:
+				`Hi {first name}. Here is your link again. It opens your Volunteer Scheduling Page, where you can see and book your shifts:\n\n{your link}\n\n` +
 				`Keep this link to yourself. No password needed.\n\n${sign}`
 		},
 		week: { subject: 'Volunteer schedule, {week}', body: `{schedule}\n\nSent from Volunteer HQ for ${group}.` },

@@ -131,15 +131,13 @@ const STATUS = [
 	'confirmed',
 	'moved',
 	'cancelled',
-	'declined',
-	// TODO (2026-12-09): unused since the Pencil-in lapse went; the second PR's migration drops it.
-	'lapsed'
+	'declined'
 ] as const;
 export type BookingState = (typeof STATUS)[number];
 /** The states that hold a spot. */
 export const HOLDS_SPOT: readonly BookingState[] = ['pencilled', 'booked', 'confirmed'];
-/** States whose Shifts row the app cleared (a no or a lapse): its spot reads open again. */
-export const CLEARED: readonly BookingState[] = ['declined', 'lapsed'];
+/** States whose Shifts row the app cleared (a no): its spot reads open again. */
+export const CLEARED: readonly BookingState[] = ['declined'];
 
 /** The columns every mirrored table starts with. */
 const mirrored = () => ({
@@ -287,8 +285,6 @@ export const booking = pgTable(
 		in_field_hands: doublePrecision('in_field_hands'),
 		validated: doublePrecision('validated'),
 		retriever: text('retriever'),
-		// TODO (2026-12-09): unused since Shifts Caller went (always blank); the second PR's migration drops it.
-		deliverer: text('deliverer'),
 		campaign_contact: text('campaign_contact'),
 		notes: text('notes'),
 		wants_to_petition_near: text('wants_to_petition_near'),
@@ -662,14 +658,14 @@ export const week_recipient = pgTable('week_recipient', {
 });
 
 /**
- * A link: a person's Volunteer Scheduling Page, a one-use answer to an ask, or a runner's errand.
+ * A link: a person's Volunteer Scheduling Page or a runner's errand.
  * The token is kept so the organizer can send the link again; turning a link off
  * sets `revoked_at` and a new one is made.
  */
 export const token = pgTable('token', {
 	...own(),
 	token: text('token').notNull().unique(),
-	kind: text('kind', { enum: ['person', 'ask', 'runner'] }).notNull(),
+	kind: text('kind', { enum: ['person', 'runner'] }).notNull(),
 	person_key: text('person_key'),
 	booking_key: text('booking_key'),
 	run_id: uuid('run_id'),

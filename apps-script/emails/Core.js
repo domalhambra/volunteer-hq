@@ -15,7 +15,7 @@ var EMAILS_FILL_INS = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
+	'volunteer', 'runner', 'runs link', 'schedule', 'sheets'
 ];
 
 /** Several lines, so not for a subject. */
@@ -25,46 +25,44 @@ var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
 var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
 /**
- * The emails this script sends, by their Email templates key. `may` and `must`
- * are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the Shifts
- * row's Emails sent cell, the no-repeat record; null for an email that goes only
- * when an organizer asks from the menu. `chip` is People's Email Status chip.
+ * The emails this script handles, by their Email templates key. `may` and
+ * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the
+ * Shifts row's Emails sent cell, the no-repeat record; null for an email that
+ * goes only when an organizer asks from the menu. People's Email Status records
+ * the Welcome email only (2026-12-10), so no email here writes to it.
+ * `lost-link` is never sent or drafted: the People menu shows it to copy, and
+ * its mode row is not read.
  */
 var EMAILS_KINDS = {
 	booked: {
 		name: "You're booked",
 		may: ['first name', 'shift', 'place', 'date', 'time', 'your link'],
 		must: [],
-		shiftChip: 'Confirmation',
-		chip: '4 Booked'
+		shiftChip: 'Confirmation'
 	},
 	reminder: {
 		name: 'Day-before reminder',
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
 		must: [],
-		shiftChip: 'Day-before',
-		chip: '6 Reminder'
+		shiftChip: 'Day-before'
 	},
 	report: {
 		name: 'How did it go?',
 		may: ['first name', 'place', 'when', 'report link'],
 		must: ['report link'],
-		shiftChip: 'After-shift',
-		chip: '8 How did it go'
-	},
-	ask: {
-		name: 'A spot opened up',
-		may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'],
-		must: ['yes or no link'],
-		shiftChip: null,
-		chip: 'Spot opened'
+		shiftChip: 'After-shift'
 	},
 	link: {
 		name: 'Your scheduling link',
 		may: ['first name', 'your link'],
 		must: ['your link'],
-		shiftChip: null,
-		chip: 'Scheduling link'
+		shiftChip: null
+	},
+	'lost-link': {
+		name: 'Lost link',
+		may: ['first name', 'your link'],
+		must: ['your link'],
+		shiftChip: null
 	}
 };
 
@@ -105,8 +103,7 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', link: 'Web app link', stamp: 'Email Status' },
-	peopleStampOld: 'Welcome email sent',
+	people: { name: 'Name', email: 'Email', link: 'Web app link' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
 	// TODO(2026-12-09): drop the old names Plan to deliver and Deliver to at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
@@ -436,10 +433,9 @@ function emailsColumns_(headerRow, wanted) {
 	return out;
 }
 
-/** People's columns. `missing` lists the headers not found; Email Status may also be Welcome email sent. */
+/** People's columns. `missing` lists the headers not found. */
 function emailsPeopleColumns(headerRow) {
 	var c = emailsColumns_(headerRow, EMAILS_HEADERS.people);
-	if (c.stamp < 0) c.stamp = (headerRow || []).map(emailsNorm_).indexOf(emailsNorm_(EMAILS_HEADERS.peopleStampOld));
 	c.missing = Object.keys(EMAILS_HEADERS.people)
 		.filter(function (k) { return c[k] < 0; })
 		.map(function (k) { return EMAILS_HEADERS.people[k]; });
@@ -574,7 +570,7 @@ function emailsReadPeople(grid) {
 }
 
 /**
- * The People row for a name: { ok: true, index, row, name, email, link, stamp }
+ * The People row for a name: { ok: true, index, row, name, email, link }
  * or { ok: false, why: 'no-person' | 'two-people' }. `row` is the 1-based sheet row.
  */
 function emailsFindPerson(people, name) {
@@ -590,8 +586,7 @@ function emailsFindPerson(people, name) {
 		row: i + 1,
 		name: emailsTrim_(cells[c.name]),
 		email: emailsTrim_(cells[c.email]),
-		link: emailsTrim_(cells[c.link]),
-		stamp: c.stamp >= 0 ? cells[c.stamp] : ''
+		link: emailsTrim_(cells[c.link])
 	};
 }
 
@@ -685,7 +680,7 @@ function emailsPartners_(shift, shifts) {
 function emailsValues(key, person, shift, ctx) {
 	var link = person.link || null;
 	var v = { 'first name': emailsFirst_(person.name) };
-	if (key === 'link') {
+	if (key === 'link' || key === 'lost-link') {
 		v['your link'] = link;
 		return v;
 	}
@@ -707,10 +702,6 @@ function emailsValues(key, person, shift, ctx) {
 	} else if (key === 'report') {
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
-	} else if (key === 'ask') {
-		v.date = emailsShortDateWords(shift.date);
-		v['long date'] = emailsDateWords(shift.date);
-		v['yes or no link'] = link;
 	}
 	return v;
 }
@@ -848,31 +839,9 @@ function emailsPlan(input) {
 /* ---------- The menu emails ---------- */
 
 /**
- * A spot opened up, asked from the menu on one selected Shifts row, to the
- * People names typed (commas between names). Returns { error } with words for
- * the organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
- * The open spot is a row with no Volunteer whose shift has not started.
- */
-function emailsAskPlan(input) {
-	var t = input.templates.emails.ask;
-	var shift = input.shift;
-	if (t.mode === 'off') return { error: 'A spot opened up is Off on Email templates (ask mode).' };
-	var problem = emailsCheckTemplate('ask', t);
-	if (problem) return { error: problem.words };
-	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
-	if (!shift) return { error: 'Pick one Shifts row with a date and a start time.' };
-	if (shift.volunteer) return { error: 'That Shifts row has a volunteer. Pick an open spot.' };
-	if (!emailsNotStarted_(shift, input.now)) {
-		return { error: 'That shift has already started.' };
-	}
-	var names = String(input.names || '').split(',').map(emailsTrim_).filter(function (n) { return n !== ''; });
-	if (!names.length) return { error: 'Type at least one name, as it is on People.' };
-	return emailsMenuPeople_('ask', names, input, shift);
-}
-
-/**
  * Your scheduling link, asked from the menu on the selected People rows
- * (`rows`: 1-based sheet rows). Same result shape as emailsAskPlan.
+ * (`rows`: 1-based sheet rows). Returns { error } with words for the
+ * organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
  */
 function emailsLinkPlan(input) {
 	var t = input.templates.emails.link;
@@ -888,10 +857,10 @@ function emailsLinkPlan(input) {
 		if (!emailsBlank_(cells[c.name])) names.push(cells[c.name]);
 	});
 	if (!names.length) return { error: 'Pick one or more People rows with a name.' };
-	return emailsMenuPeople_('link', names, input, null);
+	return emailsMenuPeople_('link', names, input);
 }
 
-function emailsMenuPeople_(key, names, input, shift) {
+function emailsMenuPeople_(key, names, input) {
 	var t = input.templates.emails[key];
 	var out = { emails: [], skipped: [] };
 	var seen = {};
@@ -901,11 +870,70 @@ function emailsMenuPeople_(key, names, input, shift) {
 		var person = emailsFindPerson(input.people, name);
 		if (!person.ok) return out.skipped.push({ name: emailsTrim_(name), why: person.why });
 		if (!person.email) return out.skipped.push({ name: person.name, why: 'no-email' });
-		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, shift, { today: input.now.date }));
+		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, null, { today: input.now.date }));
 		if (!mail) return out.skipped.push({ name: person.name, why: 'no-link' });
 		out.emails.push({ person: person, mail: { to: person.email, subject: mail.subject, body: mail.body } });
 	});
 	return out;
+}
+
+/**
+ * The lost-link email for one selected People row (`row`: the 1-based sheet
+ * row), filled in to copy. It is never sent or drafted, so its mode and the
+ * send as address do not matter. Returns { error } with words for the
+ * organizer, or { mail: { to, subject, body } }; `to` is blank when People has
+ * no email address for the person.
+ */
+function emailsLostLinkPlan(input) {
+	var t = input.templates.emails['lost-link'];
+	var problem = emailsCheckTemplate('lost-link', t);
+	if (problem) return { error: problem.words };
+	if (!input.row || input.row < 2) return { error: 'Select one People row with a name.' };
+	var cells = input.people.values[input.row - 1] || [];
+	var c = input.people.columns;
+	if (emailsBlank_(cells[c.name])) return { error: 'Select one People row with a name.' };
+	var person = {
+		name: emailsTrim_(cells[c.name]),
+		email: emailsTrim_(cells[c.email]),
+		link: emailsTrim_(cells[c.link])
+	};
+	var mail = emailsRender(t.subject, t.body, emailsValues('lost-link', person, null, { today: input.now ? input.now.date : '' }));
+	if (!mail) return { error: 'This person has no Web app link on People yet, so there is no link to give.' };
+	return { mail: { to: person.email, subject: mail.subject, body: mail.body } };
+}
+
+/** Text made safe to put inside HTML. */
+function emailsHtml_(text) {
+	return String(text === undefined || text === null ? '' : text)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
+/**
+ * The lost-link dialog's HTML: the address, the subject and the email, each in
+ * a read-only box to copy, and a line saying nothing was sent. Every value is
+ * escaped.
+ */
+function emailsLostLinkHtml(mail) {
+	var to = mail.to
+		? '<label>To<input readonly value="' + emailsHtml_(mail.to) + '"></label>'
+		: '<p>People has no email address for this person.</p>';
+	return (
+		'<!DOCTYPE html><html><head><base target="_top"><style>' +
+		'body{font-family:Arial,sans-serif;font-size:14px;margin:12px}' +
+		'label{display:block;margin:0 0 12px;font-weight:bold}' +
+		'input,textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:normal}' +
+		'</style></head><body>' +
+		'<p>Nothing was sent. Copy these into an email to the volunteer.</p>' +
+		to +
+		'<label>Subject<input readonly value="' + emailsHtml_(mail.subject) + '"></label>' +
+		'<label>Email<textarea readonly rows="12">' + emailsHtml_(mail.body) + '</textarea></label>' +
+		'<script>document.querySelectorAll("input,textarea").forEach(function(e){e.addEventListener("focus",function(){e.select();});});</script>' +
+		'</body></html>'
+	);
 }
 
 /** The words for a hold or skip reason, for logs and dialogs. */
@@ -919,11 +947,6 @@ var EMAILS_WHY_WORDS = {
 	'no-email': 'no email address on People',
 	'no-link': 'no Web app link on People yet'
 };
-
-/** The People Email Status note line for one email: "4 Booked sent 2026-12-10". */
-function emailsNoteFor(key, outcome, isoDate) {
-	return EMAILS_KINDS[key].chip + ' ' + outcome + ' ' + isoDate;
-}
 
 /**
  * The Shifts Emails sent note line for one email: "Confirmation sent 2026-12-10",

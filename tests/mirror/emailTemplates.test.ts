@@ -41,16 +41,16 @@ describe('the Email templates tab, mirrored', () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const grid = templatesGrid();
-		const at = grid.findIndex((r) => r[0] === 'ask email');
-		grid[at] = ['ask email', '', 'No link here at all.'];
+		const at = grid.findIndex((r) => r[0] === 'lost-link email');
+		grid[at] = ['lost-link email', '', 'No link here at all.'];
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(grid)), options);
 		const problems = await templateProblems(db, orgId);
 		expect(problems).toHaveLength(1);
 		expect(problems[0].kind).toBe('template-needs');
-		expect(problems[0].column_name).toBe(EMAILS.ask.name);
-		expect(problems[0].row_number).toBe(grid.findIndex((r) => r[0] === 'ask subject') + 1);
-		const ask = (await forOrg(db, orgId).select(schema.email_template)).find((r) => r.source_key === 'ask')!;
-		expect([ask.tone, ask.check]).toEqual(['red', 'needs']);
+		expect(problems[0].column_name).toBe(EMAILS['lost-link'].name);
+		expect(problems[0].row_number).toBe(grid.findIndex((r) => r[0] === 'lost-link subject') + 1);
+		const lost = (await forOrg(db, orgId).select(schema.email_template)).find((r) => r.source_key === 'lost-link')!;
+		expect([lost.tone, lost.check]).toEqual(['red', 'needs']);
 	});
 
 	test('an email missing from the tab is listed on row 1 and has no row', async () => {
@@ -69,14 +69,16 @@ describe('the Email templates tab, mirrored', () => {
 		expect(await forOrg(db, orgId).select(schema.email_template)).toHaveLength(Object.keys(EMAILS).length - 2);
 	});
 
-	test('a tab without the Runner and the two other reminder rows lists no problem; a leftover row is ignored (2026-12-09)', async () => {
+	test('a tab without the Runner, the two other reminder rows and A spot opened up lists no problem; a leftover row is ignored (2026-12-09, 2026-12-10)', async () => {
 		const { db, orgId } = await linkedOrg();
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const leftover = [
 			['reminder-confirmed subject', '', 'Made-up subject'],
 			['reminder-confirmed email', '', 'Made-up words {your link}'],
 			['runner subject', '', 'Made-up subject'],
-			['runner email', '', 'Made-up words {runs link}']
+			['runner email', '', 'Made-up words {runs link}'],
+			['ask subject', '', 'Made-up subject'],
+			['ask email', '', 'Made-up words {yes or no link}']
 		];
 		await runRead(db, orgId, NOW, fakeGoogle(withTemplates(templatesGrid())), options);
 		expect(await templateProblems(db, orgId)).toEqual([]);
