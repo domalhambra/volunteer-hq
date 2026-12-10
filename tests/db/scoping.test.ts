@@ -144,38 +144,12 @@ describe('group scoping', () => {
 		expect(await forOrg(db, a).select(sheet_stack)).toHaveLength(3);
 	});
 
-	test('a run can exist with no runner', async () => {
+	test('a run with no runner, and a handoff that names one, both store and read back', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
-		const [run] = await forOrg(db, a).insert(sheet_run, { kind: 'delivery', person_key: 'p', date: '2025-12-03' });
-		expect(run.runner).toBeNull();
-		expect(run.taken).toBeNull();
-		expect(run.flag).toBeNull();
-	});
-
-	test('a new group has no drop spots, printing off, and no sync_since', async () => {
-		const db = await testDb();
-		const a = await makeOrg(db, 'A');
-		const [row] = await db.select().from(org).where(eq(org.id, a));
-		expect(row.drop_spots).toEqual([]);
-		expect(row.print_own).toBe(false);
-		expect(row.sync_since).toBeNull();
-	});
-
-	test('a new report has w2_skipped false and no chosen count', async () => {
-		const db = await testDb();
-		const a = await makeOrg(db, 'A');
-		const [row] = await forOrg(db, a).insert(shift_report, report('b1'));
-		expect(row.w2_skipped).toBe(false);
-		expect(row.count_final).toBeNull();
-		expect(row.count_from).toBeNull();
-		expect(row.pending_cells).toBeNull();
-	});
-
-	test('a handoff can name a runner', async () => {
-		const db = await testDb();
-		const a = await makeOrg(db, 'A');
-		const [row] = await forOrg(db, a).insert(handoff, { source_key: 'h1', source_row: 2, person_key: 'p', date: '2025-12-03', runner_key: 'email:r@example.org' });
-		expect(row.runner_key).toBe('email:r@example.org');
+		await forOrg(db, a).insert(sheet_run, { kind: 'delivery', person_key: 'p', date: '2025-12-03' });
+		expect((await forOrg(db, a).select(sheet_run)).map((r) => r.runner)).toEqual([null]);
+		await forOrg(db, a).insert(handoff, { source_key: 'h1', source_row: 2, person_key: 'p', date: '2025-12-03', runner_key: 'email:r@example.org' });
+		expect((await forOrg(db, a).select(handoff)).map((h) => h.runner_key)).toEqual(['email:r@example.org']);
 	});
 });

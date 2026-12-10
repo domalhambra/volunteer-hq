@@ -8,6 +8,7 @@ import { addPlace, archivePlace, changePlaceRules, extendShifts, placeDetail, pl
 import { placePerson } from '../../src/lib/server/app/book';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { controls, elements } from '../helpers/html';
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 let db: Db;
@@ -117,20 +118,35 @@ const card = (over: Record<string, unknown> = {}) => ({
 	key: 'place:example market', kind: 'place', name: 'Example Market', address: null, area: 'NW', private: false,
 	pattern: 'Thu, 9 am to noon', lines: [{ time: '9 am to noon', days: 'Thu' }], spots: 2, next: null, ...over
 });
+/** Each hours line as [time, days], read from the term and its description. */
+const hours = (b: string) => {
+	const dt = elements(b, 'dt').map((e) => e.text);
+	const dd = elements(b, 'dd').map((e) => e.text);
+	return dt.map((t, i) => [t, dd[i]]);
+};
+/** Whether each stepper button is disabled, found by its spoken name. */
+const stepper = (b: string) => {
+	const named = (start: string) => controls(b).find((c) => (c.attrs['aria-label'] ?? '').startsWith(start))!;
+	return { fewer: 'disabled' in named('One fewer spot').attrs, more: 'disabled' in named('One more spot').attrs };
+};
 const listHtml = (places: unknown[], moved: boolean) =>
 	render(PlacesPage, { props: { data: { today: '2025-12-03', q: '', kind: 'all', counts: { all: places.length, places: places.length, events: 0 }, places, regular: places.length, events: 0, moved } as never } as never }).body;
 
 describe('the places list', () => {
 	test('hours read one line per time, the days after it', () => {
 		const b = listHtml([card({ lines: [{ time: '9 to 11 am', days: 'Sat' }, { time: '2 to 4 pm', days: 'Mon, Wed, Fri' }] })], true);
-		expect(b).toMatch(/<dl class="hours[^"]*">/);
-		expect(b).toMatch(/<dt>9 to 11 am<\/dt>\s*<dd>Sat<\/dd>\s*<dt>2 to 4 pm<\/dt>\s*<dd>Mon, Wed, Fri<\/dd>/);
+		expect(hours(b)).toEqual([
+			['9 to 11 am', 'Sat'],
+			['2 to 4 pm', 'Mon, Wed, Fri']
+		]);
 	});
 
 	test('a place with no shifts coming up links to Add days and times when moved', () => {
 		const b = listHtml([card()], true);
-		expect(b).toContain('No shifts coming up');
-		expect(b).toMatch(/<a [^>]*href="\/places\/place%3Aexample%20market\?edit=1&amp;from=%2Fplaces" data-job[^>]*>Add days and times<\/a>/);
+		expect(text(b)).toContain('No shifts coming up');
+		const add = controls(b).find((c) => c.text === 'Add days and times');
+		expect(add?.attrs.href).toBe('/places/place%3Aexample%20market?edit=1&from=%2Fplaces');
+		expect(add?.attrs).toHaveProperty('data-job');
 	});
 
 	test('a synced or mirror place with no shifts says to add them in the workbook', () => {
@@ -142,7 +158,8 @@ describe('the places list', () => {
 	test('the tomorrow line links to the schedule at that place', () => {
 		const next = { key: 's', date: '2025-12-04', start: '09:00', end: '12:00', spots: 3, where: {}, people: [], gone: [], open: 3 };
 		const b = listHtml([card({ next })], true);
-		expect(b).toMatch(/<a [^>]*href="\/schedule\?day=2025-12-04#place-place-example-market"[^>]*>[^<]*Tomorrow: 3 spots open/);
+		const tomorrow = controls(b).find((c) => c.text.startsWith('Tomorrow: 3 spots open'));
+		expect(tomorrow?.attrs.href).toBe('/schedule?day=2025-12-04#place-place-example-market');
 	});
 });
 
@@ -158,37 +175,34 @@ const detailHtml = (shifts: unknown[], moved = true) =>
 describe('the place page', () => {
 	test('the stepper is two forms posting spots one lower and one higher', () => {
 		const b = detailHtml([shift()]);
-		const forms = [...b.matchAll(/<form[^>]*action="\?\/spots"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
-		expect(forms).toHaveLength(2);
-		expect(forms[0]).toMatch(/name="spots" value="1"/);
-		expect(forms[1]).toMatch(/name="spots" value="3"/);
-		expect(forms[0]).toMatch(/name="shift" value="shift:a"/);
+		const forms = elements(b, 'form')
+			.filter((f) => f.attrs.action === '?/spots')
+			.map((f) => Object.fromEntries(elements(f.html, 'input').map((i) => [i.attrs.name, i.attrs.value])));
+		expect(forms).toEqual([
+			{ shift: 'shift:a', spots: '1' },
+			{ shift: 'shift:a', spots: '3' }
+		]);
 	});
 
 	test('the minus is disabled at the booked count and the hint says why', () => {
 		const people = [{ short: 'Devon', state: 'booked' }, { short: 'Casey', state: 'booked' }];
 		const b = detailHtml([shift({ spots: 2, booked: 2, open: 0, people })]);
-		const minus = b.match(/<button[^>]*>\s*&minus;\s*<\/button>|<button[^>]*>\s*\u2212\s*<\/button>/)![0];
-		expect(minus).toContain('disabled');
+		expect(stepper(b)).toEqual({ fewer: true, more: false });
 		expect(text(b)).toContain('2 people are booked. Move someone first.');
-		const plus = b.match(/<button[^>]*>\s*\+\s*<\/button>/)![0];
-		expect(plus).not.toContain('disabled');
 	});
 
 	test('with room above the booked count the minus works and there is no hint', () => {
 		const b = detailHtml([shift({ spots: 3, booked: 1, open: 2, people: [{ short: 'Devon', state: 'booked' }] })]);
-		expect(b).not.toMatch(/<button[^>]*disabled[^>]*>\s*(&minus;|\u2212)/);
+		expect(stepper(b)).toEqual({ fewer: false, more: false });
 		expect(text(b)).not.toContain('Move someone first');
 	});
 
 	test('a synced group sees no stepper', () => {
 		const b = detailHtml([shift()], false);
-		expect(b).not.toContain('action="?/spots"');
+		expect(elements(b, 'form').filter((f) => f.attrs.action === '?/spots')).toEqual([]);
+		expect(controls(b).filter((c) => /^One (fewer|more) spot/.test(c.attrs['aria-label'] ?? ''))).toEqual([]);
 	});
 
-	test('the hours are one line per time', () => {
-		expect(detailHtml([shift()])).toMatch(/<dt>9 am to noon<\/dt>\s*<dd>Thu<\/dd>/);
-	});
 });
 
 describe('what volunteers said about a place', () => {

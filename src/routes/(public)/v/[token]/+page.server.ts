@@ -21,11 +21,11 @@ import { sheetsTag, tagWords } from '../../../../lib/schedule/sheetsTag';
 import { droppedSince, sheetsOutFrom } from '../../../../lib/schedule/handoffs';
 import { newestOpenAsk } from '../../../../lib/server/app/moreSheets';
 import { dayChoiceWords } from '../../../../lib/schedule/planWords';
-import { DAY_WORDS, floating, narrowsNothing, overlapsHeld, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
+import { DAY_WORDS, narrowsNothing, spotMatches, TIME_WORDS, wardChoices, type SpotNarrow } from '../../../../lib/schedule/spotFilter';
 import { addPick, picksQuery, readPicks, removePick, type Picks } from '../../../../lib/schedule/picks';
 import { monthDays, placeLine, runDays } from '../../../../lib/schedule/calendarMonth';
 import { dayRows, shiftAt, shiftRow, trayWords } from '../../../../lib/schedule/ownLink';
-import { askersOf, BUDDY_PAIR, buddyPeople, saveBuddyRequest } from '../../../../lib/server/app/buddy';
+import { BUDDY_PAIR } from '../../../../lib/server/app/buddy';
 import { cleanBuddy } from '../../../../lib/schedule/buddy';
 import { parseCount } from '../../../../lib/schedule/counts';
 
@@ -148,21 +148,6 @@ export const load: PageServerLoad = async (event) => {
 	// On Sheet runs, Done on the next run due (M2) is the filled key there; the volunteer's keys are on the other view.
 	const gotDue = sheetsComing.find((x) => x.due && !x.notCome)?.id ?? null;
 	const key = primaryKey({ reportDue: !!due, deliveryDue: !!gotDue, runDue: false });
-	// Requested buddy: whoever asked for this person, on a shift with a spot this person can take.
-	// The asker is named by first name only (spec section 9); nothing else about anyone.
-	const people = await buddyPeople(getDb(), group.id);
-	const holding = held.map((s) => floating(s.date, s.start, s.end));
-	const buddyAsks: { first: string; shiftKey: string; words: string; open: number; href: string }[] = [];
-	for (const asker of askersOf(person.source_key, people)) {
-		const first = (people.find((p) => p.key === asker)?.name ?? '').split(' ')[0];
-		if (!first) continue;
-		for (const m of await myShifts(getDb(), group, asker, now)) {
-			const spot = openByKey.get(m.shift.key);
-			if (m.state === 'cancelled' || !spot || overlapsHeld(spot, holding)) continue;
-			// "Take that spot" puts it in the tray: nothing is booked until Book (4.1).
-			buddyAsks.push({ first, shiftKey: spot.key, words: `${spot.where}, ${dateWords(spot.date)}, ${timeWords(spot.start, spot.end)}`, open: spot.open, href: linkTo(token, { ...addPick(base, spot.key), day: spot.date }) });
-		}
-	}
 	// A5: the status tag, worked out from the plan, the done deliveries, the ledger and the newest open ask (4.4).
 	const doneRuns = group.petition_on ? (await forOrg(getDb(), group.id).select(schema.sheet_run, eq(schema.sheet_run.person_key, person.source_key))).filter((r) => r.kind === 'delivery' && !!r.done_at) : [];
 	// Blank sheets that reached the person are theirs for every coming booking (4.4).
@@ -194,8 +179,6 @@ export const load: PageServerLoad = async (event) => {
 	const droppedNotices = synced ? await volunteerNotices(getDb(), group.id, person.source_key) : [];
 	return {
 		droppedNotices,
-		buddyAsks,
-		hasBuddyRequest: !!cleanBuddy(person.requested_buddy),
 		// My usual days (2026-12-08): the chips People H and I hold, read from what is on file.
 		usual: usualView(person.usual_days, person.usual_times),
 		runner,
@@ -504,6 +487,16 @@ async function volunteerPost(event: Parameters<Actions[string]>[0]) {
 	return { group, person, run: String(form.get('run') ?? '') };
 }
 
+/** A run of this runner's that is already done (a second press of Done), as the Done words need it, or null. */
+async function finishedRun(orgId: string, runnerKey: string, runId: string): Promise<{ kind: 'delivery' | 'pickup'; first: string; blank: boolean } | null> {
+	if (!/^[0-9a-f-]{36}$/.test(runId)) return null;
+	const scoped = forOrg(getDb(), orgId);
+	const [r] = await scoped.select(schema.sheet_run, eq(schema.sheet_run.id, runId));
+	if (!r || r.runner_key !== runnerKey || !r.done_at) return null;
+	const [p] = await scoped.select(schema.person, eq(schema.person.source_key, r.person_key));
+	return { kind: r.kind, first: (p?.name ?? '').split(' ')[0] || 'Someone', blank: r.blank };
+}
+
 /** A count field, by the shared rule: blank is null, a whole number 0 to 10,000 its number, else undefined. */
 const countOf = (v: FormDataEntryValue | null): number | null | undefined => parseCount(v);
 
@@ -578,19 +571,24 @@ export const actions: Actions = {
 	rundone: async (event) => {
 		const { group, person, form, run } = await runnerPost(event);
 		const mine = (await myRuns(getDb(), group.id, person.source_key)).find((r) => r.id === run);
-		if (!mine) return fail(400, { error: RUN_GONE });
+		// A second press (A7): this runner's own run is already done, so it lands where the first press did.
+		const doneBefore = mine ? null : await finishedRun(group.id, person.source_key, run);
+		if (!mine && !doneBefore) return fail(400, { error: RUN_GONE });
+		const done = mine ?? doneBefore!;
 		// The runner gives a sheet count only (Dom, 2026-12-06): signatures come from the volunteer's report and the keeper's count.
 		const sheets = countOf(form.get('sheets'));
 		// The mockup refuses an empty count too.
 		if (sheets === undefined || sheets === null) return fail(400, { error: 'Type a number. A guess is fine.' });
-		// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
-		const done = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
-		if (!done) return fail(400, { error: RUN_GONE });
+		if (mine) {
+			// The runner is checked again under the lock: a run given to someone else meanwhile is refused.
+			const finished = await finishRun(getDb(), group.id, `volunteer:${person.source_key}`, run, { sheets, signatures: null, where: null, taken: mine.kind === 'pickup' ? sheets : undefined }, todayIn(group.time_zone), { runnerKey: person.source_key });
+			if (!finished) return fail(400, { error: RUN_GONE });
+		}
 		// The mockup's words: what the volunteer has now, or what the runner carries now.
-		if (mine.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${mine.first} has ${sheetsWord(sheets)}.`, true));
+		if (done.kind === 'delivery') redirect(303, backToRuns(event, `Saved. ${done.first} has ${sheetsWord(sheets)}.`, true));
 		const now = await carrying(getDb(), group.id, person.source_key);
 		// Blank sheets back join the runner's stock (spec 8.2, C3).
-		if (mine.blank) redirect(303, backToRuns(event, `Saved. You have ${sheetsWord(now.blank ?? sheets, 'blank ')}.`, true));
+		if (done.blank) redirect(303, backToRuns(event, `Saved. You have ${sheetsWord(now.blank ?? sheets, 'blank ')}.`, true));
 		redirect(303, backToRuns(event, `Saved. You're carrying ${sheetsWord(now.signedTotal, 'signed ')}.`, true));
 	},
 	/** Use sheets from my stock (C3), on Sheet runs (spec 4.1, 7). */
@@ -629,7 +627,10 @@ export const actions: Actions = {
 		// A page opened before the app stamped the Shifts row's ID still works (followBookingKey).
 		const known = mine.map((m) => ({ key: m.bookingKey, shiftKey: m.shift.key, live: m.state !== 'cancelled' }));
 		const key = followBookingKey(String((await event.request.formData()).get('booking') ?? ''), person.source_key, known);
-		if (!mine.some((m) => m.bookingKey === key)) return fail(404, { error: 'That shift is not yours.' });
+		const own = mine.find((m) => m.bookingKey === key);
+		if (!own) return fail(404, { error: 'That shift is not yours.' });
+		// A second press (A7): already down as coming.
+		if (own.state === 'confirmed') redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
 		const done = await answer(getDb(), group.id, group.time_zone, key, 'confirm', { by: `volunteer:${person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: done.why });
 		redirect(303, back(event.params.token, 'Thank you. You are down as coming.'));
@@ -648,17 +649,6 @@ export const actions: Actions = {
 		const done = await saveUsualDays(getDb(), group, person.source_key, { days, times }, `volunteer:${person.source_key}`);
 		if (!done) error(404, 'Not found');
 		redirect(303, `${back(event.params.token, done.changed ? 'Saved your usual days.' : 'Your usual days are as they were.')}#usual-days`);
-	},
-	/** Requested buddy: the name as typed. The same thanks whether it matches or not (Dom, 2026-12-06). */
-	buddy: async (event) => {
-		const { group, person } = await who(event.params.token);
-		if (!canChange(group.mode)) error(404, 'Not found');
-		const form = await event.request.formData();
-		const typed = form.get('clear') === '1' ? null : String(form.get('buddy') ?? '');
-		if (form.get('clear') !== '1' && !cleanBuddy(typed)) return fail(400, { error: 'Type a name first.' });
-		const done = await saveBuddyRequest(getDb(), group, person.source_key, typed, `volunteer:${person.source_key}`);
-		if (!done) error(404, 'Not found');
-		redirect(303, back(event.params.token, done.words));
 	},
 	/**
 	 * Marks a dropped-booking notice as seen by the volunteer.

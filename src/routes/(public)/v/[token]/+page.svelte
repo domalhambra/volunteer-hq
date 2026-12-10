@@ -499,34 +499,10 @@
 			</ul>
 			{#if live}
 				{#if data.moreHref}<p class="more"><Button variant="row" href={data.moreHref}>I need more sheets</Button></p>{/if}
-				<!-- Requested buddy: a name typed, never picked from a list (Dom, 2026-12-06). -->
-				<details class="buddy" open={data.hasBuddyRequest || !!form?.error}>
-					<summary>Going with a friend?</summary>
-					<form method="POST" action="?/buddy">
-						<div class="field">
-							<label for="buddy">Going with a friend? Type their name <span class="quiet">(optional)</span></label>
-							<input id="buddy" name="buddy" type="text" maxlength="80" autocomplete="off" />
-							{#if data.hasBuddyRequest}<span class="quiet">We have your buddy request. To change it, type a different name and tap Save.</span>{/if}
-						</div>
-						<div class="buttons">
-							<Button variant="row">Save</Button>
-							{#if data.hasBuddyRequest}<Button variant="row" name="clear" value="1" formnovalidate>Remove my request</Button>{/if}
-						</div>
-					</form>
-				</details>
 			{/if}
 		</section>
 	{/if}
 
-		{#each data.buddyAsks as a (a.shiftKey)}
-			<section class="paper panel">
-				<div class="plate"><h2>{a.first} asked to go out with you</h2></div>
-				<div class="pad">
-					<p>{a.first} is on {a.words}. {a.open} {a.open === 1 ? 'spot' : 'spots'} left.</p>
-					<div class="buttons"><Button variant="row" href={a.href}>Take that spot</Button></div>
-				</div>
-			</section>
-		{/each}
 		{#if data.swapping}
 			<p class="swap">
 				Pick the new shift. Your {data.swapping.day} spot stays yours until you book the new one. <a class="textlink" href={own}>Never mind</a>
@@ -621,13 +597,6 @@
 	}
 	.more {
 		margin: 0;
-		padding: var(--pad-card);
-		border-top: 1px solid var(--rule);
-	}
-	.buddy {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 		padding: var(--pad-card);
 		border-top: 1px solid var(--rule);
 	}
@@ -1130,20 +1099,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2) var(--gap-item);
-	}
-	.buddy summary {
-		display: flex;
-		align-items: center;
-		min-height: var(--control-min);
-		cursor: pointer;
-		color: var(--link);
-		text-decoration: underline;
-		width: fit-content;
-	}
-	.buddy form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 	}
 	.dropped {
 		display: flex;

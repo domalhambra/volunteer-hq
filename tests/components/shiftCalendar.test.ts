@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import ShiftCalendar from '../../src/lib/components/ShiftCalendar.svelte';
 import { monthDays, runDays } from '../../src/lib/schedule/calendarMonth';
 import { picksQuery } from '../../src/lib/schedule/picks';
+import { children, elements } from '../helpers/html';
 
 const spot = (date: string) => ({ key: `s:${date}`, date, start: '10:00', end: '12:00', where: 'X', address: null, part: null, ward: null, filled: 0, spots: 2, open: 2, toConfirm: false });
 const props = (over = {}) => ({
@@ -25,7 +26,13 @@ describe('ShiftCalendar', () => {
 	});
 	it('pads the 1st by weekday, Sunday first', () => {
 		const { body } = render(ShiftCalendar, { props: props() });
-		expect(body.match(/<div><\/div>/g) ?? []).toHaveLength(2); // Tue 1 Dec 2026
+		// The grid: seven weekday headings, then the days, seven to a row.
+		const grid = elements(body, 'div').find((d) => children(d.html).slice(0, 7).map((c) => c.text).join(' ') === 'Sun Mon Tue Wed Thu Fri Sat');
+		const cells = children(grid!.html);
+		const first = cells.findIndex((c) => c.attrs['aria-label']?.startsWith('Tue 1 December'));
+		// Tuesday, December 1, 2026 sits under Tue.
+		expect(cells[first % 7].text).toBe('Tue');
+		expect(cells[first + 6].attrs['aria-label']).toMatch(/^Mon 7 December/);
 	});
 	it('marks booked and picked days', () => {
 		const { body } = render(ShiftCalendar, { props: props() });

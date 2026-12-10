@@ -331,20 +331,6 @@ export async function saveUsualDays(
 
 export const nextMonday = (zone: string, now: Date) => addDays(mondayOf(todayIn(zone, now)), 7);
 
-/** The group and booking behind a one-use ask link, or null. Open to a moved or synced group. */
-export async function fromAskLink(db: Db, token: string) {
-	const row = await findToken(db, token);
-	if (!row || row.kind !== 'ask' || !row.booking_key) return null;
-	const [group] = await db.select().from(schema.org).where(eq(schema.org.id, row.org_id));
-	if (!group || !canChange(group.mode)) return null;
-	const [booking] = await forOrg(db, group.id).select(schema.booking, eq(schema.booking.source_key, row.booking_key));
-	if (!booking) return null;
-	return { tokenId: row.id, group, booking };
-}
-
-export const markTokenUsed = (db: Db, orgId: string, id: string) =>
-	forOrg(db, orgId).update(schema.token, { used_at: new Date() }, eq(schema.token.id, id));
-
 /** The group and run behind a runner link, or null. */
 export async function fromRunnerLink(db: Db, token: string) {
 	const row = await findToken(db, token);

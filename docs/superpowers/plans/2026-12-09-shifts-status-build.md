@@ -30,21 +30,21 @@ Workers run with `WORKER_ENGINE=pi`, parent name `status`, per `docs/runbooks/pi
 
 Rule: a renamed or removed header goes into the sheet only after the app that reads the new name is live (Netlify `ready`). Aliases make the app read both names, so the app goes first and the sheet second.
 
-1. **Check the mail paths.** All Shifts email modes are Off, and the triggers are not installed (they go in Dec 10). Confirm both before any edit.
+1. **Check the mail paths.** All Shifts email modes are Off, and no email trigger (`onEditEmails`, `runEmails`) is installed (they go in Dec 10). The Welcome and copy triggers are present and expected. Confirm both before any edit.
 2. **Snapshot** the workbook (`vhq-snapshot save`), and again before any multi-range step.
 3. **App ships.** Push this branch into PR #85 (after messaging the other three sessions and rebasing on what they pushed); Dom merges; Netlify `ready`.
-4. **Migrate the old status words** in Shifts H. Asked becomes Tentative. Confirmed becomes "Confirmed with sheets" when its stack has Delivered on filled or it has no stack, and "Confirmed, sheets scheduled" when the stack has only a scheduled date. Lea checks the list before it is written.
+4. **Migrate the old status words** in Shifts H. Asked becomes Tentative. Confirmed becomes "Confirmed with sheets" when its stack has Delivered on filled or it has no stack, and "Confirmed, sheets scheduled" when the stack has only a scheduled date. There is no hold for Lea: every row converts by this rule. Done 2026-12-10 by the parent session (D9-21): 22 rows Confirmed to "Confirmed with sheets", the list regenerated with vhq_tonight.py status.
 5. **Shifts H**: the new dropdown, the colour rules, the H1 note.
-6. **Shifts I**: clear Reached and Left message, rename to Emails sent, chip validation, the I1 note.
-7. **Script ships**: `clasp pull`, commit, `clasp version`, `clasp push`. One push at a time across sessions; the ward session's push goes first if it is ready.
-8. **Formulas**: Home A36, Calendar data A2, Problems H4.
+6. **Shifts I**: clear Reached and Left message, rename to Emails sent, chip validation, the I1 note. The chips (multi-select) are set in the Sheets UI: the API has no multi-select setting.
+7. **Script ships**: `clasp pull`, commit, `clasp version`, `clasp push`, from the script folder's main at f9a6026 (195 tests: the ward fix plus the status Code.js and the new Emails files). One push at a time across sessions; the ward session's push goes first if it is ready.
+8. **Formulas**: Home A36, Calendar data A2, Problems H4. The "Picked up" message edits on Problems are required, not optional.
 9. **Sheet log**: the header renames (E, G, I, M, K, L; H stays Delivered on), the new Delivery instructions column after G, the notes, then B1, the B colour rules, Home A156, Home 2 D10 and E10, Home B156:B185 colour rules. Then a check that J, N, Home A125 and A148 still compute (an insert moves letters).
 10. **Places**: insert Start time and End time, copy each place's Hours into them, then turn Hours into the joining formula. Check the app reads every event's time afterwards.
 11. **Email templates**: merge the two reminder rows into one (reminder-confirmed's text under the reminder key); the rest of the template audit is work plan step 9.
-12. **The "sends email" fill** on the five header cells, and its colour key entry.
+12. **The "sends email" fill** on the five header cells, and its colour key entry: #9a3412 with white text (approved).
 13. **Developer Decoded** text.
 14. **Verify**: read the workbook with the app (no problems listed for unknown status or missing header); run the script's run once by hand with every mode Off and check that it writes only "not sent, Off" chips and moves only what it should.
 
-15. **Changeover cleanup** (Dom, 2026-12-09): one commit, right after steps 4 to 11 and D9-34, deletes what was kept only for the changeover, each marked in code with a dated TODO naming this step: the old Sheet log header aliases, the readers of Asked and plain Confirmed (app and email script), the readers of "Wants one" and old Buddy names, and the script's old-header fallbacks (Plan to deliver, Deliver to, Day-before call). It ships like step 3 and step 7.
+15. **Changeover cleanup** (Dom, 2026-12-09): one commit, right after steps 4 to 11 and D9-34, deletes what was kept only for the changeover, each marked in code with a dated TODO naming this step: the old Sheet log header aliases, the readers of Asked and plain Confirmed (app and email script), the readers of "Wants one" and old Buddy names, and the script's old-header fallbacks (Plan to deliver, Deliver to, Day-before call). It ships like step 3 and step 7. App side done 2026-12-10 (D9-36); the email script's markers go with that script's session.
 
 Steps 5 to 13 run in one sitting, after step 3 and step 7 are both live. Turning any email mode on is not in this plan.

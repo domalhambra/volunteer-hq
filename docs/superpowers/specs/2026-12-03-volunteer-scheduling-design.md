@@ -145,7 +145,7 @@ from the Plateworks color and typography canon when the build starts.
 | Screen | What it does |
 |---|---|
 | 4, 5, 6 Sign up | About you, pick spots, you're in. Each place shows its address. |
-| 3 My shifts | The next shift with two answer buttons, then open spots. Under the shifts, "Going with a friend? Type their name (optional)". When someone asked for this volunteer and is on a shift with a spot this volunteer can take, "<First> asked to go out with you" with Take that spot. |
+| 3 My shifts | The next shift with two answer buttons, then open spots. No friend box and no word that someone asked for this volunteer (removed 2026-12-09, D6): Want a buddy? at booking covers it. |
 | 30 Reminder | The day-before message as the volunteer reads it. The organizer sends it. |
 | 31, 32 I can't make it | One check page, then a page that confirms, offers "Put me back", asks why (optional), and offers other spots. |
 | 36 When are you free | Days, time of day, parts of town. |
@@ -183,16 +183,15 @@ hold counts. The organizer sees why and can pick another time.
 |---|---|---|---|
 | none | Organizer pencils in | Pencilled in | none |
 | none | Organizer books, or volunteer takes a spot | Booked | You're booked |
-| Pencilled in | "Said yes", or the person taps yes on the ask link | Booked | You're booked |
+| Pencilled in | "Said yes" (the ask link went 2026-12-10) | Booked | You're booked |
 | Pencilled in | "Said no", or the person taps no | Declined | none |
-| Pencilled in | The shift starts with no answer | Lapsed | none |
 | Booked | "I'll be there" | Confirmed | none |
 | Booked or Confirmed | "I can't make it", confirmed on the page | Cancelled | none to the volunteer. The organizer gets a "needs you" item. |
 | Booked or Confirmed | Organizer moves or removes the person | Moved or Cancelled | Shift changed |
 | Cancelled | "Put me back", while the spot is still free | Booked (synced: a new booking on an open row; the cancelled row stays) | none |
 
-The full set of states is pencilled in, booked, confirmed, cancelled, moved,
-declined and lapsed. Only the first three hold a spot. A booking row is never
+The full set of states is pencilled in, booked, confirmed, cancelled, moved
+and declined (lapsed went 2026-12-10, migration 0042: a pencil-in never lapses). Only the first three hold a spot. A booking row is never
 deleted.
 
 - **Moving** a person marks the old booking Moved and makes a new booking on the new shift as Booked.
@@ -243,20 +242,19 @@ a "needs you" item. It appears in What changed and at the top of People.
 **Requested buddy.** Dennis, 2026-12-06; Dom's rulings the same day. A person's
 request is one text, People's "Requested buddy" (column Z); Shifts' column of
 the same name is a workbook formula that looks it up, and the app never writes
-it. A volunteer types it on their scheduling link; an organizer types or picks it on
+it. A volunteer types it after Want a buddy? Yes when booking; an organizer types or picks it on
 the person page in a moved group, and on People in a synced or mirror one. A
 synced group writes the volunteer's text to People by the row's hidden ID. It
 matches when exactly one other person on People has that whole name, ignoring
-case and spaces. A match shows the request on the buddy's scheduling link, "with
-<first>" on the asker's schedule row, and, after an organizer books the asker,
+case and spaces. A match shows "with
+<first>" on the asker's schedule row (the buddy's scheduling link says nothing, since 2026-12-09), and, after an organizer books the asker,
 Book <buddy> too (a spot left), or where the buddy is booked that day (Move
 <buddy> here, moved groups). A name that matches no one, two people, or the
 asker is a row on Problems (`unknown-buddy`) and an item on Updates, "Buddy
 requests to sort out", with Pick the right person and Add them to People. The
 volunteer reads "Thanks. We'll try to put you on the same shift." whether it
-matched or not. With a request on file, their page says "We have your buddy
-request. To change it, type a different name and tap Save." and offers Remove
-my request; it never shows the name. One request per person: a new name
+matched or not. Their page never shows the name, and since 2026-12-09 (D6) it
+has no box to change or remove it. One request per person: a new name
 replaces the old. After booking, the note says the buddy is "not booked" that
 day, never "free", and has no Not this time key. In a synced group, Updates
 offers Pick the right person only. Dom accepted these differences from the
@@ -283,7 +281,7 @@ says.
 | You're booked | One volunteer | They are booked. Never when pencilled in. |
 | Day-before reminder | One volunteer | From 5 pm two days before a shift, on the Messages to send list. |
 | Shift changed | One volunteer | An organizer moves or removes them. |
-| Can you take this spot | One volunteer | The organizer picks "Ask" on screen 34. |
+| Can you take this spot | One volunteer | Gone 2026-12-10 (`../../decisions.md`): Refill has no Ask. The lost-link email, copied from the workbook's menu, took its Email templates place. |
 | Who is free | Many, in Bcc | Screen 35. One message, addresses in Bcc, a shared link. |
 | The week | Named staff | Screen 19. |
 | Delivery or pickup request | One runner | Screen 28. Petition add-on. |
@@ -298,12 +296,12 @@ says.
 **Answer links are safe against mail scanners.** Mail software opens links to
 check them. A link in a message therefore only opens a page. The change happens
 when the person taps a button on that page (screen 31). This applies to "I'll be
-there", "I can't make it", the ask link and the runner's two buttons.
+there", "I can't make it" and the runner's two buttons. (The ask link went 2026-12-10.)
 
 ## 9. Privacy
 
 - A volunteer sees their own details and the open spots. A volunteer sees a shift partner's first name only.
-- Requested buddy (Dom, 2026-12-06): a volunteer never sees a name from People. No picker, no suggestions, no "did you mean", and no word on whether the typed name matched. A buddy's scheduling link names the asker by first name only, with the asker's shift. The asker's Volunteer Scheduling Page never shows the name they typed.
+- Requested buddy (Dom, 2026-12-06): a volunteer never sees a name from People. No picker, no suggestions, no "did you mean", and no word on whether the typed name matched. No volunteer's page tells them who asked for them (2026-12-09, D6). The asker's Volunteer Scheduling Page never shows the name they typed.
 - An open spot shows the place, the time and how many spots are open, and never who holds the others. This holds on the sign-up page, on the volunteer's Volunteer Scheduling Page and in any calendar view for volunteers. Dom, 2026-12-03.
 - A viewer sees short names. No phones, no addresses, no notes.
 - A runner gets one volunteer's address, in one message, for one errand.
@@ -357,7 +355,7 @@ find, and tries again at the next read.
 
 | Workbook tab | Goes to |
 |---|---|
-| People | People. The 21 original columns are placed (screen 20); Onboarded and Collect next must be present but are not stored yet. |
+| People | People. The 21 original columns are placed (screen 20); Onboarded must be present but is not stored yet. Collect next is no longer required and leaves the workbook (Dom, 2026-12-10). |
 | Shifts | Bookings on shifts, with status and after-shift counts. |
 | Places | Places and events, one row each, by Type (it replaced Locations and Events). Send volunteers is the on/off switch: ticked, the place or event is offered for booking; unticked, its open spots are offered nowhere, though shifts already booked there still show to the people on them and to organizers. Priority marks a standing priority (◆). Status Suggested marks a place suggested on the Onboarding form and not checked yet: it is not offered, whatever Send volunteers says (Dom, 2026-12-08). An event from Places is never private. Spots come from Shifts, else 2. Dom, 2026-12-07. |
 | Locations | Places. Read only when the workbook has no Places tab. |
@@ -435,7 +433,7 @@ stored nowhere. This is the one exception to rule 1.
 - A pickup is tied, when it is made, to the drop-off that brought the sheets, and to the shift whose report asked for it (or, with no drop-off, that shift alone), so it never attaches to the wrong shift by its date (Dom, 2026-12-06). Pickups made before this keep the old date rule until a one-time backfill links them.
 - "Left at a drop spot" asks which spot, where exactly, and when.
 - DC resident (Y, N, ?) is a field on the person, shown when the add-on is on.
-- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "Wants Buddy" and "No Buddy Wanted" (Dom, later on 2026-12-09), with help text under the legend: "If another volunteer is free for the same shift, we'll try to pair you up." Check and book reads "Buddy" with "Wants Buddy, if another volunteer is free." or "No Buddy Wanted." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box starts empty with a grey 5 and is required; an empty count is refused on the server with "Type how many sheets you would like." (Dom, later on 2026-12-09). A booked shift's sheets button names the switch: **I actually need sheets** (answered I already have sheets; opens the count and the way) or **I actually don't need sheets** (answered I need sheets; saves sheets in hand at once). A second cancel of an already cancelled booking goes to the done page with no error box.
+- Volunteer words after the walkthrough with Lea (2026-12-09). Buddy legend: "If somebody is available, would you prefer to go with a buddy or alone?", answers "Wants Buddy" and "No Buddy Wanted" (Dom, later on 2026-12-09), with help text under the legend: "If another volunteer is free for the same shift, we'll try to pair you up." Check and book reads "Buddy" with "Wants Buddy, if another volunteer is free." or "No Buddy Wanted." Sheets: "Your shift won't be confirmed until someone calls you to schedule the sheet drop-off." (or pickup; "Your shifts" for more than one); with no coming shift, "You'll hear from us soon to schedule drop-off." Every "You'll hear from us" on a volunteer page reads "hear from us soon". The count box starts empty with a grey 5 and is required; an empty count is refused on the server with "Type how many sheets you would like." (Dom, later on 2026-12-09). A booked shift's sheets button names the switch: **I actually need sheets** (answered I already have sheets; opens the count and the way) or **I actually don't need sheets** (answered I need sheets; saves sheets in hand at once). A second cancel of an already cancelled booking goes to the done page with no error box. Later on 2026-12-09 (Dom): the tag that read "Booked, sheets on the way" reads "Tentative: we'll call about sheets"; and after I need more sheets the "won't be confirmed" line counts only the coming shifts with no sheets in hand, with the no-shift wording when that count is 0.
 
 ## 12. History and Undo
 

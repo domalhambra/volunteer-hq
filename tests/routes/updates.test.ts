@@ -5,6 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { count } from '../../src/lib/server/app/forms';
+import { controls, elements, textOf } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { testDb } from '../helpers/db';
 import { seededGroup, WED_EVENING } from '../helpers/seed';
@@ -114,13 +115,20 @@ describe('Updates: grouped lists, answers by mode, set aside', () => {
 
 	test('one list per kind with counts, one total, and no "1 of N"', async () => {
 		const body = await html();
-		expect(body).toMatch(/<h2 id="needs-heading">Needs you · \d+<\/h2>/);
-		expect(body).toMatch(/<h3>Answers to record · \d+<\/h3>/);
-		expect(body).toMatch(/<h3>Open spots after a cancel · \d+<\/h3>/);
-		expect(body).not.toMatch(/\d+ of \d+/);
+		const data = (await load('/updates')) as { total: number; groups: { kind: string; rows: unknown[]; more: number }[] };
+		const h3 = elements(body, 'h3').map((h) => h.text);
+		const count = (kind: string) => { const g = data.groups.find((x) => x.kind === kind)!; return g.rows.length + g.more; };
+		// The total is every item in every group, not a number the page is trusted to have right.
+		const sum = data.groups.reduce((n, g) => n + g.rows.length + g.more, 0);
+		expect(sum).toBeGreaterThan(0);
+		expect(elements(body, 'h2').map((h) => h.text)).toContain(`Needs you · ${sum}`);
+		expect(h3).toContain(`Answers to record · ${count('answers')}`);
+		expect(h3).toContain(`Open spots after a cancel · ${count('opened')}`);
+		expect(textOf(body)).not.toMatch(/\d+ of \d+/);
 		expect(body).not.toContain('Not now');
 		expect(body).toContain('Set aside for today');
-		const order = ['Answers to record', 'Open spots after a cancel', 'Say who showed up', 'Booked without their link'].map((h) => body.indexOf(`<h3>${h}`)).filter((i) => i >= 0);
+		const order = ['Answers to record', 'Open spots after a cancel', 'Say who showed up', 'Booked without their link'].map((h) => h3.findIndex((t) => t.startsWith(h))).filter((i) => i >= 0);
+		expect(order.length).toBeGreaterThanOrEqual(2);
 		expect(order).toEqual([...order].sort((a, b) => a - b));
 	});
 
@@ -146,9 +154,10 @@ describe('Updates: grouped lists, answers by mode, set aside', () => {
 		const aside = await outcome(async () => schedule.actions.notnow(await eventFor(db, orgId, { form: { item: id, back: '/updates' } })));
 		expect(aside.thrown).toMatchObject({ status: 303, location: '/updates' });
 		let body = await html();
-		expect(body).toMatch(/<summary>Set aside for today · 1<\/summary>/);
-		expect(body).toContain('action="/schedule?/bringback"');
-		expect(body).toContain('Bring back');
+		expect(elements(body, 'summary').map((e) => e.text)).toContain('Set aside for today · 1');
+		const bring = elements(body, 'form').find((f) => controls(f.html).some((c) => c.text.startsWith('Bring back')));
+		expect(bring?.attrs.action).toBe('/schedule?/bringback');
+		expect(elements(bring!.html, 'input').find((i) => i.attrs.name === 'item')?.attrs.value).toBe(id);
 		const back = await outcome(async () => schedule.actions.bringback(await eventFor(db, orgId, { form: { item: id, back: '/updates' } })));
 		expect(back.thrown).toMatchObject({ status: 303, location: '/updates' });
 		body = await html();

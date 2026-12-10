@@ -236,16 +236,19 @@ describe('I need more sheets (4.5), moved', () => {
 	test('mirror and petition off refuse', async () => {
 		await group('moved');
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
-		await expect(ask(DEVON, 3, 'pickup')).rejects.toThrow();
+		await expect(ask(DEVON, 3, 'pickup')).rejects.toThrow('more sheets is not on for this group');
 		await db.update(schema.org).set({ petition_on: true, mode: 'mirror' }).where(eq(schema.org.id, orgId));
-		await expect(ask(DEVON, 3, 'pickup')).rejects.toThrow();
+		await expect(ask(DEVON, 3, 'pickup')).rejects.toThrow('more sheets is not on for this group');
 		expect(await asks()).toEqual([]);
 	});
 
 	test('a count that is not a whole number from 1 to 500 is refused', async () => {
 		await group('moved');
-		for (const n of [0, -1, 2.5, 501]) await expect(ask(DEVON, n, 'pickup')).rejects.toThrow();
-		expect(await asks()).toEqual([]);
+		for (const n of [0, -1, 2.5, 501]) await expect(ask(DEVON, n, 'pickup'), String(n)).rejects.toThrow('more sheets needs a count from 1 to 500');
+		// 1 and 500 are taken; nothing refused was saved.
+		await ask(DEVON, 1, 'pickup');
+		await ask(CASEY, 500, 'pickup');
+		expect((await asks()).map((x) => x.count).sort((x, y) => x - y)).toEqual([1, 500]);
 	});
 });
 

@@ -13,6 +13,7 @@ import { handoffEffect, isDrop, sheetsOutFrom } from '../../schedule/handoffs';
 import type { NeedAction } from '../../schedule/needs';
 import { appEdits, canChange, writesWorkbook, keepsReading, type Mode } from './mode';
 import { rowIdOf } from '../sync/shiftCells';
+import { bestCount } from '../../schedule/signatureCount';
 
 type Group = typeof schema.org.$inferSelect;
 
@@ -82,17 +83,20 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 	let fromShifts = ZERO;
 	const log = keepsReading(group.mode) ? await sheetLogCounts(db, group.id) : null;
 	if (log) {
-		// The new rule (2026-12-08, Home row 191 after P3-12): With circulator is Shifts Signatures reported on
-		// bookings whose stack has no Signatures counted; In field hands is Signatures counted not yet verified;
-		// Validated is Signatures verified, both from the Sheet log.
+		// Each stack counts once, at its most validated count (L-18, `bestCount`): Validated is Signatures
+		// verified; In field hands is Signatures counted not yet verified; With circulator is Shifts Signatures
+		// reported on bookings whose stack has neither (Home row 191 after P3-12, 2026-12-08).
 		const stackOf = await stackRows(db, group.id);
 		for (const b of bookings) {
 			const row = b.stack_sheet_id?.trim() || stackOf.get(b.source_key) || null;
-			if (row && log.get(row)?.counted !== null && log.get(row)?.counted !== undefined) continue;
+			const stack = row ? log.get(row) : undefined;
+			if (stack && bestCount({ ...stack, reported: null })) continue;
 			fromShifts = add(fromShifts, { withCirculator: b.with_circulator ?? 0, inFieldHands: 0, validated: 0 });
 		}
-		for (const { counted, verified } of log.values()) {
-			fromShifts = add(fromShifts, { withCirculator: 0, inFieldHands: verified === null ? (counted ?? 0) : 0, validated: verified ?? 0 });
+		for (const stack of log.values()) {
+			const best = bestCount({ ...stack, reported: null });
+			if (best?.from === 'verified') fromShifts = add(fromShifts, { validated: best.n });
+			else if (best?.from === 'counted') fromShifts = add(fromShifts, { inFieldHands: best.n });
 		}
 	} else {
 		for (const b of bookings) fromShifts = add(fromShifts, { withCirculator: b.with_circulator ?? 0, inFieldHands: b.in_field_hands ?? 0, validated: b.validated ?? 0 });
@@ -154,12 +158,16 @@ export async function homeNumbers(db: Db, group: Group, now: Date = new Date()) 
 	};
 }
 
+/** One Sheet log row's counts as the latest good read found them. */
+export type ReadCounts = { counted: number | null; verified: number | null; reported: number | null };
+
 /**
- * Signatures counted and verified on each Sheet log row, by its ID, from the
- * latest good read; null when that read had no Sheet log with Signatures
- * counted (a group whose workbook is not read uses the Shifts stages).
+ * Signatures counted, Signatures verified and Reported on shifts on each Sheet
+ * log row, by its ID, from the latest good read; null when that read had no
+ * Sheet log with Signatures counted (a group whose workbook is not read uses
+ * the Shifts stages). The app never writes the first two.
  */
-async function sheetLogCounts(db: Db, orgId: string): Promise<Map<string, { counted: number | null; verified: number | null }> | null> {
+export async function sheetLogCounts(db: Db, orgId: string): Promise<Map<string, ReadCounts> | null> {
 	const scoped = forOrg(db, orgId);
 	const runs = (await scoped.select(schema.import_run, eq(schema.import_run.ok, true))).sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
 	const run = runs[0];
@@ -168,17 +176,22 @@ async function sheetLogCounts(db: Db, orgId: string): Promise<Map<string, { coun
 	const id = columns[ID_HEADER];
 	const counted = columns['Signatures counted'];
 	const verified = columns['Signatures verified'];
+	const reported = columns['Reported on shifts'];
 	if (id === undefined || counted === undefined) return null;
 	const num = (v: unknown) => {
 		const n = typeof v === 'number' ? v : Number(String(v ?? '').trim());
 		return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n;
 	};
-	const out = new Map<string, { counted: number | null; verified: number | null }>();
+	const out = new Map<string, ReadCounts>();
 	const rows = await scoped.select(schema.import_row, and(eq(schema.import_row.run_id, run.id), eq(schema.import_row.tab, SHEET_LOG_TAB)));
 	for (const r of rows) {
 		const key = String(r.cells[id] ?? '').trim();
 		if (!key) continue;
-		out.set(key, { counted: num(r.cells[counted]), verified: verified === undefined ? null : num(r.cells[verified]) });
+		out.set(key, {
+			counted: num(r.cells[counted]),
+			verified: verified === undefined ? null : num(r.cells[verified]),
+			reported: reported === undefined ? null : num(r.cells[reported])
+		});
 	}
 	return out;
 }

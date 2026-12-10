@@ -20,4 +20,11 @@ export function sheetsTag(i: { petitionOn: boolean; has: string | null; delivere
 }
 
 /** The tag's words. */
-export const tagWords = (t: SheetsTag | null): string => (t === 'in-hand' ? 'Booked, sheets in hand' : t === 'on-the-way' ? 'Booked, sheets on the way' : 'Booked');
+export const tagWords = (t: SheetsTag | null): string => (t === 'in-hand' ? 'Booked, sheets in hand' : t === 'on-the-way' ? "Tentative: we'll call about sheets" : 'Booked');
+
+/**
+ * Whether a booking's sheets are in hand for the "won't be confirmed" line: the plan says have or print,
+ * or the tag's own rule, read without any ask for more, says in hand.
+ */
+export const sheetsInHand = (i: { petitionOn: boolean; has: string | null; delivered: boolean; gotBlank: boolean }): boolean =>
+	i.has === 'print' || sheetsTag({ ...i, moreAskedAt: null, reachedAt: null }) === 'in-hand';

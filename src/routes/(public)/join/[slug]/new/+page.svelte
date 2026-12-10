@@ -7,7 +7,7 @@
 	import { mapsUrl } from '../../../../../lib/schedule/maps';
 	let { data, form }: PageProps = $props();
 	const sheetAnswers = $derived([
-		['have', 'Yes, I have sheets'],
+		['have', 'I already have sheets'],
 		...(data.printOwn ? [['print', "I'll print my own"]] : []),
 		['pickup', 'I can pick them up'],
 		['dropoff', 'I will need them dropped off']

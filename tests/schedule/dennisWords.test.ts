@@ -33,7 +33,7 @@ describe("Dennis's words", () => {
 
 	test('dennisWords takes no argument: the default list and no contact line', () => {
 		const w = dennisWords();
-		expect(w.before).toHaveLength(7);
+		expect(w.before).toEqual(beforeShiftLines(null));
 		expect(w.contact).toBeNull();
 		expect(heldCount(undefined)).toBe(0);
 	});

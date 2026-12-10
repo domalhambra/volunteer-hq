@@ -14,8 +14,10 @@ import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook } from '../fixtures/workbook';
 import { readWorkbook } from '../../src/lib/workbook/read';
+import { applyRead } from '../../src/lib/server/mirror/store';
 import type { Cell } from '../../src/lib/workbook/shape';
 import { eventFor, outcome } from '../helpers/event';
+import { controls, elements } from '../helpers/html';
 import { confirmOwn, saveSheetPlan } from '../../src/lib/server/app/sheetPlan';
 import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { undo } from '../../src/lib/server/app/history';
@@ -326,6 +328,29 @@ describe('the sheets screens, from the Sheet log', () => {
 		expect(needs.map((n) => n.id)).toEqual(['petition-deliver:sheetlog:S0010', 'petition-held:email:casey@example.org:2025-11-20']);
 	});
 
+	test('a stack back counts once, at its most validated count: verified, else counted, else reported (L-18)', async () => {
+		const back = { Circulator: 'Avery Example', Sheets: 4, 'Delivered on': 45981, 'Collected on': 45997, 'Who collects': 'Blake Sample' };
+		let minute = 0;
+		const reread = async (rows: Record<string, Cell>[]) => {
+			const result = readWorkbook(log(rows));
+			if (!result.ok) throw new Error('no read');
+			// Each read a minute after the last, so the latest read is the one counted.
+			await applyRead(db, orgId, result, new Date(Date.UTC(2025, 11, 8, 12, ++minute)));
+			return (await petitionState(db, await group(), NOW)).numbers.turnedIn;
+		};
+		// All three: the verified 26, not the counted 28 beside it.
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30, 'Signatures counted': 28, 'Signatures verified': 26 }])).toBe(26);
+		// Verified only.
+		expect(await reread([{ ID: 'S0013', ...back, 'Signatures verified': 26 }])).toBe(26);
+		// Counted only, and counted differing from reported: the count.
+		expect(await reread([{ ID: 'S0013', ...back, 'Signatures counted': 28 }])).toBe(28);
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30, 'Signatures counted': 28 }])).toBe(28);
+		// Collected on alone, reported only: what the shifts reported.
+		expect(await reread([{ ID: 'S0013', ...back, 'Reported on shifts': 30 }])).toBe(30);
+		// None of the three: nothing counts.
+		expect(await reread([{ ID: 'S0013', ...back }])).toBe(0);
+	});
+
 	test('a row with no ID still shows on the screens, and is on the Problems list', async () => {
 		const s = await petitionState(db, await group(), NOW);
 		expect(s.holders.find((h) => h.key === 'email:devon@example.org')?.sheetsOut).toBe(2);
@@ -373,10 +398,6 @@ describe('the five handoff kinds', () => {
 
 	test.each(['Picked up', 'Dropped at the office', 'Left at a drop spot'])('%s brings sheets back and turns signatures in', async (what) => {
 		expect(await only(what, 4, 30)).toEqual({ out: 6, turnedIn: 30, inHand: 30 });
-	});
-
-	test('Turned in to the Board is a record only: no count changes', async () => {
-		expect(await only('Turned in to the Board', 4, 30)).toEqual({ out: 10, turnedIn: 0, inHand: 0 });
 	});
 
 	test('other words count as neither, even ones the old matching took', async () => {
@@ -642,10 +663,10 @@ describe('the Log a handoff page', () => {
 		expect(r.data.error).toBe('No one by that name. Pick a name from the list.');
 		const body = await page('/petition/handoff', r.data);
 		expect(text(body)).toContain('No one by that name. Pick a name from the list.');
-		expect(body).toMatch(/<input id="person"[^>]*value="Nobody Known"/);
-		expect(body).toMatch(/name="what" value="left-at-drop-spot" checked/);
-		for (const [id, value] of [['date', '2025-12-05'], ['sheets', '4'], ['signatures', '31'], ['where', 'Example Library desk'], ['other', 'Blake Sample']])
-			expect(body, id).toMatch(new RegExp(`<input id="${id}"[^>]*value="${value}"`));
+		const inputs = elements(body, 'input');
+		const byId = Object.fromEntries(inputs.filter((i) => i.attrs.id).map((i) => [i.attrs.id, i.attrs.value]));
+		expect(byId).toMatchObject({ person: 'Nobody Known', date: '2025-12-05', sheets: '4', signatures: '31', where: 'Example Library desk', other: 'Blake Sample' });
+		expect(inputs.filter((i) => i.attrs.name === 'what' && 'checked' in i.attrs).map((i) => i.attrs.value)).toEqual(['left-at-drop-spot']);
 		expect((await act('save', { ...full, person: 'Nobody Known' })).returned).toMatchObject({ status: 400 });
 	});
 
@@ -660,10 +681,13 @@ describe('the Log a handoff page', () => {
 	});
 
 	test('in every state the first submit button is the primary, so Enter runs Check or Save', async () => {
+		/** The one POST form's first submit button, and how many primary keys the page has. */
 		const firstSubmit = (body: string) => {
-			const forms = [...body.matchAll(/<form[^>]*method="POST"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+			const forms = elements(body, 'form').filter((f) => f.attrs.method === 'POST');
 			expect(forms).toHaveLength(1);
-			return forms[0].match(/<button(?![^>]*type="button")[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+			const first = elements(forms[0].html, 'button').find((b) => b.attrs.type !== 'button')!;
+			const primaries = controls(body).filter((c) => (c.attrs.class ?? '').split(' ').includes('key-primary'));
+			return { text: first.text, primary: (first.attrs.class ?? '').split(' ').includes('key-primary'), primaries: primaries.length };
 		};
 		const review = (await act('review', full)).returned;
 		const unknown = (await act('review', { ...full, person: 'Nobody Known' })).returned as { data: unknown };
@@ -673,11 +697,7 @@ describe('the Log a handoff page', () => {
 			['unknown name', await page('/petition/handoff', unknown.data), 'Check the handoff'],
 			['review', await page('/petition/handoff', review), 'Save the handoff']
 		];
-		for (const [name, body, words] of states) {
-			const first = firstSubmit(body);
-			expect(first, name).toContain('class="key key-primary"');
-			expect(first, name).toContain(words);
-		}
+		for (const [name, body, words] of states) expect(firstSubmit(body), name).toEqual({ text: words, primary: true, primaries: 1 });
 		// Change person is still offered once a person is found.
 		expect(states[1][1]).toContain('Change person');
 	});

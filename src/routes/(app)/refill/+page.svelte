@@ -42,16 +42,13 @@
 					</form>
 				</div>
 			{/if}
-		{:else if data.shift.open > 0}
+		{:else if data.shift.open > 0 && data.canAnswer}
 			<div class="row">
-				<Button variant="row" href={`/refill/ask?shift=${encodeURIComponent(data.key)}&person=${encodeURIComponent(f.key)}`}>Ask {first(f.name)}</Button>
-				{#if data.canAnswer}
-					<form method="POST" action={actionFrom('?/book', data.from)}>
-						<input type="hidden" name="from" value={data.from} />
-						<input type="hidden" name="person" value={f.key} /><input type="hidden" name="shift" value={data.key} />
-						<Button variant="row">Book {first(f.name)}</Button>
-					</form>
-				{/if}
+				<form method="POST" action={actionFrom('?/book', data.from)}>
+					<input type="hidden" name="from" value={data.from} />
+					<input type="hidden" name="person" value={f.key} /><input type="hidden" name="shift" value={data.key} />
+					<Button variant="row">Book {first(f.name)}</Button>
+				</form>
 			</div>
 		{/if}
 	</li>
@@ -71,7 +68,7 @@
 			{data.state}
 		{/if}
 	</p>
-	<p class="quiet">Ask writes a message to send.{#if data.canAnswer}{' '}Book puts them on the shift because they already said yes.{/if}</p>
+	{#if data.canAnswer}<p class="quiet">Book puts them on the shift because they already said yes.</p>{/if}
 	{#if form?.error}<p class="attention" role="alert">{form.error}</p>{/if}
 
 	<section class="paper">

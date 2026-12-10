@@ -21,6 +21,7 @@ import { reached } from './moreSheets';
 
 export type SheetPlanRow = typeof schema.sheet_plan.$inferSelect;
 type StackRow = typeof schema.sheet_stack.$inferSelect;
+type AskRow = typeof schema.sheet_ask.$inferSelect;
 type Booking = typeof schema.booking.$inferSelect;
 type Person = typeof schema.person.$inferSelect;
 
@@ -79,7 +80,8 @@ async function bookingsFor(
  * plan joins it, so the ask's count never surfaces under a later booking and
  * an Undo of the ask never removes a stack a plan points to (C1, B1 M6).
  * A pickup or drop-off answer that would otherwise start a new Sheet log row
- * joins the open ask instead and rewrites it (`askToJoin`, 2026-12-09).
+ * joins the open ask instead and adds its count to the ask's (`askToJoin`,
+ * 2026-12-09).
  * An unlinked stack (its Sheet log row went away, W5) writes nothing until an
  * organizer links it again, so no new answer joins it: the answer opens a new
  * stack that claims its own row (2026-12-09).
@@ -101,18 +103,44 @@ async function openStack(t: Db, orgId: string, personKey: string): Promise<Stack
  * row that shows no Delivered on, so a given ask or a delivered lot is never
  * rewritten.
  */
-async function askToJoin(t: Db, group: typeof schema.org.$inferSelect, personKey: string, now: Date): Promise<{ ask: typeof schema.sheet_ask.$inferSelect; stack: StackRow } | null> {
+async function askToJoin(t: Db, group: typeof schema.org.$inferSelect, personKey: string, now: Date): Promise<{ ask: AskRow; stack: StackRow } | null> {
 	if (!writesWorkbook(group.mode)) return null;
 	const scoped = forOrg(t, group.id);
 	const sa = schema.sheet_ask;
 	const ask = (await scoped.select(sa, and(eq(sa.person_key, personKey), isNull(sa.closed_at)))).sort((a, b) => b.asked_at.getTime() - a.asked_at.getTime())[0];
-	if (!ask?.stack_id || ask.assigned_at) return null;
-	const [stack] = await scoped.select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id));
+	return ask ? rewritable(t, group, ask, now) : null;
+}
+
+/**
+ * An open ask with its stack while a booking's answer may still change its
+ * count, or null: no giver named, its stack open and linked to a Sheet log
+ * row that shows no Delivered on, and no blank sheets reached the person since
+ * it (`reached`). A given ask or a delivered lot is never rewritten.
+ */
+async function rewritable(t: Db, group: typeof schema.org.$inferSelect, ask: AskRow, now: Date): Promise<{ ask: AskRow; stack: StackRow } | null> {
+	if (!ask.stack_id || ask.assigned_at || ask.closed_at) return null;
+	const [stack] = await forOrg(t, group.id).select(schema.sheet_stack, eq(schema.sheet_stack.id, ask.stack_id));
 	if (!stack || stack.closed_at || stack.unlinked_at || !stack.sheet_log_id) return null;
 	if (!blank(await knownCell(t, group.id, SHEET_LOG_TAB, stack.sheet_log_id, 'Delivered on'))) return null;
 	if (await reached(t, group, ask, now)) return null;
 	return { ask, stack };
 }
+
+/**
+ * The sheets that `going` (plans on an ask's stack) added to the ask and that
+ * no plan in `staying` still needs: each lot once, a lot being the plans one
+ * save answered together (the same `answered_at`, so the same count).
+ */
+function partOf(going: SheetPlanRow[], staying: SheetPlanRow[]): number {
+	const kept = new Set(staying.map((p) => p.answered_at.getTime()));
+	const lots = new Map<number, number>();
+	for (const p of going) if (!kept.has(p.answered_at.getTime())) lots.set(p.answered_at.getTime(), p.sheets ?? 0);
+	return [...lots.values()].reduce((sum, n) => sum + n, 0);
+}
+
+/** The history words of an ask at a count. */
+const askWords = (short: string, count: number, how: 'pickup' | 'dropoff') =>
+	`${short} asks for ${count} ${count === 1 ? 'sheet' : 'sheets'} more, ${how === 'pickup' ? 'to pick up' : 'to be dropped off'}.`;
 
 /** Writes each stack's Sheet log cells in a synced group (a pickup or drop-off answer at once, 2026-12-09). Answers whether anything was queued. */
 async function syncStacks(t: Db, orgId: string, mode: Mode, stackIds: (string | null)[]): Promise<boolean> {
@@ -187,21 +215,21 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 
 	let stack = await openStack(t, orgId, person.source_key);
 	// One request (2026-12-09): a pickup or drop-off answer that would start a Sheet log row of its own joins the
-	// person's open "I need more sheets" ask instead, and the ask takes the answer's count and way, so the Sheet log
-	// keeps one row for the one request. The ask reads as asked now, which also keeps an Undo of the ask from
-	// removing the stack this plan now points to (B1 M6): the ask has changed since, so that Undo is refused.
+	// person's open "I need more sheets" ask instead, so the Sheet log keeps one row for the one request. The answer's
+	// count adds to the ask's (ask 5, a booking needs 3: 8), and the plan keeps its own count so it can come out again
+	// (B4); a re-answer from a booking already on the ask first takes its last count out. The ask takes the answer's
+	// way and reads as asked now, which also keeps an Undo of the ask from removing the stack this plan now points to
+	// (B1 M6): the ask has changed since, so that Undo is refused.
 	const joined = (a.has === 'pickup' || a.has === 'dropoff') && !stack?.sheet_log_id ? await askToJoin(t, group, person.source_key, now) : null;
-	if (joined) {
+	if (joined && (a.has === 'pickup' || a.has === 'dropoff')) {
 		stack = joined.stack;
-		const count = a.sheets ?? joined.ask.count;
-		const upd = await updateTracked(
-			t,
-			orgId,
-			{ ...who, words: `${short} asks for ${count} ${count === 1 ? 'sheet' : 'sheets'} more, ${a.has === 'pickup' ? 'to pick up' : 'to be dropped off'}.` },
-			'sheet_ask',
-			joined.ask.id,
-			{ count, how: a.has, asked_at: now }
-		);
+		const onAsk = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
+		const keys = new Set(bookings.map((b) => b.source_key));
+		const out = partOf(onAsk.filter((p) => keys.has(p.booking_key)), onAsk.filter((p) => !keys.has(p.booking_key)));
+		const added = joined.ask.count - out + (a.sheets ?? 0);
+		// An ask joined before counts added keeps its count rather than reach 0 (2026-12-09, asks add).
+		const count = added >= 1 ? added : joined.ask.count;
+		const upd = await updateTracked(t, orgId, { ...who, words: askWords(short, count, a.has) }, 'sheet_ask', joined.ask.id, { count, how: a.has, asked_at: now });
 		if (upd) note(upd.change);
 		if (stack.sheets !== count) {
 			const st = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${count}.` }, 'sheet_stack', stack.id, { sheets: count });
@@ -218,10 +246,16 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	} else if (stack.sheets !== a.sheets) {
 		// A re-answer for the stack's own bookings sets its count; another booking joining keeps it (W4). Since
 		// an answer reaches the Sheet log at once (2026-12-09), a linked stack still takes a new count until a giver is named.
+		// A plan left by a booking that no longer holds a spot (cancelled, then booked again: L-69) is no other booking's
+		// count, so it does not hold the stack's count against the new answer.
 		const onStack = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stack.id));
 		const keys = new Set(bookings.map((b) => b.source_key));
+		const others = onStack.filter((p) => !keys.has(p.booking_key));
+		const holding = new Set(
+			(await scoped.select(schema.booking, inArray(schema.booking.source_key, others.length ? others.map((p) => p.booking_key) : ['']))).filter((b) => HOLDS_SPOT.includes(b.state)).map((b) => b.source_key)
+		);
 		const assigned = onStack.some((p) => p.assigned_at !== null);
-		if ((!stack.sheet_log_id || !assigned) && onStack.length > 0 && onStack.every((p) => keys.has(p.booking_key))) {
+		if ((!stack.sheet_log_id || !assigned) && onStack.length > 0 && others.every((p) => !holding.has(p.booking_key))) {
 			const upd = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${a.sheets ?? 'no count'}.` }, 'sheet_stack', stack.id, {
 				sheets: a.sheets
 			});
@@ -233,6 +267,8 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 	const wanted: string[] = [];
 	// A plan leaving an ask's stack: that stack is written again, so its row reads the ask alone.
 	const left = new Set<string>();
+	// The plans leaving each ask's stack, as they were, so their count comes back out of the ask (B3).
+	const leaving = new Map<string, SheetPlanRow[]>();
 	let words = '';
 	for (const b of bookings) {
 		const shiftDate = shifts.find((s) => s.source_key === b.shift_key)?.date ?? null;
@@ -251,7 +287,10 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 		// A plan left on this key by someone the row held before is never written over (2026-12-07).
 		await releaseBookingKey(t, orgId, b.source_key, person.source_key);
 		const [had] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, b.source_key));
-		if (had?.stack_id && had.stack_id !== stack.id && (await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.stack_id, had.stack_id))).length > 0) left.add(had.stack_id);
+		if (had?.stack_id && had.stack_id !== stack.id && (await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.stack_id, had.stack_id))).length > 0) {
+			left.add(had.stack_id);
+			leaving.set(had.stack_id, [...(leaving.get(had.stack_id) ?? []), had]);
+		}
 		// The way back already chosen stays; otherwise it follows how the sheets come (P3).
 		const way = had?.return_how ? null : returnDefault({ has: a.has, deliver_to: deliverTo, pickup_at: pickupAt });
 		const back = way ? { return_how: way.how, return_where: way.where } : {};
@@ -269,6 +308,24 @@ export async function saveSheetPlanIn(t: Db, orgId: string, by: string, bookingK
 				shift_key: b.shift_key
 			});
 			note(made.change);
+		}
+	}
+
+	// A booking that joined an ask and now answers otherwise ("I already have sheets", or a stack of its own) takes its
+	// count back out of the ask and its stack (B3), while the ask may still be rewritten. When nothing of the ask's own
+	// would be left (an ask joined before counts added), the ask stays as it is: no path closes an ask (2026-12-09, asks add).
+	for (const [stackId, going] of leaving) {
+		const [ask] = await scoped.select(schema.sheet_ask, eq(schema.sheet_ask.stack_id, stackId));
+		const open = ask ? await rewritable(t, group, ask, now) : null;
+		if (!open) continue;
+		const staying = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, stackId));
+		const count = open.ask.count - partOf(going, staying);
+		if (count < 1 || count === open.ask.count) continue;
+		const upd = await updateTracked(t, orgId, { ...who, words: askWords(short, count, open.ask.how) }, 'sheet_ask', open.ask.id, { count });
+		if (upd) note(upd.change);
+		if (open.stack.sheets !== count) {
+			const st = await updateTracked(t, orgId, { ...who, words: `The stack of sheets for ${short} is now ${count}.` }, 'sheet_stack', stackId, { sheets: count });
+			if (st) note(st.change);
 		}
 	}
 

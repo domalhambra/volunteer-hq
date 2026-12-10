@@ -7,6 +7,10 @@ import { whoFits } from '../../src/lib/server/app/refill';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { eventFor } from '../helpers/event';
+import { elements } from '../helpers/html';
+
+/** Whether, in the words, `second` comes after `first`. */
+const after = (t: string, first: string, second: string) => t.indexOf(first) > -1 && t.indexOf(second, t.indexOf(first) + first.length) > -1;
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/lib/server/db/client', () => ({ getDb: () => held.db }));
@@ -38,7 +42,10 @@ beforeEach(async () => {
 	orgId = await seededGroup(db);
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
 
 describe('whoFits counts today in the group\'s zone', () => {
 	test('a pencilled shift dated today does not clear New at 9 pm in New York', async () => {
@@ -253,28 +260,40 @@ describe('the page', () => {
 		// On, the tag follows the status word. The shift is tomorrow, so the tag is the red one.
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const { data, t } = await draw('moved');
-		expect((data as { onShift: { short: string; sheet: unknown }[] }).onShift).toEqual([expect.objectContaining({ short: 'Lane M.', sheet: { words: 'Shift soon, no sheets', tone: 'act' } })]);
-		expect(t).toMatch(/Lane M\. is tentative Shift soon, no sheets/);
+		type OnShift = { onShift: { short: string; status: string; sheet: { words: string } | null }[] };
+		expect((data as OnShift).onShift).toEqual([expect.objectContaining({ short: 'Lane M.', status: 'tentative', sheet: { words: 'Shift soon, no sheets', tone: 'act' } })]);
+		expect(after(t, 'Lane M. is tentative', 'Shift soon, no sheets')).toBe(true);
 		await db.insert(schema.sheet_plan).values({ org_id: orgId, booking_key: 'b:lane', person_key: 'p:lane', shift_key: SAT_8AM, answered_at: CANCELLED_AT, answered_by: 'dana@example.org', has: 'print' });
-		expect((await draw('moved')).t).toMatch(/Lane M\. is tentative Prints their own/);
+		const printed = await draw('moved');
+		expect((printed.data as OnShift).onShift.map((p) => p.sheet?.words)).toEqual(['Prints their own']);
+		expect(after(printed.t, 'Lane M. is tentative', 'Prints their own')).toBe(true);
 	});
 
 	test('New is the New tag, not a pill', async () => {
 		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, 'p:lane'));
 		await db.delete(schema.contact).where(eq(schema.contact.person_key, 'p:lane'));
-		const html = render(refillPage as never, { props: { data: (await draw('moved')).data, form: null } as never }).body;
-		expect(html).toMatch(/<span class="tag new[^"]*"[^>]*>New<\/span>/);
+		const { data } = await draw('moved');
+		const rows = Object.values(data as Record<string, unknown>).filter(Array.isArray).flat() as { key?: string; isNew?: boolean }[];
+		expect(rows.find((r) => r.key === 'p:lane')?.isNew).toBe(true);
+		const html = render(refillPage as never, { props: { data, form: null } as never }).body;
+		const lane = elements(html, 'li').find((li) => li.text.includes('Lane'))!;
+		expect(elements(lane.html, 'span').map((sp) => sp.text)).toContain('New');
 		expect(html).not.toContain('pill');
 	});
 
-	test('the buttons read Ask and Book, and Leave this spot open is in a fold', async () => {
+	test('the button reads Book, with no Ask (A spot opened up went 2026-12-10), and Leave this spot open is in a fold', async () => {
 		const { t } = await draw('moved');
-		expect(t).toContain('Ask Lane');
+		expect(t).not.toContain('Ask Lane');
+		expect(t).not.toContain('/refill/ask');
 		expect(t).toContain('Book Lane');
 		expect(t).not.toContain('Already said yes');
-		expect(t).toContain('Ask writes a message to send. Book puts them on the shift because they already said yes.');
+		expect(t).not.toContain('Ask writes a message');
+		expect(t).toContain('Book puts them on the shift because they already said yes.');
+		const mirror = await draw('mirror');
+		expect(mirror.t).not.toContain('Book puts them');
 		const html = render(refillPage as never, { props: { data: (await draw()).data, form: null } as never }).body;
-		expect(html).toMatch(/<details[^>]*>\s*<summary>Leave this spot open/);
+		const folds = elements(html, 'details').map((d) => elements(d.html, 'summary')[0]?.text);
+		expect(folds).toContain('Leave this spot open');
 	});
 
 	test('a synced group shows Book but no Coming; mirror shows neither', async () => {
@@ -286,8 +305,16 @@ describe('the page', () => {
 		expect(mirror.t).not.toContain('Coming');
 	});
 
-	test('Book is refused in mirror and goes through in a synced group guard', async () => {
+	test('Book is refused in mirror and books in a synced group', async () => {
 		await db.update(schema.org).set({ mode: 'mirror' }).where(eq(schema.org.id, orgId));
 		await expect(refill.actions.book(await eventFor(db, orgId, { form: { person: 'p:lane', shift: SAT_8AM } }) as never)).rejects.toMatchObject({ status: 403 });
+		const booked = async () => (await db.select().from(schema.booking).where(and(eq(schema.booking.person_key, 'p:lane'), eq(schema.booking.shift_key, SAT_8AM)))).length;
+		expect(await booked()).toBe(0);
+		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
+		// A synced booking fills an open Shifts row the last read saw.
+		await db.update(schema.shift).set({ open_sheet_ids: ['R0100'] }).where(eq(schema.shift.source_key, SAT_8AM));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await expect(refill.actions.book(await eventFor(db, orgId, { form: { person: 'p:lane', shift: SAT_8AM } }) as never)).rejects.toMatchObject({ status: 303 });
+		expect(await booked()).toBe(1);
 	});
 });

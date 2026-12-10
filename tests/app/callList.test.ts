@@ -108,9 +108,15 @@ describe('the open spots board', () => {
 	});
 
 	test('a shift nobody can take counts toward "nobody free"', async () => {
-		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
-		const none = board.rows.flatMap((r) => r.cells).filter((c) => c.ticked + c.usual === 0);
-		expect(board.nobodyFree).toBe(none.reduce((n, c) => n + c.open, 0));
+		// The seeded board has one open cell, Test Plaza on Friday: 3 open spots, one person ticked free.
+		const before = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(before.nobodyFree).toBe(0);
+		// With no one's availability or usual days on file, all 3 spots count.
+		await db.delete(schema.availability);
+		await db.update(schema.person).set({ usual_days: null, usual_times: null });
+		const after = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(after.rows.flatMap((r) => r.cells).filter((c) => c.open).map((c) => [c.date, c.open, c.ticked, c.usual])).toEqual([['2025-12-05', 3, 0, 0]]);
+		expect(after.nobodyFree).toBe(3);
 	});
 
 	test('ranks ★ spots before ◆ Places before unstarred dates, and ignores passed ★ dates', async () => {
@@ -128,6 +134,24 @@ describe('the open spots board', () => {
 			['Test Plaza', 'star'],
 			['Example Market', 'place'],
 			['Example Street Fair', null]
+		]);
+	});
+
+	test('a place that is a priority twice (★ and the Places tick) comes before one with either (C4)', async () => {
+		await freePerson(AVERY);
+		await db.delete(schema.priority_star);
+		await db.insert(schema.priority_star).values([
+			{ org_id: orgId, place: 'Test Plaza', place_key: 'test plaza', date: '2025-12-05', row_number: 2 },
+			{ org_id: orgId, place: 'Example Market', place_key: 'example market', date: THU, row_number: 3 }
+		]);
+		// Test Plaza: star and tick. Example Market: star only. The fair: tick only.
+		await db.update(schema.place).set({ priority: true }).where(eq(schema.place.source_key, 'place:test plaza'));
+		await db.update(schema.event).set({ bookable: true, priority: true }).where(eq(schema.event.org_id, orgId));
+		const board = openBoard(await fitContext(db, orgId, THU, 'America/New_York', NOW));
+		expect(board.rows.map((r) => [r.name, r.priority])).toEqual([
+			['Test Plaza', 'both'],
+			['Example Market', 'star'],
+			['Example Street Fair', 'place']
 		]);
 	});
 });

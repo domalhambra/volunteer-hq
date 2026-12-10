@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { makeOrg, testDb } from '../helpers/db';
 import { eventFor } from '../helpers/event';
+import { controls, elements, textOf } from '../helpers/html';
 import { addDays, dayWords, shortDateWords, todayIn } from '../../src/lib/schedule/dates';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -13,7 +13,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/pipeline')
 
 import * as pipelineRoute from '../../src/routes/(app)/pipeline/+page.server';
 import PipelinePage from '../../src/routes/(app)/pipeline/+page.svelte';
-import { bookingSignatures } from '../../src/lib/server/app/pipeline';
+import { bookingSignatures, stackSignatures } from '../../src/lib/server/app/pipeline';
 import { LATE } from '../../src/lib/schedule/custody';
 
 // The stop key dropdowns, to the mockup (parity.md M1 to M6, W1, W2, B8). Made-up people only.
@@ -94,30 +94,15 @@ describe('the stop key dropdowns', () => {
 		}
 	});
 
-	test('an open key is raised with an azurite ring; only the current stop is sunk (W2)', () => {
-		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
-		const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[[\]().]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-		const open = rule('.drop[open] > .station');
-		expect(open).toMatch(/border-color:\s*var\(--accent-fill\)/);
-		expect(open).toMatch(/box-shadow:[^;]*var\(--accent-fill\)[^;]*var\(--bevel-hi-control\)/);
-		expect(open).toMatch(/background-image:\s*var\(--metal\)/);
-		expect(open).not.toContain('--inset-key');
-		expect(rule('.drop[open] > .station[aria-current]')).toMatch(/var\(--inset-key\)/);
-	});
-
-	test('a late reason in a dropdown is red, not the grey of a wait (M2)', () => {
-		const css = readFileSync('src/routes/(app)/pipeline/+page.svelte', 'utf8');
-		expect(css).toMatch(/\.wait\.late\s*\{[^}]*color:\s*var\(--danger\)/);
-	});
-
 	test('the To fix box: a bold heading, the reasons, and Show the N, each on its own line (M1)', async () => {
 		await newSignup('p1', 'Rowan Example', 9, { phone: null, email: null });
 		await newSignup('p2', 'Finley Mock', 7, { home_quadrant: null });
 		await newSignup('p3', 'Avery Sample', 1);
 		const panel = panelOf(await page('/pipeline?stop=1'), 1);
-		expect(panel).toMatch(
-			/<p class="fix[^"]*">\s*<strong[^>]*>To fix before you call: 2 records<\/strong>\s*<span[^>]*>1 has no phone or email\. 1 has no part of town\.<\/span>\s*<a [^>]*href="\/pipeline\?stop=1&amp;fix=1"[^>]*>Show the 2<\/a>\s*<\/p>/
-		);
+		expect(textOf(panel)).toContain('To fix before you call: 2 records 1 has no phone or email. 1 has no part of town. Show the 2');
+		expect(controls(panel).find((c) => c.text === 'Show the 2')?.attrs.href).toBe('/pipeline?stop=1&fix=1');
+		// The heading is bold.
+		expect(elements(panel, 'strong').map((e) => e.text)).toContain('To fix before you call: 2 records');
 	});
 
 	test('stop 1 rows: the sign-up date and a red reason, not a grey wait (M2)', async () => {
@@ -221,6 +206,32 @@ describe('the stop key dropdowns', () => {
 		const panel = words(panelOf(await page('/pipeline?stop=all'), 7));
 		expect(panel).toContain('5 sheets back, 88 signatures in.');
 		expect(panel).not.toContain('0 sheets back');
+	});
+
+	test('stop 7 counts a stack once, at its verified count over its counted and reported ones (L-18)', async () => {
+		await person('pv', 'Avery Sample');
+		await booked('pv', day(-6), { state: 'confirmed', after_done: true, retriever: 'Casey Placeholder', with_circulator: 50, stack_sheet_id: 'S9001' });
+		await db.insert(schema.sheet_request).values({ ...mirrored('sheetlog:S9001'), sheet_id: 'S9001', person_key: 'pv', sheets_needed: 4 });
+		const step = (suffix: string, what: string, signatures: number) =>
+			db.insert(schema.handoff).values({ ...mirrored(`sheetlog:S9001:${suffix}`), person_key: 'pv', date: day(-5), what_happened: what, sheets: 4, signatures });
+		await step('out', 'Blank sheets delivered', 0);
+		// Reported only: the 50 the shift reported.
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/50 signatures in\./);
+		await step('back', 'Filled sheets picked up', 46);
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/46 signatures in\./);
+		await step('keeper', 'Turned in to campaign', 44);
+		expect(words(panelOf(await page('/pipeline?stop=all'), 7))).toMatch(/44 signatures in\./);
+	});
+
+	test('stackSignatures: each stack once, at verified, else counted, else reported; a booking on no stack counts its own', () => {
+		const none = { withCirculator: null, inFieldHands: null, validated: null, report: null };
+		const on = (counted: number | null, verified: number | null, reported: number) => ({ ...none, withCirculator: reported, stack: { key: 'S1', counted, verified } });
+		expect(stackSignatures([on(null, null, 10), on(null, null, 12)])).toBe(22);
+		expect(stackSignatures([on(30, null, 10), on(30, null, 12)])).toBe(30);
+		expect(stackSignatures([on(30, 28, 10), on(30, 28, 12)])).toBe(28);
+		expect(stackSignatures([on(null, 28, 10)])).toBe(28);
+		expect(stackSignatures([on(30, null, 10), { ...none, withCirculator: 7 }, undefined])).toBe(37);
+		expect(stackSignatures([])).toBe(0);
 	});
 
 	test('a booking with no stage typed counts its report; staged counts add all three', () => {

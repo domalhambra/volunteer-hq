@@ -1,6 +1,6 @@
 import { wardsIn } from '../../src/lib/schedule/wards';
 import { describe, expect, test } from 'vitest';
-import { bestSpot, callTier, contactFlags, areaMatch, fitScore, timeOfDay, timesFit, usualOn, type FitPerson, type SpotChoice } from '../../src/lib/schedule/fit';
+import { bestSpot, callTier, contactFlags, areaMatch, fitScore, timeOfDay, timesFit, usualOn, TIERS, type FitPerson, type SpotChoice, type Tier } from '../../src/lib/schedule/fit';
 
 describe('usual days', () => {
 	test('a weekday named in Usual days matches, in any case', () => {
@@ -54,7 +54,10 @@ describe('call tier', () => {
 		expect(callTier({ ...base, best: spot({}) })).toBe('usual');
 	});
 	test('no contact and no usual days drops below the usual-days group, not below ask', () => {
-		expect(callTier({ ...base, reachable: false, usualDays: false, best: spot({ ticked: true }) })).toBe('unreachable');
+		const rank = (t: Tier) => TIERS.indexOf(t);
+		const unreachable = callTier({ ...base, reachable: false, usualDays: false, best: spot({ ticked: true }) });
+		expect(rank(unreachable)).toBeGreaterThan(rank(callTier({ ...base, best: spot({}) })));
+		expect(rank(unreachable)).toBeLessThan(rank(callTier({ ...base, knowsDays: false, best: null })));
 	});
 	test('no fitting spot: ask which days, or ask about other days', () => {
 		expect(callTier({ ...base, knowsDays: false, best: null })).toBe('ask');
@@ -146,10 +149,13 @@ describe('part of town: ward first, quadrant fallback', () => {
 			expect(areaMatch(person(t), { area: null, ward: 'Ward 3' })).toBeNull();
 		}
 	});
-	test('fitScore adds 2 for a ward match', () => {
+	test('a ward match ranks a person above one with no match, and below a usual day', () => {
 		const p: FitPerson = { key: 'p', isNew: false, freeDays: [], freeTimes: '', areas: [], wards: ['Ward 6'], usualDays: [], cantHelpSince: null };
-		const r = fitScore(p, { key: 's', date: '2026-12-12', start: '10:00', end: '12:00', area: null, ward: 'Ward 6' });
-		expect(r.score).toBe(2);
+		const at = (ward: string) => ({ key: 's', date: '2026-12-12', start: '10:00', end: '12:00', area: null, ward });
+		const r = fitScore(p, at('Ward 6'));
 		expect(r.reasons).toEqual(['Ward 6']);
+		expect(r.score).toBeGreaterThan(fitScore(p, at('Ward 3')).score);
+		// 2026-12-12 is a Saturday.
+		expect(r.score).toBeLessThan(fitScore({ ...p, wards: [], usualDays: ['Sat'] }, at('Ward 6')).score);
 	});
 });

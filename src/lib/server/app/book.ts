@@ -203,7 +203,7 @@ async function verifyOpenRows(
 /**
  * A synced shift's free rows on Shifts, in the order a booking takes them: the
  * open rows the last read saw (no Volunteer, no Status), in sheet order, then
- * rows the app cleared since (a no or a lapse), less any row a booking still
+ * rows the app cleared since (a no), less any row a booking still
  * holds. A shift read before open rows were kept falls back to its first row.
  */
 export function freeRows(s: Pick<Shift, 'open_sheet_ids' | 'sheet_id'>, onShift: Booking[]): string[] {
@@ -725,8 +725,6 @@ function stale(state: BookingState) {
 			return 'That person is already booked.';
 		case 'moved':
 			return 'That person was moved to another shift.';
-		case 'lapsed':
-			return 'That ask ran out when the shift started.';
 		default:
 			return 'That cannot be done now.';
 	}

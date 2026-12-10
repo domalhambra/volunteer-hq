@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { sheetsTag } from '../../src/lib/schedule/sheetsTag';
+import { sheetsInHand, sheetsTag, tagWords } from '../../src/lib/schedule/sheetsTag';
 
 const base = { petitionOn: true, has: null, delivered: false, gotBlank: false, moreAskedAt: null, reachedAt: null };
 
@@ -35,5 +35,19 @@ describe('sheetsTag (4.4)', () => {
 	});
 	test('petition off: no tag', () => {
 		expect(sheetsTag({ ...base, petitionOn: false, has: 'have' })).toBeNull();
+	});
+});
+
+describe('tagWords and sheetsInHand', () => {
+	test('the on-the-way tag reads as tentative', () => {
+		expect(tagWords('on-the-way')).toBe("Tentative: we'll call about sheets");
+		expect(tagWords('in-hand')).toBe('Booked, sheets in hand');
+		expect(tagWords(null)).toBe('Booked');
+	});
+	test('in hand means have, print, or the tag read without an ask', () => {
+		expect(sheetsInHand({ petitionOn: true, has: 'have', delivered: false, gotBlank: false })).toBe(true);
+		expect(sheetsInHand({ petitionOn: true, has: 'print', delivered: false, gotBlank: false })).toBe(true);
+		expect(sheetsInHand({ petitionOn: true, has: 'pickup', delivered: true, gotBlank: false })).toBe(true);
+		expect(sheetsInHand({ petitionOn: true, has: 'pickup', delivered: false, gotBlank: false })).toBe(false);
 	});
 });

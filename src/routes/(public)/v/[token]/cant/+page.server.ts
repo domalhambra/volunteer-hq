@@ -2,6 +2,9 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '../../../../../lib/server/db/client';
 import { fromPersonLink, linkProblem, myShifts } from '../../../../../lib/server/app/volunteer';
+import { and, eq, gte } from 'drizzle-orm';
+import * as schema from '../../../../../lib/server/db/schema';
+import { forOrg } from '../../../../../lib/server/db/scope';
 import { answer } from '../../../../../lib/server/app/book';
 import { addNote } from '../../../../../lib/server/app/personEdit';
 import { appEdits } from '../../../../../lib/server/app/mode';
@@ -70,6 +73,9 @@ export const actions: Actions = {
 		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
 		const { key } = found;
+		// A double tap: already back on the shift is the same done page, with no error box.
+		const now = (await myShifts(getDb(), found.group, found.person.source_key, new Date())).find((x) => x.bookingKey === key);
+		if (now && (now.state === 'booked' || now.state === 'confirmed')) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
 		const done = await answer(getDb(), found.group.id, found.group.time_zone, key, 'putback', { by: `volunteer:${found.person.source_key}`, as: 'volunteer' });
 		if (!done.ok) return fail(400, { error: `${done.why} Pick another spot below.` });
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('You are back on the shift.')}`);
@@ -78,7 +84,10 @@ export const actions: Actions = {
 		const found = await mineOrFail(event.params.token, event.url.searchParams.get('booking') ?? '');
 		if (!found) return fail(404, { error: 'That shift is not on your list.' });
 		const text = String((await event.request.formData()).get('why') ?? '').trim().slice(0, 500);
-		if (text) await addNote(getDb(), found.group.id, `volunteer:${found.person.source_key}`, found.person.source_key, `Could not make a shift: ${text}`);
+		// A double tap: the same note from the same person a moment ago is not added again.
+		const nt = schema.note;
+		const twin = text && (await forOrg(getDb(), found.group.id).select(nt, and(eq(nt.person_key, found.person.source_key), eq(nt.by, `volunteer:${found.person.source_key}`), eq(nt.text, `Could not make a shift: ${text}`), gte(nt.at, new Date(Date.now() - 10 * 60_000))))).length > 0;
+		if (text && !twin) await addNote(getDb(), found.group.id, `volunteer:${found.person.source_key}`, found.person.source_key, `Could not make a shift: ${text}`);
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent('Thank you for telling us.')}`);
 	}
 };

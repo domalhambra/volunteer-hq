@@ -28,6 +28,7 @@ Each section names the file to edit, the test that judges it, and the check that
 - The signed-in pages are under `src/routes/(app)/`, the pages with no sign-in under `src/routes/(public)/`. Each page's load reads through a module in `src/lib/server/app/`; a route never imports a table.
 - A page that changes something guards its action with `changer` from `src/lib/server/app/guard.ts`, so mirror mode answers 403. Add the action to the list in `tests/routes/app.test.ts`, which proves every change is refused before the move and works after it.
 - Look at it with the local preview: `VHQ_DEV=seeded npm run dev`, then open `/schedule`. `?as=viewer` signs in as a viewer; `?dev-move` moves the made-up group over. `VHQ_DEV=crowd` adds 200 made-up people and the records around them, to see the screens at scale and with edge cases. `VHQ_DEV=parity` adds the states a parity check of the calendar mockup needs: sheets in hand and on the way, a stuck run and a dropped shift (`seedParity` in `src/lib/server/dev.ts`).
+- A volunteer action (a POST on `src/routes/(public)/`) must be safe to receive twice: the second press lands on the same page and writes nothing. `tests/routes/doubleSubmit.test.ts` presses each one twice; add a case there for a new action.
 - Keep the interface rules in `CLAUDE.md`: information first, one primary action, body text 18px or larger, controls 36px or taller, no em dashes, no gendered pronouns.
 
 ## Change an email's default words
@@ -66,7 +67,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 - The volunteer's pages are `src/routes/(public)/v/[token]/sheets/` and `src/routes/(public)/v/[token]/report/`; the organizer's are `src/routes/(app)/people/[key]/sheets/` and `src/routes/(app)/people/[key]/report/`, with the forms `SheetsForm.svelte` and `ReportForm.svelte` in `src/lib/components/`.
 - I need more sheets: `src/lib/server/app/moreSheets.ts`, its page `src/routes/(public)/v/[token]/more/`, and the tag rule in `src/lib/schedule/sheetsTag.ts`.
-- The calendar file or Before your shift: `src/lib/schedule/ics.ts`, `src/lib/schedule/beforeShift.ts` (the one list; since the Dec 7 call neither the Booked screen nor the file shows it), the endpoint `src/routes/(public)/v/[token]/calendar.ics/+server.ts`, and the Booked screen in `src/routes/(public)/v/[token]/+page.svelte`.
+- The calendar file or Before your shift: `src/lib/schedule/ics.ts`, the one list in the Email templates booked template (its default `DEFAULT_BEFORE_SHIFT` in `src/lib/schedule/dennisWords.ts`; since the Dec 7 call neither the Booked screen nor the file shows it), the endpoint `src/routes/(public)/v/[token]/calendar.ics/+server.ts`, and the Booked screen in `src/routes/(public)/v/[token]/+page.svelte`.
 - Saving: `src/lib/server/app/sheetPlan.ts` and `src/lib/server/app/report.ts`. The words and the report's next screen: `src/lib/schedule/sheets.ts`. Who holds what: `src/lib/schedule/custody.ts`.
 - The volunteer's follow-up (spec 6) keeps its answers in the address (`src/lib/schedule/followUp.ts`) and writes once, on Send (`sendReport` in `report.ts`), with any ask for more sheets (`askMoreIn` in `moreSheets.ts`) in the same transaction and batch. The band on the scheduling link comes from `reportDue`.
 - Report steps are untracked; only the finished report writes a history line. A save that touches several records shares one `change.batch`.
@@ -123,7 +124,7 @@ Each section names the file to edit, the test that judges it, and the check that
 
 ## Change a buddy request
 
-The matching rule is `src/lib/schedule/buddy.ts`; the save, the person page line and the booking offer are `src/lib/server/app/buddy.ts`; the Updates item is `buddyNeeds` in `src/lib/server/app/needs.ts`. A volunteer never sees a name from People (spec section 9). Tests: `tests/schedule/buddy.test.ts`, `tests/routes/buddy.test.ts`, `tests/app/buddy-synced.test.ts`.
+The matching rule is `src/lib/schedule/buddy.ts`; the save, the person page line and the booking offer are `src/lib/server/app/buddy.ts`; the Updates item is `buddyNeeds` in `src/lib/server/app/needs.ts`. A volunteer never sees a name from People (spec section 9), and the Volunteer Scheduling Page has no friend box of its own (2026-12-09, D6): a volunteer names a buddy only through Want a buddy? at booking. Tests: `tests/schedule/buddy.test.ts`, `tests/routes/buddy.test.ts`, `tests/app/buddy-synced.test.ts`.
 
 Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svelte`, read by the `book` action in `src/routes/(public)/v/[token]/+page.server.ts`; Shifts' Buddy column is `BUDDY_COLUMN` in `src/lib/workbook/shape.ts`, written by `queueWantsBuddyCell` in `src/lib/server/sync/buddyCell.ts`; without it nothing is written and the app keeps the answer. Tests: `tests/app/wantsBuddy.test.ts`.
 
@@ -168,6 +169,7 @@ Want a buddy? at booking: the question is `src/lib/components/BuddyQuestion.svel
 ## Verify before a commit
 
 - Run `npm test && npm run check && npm run build`. All three must pass with clean output.
+- A full `npm test` waits for the machine-wide lock first (`tests/setup/suiteLock.ts`), so only one full suite runs on the Mac at a time, and each run uses at most 4 cores (`VHQ_TEST_WORKERS` changes that). A run that names files, such as `npx vitest run tests/schedule/wards.test.ts`, skips the lock: use one while you work and the full suite once before a commit. Do not make the lock folder by hand; `npm test` takes and gives it back. A lock whose process is gone, or older than 30 minutes, is cleared. `VHQ_SUITE_LOCK=off` skips the lock. The test is `tests/setup/suiteLock.test.ts`.
 - Read the spec section that governs the change: `docs/superpowers/specs/2026-12-03-volunteer-scheduling-design.md`.
 
 ## Deploy

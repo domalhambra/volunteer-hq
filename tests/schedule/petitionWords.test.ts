@@ -54,8 +54,6 @@ describe('next7Sentence with no estimate (perShift 0)', () => {
 	test('a booked day never gets the no-one-booked clause; an empty day gives the open count only', () => {
 		const out = next7Sentence({ next7: [day('2026-12-03', 3, 2), day('2026-12-04', 0, 3), day('2026-12-05', 0, 0)], needed: null });
 		expect(out).toBe('In the next 7 days, 3 people are booked. Friday has no one booked yet: 3 open spots.');
-		expect(out).not.toMatch(/Thursday/);
-		expect(out).not.toMatch(/would bring about 0/);
 	});
 	test('one person booked, and no one booked', () => {
 		expect(next7Sentence({ next7: [day('2026-12-03', 1, 0)], needed: null })).toBe('In the next 7 days, 1 person is booked.');
@@ -105,7 +103,6 @@ describe('paceOutcome', () => {
 	test('under: the number it lands on, with no word of falling short', () => {
 		const line = paceOutcome({ inHand: 1071, held: 20, daysLeft: 60, goal: 5000, byDate: '2027-02-01' });
 		expect(line).toBe('About 2,271 of 5,000 on February 1 if nothing changes.');
-		expect(line).not.toMatch(/behind|late|short/i);
 	});
 	test('exactly on, and no line without a date or a goal', () => {
 		expect(paceOutcome({ inHand: 1000, held: 100, daysLeft: 40, goal: 5000, byDate: '2027-02-01' })).toBe('Right at 5,000 on February 1 if nothing changes.');

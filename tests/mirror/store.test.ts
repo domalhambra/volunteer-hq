@@ -672,17 +672,17 @@ describe('the pipeline restructure columns in the mirror (2026-12-08)', () => {
 		expect((await bookingOn(db, a, 4)).attendance).toBe('late');
 	});
 
-	test('a Buddy name in the workbook is no pairing: the app keeps the typed request, and the booking wants a buddy', async () => {
+	test('a Buddy name in the workbook is no pairing: the app keeps the typed request; since D9-36 the name reads as no answer', async () => {
 		const db = await testDb();
 		const a = await makeOrg(db, 'A');
-		// Row 2: Avery, a legacy name; row 3: Blake, Yes; row 4 (if any) stays blank.
+		// Row 2: Avery, a name (an unknown Buddy word since D9-36); row 3: Blake, Wants Buddy; row 4 (if any) stays blank.
 		let book = withCell('Shifts', 2, 'Buddy', 'Casey Placeholder', wb());
-		book = withCell('Shifts', 3, 'Buddy', 'Yes', book);
+		book = withCell('Shifts', 3, 'Buddy', 'Wants Buddy', book);
 		await applyRead(db, a, read(book), EARLY);
 		const people = await forOrg(db, a).select(schema.person);
 		expect(people.find((p) => p.source_key === AVERY)!.requested_buddy).toBeNull();
 		expect(people.find((p) => p.source_key === 'email:blake@example.org')!.requested_buddy).toBeNull();
-		expect(await bookingOn(db, a, 2)).toMatchObject({ wants_buddy: true });
+		expect(await bookingOn(db, a, 2)).toMatchObject({ wants_buddy: null });
 		expect(await bookingOn(db, a, 3)).toMatchObject({ wants_buddy: true });
 		// The app's own typed request survives a read.
 		await forOrg(db, a).update(schema.person, { requested_buddy: 'Sammy S.' }, eq(schema.person.source_key, AVERY));
@@ -748,10 +748,8 @@ describe('keeping a person when their email changes on People', () => {
 			answers: [{ question: 'Area', answer: 'NW' }]
 		});
 		const personTokenStr = 'a'.repeat(43);
-		const askTokenStr = 'b'.repeat(43);
 		const runnerTokenStr = 'c'.repeat(43);
 		await scopedA.insert(schema.token, { token: personTokenStr, kind: 'person', person_key: AVERY, created_at: NOW });
-		await scopedA.insert(schema.token, { token: askTokenStr, kind: 'ask', person_key: AVERY, booking_key: oldBookingKey, created_at: NOW });
 		await scopedA.insert(schema.token, { token: runnerTokenStr, kind: 'runner', person_key: AVERY, created_at: NOW });
 		const [stack] = await scopedA.insert(schema.sheet_stack, { person_key: AVERY, sheets: 10, opened_at: NOW });
 		await scopedA.insert(schema.sheet_plan, {
@@ -863,7 +861,6 @@ describe('keeping a person when their email changes on People', () => {
 
 		const tokens = await scopedA.select(schema.token);
 		expect(tokens.map((t) => [t.kind, t.token, t.person_key, t.booking_key]).sort()).toEqual([
-			['ask', askTokenStr, NEW_KEY, newBookingKey],
 			['person', personTokenStr, NEW_KEY, null],
 			['runner', runnerTokenStr, NEW_KEY, null]
 		]);

@@ -1,5 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { release, submitOnce } from '../../lib/submitOnce';
 	let { children } = $props();
+	// One press per form (A7): a double press sends one request. Forms still work without script.
+	onMount(() => submitOnce(document, window));
+	afterNavigate(() => release(document));
 </script>
 
 <!-- The frame a volunteer sees: one slim metal bar with the app's name, then the page.

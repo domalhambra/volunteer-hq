@@ -21,11 +21,11 @@ const group = async () => (await db.select().from(schema.org).where(eq(schema.or
 
 // Serial 45995 is Thursday 2025-12-04; 45992 Monday 2025-12-01; 45985 the Monday before.
 const homeData = () => [
-	['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of'],
-	[45985.4, 'Online', null, null, 100, 100, null, 'Starting point, Nov 24: counts in the total, not in any week.', '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994],
-	[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993],
-	[45995.2, 'Paid (estimate)', 130, null, null, 130, 130, null, '', 'Weekly goal', 500],
-	[null, null, null, null, null, null, null, null, '', 'Days out before a pickup is overdue', 7]
+	['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of', 'Setting key'],
+	[45985.4, 'Online', null, null, 100, 100, null, 'Starting point, Nov 24: counts in the total, not in any week.', '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994, 'goal'],
+	[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993, 'deadline'],
+	[45995.2, 'Paid (estimate)', 130, null, null, 130, 130, null, '', 'Weekly goal', 500, null, null, null, null, null, null, 'weekly'],
+	[null, null, null, null, null, null, null, null, '', 'Days out before a pickup is overdue', 7, null, null, null, null, null, null, 'overdue']
 ];
 
 const withHome = async () => {
@@ -129,6 +129,37 @@ describe("the signature numbers, Home's way", () => {
 		expect(n.total).toBe(57);
 	});
 
+	test('a stack verified with no count typed counts once, at its verified count (L-18)', async () => {
+		const wb = makeWorkbook();
+		const sh = wb['Shifts'][0] as string[];
+		wb['Shifts'] = wb['Shifts'].map((r, i) => (i === 0 ? [...r, 'Stack ID'] : [...r, null]));
+		const log = wb['Sheet log'];
+		const lh = log[0] as string[];
+		const set = (id: string, header: string, v: number | null) => {
+			log.find((r) => r[lh.indexOf('ID')] === id)![lh.indexOf(header)] = v;
+		};
+		// S0001 verified only; S0002 counted 19, its shift reported 10; S0003 reported only.
+		set('S0001', 'Signatures counted', null);
+		set('S0001', 'Signatures verified', 28);
+		set('S0002', 'Signatures counted', 19);
+		set('S0003', 'Signatures counted', null);
+		const stackCol = (wb['Shifts'][0] as string[]).indexOf('Stack ID');
+		const rows = wb['Shifts'].slice(1).filter((r) => r[sh.indexOf('Volunteer')]);
+		const circ = sh.indexOf('Signatures reported');
+		['S0001', 'S0002', 'S0003'].forEach((id, i) => {
+			rows[i][stackCol] = id;
+			rows[i][circ] = 10;
+		});
+		for (const r of rows.slice(3)) r[circ] = null;
+		const result = readWorkbook(wb);
+		if (!result.ok) throw new Error('no read');
+		await applyRead(db, orgId, result, new Date('2025-12-04T12:00:00Z'));
+		const n = await homeNumbers(db, await group(), NOW);
+		// The verified stack's reported 10 is not added beside its 28; the counted stack's 19 wins over its reported 10.
+		expect(n.stages).toEqual({ withCirculator: 10, inFieldHands: 19, validated: 28 });
+		expect(n.total).toBe(57);
+	});
+
 	test('this week: shifts dated this week plus changes logged this week; a starting point counts in no week', async () => {
 		await withHome();
 		await db
@@ -138,7 +169,8 @@ describe("the signature numbers, Home's way", () => {
 		const n = await homeNumbers(db, await group(), NOW);
 		expect(n.thisWeek).toBe(10 + 29 + 130);
 		expect(n.weeks.find((w) => w.monday === '2025-11-24')?.fromTyped).toBe(0);
-		expect(n.neededThisWeek).toBe(Math.ceil(n.stillNeeded! / (n.daysLeft! / 7)));
+		// 4,700 still needed over 35 days left, five weeks: 940 a week.
+		expect([n.stillNeeded, n.daysLeft, n.neededThisWeek]).toEqual([4700, 35, 940]);
 	});
 });
 
@@ -278,6 +310,14 @@ describe('the Sheet log stages', () => {
 		expect(stageOf({ ...line, pickedUpOn: '2025-12-01', signaturesCounted: 30, signaturesVerified: 28 }, THU, 7).stage).toBe('Verified');
 	});
 
+	test('the Collected on date alone moves a stack to Collected; a count is the Counted step', () => {
+		// No Delivered on, no Collection scheduled, no count: the date alone (Dom, 2026-12-09).
+		expect(stageOf({ ...line, pickedUpOn: '2025-12-01' }, THU, 7).stage).toBe('Collected');
+		expect(stageOf({ ...line, deliveredOn: '2025-11-20', dueBack: '2025-12-10', pickedUpOn: '2025-12-01' }, THU, 7).stage).toBe('Collected');
+		expect(stageOf({ ...line, pickedUpOn: '2025-12-01', signaturesCounted: 0 }, THU, 7).stage).toBe('Counted');
+		expect(stageOf({ ...line, pickedUpOn: '2025-12-01', signaturesVerified: 28 }, THU, 7).stage).toBe('Verified');
+	});
+
 	test('the due day: Collection scheduled, else the day after the last held shift, else Delivered on plus the overdue days', () => {
 		const out = { ...line, deliveredOn: '2025-11-27' };
 		expect(stageOf(out, THU, 7, '2025-12-05')).toEqual({ stage: 'In use', due: '2025-12-06' });
@@ -288,17 +328,19 @@ describe('the Sheet log stages', () => {
 
 	test('every stack is a card; a next step with nobody set to go is Not assigned', async () => {
 		const cards = await stackCards(db, orgId, THU, 7);
-		expect(cards.length).toBeGreaterThan(0);
-		for (const c of cards) {
-			const step = ['Need sheets', 'Drop-off/pickup scheduled', 'In use', 'Due for pickup', 'Collection scheduled'].includes(c.stage);
-			expect(c.notAssigned).toBe(step && !c.runner);
-		}
+		// Only the stack in use with nobody set to collect is Not assigned; a counted stack has no next step.
+		expect(cards.map((c) => [c.stage, c.runner, c.notAssigned])).toEqual([
+			['Counted', null, false],
+			['Collection scheduled', 'Blake Sample', false],
+			['In use', null, true],
+			['Drop-off/pickup scheduled', 'Volunteer picks up', false]
+		]);
 		const runs = runsAhead(cards, THU);
 		expect(runs.every((c) => c.stage !== 'Collected' && c.stage !== 'Counted' && c.stage !== 'Verified')).toBe(true);
 	});
 
 	/** The fixture read, with Shifts Stack ID naming Casey's stack (S0003) on Casey's Thursday and Saturday shifts. */
-	const readWithStackIds = async (satStatus = 'Asked', sheetLog?: (wb: ReturnType<typeof makeWorkbook>) => ReturnType<typeof makeWorkbook>) => {
+	const readWithStackIds = async (satStatus = 'Tentative', sheetLog?: (wb: ReturnType<typeof makeWorkbook>) => ReturnType<typeof makeWorkbook>) => {
 		let wb = makeWorkbook();
 		const shifts = wb.Shifts;
 		wb = withExtraColumn(wb, 'Shifts', 'Stack ID', shifts[0].length);
@@ -326,13 +368,43 @@ describe('the Sheet log stages', () => {
 		expect(runsAhead(cards, MON)[0].key).toBe('S0003');
 	});
 
+	/** Sets one Sheet log cell of the fixture, by ID and header. */
+	const logCell = (id: string, header: string, v: number | null) => (wb: ReturnType<typeof makeWorkbook>) => {
+		const log = wb['Sheet log'];
+		const h = log[0] as string[];
+		log.find((r) => r[h.indexOf('ID')] === id)![h.indexOf(header)] = v;
+		return wb;
+	};
+
+	test('a card shows the most validated count: verified, else counted, else reported (L-18)', async () => {
+		await readWithStackIds('Asked', (wb) => {
+			// Casey's Thursday shift, on S0003, reported 7.
+			wb.Shifts[3][wb.Shifts[0].indexOf('Signatures reported')] = 7;
+			return wb;
+		});
+		const cards = await stackCards(db, orgId, MON, 7);
+		const sigs = Object.fromEntries(cards.map((c) => [c.key, c.signatures]));
+		// S0001: counted 31 differs from the 30 reported; the count wins. S0002: reported only.
+		// S0003: no Reported on shifts cell, so the shifts on the stack. S0004: none.
+		expect(sigs).toMatchObject({ S0001: 31, S0002: 20, S0003: 7, S0004: null });
+	});
+
+	test('a verified stack shows its verified count; a collected stack with no count shows what was reported', async () => {
+		await readWithStackIds('Asked', (wb) => logCell('S0002', 'Signatures verified', 18)(logCell('S0001', 'Signatures counted', null)(wb)));
+		const cards = await stackCards(db, orgId, MON, 7);
+		const of = (id: string) => cards.find((c) => c.key === id)!;
+		expect(of('S0001')).toMatchObject({ stage: 'Collected', signatures: 30 });
+		// Verified with no count and no Collected on: still Verified, at 18 (the 20 reported is not added).
+		expect(of('S0002')).toMatchObject({ stage: 'Verified', signatures: 18 });
+	});
+
 	test('a Cancelled, Rescheduled or No-show shift is not held: the due day falls back to the last held one', async () => {
 		await readWithStackIds('Cancelled');
 		const cards = await stackCards(db, orgId, MON, 7);
 		expect(cards.find((c) => c.key === 'S0003')).toMatchObject({ stage: 'Due for pickup', due: '2025-12-05' });
 	});
 
-	test('a Sheet log under its old header names gives the same stages', async () => {
+	test('since the changeover cleanup (D9-36), a Sheet log under its old header names does not read', async () => {
 		const OLD: Record<string, string> = {
 			'Drop-off/pickup scheduled': 'Plan to deliver',
 			'Handoff location': 'Deliver to',
@@ -341,9 +413,6 @@ describe('the Sheet log stages', () => {
 			'Who collects': 'Who picks up',
 			'Collect at': 'Pick up at'
 		};
-		await readWithStackIds('Asked', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb));
-		const cards = await stackCards(db, orgId, MON, 7);
-		const stages = Object.fromEntries(cards.map((c) => [c.key, c.stage]));
-		expect(stages).toMatchObject({ S0001: 'Counted', S0002: 'Collection scheduled', S0003: 'Due for pickup', S0004: 'Drop-off/pickup scheduled' });
+		await expect(readWithStackIds('Tentative', (wb) => Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, 'Sheet log', now, old), wb))).rejects.toThrow('no read');
 	});
 });

@@ -5,6 +5,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { makeWorkbook, withSetupForms } from '../fixtures/workbook';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { moveOver } from '../../src/lib/server/app/settings';
 import { personToken } from '../../src/lib/server/app/tokens';
@@ -86,7 +87,9 @@ describe('the own link: the calendar first', () => {
 		expect(t).not.toContain('Nothing is booked yet');
 		expect(body).toMatch(/class="cal[ "]/);
 		// Tell us when you are free and the checkbox list are gone (4.1); the day, time and ward filters came back at the top (2026-12-09).
-		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked']) expect(t).not.toContain(gone);
+		for (const gone of ['Tell us when you are free', 'Showing ', 'Sign me up for the spots I checked', 'None of these work?', 'Show more days', 'Part of town']) expect(t).not.toContain(gone);
+		expect(body).not.toContain('/free/');
+		expect(t).toContain('Day All days Weekdays Weekends Time of day Any Mornings Afternoons Evenings');
 		expect(primaries(body)).toBeLessThanOrEqual(1);
 	});
 
@@ -96,9 +99,9 @@ describe('the own link: the calendar first', () => {
 		expect(data.tray.map((x) => x.key)).toEqual([PLAZA_FRI]);
 		const t = text(body);
 		expect(t).toContain('1 shift picked. Nothing is booked yet.');
-		expect(t).toContain('Never mind, remove this shift');
-		expect(body).toContain(`href="/v/${token}"`);
-		expect(t).toContain('Next');
+		const remove = controls(body).find((c) => c.text === 'Never mind, remove this shift');
+		expect(remove?.attrs.href).toBe(`/v/${token}`);
+		expect(controls(body).some((c) => c.text === 'Next')).toBe(true);
 		expect(primaries(body)).toBe(1);
 	});
 
@@ -190,7 +193,9 @@ describe('the own link: steps', () => {
 		const token = await personToken(db, orgId, DEVON);
 		const { body } = await page(token, `?${q(PLAZA_FRI)}&step=sheets`);
 		expect(body).not.toContain('have=1');
-		expect(body).toMatch(/<button[^>]*formmethod="POST"[^>]*formaction="\?\/book"[^>]*name="have"[^>]*value="1"[^>]*>I already have sheets<\/button>/);
+		const have = controls(body).find((c) => c.text === 'I already have sheets');
+		expect(have?.tag).toBe('button');
+		expect(have?.attrs).toMatchObject({ formmethod: 'POST', formaction: '?/book', name: 'have', value: '1' });
 		// An old Check and book address with have=1 still shows Check and book, and books nothing on its own.
 		const check = await page(token, `?${q(PLAZA_FRI)}&step=check&have=1`);
 		expect(check.data.screen).toBe('check');
@@ -285,7 +290,7 @@ describe('the own link: Book', () => {
 		const plans = await db.select().from(schema.sheet_plan).where(eq(schema.sheet_plan.booking_key, b.source_key));
 		expect(plans.filter((p) => p.has === 'have')).toHaveLength(0);
 		const t = text((await page(token)).body);
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('sheets in hand');
 	});
 
@@ -299,16 +304,7 @@ describe('the own link: Book', () => {
 		expect(t).toContain('That shift is already booked.');
 		expect(t).not.toContain('not open any more');
 	});
-
-	test('a pick that filled up is named and books nothing', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		// Library next week has one spot: someone else takes it first.
-		await db.update(schema.shift).set({ spots: 1 }).where(eq(schema.shift.source_key, LIBRARY_NEXT));
-		await placePerson(db, orgId, ZONE, { personKey: 'email:casey@example.org', shiftKey: LIBRARY_NEXT, source: 'organizer', by: 'x' });
-		const r = await book(token, { pick: [LIBRARY_NEXT] });
-		expect(locationOf(r).searchParams.get('done')).toBe('Thursday 11 Dec at Sample Library filled up before you booked.');
-		expect(await bookingOf(DEVON, LIBRARY_NEXT)).toBeUndefined();
-	});
+	// A pick that filled up: tests/routes/personLinks.test.ts.
 });
 
 describe('the own link: Your shifts and what is kept', () => {
@@ -320,7 +316,7 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(t).toContain('Change to another shift');
 		expect(t).toContain("I can't make it");
 		expect(t).toContain('Book more shifts');
-		expect(body).toContain('Going with a friend?');
+		expect(body).not.toContain('Going with a friend?');
 		const key = (await bookingOf(BLAKE, MARKET_THU)).source_key;
 		expect(body).toContain(`href="/v/${token}?swap=${enc(key)}"`);
 	});
@@ -349,16 +345,6 @@ describe('the own link: Your shifts and what is kept', () => {
 		expect(devon.body).toContain('id="open-spots"');
 		expect(devon.body).toMatch(/class="cal[ "-]/);
 	});
-
-	test('a buddy invitation adds the shift to the tray instead of booking it', async () => {
-		const token = await personToken(db, orgId, DEVON);
-		await db.update(schema.person).set({ requested_buddy: 'devon testwell' }).where(eq(schema.person.source_key, BLAKE));
-		await placePerson(db, orgId, ZONE, { personKey: BLAKE, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
-		const { body } = await page(token);
-		expect(text(body)).toContain('Blake asked to go out with you');
-		expect(body).toContain(`href="/v/${token}?pick=${enc(MARKET_NEXT)}&amp;day=2025-12-11"`);
-		expect(body).not.toContain('action="?/take"');
-	});
 });
 
 describe('the status tag (A5)', () => {
@@ -375,7 +361,7 @@ describe('the status tag (A5)', () => {
 		// Person-level (4.4): the pickup booking reads in hand beside the "have" one.
 		expect(text(plaza)).toContain('Booked, sheets in hand');
 		expect(text(market)).toContain('Booked, sheets in hand');
-		expect(text(body)).not.toContain('sheets on the way');
+		expect(text(body)).not.toContain("we'll call about sheets");
 		// A label only: no button of its own.
 		expect(body).not.toMatch(/<(a|button)[^>]*>\s*Booked, sheets/);
 		const done = await page(token, `?done=${enc(MARKET_NEXT)}`);
@@ -389,7 +375,7 @@ describe('the status tag (A5)', () => {
 		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('a "have" answer followed by an open ask reads on the way for every booking', async () => {
@@ -399,7 +385,7 @@ describe('the status tag (A5)', () => {
 		await book(token, { pick: [MARKET_NEXT], have: '1' });
 		await db.insert(schema.sheet_ask).values({ org_id: orgId, person_key: DEVON, count: 4, how: 'dropoff', asked_at: new Date(Date.now() + 60_000) });
 		const t = text((await page(token)).body);
-		expect(t.match(/Booked, sheets on the way/g)).toHaveLength(2);
+		expect(t.match(/Tentative: we'll call about sheets/g)).toHaveLength(2);
 		expect(t).not.toContain('sheets in hand');
 	});
 
@@ -411,7 +397,7 @@ describe('the status tag (A5)', () => {
 		await db.insert(schema.sheet_run).values({ org_id: orgId, kind: 'delivery', person_key: DEVON, runner: 'Rowan Sample', date: '2025-12-04', sheets: 3, done_at: new Date() });
 		const t = text((await page(token)).body);
 		expect(t.match(/Booked, sheets in hand/g)).toHaveLength(2);
-		expect(t).not.toContain('sheets on the way');
+		expect(t).not.toContain("we'll call about sheets");
 	});
 
 	test('a done delivery turns the tag to in hand; the petition off reads Booked', async () => {
@@ -423,7 +409,7 @@ describe('the status tag (A5)', () => {
 		await db.update(schema.org).set({ petition_on: false }).where(eq(schema.org.id, orgId));
 		const off = text((await page(token)).body);
 		expect(off).not.toContain('sheets in hand');
-		expect(off).not.toContain('sheets on the way');
+		expect(off).not.toContain("we'll call about sheets");
 		expect(off).toContain('Booked');
 	});
 });

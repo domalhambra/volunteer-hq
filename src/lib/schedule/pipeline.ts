@@ -123,6 +123,12 @@ export type LineBooking = {
 	receiptAt: Date | null;
 	/** Who delivers on the open stack, else the Shifts Deliverer, past W11 (`workbookGivers`). */
 	workbookGiver: string | null;
+	/**
+	 * The Sheet log stack this booking's signatures go on (Shifts Stack ID, else
+	 * its sheets plan's stack), with the stack's Signatures counted and verified,
+	 * so a stack's signatures count once (`bestCount`, L-18). Absent: no stack.
+	 */
+	stack?: { key: string; counted: number | null; verified: number | null } | null;
 	plan: LinePlan | null;
 	report: LineReport | null;
 };

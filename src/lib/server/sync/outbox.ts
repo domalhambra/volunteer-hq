@@ -317,9 +317,7 @@ const filled = (v: string | null) => (v ?? '').trim() !== '';
 export const STATUS_OVER = [
 	'tentative',
 	'confirmed, sheets scheduled',
-	'confirmed with sheets',
-	// TODO D9-36 (2026-12-09): remove after the live status migration.
-	'confirmed'
+	'confirmed with sheets'
 ];
 
 /** The Sheet log ID of a booking's stack: its Stack ID, else the stack its sheets plan names. */
@@ -337,8 +335,8 @@ async function stackRowOf(t: Db, orgId: string, b: typeof schema.booking.$inferS
  * reported (With circulator before the rename; `columnOf` finds either), and
  * since the pipeline restructure (2026-12-08) Status Went or No-show from the
  * after-shift check-in. Nothing for a group that does not write its workbook,
- * for a booking with no row ID, or for a booking the app cleared (a no or a
- * lapse: its row reads open again and may be another person's next). The count
+ * for a booking with no row ID, or for a booking the app cleared (a no: its
+ * row reads open again and may be another person's next). The count
  * is skipped once the booking's stack row on the Sheet log has Signatures
  * counted (a later count would be counted twice on Home). Status is written
  * only over a held word (`STATUS_OVER`); any other word is left (typed by hand). A

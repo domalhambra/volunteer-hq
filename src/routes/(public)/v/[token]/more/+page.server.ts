@@ -30,6 +30,6 @@ export const actions: Actions = {
 		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { error: 'Type how many sheets you would like.', typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const done = await askMore(getDb(), found.group, found.person.source_key, { count: n, how: typed.how }, new Date());
-		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, typed.how, done.comingShifts))}`);
+		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, typed.how, done.needSheets))}`);
 	}
 };

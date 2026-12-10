@@ -24,15 +24,21 @@ describe('every page is on the tokens and the materials', () => {
 		expect(pages.filter((f) => /<li[^>]*class="[^"]*\bwho\b/.test(read(f)))).toEqual([]);
 	});
 
-	it('the layouts keep none of the old globals', () => {
+	it('the layouts keep none of the old globals, and the app layout none that materials.css defines', () => {
+		const OLD = ['.ghost', '.dark', '.amberline', '.grid', '.button', '.small', 'button.link', 'main.wide'];
+		const MATERIALS = ['.who', '.pill', '.plus', '.choice', 'fieldset', 'legend', 'ul.plain', 'pre.copy', "input[type='email']"];
 		for (const f of ['src/routes/(app)/+layout.svelte', 'src/routes/+layout.svelte', 'src/routes/(public)/+layout.svelte'])
-			for (const g of ['.ghost', '.dark', '.amberline', '.grid', '.button', '.small', 'button.link', 'main.wide'])
-				expect(read(f), `${f} ${g}`).not.toContain(`:global(${g}`);
+			for (const g of OLD) expect(read(f), `${f} ${g}`).not.toContain(`:global(${g}`);
+		for (const g of MATERIALS) expect(read('src/routes/(app)/+layout.svelte'), g).not.toContain(`:global(${g}`);
 	});
 
-	it('no page style block holds a hex color or a fixed font, padding, margin or gap size', () => {
+	it('no file under src/ but tokens.css holds a hex color', () => {
+		const offenders = sourceFiles('src').filter((f) => !f.endsWith('styles/tokens.css') && /#[0-9a-fA-F]{3,8}\b/.test(read(f)));
+		expect(offenders).toEqual([]);
+	});
+
+	it('no page style block holds a fixed font, padding, margin or gap size', () => {
 		for (const f of pages) {
-			expect(style(f), f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 			expect(style(f), f).not.toMatch(/font-size:\s*[\d.]+(rem|px)/);
 			expect(style(f), f).not.toMatch(/(padding|margin|gap)[^;]*[\d.]+(rem|px)/);
 		}

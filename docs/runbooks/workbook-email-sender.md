@@ -2,7 +2,7 @@
 
 Status: current
 
-This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends five more volunteer emails from the campaign Gmail, using the words on the Email templates tab. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`; the status words and the Emails sent column are in `../superpowers/specs/2026-12-09-shifts-status-build-design.md`.
+This guide is for Dom and Dennis. It puts a second small script into the Volunteer HQ workbook, beside the Welcome email script, that drafts or sends four more volunteer emails from the campaign Gmail, using the words on the Email templates tab, and fills in a fifth, the lost-link email, for you to copy. Nobody has followed it yet. The rules it follows are in `../superpowers/specs/2026-12-09-workbook-email-sender-design.md`; the status words and the Emails sent column are in `../superpowers/specs/2026-12-09-shifts-status-build-design.md`.
 
 Before step 4, Shifts must have the new status words and the **Emails sent** column (live steps 4 to 6 of `../superpowers/plans/2026-12-09-shifts-status-build.md`). Without Emails sent the install stops, and a run sends nothing.
 
@@ -15,8 +15,8 @@ Install the Welcome email script first (`welcome-email-script.md`). This script 
 | You're booked | Within five minutes of a Shifts row with a volunteer reading **Confirmed, sheets scheduled** or **Confirmed with sheets**, before the shift starts, whether typed in the workbook or booked in the app. Tentative gets none. |
 | Day-before reminder | The evening before the shift, from the reminder time, to every held row: Tentative or either confirmed value. One email for all. |
 | How did it go? | From the report time on the morning after the shift, for 5 days, until Status says Went or No-show. |
-| A spot opened up | Only when you ask, from the Volunteer HQ menu. |
 | Your scheduling link | Only when you ask, from the Volunteer HQ menu. |
+| Lost link | Never sent or drafted. Select one People row and pick **Copy lost-link email for this person** from the Volunteer HQ menu: a dialog shows the address, the subject and the email, filled in, to copy into an email. |
 
 **The Emails sent column on Shifts is the record.** Each Shifts email has a chip there: **Confirmation** (You're booked), **Day-before** (the reminder), **After-shift** (How did it go?). The script adds the chip, keeping any others, and a dated line to the cell's note: `Confirmation sent 2026-12-10`, `Day-before drafted 2026-12-11`, `After-shift not sent, Off 2026-12-12`.
 
@@ -24,7 +24,7 @@ Install the Welcome email script first (`welcome-email-script.md`). This script 
 - Clearing a chip sends that email again on the next run, if it is still due (for example, the reminder only until midnight before the shift).
 - If you type a different volunteer over a row that already has chips, clear the chips, or the new person gets none of those emails.
 
-After each email it also adds a chip to the person's **Email Status** cell on People (`4 Booked`, `6 Reminder`, `8 How did it go`, `Spot opened`, `Scheduling link`) with a dated note line, such as `4 Booked drafted 2026-12-10`. That is the person's history; Emails sent on Shifts is what decides.
+**People's Email Status records the Welcome email only** (2026-12-10). This script writes nothing to People: not after a shift email, and not after Your scheduling link. The Welcome script still writes its `Welcome` chip there. Emails sent on Shifts holds every shift email.
 
 **The confirmation move.** When a Sheet log row has a date in **Drop-off/pickup scheduled**, every Shifts row whose Stack ID is that row's ID, whose Status is Tentative and whose shift has not started is set to **Confirmed, sheets scheduled**. The script does this first on every run, so the confirmation goes in the same run. A row with no Stack ID is never moved. To undo a move, clear the date and set the status back; while the date stays, the next run moves the row again.
 
@@ -47,17 +47,20 @@ The emails' subject and email rows are already on the tab. Add these rows below 
 | `booked mode` | `Off` |
 | `reminder mode` | `Off` |
 | `report mode` | `Off` |
-| `ask mode` | `Off` |
 | `link mode` | `Off` |
 | `reminder time` | `5 pm` |
 | `report time` | `9 am` |
 
 `send as` is already there from the Welcome script. Both scripts use it.
 
+Also add the lost-link email's two rows, `lost-link subject` and `lost-link email`, with its words in column C. It takes `{first name}` and must have `{your link}`. It has no mode row: nothing sends it. The app's starting words are under `lost-link` in `src/lib/schedule/templates.ts`.
+
+If the tab still has `ask subject`, `ask email` or `ask mode` rows (A spot opened up, gone 2026-12-10), delete them. Nothing reads them.
+
 About the words, the same as for every email on the tab:
 
 - Fill-ins in curly braces are filled in for each volunteer. The ones each email can use are listed beside it on the tab.
-- There is one Day-before reminder, for Tentative and confirmed alike. It may use `{your link}` or `{yes or no link}`; neither is required.
+- There is one Day-before reminder, for Tentative and confirmed alike. Its starting words end "Plans changed? Tap here: {your link}" and do not ask "Can you still make it?": a date on the Sheet log confirms a shift now. It may still use `{yes or no link}`; neither link is required.
 - `{your link}`, `{yes or no link}` and `{report link}` all become the volunteer's scheduling link (People, Web app link), which opens their Volunteer Scheduling Page. That page has their yes or no for the next shift and, from the day after a shift, "Tell us how it went".
 - A whole line in [square brackets] is left out of the email.
 - If an email's words have a mistake the app would flag, the script sends none of that email and emails you about it. The other emails go on.
@@ -80,7 +83,7 @@ The Volunteer HQ menu is made by `onOpen` in the workbook's own script. A projec
 3. Wrap the menu in `emailsMenuItems_(...)` just before `.addToUi()`. For example, if it reads `ui.createMenu('Volunteer HQ').addItem(...).addItem(...).addToUi();`, make it `emailsMenuItems_(ui.createMenu('Volunteer HQ').addItem(...).addItem(...)).addToUi();`. If the menu is kept in a variable, such as `menu`, add `emailsMenuItems_(menu);` on the line before `menu.addToUi();`.
 4. Save. Back up the workbook's own script first, as for any change to it (`clasp pull`, commit, `clasp version`).
 
-Reload the workbook. The Volunteer HQ menu now ends with a line and **Email: a spot opened up (selected Shifts row)** and **Email: their scheduling link (selected People rows)**.
+Reload the workbook. The Volunteer HQ menu now ends with a line and **Email: their scheduling link (selected People rows)** and **Copy lost-link email for this person**.
 
 ## Step 4. Turn it on (Dennis)
 
@@ -96,11 +99,11 @@ Start with one email, for example You're booked.
 
 1. On Email templates, set `booked mode` to `Draft`.
 2. On Shifts, put a made-up volunteer whose People row has your own email address on an open shift, Status Confirmed with sheets. (Or wait for a real booking.)
-3. Within five minutes the draft is in the campaign Gmail's Drafts, the row's Emails sent shows `Confirmation` with a dated note, and that person's Email Status shows `4 Booked`. Read the draft and check the link opens.
+3. Within five minutes the draft is in the campaign Gmail's Drafts, and the row's Emails sent shows `Confirmation` with a dated note. That person's Email Status on People does not change. Read the draft and check the link opens.
 4. Delete the draft and undo the test booking, clearing its Emails sent chip too, so the spot starts blank.
 5. When the drafts look right, set `booked mode` to `Send`.
 
-Then do the same for each of the others, one at a time. For A spot opened up, select an open Shifts row, pick **Email: a spot opened up** from the Volunteer HQ menu, and type one or more names as they are on People, with commas between them. For the scheduling link, select one or more People rows and pick **Email: their scheduling link**. Both ask before they draft or send.
+Then do the same for each of the others, one at a time. For the scheduling link, select one or more People rows and pick **Email: their scheduling link**. It asks before it drafts or sends. For a volunteer who lost their link, select their People row and pick **Copy lost-link email for this person**; it only shows the email to copy.
 
 ## How to stop it
 
@@ -112,8 +115,31 @@ The script emails the running account, at most once a day, when it cannot do som
 
 Open **Executions** in Apps Script to see each run's log: how many were sent, drafted, marked without an email, and held, with the Shifts row numbers of any held, and why (no People row with that name, two rows with that name, no email, no Web app link yet).
 
+## Address check
+
+Lea asked for it; Dom approved it as **read and flag only**. On each timed run, after the emails and inside the same lock, the script looks up People's **Home address** (found by its header) with Apps Script's built-in Maps geocoder, held to Washington, DC (`setBounds` south 38.79, west -77.12, north 39.00, east -76.90, and `setRegion('us')`). An address is fine when the first result is in Washington, DC (state `DC`). An address with no result, or a first result outside DC, is flagged. Blank addresses are skipped.
+
+- **It never edits an address.** It writes nothing to People. It writes only its own hidden tab and its own Script Properties.
+- **The helper tab.** `Address check`, hidden, made by the script when it is missing. Row 1 is `Row` and `Problem`. Each run rewrites row 2 and down: one row per flagged People row, with the People row number and "Home address not found in Washington, DC" or "Home address is outside Washington, DC". No address, name or other cell value goes on it. Do not type on it.
+- **The cache.** One Script Property per address, `emailsAddress:` and the SHA-256 of the address (trimmed, lowercased, spaces made one) in hex. Its value is `ok`, `none` or `outside` and the date checked, such as `outside|2026-12-10`. A cached address is not looked up again, so a corrected address on People is looked up on the next run (it hashes differently), and the old key is dropped once no People row has that address.
+- **The cap.** At most 40 new look-ups per run, so one run stays well inside the geocoder's daily quota. The rest wait for the next run, and are not flagged until they are looked up. If the geocoder gives no answer (a quota or a refusal), the run stops looking up and tries again later.
+- **Logs.** Counts only: addresses, looked up, flagged, waiting. An error is logged by its kind. A failure in the address check never stops or fails the email run.
+- **Scopes.** Google's reference for the Maps `Geocoder` lists no authorization scope, so `appsscript.json` is unchanged. Confirm at the live install that the run asks for nothing new.
+
+### Turn it on
+
+1. In Apps Script, open **Project Settings**, then **Script Properties**, and add `addressCheckOn` with the value `yes`. Any other value, or no property, keeps it off. To stop it, set it to `no` or delete it.
+2. Within five minutes the hidden `Address check` tab appears. **Executions** shows a line like "address check, 120 addresses, 40 looked up, 3 flagged, 80 waiting for a later run."
+3. **Problems tab (Dom, on the live workbook):** add a block to the H4 formula that lists `Address check` rows as tab People, the row number, and the Problem sentence. The block, in the style of the others, with who and date blank:
+
+```
+IFERROR(FILTER(HSTACK(IF('Address check'!A2:A<>"","People"),'Address check'!A2:A,IF('Address check'!A2:A<>"",""),IF('Address check'!A2:A<>"",""),'Address check'!B2:B),'Address check'!A2:A<>""))
+```
+
+Join it into H4 the same way the neighboring blocks are joined, and handle an empty result the way they do (an empty list must not add a blank row of the wrong width). Snapshot Problems before and diff after, as for any Problems change.
+
 ## Testing on a copy
 
 As for the Welcome script: make a copy of the workbook from your own account, fill People with made-up rows only (never a copy with real volunteers in it), set `send as` to your own address, follow steps 1 to 5, and type made-up Web app links yourself, since the copy is not connected to the app. Try a booking, a confirmation move (a Tentative booking with a Stack ID, then a date in that Sheet log row's Drop-off/pickup scheduled), a cleared chip, a reminder (set `reminder time` to a few minutes from now and book someone for tomorrow), a report (book someone for yesterday after installing), each mode, and a template with `{sheets link}` in You're booked (nothing drafted, one email to you).
 
-The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts`, by `npm test`.
+The script's rules are tested in Node, in `../../tests/appsScript/emails.test.ts` and, for the address check, `../../tests/appsScript/addressCheck.test.ts`, by `npm test`.

@@ -97,11 +97,6 @@ describe('updatesFor', () => {
 		expect(items[0].words).toMatch(/^.+'s stack on the Sheet log changed\. The app stopped writing to it\.$/);
 	});
 
-	test('every item has a kind from its id', async () => {
-		const { items } = await needsFor(db, await group(), WED_EVENING);
-		for (const i of items) expect(i.kind).toBe(needKind(i.id));
-	});
-
 	test('lines group by date in the group zone, newest day first', async () => {
 		// 03:00 UTC on Dec 4 is still Dec 3 in New York.
 		await addChange(new Date('2025-12-04T03:00:00Z'), 'Late Wednesday.');

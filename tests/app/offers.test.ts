@@ -5,7 +5,6 @@ import { dismissMessage, markSent, offers, undoSent, type Offer } from '../../sr
 import { movePerson } from '../../src/lib/server/app/book';
 import { applyRead } from '../../src/lib/server/mirror/store';
 import { forOrg } from '../../src/lib/server/db/scope';
-import { byDue } from '../../src/lib/schedule/due';
 import { readWorkbook } from '../../src/lib/workbook/read';
 import { TABS, type Cell, type Workbook } from '../../src/lib/workbook/shape';
 import { makeWorkbook } from '../fixtures/workbook';
@@ -391,11 +390,10 @@ describe('the list', () => {
 	test('is sorted, with the reminder due tonight before a report', async () => {
 		await readAgain(grown(), SECOND_READ);
 		const os = await list(THU_NOON);
-		for (let i = 1; i < os.length; i++) expect(byDue(os[i - 1], os[i])).toBeLessThanOrEqual(0);
-		const r = os.findIndex((o) => o.message.kind === 'reminder');
-		const rep = os.findIndex((o) => o.message.kind === 'report');
-		expect(r).toBeGreaterThan(-1);
-		expect(rep).toBeGreaterThan(-1);
-		expect(r).toBeLessThan(rep);
+		expect(os.map((o) => [o.message.kind, o.due.words])).toEqual([
+			['booked', 'Send now'],
+			['reminder', 'Send before 8 pm today'],
+			['report', '5 days left to ask']
+		]);
 	});
 });

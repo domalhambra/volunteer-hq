@@ -57,27 +57,24 @@ describe('the Today board', () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const keys = (await todayBoard(db, await group(), NOW)).map((t) => t.key);
 		expect(keys).toEqual(['call', 'new', 'open', 'priority', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
-	});
-});
-
-describe('the Today panel and the Pipeline (PF24)', () => {
-	test('the Today panel gains one line and nothing else', async () => {
+		// The Pipeline adds one line under the tiles, not a tile (PF24): no one is late in the seeded group,
+		// and a made-up sign-up from two months back that nobody called makes one.
 		const { pipelineLate } = await import('../../src/lib/server/app/pipeline');
-		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
-		const tiles = await todayBoard(db, await group(), NOW);
-		expect(tiles.map((t) => t.key)).toEqual(['call', 'new', 'open', 'priority', 'runs', 'overdue', 'still-out', 'phone', 'fix']);
-		const late = await pipelineLate(db, await group(), NOW);
-		expect(Number.isInteger(late)).toBe(true);
-		expect(late).toBeGreaterThanOrEqual(0);
+		expect(await pipelineLate(db, await group(), NOW)).toBe(0);
+		await db.insert(schema.person).values({ org_id: orgId, source_key: 'late-one', source_row: 90, name: 'Morgan Latecomer', is_new: true });
+		await db.insert(schema.signup_answer).values({ org_id: orgId, source_key: 'su-late', source_row: 90, tab: 'Signups', person_key: 'late-one', submitted_on: '2025-10-01', answers: [] });
+		const withLate = await todayBoard(db, await group(), NOW);
+		expect(withLate.map((t) => t.key)).toEqual(keys);
+		expect(await pipelineLate(db, await group(), NOW)).toBe(1);
 	});
 });
 
 describe('the signature total on the Today panel (Dom, 2026-12-06)', () => {
 	// Made-up Home data: a goal of 5000, Online 129 and Paid (estimate) 130 now.
 	const homeData = () => [
-		['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of'],
-		[45985.4, 'Online', null, null, 100, 100, null, null, '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994],
-		[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993]
+		['When', 'Source', 'With circulator', 'In field hands', 'Validated', 'Total', 'Change', 'Note', '', 'Setting', 'Value', '', 'Source now', 'Now with circulator', 'Now in field hands', 'Now validated', 'Now as of', 'Setting key'],
+		[45985.4, 'Online', null, null, 100, 100, null, null, '', 'Signature goal', 5000, '', 'Online', null, null, 129, 45994, 'goal'],
+		[45994.6, 'Online', null, null, 129, 129, 29, null, '', 'Goal deadline', 46030, '', 'Paid (estimate)', 130, null, null, 45993, 'deadline']
 	];
 
 	test('with the petition off there is no line', async () => {

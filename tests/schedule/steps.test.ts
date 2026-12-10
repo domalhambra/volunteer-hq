@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { STEPS, isStep, stepOf } from '../../src/lib/schedule/steps';
-import { LATE } from '../../src/lib/schedule/custody';
 
 describe('steps', () => {
 	it('lists the four steps in order with their names', () => {
@@ -26,16 +25,11 @@ describe('steps', () => {
 		expect(stepOf('changed')).toBe('confirm');
 		expect(stepOf('reminder')).toBe('remind');
 		expect(stepOf('report')).toBe('after');
-		expect(stepOf('ask')).toBeNull();
 		expect(stepOf('week')).toBeNull();
 	});
 
 	it('knows a step slug', () => {
 		expect(isStep('after')).toBe(true);
 		expect(isStep('nope')).toBe(false);
-	});
-
-	it('asks for a report for 5 days', () => {
-		expect(LATE.reportAskDays).toBe(5);
 	});
 });

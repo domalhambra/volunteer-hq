@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { PersonOnShift, ShiftView } from '../../src/lib/server/app/schedule';
-import { ARRANGE_HEADING, groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
+import { groupPetition, needKind, needsYou, notNowUntil, type NeedItem } from '../../src/lib/schedule/needs';
 
 const ZONE = 'America/New_York';
 
@@ -163,16 +163,12 @@ describe('needs you', () => {
 		expect(run([pencilled], '2025-12-03T15:00:00Z', 'moved')[0].words).not.toContain('workbook');
 	});
 
-	test('the kind comes from the id prefix', () => {
-		expect(needKind('pencil:b1')).toBe('answers');
-		expect(needKind('unanswered:b1')).toBe('answers');
-		expect(needKind('opened:s1')).toBe('opened');
-		expect(needKind('petition-held:k:2025-11-01')).toBe('petition');
-		expect(needKind('after:s1')).toBe('after');
-		expect(needKind('fallback:b1')).toBe('fallback');
-		expect(needKind('sheets-none:b1')).toBe('sheets');
-		expect(needKind('sheets-unlogged:email:avery@example.org')).toBe('sheets');
-		expect(run([pencilled], '2025-12-03T15:00:00Z')[0].kind).toBe('answers');
+	test('each item is filed under the Updates group it belongs to', () => {
+		const kinds = (items: NeedItem[]) => items.map((i) => i.kind);
+		expect(kinds(run([pencilled], '2025-12-03T15:00:00Z', 'moved'))).toEqual(['answers']);
+		expect(kinds(run([unanswered], '2025-12-04T02:01:00Z', 'moved'))).toEqual(['answers']);
+		expect(kinds(run([shift({ gone: [person({ state: 'cancelled' })] })], '2025-12-02T12:00:00Z'))).toEqual(['opened']);
+		expect(kinds(run([shift({ people: [person({ state: 'confirmed' })] })], '2025-12-05T12:00:00Z', 'moved'))).toEqual(['after']);
 	});
 
 	test('getting signatures back has its own kinds: reports to chase, signatures to collect, sheets coming', () => {
@@ -194,10 +190,6 @@ describe('needs you', () => {
 			['sheets-none:b2', false],
 			['sheets-none:b3', false]
 		]);
-	});
-
-	test('the window is named one way', () => {
-		expect(ARRANGE_HEADING).toBe('Sheets to distribute (next 7 days)');
 	});
 
 	test('nearest shift first, and Not now hides an item', () => {

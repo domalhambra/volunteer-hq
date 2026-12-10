@@ -6,6 +6,7 @@ import * as schema from '../../src/lib/server/db/schema';
 import { findByPhoneOrEmail } from '../../src/lib/server/app/volunteer';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { controls, elements } from '../helpers/html';
 import { eventFor, jar, outcome } from '../helpers/event';
 import { placePerson } from '../../src/lib/server/app/book';
 import { makeWorkbook, withExtraColumn, withSetupForms } from '../fixtures/workbook';
@@ -183,8 +184,12 @@ describe('the sign-up link finds the person, then sends them to their own link (
 			expect(t, mode).toContain(WORDS.notFound);
 			expect(t, mode).toContain('nobody@example.org is not on our volunteer list.');
 			expect(t, mode).toContain('Check it and try again. If you are new, fill in the volunteer sign-up form first. An organizer then sends you your scheduling link.');
-			expect(body, mode).toMatch(/<form method="POST">\s*<input type="hidden" name="who" value="nobody@example.org"\/?>\s*<input type="hidden" name="retry" value="1"\/?>[\s\S]*?<button type="submit" class="key key-primary"[^>]*>(<!---->)?Try again/);
-			expect(body, mode).toMatch(new RegExp(`<a [^>]*href="${SETUP}"[^>]*>Open the volunteer sign-up form</a>`));
+			const retry = elements(body, 'form').find((f) => controls(f.html).some((c) => c.text === 'Try again'));
+			expect(retry?.attrs.method, mode).toBe('POST');
+			const fields = Object.fromEntries(elements(retry!.html, 'input').map((i) => [i.attrs.name, i.attrs.value]));
+			expect(fields, mode).toEqual({ who: 'nobody@example.org', retry: '1' });
+			expect(controls(retry!.html).find((c) => c.text === 'Try again')?.attrs.type, mode).toBe('submit');
+			expect(controls(body).find((c) => c.text === 'Open the volunteer sign-up form')?.attrs.href, mode).toBe(SETUP);
 			expect(primaries(body), mode).toBe(1);
 		}
 	});
@@ -252,7 +257,9 @@ describe('the sign-up link finds the person, then sends them to their own link (
 		const token = location.split('/')[2].split('?')[0];
 		const data = (await own.load((await eventFor(db, orgId, { params: { token }, path: location, signedOut: true })) as never)) as Record<string, unknown>;
 		expect(data).not.toHaveProperty('setupNeeded');
-		expect(data.days).toBeDefined();
+		const days = data.days as { date: string; state: string }[];
+		expect(days.length).toBeGreaterThan(0);
+		expect(days.some((d) => d.state === 'open')).toBe(true);
 	});
 
 	test('the sign-up link never creates a person or books a spot, in any mode, whatever is posted (spec 5)', async () => {
@@ -780,7 +787,7 @@ describe('the sign-up form asks the buddy question (Dec 8)', () => {
 		const rowan = await personOf('rowan@example.org');
 		expect((await bookingOf(rowan.source_key)).wants_buddy).toBe(true);
 		expect(rowan.requested_buddy).toBeNull();
-		expect(yes.buddy).toBe("Thanks. We'll try to pair you with a buddy.");
+		expect(yes.buddy).toBe("Thanks. If another volunteer is free for the same shift, we'll try to pair you up.");
 		const no = await signUp({ name: 'Sky Example', email: 'sky@example.org', shift: PLAZA_FRI, buddy: 'no', mate: 'Ignored Name' });
 		const sky = await personOf('sky@example.org');
 		expect((await bookingOf(sky.source_key)).wants_buddy).toBe(false);

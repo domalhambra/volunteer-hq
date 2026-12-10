@@ -4,6 +4,8 @@ import Home from '../../src/routes/+page.svelte';
 import Privacy from '../../src/routes/privacy/+page.svelte';
 import Terms from '../../src/routes/terms/+page.svelte';
 
+import { textOf } from '../helpers/html';
+
 const text = (page: typeof Home) => render(page).body.replace(/<!--[^>]*-->/g, '');
 const CONTACT = 'mailto:badwaterguidance@gmail.com';
 
@@ -30,7 +32,10 @@ describe('the privacy and terms pages', () => {
 	});
 
 	it('says how to have information deleted', () => {
-		expect(text(Privacy)).toMatch(/deleted/);
+		const words = textOf(render(Privacy).body);
+		expect(words).toContain(
+			'Seeing or deleting your information To see what the app holds about you, correct it or have it deleted, write to badwaterguidance@gmail.com. You will get an answer within 30 days.'
+		);
 	});
 
 	it('names the District of Columbia as the governing law', () => {

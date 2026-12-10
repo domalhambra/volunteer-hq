@@ -15,7 +15,7 @@ var EMAILS_FILL_INS = [
 	'first name', 'shift', 'place', 'date', 'day', 'time', 'start time', 'when',
 	'your link', 'yes or no link', 'form link', 'sheets link', 'report link',
 	'sheets line', 'with line', 'old shift', 'new shift', 'week',
-	'volunteer', 'runner', 'runs link', 'schedule', 'long date', 'sheets'
+	'volunteer', 'runner', 'runs link', 'schedule', 'sheets'
 ];
 
 /** Several lines, so not for a subject. */
@@ -25,46 +25,44 @@ var EMAILS_MANY_LINE = ['shift', 'new shift', 'schedule'];
 var EMAILS_LINK_FILL_INS = ['your link', 'yes or no link', 'form link', 'sheets link', 'report link', 'runs link'];
 
 /**
- * The emails this script sends, by their Email templates key. `may` and `must`
- * are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the Shifts
- * row's Emails sent cell, the no-repeat record; null for an email that goes only
- * when an organizer asks from the menu. `chip` is People's Email Status chip.
+ * The emails this script handles, by their Email templates key. `may` and
+ * `must` are the app's (EMAILS in templates.ts). `shiftChip` is the chip on the
+ * Shifts row's Emails sent cell, the no-repeat record; null for an email that
+ * goes only when an organizer asks from the menu. People's Email Status records
+ * the Welcome email only (2026-12-10), so no email here writes to it.
+ * `lost-link` is never sent or drafted: the People menu shows it to copy, and
+ * its mode row is not read.
  */
 var EMAILS_KINDS = {
 	booked: {
 		name: "You're booked",
 		may: ['first name', 'shift', 'place', 'date', 'time', 'your link'],
 		must: [],
-		shiftChip: 'Confirmation',
-		chip: '4 Booked'
+		shiftChip: 'Confirmation'
 	},
 	reminder: {
 		name: 'Day-before reminder',
 		may: ['first name', 'shift', 'place', 'start time', 'time', 'sheets line', 'with line', 'yes or no link', 'your link'],
 		must: [],
-		shiftChip: 'Day-before',
-		chip: '6 Reminder'
+		shiftChip: 'Day-before'
 	},
 	report: {
 		name: 'How did it go?',
 		may: ['first name', 'place', 'when', 'report link'],
 		must: ['report link'],
-		shiftChip: 'After-shift',
-		chip: '8 How did it go'
-	},
-	ask: {
-		name: 'A spot opened up',
-		may: ['first name', 'place', 'date', 'long date', 'time', 'yes or no link'],
-		must: ['yes or no link'],
-		shiftChip: null,
-		chip: 'Spot opened'
+		shiftChip: 'After-shift'
 	},
 	link: {
 		name: 'Your scheduling link',
 		may: ['first name', 'your link'],
 		must: ['your link'],
-		shiftChip: null,
-		chip: 'Scheduling link'
+		shiftChip: null
+	},
+	'lost-link': {
+		name: 'Lost link',
+		may: ['first name', 'your link'],
+		must: ['your link'],
+		shiftChip: null
 	}
 };
 
@@ -92,9 +90,7 @@ var EMAILS_DEFAULT_REPORT_MINUTES = 9 * 60;
 var EMAILS_TENTATIVE = 'tentative';
 var EMAILS_CONFIRMED_WORDS = [
 	'confirmed, sheets scheduled',
-	'confirmed with sheets',
-	// TODO(2026-12-09): remove legacy "Confirmed" at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
-	'confirmed'
+	'confirmed with sheets'
 ];
 
 /** The Status the confirmation move writes. */
@@ -105,17 +101,15 @@ var EMAILS_CONFIRMED_SCHEDULED = 'Confirmed, sheets scheduled';
  * the old names after it.
  */
 var EMAILS_HEADERS = {
-	people: { name: 'Name', email: 'Email', link: 'Web app link', stamp: 'Email Status' },
-	peopleStampOld: 'Welcome email sent',
+	people: { name: 'Name', email: 'Email', link: 'Web app link' },
 	shifts: { date: 'Date', start: 'Start', end: 'End', time: 'Time', location: 'Location', volunteer: 'Volunteer', status: 'Status', stackId: 'Stack ID', sent: 'Emails sent' },
 	places: { name: 'Name', address: 'Address' },
-	// TODO(2026-12-09): drop the old names Plan to deliver and Deliver to at live step 15 (changeover cleanup) of docs/superpowers/plans/2026-12-09-shifts-status-build.md.
 	sheetLog: {
 		id: 'ID',
 		sheets: 'Sheets',
-		plan: ['Drop-off/pickup scheduled', 'Plan to deliver'],
+		plan: 'Drop-off/pickup scheduled',
 		who: 'Who delivers',
-		to: ['Handoff location', 'Deliver to'],
+		to: 'Handoff location',
 		delivered: 'Delivered on'
 	}
 };
@@ -436,10 +430,9 @@ function emailsColumns_(headerRow, wanted) {
 	return out;
 }
 
-/** People's columns. `missing` lists the headers not found; Email Status may also be Welcome email sent. */
+/** People's columns. `missing` lists the headers not found. */
 function emailsPeopleColumns(headerRow) {
 	var c = emailsColumns_(headerRow, EMAILS_HEADERS.people);
-	if (c.stamp < 0) c.stamp = (headerRow || []).map(emailsNorm_).indexOf(emailsNorm_(EMAILS_HEADERS.peopleStampOld));
 	c.missing = Object.keys(EMAILS_HEADERS.people)
 		.filter(function (k) { return c[k] < 0; })
 		.map(function (k) { return EMAILS_HEADERS.people[k]; });
@@ -527,7 +520,7 @@ function emailsHeld_(shift) {
 	return !!shift && shift.volunteer !== '' && (shift.status === EMAILS_TENTATIVE || EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0);
 }
 
-/** Confirmed: held, with Status "Confirmed, sheets scheduled", "Confirmed with sheets" or legacy "Confirmed". */
+/** Confirmed: held, with Status "Confirmed, sheets scheduled", or "Confirmed with sheets". */
 function emailsConfirmed_(shift) {
 	return emailsHeld_(shift) && EMAILS_CONFIRMED_WORDS.indexOf(shift.status) >= 0;
 }
@@ -574,7 +567,7 @@ function emailsReadPeople(grid) {
 }
 
 /**
- * The People row for a name: { ok: true, index, row, name, email, link, stamp }
+ * The People row for a name: { ok: true, index, row, name, email, link }
  * or { ok: false, why: 'no-person' | 'two-people' }. `row` is the 1-based sheet row.
  */
 function emailsFindPerson(people, name) {
@@ -590,8 +583,7 @@ function emailsFindPerson(people, name) {
 		row: i + 1,
 		name: emailsTrim_(cells[c.name]),
 		email: emailsTrim_(cells[c.email]),
-		link: emailsTrim_(cells[c.link]),
-		stamp: c.stamp >= 0 ? cells[c.stamp] : ''
+		link: emailsTrim_(cells[c.link])
 	};
 }
 
@@ -611,8 +603,7 @@ function emailsReadAddresses(grid) {
 /**
  * Sheet log rows by ID, for the reminder's sheets line and the confirmation
  * move. `tab` is { values, display } like Shifts: Drop-off/pickup scheduled
- * (once Plan to deliver) is read as a date into `plan`; Handoff location (once
- * Deliver to) is `to`.
+ * is read as a date into `plan`; Handoff location is `to`.
  */
 function emailsReadStacks(tab) {
 	var values = (tab && tab.values) || [];
@@ -685,7 +676,7 @@ function emailsPartners_(shift, shifts) {
 function emailsValues(key, person, shift, ctx) {
 	var link = person.link || null;
 	var v = { 'first name': emailsFirst_(person.name) };
-	if (key === 'link') {
+	if (key === 'link' || key === 'lost-link') {
 		v['your link'] = link;
 		return v;
 	}
@@ -707,10 +698,6 @@ function emailsValues(key, person, shift, ctx) {
 	} else if (key === 'report') {
 		v.when = emailsWhenWords(shift.date, ctx.today);
 		v['report link'] = link;
-	} else if (key === 'ask') {
-		v.date = emailsShortDateWords(shift.date);
-		v['long date'] = emailsDateWords(shift.date);
-		v['yes or no link'] = link;
 	}
 	return v;
 }
@@ -848,31 +835,9 @@ function emailsPlan(input) {
 /* ---------- The menu emails ---------- */
 
 /**
- * A spot opened up, asked from the menu on one selected Shifts row, to the
- * People names typed (commas between names). Returns { error } with words for
- * the organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
- * The open spot is a row with no Volunteer whose shift has not started.
- */
-function emailsAskPlan(input) {
-	var t = input.templates.emails.ask;
-	var shift = input.shift;
-	if (t.mode === 'off') return { error: 'A spot opened up is Off on Email templates (ask mode).' };
-	var problem = emailsCheckTemplate('ask', t);
-	if (problem) return { error: problem.words };
-	if (!input.sendAsOk) return { error: 'The script is not running as the send as address on Email templates.' };
-	if (!shift) return { error: 'Pick one Shifts row with a date and a start time.' };
-	if (shift.volunteer) return { error: 'That Shifts row has a volunteer. Pick an open spot.' };
-	if (!emailsNotStarted_(shift, input.now)) {
-		return { error: 'That shift has already started.' };
-	}
-	var names = String(input.names || '').split(',').map(emailsTrim_).filter(function (n) { return n !== ''; });
-	if (!names.length) return { error: 'Type at least one name, as it is on People.' };
-	return emailsMenuPeople_('ask', names, input, shift);
-}
-
-/**
  * Your scheduling link, asked from the menu on the selected People rows
- * (`rows`: 1-based sheet rows). Same result shape as emailsAskPlan.
+ * (`rows`: 1-based sheet rows). Returns { error } with words for the
+ * organizer, or { emails: [{ person, mail }], skipped: [{ name, why }] }.
  */
 function emailsLinkPlan(input) {
 	var t = input.templates.emails.link;
@@ -888,10 +853,10 @@ function emailsLinkPlan(input) {
 		if (!emailsBlank_(cells[c.name])) names.push(cells[c.name]);
 	});
 	if (!names.length) return { error: 'Pick one or more People rows with a name.' };
-	return emailsMenuPeople_('link', names, input, null);
+	return emailsMenuPeople_('link', names, input);
 }
 
-function emailsMenuPeople_(key, names, input, shift) {
+function emailsMenuPeople_(key, names, input) {
 	var t = input.templates.emails[key];
 	var out = { emails: [], skipped: [] };
 	var seen = {};
@@ -901,11 +866,70 @@ function emailsMenuPeople_(key, names, input, shift) {
 		var person = emailsFindPerson(input.people, name);
 		if (!person.ok) return out.skipped.push({ name: emailsTrim_(name), why: person.why });
 		if (!person.email) return out.skipped.push({ name: person.name, why: 'no-email' });
-		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, shift, { today: input.now.date }));
+		var mail = emailsRender(t.subject, t.body, emailsValues(key, person, null, { today: input.now.date }));
 		if (!mail) return out.skipped.push({ name: person.name, why: 'no-link' });
 		out.emails.push({ person: person, mail: { to: person.email, subject: mail.subject, body: mail.body } });
 	});
 	return out;
+}
+
+/**
+ * The lost-link email for one selected People row (`row`: the 1-based sheet
+ * row), filled in to copy. It is never sent or drafted, so its mode and the
+ * send as address do not matter. Returns { error } with words for the
+ * organizer, or { mail: { to, subject, body } }; `to` is blank when People has
+ * no email address for the person.
+ */
+function emailsLostLinkPlan(input) {
+	var t = input.templates.emails['lost-link'];
+	var problem = emailsCheckTemplate('lost-link', t);
+	if (problem) return { error: problem.words };
+	if (!input.row || input.row < 2) return { error: 'Select one People row with a name.' };
+	var cells = input.people.values[input.row - 1] || [];
+	var c = input.people.columns;
+	if (emailsBlank_(cells[c.name])) return { error: 'Select one People row with a name.' };
+	var person = {
+		name: emailsTrim_(cells[c.name]),
+		email: emailsTrim_(cells[c.email]),
+		link: emailsTrim_(cells[c.link])
+	};
+	var mail = emailsRender(t.subject, t.body, emailsValues('lost-link', person, null, { today: input.now ? input.now.date : '' }));
+	if (!mail) return { error: 'This person has no Web app link on People yet, so there is no link to give.' };
+	return { mail: { to: person.email, subject: mail.subject, body: mail.body } };
+}
+
+/** Text made safe to put inside HTML. */
+function emailsHtml_(text) {
+	return String(text === undefined || text === null ? '' : text)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
+/**
+ * The lost-link dialog's HTML: the address, the subject and the email, each in
+ * a read-only box to copy, and a line saying nothing was sent. Every value is
+ * escaped.
+ */
+function emailsLostLinkHtml(mail) {
+	var to = mail.to
+		? '<label>To<input readonly value="' + emailsHtml_(mail.to) + '"></label>'
+		: '<p>People has no email address for this person.</p>';
+	return (
+		'<!DOCTYPE html><html><head><base target="_top"><style>' +
+		'body{font-family:Arial,sans-serif;font-size:14px;margin:12px}' +
+		'label{display:block;margin:0 0 12px;font-weight:bold}' +
+		'input,textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:normal}' +
+		'</style></head><body>' +
+		'<p>Nothing was sent. Copy these into an email to the volunteer.</p>' +
+		to +
+		'<label>Subject<input readonly value="' + emailsHtml_(mail.subject) + '"></label>' +
+		'<label>Email<textarea readonly rows="12">' + emailsHtml_(mail.body) + '</textarea></label>' +
+		'<script>document.querySelectorAll("input,textarea").forEach(function(e){e.addEventListener("focus",function(){e.select();});});</script>' +
+		'</body></html>'
+	);
 }
 
 /** The words for a hold or skip reason, for logs and dialogs. */
@@ -920,15 +944,175 @@ var EMAILS_WHY_WORDS = {
 	'no-link': 'no Web app link on People yet'
 };
 
-/** The People Email Status note line for one email: "4 Booked sent 2026-12-10". */
-function emailsNoteFor(key, outcome, isoDate) {
-	return EMAILS_KINDS[key].chip + ' ' + outcome + ' ' + isoDate;
-}
-
 /**
  * The Shifts Emails sent note line for one email: "Confirmation sent 2026-12-10",
  * "Day-before drafted 2026-12-11", "After-shift not sent, Off 2026-12-12".
  */
 function emailsShiftNoteFor(key, outcome, isoDate) {
 	return EMAILS_KINDS[key].shiftChip + ' ' + outcome + ' ' + isoDate;
+}
+
+/* ---------- The address check: read and flag only ---------- */
+
+/*
+ * Each run can check People's Home address with the Maps geocoder, held to
+ * Washington, DC, and list each People row whose address is not found in DC
+ * or is outside it, on a hidden tab named Address check. It never changes an
+ * address or any People cell. These rules see row numbers, hashes and
+ * verdicts; only Main.js holds an address, to hand it to the geocoder.
+ */
+
+/** The hidden helper tab the script owns, and its header row. */
+var EMAILS_ADDRESS_TAB = 'Address check';
+var EMAILS_ADDRESS_HEADERS = ['Row', 'Problem'];
+
+/** People's column, found by header like every other column. */
+var EMAILS_ADDRESS_HEADER = 'Home address';
+
+/** The Script Property that switches the check on: its value must be `yes`. */
+var EMAILS_ADDRESS_SWITCH = 'addressCheckOn';
+
+/** The Script Properties prefix of the cache, one property per address hash. */
+var EMAILS_ADDRESS_PREFIX = 'emailsAddress:';
+
+/** New geocodes per run at most, so one run stays well inside the daily quota. */
+var EMAILS_ADDRESS_CAP = 40;
+
+/** The box the geocoder is held to: Washington, DC. */
+var EMAILS_ADDRESS_BOUNDS = { south: 38.79, west: -77.12, north: 39.0, east: -76.9 };
+
+/** The sentence for each flagged verdict, written on Address check. */
+var EMAILS_ADDRESS_WORDS = {
+	none: 'Home address not found in Washington, DC',
+	outside: 'Home address is outside Washington, DC'
+};
+
+/** An address as it is hashed: trimmed, lowercased, inner spaces made one. */
+function emailsAddressNorm(text) {
+	return emailsKey_(text);
+}
+
+/** Digest bytes (signed, as Utilities.computeDigest gives them) as lowercase hex. */
+function emailsHex(bytes) {
+	return Array.prototype.map
+		.call(bytes || [], function (b) {
+			var v = (Number(b) + 256) % 256;
+			return (v < 16 ? '0' : '') + v.toString(16);
+		})
+		.join('');
+}
+
+/** The 0-based Home address column on People, or -1 when it is not there. */
+function emailsAddressColumn(headerRow) {
+	return (headerRow || []).map(emailsNorm_).indexOf(emailsNorm_(EMAILS_ADDRESS_HEADER));
+}
+
+/**
+ * The People rows to check, from People's values: { column, rows: [{ row,
+ * index }] }, one for each row with a Home address. `row` is the 1-based sheet
+ * row, `index` the row's place in `grid`. Blank addresses are skipped. `column`
+ * is -1 and `rows` empty when People has no Home address column.
+ */
+function emailsAddressRows(grid) {
+	var values = grid || [];
+	var column = emailsAddressColumn(values[0]);
+	var rows = [];
+	if (column < 0) return { column: column, rows: rows };
+	for (var i = 1; i < values.length; i++) {
+		if (emailsBlank_((values[i] || [])[column])) continue;
+		rows.push({ row: i + 1, index: i });
+	}
+	return { column: column, rows: rows };
+}
+
+/**
+ * The verdict on one geocoder response ({ status, results }, as Maps gives
+ * it): 'ok' when the first result is in Washington, DC (a state component
+ * `DC`, or a formatted address saying Washington, DC), 'outside' when it is
+ * somewhere else, 'none' when nothing was found, and null when the geocoder
+ * gave no answer (a quota or a refusal), so the address waits for a later run.
+ */
+function emailsAddressVerdict(response) {
+	var status = String((response && response.status) || '');
+	var results = (response && response.results) || [];
+	if (status === 'ZERO_RESULTS') return 'none';
+	if (status !== 'OK') return null;
+	if (!results.length) return 'none';
+	var first = results[0] || {};
+	var inDc = (first.address_components || []).some(function (c) {
+		var types = c.types || [];
+		return types.indexOf('administrative_area_level_1') >= 0 && emailsTrim_(c.short_name).toUpperCase() === 'DC';
+	});
+	if (!inDc) inDc = /washington,\s*dc\b/i.test(String(first.formatted_address || ''));
+	return inDc ? 'ok' : 'outside';
+}
+
+/** A cache value: the verdict and the date checked, "outside|2026-12-09". */
+function emailsAddressCacheValue(verdict, isoDate) {
+	return verdict + '|' + isoDate;
+}
+
+/** The verdict in a cache value, or null when it is not one this script wrote. */
+function emailsAddressCached_(value) {
+	var v = String(value == null ? '' : value).split('|')[0];
+	return v === 'ok' || v === 'none' || v === 'outside' ? v : null;
+}
+
+/**
+ * One check, in two steps, because the geocoder answers between them.
+ * Step one, with no `found`: which addresses to geocode now.
+ * Step two, with `found` (the verdicts Main.js got): what to write.
+ *
+ * `input`: { rows: [{ row, key }] (key is the address hash, never the
+ * address), cache: Script Properties (only keys with the cache prefix are
+ * read), cap, today, found?: { <key>: verdict or null } }.
+ *
+ * Returns { geocode: [key] (unique, not cached, at most `cap`; empty in step
+ * two), waiting (rows with no verdict yet, left for a later run), flags: [{
+ * row, problem }], updates: { <property>: value } (new verdicts for the
+ * cache), stale: [property] (cache keys for addresses no longer on People) }.
+ * A row with no verdict yet is not flagged.
+ */
+function emailsAddressPlan(input) {
+	var cache = input.cache || {};
+	var found = input.found || null;
+	var cap = input.cap == null ? EMAILS_ADDRESS_CAP : input.cap;
+	var geocode = [];
+	var asked = {};
+	var updates = {};
+	var live = {};
+	var flags = [];
+	var waiting = 0;
+	(input.rows || []).forEach(function (r) {
+		var prop = EMAILS_ADDRESS_PREFIX + r.key;
+		live[prop] = true;
+		var verdict = emailsAddressCached_(cache[prop]);
+		if (!verdict && found && found[r.key]) {
+			verdict = found[r.key];
+			updates[prop] = emailsAddressCacheValue(verdict, input.today);
+		}
+		if (verdict) {
+			if (EMAILS_ADDRESS_WORDS[verdict]) flags.push({ row: r.row, problem: EMAILS_ADDRESS_WORDS[verdict] });
+			return;
+		}
+		if (!found && (asked[r.key] || geocode.length < cap)) {
+			if (!asked[r.key]) geocode.push(r.key);
+			asked[r.key] = true;
+			return;
+		}
+		waiting++;
+	});
+	var stale = Object.keys(cache).filter(function (k) {
+		return k.indexOf(EMAILS_ADDRESS_PREFIX) === 0 && !live[k];
+	});
+	return { geocode: geocode, waiting: waiting, flags: flags, updates: updates, stale: stale };
+}
+
+/** The Address check tab's rows: the header, then [People row, sentence] for each flag. */
+function emailsAddressSheetRows(flags) {
+	return [EMAILS_ADDRESS_HEADERS.slice()].concat(
+		(flags || []).map(function (f) {
+			return [f.row, f.problem];
+		})
+	);
 }

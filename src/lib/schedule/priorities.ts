@@ -1,6 +1,10 @@
 import { norm } from '../workbook/keys';
 
-export type PriorityKind = 'star' | 'place' | null;
+/**
+ * A spot's priority on the staff pages. `'both'`: the Priority data star and the
+ * Places tick both name it, a priority twice (Dom, C4, 2026-12-10).
+ */
+export type PriorityKind = 'both' | 'star' | 'place' | null;
 
 export type PrioritySource = {
 	today: string;
@@ -26,25 +30,26 @@ export function buildPrioritySource(
 
 /**
  * Whether an open spot `(placeName, date)` is a priority on `source.today`:
+ * - `'both'` (`★◆`): the star and the tick below both apply
  * - `'star'` (`★`): `Priority data` names `(placeName, date)` and `date >= today`
  * - `'place'` (`◆`): `Places.Priority` is TRUE for `placeName`
  * - `null`: not a priority
  */
 export function priorityOfSpot(source: PrioritySource, placeName: string | null | undefined, date: string): PriorityKind {
 	if (!placeName) return null;
-	if (date >= source.today && source.stars.has(starKey(placeName, date))) return 'star';
-	if (source.places.has(norm(placeName))) return 'place';
-	return null;
+	const star = date >= source.today && source.stars.has(starKey(placeName, date));
+	const tick = source.places.has(norm(placeName));
+	return star && tick ? 'both' : star ? 'star' : tick ? 'place' : null;
 }
 
-/** Sort rank: ★ (0) before ◆ (1) before none (2). */
+/** Sort rank: a priority twice (0) before ★ (1) before ◆ (2) before none (3). */
 export function priorityRank(kind: PriorityKind | undefined): number {
-	return kind === 'star' ? 0 : kind === 'place' ? 1 : 2;
+	return kind === 'both' ? 0 : kind === 'star' ? 1 : kind === 'place' ? 2 : 3;
 }
 
-/** Marker matching the workbook: `★` for dated star, `◆` for Places priority, else empty. */
-export function prioritySymbol(kind: PriorityKind | undefined): '★' | '◆' | '' {
-	return kind === 'star' ? '★' : kind === 'place' ? '◆' : '';
+/** Marker matching the workbook: `★` for dated star, `◆` for Places priority, both for a priority twice, else empty. */
+export function prioritySymbol(kind: PriorityKind | undefined): '★◆' | '★' | '◆' | '' {
+	return kind === 'both' ? '★◆' : kind === 'star' ? '★' : kind === 'place' ? '◆' : '';
 }
 
 /** Prefix helper (`"★ "`, `"◆ "`, or `""`). */
@@ -53,7 +58,7 @@ export function priorityPrefix(kind: PriorityKind | undefined): string {
 	return symbol ? `${symbol} ` : '';
 }
 
-/** Orders priority spots: ★ first, then ◆, then earliest date, then earliest start. */
+/** Orders priority spots: a priority twice first, then ★, then ◆, then earliest date, then earliest start. */
 export function comparePrioritySpots(
 	a: { priority?: PriorityKind; date: string; start?: string },
 	b: { priority?: PriorityKind; date: string; start?: string }

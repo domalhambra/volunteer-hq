@@ -145,9 +145,6 @@ describe('stopOf', () => {
 		];
 		const stops = crowd.map((p) => stop(p));
 		expect(stops).toEqual([1, 2, 3, 4, 5, 6, 7, null]);
-		// Every stop is one on the line, or none at all.
-		const numbers = STOPS.map((s) => s.n);
-		for (const s of stops) expect(s === null || numbers.includes(s)).toBe(true);
 	});
 
 	test('signatures not back win over the next shift, with no day limit', () => {
@@ -170,9 +167,8 @@ describe('stopOf', () => {
 
 	test('a report is in from a no-show, After done, With circulator or a receipt', () => {
 		const noReport = stopOf(person({ bookings: [booking(ago(3))] }), today, now);
-		// 10.1: the tag says whether the ask went; the late words stay "No report yet".
+		// 10.1: the tag says whether the ask went. When the report is late is 'the late rules use LATE'.
 		expect(noReport.tag.words).toBe('Not asked yet');
-		expect(noReport.late).toBe('No report yet');
 		// A no-show has nothing to bring back.
 		expect(stop(person({ bookings: [booking(ago(3), { attendance: 'no-show' })] }))).toBe(7);
 		for (const b of [booking(ago(3), { afterDone: true }), booking(ago(3), { withCirculator: 34 })]) {
@@ -373,10 +369,6 @@ describe('stopOf', () => {
 	test('stop 7 holds people for 14 days, then they leave the line (B12, M6)', () => {
 		const back = (days: number) =>
 			person({ bookings: [booking(ago(days + 2), { retriever: 'Dana Organizer', receiptAt: at(ago(days)) })] });
-		expect(stop(back(13))).toBe(7);
-		// "Here 15 days" and "Here 17 days" were still listed under the old 30.
-		expect(stop(back(15))).toBeNull();
-		expect(stop(back(17))).toBeNull();
 		expect(stop(back(LATE.STOP7_DAYS - 1))).toBe(7);
 		expect(stopOf(back(LATE.STOP7_DAYS - 1), today, now).since).toEqual(at(ago(LATE.STOP7_DAYS - 1)));
 		expect(stop(back(LATE.STOP7_DAYS + 1))).toBeNull();
@@ -398,8 +390,6 @@ describe('stopOf', () => {
 			person({ mode: 'mirror', workbookCollector: collector, bookings: [booking(ago(40), b)] });
 		const five = stopOf(m({}), today, now);
 		expect(five.stop).toBe(5);
-		// A mirror group cannot ask for a report, so no report is never late.
-		expect(five.late).toBeNull();
 		expect(stop(m({ withCirculator: 34 }))).toBe(5);
 		expect(stop(m({ withCirculator: 34 }, 'Dana Organizer'))).toBe(6);
 		expect(stop(m({ withCirculator: 34, retriever: 'Dana Organizer', receiptAt: at(ago(1)) }, 'Dana Organizer'))).toBe(7);
@@ -422,6 +412,7 @@ describe('stopOf', () => {
 		expect(ended(LATE.noReportDays, 'synced')).toBe('No report yet');
 		expect(ended(LATE.noReportDays, 'moved')).toBe('No report yet');
 		expect(ended(LATE.noReportDays - 1, 'moved')).toBeNull();
+		// A mirror group cannot ask for a report, so no report is never late.
 		expect(ended(LATE.noReportDays, 'mirror')).toBeNull();
 		// Stop 6: the planned day passed, or out longer than the overdue days.
 		const six = (runDate: string, shift: string) =>

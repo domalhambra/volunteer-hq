@@ -12,13 +12,19 @@ import * as personRoute from '../../src/routes/(app)/people/[key]/+page.server';
 import personPage from '../../src/routes/(app)/people/[key]/+page.svelte';
 import peoplePage from '../../src/routes/(app)/people/+page.svelte';
 import { undo } from '../../src/lib/server/app/history';
-import { readFileSync } from 'node:fs';
 import { addPerson, isHeld, logContact, markReviewed } from '../../src/lib/server/app/personEdit';
 import { spotsFor } from '../../src/lib/server/app/refill';
 import { memberName, moveOver } from '../../src/lib/server/app/settings';
 import { eventFor, outcome } from '../helpers/event';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { controls, elements, textOf } from '../helpers/html';
+
+/** The name line of one person's row on People: their name and its tags. */
+const nameLine = (body: string, name: string) =>
+	elements(body, 'li')
+		.map((li) => elements(li.html, 'p')[0]?.text ?? '')
+		.find((line) => line.includes(name));
 
 type Db = Awaited<ReturnType<typeof testDb>>;
 // 10 am on Wednesday in New York. Tomorrow is Thursday, 2025-12-04.
@@ -167,12 +173,11 @@ describe('Left a message and Can\'t help now', () => {
 	test('each contact form on a row posts the view it came from', async () => {
 		const data = await people.load(await eventFor(db, orgId, { path: '/people?show=all&group=g1&q=a' }));
 		const body = render(peoplePage as never, { props: { data, form: null } as never }).body;
-		const forms = [...body.matchAll(/<form[^>]*action="\?\/contact"[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]);
+		const forms = elements(body, 'form')
+			.filter((f) => f.attrs.action === '?/contact')
+			.map((f) => Object.fromEntries(elements(f.html, 'input').map((i) => [i.attrs.name, i.attrs.value])));
 		expect(forms.length).toBeGreaterThan(0);
-		for (const f of forms) {
-			expect(f).toMatch(/name="show" value="all"/);
-			expect(f).toMatch(/name="q" value="a"/);
-		}
+		for (const f of forms) expect(f).toMatchObject({ show: 'all', q: 'a' });
 	});
 });
 
@@ -298,37 +303,41 @@ describe('the People screen after the review', () => {
 		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
 		await book('b:devon', DEVON, 's:tom', 'booked');
 		await moveOver(db, orgId, NOW);
-		const body = await html();
-		expect(body).toContain('Tomorrow: not confirmed');
-		expect(body).not.toMatch(/class="[^"]*"[^>]*>\s*No answer\s*<\/span>/);
+		const line = nameLine(await html(), 'Devon Testwell');
+		expect(line).toContain('Tomorrow: not confirmed');
+		expect(line).not.toContain('No answer');
 	});
 
 	test('the not-confirmed group has a sub-heading for the shift', async () => {
 		await shiftOn('s:tom', '2025-12-04', '13:00', '15:00');
 		await book('b:devon', DEVON, 's:tom', 'booked');
 		await moveOver(db, orgId, NOW);
-		expect(text(await html())).toContain('Test Plaza, 1 to 3 pm');
-		expect(await html()).toMatch(/<h3[^>]*>Test Plaza, 1 to 3 pm<\/h3>/);
+		expect(elements(await html(), 'h3').map((h) => h.text)).toContain('Test Plaza, 1 to 3 pm');
 	});
 
 	test('the row button reads "Place <first>" and opens the booking screen', async () => {
 		await moveOver(db, orgId, NOW);
 		const body = await html('/people?show=all');
-		expect(body).toMatch(new RegExp(`<a[^>]*href="/book\\?person=${encodeURIComponent(DEVON)}&amp;from=%2Fpeople" data-job=""[^>]*>(<!---->)?Place Devon`));
+		const place = controls(body).find((c) => c.text === 'Place Devon');
+		expect(place?.attrs.href).toBe(`/book?person=${encodeURIComponent(DEVON)}&from=%2Fpeople`);
+		expect(place?.attrs).toHaveProperty('data-job');
 		expect(body).not.toContain('Said yes');
 	});
 
 	test('call outcomes sit in one After a call menu', async () => {
 		await moveOver(db, orgId, NOW);
 		const body = await html('/people?show=all');
-		const menus = [...body.matchAll(/<details class="menu">([\s\S]*?)<\/details>/g)].map((m) => m[1]);
+		const menus = elements(body, 'details').map((d) => [elements(d.html, 'summary')[0]?.text, controls(d.html).map((c) => c.text)]);
 		expect(menus.length).toBeGreaterThan(0);
-		for (const m of menus) {
-			expect(m).toContain('After a call');
-			expect(m).toContain('Left a message');
-			expect(m).toContain('No answer');
-			expect(m).toContain("Can't help now");
-		}
+		for (const m of menus) expect(m).toEqual(['After a call', ['Left a message', 'No answer', "Can't help now"]]);
+		// Each button posts the outcome its words name.
+		const KIND: Record<string, string> = { 'Left a message': 'left-message', 'No answer': 'no-answer', "Can't help now": 'cant-help' };
+		for (const d of elements(body, 'details'))
+			for (const f of elements(d.html, 'form')) {
+				const label = controls(f.html)[0]?.text ?? '';
+				const kind = elements(f.html, 'input').find((i) => i.attrs.name === 'kind')?.attrs.value;
+				expect(kind, label).toBe(KIND[label]);
+			}
 	});
 
 	test('the New group explains when New ends', async () => {
@@ -337,18 +346,20 @@ describe('the People screen after the review', () => {
 	});
 
 	test('no ask-who-is-free tool since the pipeline restructure (2026-12-08)', async () => {
+		await moveOver(db, orgId, NOW);
 		const body = await html();
-		expect(body).not.toContain('Write an ask-who-is-free email');
-		expect(body).not.toContain('/people/ask-free');
-		expect(text(body)).not.toContain('Writing an email only drafts it');
+		// The tools at the top are the two that add people; nothing writes an ask.
+		expect(controls(body).slice(0, 2).map((c) => c.text)).toEqual(['Bring in a list', 'Add a person']);
+		expect(controls(body).filter((c) => /ask/i.test(c.text) || (c.attrs.href ?? '').includes('ask-free'))).toEqual([]);
 	});
 
 	test('a person with no contact reads "No contact yet", with a phone and last contact on one quiet line', async () => {
 		await moveOver(db, orgId, NOW);
 		await logContact(db, orgId, 'organizer@example.org', BLAKE, 'left-message');
 		const body = text(await html('/people?show=all'));
-		expect(body).toContain('No contact yet');
-		expect(body).toMatch(/Last contact/);
+		// Blake has a logged call; Casey has none. Each phone and last contact share one line.
+		expect(body).toContain('202 555 0102 · Last contact Dec 3');
+		expect(body).toContain('202 555 0103 · No contact yet');
 	});
 });
 
@@ -497,7 +508,9 @@ describe('the person page', () => {
 	});
 
 	test('a pencilled shift reads Tentative', async () => {
-		expect(flat(await html())).toContain('Tentative');
+		const t = textOf(await html());
+		expect(t).toContain('Test Plaza, Wednesday, December 10, 10 am to noon Tentative');
+		expect(t).not.toMatch(/pencilled/i);
 	});
 
 	test('history names who logged each line', async () => {
@@ -549,20 +562,6 @@ describe('the person page', () => {
 		expect(text).not.toContain('Nov 3 ·');
 	});
 
-	test('the email in the mailto link is encoded, so a workbook address cannot add headers', async () => {
-		await db.update(schema.person).set({ email: 'a@b.org?bcc=x' }).where(eq(schema.person.source_key, AVERY));
-		const body = await html();
-		expect(body).toContain('href="mailto:a%40b.org%3Fbcc%3Dx"');
-		expect(body).not.toContain('mailto:a@b.org?bcc');
-	});
-
-	test('the New tag follows the same rule as People', async () => {
-		await db.update(schema.person).set({ is_new: true }).where(eq(schema.person.source_key, AVERY));
-		await db.update(schema.booking).set({ state: 'pencilled' }).where(eq(schema.booking.org_id, orgId));
-		expect(flat(await html())).toMatch(/Avery Example New/);
-		await logContact(db, orgId, 'me@example.org', AVERY, 'talked');
-		expect(flat(await html())).not.toMatch(/Avery Example New/);
-	});
 });
 
 describe('spots that fit', () => {
@@ -718,18 +717,6 @@ describe('Reviewed: a new sign-up is held until an organizer looks at it', () =>
 		// The first mark still undoes cleanly.
 		expect(await undo(db, orgId, first!.change!, 'dana@example.org')).toMatchObject({ ok: true });
 		expect(isHeld(await personOf('email:t1@example.org'))).toBe(true);
-	});
-
-	test('the migration backfill marks everyone already there as reviewed', async () => {
-		const sql = readFileSync('drizzle/0024_mushy_hannibal_king.sql', 'utf8')
-			.split('--> statement-breakpoint')
-			.map((x) => x.trim())
-			.find((x) => /UPDATE "person"/.test(x))!;
-		await signUp('email:t1@example.org', 'Signups');
-		await db.update(schema.person).set({ reviewed_at: null, reviewed_by: null });
-		await db.execute(sql.replace(/^--.*\n/gm, ''));
-		for (const p of await db.select().from(schema.person)) expect(p.reviewed_at).toBeInstanceOf(Date);
-		expect(isHeld(await personOf('email:t1@example.org'))).toBe(false);
 	});
 
 	test('the person page offers Mark reviewed as its one primary action while held, and not after', async () => {

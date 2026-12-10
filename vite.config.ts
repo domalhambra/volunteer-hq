@@ -16,6 +16,9 @@ export default defineConfig({
 	],
 	test: {
 		include: ['tests/**/*.test.ts'],
+		// One full run at a time on this Mac, and at most 4 cores each (tests/setup/suiteLock.ts).
+		globalSetup: ['tests/setup/suiteLock.ts'],
+		maxWorkers: Number(process.env.VHQ_TEST_WORKERS) || 4,
 		// Each test builds its own in-memory database; on a busy machine that can pass 5 s.
 		testTimeout: 20_000,
 		hookTimeout: 30_000

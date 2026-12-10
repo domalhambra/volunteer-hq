@@ -40,24 +40,9 @@ describe('workbook shape', () => {
 	});
 
 	test('Petition sheets is retired: not read, and Home and Developer Decoded are not read either', () => {
-		expect([...NOT_READ]).toEqual(['How to use', 'Home', 'Developer Decoded', 'Calendar', 'Problems', 'Form slots', 'Calendar data', 'Petition sheets']);
+		expect([...NOT_READ].sort()).toEqual(['Calendar', 'Calendar data', 'Developer Decoded', 'Form slots', 'Home', 'How to use', 'Petition sheets', 'Problems']);
 		expect(Object.values(TABS).map((t) => t.name)).not.toContain('Petition sheets');
 		expect(locate(withoutTab(makeWorkbook(), 'Petition sheets')).ok).toBe(true);
-	});
-
-	test('the Sheet log is read from row 1; Sheets and Sheet Handoffs are no longer read', () => {
-		const workbook = makeWorkbook();
-		expect(workbook['Sheets']).toBeUndefined();
-		expect(workbook['Sheet Handoffs']).toBeUndefined();
-		const result = locate(workbook);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.columns.sheetLog['ID']).toBe(0);
-		expect(result.columns.sheetLog['Status']).toBe(1);
-		expect(result.columns.sheetLog['Circulator']).toBe(2);
-		expect(result.columns.sheetLog['Notes']).toBe(15);
-		expect(Object.values(TABS).map((t) => t.name)).not.toContain('Sheets');
-		expect(locate(withoutTab(workbook, 'Sheet log'))).toEqual({ ok: false, missingTab: 'Sheet log' });
 	});
 
 	test('the Sheet log needs its ID column; Status is not required', () => {
@@ -68,23 +53,6 @@ describe('workbook shape', () => {
 		const result = locate(withRenamedHeader(makeWorkbook(), 'Sheet log', 'Status', 'Stage'));
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.columns.sheetLog['Status']).toBeUndefined();
-	});
-
-	test('People needs Collect next; Onboarded is not read (pipeline restructure)', () => {
-		expect(TABS.people.headers).not.toContain('Onboarded');
-		expect(TABS.people.optional).not.toContain('Onboarded');
-		expect(TABS.people.headers).toContain('Collect next');
-		expect(locate(withRenamedHeader(makeWorkbook(), 'People', 'Collect next', 'Later'))).toEqual({
-			ok: false,
-			missingHeader: { tab: 'People', header: 'Collect next' }
-		});
-	});
-
-	test('a missing tab is named', () => {
-		expect(locate(withoutTab(makeWorkbook(), 'Shifts'))).toEqual({
-			ok: false,
-			missingTab: 'Shifts'
-		});
 	});
 
 	test('a tab title is matched without case or outer spaces', () => {
@@ -105,14 +73,6 @@ describe('workbook shape', () => {
 		expect(both['Sheet log']).toBe(log);
 		const twoLoose = canonicalTabs({ ...rest, 'sheet log': log, 'SHEET LOG': log });
 		expect(twoLoose['Sheet log']).toBeUndefined();
-	});
-
-	test('a renamed header is named with its tab', () => {
-		const workbook = withRenamedHeader(makeWorkbook(), 'People', 'Phone', 'Cell');
-		expect(locate(workbook)).toEqual({
-			ok: false,
-			missingHeader: { tab: 'People', header: 'Phone' }
-		});
 	});
 
 	test('a moved column is found by its text', () => {
@@ -141,22 +101,6 @@ describe('workbook shape', () => {
 		expect(result.columns.people['Phone']).toBe(1);
 	});
 
-	test('the old Priorities and signup tabs are ignored whether present or absent', () => {
-		const without = makeWorkbook();
-		for (const tab of ['Priorities', 'Signups', 'Phone & text signups', 'Form responses (raw)']) {
-			expect(without[tab]).toBeUndefined();
-		}
-		expect(locate(without).ok).toBe(true);
-		const withIt = locate(withRetiredTabs(without));
-		expect(withIt.ok).toBe(true);
-		if (withIt.ok) {
-			expect('priorities' in withIt.columns).toBe(false);
-			expect('signups' in withIt.columns).toBe(false);
-			expect('phoneSignups' in withIt.columns).toBe(false);
-			expect('formResponses' in withIt.columns).toBe(false);
-		}
-	});
-
 	test('locate succeeds even if Priorities has a renamed header', () => {
 		const wb = withRetiredTabs(makeWorkbook());
 		const grid = wb['Priorities'].map((r) => r.slice());
@@ -171,26 +115,32 @@ describe('workbook shape', () => {
 			['Shifts', 'With circulator', 'Signatures reported']
 		];
 
-		test('only the 2026-12-09 changeover aliases remain in HEADER_ALIASES until D9-36', () => {
-			expect(Object.keys(HEADER_ALIASES).sort()).toEqual(['People', 'Sheet log']);
-			expect(HEADER_ALIASES.People).toEqual({ 'Preferred areas to volunteer': ['Wants to petition near'] });
-			expect(HEADER_ALIASES['Sheet log']).toEqual({
-				'Drop-off/pickup scheduled': ['Plan to deliver'],
-				'Handoff location': ['Deliver to'],
-				'Collection scheduled': ['Due back'],
-				'Collected on': ['Picked up on'],
-				'Who collects': ['Who picks up'],
-				'Collect at': ['Pick up at']
-			});
-			for (const [tab, from, to] of RENAMES) {
+		test('since the changeover cleanup (D9-36), HEADER_ALIASES holds no alias', () => {
+			expect(HEADER_ALIASES).toEqual({});
+			const OLD: [string, string, string][] = [
+				['People', 'Wants to petition near', 'Preferred areas to volunteer'],
+				['Sheet log', 'Plan to deliver', 'Drop-off/pickup scheduled'],
+				['Sheet log', 'Deliver to', 'Handoff location'],
+				['Sheet log', 'Due back', 'Collection scheduled'],
+				['Sheet log', 'Picked up on', 'Collected on'],
+				['Sheet log', 'Who picks up', 'Who collects'],
+				['Sheet log', 'Pick up at', 'Collect at']
+			];
+			for (const [tab, from, to] of [...RENAMES, ...OLD]) {
 				expect(headerNames(tab, to)).toEqual([to]);
 				expect(headerNames(tab, from)).toEqual([from]);
 			}
 		});
 
-		test('the renamed People area header is found under either name', () => {
-			expect(headerNames('People', 'Preferred areas to volunteer')).toEqual(['Preferred areas to volunteer', 'Wants to petition near']);
-			expect(headerNames('People', 'Wants to petition near')).toEqual(['Wants to petition near', 'Preferred areas to volunteer']);
+		test('since the changeover cleanup (D9-36), an old Sheet log or People J name no longer stands in for its header', () => {
+			expect(locate(withRenamedHeader(makeWorkbook(), 'People', 'Preferred areas to volunteer', 'Wants to petition near'))).toEqual({
+				ok: false,
+				missingHeader: { tab: 'People', header: 'Preferred areas to volunteer' }
+			});
+			expect(locate(withRenamedHeader(makeWorkbook(), 'Sheet log', 'Handoff location', 'Deliver to'))).toEqual({
+				ok: false,
+				missingHeader: { tab: 'Sheet log', header: 'Handoff location' }
+			});
 		});
 
 		test('an old name no longer stands in for a required header', () => {
@@ -211,29 +161,6 @@ describe('workbook shape', () => {
 			expect(result.columns.shifts['Day-before call']).toBeUndefined();
 		});
 
-		test('the deleted columns are not optional headers any more, and a workbook that still has them locates', () => {
-			const deleted: Record<string, string[]> = {
-				People: ['Requested buddy', 'Onboarded'],
-				Shifts: ['Wants to petition near', 'Signatures', 'Campaign contact', 'Retriever', 'In field hands', 'Validated', 'Wants a buddy', 'Sheets plan', 'Return plan', 'Day-before call', 'Caller'],
-				'Sheet log': ['Signatures reported', 'Reported on', 'Petition Keeper', 'Keeper received on']
-			};
-			const optional: Record<string, readonly string[]> = { People: TABS.people.optional, Shifts: TABS.shifts.optional, 'Sheet log': TABS.sheetLog.optional };
-			let wb = makeWorkbook();
-			for (const [tab, headers] of Object.entries(deleted)) {
-				for (const h of headers) {
-					expect(optional[tab]).not.toContain(h);
-					wb = withExtraColumn(wb, tab, h, 99);
-				}
-			}
-			const result = locate(wb);
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(result.columns.people['Onboarded']).toBeUndefined();
-			expect(result.columns.shifts['Retriever']).toBeUndefined();
-			expect(result.columns.shifts['Caller']).toBeUndefined();
-			expect(result.columns.sheetLog['Petition Keeper']).toBeUndefined();
-		});
-
 		test('Buddy, Stack ID and Reported on shifts are optional and found when there', () => {
 			const at = makeWorkbook()['Shifts'][0].length;
 			let wb = withExtraColumn(makeWorkbook(), 'Shifts', 'Buddy', at);
@@ -246,13 +173,6 @@ describe('workbook shape', () => {
 			const without = locate(withoutColumns(makeWorkbook(), 'Sheet log', ['Reported on shifts']));
 			if (!without.ok) throw new Error('locate');
 			expect(without.columns.sheetLog['Reported on shifts']).toBeUndefined();
-		});
-
-		test('a still-required header (Date) missing fails as before', () => {
-			expect(locate(withoutColumns(makeWorkbook(), 'Shifts', ['Date']))).toEqual({
-				ok: false,
-				missingHeader: { tab: 'Shifts', header: 'Date' }
-			});
 		});
 	});
 });

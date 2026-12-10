@@ -111,11 +111,11 @@ describe('open spots carry the Places Priority tick (2026-12-09)', () => {
 		expect(plaza.priority).toBe('star');
 		expect(plaza.placePriority).toBe(false);
 	});
-	test('a ticked place starred on Priority data still counts', async () => {
+	test('a ticked place starred on Priority data is a priority twice on the staff side (C4)', async () => {
 		const orgId = await seededGroup(db, makeWorkbook());
 		await tick(orgId, PLAZA);
 		const plaza = (await openSpots(db, await group(orgId), WED_EVENING, 14)).find((s) => s.where === 'Test Plaza')!;
-		expect(plaza.priority).toBe('star');
+		expect(plaza.priority).toBe('both');
 		expect(plaza.placePriority).toBe(true);
 	});
 });

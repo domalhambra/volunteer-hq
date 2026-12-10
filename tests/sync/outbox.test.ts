@@ -5,7 +5,6 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { dismissMessage } from '../../src/lib/server/app/outbox';
 import { snoozeItem } from '../../src/lib/server/app/needs';
-import { answerToken } from '../../src/lib/server/app/tokens';
 import { runRead } from '../../src/lib/server/mirror/run';
 import {
 	dismissWrite,
@@ -15,6 +14,7 @@ import {
 	lastAppValue,
 	parityProblems,
 	queueOwnRow,
+	STATUS_OVER,
 	queueWrite,
 	reapplyPending,
 	replaceUntried,
@@ -469,7 +469,6 @@ describe('reads in a synced group', () => {
 		const old = before.source_key;
 		await dismissMessage(db, orgId, 'organizer@example.com', `booked:${old}`, 'booked', null);
 		await snoozeItem(db, orgId, `pencil:${old}`, min(600));
-		await answerToken(db, orgId, 'ask', { bookingKey: old });
 		await scoped.update(schema.booking, { after_done: true, answered_at: NOW }, eq(schema.booking.source_key, old));
 
 		expect(await read(db, orgId, min(1), g)).toEqual({ ok: true });
@@ -481,7 +480,6 @@ describe('reads in a synced group', () => {
 		const dismissed = await scoped.select(schema.message_sent, eq(schema.message_sent.kind, 'dismissed'));
 		expect(dismissed.map((m) => m.about)).toEqual([`booked:row:${stamped}`]);
 		expect((await scoped.select(schema.snooze)).map((s) => s.item)).toEqual([`pencil:row:${stamped}`]);
-		expect((await scoped.select(schema.token, eq(schema.token.kind, 'ask'))).map((t) => t.booking_key)).toEqual([`row:${stamped}`]);
 		// No second stamp: the row has its ID now.
 		expect(g.wb['Shifts'][2][ID_AT]).toBe(stamped);
 	});
@@ -643,12 +641,10 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(cell('id2', CIRC)).toBe(46367);
 	});
 
-	test('nothing is queued for a booking the app cleared (a no or a lapse)', async () => {
+	test('nothing is queued for a booking the app cleared (a no)', async () => {
 		const { db, orgId, own } = await syncedGroup();
-		for (const state of ['declined', 'lapsed'] as const) {
-			await forOrg(db, orgId).update(schema.booking, { state }, eq(schema.booking.source_key, AVERY_ROW));
-			expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'cleared' }] });
-		}
+		await forOrg(db, orgId).update(schema.booking, { state: 'declined' }, eq(schema.booking.source_key, AVERY_ROW));
+		expect(await own('34')).toEqual({ queued: [], skipped: [{ header: SR, why: 'cleared' }] });
 		expect(await writes(db, orgId)).toEqual([]);
 	});
 
@@ -662,13 +658,6 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await writes(db, orgId)).toEqual([]);
 		await forOrg(db, orgId).update(schema.booking, { stack_sheet_id: 'S0002' }, eq(schema.booking.source_key, AVERY_ROW));
 		expect(await own('34')).toEqual({ queued: [SR], skipped: [] });
-	});
-
-	test('a column still headed With circulator gets no count: the read needs Signatures reported', async () => {
-		const { g, readAt } = await syncedGroup();
-		const h = g.wb['Shifts'][0] as string[];
-		h[h.indexOf(SR)] = 'With circulator';
-		expect(await readAt(secs(1))).toMatchObject({ ok: false });
 	});
 
 	test('the after-shift report writes Status Went or No-show over a held word only', async () => {
@@ -686,8 +675,8 @@ describe('With circulator on the booking\'s own row', () => {
 		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'No-show' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'typed-by-hand' }] });
 	});
 
-	test.each(['Tentative', 'Confirmed, sheets scheduled', 'Confirmed with sheets', 'confirmed,  sheets scheduled', 'Confirmed'])(
-		'Went may be written over %s (2026-12-09; plain Confirmed is legacy)',
+	test.each(['Tentative', 'Confirmed, sheets scheduled', 'Confirmed with sheets', 'confirmed,  sheets scheduled'])(
+		'Went may be written over %s (2026-12-09)',
 		async (word) => {
 			const { db, orgId, setCell, readAt } = await syncedGroup();
 			setCell('id3', 'Status', word);
@@ -695,6 +684,15 @@ describe('With circulator on the booking\'s own row', () => {
 			expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'Went' })).toEqual({ queued: ['Status'], skipped: [] });
 		}
 	);
+
+	test('since the changeover cleanup (D9-36), Went is never written over a plain Confirmed: it is no longer a held word', async () => {
+		expect(STATUS_OVER).not.toContain('confirmed');
+		const { db, orgId, setCell, readAt } = await syncedGroup();
+		setCell('id3', 'Status', 'Confirmed');
+		await readAt(secs(2));
+		// The row is an unknown status, so the read places no booking on it and nothing is queued.
+		expect(await queueOwnRow(db, orgId, BLAKE_ROW, { Status: 'Went' })).toEqual({ queued: [], skipped: [{ header: 'Status', why: 'no-row-id' }] });
+	});
 
 	test.each(['Cancelled', 'Rescheduled', 'Went'])('No-show is never written over %s', async (word) => {
 		const { db, orgId, setCell, readAt } = await syncedGroup();

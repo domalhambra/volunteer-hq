@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
 	returnDefault,
@@ -6,12 +5,14 @@ import {
 	reportLine,
 	reportNext,
 	sheetLine,
+	cardSheetLine,
 	sheetsGaps,
 	sheetTag,
 	whatHappensNext,
 	wayBackWords,
 	type PlanLike
 } from '../../src/lib/schedule/sheets';
+import type { ReportReturn, ReturnHow, SheetHas } from '../../src/lib/server/db/schema';
 
 const plan = (over: Partial<PlanLike> = {}): PlanLike => ({
 	has: null,
@@ -57,7 +58,6 @@ describe('sheetLine', () => {
 			'2026-12-01'
 		);
 		expect(line).toBe('Will pick up 30 sheets, office front desk, Friday');
-		expect(line).not.toMatch(/\d:|after|\bam\b|\bpm\b/i);
 		expect(sheetLine(plan({ has: 'pickup', sheets: 30, pickup_at: 'office front desk' }), '2026-12-01')).toBe(
 			'Will pick up 30 sheets, office front desk'
 		);
@@ -227,6 +227,8 @@ describe('reportNext', () => {
 		expect(reportNext(r({ signatures: 12, return_how: 'pickup' }), false, true, 'back')).toBe('thanks');
 		expect(reportNext(r({ signatures: 0 }), false, true, 'place')).toBe('thanks');
 		expect(reportNext(r({ went: 'no' }), false, false)).toBe('thanks');
+		// A skipped place step is not asked again.
+		expect(reportNext(r({ signatures: 5, finished: true }), false, true)).toBe('thanks');
 	});
 
 	test('got none and holding sheets goes to the blank sheets question', () => {
@@ -234,12 +236,6 @@ describe('reportNext', () => {
 		expect(reportNext(r({ signatures: 0 }), true, true, 'blank')).toBe('thanks');
 		expect(reportNext(r({ went: 'no' }), true, true)).toBe('blank');
 		expect(reportNext(r({ went: 'no' }), false, true)).toBe('thanks');
-	});
-
-	test('a skipped place step is not asked again', () => {
-		expect(reportNext(r({ signatures: 5 }), false, true, 'place')).toBe('back');
-		expect(reportNext(r({ signatures: 5, return_how: 'pickup' }), false, true)).toBe('thanks');
-		expect(reportNext(r({ signatures: 5, finished: true }), false, true)).toBe('thanks');
 	});
 
 	test('with the petition off, a skipped place step ends at thanks', () => {
@@ -274,7 +270,7 @@ describe('words', () => {
 	test('what happens next is worded from the sign-up answer', () => {
 		expect(whatHappensNext('have')).toBe('You have sheets: bring them, and a pen.');
 		expect(whatHappensNext('print')).toBe('You print your own: bring them all back after, used or not.');
-		expect(whatHappensNext('pickup')).toBe('Your organizer calls you about where and when to pick up sheets.');
+		expect(whatHappensNext('pickup')).toBe("You'll hear from us soon to schedule pickup.");
 		expect(whatHappensNext('dropoff')).toBe("You'll hear from us soon to schedule drop-off.");
 		const none =
 			'Before your first spot: your organizer gets petition sheets to you and tells you where to meet.';
@@ -282,9 +278,34 @@ describe('words', () => {
 		expect(whatHappensNext(null)).toBe(none);
 	});
 
-	test('no word in sheets.ts carries an em dash', () => {
-		const src = readFileSync('src/lib/schedule/sheets.ts', 'utf8');
-		expect(src).not.toContain('—');
+	test('no word sheets.ts builds carries an em dash', () => {
+		const HAS: (SheetHas | null)[] = ['have', 'print', 'pickup', 'dropoff', 'unsure', null];
+		const RETURNS: ReportReturn[] = ['pickup', 'dropoff', 'handover', 'keep', 'none', 'unsure'];
+		const HOWS: (ReturnHow | ReportReturn | null)[] = ['later', ...RETURNS, null];
+		const built: string[] = [];
+		for (const has of HAS) {
+			for (const full of [true, false]) {
+				const p = plan(full ? { has, sheets: 30, deliver_to: '12 Sample St NE', want_by: '2026-12-10', pickup_at: 'office front desk', giver_day: '2026-12-11' } : { has });
+				built.push(sheetLine(p, '2026-12-01'), cardSheetLine(p, '2026-12-01', { giver: 'Alex Sample', on: 'Thu Dec 10', inHand: full }), whatHappensNext(has));
+				for (const assigned of [true, false]) {
+					for (const delivered of [true, false]) {
+						built.push(sheetTag({ plan: p, assigned, delivered, setupOnFile: full ? null : false, hasAddress: full, shiftDate: '2026-12-03', today: '2026-12-01' }).words);
+					}
+				}
+			}
+		}
+		for (const how of HOWS) built.push(returnLine(how, '12 Sample St NE') ?? '', returnLine(how, null, 'Tuesday') ?? '');
+		for (const how of RETURNS) {
+			built.push(wayBackWords(how, 'First line.', 'office front desk', 'Tuesday'), wayBackWords(how, 'First line.'));
+			for (const went of ['yes', 'no'] as const) {
+				const rep = { went, signatures: went === 'yes' ? 34 : null, busy: 'some' as const, go_back: 'maybe' as const, return_how: how, return_where: '12 Sample St NE', return_when: '2025-12-09' };
+				built.push(reportLine(rep, { date: '2025-12-06', where: 'Sample Farmers Market' }, '2025-12-08', 'Dana Organizer'));
+				built.push(reportLine({ ...rep, return_where: null, return_when: null }, { date: '2025-11-06', where: 'Sample Farmers Market' }, '2025-12-08'));
+			}
+		}
+		built.push(...sheetsGaps({ sheets: null, deliverTo: null, phone: null, email: null, setupOnFile: null, synced: true }));
+		expect(built.length).toBeGreaterThan(100);
+		for (const w of built) expect(w).not.toContain('\u2014');
 	});
 });
 

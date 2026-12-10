@@ -149,10 +149,12 @@ describe('a plan typed in the old plan columns (deleted 2026-12-08)', () => {
 });
 
 describe('a workbook without the columns', () => {
-	test('reads and writes as before', async () => {
+	test('reads, and a linked stack queues no Stack ID cell', async () => {
 		const g = await group(syncedWorkbook());
 		const c = await caseysBooking();
 		await saveSheetPlan(db, orgId, BY, [c.key], HAVE, { now: NOW, writer: g.writer });
+		await linkStack(c.key, 'S0077');
+		expect(await queuePlanCells(db, orgId, c.key)).toEqual([]);
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
 		expect((await read(g)).ok).toBe(true);
 	});

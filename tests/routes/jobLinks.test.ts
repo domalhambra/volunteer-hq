@@ -4,6 +4,7 @@ import { render } from 'svelte/server';
 import * as schema from '../../src/lib/server/db/schema';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { controls } from '../helpers/html';
 import { eventFor, outcome } from '../helpers/event';
 import { isJobPath, jobAction, withFrom } from '../../src/lib/components/jobLink';
 
@@ -136,7 +137,6 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 
 	test('Messages: no ask-who-is-free email since the pipeline restructure (2026-12-08)', async () => {
 		const body = await draw(messages, MessagesPage, '/messages');
-		expect(body).not.toContain('/people/ask-free');
 		for (const a of anchors(body).filter((x) => isJobPath(x.href))) expect(a.job).toBe(true);
 	});
 
@@ -144,12 +144,9 @@ describe('each marked screen sends its job keys with data-job and from', () => {
 		expectMarked(await draw(sheets, SheetsPage, '/petition/sheets'), '/petition/sheets');
 	});
 
-	test('Refill: Ask X and the week email are not jobs (I9)', async () => {
+	test('Refill has no Ask link (2026-12-10); the week email is not a job (I9)', async () => {
 		const body = await draw(refill, RefillPage, `/refill?shift=${encodeURIComponent(PLAZA_FRI)}`);
-		const asks = anchors(body).filter((a) => a.href.startsWith('/refill/ask'));
-		expect(asks.length).toBeGreaterThan(0);
-		for (const a of asks) expect(a.job || a.href.includes('from='), a.href).toBe(false);
-		expect(isJobPath('/refill/ask?shift=s&person=p')).toBe(false);
+		expect(anchors(body).filter((a) => a.href.startsWith('/refill/ask'))).toEqual([]);
 		expect(isJobPath('/week/email')).toBe(false);
 		const msgs = anchors(await draw(messages, MessagesPage, '/messages')).find((a) => a.href === '/week/email');
 		expect(msgs?.job).toBe(false);
@@ -232,7 +229,7 @@ describe('without script, every job save returns to from (I8)', () => {
 	test('Log a handoff: the review and the save keep from; the back link is from', async () => {
 		const body = await draw(handoff, HandoffPage, `/petition/handoff?from=${Q}`);
 		expect(actionsOf(body)).toContain(`?/review&from=${Q}`);
-		expect(body).toMatch(new RegExp(`<a class="back" href="${FROM.replace(/[?]/g, '\\?')}"`));
+		expect(controls(body).some((c) => c.tag === 'a' && c.attrs.href === FROM && /^Back\b/.test(c.text))).toBe(true);
 	});
 });
 

@@ -51,12 +51,6 @@ describe('Who to call', () => {
 		expect(body).not.toContain('Ask which days they are free');
 	});
 
-	test('before the move it says where to log a call; no change forms', async () => {
-		const body = await page();
-		expect(body).toContain('type the Status, Last contact and Next step on the People tab');
-		expect(body).not.toContain('Left a message');
-	});
-
 	test('in a synced group the call log shows and says the workbook keeps Status and Last contact', async () => {
 		await db.update(schema.org).set({ mode: 'synced' }).where(eq(schema.org.id, orgId));
 		const body = await page();

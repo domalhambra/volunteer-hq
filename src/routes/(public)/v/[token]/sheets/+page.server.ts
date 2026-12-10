@@ -62,15 +62,23 @@ async function actionGround(event: Parameters<Actions[string]>[0]) {
 	return { link, own } as const;
 }
 
+/** Whether every one of these bookings already holds exactly this sheets answer: a repeated press changes nothing. */
+async function saidAlready(link: Link, keys: string[], has: 'have' | 'pickup' | 'dropoff', count: number | null): Promise<boolean> {
+	const plans = await plansFor(getDb(), link.group.id, link.person.source_key);
+	return keys.every((k) => plans.some((p) => p.booking_key === k && p.has === has && p.sheets === count));
+}
+
 export const actions: Actions = {
 	/** I already have sheets: saved at once, as it books at once on the Sheets step. */
 	have: async (event) => {
 		const g = await actionGround(event);
 		if ('refusal' in g) return g.refusal;
 		const { link, own } = g;
+		const words = `Thanks. Your ${own.keys.length > 1 ? 'shifts show' : 'shift shows'} sheets in hand.`;
+		// A second press (A7): every booking already says so, so it lands on the same page and saves nothing.
+		if (await saidAlready(link, own.keys, 'have', null)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(words)}`);
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, { has: 'have', sheets: null, deliverTo: null, wantBy: null, pickupAt: null });
 		if (!done.ok) return fail(400, { error: done.why });
-		const words = `Thanks. Your ${own.keys.length > 1 ? 'shifts show' : 'shift shows'} sheets in hand.`;
 		redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(words)}`);
 	},
 	/** Save after I need sheets: the count and pickup or drop-off, as the booking saves them. */
@@ -84,6 +92,8 @@ export const actions: Actions = {
 		if (!typed.n || !Number.isInteger(n) || n < 1 || n > MAX_ASK) return fail(400, { error: 'Type how many sheets you would like.', typed });
 		if (typed.how !== 'pickup' && typed.how !== 'dropoff') return fail(400, { error: 'Pick how you want to get them.', typed });
 		const how = typed.how;
+		// A second press (A7): the same count and way are already saved, so it lands on the same page and saves nothing.
+		if (await saidAlready(link, own.keys, how, n)) redirect(303, `/v/${event.params.token}?done=${encodeURIComponent(moreThanks(n, how, own.keys.length))}`);
 		// No address is asked (Dec 7): a drop-off saves with none, and the organizer calls.
 		const done = await saveSheetPlan(getDb(), link.group.id, `volunteer:${link.person.source_key}`, own.keys, {
 			has: how,

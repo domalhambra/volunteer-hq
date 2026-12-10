@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { icsFor } from '../../src/lib/schedule/ics';
-import { BEFORE_SHIFT, shownBefore } from '../../src/lib/schedule/beforeShift';
+import { DEFAULT_BEFORE_SHIFT, DEFAULT_DAY_CONTACT } from '../../src/lib/schedule/dennisWords';
 
 const NOW = new Date('2025-12-02T15:00:00Z');
 const one = {
@@ -66,19 +66,7 @@ describe('the calendar file', () => {
 		expect(out).toContain('Place to be confirmed.');
 		expect(out).toContain('See your confirmation email for what to bring.');
 		expect(out).not.toContain('Before your shift');
-		for (const l of shownBefore()) expect(out).not.toContain(l.replace(/,/g, '\\,').replace(/;/g, '\\;'));
-		for (const l of BEFORE_SHIFT.filter((x) => x.dennis)) expect(out).not.toContain(l.text.replace(/,/g, '\\,'));
-	});
-});
-
-describe('Before your shift', () => {
-	test('eight lines, four of them waiting for Dennis, and shownBefore holds only the other four', () => {
-		expect(BEFORE_SHIFT).toHaveLength(8);
-		expect(BEFORE_SHIFT.filter((l) => l.dennis)).toHaveLength(4);
-		expect(shownBefore()).toEqual(BEFORE_SHIFT.filter((l) => !l.dennis).map((l) => l.text));
-		expect(shownBefore()).toContain('A black pen.');
-	});
-	test('no em dash', () => {
-		for (const l of BEFORE_SHIFT) expect(l.text).not.toContain('\u2014');
+		// The Email templates list is the only Before your shift list; the file carries none of it.
+		for (const l of [...DEFAULT_BEFORE_SHIFT.split('\n'), DEFAULT_DAY_CONTACT]) expect(out).not.toContain(l.replace(/,/g, '\\,').replace(/;/g, '\\;'));
 	});
 });

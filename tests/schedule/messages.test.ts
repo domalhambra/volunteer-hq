@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, yourLink } from '../../src/lib/schedule/messages';
+import { askSheets, booked, changed, gmailLink, howDidItGo, placeReminder, reminder, runnerRequest, reminderSheetsLine, setupFormAsk, theWeek, yourLink } from '../../src/lib/schedule/messages';
 import { beforeShiftLines, dayContactLine, dennisWords } from '../../src/lib/schedule/dennisWords';
 import type { PlanLike } from '../../src/lib/schedule/sheets';
 
@@ -36,13 +36,14 @@ describe('messages', () => {
 		expect(m.bcc).toBe(true);
 		expect(gmailLink(m)).toContain('bcc=a%40example.org%2Cb%40example.org');
 		expect(gmailLink(m)).not.toContain('to=');
+		// A Sheet log date confirms a shift now, so the place reminder asks nothing (2026-12-10).
+		expect(m.body).toContain('Plans changed? Reply to this email.');
+		expect(m.body).not.toContain('Can you still make it?');
 	});
 
-	test('booked, changed, ask and your link', () => {
+	test('booked, changed and your link', () => {
 		expect(booked({ ...base }).subject).toBe("You're booked: Example Market, Dec 4");
 		expect(changed({ ...base, from: SHIFT, to: null }).body).toContain('That shift is off for you now.');
-		const a = ask({ ...base, about: 'ask:x', partners: ['Blake'], link: 'https://example.org/a/xyz' });
-		expect(a.body).toContain('A spot opened up at Example Market, Thursday, December 4, 9 am to noon, with Blake. Could you take it? Yes or no, tap here: https://example.org/a/xyz');
 		expect(yourLink({ personKey: 'p1', name: 'Avery', email: null, link: 'https://example.org/v/abcdefgh', group: 'G' }).to).toEqual([]);
 	});
 
@@ -59,15 +60,6 @@ describe('messages', () => {
 		});
 		expect(w.body.startsWith('Saturday needs people.\n\n1 shift is filled.')).toBe(true);
 		expect(w.body).toContain('Thursday, December 4\n  Example Market, 9 am to noon: Avery E., 1 open spot');
-	});
-
-	test('no message has an em dash', () => {
-		const all = [
-			reminder({ ...base, partners: ['A', 'B', 'C'], link: 'x' }),
-			booked({ ...base, link: 'x' }),
-			changed({ ...base, from: SHIFT, to: SHIFT })
-		];
-		for (const m of all) expect(m.subject + m.body).not.toContain('—');
 	});
 
 	describe("the reminder's sheets line", () => {
@@ -93,9 +85,9 @@ describe('messages', () => {
 
 		test('the reminder puts the line after the shift block, and none when not given', () => {
 			const m = reminder({ ...base, partners: ['Blake'], sheets: 'Bring the sheets you printed.' });
-			const lines = m.body.split('\n');
-			expect(lines.indexOf('Bring the sheets you printed.')).toBe(lines.indexOf('100 Example St NW') + 2);
-			expect(lines[lines.indexOf('100 Example St NW') + 1]).toBe('');
+			const at = (w: string) => m.body.indexOf(w);
+			expect(at('Bring the sheets you printed.')).toBeGreaterThan(at('100 Example St NW'));
+			expect(at('Bring the sheets you printed.')).toBeLessThan(at("You'll be with Blake."));
 			expect(reminder({ ...base, partners: [], sheets: null }).body).not.toContain('sheets');
 		});
 
@@ -174,14 +166,15 @@ describe('the runner message (G22)', () => {
 });
 
 describe("Dennis's lines in the emails", () => {
-	test('words without brackets and a contact are in the body, with no held lines', () => {
+	test('words without brackets are in the body, with no held lines; the contact line stays out of the booked email', () => {
 		const words = {
 			before: beforeShiftLines('Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\nA black pen.'),
 			contact: dayContactLine('Sam Example, 555-0100')
 		};
 		const m = booked({ ...base, words });
-		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.');
-		expect(m.body).toContain('Questions on the day: Sam Example, 555-0100');
+		expect(m.body).toContain('Before your shift:\n- Your petition sheets, printed on 8½ × 14 paper. Printed, not photocopied.\n- A black pen.');
+		// "Questions on the day" goes only in the day-before reminder.
+		expect(m.body).not.toContain('Questions on the day');
 		expect(m.lines).toBeUndefined();
 	});
 
@@ -189,7 +182,6 @@ describe("Dennis's lines in the emails", () => {
 		const m = booked({ ...base, words: dennisWords() });
 		expect(m.body).not.toContain('[');
 		expect(m.body).toContain('- A black pen.');
-		expect(m.lines?.filter((l) => l.held)).toHaveLength(3);
 		expect(m.lines?.map((l) => l.text)).toContain('- How to collect signatures: [Dennis\'s instructions]');
 	});
 

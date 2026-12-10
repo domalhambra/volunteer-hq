@@ -350,7 +350,7 @@ export const actions: Actions = {
 	buddy: async (event) => {
 		const { member, org } = changer(event);
 		const typed = String((await event.request.formData()).get('buddy') ?? '');
-		const done = await saveBuddyRequest(getDb(), org, event.params.key!, typed, member.email, true);
+		const done = await saveBuddyRequest(getDb(), org, event.params.key!, typed, member.email);
 		if (!done) error(404, 'Not found');
 		flash(event.cookies, done.words);
 		redirect(303, `${back(event.params.key!)}#buddy`);

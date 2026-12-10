@@ -42,8 +42,7 @@ export const PEOPLE_HEADERS = [
 	'Unit',
 	'Drop-off instructions',
 	'Usual days',
-	'Usual times',
-	'Collect next'
+	'Usual times'
 ] as const;
 export const SHIFTS_HEADERS = [
 	'Date',
@@ -98,8 +97,7 @@ const people = [
 		Unit: '2B',
 		'Drop-off instructions': 'Leave with front desk',
 		'Usual days': 'Thu, Fri',
-		'Usual times': 'Mornings',
-		'Collect next': 'Weekend mornings'
+		'Usual times': 'Mornings'
 	},
 	{
 		Name: 'Blake Sample',
@@ -135,8 +133,7 @@ const people = [
 		'List year': 2025,
 		'VAN ID': 'X-0003',
 		'Usual days': 'Fri',
-		'Usual times': 'Evenings',
-		'Collect next': 'Friday evenings'
+		'Usual times': 'Evenings'
 	},
 	{
 		Name: 'Devon Testwell',
@@ -534,7 +531,7 @@ export function withLeftoverRows(workbook: Workbook = makeWorkbook()): Workbook 
  * workbook), reading Yes for each made-up name listed and blank for the rest.
  */
 export function withSetupForms(workbook: Workbook, onFile: string[]): Workbook {
-	const at = PEOPLE_HEADERS.indexOf('Collect next');
+	const at = PEOPLE_HEADERS.length;
 	const grid = withExtraColumn(workbook, 'People', 'Setup form on file', at)['People'];
 	const name = grid[0].indexOf('Name');
 	return { ...workbook, People: grid.map((row, i) => (i === 0 ? row : Object.assign(row.slice(), { [at]: onFile.includes(String(row[name])) ? 'Yes' : null }))) };

@@ -9,9 +9,12 @@
  * It reads People, Shifts, Places, Sheet log and Email templates. It writes only
  * Shifts' Emails sent cells (the no-repeat record: a chip and a dated note line
  * per email, sent or not), Shifts' Status cells moved by the confirmation move,
- * and People's Email Status column (a chip and a dated note line, after an
- * email). Script Properties hold only the baseline date and the failure email's
- * date. Logs carry row numbers and counts, never a name, an email or a link.
+ * and its own hidden Address check tab. It never writes to People: People's
+ * Email Status records the Welcome email only (2026-12-10), which the Welcome
+ * script writes. Script Properties hold only the
+ * baseline date, the failure email's date and the address check's cache. The
+ * address check reads People's Home address and never writes to People. Logs
+ * carry row numbers and counts, never a name, an email, an address or a link.
  */
 
 var EMAILS_TABS = {
@@ -32,10 +35,13 @@ function runEmails() {
 		return;
 	}
 	try {
-		emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
-		emailsRun_(false);
-	} catch (err) {
-		emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+		try {
+			emailsApplyConfirmMoves_(SpreadsheetApp.getActiveSpreadsheet());
+			emailsRun_(false);
+		} catch (err) {
+			emailsFail_('The run stopped on an error: ' + emailsErrorKind_(err) + '.');
+		}
+		emailsAddressRun_();
 	} finally {
 		lock.releaseLock();
 	}
@@ -123,8 +129,8 @@ function installEmailTriggers() {
 function emailsMenuItems_(menu) {
 	return menu
 		.addSeparator()
-		.addItem('Email: a spot opened up (selected Shifts row)', 'emailsAskSelected')
-		.addItem('Email: their scheduling link (selected People rows)', 'emailsLinkSelected');
+		.addItem('Email: their scheduling link (selected People rows)', 'emailsLinkSelected')
+		.addItem('Copy lost-link email for this person', 'emailsLostLinkSelected');
 }
 
 /** Now in the script's time zone: { date: 'yyyy-MM-dd', minutes }. */
@@ -175,7 +181,6 @@ function emailsLoad_(ss) {
 	return {
 		templates: templates,
 		people: people,
-		peopleSheet: peopleSheet,
 		shiftsGrid: shiftsGrid,
 		shiftColumns: shiftColumns,
 		shifts: emailsReadShifts(shiftsGrid),
@@ -273,8 +278,6 @@ function emailsRun_(baseline) {
 			// The record first, straight after the email, so a run that stops never sends twice.
 			emailsRecord_(record, s.key, outcome, now.date);
 			SpreadsheetApp.flush();
-			emailsChip_(data.peopleSheet, data.people.columns, s.person.row, s.key, outcome, now.date);
-			SpreadsheetApp.flush();
 			console.log('Volunteer emails: ' + s.key + ' ' + outcome + ' for Shifts row ' + s.shiftRow + '.');
 		} catch (err) {
 			unrecordedRows.push(s.shiftRow);
@@ -315,23 +318,7 @@ function emailsRecord_(cell, key, outcome, today) {
 	cell.setNote(addEmailNote(cell.getNote(), emailsShiftNoteFor(key, outcome, today)));
 }
 
-/** Adds the email's chip and a dated note line to the person's Email Status cell, unless it holds a formula. */
-function emailsChip_(peopleSheet, columns, row, key, outcome, today) {
-	var cell = peopleSheet.getRange(row, columns.stamp + 1);
-	if (String(cell.getFormula() || '').trim() !== '') {
-		console.log('Volunteer emails: People row ' + row + ' Email Status holds a formula; no chip written.');
-		return;
-	}
-	cell.setValue(addEmailChip(cell.getValue(), EMAILS_KINDS[key].chip));
-	cell.setNote(addEmailNote(cell.getNote(), emailsNoteFor(key, outcome, today)));
-}
-
 /* ---------- The menu ---------- */
-
-/** Menu: A spot opened up, for the open spot on the selected Shifts row. */
-function emailsAskSelected() {
-	emailsMenu_('ask');
-}
 
 /** Menu: Your scheduling link, for each selected People row. */
 function emailsLinkSelected() {
@@ -343,13 +330,8 @@ function emailsMenu_(key) {
 	var name = EMAILS_KINDS[key].name;
 	var ss = SpreadsheetApp.getActiveSpreadsheet();
 	var range = ss.getActiveRange();
-	var tab = key === 'ask' ? EMAILS_TABS.shifts : EMAILS_TABS.people;
-	if (!range || range.getSheet().getName() !== tab) {
-		ui.alert(name, 'First select ' + (key === 'ask' ? 'one open row on Shifts.' : 'one or more rows on People.'), ui.ButtonSet.OK);
-		return;
-	}
-	if (key === 'ask' && range.getNumRows() !== 1) {
-		ui.alert(name, 'Select one Shifts row, the open spot.', ui.ButtonSet.OK);
+	if (!range || range.getSheet().getName() !== EMAILS_TABS.people) {
+		ui.alert(name, 'First select one or more rows on People.', ui.ButtonSet.OK);
 		return;
 	}
 	var lock = LockService.getScriptLock();
@@ -365,28 +347,9 @@ function emailsMenu_(key) {
 		}
 		var now = emailsNow_();
 		var sendAsOk = emailsSendAsOk_(data.templates);
-		var plan;
-		if (key === 'ask') {
-			var first = range.getRow();
-			if (data.templates.emails.ask.mode !== 'off' && first >= 2) {
-				var answer = ui.prompt(name, 'Who should get it? Type each name as it is on People, with commas between names.', ui.ButtonSet.OK_CANCEL);
-				if (answer.getSelectedButton() !== ui.Button.OK) return;
-				plan = emailsAskPlan({
-					templates: data.templates,
-					shift: data.shifts[first - 2] || null,
-					names: answer.getResponseText(),
-					people: data.people,
-					sendAsOk: sendAsOk,
-					now: now
-				});
-			} else {
-				plan = emailsAskPlan({ templates: data.templates, shift: null, names: '', people: data.people, sendAsOk: sendAsOk, now: now });
-			}
-		} else {
-			var rows = [];
-			for (var r = range.getRow(); r <= range.getLastRow(); r++) rows.push(r);
-			plan = emailsLinkPlan({ templates: data.templates, rows: rows, people: data.people, sendAsOk: sendAsOk, now: now });
-		}
+		var rows = [];
+		for (var r = range.getRow(); r <= range.getLastRow(); r++) rows.push(r);
+		var plan = emailsLinkPlan({ templates: data.templates, rows: rows, people: data.people, sendAsOk: sendAsOk, now: now });
 		if (plan.error) {
 			ui.alert(name, plan.error, ui.ButtonSet.OK);
 			return;
@@ -398,18 +361,16 @@ function emailsMenu_(key) {
 			ui.alert(name, 'Nobody to email.\n' + skipped.join('\n'), ui.ButtonSet.OK);
 			return;
 		}
-		var ask = verb + ' ' + name + ' to ' + plan.emails.length + (plan.emails.length === 1 ? ' person' : ' people') + '?' +
+		var question = verb + ' ' + name + ' to ' + plan.emails.length + (plan.emails.length === 1 ? ' person' : ' people') + '?' +
 			(skipped.length ? '\n\nLeft out:\n' + skipped.join('\n') : '');
-		if (ui.alert(name, ask, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+		if (ui.alert(name, question, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 		var done = 0;
 		var failed = 0;
 		for (var i = 0; i < plan.emails.length; i++) {
 			var e = plan.emails[i];
 			if (mode === 'send' && MailApp.getRemainingDailyQuota() <= 0) break;
 			try {
-				var outcome = emailsDeliver_(mode, e.mail);
-				emailsChip_(data.peopleSheet, data.people.columns, e.person.row, key, outcome, now.date);
-				SpreadsheetApp.flush();
+				emailsDeliver_(mode, e.mail);
 				done++;
 			} catch (err) {
 				failed++;
@@ -427,6 +388,134 @@ function emailsMenu_(key) {
 	} finally {
 		lock.releaseLock();
 	}
+}
+
+/**
+ * Menu: Copy lost-link email for this person. Fills the lost-link email for
+ * the one selected People row and shows it in a dialog to copy. It sends
+ * nothing, drafts nothing and writes nothing.
+ */
+function emailsLostLinkSelected() {
+	var ui = SpreadsheetApp.getUi();
+	var name = EMAILS_KINDS['lost-link'].name;
+	var ss = SpreadsheetApp.getActiveSpreadsheet();
+	var range = ss.getActiveRange();
+	if (!range || range.getSheet().getName() !== EMAILS_TABS.people || range.getNumRows() !== 1) {
+		ui.alert(name, 'First select one row on People.', ui.ButtonSet.OK);
+		return;
+	}
+	var templatesSheet = ss.getSheetByName(EMAILS_TABS.templates);
+	if (!templatesSheet) {
+		ui.alert(name, 'The Email templates tab is missing.', ui.ButtonSet.OK);
+		return;
+	}
+	var people = emailsReadPeople(range.getSheet().getDataRange().getValues());
+	if (people.columns.missing.length) {
+		ui.alert(name, 'People is missing these columns: ' + people.columns.missing.join(', ') + '.', ui.ButtonSet.OK);
+		return;
+	}
+	var plan = emailsLostLinkPlan({
+		templates: emailsReadTemplates(templatesSheet.getDataRange().getValues()),
+		people: people,
+		row: range.getRow(),
+		now: emailsNow_()
+	});
+	if (plan.error) {
+		ui.alert(name, plan.error, ui.ButtonSet.OK);
+		return;
+	}
+	var html = HtmlService.createHtmlOutput(emailsLostLinkHtml(plan.mail)).setWidth(520).setHeight(480);
+	ui.showModalDialog(html, name + ' email');
+	console.log('Volunteer emails: lost-link email shown for People row ' + range.getRow() + '.');
+}
+
+/* ---------- The address check: read and flag only ---------- */
+
+/**
+ * Checks People's Home addresses with the Maps geocoder, held to Washington,
+ * DC, and lists each People row whose address is not found in DC, or is
+ * outside it, on the hidden Address check tab. It runs only when the Script
+ * Property addressCheckOn is `yes`. It reads People and never writes to it: it
+ * writes only the Address check tab and its own Script Properties (the cache).
+ * Any error is caught and logged by its kind, so it never stops the emails.
+ */
+function emailsAddressRun_() {
+	try {
+		var props = PropertiesService.getScriptProperties();
+		if (props.getProperty(EMAILS_ADDRESS_SWITCH) !== 'yes') return;
+		var ss = SpreadsheetApp.getActiveSpreadsheet();
+		var peopleSheet = ss.getSheetByName(EMAILS_TABS.people);
+		if (!peopleSheet) {
+			console.log('Volunteer emails: address check skipped, the People tab is missing.');
+			return;
+		}
+		var values = peopleSheet.getDataRange().getValues();
+		var read = emailsAddressRows(values);
+		if (read.column < 0) {
+			console.log('Volunteer emails: address check skipped, People has no ' + EMAILS_ADDRESS_HEADER + ' column.');
+			return;
+		}
+		var addressOf = {};
+		var rows = read.rows.map(function (r) {
+			var address = emailsAddressNorm(values[r.index][read.column]);
+			var key = emailsAddressHash_(address);
+			addressOf[key] = address;
+			return { row: r.row, key: key };
+		});
+		var cache = props.getProperties();
+		var today = emailsNow_().date;
+		var ask = emailsAddressPlan({ rows: rows, cache: cache, cap: EMAILS_ADDRESS_CAP, today: today });
+		var found = {};
+		var looked = 0;
+		if (ask.geocode.length) {
+			var b = EMAILS_ADDRESS_BOUNDS;
+			var geocoder = Maps.newGeocoder().setBounds(b.south, b.west, b.north, b.east).setRegion('us');
+			for (var i = 0; i < ask.geocode.length; i++) {
+				var key = ask.geocode[i];
+				try {
+					found[key] = emailsAddressVerdict(geocoder.geocode(addressOf[key]));
+				} catch (err) {
+					console.log('Volunteer emails: address check, the geocoder failed: ' + emailsErrorKind_(err) + '.');
+					break;
+				}
+				looked++;
+				// No answer (a quota or a refusal): the rest wait for a later run.
+				if (!found[key]) break;
+			}
+		}
+		var plan = emailsAddressPlan({ rows: rows, cache: cache, cap: EMAILS_ADDRESS_CAP, today: today, found: found });
+		Object.keys(plan.updates).forEach(function (k) {
+			props.setProperty(k, plan.updates[k]);
+		});
+		plan.stale.forEach(function (k) {
+			props.deleteProperty(k);
+		});
+		emailsAddressWrite_(ss, plan.flags);
+		console.log(
+			'Volunteer emails: address check, ' + rows.length + ' addresses, ' + looked + ' looked up, ' +
+			plan.flags.length + ' flagged, ' + plan.waiting + ' waiting for a later run.'
+		);
+	} catch (err) {
+		console.log('Volunteer emails: the address check stopped: ' + emailsErrorKind_(err) + '.');
+	}
+}
+
+/** The cache key of an address: its SHA-256 as hex, so no address is stored. */
+function emailsAddressHash_(address) {
+	return emailsHex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, address, Utilities.Charset.UTF_8));
+}
+
+/** Rewrites the hidden Address check tab (made, hidden, when missing): the header, then one row per flag. */
+function emailsAddressWrite_(ss, flags) {
+	var sheet = ss.getSheetByName(EMAILS_ADDRESS_TAB);
+	if (!sheet) {
+		sheet = ss.insertSheet(EMAILS_ADDRESS_TAB);
+		sheet.hideSheet();
+	}
+	var rows = emailsAddressSheetRows(flags);
+	var last = sheet.getLastRow();
+	if (last > rows.length) sheet.getRange(rows.length + 1, 1, last - rows.length, 2).clearContent();
+	sheet.getRange(1, 1, rows.length, 2).setValues(rows);
 }
 
 /** The kind of an error, never its message: a message can quote a cell. */

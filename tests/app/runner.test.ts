@@ -267,8 +267,11 @@ describe("When a delivery does not come, or plans change (G14, S11)", () => {
 		const [h] = await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN));
 		expect(h).toMatchObject({ what_happened: 'Blank sheets delivered', sheets: 40, runner_key: ALEX });
 		expect(sheetsOutFrom(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN)))).toBe(40);
-		// Only the person the sheets are for may say so, once.
-		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: false });
+		// Pressed again (A7): the same thanks, and nothing is logged twice.
+		expect(await gotBlank(db, orgId, ROWAN, id)).toMatchObject({ ok: true, words: 'Thank you. Your sheets are on the record.' });
+		expect(await scoped().select(schema.handoff, eq(schema.handoff.person_key, ROWAN))).toHaveLength(1);
+		// Only the person the sheets are for may say so.
+		expect(await gotBlank(db, orgId, ALEX, id)).toMatchObject({ ok: false });
 		expect(await yourSheets(db, orgId, ROWAN, TODAY)).toEqual([]);
 	});
 

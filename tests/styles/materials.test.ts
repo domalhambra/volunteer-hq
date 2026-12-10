@@ -58,7 +58,12 @@ describe('every control looks pressable (change 38)', () => {
 	});
 
 	it('the summary strip wraps on a phone', () => {
-		expect(css).toMatch(/@media \(max-width: 767px\) \{\s*nav\.strip \{ flex-wrap: wrap; \}/);
+		// The rules inside every phone-width media block, read the same way as the rest.
+		const phone = [...css.matchAll(/@media \(max-width: 767px\) \{([\s\S]*?)\n\}/g)].flatMap((m) =>
+			[...m[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((r) => ({ sels: r[1].split(',').map((x) => x.trim()), body: r[2] }))
+		);
+		const strip = phone.filter((r) => r.sels.includes('nav.strip')).map((r) => r.body).join(' ');
+		expect(strip).toMatch(/flex-wrap:\s*wrap/);
 	});
 
 	it('every raised rule of change 38 has its flat fallback (canon rule 7)', () => {

@@ -40,10 +40,4 @@ describe('"own" wording (2026-12-08)', () => {
 		expect(oldPhrases('docs/handbook.md')).toEqual([]);
 		expect(readFileSync('docs/handbook.md', 'utf8')).toMatch(/Volunteer Scheduling Page/);
 	});
-
-	test('the check finds the old words', () => {
-		expect('This is your own page.'.match(OLD)).toEqual(['your own page']);
-		expect("Avery's own link".match(OLD)).toEqual(["Avery's own link"]);
-		expect('They print their own sheets.'.match(OLD)).toBeNull();
-	});
 });

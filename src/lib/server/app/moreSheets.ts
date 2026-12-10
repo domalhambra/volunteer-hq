@@ -3,7 +3,9 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { forOrg } from '../db/scope';
 import { shortDateWords, shortName, todayIn, zonedInstant } from '../../schedule/dates';
-import { isDrop, ownRows } from '../../schedule/handoffs';
+import { droppedSince, isDrop, ownRows, sheetsOutFrom } from '../../schedule/handoffs';
+import { sheetsInHand } from '../../schedule/sheetsTag';
+import { plansFor } from './sheetPlan';
 import { isLiveRun } from '../../schedule/custody';
 import { syncStack } from '../sync/sheetLog';
 import type { Writer } from '../sync/outbox';
@@ -48,12 +50,12 @@ export async function askMore(
 	a: { count: number; how: 'pickup' | 'dropoff' },
 	now: Date,
 	writer?: Writer
-): Promise<{ id: string; comingShifts: number }> {
+): Promise<{ id: string; comingShifts: number; needSheets: number }> {
 	const sent = { queued: false };
 	const result = await inGroup(db, group.id, async (t) => {
 		const done = await askMoreIn(t, group, personKey, a, now, { by: `volunteer:${personKey}`, batch: newBatch() });
 		sent.queued = done.queued;
-		return { id: done.id, comingShifts: done.comingShifts };
+		return { id: done.id, comingShifts: done.comingShifts, needSheets: done.needSheets };
 	});
 	if (sent.queued) await flush(db, group.id, now, writer);
 	return result;
@@ -74,7 +76,7 @@ export async function askMoreIn(
 	a: { count: number; how: 'pickup' | 'dropoff' },
 	now: Date,
 	who: { by: string; batch: string }
-): Promise<{ id: string; comingShifts: number; queued: boolean }> {
+): Promise<{ id: string; comingShifts: number; needSheets: number; queued: boolean }> {
 	if (!canChange(group.mode) || !group.petition_on) throw new Error('more sheets is not on for this group');
 	if (!Number.isInteger(a.count) || a.count < 1 || a.count > MAX_ASK) throw new Error('more sheets needs a count from 1 to 500');
 	if (a.how !== 'pickup' && a.how !== 'dropoff') throw new Error('more sheets needs pickup or dropoff');
@@ -92,6 +94,12 @@ export async function askMoreIn(
 	// (a synced ask given is its own Sheet log row, fix round 2 N2) and still unanswered on the board's sense. Such an
 	// ask has no row and no runner, so rewriting it is what the volunteer said last. Otherwise it is a new ask (N6).
 	const same = open && todayIn(group.time_zone, open.asked_at) === today && !open.assigned_at && (await unanswered(t, group, open, now)) ? open : null;
+
+	// A second press of Send (A7): the same count and way as the open ask, for the same shift, changes nothing and
+	// keeps its time. A different answer is a real change and goes on below.
+	if (same && same.count === a.count && same.how === a.how && same.booking_key === (next?.bookingKey ?? null)) {
+		return { ...(await needSheetsOf(t, orgId, group, personKey, coming, today)), id: same.id, comingShifts: coming.length, queued: false };
+	}
 
 	// Moved: a drop-off has an unassigned delivery run; a pickup has none (4.5).
 	let runId = same?.run_id ?? null;
@@ -149,7 +157,22 @@ export async function askMoreIn(
 		const r = await syncStack(t, orgId, stackId);
 		if (r && r.queued.length > 0) queued = true;
 	}
-	return { id, comingShifts: coming.length, queued };
+	const { needSheets } = await needSheetsOf(t, orgId, group, personKey, coming, today);
+	return { id, comingShifts: coming.length, needSheets, queued };
+}
+
+/** The coming shifts with no sheets in hand: the ones the thanks says are not confirmed. Read as the tag reads, without this ask. */
+async function needSheetsOf(t: Db, orgId: string, group: Group, personKey: string, coming: { bookingKey: string }[], today: string): Promise<{ needSheets: number }> {
+	const { runs, handoffs } = await rowsOf(t, orgId, personKey);
+	const plans = await plansFor(t, orgId, personKey);
+	const delivered = runs.some((r) => r.kind === 'delivery' && !!r.done_at);
+	const dropped = handoffs.filter((h) => h.date <= today);
+	const needSheets = coming.filter((m) => {
+		const plan = plans.find((p) => p.booking_key === m.bookingKey) ?? null;
+		const gotBlank = !!plan && sheetsOutFrom(handoffs) > 0 && droppedSince(dropped, todayIn(group.time_zone, plan.answered_at));
+		return !sheetsInHand({ petitionOn: true, has: plan?.has ?? null, delivered, gotBlank });
+	}).length;
+	return { needSheets };
 }
 
 /** The person's runs and handoffs, for the two ask rules. */

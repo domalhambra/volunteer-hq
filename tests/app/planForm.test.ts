@@ -5,6 +5,19 @@ import * as schema from '../../src/lib/server/db/schema';
 import { forOrg } from '../../src/lib/server/db/scope';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
+import { attrsOf, elements } from '../helpers/html';
+
+/** The values of the checked radios of one name. */
+const checked = (body: string, name: string) =>
+	elements(body, 'input')
+		.filter((i) => i.attrs.type === 'radio' && i.attrs.name === name && 'checked' in i.attrs)
+		.map((i) => i.attrs.value);
+/** The spoken names of every element drawn as a picture. */
+const images = (body: string) =>
+	[...body.matchAll(/<[a-z]+\b[^>]*>/g)]
+		.map((m) => attrsOf(m[0]))
+		.filter((a) => a.role === 'img')
+		.map((a) => a['aria-label']);
 import { eventFor, outcome } from '../helpers/event';
 import { runnerChoices } from '../../src/lib/server/app/planForm';
 import { dateAgainstShift, type PlanShift } from '../../src/lib/schedule/planWords';
@@ -92,7 +105,8 @@ describe('Who goes? (G5, thread f82a5a6b)', () => {
 	test('the plan form draws the map and a row per runner, nearest first', async () => {
 		const data = await planRoute.load(await eventFor(db, orgId, { path: `/petition/plan?kind=delivery&person=${encodeURIComponent(CASEY)}` }));
 		const body = render(planPage as never, { props: { data, form: null } as never }).body;
-		expect(body).toMatch(/class="town[^"]*"[^>]*role="img"[^>]*aria-label="Map of the four parts of town\. Casey is in NE, with Alex Sample\./);
+		expect((data as { map: { label: string } }).map.label).toMatch(/^Map of the four parts of town\. Casey is in NE, with Alex Sample\./);
+		expect(images(body)).toContain((data as { map: { label: string } }).map.label);
 		const words = text(body);
 		expect(words).toContain('People marked "Can deliver and pick up petition sheets" on their page. Nearest to Casey first.');
 		expect(words).toContain('Alex Sample NE · same part of town Has 60 blank sheets · 1 run this week');
@@ -102,7 +116,7 @@ describe('Who goes? (G5, thread f82a5a6b)', () => {
 		expect(words.indexOf('Alex Sample NE')).toBeLessThan(words.indexOf('Jordan Stub NW'));
 		expect(words.indexOf('Morgan Fixture SE')).toBeLessThan(words.indexOf('Sam Across SW'));
 		// The nearest runner is chosen to start with; the rows stay plain radios with one name.
-		expect(body).toMatch(new RegExp(`<input type="radio" name="runner" value="${ALEX}" checked`));
+		expect(checked(body, 'runner')).toEqual([ALEX]);
 		expect(body).not.toContain('covers that part of town');
 	});
 
@@ -159,7 +173,7 @@ describe('Recommend someone else reaches the plan forms (G18, thread 7e9db8ca)',
 		const words = text(body);
 		expect(words).toContain('Sam Across recommended by Alex SW · across town');
 		expect(words.indexOf('Sam Across')).toBeLessThan(words.indexOf('Alex Sample NE'));
-		expect(body).toMatch(new RegExp(`<input type="radio" name="runner" value="${SAM}" checked`));
+		expect(checked(body, 'runner')).toEqual([SAM]);
 	});
 
 	test('Choose who picks up lists the recommended runner first, "recommended by Alex"', async () => {
@@ -173,7 +187,7 @@ describe('Recommend someone else reaches the plan forms (G18, thread 7e9db8ca)',
 		const words = text(body);
 		expect(words).toContain('Morgan Fixture recommended by Alex');
 		expect(words.indexOf('Morgan Fixture')).toBeLessThan(words.indexOf('Alex Sample'));
-		expect(body).toMatch(new RegExp(`value="runner:${MORGAN}" checked`));
+		expect(checked(body, 'who')).toEqual([`runner:${MORGAN}`]);
 	});
 });
 
@@ -195,7 +209,6 @@ describe('Choose who picks up uses the plan form\'s runner list (M12, W10)', () 
 		const data = await collectorRoute.load(await eventFor(db, orgId, { path: `/petition/collector?booking=${encodeURIComponent(b.source_key)}` }));
 		const body = render(collectorPage as never, { props: { data, form: null } as never }).body;
 		const words = text(body);
-		expect(body).toMatch(/class="town[^"]*"[^>]*role="img"[^>]*aria-label="Map of the four parts of town\. Casey is in NE, with Alex Sample\./);
 		expect(words).toContain('Alex Sample NE · same part of town Has 60 blank sheets');
 		expect(words).toContain('Morgan Fixture SE · next part over Has 25 blank sheets · no runs this week');
 		expect(words.indexOf('Alex Sample NE')).toBeLessThan(words.indexOf('Jordan Stub NW'));
