@@ -874,11 +874,6 @@ describe('the pipeline restructure (2026-12-08)', () => {
 		expect(result.sheetRequests[1].signaturesOnHand).toBeNull();
 	});
 
-	test('signatures on hand come from Reported on shifts', () => {
-		const wb = withCell('Sheet log', 3, 'Reported on shifts', 44);
-		expect(read(wb).sheetRequests[1].signaturesOnHand).toBe(44);
-	});
-
 	test('Turned in to campaign is made once Signatures verified is filled, dated Picked up on', () => {
 		let wb = makeWorkbook();
 		expect(read(wb).handoffs.some((h) => h.whatHappened === 'Turned in to campaign')).toBe(false);

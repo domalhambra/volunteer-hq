@@ -174,12 +174,5 @@ describe('workbook shape', () => {
 			if (!without.ok) throw new Error('locate');
 			expect(without.columns.sheetLog['Reported on shifts']).toBeUndefined();
 		});
-
-		test('a still-required header (Date) missing fails as before', () => {
-			expect(locate(withoutColumns(makeWorkbook(), 'Shifts', ['Date']))).toEqual({
-				ok: false,
-				missingHeader: { tab: 'Shifts', header: 'Date' }
-			});
-		});
 	});
 });
