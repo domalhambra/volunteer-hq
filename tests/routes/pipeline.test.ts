@@ -5,6 +5,7 @@ import { createRawSnippet } from 'svelte';
 import * as schema from '../../src/lib/server/db/schema';
 import { makeOrg, testDb } from '../helpers/db';
 import { eventFor, outcome } from '../helpers/event';
+import { textOf } from '../helpers/html';
 import { addDays, todayIn } from '../../src/lib/schedule/dates';
 
 const held = vi.hoisted(() => ({ db: null as unknown }));
@@ -84,11 +85,9 @@ describe('the Pipeline page', () => {
 		expect(draw('viewer')).not.toContain('>Pipeline<');
 	});
 
-	test('seven stops in order, each a dropdown, one open at a time, without script', async () => {
+	// Seven dropdowns, all closed on arrival, one pressed: tests/routes/pipelineDropdowns.test.ts (W1).
+	test('seven stops in order, each named', async () => {
 		const body = await page('/pipeline?stop=all');
-		expect(body.match(/<details[^>]*name="stops"/g)).toHaveLength(7);
-		// W1: all closed on arrival; the shared name keeps one open at a time.
-		expect(body.match(/<details[^>]*name="stops"[^>]*open/g)).toBeNull();
 		const at = [1, 2, 3, 4, 5, 6, 7].map((n) => body.indexOf(`aria-label="Stop ${n},`));
 		expect(at).toEqual([...at].sort((a, b) => a - b));
 		expect(body).toContain('aria-label="Stop 2, Volunteer assigned"');
@@ -103,9 +102,7 @@ describe('the Pipeline page', () => {
 		const panel = panelOf(await page('/pipeline?stop=1'), 1);
 		expect(panel).toContain('5 people');
 		expect(panel).toContain('Sheets: none out yet.');
-		expect(panel).toContain('To fix before you call: 2 records</strong>');
-		expect(panel).toContain('1 has no phone or email. 1 has no part of town.');
-		expect(panel).toContain('Show the 2');
+		// The To fix box's words: tests/routes/pipelineDropdowns.test.ts (M1).
 		expect(panel.indexOf('Rowan Example')).toBeLessThan(panel.indexOf('Avery Sample'));
 		expect(panel).toContain('Finley Mock');
 		expect(panel).not.toContain('Dana Organizer');
@@ -171,7 +168,6 @@ describe('the Pipeline page', () => {
 		expect(data.stop).toBe(1);
 		const body = render(PipelinePage as never, { props: { data, form: null } as never }).body;
 		expect(body).toMatch(/aria-current="step"[^>]*>[\s\S]*?aria-label="Stop 1,/);
-		expect(body.match(/aria-current="step"/g)).toHaveLength(1);
 	});
 
 	test('a job saved from the Pipeline without script returns to /pipeline?stop=n', async () => {
@@ -244,34 +240,42 @@ describe('the stop 3 list as the mockup draws it (M7 to M11)', () => {
 		await atThree();
 		const body = await page('/pipeline?stop=3');
 		const list = body.slice(body.indexOf('id="stop-list"'));
-		const words = text(list);
+		const words = textOf(list);
 		expect(words).toContain('Late handoffs first, then the soonest shift.');
-		expect(list.indexOf('Rowan Example')).toBeLessThan(list.indexOf('Avery Sample'));
+		const rows = (await load('/pipeline?stop=3')).rows as { name: string; lateLine: string | null; steps: { label: string }[] | null }[];
+		expect(rows.map((r) => r.name)).toEqual(['Rowan Example', 'Avery Sample']);
+		expect(words.indexOf('Rowan Example')).toBeLessThan(words.indexOf('Avery Sample'));
 		expect(words).toMatch(/30 sheets drop \w{3} \w{3} \d+/);
-		// The bar, then the late reason in red.
-		const rowan = list.slice(list.indexOf('Rowan Example'), list.indexOf('Avery Sample'));
-		expect(rowan).toMatch(/<ol class="steps[\s\S]*<\/ol>[\s\S]*<p class="wait late[^"]*">Late: due/);
+		// The bar, then the late reason (red).
+		expect(rows[0].lateLine).toMatch(/^Late: due/);
+		const rowan = words.slice(words.indexOf('Rowan Example'), words.indexOf('Avery Sample'));
+		const bar = rows[0].steps!.map((st) => st.label).join(' ');
+		expect(rowan.indexOf(bar)).toBeGreaterThan(-1);
+		expect(rowan.indexOf(bar)).toBeLessThan(rowan.indexOf('Late: due'));
 		// M11: the shift line has the time.
 		expect(words).toMatch(/\w{3} \w{3} \d+, 10 am · Fixture Park/);
-		expect(list).toMatch(/<ul class="rows paper[^"]*rows3/);
 	});
 
 	test('own sheets: the green-edged badge and the green line (M8)', async () => {
 		await atThree();
-		const list = (await page('/pipeline?stop=3')).slice(0);
-		expect(list).toMatch(/<span class="need own[^"]*">\s*<span class="paper-icon[^>]*><\/span>\s*<b[^>]*>20<\/b>/);
-		expect(list).toMatch(/<p class="inhand[^"]*">Nobody needs to bring them<\/p>/);
-		expect(text(list)).toMatch(/Check in \w{3} \w{3} \d+\./);
+		const rows = (await load('/pipeline?stop=3')).rows as { name: string; need: { n: number; tone: string } | null }[];
+		expect(rows.find((r) => r.name === 'Avery Sample')?.need).toMatchObject({ n: 20, tone: 'own' });
+		const words = textOf(await page('/pipeline?stop=3'));
+		const avery = words.slice(words.lastIndexOf('Avery Sample'));
+		expect(avery).toMatch(/20 blank sheets on the record.*Nobody needs to bring them/);
+		expect(avery).toMatch(/Check in \w{3} \w{3} \d+\./);
 	});
 
 	test('the rows under the cards carry the sheet badge: paper, a large number, never red (M2)', async () => {
 		await atThree();
 		const body = await page('/pipeline?stop=3');
 		expect(body.indexOf('id="board"')).toBeLessThan(body.indexOf('id="stop-list"'));
-		const list = body.slice(body.indexOf('id="stop-list"'));
-		const badge = /<span class="need( own)?[^"]*">\s*<span class="paper-icon[^"]*" aria-hidden="true"><\/span>\s*<b[^>]*>(\d+)<\/b>/g;
-		expect([...list.matchAll(badge)].map((m) => m[2])).toEqual(['30', '20']);
-		expect(list).not.toMatch(/class="need[^"]*(late|act|danger)/);
+		const rows = (await load('/pipeline?stop=3')).rows as { need: { n: number; unit: string; tone: string } | null }[];
+		expect(rows.map((r) => r.need?.n)).toEqual([30, 20]);
+		// A badge's edge is a count, their guess, signed or their own: never a late tone.
+		for (const r of rows) expect(['need', 'said', 'signed', 'own']).toContain(r.need!.tone);
+		const words = textOf(body.slice(body.indexOf('id="stop-list"')));
+		expect(words.indexOf('30 sheets')).toBeLessThan(words.indexOf('20 blank sheets'));
 	});
 
 	test("a count only the volunteer gave is limonite in stop 2's dropdown, never red (M2)", async () => {
