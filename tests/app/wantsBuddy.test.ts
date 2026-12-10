@@ -7,6 +7,7 @@ import { describeShiftByKey } from '../../src/lib/server/app/schedule';
 import { runRead } from '../../src/lib/server/mirror/run';
 import { BUDDY_COLUMN, TABS, BUDDY_NO, BUDDY_YES, type Workbook } from '../../src/lib/workbook/shape';
 import { parseShifts } from '../../src/lib/workbook/tabs/shifts';
+import { problemWords } from '../../src/lib/words';
 import { testDb } from '../helpers/db';
 import { seededGroup } from '../helpers/seed';
 import { sheetsHolding, shown } from '../helpers/fakeSheets';
@@ -69,22 +70,34 @@ const take = (g: ReturnType<typeof sheetsHolding>, shiftKey: string, wantsBuddy:
 afterEach(() => vi.restoreAllMocks());
 
 describe('reading Buddy', () => {
-	test('Yes, legacy "Wants one" and a legacy name read as wanting a buddy; No as not; blank as not asked; the old Wants a buddy is not read', () => {
+	test('Wants Buddy and No Buddy Wanted read, case and spaces ignored; blank as not asked; the old Wants a buddy is not read', () => {
 		const grid = [
 			['Date', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Day-before call', 'Notes', 'Caller', 'Signatures reported', OLD_WANTS, BUDDY_COLUMN],
-			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, 'No', 'Yes'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Blake Sample', 'Tentative', null, null, null, null, null, 'Avery Example'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Avery Example', 'Tentative', null, null, null, null, 'No', 'Wants Buddy'],
+			[46000, '9am-12pm', 'Example Market', 2, 'Blake Sample', 'Tentative', null, null, null, null, null, 'no buddy wanted'],
 			[46000, '9am-12pm', 'Example Market', 2, 'Casey Placeholder', 'Tentative', null, null, null, null, 'Yes', null],
-			[46000, '9am-12pm', 'Example Market', 2, 'Drew Sample', 'Tentative', null, null, null, null, null, 'Wants one'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Eli Sample', 'Tentative', null, null, null, null, null, 'No'],
-			[46000, '9am-12pm', 'Example Market', 2, 'Finn Sample', 'Tentative', null, null, null, null, null, 'yes ']
+			[46000, '9am-12pm', 'Example Market', 2, 'Drew Sample', 'Tentative', null, null, null, null, null, ' wants  buddy ']
 		];
 		const cols = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
 		const parsed = parseShifts(grid, cols);
-		expect(parsed.rows.map((r) => r.wantsBuddy)).toEqual([true, true, null, true, false, true]);
-		// A name is never read as a pairing: the row carries no buddy name.
+		expect(parsed.rows.map((r) => r.wantsBuddy)).toEqual([true, false, null, true]);
 		expect(parsed.rows.every((r) => !('buddyName' in r))).toBe(true);
 		expect(parsed.problems).toEqual([]);
+	});
+
+	test('since the changeover cleanup (D9-36), an old Yes, No, "Wants one" or a name is an unknown Buddy word: listed, read as not asked, and the shift still placed', () => {
+		const grid = [
+			['Date', 'Time', 'Location', 'Spots', 'Volunteer', 'Status', 'Notes', 'Signatures reported', BUDDY_COLUMN],
+			[46000, '9am-12pm', 'Example Market', 4, 'Avery Example', 'Tentative', null, null, 'Yes'],
+			[46000, '9am-12pm', 'Example Market', 4, 'Blake Sample', 'Tentative', null, null, 'No'],
+			[46000, '9am-12pm', 'Example Market', 4, 'Casey Placeholder', 'Tentative', null, null, 'Wants one'],
+			[46000, '9am-12pm', 'Example Market', 4, 'Drew Sample', 'Tentative', null, null, 'Avery Example']
+		];
+		const cols = Object.fromEntries((grid[0] as string[]).map((h, i) => [h, i]));
+		const parsed = parseShifts(grid, cols);
+		expect(parsed.rows.map((r) => r.wantsBuddy)).toEqual([null, null, null, null]);
+		expect(parsed.problems).toEqual([2, 3, 4, 5].map((row) => ({ tab: 'Shifts', row, kind: 'unknown-buddy-word', column: BUDDY_COLUMN })));
+		expect(problemWords(parsed.problems[0])).toBe('The app does not know this Buddy word. Pick Wants Buddy or No Buddy Wanted, or clear the cell.');
 	});
 
 	test('a Shifts tab without Buddy reads as before, with no problem', async () => {
@@ -226,7 +239,7 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		expect((await forOrg(db, orgId).select(schema.person, eq(schema.person.source_key, CASEY)))[0].requested_buddy).toBe('Sammy S.');
 	});
 
-	test('a name already in Buddy is left alone and reads as wanting one', async () => {
+	test('a name already in Buddy is left alone, reads as not asked and is listed as an unknown Buddy word', async () => {
 		const g = await group(true);
 		const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
 		setCell(g, open, BUDDY_COLUMN, 'Avery Example');
@@ -234,13 +247,14 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 		await take(g, PLAZA_EARLY, false);
 		const b = await bookingOf(CASEY, PLAZA_EARLY);
 		expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe('Avery Example');
-		// The next read takes the cell's word over the app's.
+		// The next read takes the cell over the app's answer: an unknown word is no answer.
 		expect((await read(g)).ok).toBe(true);
-		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBe(true);
+		expect((await bookingOf(CASEY, PLAZA_EARLY)).wants_buddy).toBeNull();
+		const problems = await forOrg(db, orgId).select(schema.problem);
+		expect(problems.filter((p) => p.column_name === BUDDY_COLUMN).map((p) => p.kind)).toEqual(['unknown-buddy-word']);
 	});
 
-	test('an old word in Buddy (Yes, "Wants one", No) belongs to the app, so a new answer writes over it until D9-36', async () => {
-		// TODO D9-36 (2026-12-09): remove with LEGACY_BUDDY_YES and LEGACY_BUDDY_NO.
+	test('since the changeover cleanup (D9-36), an old word in Buddy (Yes, "Wants one", No) is no longer the app\'s: a new answer leaves it alone', async () => {
 		for (const [word, wants] of [['Yes', true], ['Wants one', true], ['No', false]] as const) {
 			const g = await group(true);
 			const open = (await forOrg(db, orgId).select(schema.shift, eq(schema.shift.source_key, PLAZA_EARLY)))[0].open_sheet_ids![0];
@@ -248,7 +262,7 @@ describe('one Buddy column on Shifts (2026-12-08)', () => {
 			expect((await read(g)).ok).toBe(true);
 			await take(g, PLAZA_EARLY, !wants);
 			const b = await bookingOf(CASEY, PLAZA_EARLY);
-			expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(wants ? BUDDY_NO : BUDDY_YES);
+			expect(cellOf(g, b.sheet_id!, BUDDY_COLUMN)).toBe(word);
 		}
 	});
 

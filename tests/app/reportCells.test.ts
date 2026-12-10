@@ -167,7 +167,7 @@ describe('a finished report sent before the booking has a row ID (2026-12-09)', 
 	const CASEY_NO_ID = 'booking:email:casey@example.org|shift:place:sample library:2025-12-04:19:30-20:30';
 	const secs = (n: number) => new Date(FRI.getTime() + n * 1000);
 
-	/** Synced group where Casey's Thursday row starts with Status Confirmed and a blank ID. */
+	/** Synced group where Casey's Thursday row starts with Status Confirmed with sheets and a blank ID. */
 	async function withoutRowId() {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		db = await testDb();
@@ -175,7 +175,7 @@ describe('a finished report sent before the booking has a row ID (2026-12-09)', 
 		const h = wb['Shifts'][0] as string[];
 		const row = wb['Shifts'].find((r) => r[h.indexOf('ID')] === 'id4')!;
 		row[h.indexOf('ID')] = '';
-		row[h.indexOf('Status')] = 'Confirmed';
+		row[h.indexOf('Status')] = 'Confirmed with sheets';
 		orgId = await seededGroup(db, shown(wb, syncedCompute));
 		await db.update(schema.org).set({ mode: 'synced', petition_on: true }).where(eq(schema.org.id, orgId));
 		const g = sheetsHolding(wb, syncedCompute);
@@ -196,14 +196,14 @@ describe('a finished report sent before the booking has a row ID (2026-12-09)', 
 		// Between the first read (which stamped the sheet) and the next import, the DB booking has no row ID yet.
 		expect(await sendReport(db, await group(), CASEY, CASEY_NO_ID, { ...ANSWERED, went: 'no' }, secs(1), { writer: g.writer })).toEqual({ ok: true, next: 'thanks' });
 		expect(await forOrg(db, orgId).select(schema.sheet_write)).toEqual([]);
-		expect(cell('Status')).toBe('Confirmed');
+		expect(cell('Status')).toBe('Confirmed with sheets');
 
 		// Next import gives the booking its row:<ID> key and queues Status No-show.
 		expect(await readAt(secs(2))).toMatchObject({ ok: true });
 		const queued = await writesTo(stampedId);
 		expect(queued).toHaveLength(1);
 		expect(queued[0].cells).toEqual({ Status: 'No-show' });
-		expect(queued[0].expect?.Status).toBe('Confirmed');
+		expect(queued[0].expect?.Status).toBe('Confirmed with sheets');
 		expect(await drainWrites(db, orgId, secs(3), g.writer, () => secs(3))).toEqual({ written: 1, failed: 0 });
 		expect(cell('Status')).toBe('No-show');
 

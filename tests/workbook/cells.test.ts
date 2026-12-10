@@ -138,9 +138,10 @@ describe('parseStatus', () => {
 		[' confirmed,  SHEETS scheduled ', 'confirmed'],
 		['Confirmed with sheets', 'confirmed'],
 		['confirmed  with sheets', 'confirmed'],
-		// Legacy words from before 2026-12-09 still read, so old rows are not dropped.
-		['Asked', 'booked'],
-		['CONFIRMED', 'confirmed'],
+		// The words from before 2026-12-09 no longer read since the changeover cleanup (D9-36).
+		['Asked', null],
+		['Confirmed', null],
+		['CONFIRMED', null],
 		// The comma is part of the word.
 		['Confirmed sheets scheduled', null],
 		['Rescheduled', 'moved'],

@@ -28,6 +28,7 @@ export type ProblemKind =
 	| 'event-other-day'
 	| 'unknown-type'
 	| 'unknown-buddy'
+	| 'unknown-buddy-word'
 	| 'template-blank'
 	| 'template-unknown'
 	| 'template-unfit'

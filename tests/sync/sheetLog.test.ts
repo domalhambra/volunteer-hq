@@ -34,6 +34,7 @@ import {
 } from '../../src/lib/server/sync/sheetLog';
 import { appendRow, writeRow, type WriteResult } from '../../src/lib/server/sync/sheets';
 import type { Cell, Workbook } from '../../src/lib/workbook/shape';
+import { readWorkbook } from '../../src/lib/workbook/read';
 import { seededGroup } from '../helpers/seed';
 import { testDb } from '../helpers/db';
 import { sheetsHolding, shown, type Compute } from '../helpers/fakeSheets';
@@ -645,7 +646,7 @@ describe('a stack\'s cells (W3, W8)', () => {
 		expect(cell(w.sheet_id, 'Handoff location')).toBe('202 Sample St NW, Washington, DC, 3');
 	});
 
-	test('a Sheet log still under its old header names is read and written under them (2026-12-09)', async () => {
+	test('since the changeover cleanup (D9-36), a Sheet log still under its old header names does not read', () => {
 		const OLD: Record<string, string> = {
 			'Drop-off/pickup scheduled': 'Plan to deliver',
 			'Handoff location': 'Deliver to',
@@ -655,29 +656,14 @@ describe('a stack\'s cells (W3, W8)', () => {
 			'Collect at': 'Pick up at'
 		};
 		const wb = Object.entries(OLD).reduce((w, [now, old]) => withRenamedHeader(w, LOG, now, old), sheetLogWorkbook());
-		const { stack, queue, drain, g, readAt } = await logGroup('synced', wb);
-		const at = (id: string, header: string) => {
-			const grid = g.wb[LOG];
-			const h = grid[0] as string[];
-			return grid.find((r) => r[h.indexOf('ID')] === id)?.[h.indexOf(header)];
-		};
-		const morgan = await stack('Morgan Fixture', 30);
-		expect(await queue(morgan, { 'Handoff location': '12 Sample St NE', 'Collection scheduled': '2025-12-10' })).toMatchObject({ sheetId: 'S0002', skipped: [] });
-		expect(await drain(secs(1))).toEqual({ written: 1, failed: 0 });
-		expect(at('S0002', 'Deliver to')).toBe('12 Sample St NE');
-		expect(at('S0002', 'Due back')).toBe(46001);
-		// Read back, the app's cells are its own under either name: a later change is not "typed by hand".
-		expect(await readAt(secs(2))).toEqual({ ok: true });
-		expect(await queue(morgan, { 'Handoff location': '14 Sample St NE' })).toMatchObject({ queued: ['Handoff location'], skipped: [] });
-		await drain(secs(3));
-		expect(at('S0002', 'Deliver to')).toBe('14 Sample St NE');
+		expect(readWorkbook(wb)).toMatchObject({ ok: false, missingHeader: { tab: LOG, header: 'Drop-off/pickup scheduled' } });
 	});
 
-	test('a write queued under an old header name still counts as the app\'s last value under the new one', async () => {
+	test('since the changeover cleanup (D9-36), a write queued under an old header name is not the app\'s last value under the new one', async () => {
 		const { db, orgId, scoped } = await logGroup();
 		await scoped.insert(schema.sheet_write, { tab: LOG, sheet_id: 'S0002', kind: 'update', cells: { 'Deliver to': '12 Sample St NE' }, record_key: 'stack:made-up', created_at: new Date() } as never);
-		expect(await lastAppValue(db, orgId, LOG, 'S0002', 'Handoff location')).toBe('12 Sample St NE');
-		expect((await lastAppValues(db, orgId, LOG, 'Handoff location')).get('S0002')).toBe('12 Sample St NE');
+		expect(await lastAppValue(db, orgId, LOG, 'S0002', 'Handoff location')).toBeNull();
+		expect((await lastAppValues(db, orgId, LOG, 'Handoff location')).has('S0002')).toBe(false);
 	});
 
 	test('a drop-off with no address on People says to ask for one (eight-volunteer run)', async () => {

@@ -86,18 +86,18 @@ Dom asked for column names that match the step words one for one. Lea's steps: N
 7. E filled: **Drop-off/pickup scheduled**
 8. otherwise: **Need sheets**
 
-- The steps carry no numbers. Numbering goes to Friday's meeting with Lea, and a number can be added later without breaking any formula that matches by prefix.
+- The steps carry no numbers. A number can be added later without breaking any formula that matches by prefix.
 - Counted and Verified replace "4a Needs count", "4b Needs verify" and "Done · Verified". The rule is unchanged; only the words change.
 - Due for pickup covers today's "Pickup due" and "Pickup overdue". Home's sheets lists keep showing "overdue" from J's date.
 - J "Due for pickup" keeps its formula: a date in I wins, otherwise the day after the stack's last held shift. It reads the held words, so the confirmed values count as held there (section 6).
-- What moves a row to In use (typing H today) and to Collection scheduled (typing I) is unchanged. Friday's meeting may change it.
+- What moves a row to In use (typing H) and to Collection scheduled (typing I) is unchanged. Both triggers stay as they are.
 
 **The app's Sheet log writes** (`src/lib/server/sync/sheetLog.ts`):
 
 - E is never written. `answerCells` and the named-giver path stop filling Plan to deliver.
 - G Handoff location gets the place: the People address, "At the shift, from …" or "From …". The People Drop-off instructions go into Delivery instructions when that column exists, and stay in G when it does not.
 - I is written as today (the organizer's chosen collection day), under its new name.
-- Renames go through `HEADER_ALIASES` in `src/lib/workbook/shape.ts`. The new name is canonical and the old one still reads. So the app can deploy before the sheet is renamed.
+- Renames went through `HEADER_ALIASES` in `src/lib/workbook/shape.ts`, so the app could deploy before the sheet was renamed. The old names left with the changeover cleanup (D9-36, 2026-12-10); only the new names read.
 - `src/lib/server/app/stages.ts` `STAGES` and `stageOf` take the same eight words and the same order as B1. Its due day becomes: I if typed, otherwise the day after the stack's last held shift, otherwise Delivered on plus the overdue days. That matches J.
 
 ## 5. Emails
@@ -125,7 +125,7 @@ The email kinds after the build (`EMAILS_KINDS` in `EmailsCore.js`):
 | Shifts H2:H validation (P1-07, P1-08) | The seven values in section 1 |
 | Shifts H colour rules (P3-21) | Tentative keeps the yellow fill; both confirmed values take the old Confirmed look; Asked and Confirmed rules go |
 | Shifts H1 note | The new list and who sets each value; that a Sheet log date confirms |
-| Shifts I (P3-10 made it Day-before call, as L before phase 4) | Header "Emails sent"; chip validation (Confirmation, Day-before, After-shift), multi-select; the old Reached and Left message values cleared; I1 note on what a chip means |
+| Shifts I (P3-10 made it Day-before call, as L before phase 4) | Header "Emails sent"; chip validation (Confirmation, Day-before, After-shift), multi-select; the old Reached and Left message values cleared; I1 note on what a chip means. The chips (multi-select) are set in the Sheets UI: the API has no multi-select setting |
 | Home A36 (P3-13) | The "· Call today" mark goes. The keep rule is unchanged |
 | Calendar data A2 (P3-24) | ✓ for either confirmed value or Went; ? for Tentative. Asked leaves the test |
 | Problems H4 (P3-26) | "No status: set Tentative"; "Status still says" matches the three held values |
@@ -146,7 +146,7 @@ Cells that test "not Cancelled, Rescheduled or No-show" (Home A16, A60, A125, A1
 
 ## 7. The "sends email" header fill
 
-The fill is approved (restructure open item A9; P3-07 placed only the notes). The colour itself is not picked yet. The build picks it from the colour key with the key's own contrast and separation check, per the colour standard. It adds one entry to the key, and shows Dom the value before any live edit.
+The fill is approved (restructure open item A9; P3-07 placed only the notes). The colour is #9a3412 with white text (approved). It is one entry in the workbook's colour key.
 
 The fill goes on row 1 of every column whose edit can send an email:
 
@@ -170,9 +170,9 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 
 ## 9. The web app, by file
 
-- `src/lib/workbook/cells.ts`: STATUSES map tentative to `booked`; "confirmed, sheets scheduled", "confirmed with sheets" and legacy confirmed to `confirmed`; legacy asked to `booked`.
+- `src/lib/workbook/cells.ts`: STATUSES map tentative to `booked`; "confirmed, sheets scheduled" and "confirmed with sheets" to `confirmed`. Legacy asked and confirmed read until the changeover cleanup (D9-36) and are unknown since.
 - `src/lib/server/app/book.ts`: `placeIn` writes Tentative, or "Confirmed with sheets" when the volunteer has sheets in hand. Pencil in writes Tentative. The ask-link yes and put-back write Tentative. `askedByApp` and `lapsePencils` go. `CONFIRM_LATER` words lose the check-in.
-- `src/lib/server/sync/outbox.ts`: `STATUS_OVER` takes the three held words plus legacy Confirmed, so Went and No-show still write over them.
+- `src/lib/server/sync/outbox.ts`: `STATUS_OVER` takes the three held words, so Went and No-show write over them. Legacy Confirmed left with the changeover cleanup (D9-36).
 - `src/lib/server/app/report.ts`, `src/lib/server/app/after.ts`: unchanged words (Went, No-show), checked against the new `STATUS_OVER`.
 - `src/lib/schedule/personWords.ts`: "No reply" and the day-before check-in words go; Tentative reads "Not confirmed yet", the confirmed values read "Confirmed".
 - `src/lib/server/sync/sheetLog.ts`, `src/lib/workbook/tabs/sheetLog.ts`, `src/lib/server/app/stages.ts`: section 4.
@@ -184,22 +184,24 @@ App: `src/lib/workbook/tabs/places.ts` reads Start time and End time when the ta
 - Tests: every test that pins Asked, Tentative, Confirmed, Plan to deliver, Deliver to, Due back, Picked up on, Day-before call, the old stage words or reminder-confirmed, in `tests/` and in the script's tests.
 - Docs: `docs/decisions.md` (new entry; it supersedes the 2026-12-09 entry that kept the no-repeat record off Shifts), `docs/handbook.md`, `docs/runbooks/workbook-email-sender.md`, `docs/superpowers/specs/2026-12-09-workbook-email-sender-design.md`.
 
-## 9b. Shifts Buddy becomes Yes or No (L-26, added 2026-12-09)
+## 9b. Shifts Buddy becomes Wants Buddy or No Buddy Wanted (L-26, added 2026-12-09)
 
-**Update (Dom, 2026-12-09, later the same night):** the cell holds the volunteer's button words, **Wants Buddy** and **No Buddy Wanted**, in place of Yes and No. The app writes either answer, over a blank cell or its own words, never over a name. Old Yes, "Wants one" and names read as wanting one, and No as not, until D9-36. Where this section says Yes or No below, read Wants Buddy or No Buddy Wanted; the runbook values are STATUS-RUNBOOK-VALUES §10.
+The cell holds the volunteer's button words (Dom, 2026-12-09, later the same night). The runbook values are STATUS-RUNBOOK-VALUES §10.
 
-Shifts P Buddy becomes a strict dropdown: **Yes** or **No**. Blank means not asked.
+Shifts Buddy becomes a strict dropdown: **Wants Buddy** or **No Buddy Wanted**. Blank means not asked.
 
-- The app writes Yes when a volunteer asks for a buddy, in place of "Wants one". It never writes a name. A buddy name the volunteer types is dropped (Dom, 2026-12-09); Lea finds the buddy by phone. Friday's question on a manual Buddy column on People (L-37) may bring names back there.
-- The reader: Yes, legacy "Wants one" and any legacy name all mean "wants a buddy"; No and blank mean not. A name is never read as a pairing any more.
-- `src/lib/workbook/shape.ts` `WANTS_ONE` becomes "Yes"; `src/lib/server/sync/buddyCell.ts`, `src/lib/server/app/buddy.ts`, `src/lib/workbook/match.ts` and `src/lib/server/mirror/store.ts` follow.
-- Live: the live values are migrated (Wants one and names to Yes), then the dropdown changes, then the Home data V2 list that fed the old dropdown goes if nothing else reads it. Formulas that read Shifts P are checked first.
-- Scope of the decision: only the name typed after Yes on the booking buddy question ("Anyone in mind?"), which was written to Shifts Buddy. That box has nowhere to write and goes. The "Going with a friend?" box under Your shifts saves the person's requested buddy in the app and feeds Updates; it is not Shifts Buddy and stays.
+- The app writes Wants Buddy or No Buddy Wanted from the volunteer's answer, over a blank cell or its own words. It never writes a name, and never writes over a name or anything else someone typed. A buddy name the volunteer types is dropped (Dom, 2026-12-09); Lea finds the buddy by phone.
+- The reader: Wants Buddy means "wants a buddy", No Buddy Wanted means not, blank means not asked. A name is never read as a pairing. Since the changeover cleanup (D9-36), any other word (an old Yes, No, "Wants one" or a name) is listed on Problems as an unknown Buddy word and reads as not asked; the shift is still placed.
+- `BUDDY_YES` and `BUDDY_NO` in `src/lib/workbook/shape.ts` hold the two words; `src/lib/server/sync/buddyCell.ts`, `src/lib/server/app/buddy.ts`, `src/lib/workbook/match.ts` and `src/lib/server/mirror/store.ts` follow.
+- Live: the live values are migrated (D9-34: Yes, "Wants one" and names to Wants Buddy, No to No Buddy Wanted), then the dropdown changes (D9-35), then the Home data V2 list that fed the old dropdown goes if nothing else reads it. Formulas that read Shifts Buddy are checked first.
+- Scope of the decision: only the name typed on the booking buddy question ("Anyone in mind?"), which was written to Shifts Buddy. That box has nowhere to write and goes. The "Going with a friend?" box under Your shifts saves the person's requested buddy in the app and feeds Updates; it is not Shifts Buddy and stays.
 - The buddy question's wording on the volunteer page belongs to the self-scheduler session.
 
 ## 10. Out of scope
 
 - Volunteer-page wording ("won't be confirmed until …"): the self-scheduler session.
 - Wards: the ward session.
-- Home review, Sheet log numbering, the In use and Collection scheduled triggers: Friday with Lea.
+- Home review: status build phase 2, in the second PR.
+- Sheet log numbering: none. The steps carry no numbers.
+- The In use and Collection scheduled triggers: unchanged.
 - Turning any email mode on: after Dennis installs the triggers on Dec 10, and only with Dom's yes.

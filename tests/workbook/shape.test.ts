@@ -171,26 +171,32 @@ describe('workbook shape', () => {
 			['Shifts', 'With circulator', 'Signatures reported']
 		];
 
-		test('only the 2026-12-09 changeover aliases remain in HEADER_ALIASES until D9-36', () => {
-			expect(Object.keys(HEADER_ALIASES).sort()).toEqual(['People', 'Sheet log']);
-			expect(HEADER_ALIASES.People).toEqual({ 'Preferred areas to volunteer': ['Wants to petition near'] });
-			expect(HEADER_ALIASES['Sheet log']).toEqual({
-				'Drop-off/pickup scheduled': ['Plan to deliver'],
-				'Handoff location': ['Deliver to'],
-				'Collection scheduled': ['Due back'],
-				'Collected on': ['Picked up on'],
-				'Who collects': ['Who picks up'],
-				'Collect at': ['Pick up at']
-			});
-			for (const [tab, from, to] of RENAMES) {
+		test('since the changeover cleanup (D9-36), HEADER_ALIASES holds no alias', () => {
+			expect(HEADER_ALIASES).toEqual({});
+			const OLD: [string, string, string][] = [
+				['People', 'Wants to petition near', 'Preferred areas to volunteer'],
+				['Sheet log', 'Plan to deliver', 'Drop-off/pickup scheduled'],
+				['Sheet log', 'Deliver to', 'Handoff location'],
+				['Sheet log', 'Due back', 'Collection scheduled'],
+				['Sheet log', 'Picked up on', 'Collected on'],
+				['Sheet log', 'Who picks up', 'Who collects'],
+				['Sheet log', 'Pick up at', 'Collect at']
+			];
+			for (const [tab, from, to] of [...RENAMES, ...OLD]) {
 				expect(headerNames(tab, to)).toEqual([to]);
 				expect(headerNames(tab, from)).toEqual([from]);
 			}
 		});
 
-		test('the renamed People area header is found under either name', () => {
-			expect(headerNames('People', 'Preferred areas to volunteer')).toEqual(['Preferred areas to volunteer', 'Wants to petition near']);
-			expect(headerNames('People', 'Wants to petition near')).toEqual(['Wants to petition near', 'Preferred areas to volunteer']);
+		test('since the changeover cleanup (D9-36), an old Sheet log or People J name no longer stands in for its header', () => {
+			expect(locate(withRenamedHeader(makeWorkbook(), 'People', 'Preferred areas to volunteer', 'Wants to petition near'))).toEqual({
+				ok: false,
+				missingHeader: { tab: 'People', header: 'Preferred areas to volunteer' }
+			});
+			expect(locate(withRenamedHeader(makeWorkbook(), 'Sheet log', 'Handoff location', 'Deliver to'))).toEqual({
+				ok: false,
+				missingHeader: { tab: 'Sheet log', header: 'Handoff location' }
+			});
 		});
 
 		test('an old name no longer stands in for a required header', () => {

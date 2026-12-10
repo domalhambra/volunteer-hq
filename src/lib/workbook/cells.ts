@@ -178,10 +178,6 @@ const STATUSES: Record<string, Status> = {
 	tentative: 'booked',
 	'confirmed, sheets scheduled': 'confirmed',
 	'confirmed with sheets': 'confirmed',
-	// TODO D9-36 (2026-12-09): remove after the live status migration.
-	asked: 'booked',
-	// TODO D9-36 (2026-12-09): remove after the live status migration.
-	confirmed: 'confirmed',
 	// After the shift (2026-12-08): the spot was held, so both read as confirmed;
 	// `parseAttendance` tells them apart.
 	went: 'confirmed',

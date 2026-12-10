@@ -44,8 +44,8 @@ import { newSheetId, type Cells } from './sheets';
  * ID), and Notes only as "Own sheets" on the row a volunteer's own stack claims.
  * Never Drop-off/pickup scheduled (2026-12-09): only the organizer types it,
  * and the date confirms the stack's shifts through the workbook's script.
- * The headers are the 2026-12-09 names; a write still finds a column under its
- * old name (`HEADER_ALIASES`).
+ * The headers are the 2026-12-09 names; since the changeover cleanup (D9-36,
+ * 2026-12-10) the old names are not read.
  */
 export const SHEET_LOG_WRITES = [
 	'Circulator',
