@@ -953,3 +953,9 @@ Spec: `superpowers/specs/2026-12-09-workbook-email-sender-design.md`. Install gu
 |---|---|---|
 | A sheets answer joins the person's open stack only when that stack is linked. A stack unlinked because its Sheet log row went away (W5) stays as it is, for **Link again**, and the answer opens a new stack that claims or adds its own row. | On Dec 9 test rows were cleared from the Sheet log; each stack lost its link, and the next booking by the same person joined the unlinked stack and wrote nothing, with no notice anywhere. | A person can hold two open stacks for a while: the unlinked one and the new one. Updates still lists the unlinked one until an organizer links it again or it is closed. |
 
+## 2026-12-09, a dropped Sheet log link mends itself on the next read
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| After every synced read, `repairDroppedStacks` takes each open stack whose link was dropped (W5). If a plan on it belongs to a booking that holds its spot, or an open ask points to it, the stack is linked again: `syncStack` claims an open row or adds one, writes its cells, and each booking's Stack ID is written again. Otherwise the stack is closed (PF8). No organizer press is needed; **Link again** stays for the time before the next read. Supersedes W5's "nothing more is written until Link again". | Deleting or retyping a Sheet log row left the volunteer off the Sheet log until someone pressed a button nobody knew about. On Dec 9 that broke the Sheet log for a test volunteer and stopped later bookings from reaching it. The workbook has to keep itself right when people clean it up. | A row someone deleted on purpose comes back while the booking holds its spot; to drop a volunteer from the Sheet log, cancel the booking. A row retyped for another person is left alone, and this volunteer gets a new row beside it. |
+

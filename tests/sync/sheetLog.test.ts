@@ -804,6 +804,40 @@ describe('an answer with no giver named reaches the Sheet log (2026-12-09)', () 
 		expect(cell('S0003', 'Who delivers')).toBe('Volunteer picks up');
 	});
 
+	test('a row deleted from the Sheet log comes back on the next read while the booking holds its spot (2026-12-09)', async () => {
+		const { save, g, readAt, drain, scoped, booking, stackRow } = await blakeAnswers();
+		await save({ has: 'pickup', sheets: 25, pickupAt: 'Campaign office' });
+		const h = g.wb[LOG][0] as string[];
+		g.wb[LOG] = g.wb[LOG].filter((r) => r[h.indexOf('ID')] !== 'S0003');
+		expect(await readAt(secs(100))).toEqual({ ok: true });
+		await drain(secs(101));
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
+		const s = await stackRow(plan.stack_id!);
+		expect(s.unlinked_at).toBeNull();
+		expect(s.closed_at).toBeNull();
+		expect(s.sheet_log_id).not.toBeNull();
+		const row = g.wb[LOG].find((r) => r[h.indexOf('ID')] === s.sheet_log_id);
+		expect(row?.[h.indexOf('Circulator')]).toBe('Blake Sample');
+		expect(String(row?.[h.indexOf('Sheets')])).toBe('25');
+	});
+
+	test('a row deleted after its booking was cancelled does not come back: the stack is closed (2026-12-09)', async () => {
+		const { save, g, readAt, drain, scoped, booking, stackRow } = await blakeAnswers();
+		await save({ has: 'pickup', sheets: 25, pickupAt: 'Campaign office' });
+		const [plan] = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.booking_key, booking.source_key));
+		// Cancelled in the workbook, as a read sees it.
+		const sh = g.wb['Shifts'][0] as string[];
+		g.wb['Shifts'].find((r) => r[sh.indexOf('ID')] === booking.source_key.replace(/^row:/, ''))![sh.indexOf('Status')] = 'Cancelled';
+		const h = g.wb[LOG][0] as string[];
+		g.wb[LOG] = g.wb[LOG].filter((r) => r[h.indexOf('ID')] !== 'S0003');
+		const rows = g.wb[LOG].length;
+		await readAt(secs(100));
+		await drain(secs(101));
+		expect((await stackRow(plan.stack_id!)).closed_at).not.toBeNull();
+		expect(g.wb[LOG].filter((r) => r[h.indexOf('Circulator')] === 'Blake Sample')).toEqual([]);
+		expect(g.wb[LOG].length).toBe(rows);
+	});
+
 	test('a drop-off answer writes the day wanted and the address, and no Who delivers', async () => {
 		const { save, logWrites, cell } = await blakeAnswers();
 		await save({ has: 'dropoff', sheets: 30, deliverTo: '12 Sample St NE', wantBy: '2025-12-03' });
@@ -955,11 +989,12 @@ describe('the link check on a synced read (W5)', () => {
 		const s = await stackRow(rowan);
 		expect(s.sheet_log_id).toBeNull();
 		expect(s.unlinked_at).not.toBeNull();
+		// No booking or ask wants this stack, so the read's repair closes it (2026-12-09).
+		expect(s.closed_at).not.toBeNull();
 		const before = (await all()).length;
-		expect(await queue(rowan, { 'Who delivers': 'Alex Sample' })).toMatchObject({ skipped: [{ header: null, why: 'unlinked' }] });
 		expect(await all()).toHaveLength(before);
 		// The check answers the stacks it let go.
-		await scoped.update(schema.sheet_stack, { sheet_log_id: 'S0003', unlinked_at: null }, eq(schema.sheet_stack.id, rowan));
+		await scoped.update(schema.sheet_stack, { sheet_log_id: 'S0003', unlinked_at: null, closed_at: null }, eq(schema.sheet_stack.id, rowan));
 		expect(await checkStackLinks(db, orgId, secs(4))).toEqual([rowan]);
 	});
 
@@ -1205,12 +1240,23 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		});
 	}
 
-	test('a stack whose row changed is an item until Link again', async () => {
-		const { db, orgId, s, setCell, readAt, stackRow } = await blakeOnLog();
+	test('a stack whose row changed is linked again by the read itself, with no item (2026-12-09)', async () => {
+		const { db, orgId, s, setCell, readAt, drain, stackRow, cell } = await blakeOnLog();
 		expect((await stackRow(s)).sheet_log_id).toBe('S0003');
 		// Dennis types Morgan into Blake's row.
 		setCell('S0003', 'Circulator', 'Morgan Fixture');
 		await readAt(secs(3));
+		await drain(secs(4));
+		// Blake's booking still holds its spot: the stack claims the next open row and writes it.
+		expect(await stackRow(s)).toMatchObject({ sheet_log_id: 'S0004', unlinked_at: null, closed_at: null });
+		expect(cell('S0004', 'Circulator')).toBe('Blake Sample');
+		expect(cell('S0003', 'Circulator')).toBe('Morgan Fixture');
+		expect((await items(db, orgId)).some((i) => i.id.startsWith('stack-changed:'))).toBe(false);
+	});
+
+	test('a dropped stack is still an item with Link again until a read mends it', async () => {
+		const { db, orgId, s, scoped } = await blakeOnLog();
+		await scoped.update(schema.sheet_stack, { sheet_log_id: null, unlinked_at: secs(3) }, eq(schema.sheet_stack.id, s));
 		const item = (await items(db, orgId)).find((i) => i.id === `stack-changed:${s}`);
 		expect(item).toMatchObject({
 			kind: 'sheetlog',
@@ -1224,7 +1270,11 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 	test('Link again links or claims and writes again', async () => {
 		const { db, orgId, s, setCell, readAt, stackRow, pending, drain, cell, scoped } = await blakeOnLog();
 		setCell('S0003', 'Circulator', 'Morgan Fixture');
+		// The read sees Morgan's row with the stack held aside, then the stack is dropped
+		// as the drain drops it, before any read mends it.
+		await scoped.update(schema.sheet_stack, { closed_at: secs(2) }, eq(schema.sheet_stack.id, s));
 		await readAt(secs(3));
+		await scoped.update(schema.sheet_stack, { closed_at: null, sheet_log_id: null, unlinked_at: secs(3) }, eq(schema.sheet_stack.id, s));
 		expect(await pending()).toEqual([]);
 		// Claims: Blake has no open row of his own, so the lowest open row is taken, Circulator and Sheets together.
 		const r = await linkAgain(db, orgId, BY, s);
@@ -1238,13 +1288,11 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 		const lines = await scoped.select(schema.change, eq(schema.change.record_key, s));
 		expect(lines.map((l) => l.words)).toEqual(["Linked Blake's stack on the Sheet log again."]);
 
-		// Links: Dennis moves Blake to a row of his own, the read drops the link, Link again links that row.
+		// Links: Dennis moves Blake to a row of his own, and the read itself links that row (2026-12-09).
 		const t = await blakeOnLog();
 		t.setCell('S0003', 'Circulator', 'Morgan Fixture');
 		t.setCell('S0004', 'Circulator', 'Blake Sample');
 		await t.readAt(secs(3));
-		expect((await t.stackRow(t.s)).sheet_log_id).toBeNull();
-		await linkAgain(t.db, t.orgId, BY, t.s);
 		expect((await t.stackRow(t.s)).sheet_log_id).toBe('S0004');
 		const [linked] = await t.pending();
 		expect(linked.expect?.Circulator).toBe('Blake Sample');
@@ -1455,7 +1503,7 @@ describe('keeping the Sheet log honest (W5, W11, W12)', () => {
 	test('Link again logs only what it set, so a later link does not block its Undo', async () => {
 		const { db, orgId, s, setCell, readAt, stackRow, scoped, drain } = await blakeOnLog();
 		setCell('S0003', 'Circulator', 'Morgan Fixture');
-		await readAt(secs(3));
+		await scoped.update(schema.sheet_stack, { sheet_log_id: null, unlinked_at: secs(3) }, eq(schema.sheet_stack.id, s));
 		const r = await linkAgain(db, orgId, BY, s);
 		const [line] = await scoped.select(schema.change, eq(schema.change.id, r.ok ? r.change : ''));
 		expect(line.after).toEqual({ unlinked_at: null });

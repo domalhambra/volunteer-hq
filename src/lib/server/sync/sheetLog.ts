@@ -706,6 +706,47 @@ export async function syncWaitingStacks(db: Db, orgId: string): Promise<number> 
 	return took;
 }
 
+/**
+ * Repairs dropped links on a synced read (2026-12-09): each open stack whose
+ * link was dropped (its row deleted, or retyped for someone else) is mended
+ * without anyone pressing "Link again". A stack still wanted (a plan on a
+ * booking that holds its spot, or an open "I need more sheets" ask) is linked
+ * again: `syncStack` claims or adds a row and writes its cells, and each
+ * booking's Stack ID is written again. A stack no longer wanted is closed,
+ * untracked (PF8), and nothing comes back. Answers how many were linked and
+ * closed; one stack that throws never stops the rest.
+ */
+export async function repairDroppedStacks(db: Db, orgId: string, at: Date): Promise<{ linked: number; closed: number }> {
+	const out = { linked: 0, closed: 0 };
+	if (!(await synced(db, orgId))) return out;
+	const st = schema.sheet_stack;
+	const dropped = await forOrg(db, orgId).select(st, and(isNotNull(st.unlinked_at), isNull(st.closed_at)));
+	for (const s of dropped) {
+		try {
+			await inGroup(db, orgId, async (t) => {
+				const scoped = forOrg(t, orgId);
+				const plans = await scoped.select(schema.sheet_plan, eq(schema.sheet_plan.stack_id, s.id));
+				const keys = plans.map((p) => p.booking_key);
+				const bookings = keys.length > 0 ? await scoped.select(schema.booking, inArray(schema.booking.source_key, keys)) : [];
+				const live = bookings.filter((b) => schema.HOLDS_SPOT.includes(b.state));
+				const asks = await scoped.select(schema.sheet_ask, and(eq(schema.sheet_ask.stack_id, s.id), isNull(schema.sheet_ask.closed_at)));
+				if (live.length === 0 && asks.length === 0) {
+					await scoped.update(st, { closed_at: at }, eq(st.id, s.id));
+					out.closed++;
+					return;
+				}
+				await scoped.update(st, { unlinked_at: null }, eq(st.id, s.id));
+				await syncStack(t, orgId, s.id);
+				for (const b of live) await queuePlanCells(t, orgId, b.source_key);
+				out.linked++;
+			});
+		} catch (error) {
+			console.error(`sheet log stack not repaired: group ${orgId}, stack ${s.id}, ${error instanceof Error ? error.name : 'error'}`);
+		}
+	}
+	return out;
+}
+
 // ---- The link check on a synced read (W5, PF3, PF8) ----
 
 /**
