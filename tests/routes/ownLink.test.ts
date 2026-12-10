@@ -368,6 +368,37 @@ describe('the status tag (A5)', () => {
 		expect(text(done.body)).toContain('Booked, sheets in hand');
 	});
 
+	test('a shift needing sheets stays Tentative beside a later "have" booking (R-e)', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], n: '3', how: 'pickup' });
+		await book(token, { pick: [MARKET_NEXT], have: '1' });
+		const { body } = await page(token);
+		const cards = body.split('<li').filter((c) => c.includes('class="tag sheets'));
+		const plaza = cards.find((c) => c.includes('Test Plaza'))!;
+		const market = cards.find((c) => c.includes('Example Market'))!;
+		expect(text(plaza)).toContain("Tentative: we'll call about sheets");
+		expect(text(plaza)).not.toContain('Booked, sheets in hand');
+		expect(text(market)).toContain('Booked, sheets in hand');
+		const done = await page(token, `?done=${enc(PLAZA_FRI)}`);
+		expect(text(done.body)).toContain("Tentative: we'll call about sheets");
+	});
+
+	test('a cancelled "have" booking does not skip the Sheets step or tag a new booking as sheets in hand', async () => {
+		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
+		const token = await personToken(db, orgId, DEVON);
+		await book(token, { pick: [PLAZA_FRI], have: '1' });
+		await db.update(schema.booking).set({ state: 'cancelled' }).where(eq(schema.booking.person_key, DEVON));
+		// Booking the next shift still asks the Sheets step instead of jumping straight to Check and book.
+		const picked = await page(token, `?pick=${enc(MARKET_NEXT)}&step=check`);
+		expect(text(picked.body)).toContain('I need sheets');
+		// An organizer-placed booking with no plan of its own stays Tentative (the cancelled "have" does not carry over).
+		await placePerson(db, orgId, ZONE, { personKey: DEVON, shiftKey: MARKET_NEXT, source: 'organizer', by: 'x' });
+		const t = text((await page(token)).body);
+		expect(t).toContain("Tentative: we'll call about sheets");
+		expect(t).not.toContain('Booked, sheets in hand');
+	});
+
 	test('a booking with no plan of its own reads in hand when the person said have on another booking', async () => {
 		await db.update(schema.org).set({ petition_on: true }).where(eq(schema.org.id, orgId));
 		const token = await personToken(db, orgId, DEVON);

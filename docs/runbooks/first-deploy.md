@@ -31,7 +31,7 @@ Four of the six are secrets and live in Keychain. `OPERATOR_EMAILS` and `ORIGIN`
 | `GOOGLE_CLIENT_SECRET` | Part 2, OAuth client | `vhq-google-client-secret` |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Part 2, service account key, the whole JSON | `vhq-service-account-json` |
 | `OPERATOR_EMAILS` | Your Google address. Use commas between more than one. | Not a secret |
-| `ORIGIN` | Part 0, the address, such as `https://volunteers.plateworks.org` | Not a secret |
+| `ORIGIN` | Part 0, the address, such as `https://volunteer.ankitdc.org` | Not a secret |
 
 One more Keychain item, `vhq-database-url-direct`, holds Neon's direct connection string. Part 3 sets it in Netlify's production context, where the build uses it to run the migrations. Part 4's Mac command is the fallback.
 
