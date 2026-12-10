@@ -6,6 +6,8 @@ import { addDays } from '../../schedule/dates';
 import { contactFlags, type ContactFlags } from '../../schedule/fit';
 import { sheetLogLines, sheetLogReadCells, type SheetLogLine } from './exportBook';
 import { appEdits } from './mode';
+import { sheetLogCounts } from './homeNumbers';
+import { bestCount, sumKnown } from '../../schedule/signatureCount';
 
 /**
  * A stack's stage, in the Sheet log's own words and order (2026-12-09): the
@@ -97,18 +99,32 @@ export async function stackCards(db: Db, orgId: string, today: string, overdueDa
 	// `org` has no org_id, so it is read by its id.
 	const [group] = await db.select({ mode: schema.org.mode }).from(schema.org).where(eq(schema.org.id, orgId));
 	const read = group && !appEdits(group.mode) ? await sheetLogReadCells(db, orgId) : null;
+	// A read group's counts are the Sheet log's own cells, as typed (the app never writes them).
+	const counts = read ? await sheetLogCounts(db, orgId) : null;
 	const personOf = new Map(people.map((p) => [p.source_key, p]));
 	const dayOf = new Map(shifts.map((s) => [s.source_key, s.date]));
 	const lastHeld = new Map<string, string>();
+	// What the shifts on each stack reported, as the Sheet log's Reported on shifts sums them.
+	const reportedOn = new Map<string, (number | null)[]>();
 	for (const b of bookings) {
 		const row = b.stack_sheet_id?.trim();
 		const day = dayOf.get(b.shift_key);
+		if (row) reportedOn.set(row, [...(reportedOn.get(row) ?? []), b.with_circulator]);
 		if (!row || !day || !held(b)) continue;
 		if ((lastHeld.get(row) ?? '') < day) lastHeld.set(row, day);
 	}
 	return sheetLogLines(requests, handoffs).map((l, i) => {
 		const cells = read && l.id ? read.get(l.id) : undefined;
-		const line: StageLine = read ? { ...l, planToDeliver: cells?.scheduled ?? null, dueBack: cells?.collection ?? null } : l;
+		const c = l.id ? counts?.get(l.id) : undefined;
+		const line: StageLine & Pick<SheetLogLine, 'signaturesReported'> = read
+			? {
+					...l,
+					planToDeliver: cells?.scheduled ?? null,
+					dueBack: cells?.collection ?? null,
+					...(c ? { signaturesCounted: c.counted, signaturesVerified: c.verified } : {})
+				}
+			: l;
+		const reported = c?.reported ?? l.signaturesReported ?? (l.id ? sumKnown(reportedOn.get(l.id) ?? []) : null);
 		const { stage, due } = stageOf(line, today, overdueDays, l.id ? (lastHeld.get(l.id) ?? null) : null);
 		const p = personOf.get(l.personKey);
 		const deliver = DELIVER_STAGES.includes(stage);
@@ -125,7 +141,7 @@ export async function stackCards(db: Db, orgId: string, today: string, overdueDa
 			deliveredOn: l.deliveredOn,
 			runner: runner?.trim() || null,
 			notAssigned: (deliver || collect) && !runner?.trim(),
-			signatures: l.signaturesVerified ?? l.signaturesCounted ?? l.signaturesReported,
+			signatures: bestCount({ verified: line.signaturesVerified, counted: line.signaturesCounted, reported })?.n ?? null,
 			phone: p?.phone ?? null,
 			email: p?.email ?? null,
 			flags: contactFlags(p?.phone, p?.email),
